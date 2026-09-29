@@ -56,6 +56,36 @@ describe('ConfigField — boolean pinned by an environment variable', () => {
     )
   })
 
+  it('names the CONFIG_* variable when the pin is not the field key itself', () => {
+    const wrapper = mount(ConfigField, {
+      props: {
+        fieldKey: 'BRAND_NAME',
+        schema: {
+          tab: 'branding',
+          section: 'identity',
+          type: 'text',
+          sensitive: false,
+          description: 'Displayed brand name.',
+          default: 'Synaplan',
+          source: 'database',
+        },
+        value: {
+          value: 'Synaplan',
+          isSet: false,
+          isMasked: false,
+          envOverride: true,
+          effectiveValue: 'VS-AP',
+          envVar: 'CONFIG_BRANDING_BRAND_NAME',
+        },
+      },
+    })
+
+    const hint = wrapper.get('[data-testid="config-field-env-override-hint"]').text()
+    expect(hint).toContain('CONFIG_BRANDING_BRAND_NAME')
+    expect(hint).toContain('VS-AP')
+    expect(wrapper.get('input').attributes('disabled')).toBeDefined()
+  })
+
   /**
    * The stored row usually still holds the shipped default, so showing it would
    * put an "Enabled" switch directly above a hint reading "Currently: Disabled".

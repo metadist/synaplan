@@ -10,8 +10,10 @@ use App\Entity\GroupMember;
 use App\Repository\ConfigRepository;
 use App\Repository\GroupConfigRepository;
 use App\Repository\GroupMemberRepository;
+use App\Model\ConfigEnvOverride;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Iam\IamConfig;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -132,6 +134,25 @@ final class LayeredConfigResolverTest extends TestCase
         $this->groupConfig->expects(self::never())->method('getForGroups');
 
         self::assertSame(['1'], $this->resolver->chain(4, 'IAM', 'GROUPS_ENABLED'));
+    }
+
+    #[AllowMockObjectsWithoutExpectations]
+    public function testEnvironmentPinWinsAloneAndIsReportedAsItsSource(): void
+    {
+        $resolver = new LayeredConfigResolver(
+            $this->config,
+            $this->groupConfig,
+            $this->members,
+            $this->iam,
+            new ConfigEnvOverride(['CONFIG_DOCUMENT_TOOLS_ENABLED' => 'false']),
+        );
+        $this->config->expects(self::never())->method('getValue');
+        $this->config->expects(self::never())->method('findByOwnerGroupAndSetting');
+        $this->groupConfig->expects(self::never())->method('getForGroups');
+
+        self::assertSame(['false'], $resolver->chain(4, 'DOCUMENT_TOOLS', 'ENABLED'));
+        self::assertFalse($resolver->resolveBool(4, 'DOCUMENT_TOOLS', 'ENABLED', true));
+        self::assertSame('environment', $resolver->source(4, 'DOCUMENT_TOOLS', 'ENABLED'));
     }
 
     private function configRow(string $value, bool $blocked = false): Config

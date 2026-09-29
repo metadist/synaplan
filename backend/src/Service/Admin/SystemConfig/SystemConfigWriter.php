@@ -9,6 +9,7 @@ use App\Bundle\BundleConfig;
 use App\Model\SecretPlace;
 use App\Repository\ConfigRepository;
 use App\Service\Agent\AgentConfig;
+use App\Model\ConfigEnvOverride;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Digest\MessageDigestConfig;
 use App\Service\Email\SmartMailboxConfig;
@@ -39,6 +40,7 @@ final readonly class SystemConfigWriter
         private ComputeSettingGuard $computeGuard,
         private LoggerInterface $logger,
         private ?LayeredConfigResolver $layeredConfigResolver = null,
+        private ConfigEnvOverride $configEnvOverride = new ConfigEnvOverride(),
     ) {
     }
 
@@ -65,6 +67,11 @@ final readonly class SystemConfigWriter
                 'managedBy' => $field->managedBy,
                 'message' => sprintf('%s is managed under AI infrastructure › Providers & keys (/admin/setup). Save, test or remove the key there.', $key),
             ];
+        }
+
+        $pinned = $this->refusalWhenPinned($key, $field);
+        if (null !== $pinned) {
+            return $pinned;
         }
 
         // Reading a sensitive field returns the mask, so a client that submits
@@ -113,6 +120,34 @@ final readonly class SystemConfigWriter
         }
 
         return $result;
+    }
+
+    /**
+     * A CONFIG_* pin is the deployment's value. Saving here would look
+     * successful and change nothing the process actually reads.
+     *
+     * @return array{success: bool, requiresRestart: bool, message: string}|null
+     */
+    private function refusalWhenPinned(string $key, FieldDefinition $field): ?array
+    {
+        if (!$field->isStoredInDatabase()) {
+            return null;
+        }
+        $group = $field->group();
+        $setting = $field->setting($key);
+        if (!$this->configEnvOverride->isPinned($group, $setting)) {
+            return null;
+        }
+
+        return [
+            'success' => false,
+            'requiresRestart' => false,
+            'message' => sprintf(
+                '%s is set by the environment variable %s, so this change was not saved. Change or remove that variable in your deployment to manage the setting here.',
+                $key,
+                ConfigEnvOverride::envVarFor($group, $setting),
+            ),
+        ];
     }
 
     /**

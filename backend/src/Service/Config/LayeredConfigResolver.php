@@ -6,6 +6,7 @@ namespace App\Service\Config;
 
 use App\Entity\Config;
 use App\Entity\GroupConfig;
+use App\Model\ConfigEnvOverride;
 use App\Repository\ConfigRepository;
 use App\Repository\GroupConfigRepository;
 use App\Repository\GroupMemberRepository;
@@ -39,6 +40,7 @@ final class LayeredConfigResolver implements ResetInterface
         private readonly GroupConfigRepository $groupConfigRepository,
         private readonly GroupMemberRepository $groupMemberRepository,
         private readonly IamConfig $iamConfig,
+        private readonly ?ConfigEnvOverride $envOverride = null,
     ) {
     }
 
@@ -52,6 +54,11 @@ final class LayeredConfigResolver implements ResetInterface
         $memoKey = ($userId ?? 0).'|'.$group.'|'.$setting;
         if (isset($this->chainMemo[$memoKey])) {
             return $this->chainMemo[$memoKey];
+        }
+
+        $pinned = $this->envOverride?->forced($group, $setting);
+        if (null !== $pinned) {
+            return $this->chainMemo[$memoKey] = [$pinned];
         }
 
         $user = null;
@@ -110,10 +117,14 @@ final class LayeredConfigResolver implements ResetInterface
     }
 
     /**
-     * Who supplied the winning value: user, group, or admin (global).
+     * Who supplied the winning value: environment (CONFIG_* pin), user, group, or admin (global).
      */
     public function source(?int $userId, string $group, string $setting): ?string
     {
+        if (null !== $this->envOverride?->forced($group, $setting)) {
+            return 'environment';
+        }
+
         $user = null;
         if (null !== $userId && $userId > 0) {
             $user = $this->configRepository->getValue($userId, $group, $setting);

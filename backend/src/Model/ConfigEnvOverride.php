@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Model;
+
+/**
+ * Environment pin for any administrator setting stored in BCONFIG.
+ *
+ * {@see \App\Service\Feature\FeatureFlagEnv} pins booleans. This pins every
+ * other value an administrator edits under Operate → System configuration —
+ * text, numbers, selects — so an automated deployment (Helm chart, compose
+ * stack) sets the whole instance without a click:
+ *
+ *   CONFIG_<GROUP>_<SETTING>=<value>   → the setting has that value, whatever BCONFIG says
+ *   (unset or empty)                   → BCONFIG decides
+ *
+ * The name is derived from the BCONFIG key like the feature pins:
+ * `IAM.DIRECTORY_GROUPS_CLAIM` becomes `CONFIG_IAM_DIRECTORY_GROUPS_CLAIM`,
+ * `TOOLS.POLICY.write` becomes `CONFIG_TOOLS_POLICY_WRITE`. A pin wins over
+ * per-user, group and global rows — the same precedence as `FEATURE_*` — and
+ * the admin UI shows the field as locked and names the variable.
+ *
+ * Only groups the System configuration page manages can be pinned. The names
+ * are the BCONFIG groups of those fields. Values stored encrypted and the
+ * digest cursor are excluded: an environment value there would be decrypted
+ * as ciphertext or would freeze a cursor.
+ *
+ * The group list lives here, not on the services that own the groups, so the
+ * repository that reads BCONFIG can apply the pin without depending on them.
+ * A new database-backed field in a group that is missing fails
+ * SystemConfigServiceTest.
+ */
+final readonly class ConfigEnvOverride
+{
+    public const ENV_PREFIX = 'CONFIG_';
+
+    private const OVERRIDABLE_GROUPS = [
+        'IAM',
+        'TOOLS',
+        'MCP',
+        'BRANDING',
+        'COMPUTE',
+        'DIGEST',
+        'CONVERSATION_SUMMARY',
+        'MEDIA',
+        'USAGE_TAXIMETER',
+        'PROGRESS_NARRATION',
+        'MARKETING_NEWS',
+        'MOBILE',
+        'QDRANT_SEARCH',
+        'MULTITASK',
+        'SAVEDTASKS',
+        'AGENTS',
+        'BUNDLE',
+        'WORKFLOWS',
+        'DOCUMENT_TOOLS',
+        'DESKTOP_AGENT',
+        'PLATFORM_LINKS',
+        'ACCESS',
+        'M365',
+        'DROPBOX',
+        'CHAT_WELCOME',
+        'CHAT',
+        'CHAT_ARTIFACTS',
+        'SEARCH',
+        'MODULES',
+        'EGRESS',
+        'SIGNUP',
+        'SYSTEM_FLAGS',
+    ];
+
+    private const EXCLUDED_KEYS = [
+        'M365.CLIENT_SECRET',
+        'DROPBOX.APP_SECRET',
+        'DIGEST.CURSOR',
+    ];
+
+    /**
+     * @param array<string, string>|null $env fixed environment for tests; null reads the process environment
+     */
+    public function __construct(
+        private ?array $env = null,
+    ) {
+    }
+
+    /** `IAM` + `DIRECTORY_GROUPS_CLAIM` → `CONFIG_IAM_DIRECTORY_GROUPS_CLAIM`; `TOOLS` + `POLICY.write` → `CONFIG_TOOLS_POLICY_WRITE`. */
+    public static function envVarFor(string $group, string $setting): string
+    {
+        $normalized = preg_replace('/[^A-Za-z0-9]+/', '_', $group.'_'.$setting) ?? '';
+
+        return self::ENV_PREFIX.strtoupper(trim($normalized, '_'));
+    }
+
+    public static function isOverridable(string $group, string $setting): bool
+    {
+        return in_array($group, self::OVERRIDABLE_GROUPS, true)
+            && !in_array($group.'.'.$setting, self::EXCLUDED_KEYS, true);
+    }
+
+    /**
+     * The pinned value (trimmed), or null when the environment does not pin this setting.
+     */
+    public function forced(string $group, string $setting): ?string
+    {
+        if (!self::isOverridable($group, $setting)) {
+            return null;
+        }
+
+        $raw = $this->read(self::envVarFor($group, $setting));
+        if (null === $raw) {
+            return null;
+        }
+
+        $raw = trim($raw);
+
+        return '' === $raw ? null : $raw;
+    }
+
+    public function isPinned(string $group, string $setting): bool
+    {
+        return null !== $this->forced($group, $setting);
+    }
+
+    private function read(string $name): ?string
+    {
+        if (null !== $this->env) {
+            return $this->env[$name] ?? null;
+        }
+
+        $value = $_ENV[$name] ?? $_SERVER[$name] ?? getenv($name);
+
+        return is_string($value) ? $value : null;
+    }
+}
