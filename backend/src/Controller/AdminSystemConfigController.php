@@ -136,13 +136,20 @@ final class AdminSystemConfigController extends AbstractController
                                 property: 'envOverride',
                                 type: 'boolean',
                                 nullable: true,
-                                description: 'True when an explicit environment variable pins this setting, so the stored value has no effect until the operator removes it (REGISTRATION_ENABLED, GUEST_CHAT_ENABLED)'
+                                description: 'True when an explicit environment variable pins this setting, so the stored value has no effect until the operator removes it (REGISTRATION_ENABLED, GUEST_CHAT_ENABLED, FEATURE_*, CONFIG_*)'
                             ),
                             new OA\Property(
                                 property: 'effectiveValue',
                                 type: 'string',
                                 nullable: true,
                                 description: 'The value actually in force when envOverride is true'
+                            ),
+                            new OA\Property(
+                                property: 'envVar',
+                                type: 'string',
+                                nullable: true,
+                                description: 'Name of the environment variable that pins this setting when envOverride is true',
+                                example: 'CONFIG_IAM_DIRECTORY_GROUPS_CLAIM'
                             ),
                             new OA\Property(
                                 property: 'keySource',

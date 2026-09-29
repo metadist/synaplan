@@ -54,7 +54,7 @@ final readonly class SystemConfigService
      *
      * @param list<string>|null $onlyKeys limit the lookup to these keys (null = every field)
      *
-     * @return array<string, array{value: string, isSet: bool, isMasked: bool, effectiveForMe?: string, hasPersonalOverride?: bool, envOverride?: bool, effectiveValue?: string, locked?: bool, keySource?: string}>
+     * @return array<string, array{value: string, isSet: bool, isMasked: bool, effectiveForMe?: string, hasPersonalOverride?: bool, envOverride?: bool, effectiveValue?: string, envVar?: string, locked?: bool, keySource?: string}>
      */
     public function getValues(?int $actingUserId = null, ?array $onlyKeys = null): array
     {

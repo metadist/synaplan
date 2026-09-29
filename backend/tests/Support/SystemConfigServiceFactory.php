@@ -33,6 +33,7 @@ use App\Service\Auth\RegistrationConfig;
 use App\Service\Chat\ChatArtifactsConfig;
 use App\Service\Chat\GuestChatConfig;
 use App\Service\Compute\ComputeClient;
+use App\Model\ConfigEnvOverride;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Feature\FeatureFlagEnv;
 use App\Service\Security\EncryptionService;
@@ -56,6 +57,7 @@ final class SystemConfigServiceFactory
      *     encryption?: EncryptionService,
      *     providerKeyStore?: ProviderKeyStore,
      *     featureFlagEnv?: FeatureFlagEnv,
+     *     configEnvOverride?: ConfigEnvOverride,
      *     modules?: ?ModuleRegistry,
      *     layeredConfigResolver?: ?LayeredConfigResolver,
      *     computeClient?: ?ComputeClient,
@@ -83,6 +85,8 @@ final class SystemConfigServiceFactory
                 new ProviderKeyCatalog(ProviderCatalog::builtIn()),
                 $doubles['featureFlagEnv'] ?? new FeatureFlagEnv(),
                 $doubles['chatArtifactsConfig'] ?? null,
+                null,
+                $doubles['configEnvOverride'] ?? new ConfigEnvOverride(),
             ),
             writer: new SystemConfigWriter(
                 $schema,
@@ -92,6 +96,7 @@ final class SystemConfigServiceFactory
                 new ComputeSettingGuard($repository, $doubles['computeClient'] ?? null),
                 $logger,
                 $doubles['layeredConfigResolver'] ?? null,
+                $doubles['configEnvOverride'] ?? new ConfigEnvOverride(),
             ),
             env: $env,
             http: $doubles['http'] ?? new \Symfony\Component\HttpClient\MockHttpClient(),

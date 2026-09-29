@@ -189,6 +189,9 @@ const effectiveValueLabel = computed(() => {
   return props.value.effectiveValue ?? localValue.value
 })
 
+/** FEATURE_* and access flags are named after their field; CONFIG_* pins carry their own name. */
+const envVarName = computed(() => props.value.envVar ?? props.fieldKey)
+
 const providerCatalog = useProviderCatalogStore()
 providerCatalog.ensureLoaded()
 const helpMeta = computed(() => providerCatalog.helpForField(props.fieldKey))
@@ -395,7 +398,7 @@ const isHighlighted = computed(() => route.query.highlight === props.fieldKey)
     >
       {{
         $t('admin.config.envOverridesDb', {
-          key: fieldKey,
+          key: envVarName,
           value: effectiveValueLabel,
         })
       }}

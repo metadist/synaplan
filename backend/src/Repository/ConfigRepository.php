@@ -3,22 +3,33 @@
 namespace App\Repository;
 
 use App\Entity\Config;
+use App\Model\ConfigEnvOverride;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 class ConfigRepository extends ServiceEntityRepository
 {
-    public function __construct(ManagerRegistry $registry)
-    {
+    public function __construct(
+        ManagerRegistry $registry,
+        private readonly ?ConfigEnvOverride $envOverride = null,
+    ) {
         parent::__construct($registry, Config::class);
     }
 
     /**
      * Get configuration value.
+     *
+     * A CONFIG_<GROUP>_<SETTING> environment pin ({@see ConfigEnvOverride})
+     * wins over every row, per-user rows included.
      */
     public function getValue(int $ownerId, string $group, string $setting): ?string
     {
+        $pinned = $this->envOverride?->forced($group, $setting);
+        if (null !== $pinned) {
+            return $pinned;
+        }
+
         $config = $this->findOneBy([
             'ownerId' => $ownerId,
             'group' => $group,
