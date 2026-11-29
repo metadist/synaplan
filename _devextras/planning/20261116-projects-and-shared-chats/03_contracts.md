@@ -1,7 +1,9 @@
 # Contracts
 
 For [`00_master_plan.md`](./00_master_plan.md). Everything here is a
-proposal until its §0 row is ticked. Schema rows are **Ask** (§0 #63). The
+proposal until its §0 row is ticked. Schema rows are **Ask** (§0 #63,
+#149). §19–§26 are the contracts of the releases of
+[`06_release_plan.md`](./06_release_plan.md) (2026-11-29). The
 run kernel, `BRUNS`, its Redis keys and its endpoints are defined in
 [`20261023-agent-handling/03_contracts.md`](../20261023-agent-handling/03_contracts.md);
 this file only says what the `chat` kind adds.
@@ -258,6 +260,9 @@ rows (`BDIRECT = 'IN'`), `null` on answers (`'OUT'`).
 
 ### 2.3 `BPROJECTMEMORIES`
 
+Not built (§0 #122): a project's memory is the items of kind `note` in
+`BPROJECTITEMS`. The table below is kept as history.
+
 | Column | Type | Meaning |
 | ------ | ---- | ------- |
 | `BID` | bigint PK | |
@@ -273,6 +278,9 @@ Vectors: one Qdrant collection `project_memories`, payload `project_id`,
 `author_id`. Every query filters on `project_id`.
 
 ### 2.4 `BCHATALLOWANCES`
+
+Not built (§0 #126): the amount is per project, `BPROJECTBUDGETS` in
+§24.3. The columns below are its model.
 
 | Column | Type | Meaning |
 | ------ | ---- | ------- |
@@ -821,6 +829,14 @@ regenerated in the same PR.
 | `GET /projects/{uuid}/search?q=` | PJ34 | hits in all chats of the project the caller can see |
 | `GET` · `POST /projects/{uuid}/watches` · `PATCH` · `DELETE …/{watchUuid}` | PJ44 | |
 | `GET /projects/{uuid}/since` | PJ47 | changes since the caller's last visit |
+| `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `unread` per row (§20.5) |
+| `PATCH /projects/{uuid}/sources/{fileId}` | PJ50 | `{group}`; the file counts as moved by a person |
+| `POST /projects/{uuid}/groups/rename` | PJ50 | `{from, to}`; onto an existing name the two merge |
+| `POST /projects/{uuid}/sources/read` | PJ50 | reads the pictures, films and sound files that were stored unread (§20.4) |
+| `GET /projects/{uuid}/items/{itemUuid}.ics` | PJ56 | one date as a calendar file (§21) |
+| `GET /projects/{uuid}/export` | PJ57 | the ZIP of §22; `?group=` for one group |
+| `GET` · `PUT` · `DELETE /projects/{uuid}/model` | PJ60 | the pinned model (§24.2); the owner only |
+| `GET` · `PUT` · `DELETE /projects/{uuid}/budget` | PJ61 | the amount per month (§24.3); takes the place of `/chats/{id}/allowance` |
 
 The message list and the stream gain `authorId` (`int | null`, `null` on
 answers) on every message and `replyTo`, `appsUsed`, `paidBy` on answers.
@@ -860,6 +876,17 @@ existing installs ships as a migration `UPDATE`.
 | `PUSH` | `ENABLED` | 0 | |
 | `PUSH` | `RELAY_URL` | empty | set by the seeder to Synaplan's relay once it exists |
 | `PUSH` | `DELAY_SECONDS` | 20 | §8.4 |
+| `PROJECTS` | `MAX_SOURCES` | 500 | per project, from PJ50 on (50 until then; a code default, no row is seeded) |
+| `PROJECTS` | `MEDIA_READ_AT_ONCE` | 20 | more pictures, films or sound files in one request are stored unread (§20.4) |
+| `PROJECTS` | `MAIL_MAX_ATTACHMENTS` / `MAIL_MAX_DEPTH` | 25 / 2 | §20.3 |
+| `PROJECTS` | `CALENDAR_FILE_MAX_EVENTS` | 500 | §21 |
+| `PROJECTS` | `EXPORT_MAX_MB` | 2048 | §22 |
+| `PROJECTS` | `SHARING_ENABLED` | 0 | members, writing together, the People tab (R3). Takes the place of `SHARED_CHATS.ENABLED`, which is not built (§0 #124) |
+| `PROJECTS` | `CALDAV_ENABLED` / `OPENPROJECT_ENABLED` | 0 / 0 | the connectors of §25 |
+
+Which flag turns on in which step: `PROJECTS.ENABLED` in PJ53,
+`BOARD_ENABLED` in PJ55, `CALENDAR_FEED_ENABLED` in PJ58, `SHARING_ENABLED`
+in PJ62; every other flag in the step that ends its own gate (`06` §5).
 
 Env pins follow the module pattern: `PROJECTS_ENABLED` (as built in PJ3; set wins over the database), later `SHARED_CHATS_ENABLED`, `LOOP_ENABLED`, `PUSH_ENABLED`. No new compose line is needed for the four flags;
 if one turns out to be, it is an ask-first item.
@@ -872,7 +899,9 @@ if one turns out to be, it is an ask-first item.
 `push.device.added`, `push.device.removed`, `project.item.undone`,
 `project.mail.sent`, `project.mail.failed`, `project.inbox.accepted`,
 `project.inbox.refused`, `project.watch.created`, `project.watch.reported`,
-`project.feed.renewed`, `project.sender.confirmed`, `project.item.shared`.
+`project.feed.renewed`, `project.sender.confirmed`, `project.item.shared`,
+`project.exported`, `project.model.pinned`, `project.budget.set`,
+`project.link.created`, `project.link.removed`.
 Tool calls keep
 `tool.executed`, with `run`, `sender_id` and, in a shared chat, the app
 owner.
@@ -1065,3 +1094,327 @@ owner.
 - **Cost.** A check without a model call is free for the person; a model
   call (only to word the report) counts to the creator. A watch never buys,
   fills a form or signs in.
+
+## 19. The memory wall (R1)
+
+§0 #138. A chat with `BCHATS.BPROJECTID` set is a project chat.
+
+- **One question, one class.** `Service/Project/ProjectMemoryWall` answers
+  whether personal memory is closed for a chat or a message. Every path
+  below asks it. None decides on its own.
+
+| Path | Class today | In a project chat |
+| ---- | ----------- | ----------------- |
+| Reading memories into a turn | `Service/Memory/ChatMemoryContextLoader` | nothing is loaded; the reason is logged as `project` |
+| Queuing the extraction after a turn | `PendingMemoryExtraction` (from `ChatHandler` and `MediaTurnMemory`), `MemoryExtractionDispatcher` (from `StreamTurnFinisher`) | nothing is queued |
+| The memory block of a `chat` run | `Service/Chat/Loop/*` | absent |
+| The "other chat" tail | `Service/Digest/DigestSearchService`, `MessageRepository::findRecentOtherChatTail` | a project chat is never the source and never gets one |
+| Digests and long-term memory | `Service/Digest/*` | messages of project chats are left out |
+
+- **Also after the chat has left.** A message written while its chat was
+  in a project is marked (the per-message meta, key `project`). A marked
+  message is never input to personal memory, to a digest or to the tail,
+  also after the chat was moved out of the project.
+- **The other direction.** A project chat gets the project's instructions,
+  its files and, from R2 on, its notes (§13, `05` §4). It gets nothing the
+  person said elsewhere.
+- **Fail closed.** `ProjectMemoryReadersTest` lists every class under
+  `backend/src` that touches `UserMemoryService`,
+  `MemoryExtractionService`, the `user_memories` collection, the digests
+  or the tail. Each is on the "asks the wall" list or on the "never sees
+  a chat" list, with one line of reason. A class on neither list fails
+  the build (G24).
+- **Shared projects (R3)** change nothing: the wall holds for every
+  member.
+
+## 20. Project files (R1)
+
+§0 #145–#147. The API keeps the word `sources`; the page says "Files".
+
+### 20.1 `BPROJECTFILES` (Ask — §0 #149)
+
+One row per file of a project, beside its `BFILES` row.
+
+| Column | Type | Meaning |
+| ------ | ---- | ------- |
+| `BFILEID` | bigint PK | the `BFILES` row |
+| `BPROJECTID` | bigint, index | |
+| `BGROUP` | varchar(64) null | the group it is shown under; null shows under "Other" |
+| `BGROUPBY` | varchar(8), default `ai` | `ai` \| `person`. The sorter never changes a row with `person` |
+| `BSUMMARY` | varchar(300) null | one line of what was read |
+| `BORIGIN` | varchar(8) | `upload` \| `link` \| `text` \| `chat` \| `made` \| `mail` (an attachment of a mail) |
+| `BPARENTFILEID` | bigint null, index | the mail this file was attached to |
+| `BCHATID` | bigint null, index | the chat it was attached or made in |
+| `BTAKENAT` | datetime null (UTC) | when a picture or film was taken, or a mail's date |
+| `BMETA` | json null | for a mail: from, to, date, subject, and what was left out with the reason |
+| `BVISIBILITY` | varchar(8), default `project` | `project` \| `private`. Always `project` until projects are shared (§23) |
+| `BADDEDBY` | bigint | |
+| `BCREATED` | datetime | |
+
+Index on (`BPROJECTID`, `BGROUP`). Raw idempotent SQL. The migration adds
+a row for every source that already exists, with its origin taken from
+`BFILES.BSOURCE`; running it twice changes nothing. Rows go with the
+file, with the project and with the account (`ProjectEraser`, G29).
+
+### 20.2 What becomes a project file
+
+| Way in | Origin | Rule |
+| ------ | ------ | ---- |
+| A drop on the project page, "New → Upload files" | `upload` | the source upload of PJ3 |
+| "New → Add a link", "Write a text" | `link`, `text` | as built in PJ3 |
+| A file attached to a message in a project chat | `chat` | the file gets the project's folder key and a row; the chat still shows it as its attachment |
+| A file the AI makes in a project chat: document, sheet, slides, page, picture, film, sound, research report | `made` | the same; a file marked short-lived (`BEPHEMERAL`) never joins |
+| An attachment of a mail that is a project file | `mail` | §20.3 |
+
+- The project is read from the chat's row on the server, never from the
+  request.
+- A full project (`MAX_SOURCES`) does not stop a chat: the file stays a
+  chat attachment, and the chat says so once.
+- Deleting the chat keeps the file in the project. Moving the chat out of
+  the project keeps it too; the chat still shows its own attachments and
+  no longer searches the project (§0 #7).
+- Moving a chat into a project does not take its old attachments along.
+
+### 20.3 Mails
+
+- `eml` and `msg` join `FileStorageService::ALLOWED_EXTENSIONS` and the
+  two `accept` lists of the frontend. They are accepted in the library,
+  in a chat and in a project.
+- Tika reads the mail in its own container. One call gives the text and
+  the headers, one the attachments as bytes (its recursive and unpack
+  endpoints). PJ49 proves both against the pinned image before anything
+  else.
+- **The mail's file.** Its text is `From`, `To`, `Cc`, `Date`, `Subject`
+  and the body as plain text. HTML is reduced to text on the server. The
+  browser never gets a mail's HTML, and nothing is fetched from the
+  internet for a mail.
+- **Attachments** are stored through the normal upload path, so the list
+  of endings, the size limit and every check apply to each one. Each is a
+  file of its own with `BSOURCE = mail_attachment` and the mail's file ID
+  in `BSOURCEID`. In a project it also has `BORIGIN = mail` and
+  `BPARENTFILEID`, and it is sorted like any file.
+- **Limits.** At most `MAIL_MAX_ATTACHMENTS` (25) per mail. A mail inside
+  a mail is read as a mail, to a depth of `MAIL_MAX_DEPTH` (2). A picture
+  that is shown inside the body and is smaller than 10 KB is left out
+  (logos). An archive is stored, never unpacked. What is left out is
+  named with its reason on the mail's row.
+- **Names.** An attachment's name is cleaned like the name of an upload.
+  It never decides a path.
+- **A calendar part** (`text/calendar`) is kept as an `.ics` attachment.
+  R2 reads it (§21).
+- **What cannot be read** (encrypted, broken) ends as `failed` with one
+  sentence. Nothing is guessed.
+- **Without Tika.** Tika is optional (`tika.enabled` is off by default in
+  the chart). Without it a mail is stored and ends as `failed` with the
+  sentence that says why. The upload itself works, and nothing else
+  changes.
+- **Fixtures** hold no real person's mail. `.eml` files are written for
+  the test. `.msg` files come from Apache Tika's test documents
+  (Apache-2.0), named in a notice file beside them.
+
+### 20.4 Groups and the "Read:" line
+
+- After a file is read and indexed, one unit on `async_ai_low` makes one
+  call of the person's sort model with a structured answer
+  `{group, summary}`. Input: the file's name and kind, the first 2,000
+  characters of its text or description, the project's groups and the
+  project's language.
+- The group is one of the project's groups or a new name of one to three
+  words. The answer is cleaned the way `FileGroupSorter` cleans it: one
+  line, at most 64 characters, no control characters. An answer that
+  fails the clean-up leaves the group empty.
+- A row with `BGROUPBY = person` is never changed by this unit.
+- No sort model, no text, or no room in the person's budget: the file
+  keeps an empty group and no line. Nothing fails.
+- **Many at once.** A request that adds more than
+  `PROJECTS.MEDIA_READ_AT_ONCE` (20) pictures, films or sound files stores
+  them unread. The page shows one line with the count and "Read them
+  now"; `POST …/sources/read` starts the reading.
+- A picture's capture time goes into `BTAKENAT` when the server can read
+  it. Position and place names are PJ73.
+- A person moves a file with `PATCH …/sources/{fileId}` `{group}`
+  (`BGROUPBY` becomes `person`) and renames a group with
+  `POST …/groups/rename` `{from, to}`. Renaming onto an existing name
+  merges the two.
+- The page says "Sorted into {group} · Undo" once per upload. Undo takes
+  the group away again and marks the files `person`, so they are left
+  alone.
+
+### 20.5 What the list returns
+
+`GET /projects/{uuid}/sources` gains per row: `group`, `summary`,
+`origin`, `parentId`, `attachments` (a count, for a mail), `mail`
+(`from`, `date`, `subject`), `takenAt`, `thumbUrl` and `unread` (stored,
+not read yet). The number of database queries does not grow with the
+number of files (G31).
+
+## 21. Calendar files (R2)
+
+§0 #151. Needs `sabre/vobject` (§0 #150).
+
+- **Out, the feed.** The subscription of §16, plus every `task` in state
+  `open` with a due day that the member may see, as an all-day `VEVENT`
+  on that day. Its `UID` is the item's `BUUID`.
+- **Out, a file.** `GET /projects/{uuid}/items/{itemUuid}.ics` gives one
+  date as an iCalendar file with the same `UID` as in the feed, so a
+  calendar that has both shows it once.
+- **In.** An `.ics` project file, and the calendar part of a mail that is
+  a project file (§20.3), are read once after indexing. Every event
+  becomes a `date` item in state `proposed` with `BSOURCEKIND = file` and
+  the file as `BSOURCEID` (stage 3 of `05` §3). An event whose `UID`
+  matches a proposal from the same file updates it instead of adding one.
+  A cancelled event proposes to drop its date.
+- **Limits.** 1 MB and `CALENDAR_FILE_MAX_EVENTS` (500) per file. A
+  repetition is taken over when it uses only what PJ30 allows (`FREQ`,
+  `INTERVAL`, `BYDAY`, `COUNT`, `UNTIL`). Otherwise the first occurrence
+  is proposed and its detail says that it repeats.
+- **Zones.** `TZID` is honoured, Windows zone names are mapped, a time
+  without a zone is read in the project's zone, and an all-day event
+  stays on its day (G35).
+- Everything the server writes as iCalendar goes through one writer and
+  is read back by the parser in a test.
+
+## 22. Taking a project along (R2)
+
+§0 #152. `GET /projects/{uuid}/export` answers one ZIP.
+
+| Path in the ZIP | Holds |
+| --------------- | ----- |
+| `files/{group}/{name}` | every project file the caller may see, as it was uploaded or made |
+| `tasks.csv` | the tasks: title, state, due, person, belongs to, source, created, changed. RFC 4180, UTF-8, one header row |
+| `dates.ics` | the dates, as §21 writes them |
+| `costs.csv`, `decisions.csv` | when there are some |
+| `notes.md` | the notes, one per line, with who and when |
+| `chats/{title}.md` | the project's chats the caller may see, as today's chat export writes them |
+| `project.json` | name, instructions, zone, currency, every item with every field, the list of files with group and line. Its schema is `docs/schemas/project-export.schema.json` |
+
+- Proposed and dropped items are in `project.json` only, marked as such.
+- Nothing private of another member is inside (G36, G38).
+- The ZIP is written piece by piece and never held in memory. Above
+  `PROJECTS.EXPORT_MAX_MB` (2048) the answer is one sentence, and
+  `?group=` exports one group at a time.
+- The export holds no secret: no feed address, no forwarding address.
+
+## 23. Private things in a shared project (R3)
+
+Adds to §6, §7 and §13, for §0 #55 and #99.
+
+- A file attached or made in a chat that is private in a shared project
+  has `BVISIBILITY = private`. Only its author sees it: in the list, in
+  search, in the export and in the context of an answer. Sharing the chat
+  with the project, or "Show to everyone" on the file, makes it
+  `project`.
+- How the search leaves the private files of others out is decided in the
+  brief of PJ20 and tested by G38: a list of file IDs to leave out, or a
+  folder key of its own per member.
+- Every way out of a project is on one list in a test (G38): board,
+  status text, overview mail, calendar feed, search, export, "Since you
+  were here", realtime events, files list, the context of an answer. A
+  new way out without a row fails the build.
+
+## 24. The AI in a project chat (R3)
+
+### 24.1 When it answers (§0 #141)
+
+```
+members who can write in this chat = 1   ──► every message gets an answer
+otherwise:
+    the message names the AI             ──► answer, headed "Reply to {name}"
+    the message replies to an answer     ──► answer
+    anything else                        ──► stored and shown, no answer
+```
+
+- **Naming the AI:** one of `@ai`, `@ki`, `@ia`, `@yz`, `@synaplan`, in
+  any case, as a word of its own, outside quoted text and code. The `@`
+  popup of the composer inserts it. The list is one constant.
+- A message without an answer makes no call to the chat model. It still
+  goes to the extraction of §13, so tasks, dates and notes are kept from
+  it, with the "Added: … · Undo" line under it.
+- `@Name` of a member keeps its meaning from §6.1: no answer.
+- One run per chat and the queue of §6.1 stay.
+- `ProjectChatAddressing` is a rule class without a model. The corpus of
+  G39 runs against it.
+
+### 24.2 Which model (§0 #140)
+
+- `BPROJECTS.BMODELID` (bigint null, Ask — §0 #149). Null: each sender's
+  own Chat model, with today's choice per message. Set: that model
+  answers every message in the project's chats.
+- The pin is applied on the server after the request is read. A `modelId`
+  in the request is ignored in a pinned project. "Again" and a `chat` run
+  use the pin too.
+- Before a pinned model is called, the sender's group policy is asked
+  (`MODELS.ALLOWED`). Not allowed: no call, and one sentence that names
+  who set the model.
+- Only the owner sets or clears the pin, and only to a model the owner
+  may use.
+- Extraction, status and sorting stay on each member's own small models
+  (§0 #109). The pin is about answers.
+- Where a group is "local only" (roadmap row 41) and the pinned model is
+  not local, the stricter rule wins: no call.
+
+### 24.3 Who pays (§0 #126)
+
+§5 with the project as the key instead of the chat. `BPROJECTBUDGETS`
+(Ask — §0 #149): `BPROJECTID`, `BPERIOD` (`YYYY-MM`), `BOWNERID`,
+`BAMOUNTMICRO`, `BSPENTMICRO`, `BRESERVEDMICRO`, `BEXHAUSTEDAT`; unique on
+(`BPROJECTID`, `BPERIOD`). The owner's own use never counts. A new month
+is a new row. Reserving stays one atomic statement per model call.
+
+## 25. Connectors (Final)
+
+§0 #143. The board is the store. A connector mirrors a project into one
+outside place and back. It is optional, per project, and set up by a
+member who has rights on both sides.
+
+| Rule | |
+| ---- | - |
+| What goes | `task` and `date` items in state `open` or `done` with visibility `project`. Never a proposal, a private item, a note, a cost or a decision |
+| Identity | Each item keeps the outside ID and its version mark in `BPROJECTLINKS` (Ask — §0 #149). A second run changes nothing |
+| Clash | Both sides changed since the last run: the later change wins, the other is kept in the item's history |
+| Delete | A delete outside drops the item here, where it can be restored. A drop here deletes outside |
+| People | Matched by e-mail address. No match leaves the person empty and keeps the name as text |
+| Failure | The outside is down or refuses: nothing is lost, the next run goes on, and the project says since when it is out of step |
+| Credentials | Stored like any connection (`BCONNECTIONS`, the vault), never in the project |
+
+| Synaplan | CalDAV (PJ66) | OpenProject (PJ68) |
+| -------- | ------------- | ------------------ |
+| `date` | `VEVENT` | a work package of type milestone, or one with start and finish |
+| `task` | `VTODO` | a work package of type task |
+| title, detail | `SUMMARY`, `DESCRIPTION` | subject, description |
+| due, start, end, all day | `DUE`, `DTSTART`, `DTEND` | due date, start date |
+| repetition | `RRULE` | not carried |
+| done | `STATUS:COMPLETED` | a closed status |
+| person | left out, or `ATTENDEE` | assignee |
+
+The spikes PJ65 and PJ67 fix both tables before a line of a connector is
+written.
+
+## 26. Where a gate's tests live
+
+Every test of a gate names the gate in its docblock or title
+(`Gate G24`), so one search finds them. The places are proposals; a step
+may pick a better one of the same kind.
+
+| Gate | Kind | Place |
+| ---- | ---- | ----- |
+| G24 | integration, and a list test | `backend/tests/Integration/Service/Project/`, `backend/tests/Architecture/ProjectMemoryReadersTest.php` |
+| G25 | corpus with gold files | `backend/tests/Fixtures/mail/`, `backend/tests/Integration/Service/File/` |
+| G26 | integration | `backend/tests/Integration/Service/Project/` |
+| G27 | live corpus, and recorded answers | `backend/tests/Eval/ProjectFiles/` (`corpus.json`, `run.php`), unit tests for the clean-up |
+| G28, G38 | route list test | `backend/tests/Controller/ProjectAccessMatrixTest.php` |
+| G29 | table list test | `backend/tests/Integration/Service/Project/ProjectErasureCoverageTest.php` |
+| G30, G32, G34, G42 | Playwright | `frontend/tests/e2e/tests/projects*.spec.ts`, `layout.spec.ts` |
+| G31, G37 | query count | `backend/tests/Integration/Service/Project/` |
+| G35 | corpus with gold files | `backend/tests/Fixtures/calendar/` |
+| G36 | integration | `backend/tests/Integration/Service/Project/` |
+| G39 | corpus without a model | `backend/tests/Unit/Service/Project/` |
+| G40, G41, G43 | integration | `backend/tests/Integration/Service/Project/` |
+| G14–G17, G20, G23 | live corpus | `backend/tests/Eval/ProjectBoard/` |
+| G44, G45 | against containers and recorded answers | decided by the spikes PJ65 and PJ67 |
+
+A live corpus costs money and cannot run in CI. Its answers are recorded
+once. The checks on what the server does with an answer (clean-up, stage,
+limits) run in CI on the recordings. The live run is repeated before a
+flag flips and whenever the prompt or the default model changes; its
+numbers go into `STATUS.md` with the command.

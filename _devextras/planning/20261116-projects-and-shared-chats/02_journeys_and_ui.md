@@ -13,10 +13,32 @@ width included.
 | **Ben** | Ana's partner. Member. Has his own Synaplan account, his own Notion. | To write in Ana's chat without setting anything up; his notes stay his. |
 | **Cem** | Runs Synaplan on his own server for a small office. Uses the store app. | The same app behaviour as on the cloud, with his data on his server. |
 
-Whether phase C is built for Ana first (a household: GMX or Gmail, phone
-first) or for a team (Microsoft 365, Nextcloud, desktop first) is open
-(master plan §0 #111). The journeys below use Ana; J-PJ-15 and J-PJ-19 are
-written so that both work.
+The core is general, for every purpose (master plan §0 #128). Ana, Ben
+and Cem carry J-PJ-1 to J-PJ-20. From J-PJ-21 on the journeys use the four
+reference projects of [`06_release_plan.md`](./06_release_plan.md) §1:
+
+| Name | Project | Who |
+| ---- | ------- | --- |
+| **Mira** | "Flat in Hamburg": buy and renovate | Private person, with her partner. Mails in Outlook and Thunderbird |
+| **Tom** | "Demo for Nordwind": a sales demo with film clips and made pages | Sales, with two colleagues |
+| **Kim** | "Project Falcon": buying a company | Managing director, with three advisers. Confidential |
+| **Jo** | "50th at the castle": 120 guests, a band, a caterer | Private person, with four helpers |
+
+**State of the earlier journeys on 2026-11-29.** The text below stays as
+written; these rows say what a later decision changed.
+
+| Journey | Changed by | Now |
+| ------- | ---------- | --- |
+| J-PJ-1 | §0 #137, #146 | The tab is "Files"; files drop anywhere and sort themselves (J-PJ-21) |
+| J-PJ-6 | §0 #124 | Writing together happens in a project chat, not in a plain chat |
+| J-PJ-7 | §0 #126 | The amount is per project and month, under AI → Model |
+| J-PJ-8 | §0 #125 | Apps are off in shared project chats; the switches come later |
+| J-PJ-9 | §0 #122, #139 | The entry is a note under AI → Memory |
+| J-PJ-10 | §0 #138 | Dropped: a project never uses personal memories, there is no choice |
+| J-PJ-12 | `05` §3 | The first plan is one proposal with "Add all" |
+| J-PJ-13 | §0 #141 | In a group Ben's message gets the "Added" line and no answer |
+| J-PJ-14 to J-PJ-17 | §0 #135 | Final set; J-PJ-17 after that |
+| J-PJ-18 | §0 #137 | On a phone the chat is the first tab, not a second bar |
 
 ## 2. Journeys
 
@@ -378,6 +400,173 @@ what it **must survive**.
 - **Must survive:** a scanned PDF without text (nothing proposed, no
   error); a local Ollama model as Chat model; the loop switched off.
 
+### J-PJ-21 — A research place in ten minutes (R1)
+
+1. Chats panel → "Projects" → "New project". Mira types "Flat in
+   Hamburg". The page opens on Files with one sentence and "New".
+2. She drops the exposé, three loan offers, eight photos and a mail she
+   saved from Thunderbird anywhere on the page. Each row says "Reading…",
+   then shows one line of what was read. A toast says "Sorted into
+   Offers · Undo".
+3. The files stand under Offers, Mails and Photos. Through a row's menu
+   she moves one offer to a new group "Bank". It stays there.
+4. Chats → "New chat": "Which offer is cheapest over ten years?" The
+   answer names the three files.
+
+- **Found:** Chats panel, "Projects"; the Files tab.
+- **Undo:** "Undo" in the toast; "Move to …"; delete a file (confirm).
+- **Must survive:** 150 photos in one drop (stored; one line "150 pictures
+  and films added. Read them now"); a file of 128 MB; a kind of file that
+  is not accepted (one sentence, the others go on); a reload while
+  reading; no sort model (everything under "Other", nothing fails); phone
+  width; the keyboard only ("New → Upload files").
+
+### J-PJ-22 — A mail as a file (R1)
+
+1. Mira drags a mail out of classic Outlook onto the page. It lands as one
+   row: sender, date, "2 attachments". The two PDFs stand in their own
+   groups, each with "from the mail of Dr. Weiss".
+2. She opens the mail: sender, date, subject and the text. No picture from
+   the internet, no HTML.
+3. On her laptop with new Outlook the same drag brings nothing. The page
+   says: "Your mail program did not hand over the mail. Drag it to the
+   desktop first, then drop the file here."
+
+- **Found:** the same drop as for any file.
+- **Undo:** delete the mail; the dialog asks whether its attachments go
+  too.
+- **Must survive:** an attachment that is not accepted (named on the
+  mail's row with the reason); a mail inside a mail; 30 attachments (25
+  are taken and the row says so); an encrypted mail ("Could not be read"
+  with the reason); a mail with a tracking picture (nothing is fetched).
+
+### J-PJ-23 — What the project makes stays in the project (R1)
+
+1. Tom opens Files → "New" → "Create with AI: Web page". A new chat opens
+   with the sentence started. He finishes it: "… a one-page demo for
+   Nordwind with our three film clips."
+2. The answer shows the page as a card. Under Files it stands in a group,
+   marked "made in the chat".
+3. He asks for a Word handout in the same chat. It appears under Files
+   too.
+4. He drops a film clip of 90 MB into the chat. It is under Files, and a
+   second chat can quote what is said in it.
+
+- **Found:** the card in the chat, as today; the Files tab.
+- **Undo:** delete the file under Files; the chat keeps its message.
+- **Must survive:** the chat is deleted (the files stay); the chat is
+  moved out of the project (the files stay in the project); the project
+  is full (the file stays in the chat, and the chat says so once); a made
+  page with a script (it opens in the closed frame).
+
+### J-PJ-24 — The project keeps to itself (R1)
+
+1. Mira's account remembers that she is a vegetarian. In "Flat in
+   Hamburg" she asks for a housewarming menu. Nothing about vegetarian
+   food shows unless she says it there.
+2. In the project she writes that her limit is 420,000 €. In a plain chat
+   the next day she asks what she can afford. The number is not known
+   there.
+3. The AI tab says the rule in one sentence.
+
+- **Found:** the sentence on the AI tab.
+- **Undo:** none. It is a rule, not a setting (§0 #138).
+- **Must survive:** a turn with a file; a long-working answer; moving the
+  chat out of the project (what was said inside stays inside).
+
+### J-PJ-25 — Dates from a file and from a mail (R2)
+
+1. Jo drops the caterer's offer and the castle's mail, which carries an
+   invitation, into "50th at the castle".
+2. Overview shows "To confirm · 3": the tasting on 14 March at 15:00
+   "from the mail of Schloss Berg", the deposit of 1,500 € by 1 March and
+   the cost of 9,800 €, both "from Offer Tafelfreude.pdf".
+3. She adds all three. Calendar → "Add to my calendar": her phone
+   subscribes, and the tasting is there.
+4. On the tasting's row: "Download as calendar file". She attaches it to
+   a mail to her sister.
+
+- **Found:** "To confirm" on Overview; the Calendar tab.
+- **Undo:** ✕ on a proposal; an added item like any item; "Renew
+  address" for the subscription.
+- **Must survive:** an invitation from another time zone; an invitation
+  that is changed and sent again (the proposal is updated, not doubled);
+  a cancelled one (it proposes to drop the date); a calendar file with
+  2,000 dates (refused with one sentence).
+
+### J-PJ-26 — Take it with you (R2)
+
+1. Project menu `⋯` → "Export". A ZIP downloads.
+2. Inside: the files in their groups, `tasks.csv`, `dates.ics`,
+   `notes.md`, `project.json` and the chats.
+3. She opens `tasks.csv` in a spreadsheet and `dates.ics` in her calendar.
+
+- **Found:** the project's menu.
+- **Undo:** nothing to undo.
+- **Must survive:** a project of 3 GB (one sentence; export one group at a
+  time); a file name with umlauts and a slash; two groups whose names
+  differ only in case.
+
+### J-PJ-27 — One model for a confidential project (R3)
+
+1. Kim opens AI → Model in "Project Falcon" and picks "One model for
+   everyone", a local model.
+2. Under People she invites two advisers. Each has another model of their
+   own.
+3. Every answer in the project comes from the local model. Their composer
+   shows it, locked: "Set by Kim for this project".
+4. A third adviser's group may not use that model. His message gets one
+   sentence, not an answer.
+
+- **Found:** the AI tab; the model control at the composer.
+- **Undo:** "Each person's own model".
+- **Must survive:** a request that names another model (ignored);
+  "Again"; a long-working answer; the model is switched off by an admin
+  (one sentence, no silent change to another model).
+
+### J-PJ-28 — People talk, the AI listens (R3)
+
+1. Ben: "I'll call the notary on Monday." Carla: "Then I take the bank."
+   No answer from the AI. Under each message: "Added: … · Undo".
+2. Carla: "@AI which of the three loan offers is cheapest over ten
+   years?" The answer is headed "Reply to Carla".
+3. Ben replies to that answer with a second question. It is answered
+   without `@AI`.
+
+- **Found:** the composer says "@AI for an answer"; the `@` popup lists
+  people, the AI and files.
+- **Undo:** "Undo" under a message; delete an answer like any message.
+- **Must survive:** `@AI` inside a quote (no answer); a member alone in a
+  private chat of the project (always an answer); two messages in the
+  same second; a member who can only view (cannot write).
+
+### J-PJ-29 — Write to everyone (Final)
+
+1. People → "Write to everyone". The mail preview opens with all helpers
+   in BCC, a subject, and a text drafted from the open tasks.
+2. Jo changes a sentence and presses "Open in mail app". Her mail program
+   opens with everything filled in.
+
+- **Found:** the People tab.
+- **Undo:** "Cancel". Nothing is sent before she sends it herself.
+- **Must survive:** 120 addresses (when the mail program cannot take
+  them, the text is copied and the addresses come as a list); a member
+  without an address.
+
+### J-PJ-30 — In step with the team's task list (Final)
+
+1. Kim has a connection to the team's calendar server under Apps. In the
+   project's menu she picks "Keep in step with …" and a task list there.
+2. The open tasks and dates appear in the list. A colleague ticks one in
+   Thunderbird.
+3. A minute later it is done in Synaplan, and its history says where.
+
+- **Found:** the project's menu; a mark on Tasks and Calendar.
+- **Undo:** "Stop keeping in step". Both sides keep what they have.
+- **Must survive:** both sides change the same task; the server is down
+  for a day; a private task (it never leaves); the list is deleted
+  outside.
+
 ## 3. Wireframes
 
 ### 3.1 Chats panel
@@ -399,7 +588,15 @@ what it **must survive**.
 
 ### 3.2 Project page
 
-The agreed look is [`mockups/project-page.html`](./mockups/project-page.html).
+**The tabs and the wireframes of each release are in
+[`06_release_plan.md`](./06_release_plan.md) §4** (§0 #137): Chats · Files ·
+AI in R1; two panes with Overview · Tasks · Calendar · Files · AI in R2;
+People added in R3. There is no "More" menu. Where the skeleton below
+shows "More", "Dates" or a bar on the phone, `06` §4 wins. PJ54 brings the
+mockup in line before PJ32 builds the page.
+
+The look agreed on 2026-11-26 is
+[`mockups/project-page.html`](./mockups/project-page.html).
 The wireframes below are its skeleton.
 
 **After two weeks** (laptop):
@@ -666,6 +863,53 @@ are identical in every locale.
 | Tell you when an answer is ready? | Bescheid geben, wenn eine Antwort fertig ist? | ¿Avisarte cuando una respuesta esté lista? | Vous prévenir quand une réponse est prête ? | Bir yanıt hazır olduğunda haber verelim mi? |
 | Your answer is ready (push) | Deine Antwort ist fertig | Tu respuesta está lista | Votre réponse est prête | Yanıtın hazır |
 | Synaplan is waiting for you (push) | Synaplan wartet auf dich | Synaplan te está esperando | Synaplan attend votre réponse | Synaplan seni bekliyor |
+| Calendar | Kalender | Calendario | Agenda | Takvim |
+| People | Personen | Personas | Personnes | Kişiler |
+| AI | KI | IA | IA | Yapay zekâ |
+| Chats | Chats | Chats | Chats | Sohbetler |
+| New | Neu | Nuevo | Nouveau | Yeni |
+| Upload files | Dateien hochladen | Subir archivos | Importer des fichiers | Dosya yükle |
+| Add a link | Link hinzufügen | Añadir un enlace | Ajouter un lien | Bağlantı ekle |
+| Write a text | Text schreiben | Escribir un texto | Écrire un texte | Metin yaz |
+| Create with AI | Mit KI erstellen | Crear con IA | Créer avec l'IA | Yapay zekâ ile oluştur |
+| Document · Sheet · Slides · Web page | Dokument · Tabelle · Folien · Webseite | Documento · Hoja de cálculo · Diapositivas · Página web | Document · Feuille de calcul · Diapositives · Page web | Belge · Tablo · Slaytlar · Web sayfası |
+| Search in the files … | In den Dateien suchen … | Buscar en los archivos… | Rechercher dans les fichiers… | Dosyalarda ara… |
+| Drop to add to {project} | Loslassen, um zu {project} hinzuzufügen | Suelta para añadir a {project} | Déposez pour ajouter à {project} | {project} projesine eklemek için bırak |
+| Sorted into {group} | In „{group}“ einsortiert | Ordenado en «{group}» | Classé dans « {group} » | "{group}" grubuna yerleştirildi |
+| Move to … | Verschieben nach … | Mover a… | Déplacer vers… | Şuraya taşı… |
+| Rename group | Gruppe umbenennen | Cambiar el nombre del grupo | Renommer le groupe | Grubu yeniden adlandır |
+| Other | Sonstiges | Otros | Autres | Diğer |
+| Read: {summary} | Gelesen: {summary} | Leído: {summary} | Lu : {summary} | Okundu: {summary} |
+| from the mail of {name} | aus der Mail von {name} | del correo de {name} | de l'e-mail de {name} | {name} adlı kişinin e-postasından |
+| made in the chat | im Chat erstellt | creado en el chat | créé dans le chat | sohbette oluşturuldu |
+| {count} attachments | {count} Anhänge | {count} adjuntos | {count} pièces jointes | {count} ek |
+| Not added: {name} ({reason}) | Nicht übernommen: {name} ({reason}) | No añadido: {name} ({reason}) | Non ajouté : {name} ({reason}) | Eklenmedi: {name} ({reason}) |
+| {count} pictures and films added. | {count} Bilder und Filme hinzugefügt. | Se han añadido {count} imágenes y vídeos. | {count} images et vidéos ajoutées. | {count} resim ve video eklendi. |
+| Read them now | Jetzt lesen | Leerlos ahora | Les lire maintenant | Şimdi oku |
+| Your mail program did not hand over the mail. Drag it to the desktop first, then drop the file here. | Dein Mail-Programm hat die Mail nicht übergeben. Zieh sie zuerst auf den Schreibtisch und dann die Datei hierher. | Tu programa de correo no ha entregado el mensaje. Arrástralo primero al escritorio y suelta aquí el archivo. | Votre logiciel de messagerie n'a pas transmis l'e-mail. Faites-le d'abord glisser sur le bureau, puis déposez le fichier ici. | E-posta programın iletiyi aktarmadı. Önce masaüstüne sürükle, sonra dosyayı buraya bırak. |
+| This project uses only what is in it. Your personal memories stay out. | Dieses Projekt nutzt nur, was in ihm liegt. Deine persönlichen Erinnerungen bleiben draußen. | Este proyecto solo usa lo que hay en él. Tus recuerdos personales se quedan fuera. | Ce projet n'utilise que ce qu'il contient. Vos mémoires personnelles restent en dehors. | Bu proje yalnızca içindekileri kullanır. Kişisel anıların dışarıda kalır. |
+| How the AI should answer in this project | So soll die KI in diesem Projekt antworten | Cómo debe responder la IA en este proyecto | Comment l'IA doit répondre dans ce projet | Yapay zekâ bu projede nasıl yanıt vermeli |
+| Add a note … | Notiz hinzufügen … | Añadir una nota… | Ajouter une note… | Not ekle… |
+| Export | Exportieren | Exportar | Exporter | Dışa aktar |
+| Download as calendar file | Als Kalenderdatei herunterladen | Descargar como archivo de calendario | Télécharger comme fichier d'agenda | Takvim dosyası olarak indir |
+| Drop a calendar file here to add its dates | Kalenderdatei hierher ziehen, um ihre Termine hinzuzufügen | Suelta aquí un archivo de calendario para añadir sus citas | Déposez ici un fichier d'agenda pour ajouter ses rendez-vous | Randevularını eklemek için bir takvim dosyasını buraya bırak |
+| Invite | Einladen | Invitar | Inviter | Davet et |
+| Model | Modell | Modelo | Modèle | Model |
+| Which model answers in this project | Welches Modell in diesem Projekt antwortet | Qué modelo responde en este proyecto | Quel modèle répond dans ce projet | Bu projede hangi model yanıt verir |
+| Each person's own model | Das eigene Modell jeder Person | El modelo propio de cada persona | Le modèle de chaque personne | Herkesin kendi modeli |
+| One model for everyone | Ein Modell für alle | Un modelo para todos | Un seul modèle pour tous | Herkes için tek model |
+| Set by {name} for this project | Von {name} für dieses Projekt festgelegt | Fijado por {name} para este proyecto | Défini par {name} pour ce projet | {name} tarafından bu proje için belirlendi |
+| {name} set a model for this project that your account may not use. | {name} hat für dieses Projekt ein Modell festgelegt, das dein Konto nicht nutzen darf. | {name} ha fijado para este proyecto un modelo que tu cuenta no puede usar. | {name} a défini pour ce projet un modèle que votre compte ne peut pas utiliser. | {name} bu proje için hesabının kullanamayacağı bir model belirledi. |
+| Write to the project … @AI for an answer | Schreib ins Projekt … @KI für eine Antwort | Escribe en el proyecto… @IA para una respuesta | Écrivez dans le projet… @IA pour une réponse | Projeye yaz… yanıt için @YZ |
+| Budget for members per month | Budget für Mitglieder pro Monat | Presupuesto mensual para los miembros | Budget mensuel pour les membres | Üyeler için aylık bütçe |
+| Write to everyone | An alle schreiben | Escribir a todos | Écrire à tous | Herkese yaz |
+| Keep in step with … | Abgleichen mit … | Mantener al día con… | Garder à jour avec… | Şununla eşitle… |
+
+The rows from "Calendar" on belong to `06` (2026-11-29). Three earlier
+rows are no longer painted: "Project memory only", "Project memory and my
+memories" (§0 #138) and "More" (§0 #137). "Dates" stays the word for the
+items; the tab is "Calendar". "Sources" and "Add source" give way to
+"Files" and "New" on the project page.
 
 A native speaker reads the es, fr and tr rows before the first PR that
 paints them. The existing read-only line of the question card
@@ -681,6 +925,10 @@ iteration, token, RAG, vector, index, embedding, grant, payer, quota,
 compaction, MCP, relay, wrap-up, agent (on the board), watcher, item,
 collection, metric, dashboard. Use: working, step, sources, memory, amount,
 budget, summarized, watching for you, what I remember, to confirm.
+Since 2026-11-29 also: sync, connector, pin, attachment extraction,
+parser, and on the project page "source" (say: file). CalDAV, WebDAV and
+OpenProject appear only on the row where that connection is set up. Use:
+files, groups, read, keep in step, one model for everyone.
 
 ## 5. States
 
@@ -702,6 +950,17 @@ budget, summarized, watching for you, what I remember, to confirm.
 | Calendar subscription | — | — | "Could not create the address" + retry | "Add to my calendar" absent |
 | "Added · Undo" line | absent when nothing was added | — (arrives after the answer) | nothing shown; the board is unchanged | absent |
 | Notifications (settings) | — | — | "Notifications are off for Synaplan on this phone" + how to turn on | section absent; in the browser always absent |
+| Files tab | "Drop files anywhere on this page, or press New. Every chat in this project can use them." + "New" | row "Reading…" | row "Could not be read" + reason + "Try again" | the page is absent |
+| A drop that brings no file | — | — | the sentence about the mail program (§4) | — |
+| Many pictures at once | — | "{count} pictures and films added." + "Read them now" | "Could not be read" on the rows that failed | — |
+| Group of a file | the file stands under "Other" | — | "Could not be moved" + retry; the file stays where it was | — |
+| AI tab | the instructions field with its hint | — | "Could not be saved" + retry; the text stays in the field | — |
+| AI → Memory | "Nothing noted yet. Say it in the chat, or add a note here." | skeleton | retry | segment absent |
+| Calendar file | — | row "Reading…" | "This calendar file could not be read" or "This calendar file has too many dates" | the drop target is absent |
+| Export | — | the menu entry says "Preparing…" | "The project is too large for one export. Export one group at a time." | entry absent |
+| People tab | "Only you so far" + "Invite" | skeleton rows | retry | tab absent |
+| AI → Model | "Each person's own model" is selected | — | "Could not be saved" + retry | segment absent |
+| An unanswered message in a group | the composer says "@AI for an answer" | — | — | every message is answered, as today |
 
 ## 6. Exit bullets
 

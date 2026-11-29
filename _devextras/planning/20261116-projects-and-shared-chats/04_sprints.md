@@ -11,6 +11,13 @@ Every brief ends with the gate of root `AGENTS.md`: `make ci-local`
 unfiltered, `make test-e2e` when the UI, a route or chat is touched, all
 five locales, the five exit bullets for an `ota-candidate` step.
 
+**Since 2026-11-29 the order of work is
+[`06_release_plan.md`](./06_release_plan.md) §5.** The phase headings below
+stay as the home of the older briefs. The briefs of the releases, PJ48 to
+PJ74, are at the end of this file as step cards (`06` §7), and every
+step also follows G0 of `06` §6. A line that starts with **2026-11-29:**
+in an older brief says what `06` changed in it.
+
 ---
 
 ## Phase 0 — measure
@@ -300,6 +307,11 @@ start while B is still open. Before PJ32 the mockup gets a second project,
   /projects/{uuid}/undo`; the `project.item` event with `messageId`;
   `project_plan` as the one loop tool.
 - **Exit:** G14–G17, G20.
+- **2026-11-29:** release 2, with the three stages and the one store of
+  `05` §3 and §4: the call returns items only, among them notes; PJ21 is
+  not built. Personal memory is not touched at all (PJ48). The corpus has
+  56 turns if §0 #158 is ticked. Also G23. From R3 on the same call runs
+  for a message that gets no answer (§0 #141).
 
 ### PJ32 — project page with chat and board side by side
 
@@ -325,6 +337,13 @@ start while B is still open. Before PJ32 the mockup gets a second project,
   the old tabs become the "More" menu.
 - **User-flow:** J-PJ-12, J-PJ-18, both themes, phone width.
 - **Exit:** the five bullets; `make -C frontend test-e2e-layout`.
+- **2026-11-29:** release 2. The page is `06` §4, R2: one strip of tabs,
+  Overview · Tasks · Calendar · Files · AI, and no "More" (§0 #137). The
+  Chats tab of R1 becomes the chat pane; the other chats are behind its
+  title. The tabs are always there and a new project opens on Files. On a
+  phone the chat is the first tab. Needs PJ54 (the mockup, walked). Gates
+  G34 and G37. Tasks get the pills All · Open · Done; the calendar is a
+  list.
 
 ### PJ33 — a written status and a first plan
 
@@ -368,6 +387,12 @@ start while B is still open. Before PJ32 the mockup gets a second project,
 - **Tests first:** Vitest for the three states of the choice; Playwright
   for the conflict journey with two accounts.
 - **Exit:** the five bullets.
+- **2026-11-29:** release 2, reduced. There is no memory choice (§0 #138):
+  the step builds the notes list under AI → Memory only: add, correct,
+  delete, with who said it and where (§0 #139, `05` §4). No composer
+  entry, no lock. Tests: a note added by hand is in the context of the
+  next answer of a new chat (G23); a deleted note is not. The conflict
+  journey with two accounts moves to R3 (G12).
 
 ### PJ34 — search all chats of a project
 
@@ -432,6 +457,10 @@ Later.
   `webcal://`, renew); flag `PROJECTS.CALENDAR_FEED_ENABLED`.
 - **User-flow:** J-PJ-19 on a phone.
 - **Exit:** G22; the five bullets.
+- **2026-11-29:** release 2. The feed also carries every open task with a
+  due day as an all-day entry (§0 #151, `03` §21). The feed and the file
+  of PJ56 share one writer. Also G35. Checked once by hand in Outlook,
+  Thunderbird, Apple Calendar and Google Calendar.
 
 ### PJ38 — mail preview to decline, move and follow up
 
@@ -478,6 +507,12 @@ writing into calendars (§0 #103).
 - **Touches:** new `Service/Chat/Shared/*`.
 - **Exit:** the tests; a chat that was never shared behaves exactly as
   before.
+- **2026-11-29:** release 3. Writing together exists in project chats
+  only (§0 #124): no `edit` on a plain conversation, and the flag is
+  `PROJECTS.SHARING_ENABLED`. The memory switches are already there
+  (PJ48, G24). The AI no longer answers every message: PJ59 builds the
+  rule of §0 #141; this step stores the author and keeps the queue.
+  Gate G38.
 
 ### PJ13 — names on messages and "Can write" in the share dialog
 
@@ -505,6 +540,9 @@ writing into calendars (§0 #103).
 - **Do:** `BCHATALLOWANCES`, `PayerResolver`, reserve and settle around
   every model call, usage metadata, the notice line, the endpoints.
 - **Exit:** the tests.
+- **2026-11-29:** not built. PJ14 and PJ15 are replaced by PJ61, the
+  budget per project (§0 #126). Their tests and the resolver are the
+  model for it.
 
 ### PJ15 — allowance bar
 
@@ -583,6 +621,13 @@ writing into calendars (§0 #103).
   `project`; "Show to everyone" on a private item (§0 #99, G21); members
   under "People and settings"; the project in "Shared with me".
 - **Exit:** the five bullets.
+- **2026-11-29:** release 3. The members live on the People tab (`06`
+  §4): one row to invite through `ShareDialog` with kind `project`, the
+  list with the level in place, and the person's own reminders later.
+  Files from a private chat are private like its items (`03` §23); the
+  brief decides how the search leaves them out. Gates G21 and G38: the
+  access matrix gets its roles, and the list of ways out of a project is
+  written here.
 
 ### PJ47 — members on the board and "Since you were here"
 
@@ -686,6 +731,10 @@ release, and nothing before it does.
   same file proposes nothing new; proposals name the file as source.
 - **Do:** the trigger after indexing; the source link on the card.
 - **Exit:** the tests.
+- **2026-11-29:** release 2, after PJ50. It reads every project file
+  once, also an attachment of a mail and a file a chat dropped. A mail
+  that is a file counts as "from outside": everything from it is a
+  proposal. The read is one more small call per file; G20 counts it.
 
 ### PJ43 — "To confirm"
 
@@ -698,6 +747,9 @@ release, and nothing before it does.
   ignore endpoints; the source preview.
 - **User-flow:** J-PJ-14.
 - **Exit:** the five bullets.
+- **2026-11-29:** release 2, reduced: "Add", ✕ and "Reject all" per
+  source. "Doesn't work" with its mail comes with PJ38. The journey is
+  J-PJ-25, with files and a dropped mail instead of a forwarded one.
 
 ---
 
@@ -752,3 +804,516 @@ release, and nothing before it does.
   migration, one at a time, each after its gate.
 - **Exit:** every journey of `02` walked on `web.synaplan.com`; this track
   moves to `2026-archive/`.
+- **2026-11-29:** the flags turn on in PJ53, PJ55, PJ58 and PJ62 (§0
+  #135). PJ28 keeps the user pages that are still missing and the move of
+  this track to the archive.
+
+---
+
+## Release 1 — Collect
+
+Step cards as `06` §7 defines them. Order: PJ48 → PJ49 → PJ50 → PJ51 →
+PJ52 → PJ53. PJ48 and PJ49 touch different code and can run side by side.
+🔒 means the second pass of `06` §7.
+
+### PJ48 — a project chat keeps to the project 🔒
+
+- **Release, class:** R1 · backend-only. Needs §0 #138 (ticked).
+- **Goal:** G24. A chat inside a project never reads or writes personal
+  memory, in any path (`03` §19; J-PJ-24).
+- **Reads:** `Service/Memory/ChatMemoryContextLoader.php`,
+  `PendingMemoryExtraction.php`, `MemoryExtractionDispatcher.php`,
+  `Service/Chat/Stream/StreamTurnFinisher.php`,
+  `Service/Message/Handler/ChatHandler.php`,
+  `Service/Message/Handler/Media/MediaTurnMemory.php`,
+  `Service/Digest/DigestSearchService.php`,
+  `Repository/MessageRepository.php` (`findRecentOtherChatTail`; the class
+  is frozen in the size ledger), `Service/Project/ProjectChatScope.php`,
+  `backend/tests/Architecture/LongRouteListTest.php` (how a list test is
+  written).
+- **Tests first:**
+  1. An account has a personal memory with the marker word
+     `ZITRONENFALTER`. Twenty turns in a project chat on the test
+     provider: plain, with a file, a media turn, a `chat` run. The marker
+     is in no request sent to a model.
+  2. After those turns: no new `BUSERMEMORIES` row, no write to the
+     memory collection, no extraction queued from any of the three places
+     that queue one.
+  3. Control: a plain chat of the same account still reads the marker and
+     still writes a memory.
+  4. A project chat is never the source of the "other chat" tail and
+     never gets one. A digest run leaves the messages of project chats
+     out.
+  5. A chat moved out of its project: its next turn behaves like a plain
+     chat, and the messages written inside the project are never input to
+     memory, a digest or the tail.
+  6. `ProjectMemoryReadersTest`: every class under `backend/src` that
+     touches personal memory, the digests or the tail is on one of two
+     lists. A class on neither fails.
+- **Do:** `Service/Project/ProjectMemoryWall` with one question. Ask it
+  in the read path, at the three places that queue the extraction, in the
+  run's prompt, in the tail and in the digests. Mark messages written in
+  a project (per-message meta, key `project`). Log the reason `project`.
+- **Touches:** new `Service/Project/ProjectMemoryWall.php`; one call each
+  in the classes above. A new query goes into a new repository class, not
+  into `MessageRepository`.
+- **Not in this step:** project notes (R2); any screen; shared projects.
+- **Stop and ask:** a path reads personal memory without a chat at hand;
+  marking a message needs a new column.
+- **Exit:** G24; the characterization snapshots of plain chats are
+  unchanged; the second pass tried to get the marker out through every
+  path and failed.
+
+### PJ49 — mails are files, with their attachments 🔒
+
+- **Release, class:** R1 · ota-candidate (two `accept` lists). Needs §0
+  #145.
+- **Goal:** G25 and the server half of J-PJ-22. `.eml` and `.msg` upload
+  wherever files do; a mail is one file, each attachment a file of its
+  own (`03` §20.3).
+- **Reads:** `Service/File/FileStorageService.php`,
+  `FileUploadService.php`, `FileProcessor.php`, `TikaClient.php`,
+  `FileTypeResolver.php`, `Entity/File.php` (`SOURCES`),
+  `frontend/src/views/FilesView.vue` and `components/ChatInput.vue` (the
+  `accept` lists),
+  `plugins/synaform/backend/Controller/SynaformController.php` (it
+  accepts mails already).
+- **First hour:** send three fixture mails to the pinned Tika image by
+  hand. Does its recursive endpoint give headers and text, and its unpack
+  endpoint the attachments, for `.eml` and for `.msg`? Write the answer
+  into `STATUS.md`. If one is missing or switched off, stop.
+- **Tests first:** the corpus of G25, one gold file per mail: the
+  headers, a gold sentence in the text, the files made, the files left
+  out with the reason. The limits: 25 attachments, depth 2, the list of
+  endings and the size limit per attachment, logos left out, archives
+  never unpacked. A name with `../` cannot leave the upload root. An
+  encrypted mail ends `failed` with its sentence. Reading a mail with a
+  remote picture makes no request; the egress inventory test stays
+  unchanged. The stored text holds no HTML tag. Without Tika the upload
+  works and the mail ends `failed` with its sentence. Every upload test
+  that exists stays green and unedited.
+- **Do:** add `eml` and `msg` to the allow list and to the two `accept`
+  lists; `Service/File/Mail/MailFileReader` (the Tika calls, a
+  `ParsedMail` value with headers, text and attachments) and
+  `MailAttachmentStore` (each attachment through the normal upload path,
+  `BSOURCE = mail_attachment`, the mail's ID in `BSOURCEID`);
+  `File::SOURCES` gains `mail_attachment`.
+- **Touches:** `FileStorageService` (the constant), `TikaClient` (one
+  method), new `Service/File/Mail/*`, the two `accept` lists,
+  `backend/tests/Fixtures/mail/` with a notice file for the samples from
+  Apache Tika.
+- **Not in this step:** how a mail looks on the project page (PJ52);
+  groups (PJ50); dates from a mail (PJ56); forwarding (PJ40).
+- **Stop and ask:** Tika needs a config change or another image; a
+  fixture can only be made with a real mail program; the size ledger
+  would grow.
+- **Exit:** G25; the mail case of G30; the second pass tried a path
+  escape, a mail that unfolds into thousands of parts, and a remote
+  fetch.
+
+### PJ50 — project files sort themselves into groups
+
+- **Release, class:** R1 · backend-only. Needs §0 #146 and #149 (schema).
+- **Goal:** G27, G28, G29, G31; `03` §20.1, §20.4, §20.5.
+- **Reads:** `Service/File/FileGroupSorter.php`,
+  `Service/Project/ProjectSourceService.php`, `ProjectSourceIndexer.php`,
+  `ProjectSource.php`, `ProjectsConfig.php`,
+  `Controller/ProjectController.php`,
+  `Service/Iam/Erasure/ProjectEraser.php`, `docs/MIGRATIONS.md`,
+  `docs/API_PATTERNS.md`.
+- **Tests first:**
+  1. The clean-up of the model's answer, on recorded answers: one line,
+     64 characters, no control characters; a chatty answer leaves the
+     group empty.
+  2. A file whose group a person set is never changed. Renaming onto an
+     existing name merges. Undo leaves the files without a group and
+     marked `person`.
+  3. No sort model, no text, no budget: the file keeps an empty group,
+     nothing fails.
+  4. More than 20 pictures, films or sound files in one request are
+     stored unread; `…/sources/read` reads them.
+  5. `ProjectAccessMatrixTest` (G28): every route under
+     `/api/v1/projects` has a row. The routes that exist today get theirs
+     in this step.
+  6. `ProjectErasureCoverageTest` (G29): every `BPROJECT…` table is named
+     by the eraser; a full project leaves no row, file or vector behind.
+  7. The files list of a project with 500 files makes at most 6 queries
+     (G31).
+  8. The migration runs twice without a change and gives every existing
+     source its row.
+  9. The corpus of G27 with its gold groups. The live run and its numbers
+     go into `STATUS.md`.
+- **Do:** the migration for `BPROJECTFILES`; entity and repository;
+  `Service/Project/File/ProjectFileSorter` (one structured call on the
+  sort model: group and line), run after indexing on `async_ai_low`; a
+  picture's capture time when the server can read it; `ProjectSource` and
+  the list gain the fields of `03` §20.5; `PATCH …/sources/{fileId}`,
+  `POST …/groups/rename`, `POST …/sources/read`; OpenAPI and Zod;
+  `DEFAULT_MAX_SOURCES` becomes 500; `ProjectEraser` covers the table.
+- **Touches:** new `Service/Project/File/*`, `Entity/ProjectFile.php`,
+  `Repository/ProjectFileRepository.php`, a migration;
+  `ProjectSourceService`, `ProjectSource`, `ProjectController` (it stays
+  thin), `ProjectsConfig`, `ProjectEraser`.
+- **Not in this step:** the page (PJ52); files from a chat (PJ51); place
+  names (PJ73).
+- **Stop and ask:** §0 #149 is not ticked; reading a picture's capture
+  time needs a change to the image (leave it out and say so).
+- **Exit:** G27 with numbers; G28, G29 and G31 green in `make ci-local`.
+
+### PJ51 — what a project chat drops or makes belongs to the project 🔒
+
+- **Release, class:** R1 · backend-only. Needs §0 #147 and PJ50.
+- **Goal:** G26; `03` §20.2; the server half of J-PJ-23.
+- **Reads:** `Service/Project/ProjectChatScope.php`,
+  `ProjectChatMembership.php`, `ProjectSourceService.php`,
+  `Service/File/FileUploadService.php`, `UploadOptions.php`,
+  `GeneratedDocumentStore.php`, `ConversationFileDetacher.php`,
+  `Service/Media/MediaGenerationService.php`,
+  `Service/Document/DocumentEditCoordinator.php`.
+- **Tests first:** the list of G26, each line one test: found by a
+  second chat of the project; listed with origin `chat` or `made`; a
+  document, a picture and a research report; the chat deleted; the chat
+  moved out; the project full; a short-lived file; a project ID sent in
+  the request is ignored; a chat of another account cannot add to my
+  project.
+- **Do:** `Service/Project/File/ProjectFileIntake`: for a stored file and
+  its chat, when the chat is in a project and the project has room, set
+  the folder key, index the file as a source and write its row. Call it
+  after a chat upload and after each place that stores a made file. The
+  "project is full" notice once per chat.
+- **Touches:** new `ProjectFileIntake`; one call each at the upload path
+  and at the generators. No generator learns more about projects than
+  that call.
+- **Not in this step:** private files in shared projects (PJ20); taking
+  old attachments along when a chat is moved into a project.
+- **Stop and ask:** a generator stores its file where no chat is known.
+- **Exit:** G26; the second pass tried to add a file to a project it
+  does not own.
+
+### PJ52 — the Files tab: drop anywhere, groups, preview
+
+- **Release, class:** R1 · ota-candidate. Needs PJ49–PJ51, and §0 #137
+  for the three tabs.
+- **User-flow:** J-PJ-21, J-PJ-22, J-PJ-23, J-PJ-24 step 3; `06` §4, R1.
+- **Reads:** `views/ProjectView.vue`,
+  `components/projects/ProjectSourcesTab.vue`, `ProjectSourceRow.vue`,
+  `AddSourceDialog.vue`, `ProjectInstructionsTab.vue`,
+  `components/files/FileRowActions.vue`, `FilePreview.vue`,
+  `components/chat/ArtifactPanel.vue`, `views/ChatView.vue` (its drop
+  overlay only), `frontend/tests/e2e/tests/projects.spec.ts`,
+  `docs/FRONTEND_CONVENTIONS.md`.
+- **Tests first:** Vitest: the group sections, each state of a row, the
+  move menu, the empty state, the sentence for a drop without a file, the
+  "Read them now" line. Playwright `@ci`: J-PJ-21 through the file
+  chooser and through a made drop event; the groups appear; move; Undo; a
+  mail's row with its attachments; an HTML file and an SVG open in the
+  closed frame and cannot touch the page (G30); upload with the keyboard
+  only; phone width; Firefox for the drop; an axe scan without a serious
+  finding.
+- **Do:** the tabs Chats · Files · AI through `TabNav`. Files: the
+  search, "New" with its two groups of entries, the group sections, rows
+  with the "Read:" line and where a file came from, the row's menu as
+  `FileRowActions` plus "Move to …". A drop target over the whole page.
+  The toast with Undo. The view of a mail: headers, text, attachments as
+  chips, never its HTML. "Create with AI" opens a new project chat with
+  the sentence started. The AI tab is today's instructions plus the
+  sentence on memory. Copy in five locales from `02` §4.
+- **Touches:** `views/ProjectView.vue`, `components/projects/*` (each
+  under 300 lines), `stores/projects.ts`,
+  `services/api/projectsApi.ts`, the five `chat.json` files, the
+  generated schemas.
+- **Not in this step:** two panes (PJ32); tasks and dates; People.
+- **Stop and ask:** the tabs of §0 #137 are not ticked; a part that `06`
+  §4 lists as existing does not fit.
+- **By hand, once:** drag a mail out of classic Outlook, new Outlook and
+  Thunderbird, on Windows and on macOS. Write what arrived into
+  `STATUS.md`.
+- **Exit:** G30, G32; the five exit bullets.
+
+### PJ53 — projects are on
+
+- **Release, class:** R1 · backend-only. Needs PJ48–PJ52 merged.
+- **Goal:** `PROJECTS.ENABLED` is 1 for everyone (§0 #135).
+- **Do, in this order:**
+  1. Run the gates G24–G32 on staging. Paste the commands and the
+     numbers into `STATUS.md`.
+  2. Pin the flag on by environment on staging. A person builds the four
+     reference projects with real material (G33). Five working days of
+     team use.
+  3. User docs: one page for projects, and a line in `docs/FEATURES.md`.
+  4. A migration that sets `PROJECTS.ENABLED` to 1 and adds the row where
+     it is missing. The seeder default follows.
+- **Tests first:** the migration runs twice without a change; with the
+  flag set to 0 again everything of this track is gone (G0, point 3).
+- **Stop and ask:** a gate is red; a blocker from the walk is open.
+- **Exit:** G33; the gate table of R1 is green in `STATUS.md`.
+
+---
+
+## Release 2 — Plan
+
+Order: PJ54, PJ29 and PJ31 side by side → PJ32 → PJ33 → PJ22 → PJ55 (the
+board is on) → PJ42 → PJ43 → PJ37 → PJ56 → PJ57 → PJ34 → PJ58 (calendar
+files are on). The briefs of PJ29, PJ31–PJ34, PJ22, PJ37, PJ42 and PJ43
+are above, each with its line of 2026-11-29.
+
+### PJ54 — mockup of the project page per release
+
+- **Release, class:** R2 · no-app-impact. Needs §0 #137 and #158.
+- **Goal:** the boss clicks through what `06` §4 describes before PJ32
+  builds it (U1).
+- **Do:** bring `mockups/project-page.html` in line: a switch R1 · R2 ·
+  R3; the six tabs; no "More", no price watch, no classified ads; two
+  cases, "Flat in Hamburg" and "Demo for Nordwind"; light and dark; phone
+  width with the chat as the first tab; copy from `02` §4.
+- **Not in this step:** product code.
+- **Exit:** the boss walked it and ticked or changed the tabs of §0
+  #137. The answer is in `STATUS.md`.
+
+### PJ55 — the board is on
+
+- **Release, class:** R2 · backend-only. Needs PJ29, PJ31, PJ32, PJ33 and
+  PJ22 merged.
+- **Do:** the gates G14–G17, G20, G23, G34 and G37 on staging, with
+  numbers in `STATUS.md`. The flag on for part of the people who use
+  projects, as `05` §6 says. After the numbers of §0 #129 are read and
+  the owner says so, a migration sets `PROJECTS.BOARD_ENABLED` to 1.
+- **Stop and ask:** undo is at 10 % or more, or accept is at 60 % or
+  less. Then nothing more is built on the board until the extraction is
+  better (`05` §6).
+- **Exit:** the numbers and the decision in `STATUS.md`.
+
+### PJ56 — dates from a calendar file, and a date as one
+
+- **Release, class:** R2 · ota-candidate. Needs §0 #150 (dependency) and
+  #151, PJ30, PJ42.
+- **Goal:** G35; `03` §21; J-PJ-25.
+- **Reads:** `Service/Calendar/CalendarEventService.php`,
+  `Service/Project/Item/ProjectItemService.php`, `ProjectZone.php`,
+  `RecurrenceRule.php`, the trigger of PJ42, the calendar part of PJ49.
+- **Tests first:** the corpus of G35 in
+  `backend/tests/Fixtures/calendar/`, one gold file per case. Out and in
+  again gives the same dates. Everything read is a proposal. An update
+  with the same `UID` changes the proposal. The limits hold; a hostile
+  file is refused. The file route answers 404 for an item the caller may
+  not see.
+- **Do:** `Service/Project/Calendar/CalendarFileReader` and one writer
+  for the feed and the file, both on `sabre/vobject`; the read after
+  indexing for `.ics` files and for a mail's calendar part;
+  `GET …/items/{itemUuid}.ics`; on the Calendar tab the drop target and
+  "Download as calendar file" in a date's menu.
+- **Not in this step:** sending invitations; CalDAV.
+- **Stop and ask:** §0 #150 is not ticked. Do not write a parser by
+  hand.
+- **Exit:** G35; the five exit bullets.
+
+### PJ57 — take the project with you as one ZIP 🔒
+
+- **Release, class:** R2 · ota-candidate. Needs §0 #152.
+- **Goal:** G36; `03` §22; J-PJ-26.
+- **Reads:** `Controller/ChatLibraryController.php` (today's chat
+  export), `Service/Project/Item/ProjectItemService.php`, the list of
+  PJ50, `Controller/FileServeController.php`.
+- **Tests first:** G36: counts and bytes; the CSV read back; the JSON
+  against its schema; nothing private; memory under 64 MB for 250 MB of
+  files; the size limit with its sentence; names with umlauts, a slash,
+  and two that differ only in case.
+- **Do:** `Service/Project/Export/ProjectExport` with one writer per
+  part; `GET /projects/{uuid}/export`; the schema file under
+  `docs/schemas/`; "Export" in the project's menu.
+- **Stop and ask:** writing the ZIP piece by piece needs a new library.
+- **Exit:** G36; the second pass looked for another person's data and
+  for a secret in the ZIP.
+
+### PJ58 — calendar files are on
+
+- **Release, class:** R2 · backend-only. Needs PJ37, PJ56 and PJ57
+  merged.
+- **Do:** the gates G22, G35 and G36 with numbers in `STATUS.md`. The
+  subscription checked by hand in Outlook, Thunderbird, Apple Calendar
+  and Google Calendar, tasks with a due day included. A migration sets
+  `PROJECTS.CALENDAR_FEED_ENABLED` to 1.
+- **Exit:** the gate table of R2 is green in `STATUS.md`.
+
+---
+
+## Release 3 — Together
+
+Order: PJ12 → PJ13 → PJ20 → PJ59 → PJ60 → PJ61 → PJ47 → PJ62. The briefs
+of PJ12, PJ13, PJ20 and PJ47 are above, each with its line of
+2026-11-29. Apps stay off in shared project chats (§0 #125).
+
+### PJ59 — the AI answers when it is asked
+
+- **Release, class:** R3 · ota-candidate. Needs §0 #141, PJ12, PJ13,
+  PJ31.
+- **Goal:** G39; `03` §24.1; J-PJ-28.
+- **Reads:** `Service/Chat/Stream/StreamTurnPreparer.php`,
+  `ChatStreamOrchestrator.php`, the extraction handler of PJ31,
+  `components/FileMentionPalette.vue`, `components/ChatInput.vue`.
+- **Tests first:** the corpus of G39 against `ProjectChatAddressing`: 60
+  messages in five locales, each with "answer" or "no answer". An
+  unaddressed message makes no call to the chat model and still reaches
+  the extraction. A reply to an answer is answered. A handle inside a
+  quote or code is not. Alone in a chat: always. Playwright with two
+  accounts for J-PJ-28.
+- **Do:** `Service/Project/ProjectChatAddressing` (rules only, no
+  model); the path that stores and shows a message without starting an
+  answer; the `@` popup with people, the AI and files; the composer's
+  hint. `MessageProcessor` and `TurnDispatcher` do not grow.
+- **Not in this step:** more than one AI (§0 #142).
+- **Stop and ask:** storing a message without an answer needs a new
+  route or changes the stream contract.
+- **Exit:** G39; the five exit bullets.
+
+### PJ60 — one model for a project 🔒
+
+- **Release, class:** R3 · ota-candidate. Needs §0 #140 and #149
+  (`BPROJECTS.BMODELID`), PJ20.
+- **Goal:** G40; `03` §24.2; J-PJ-27.
+- **Reads:** `Service/Chat/Stream/StreamRequestResolver.php`,
+  `StreamModelRouting.php`, `Service/ModelConfigService.php`,
+  `Service/Iam/Policy/PolicyAllowList.php`, `GroupPolicyService.php`,
+  `components/ModelDropdown.vue`, `Service/Chat/Loop/ChatRunPrompt.php`
+  (where a run reads its model).
+- **Tests first:** G40, each line one test: three members with models of
+  their own; a plain turn, "Again", a `chat` run and a request with its
+  own `modelId` all answer from the pin; a member whose group may not
+  use it gets the sentence and no call; side calls stay on the member's
+  small model; only the owner can set it; clearing it brings the own
+  models back.
+- **Do:** the column; `Service/Project/ProjectModel` (the one place that
+  answers "which model for this chat and this person"); AI → Model; the
+  composer's control shows the pin, locked, with who set it.
+- **Stop and ask:** the pin and "local only" of roadmap row 41 meet in
+  code that is not there yet.
+- **Exit:** G40; the second pass tried to get an answer from another
+  model.
+
+### PJ61 — a budget for the members of a project 🔒
+
+- **Release, class:** R3 · ota-candidate. Needs §0 #126 and #149
+  (`BPROJECTBUDGETS`), PJ20.
+- **Goal:** G41; `03` §24.3 and §5; `05` §5.
+- **Reads:** `Service/RateLimitService.php` (in the size ledger: add,
+  do not grow), the briefs of PJ14 and PJ15 above, roadmap row 23's
+  plan.
+- **Tests first:** G41: fifty reservations at once never overdraw by
+  more than one call; the owner's own turns are never counted; the
+  switch to the member's own budget happens at the call that uses the
+  amount up, also inside a run; a new month starts at zero; a member
+  without a budget of their own gets the sentence of `05` §5.
+- **Do:** the table; `PayerResolver` with the project as its key,
+  reserve and settle around every model call; the amount and the bar
+  under AI → Model; the notice line.
+- **Exit:** G41; the second pass tried to spend the owner's money
+  outside the project.
+
+### PJ62 — shared projects are on
+
+- **Release, class:** R3 · backend-only. Needs PJ12, PJ13, PJ20, PJ47
+  and PJ59–PJ61 merged.
+- **Do:** the gates G12, G21 and G38–G42 with numbers in `STATUS.md`; a
+  walk of "Flat in Hamburg" and "Project Falcon" with three accounts; a
+  migration sets `PROJECTS.SHARING_ENABLED` to 1.
+- **Exit:** the gate table of R3 is green in `STATUS.md`.
+
+---
+
+## Final — reach and connect
+
+Each step ships alone, behind its own flag, after its own gate. The
+briefs of PJ35, PJ36, PJ38, PJ40 and PJ41 are above. The cards below are
+short on purpose: each is written out in full when its turn comes, and a
+spike comes before each connector.
+
+### PJ63 — a mention reaches the person by e-mail
+
+- **Goal:** G43. `@Name` of a member in a project chat, not seen after
+  ten minutes, sends one mail with the project's name and who wrote. No
+  text of the message. At most one mail per person, project and hour. A
+  switch per person on the People tab.
+- **Needs:** PJ12, PJ36 (the mail template and the switches).
+
+### PJ64 — write to everyone through the mail preview
+
+- **Goal:** J-PJ-29. People → "Write to everyone" opens the preview of
+  PJ38 with every member's address in BCC. The same three ways out: copy,
+  mail app, "Send" with a connected mailbox. Nothing is sent without the
+  person's click (G18).
+- **Needs:** PJ38, PJ20.
+
+### PJ65 — spike: CalDAV both ways
+
+- **Goal:** decide how a project keeps in step with a CalDAV calendar:
+  Synaplan as a client (`Service/Dav/CalDavClient.php`), or as a server
+  (`sabre/dav`). Not product code.
+- **Do:** against Radicale, Nextcloud and Vikunja in containers: create,
+  change and delete tasks and dates on both sides; a clash; a
+  repetition; 500 items; what each side needs from the person to set it
+  up. Fix the table of `03` §25.
+- **Exit:** a recommendation with numbers in `STATUS.md`; §0 #150
+  decided for `sabre/dav`.
+
+### PJ66 — a project's dates and tasks in a CalDAV calendar 🔒
+
+- **Goal:** G44; `03` §25; J-PJ-30. Flag `PROJECTS.CALDAV_ENABLED`.
+- **Needs:** PJ65, §0 #149 (`BPROJECTLINKS`), #150.
+
+### PJ67 — spike: OpenProject through its REST interface
+
+- **Goal:** decide whether tasks and dates map to work packages through
+  API v3 without loss, and which rights a person needs there. Not
+  product code. Read `01` §2.8 again first.
+- **Exit:** the table of `03` §25 fixed; findings in `STATUS.md`.
+
+### PJ68 — a project linked to an OpenProject project 🔒
+
+- **Goal:** G45; `03` §25. Flag `PROJECTS.OPENPROJECT_ENABLED`.
+- **Needs:** PJ67, §0 #149.
+
+### PJ69 — Vikunja as an optional companion
+
+- **Goal:** an install that wants a full task tool gets Vikunja next to
+  Synaplan with one switch: a profile in `deploy/compose.yaml`, a release
+  in the helmfile of `synaplan-charts`, the same login, and the link of
+  PJ66 set up. Walked on Docker and on Kubernetes.
+- **Needs:** PJ66. Ask first: Docker and chart (root `AGENTS.md`).
+
+### PJ70 — a cloud folder linked to a project
+
+- **Goal:** a folder in Nextcloud, OpenCloud or ownCloud is linked to a
+  project: what arrives in the folder becomes a project file, and a
+  project file can be copied there. Built on the copy and the watched
+  folders of roadmap row 9, with no second WebDAV path.
+- **Needs:** row 9 on `main`, PJ50.
+
+### PJ71 — "Save to project" in the Outlook add-in
+
+- **Goal:** the add-in's "Save to knowledge base" gets a project as
+  target, so a mail and its attachments land as project files (the door
+  for new Outlook, `01` §2.8). Own pull request in `Synamail` and in
+  `plugins/synamail`.
+- **Needs:** PJ49, PJ50.
+
+### PJ72 — contacts of a project, with vCard and CSV
+
+- **Goal:** People → Contacts: people without an account, such as
+  tradesmen, advisers and guests, with name, address and a note; in and
+  out as vCard and CSV; a task or date can name one; "Write to everyone"
+  can include them.
+- **Needs:** PJ20, §0 #149 (`BPROJECTCONTACTS`), #150.
+
+### PJ73 — photos by place
+
+- **Goal:** a photo that carries its position shows the place's name and
+  can be grouped by it, from a list of place names that ships with
+  Synaplan. No request leaves the server for it. No faces (§0 #148).
+- **Needs:** PJ50, §0 #148.
+
+### PJ74 — close a project
+
+- **Goal:** the owner closes a project. It becomes read-only, leaves the
+  list of active projects, and gets a closing summary as a file. It can
+  be opened again.
+- **Needs:** §0 #149 (`BPROJECTS.BARCHIVEDAT`).

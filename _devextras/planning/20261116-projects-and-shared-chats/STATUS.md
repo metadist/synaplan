@@ -20,12 +20,62 @@ to them.
 | PJ7b | merged | #3270 | Run notes and compaction, flag off. See "2026-11-25 — PJ7b" below. "Keep going" moved to PJ8, editing a picture by file ID to PJ7c (owner, 2026-11-25). |
 | PJ7c | not started | — | Editing a picture by file ID: the chat loop has no image tool yet. |
 | Plan reshaped | merged | #3283 | board, reminders, mail, watches; phases relettered; PJ29–PJ47. See 2026-11-26 below. |
-| Plan review | open | — | §0 #96–#111: board without the loop, four kinds, calendar subscription, copy-first mail, DMARC, two watch kinds, push after sharing. See "2026-11-26 — review" below. |
+| Plan review | merged | #3284 | §0 #96–#111: board without the loop, four kinds, calendar subscription, copy-first mail, DMARC, two watch kinds, push after sharing. See "2026-11-26 — review" below. |
 | Hands-on comparison | merged | #3288 | §0 #112–#119: update instead of append, confirm before write, receipt only, state read at turn start, files stay in the project, reminders said back, quiet watches, one person first. See "2026-11-26 — hands-on comparison" below. |
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
-| PJ30 | open | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ8–PJ47 | not started | — | every other ☐ and Ask row of §0 waits for its step |
+| PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
+| Release plan | open | — | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
+| PJ48–PJ53 (R1) | not started | — | next is PJ48; order and gates in `06` §5 and §6 |
+| PJ54–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
+| PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
+
+---
+
+## 2026-11-29 — release plan
+
+No code. The boss read `00`–`05` and described the product; six questions
+were answered by click. The decisions are §0 #133–#158.
+[`06_release_plan.md`](./06_release_plan.md) is the order of work from now
+on and wins where `00`–`05` differ.
+
+- **What a project is (#133, #134):** an easy place to research and manage
+  one undertaking, walked on four reference projects: a flat, a sales
+  demo, buying a company, a 50th birthday. Open standards only.
+- **Releases (#135, #136):** R1 Collect → R2 Plan → R3 Together → a final
+  set. Each release turns its own flags on. R1 ships before the board.
+- **The page (#137):** two panes, with one strip of tabs that group
+  everything: Overview · Tasks · Calendar · Files · People · AI. The tab
+  set is ☐ until the mockup of PJ54 is walked.
+- **Memory (#138, #139):** a project never reads or writes personal
+  memories. Its own memory is the notes, under AI → Memory.
+- **The AI (#140, #141):** each person's own model, or one the owner
+  pins. In a group it answers when asked and listens always.
+- **Outside tools (#143):** the own board stays the store; CalDAV first,
+  OpenProject second, Vikunja as an optional companion.
+- **How it is built (#153, #154):** by coding agents, with one step card
+  per step and a second pass for steps on access, money and what leaves
+  the server. Gates are tests with numbers (G0, G24–G45).
+
+**Checked for this entry** (`main` @ `1e8c11736`, `01` §1.14):
+
+- Every flag of this track is 0. Nothing has reached a user.
+- Personal memories, the digests and the "other chat" tail are read and
+  written in project chats today.
+- `.eml` and `.msg` are refused by the upload. A project has no groups.
+  What a project chat drops or makes does not join the project. The
+  project page has no drop target.
+- Dragging a mail into a browser works from classic Outlook only (`01`
+  §2.8).
+
+**Corrected in the table above:** PJ30 (#3307) and the plan review
+(#3284) are merged.
+
+**Waiting for a tick:** §0 #145–#147 and #149 (`BPROJECTFILES`) before
+PJ49–PJ51; the tabs of #137 before PJ52. PJ48 needs nothing more.
+
+**Next:** PJ48, `feat(projects): a project chat keeps to the project`
+(`04`, Release 1).
 
 ---
 

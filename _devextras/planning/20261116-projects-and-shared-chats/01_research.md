@@ -3,7 +3,7 @@
 For [`00_master_plan.md`](./00_master_plan.md). Code facts are from `main` @
 `0d228e323` (2026-11-16); line counts from `wc -l`. External facts are from
 public documentation read on 2026-11-12/13; re-check before a step relies on
-one.
+one. §1.14 and §2.8 are from 2026-11-29 (`main` @ `1e8c11736`).
 
 ## 1. Code map
 
@@ -195,6 +195,128 @@ device table is `BDESKTOPDEVICES`.
   (`ModelConfigService::getMemoryModelConfig()`); the board extraction
   joins that call (§0 #98, #109).
 
+### 1.14 Files, memory, models and standards (2026-11-29)
+
+Checked on `main` @ `1e8c11736` for the direction of 2026-11-29
+(§0 #133–#158). Paths are under `backend/src/` and `frontend/src/` unless
+they say otherwise.
+
+**What a file can be**
+
+| Fact | Path |
+| ---- | ---- |
+| Upload accepts a fixed list of endings, 128 MB each, among them Office and OpenDocument files, PDF, `txt`, `md`, `csv`, `ics`, pictures (`jpg`, `png`, `gif`, `webp`, `heic`), sound and film (`mp3`, `wav`, `ogg`, `m4a`, `mp4`, `mov`, `webm`, `avi`, `mkv`). Not on it: `eml`, `msg`, `html`, `json`, `zip`, `vcf` | `Service/File/FileStorageService.php` (`ALLOWED_EXTENSIONS`, `MAX_FILE_SIZE`) |
+| The list is repeated in two `accept` attributes | `views/FilesView.vue`, `components/ChatInput.vue` |
+| Text comes from Tika's plain-text endpoint; a scanned PDF is rendered and read by a vision model | `Service/File/TikaClient.php`, `FileProcessor.php`, `PdfRasterizer.php` |
+| Tika is its own container (`apache/tika:3.4.0.0`). It can read `.eml` and `.msg`; Synaplan never asks it for headers or attachments | `docker-compose.yml` |
+| The form plugin accepts `eml` and `msg` for its own uploads | `plugins/synaform/backend/Controller/SynaformController.php` |
+| A picture uploaded to the library is not described until "Describe" is pressed; then it is described, indexed and given a folder | `Service/File/FileUploadService.php` (`media_pending_describe`), `Controller/FileController.php` |
+| A film is transcribed and one frame is described; a chat can answer from both | `Service/Stt/WhisperService.php`, `Service/File/VideoAnalysisService.php`, `ThumbnailService.php` |
+| Nothing reads a picture's capture time or position. Nothing recognises faces | searched `exif`, `GPS`, `face` |
+
+**How files are grouped**
+
+- A folder is one string, `BFILES.BGROUPKEY`. No nesting, no tags, no
+  table for facts about a file (`Entity/File.php`).
+- `FileGroupSorter::suggestGroup` asks the sort model for one folder name,
+  an existing one or a new one of one to three words, and cleans the
+  answer. It runs only on "Describe".
+- A project owns one folder key for all its files (`Project::$groupKey`),
+  so inside a project there is no group.
+- Sources are `project_file`, `project_link` and `project_text`, 50 per
+  project (`Service/Project/ProjectSourceService.php`,
+  `ProjectsConfig::DEFAULT_MAX_SOURCES`; no row is seeded, the number is a
+  code default).
+- A file attached in a project chat stays a chat attachment. A file the AI
+  makes is stored as `generated` without a folder key
+  (`Service/File/GeneratedDocumentStore.php`). Neither joins the project.
+
+**The frontend**
+
+- The project page has three tabs, Chats · Sources · Instructions, and no
+  drop target. "New chat" leaves the page for the chat view
+  (`views/ProjectView.vue`, 187 lines; `components/projects/*`).
+- The chat page and the files page take a drop anywhere
+  (`views/ChatView.vue`, `views/FilesView.vue`).
+- `@` in the composer opens a file picker and `/` a command list; a model
+  control sits beside the composer (`components/FileMentionPalette.vue`,
+  `CommandPalette.vue`, `ModelDropdown.vue`).
+- A made web page opens in a frame that may run scripts and cannot reach
+  the app (`components/chat/ArtifactPanel.vue`, `sandbox="allow-scripts"`).
+- Shared parts that exist: `TabNav`, `EmptyState`, `ShareDialog`,
+  `FileRowActions`, `FilePreview`, `DocumentPreviewModal`, toasts with an
+  action. Missing: an avatar, a task list, a calendar, a divider between
+  two panes, a skeleton. The shell is a rail of 56 px and a panel of
+  280 px; phones use a drawer, not a bottom bar
+  (`components/MainLayout.vue`).
+- `@axe-core/playwright` is installed and used by
+  `frontend/tests/e2e/tests/layout.spec.ts`. Playwright has projects for
+  phones and for visual snapshots.
+
+**Memory**
+
+- Personal memory is read by `Service/Memory/ChatMemoryContextLoader.php`
+  and written through `PendingMemoryExtraction` (from `ChatHandler` and
+  `MediaTurnMemory`) and `MemoryExtractionDispatcher` (from
+  `StreamTurnFinisher`). It can be off per request and per account, never
+  per chat.
+- None of these, nor the digests (`Service/Digest/*`) nor the "other chat"
+  tail (`MessageRepository::findRecentOtherChatTail`), look at
+  `BCHATS.BPROJECTID`. A project chat reads and writes personal memory
+  today. `BCHATS.BMEMORYMODE` is read nowhere.
+- In the chart, memories depend on Qdrant: without `qdrant.url` they are
+  off (`synaplan-charts/charts/synaplan/values.yaml`). Project notes live
+  in `BPROJECTITEMS` and must work without Qdrant.
+
+**Models**
+
+- Defaults per person and capability (`Service/ModelConfigService.php`);
+  `modelId` on the stream request picks a model for one message
+  (`Service/Chat/Stream/StreamRequestResolver.php`,
+  `StreamModelRouting.php`).
+- A group can be limited to a list of models (`MODELS.ALLOWED`,
+  `Service/Iam/Policy/PolicyAllowList.php`, `GroupPolicyService.php`).
+- No `@` or `/` in a message picks a model or an agent. An agent is pinned
+  to a chat (`agentId`).
+
+**Standards**
+
+- `Service/Calendar/CalendarEventService.php` writes events as iCalendar
+  text (`buildIcs`). It writes no to-dos. Nothing reads an `.ics` file.
+- `Service/Dav/CalDavClient.php` writes an event and asks whether one
+  exists; `WebDavClient.php` reads and writes files. Synaplan serves
+  neither protocol. No `sabre/*` package is installed.
+- A one-off time cannot be scheduled: Saved Tasks know interval, daily,
+  weekly and cron.
+- System mail goes to one address per call
+  (`Service/Email/InternalEmailService.php`).
+- The REST interface is documented at `/api/doc`; API keys exist
+  (`BAPIKEYS`); Synaplan is an MCP server at `/mcp`. Chats export as
+  Markdown, JSON and PDF. No folder exports as a ZIP.
+
+**Tests to build on**
+
+- Tests that fail closed when something new is not listed:
+  `LongRouteListTest`, `ThinControllerTest`, `SizeRatchetTest`,
+  `LongWaitGateTest` (`backend/tests/Architecture/`).
+- Erasers say what they cover (`UserDataEraserInterface::covers`,
+  `Service/Iam/Erasure/ProjectEraser.php`).
+- `frontend/tests/e2e/tests/projects.spec.ts` walks J-PJ-1.
+
+**Deployment**
+
+- The chart deploys the web pods, worker, scheduler, an optional pump and
+  Redis. MariaDB, Qdrant and Tika come from outside or from the helmfile;
+  `tika.enabled` is off by default, so reading mails must fail softly
+  without it (`03` §20.3).
+  The `opendesk` environment wires the login, Collabora, Jitsi, the
+  Nextcloud app and the portal tile. Nothing is wired to OpenProject,
+  Element or OX App Suite (`synaplan-charts/helmfile/README.md`).
+- An optional service is a compose profile (`docker-compose.yml`,
+  `deploy/compose.yaml`) or a helmfile release.
+- The Outlook add-in saves a mail with its attachments to a knowledge
+  folder (`Synamail/docs/FEATURES.md` §3).
+
 ## 2. What others do
 
 ### 2.1 Projects
@@ -361,6 +483,111 @@ only (#114), state read at turn start (#115), files stay in the project
 (#116), a reminder said back before it is added (#117), quiet watches
 (#118), one person first (#119).
 
+### 2.8 Open source project tools, standards and mail (2026-11-29)
+
+Read on 2026-11-29 for §0 #143–#145 and #150. Check again before a step
+relies on a fact.
+
+**Project tools**
+
+| Tool | Licence | Runs on | Open interfaces | Fit |
+| ---- | ------- | ------- | --------------- | --- |
+| OpenProject | GPL-3.0 | Rails, PostgreSQL, memcached | REST API v3 with an OpenAPI file, SCIM, an MCP interface, iCalendar subscriptions (one way). No CalDAV | The solid one, and part of openDesk. Heavy for a birthday. Its documentation lists OpenID Connect providers as an Enterprise add-on |
+| Vikunja | AGPL-3.0 | One Go binary; SQLite, PostgreSQL or MySQL | REST v2 with OpenAPI 3.1, CalDAV for tasks, OpenID Connect in the free version | Light, made for people and small teams. Tasks only, no events. A small project with paid extras behind a key (2.8.0, November 2026) |
+| Nextcloud Tasks, Deck, Calendar | AGPL-3.0 | A Nextcloud server | CalDAV for events and tasks, REST for Deck | Good where Nextcloud runs: in openDesk and next to the Synaplan Nextcloud app |
+| OX App Suite | GPL-2.0 and AGPL-3.0 | The groupware of openDesk | CalDAV and CardDAV | Reached by the same connector as Nextcloud; what it does with tasks is for PJ65 to measure |
+| Leantime | AGPL-3.0 | PHP, MariaDB | JSON-RPC, an iCalendar feed, CalDAV through a plugin | The stack of Synaplan; no REST; paid plugins |
+| Plane | AGPL-3.0, with paid closed editions | PostgreSQL, Redis, RabbitMQ, object storage | REST, webhooks | Too heavy; open core |
+| Taiga, Kanboard, WeKan, Redmine | mixed | — | REST or JSON-RPC | Taiga's backend sits on a framework version whose support ended; Kanboard is in maintenance mode; WeKan is boards only; Redmine is an issue tracker |
+
+Sources: <https://www.openproject.org/docs/api/>,
+<https://www.openproject.org/docs/system-admin-guide/authentication/openid-providers/>,
+<https://www.openproject.org/blog/calendar-subscriptions/>,
+<https://vikunja.io/features/>, <https://vikunja.io/docs/api-v2/>,
+<https://vikunja.io/changelog/vikunja-2.8.0-was-released/>,
+<https://docs.leantime.io/getting-started/features>,
+<https://docs.opendesk.eu/operations/introduction/>,
+<https://opensourcepicks.com/categories/project-management/>.
+
+What follows:
+
+- **No tool fits all four reference projects, and none may be needed.**
+  Synaplan's own board stays the store (§0 #128, #143).
+- **CalDAV is the one open standard for tasks and dates.** One connector
+  reaches Vikunja, Nextcloud, OX App Suite, Radicale, Baïkal and the
+  calendars of most mail providers. OpenProject needs a connector of its
+  own, over REST.
+- **openDesk** already has OpenProject, Nextcloud, OX App Suite and
+  Element. Nothing is bundled there; the connectors point at what runs.
+- **A standalone install** that wants a full task tool can get Vikunja as
+  an optional companion: one binary, one more compose profile or release.
+
+**Libraries**
+
+- `sabre/vobject` reads and writes iCalendar and vCard: BSD-3-Clause,
+  5.0.0 of July 2026 for PHP 8.2 and up.
+- `sabre/dav` is the CalDAV, CardDAV and WebDAV server framework behind
+  Nextcloud and Baïkal: BSD-3-Clause, 4.7.1 of July 2026, PHP 8.4. It
+  still requires `sabre/vobject` 4.
+  <https://github.com/sabre-io/vobject/releases>,
+  <https://github.com/sabre-io/dav/releases>.
+- Synaplan as a CalDAV **client** needs no server library and reaches
+  every server above. Synaplan as a CalDAV **server** would let
+  Thunderbird, Apple Calendar and Reminders, and Android through DAVx5,
+  sync a project directly, at the price of a new signed-in protocol.
+  PJ65 measures both.
+
+**Calendars on the person's side**
+
+- Outlook, Thunderbird, Apple and Google subscribe to an `.ics` address
+  and open an `.ics` file. Only Thunderbird and Apple speak CalDAV
+  themselves; Outlook needs an add-on for it.
+- An invitation inside a mail (`text/calendar`, method `REQUEST`) is
+  understood by all of them. It is the widest open way to put a date into
+  the calendar of a person without an account.
+- To-dos in a subscribed feed are shown by Thunderbird and mostly ignored
+  by the others. Hence a task with a due day goes out as an all-day entry
+  (§0 #151); PJ37 checks it in the four programs.
+
+**Dragging a mail into a browser**
+
+| From | What the browser gets |
+| ---- | --------------------- |
+| Classic Outlook on Windows | The mail as a `.msg` file |
+| New Outlook | Nothing. It offers the mail as a download on drop, which only the desktop and file managers accept. Dragged to the desktop it becomes an `.eml`. Microsoft lists dragging to other programs as upcoming |
+| Thunderbird | Reliable only through a saved `.eml` file |
+| A pane of an Outlook add-in | The mail as `.eml` |
+
+Sources:
+<https://learn.microsoft.com/en-gb/answers/questions/6068895/drag-and-drop-emails-from-new-outlook-into-custom>,
+<https://magicdragin.app/blog/why-new-outlook-drag-and-drop-fails>.
+PJ52 walks all three programs once by hand, because this differs by
+version and system.
+
+What follows: accept `.eml` and `.msg` as files (R1); say plainly when a
+drop brought nothing; and give every mail program a door that always
+works: forwarding to the project's address (PJ40) and "Save to project"
+in the Outlook add-in (PJ71).
+
+**Group chat**
+
+- The open standards for chat are Matrix and XMPP. openDesk uses Element
+  on Matrix. Zulip (Apache-2.0) is fully open; Mattermost and Rocket.Chat
+  are open core.
+- A project chat must know the AI's rules: who is answered, by which
+  model, who pays, what is private. So it is Synaplan's own chat on the
+  realtime service that is already deployed. A second chat product would
+  add a server and a second place to talk (§0 #144). A bridge to a Matrix
+  room is Later.
+
+**Faces on photos**
+
+Finding the same person on several photos needs a face template. That is
+biometric data used to tell a person apart (GDPR Art. 4 no. 14 and
+Art. 9), and the people on the photos are mostly not the account holder.
+Sorting by what a photo shows, by day and by place needs none of it
+(§0 #148).
+
 ## 3. Open questions the spikes answer
 
 | Spike | Question | Decides |
@@ -369,3 +596,6 @@ only (#114), state read at turn start (#115), files stay in the project
 | PJ18 | Can a hosted-MCP `fetch` be limited to chosen pages and their children reliably, or is a public integration needed? | §0 #49 |
 | PJ39 | Can a calendar be read for one hour of free/busy with the scopes a person already granted, or does it need a new consent? | §0 #88; moved to master plan §9 with §0 #103 |
 | PJ23 | Does the relay contract hold on real devices with a server behind NAT? What do Apple and Google require for the generic text? | §0 #59–#62, G13 |
+| PJ49 (first hour) | Does the pinned Tika image give a mail's headers and its attachments as files through its recursive and unpack endpoints, for `.eml` and `.msg`? | §0 #145, G25 |
+| PJ65 | Which side of CalDAV does a project take: Synaplan as a client of a calendar server, or as a server that calendar programs sync with? What does each cost against Radicale, Nextcloud and Vikunja? | §0 #143, #150, G44 |
+| PJ67 | Do work packages, their dates and their assignees map to tasks and dates through REST API v3 without loss, and with which rights? | §0 #143, G45 |
