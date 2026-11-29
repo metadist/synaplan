@@ -898,11 +898,13 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
   unchanged. The stored text holds no HTML tag. Without Tika the upload
   works and the mail ends `failed` with its sentence. With the flag off a
   mail is refused with today's sentence, the reported list of endings is
-  today's, and both `accept` lists are unchanged (G0, point 3). Every
-  upload test that exists stays green and unedited.
+  today's, and both `accept` lists are character for character today's
+  (G0, point 3). With the flag on each `accept` list is today's plus
+  `.eml` and `.msg`, and nothing else. Every upload test that exists
+  stays green and unedited.
 - **Do:** the flag, seeded by migration; with it on, `eml` and `msg` join
-  the accepted endings; the two `accept` lists follow the list the
-  upload reports instead of repeating it;
+  the accepted endings; each of the two `accept` lists keeps its entries
+  and adds the two endings when the reported list names them;
   `Service/File/Mail/MailFileReader` (the Tika calls, a `ParsedMail`
   value with headers, text and attachments) and `MailAttachmentStore`
   (each attachment through the normal upload path, `BSOURCE =
@@ -940,8 +942,11 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
      marked `person`.
   3. No sort model, no text, no budget: the file keeps an empty group,
      nothing fails.
-  4. More than 20 pictures, films or sound files in one request are
-     stored unread; `…/sources/read` reads them.
+  4. A selection of 150 photos, sent in requests of 20 with the same
+     `selection` and `selectionMedia`, leaves all 150 unread until
+     `…/sources/read`. A client that sends no such number gets 20 of
+     them read and the rest stored unread. A selection of 12 is read at
+     once.
   5. `ProjectAccessMatrixTest` (G28): every route under
      `/api/v1/projects` has a row. The routes that exist today get theirs
      in this step.
@@ -1028,8 +1033,9 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
   `docs/FRONTEND_CONVENTIONS.md`.
 - **Tests first:** Vitest: the group sections, each state of a row, the
   move menu for one file and for several picked files, the empty state,
-  the sentence for a drop without a file, the "Read them now" line.
-  Playwright `@ci`: J-PJ-21 through the file chooser and through a made
+  the sentence for a drop without a file, the "Read them now" line; a
+  drop of 150 photos goes out in requests of 20 that all carry the same
+  selection ID and the number 150. Playwright `@ci`: J-PJ-21 through the file chooser and through a made
   drop event; the groups appear; move; Undo; a mail's row with its
   attachments; a web page the AI made and an SVG the test seeds as a
   project file open in the closed frame and cannot touch the page, and
@@ -1037,7 +1043,9 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
   keyboard only; phone width; Firefox for the drop; an axe scan without
   a serious finding.
 - **Do:** the tabs Chats · Files · AI through `TabNav`. Files: the
-  search, "New" with its two groups of entries, the group sections, rows
+  search, "New" with its two groups of entries; the upload sends the
+  selection's ID and its number of media files with every request of a
+  drop (`03` §20.4); the group sections, rows
   with the "Read:" line and where a file came from, the row's menu as
   `FileRowActions` plus "Move to …"; several picked files move together.
   A drop target over the whole page. The toast with Undo. The view of a
@@ -1064,9 +1072,11 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
 - **Goal:** `PROJECTS.ENABLED` and `FILES.MAIL_ENABLED` are 1 for
   everyone (§0 #135, #145).
 - **Do, in this order:**
-  1. Run the gates G24–G32 on staging. Paste the commands and the
+  1. Run the gates G24–G32 on the head that will ship: the tests in CI,
+     the live corpora (G27) on staging. Paste the commands and the
      numbers into `STATUS.md`.
-  2. Pin the flag on by environment on staging. A person builds the four
+  2. Switch both flags on on staging only: the environment pin for
+     projects, the config row for mails. A person builds the four
      reference projects with real material (G33). Five working days of
      team use.
   3. User docs: one page for projects, and a line in `docs/FEATURES.md`.
@@ -1119,7 +1129,13 @@ The mockup, PJ54, is part of release 1.
   proposal is updated and there is still one; after, the date is
   unchanged and the change waits under "To confirm"; a cancellation the
   same; an older version changes nothing; a dropped one comes back only
-  when the event changed. The limits hold; a hostile file is refused.
+  when the event changed. A date made in the project and a date that
+  came from a file, each written out and read in again: no second date
+  and no proposal; the written file changed by hand and read in: one
+  proposed change. A series with exceptions comes in as its next single
+  date and says so; a moved occurrence of a series the project holds is
+  one proposed single date and leaves the series alone. The limits hold;
+  a hostile file is refused.
   The file route answers 404 for an item the caller may not see.
 - **Do:** the column for the event's `UID`;
   `Service/Project/Calendar/CalendarFileReader` and one writer for

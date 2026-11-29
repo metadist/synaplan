@@ -88,6 +88,15 @@ being merged. PJ42, PJ43 and PJ34 come before PJ55, so the board turns on
 complete; the export has a flag of its own, `PROJECTS.EXPORT_ENABLED`,
 and turns on with the calendar files in PJ58.
 
+A second pass of the review added four: "many at once" counts the whole
+selection, because the browser already sends a drop in requests of 20
+(`03` §20.4); a date goes out with its own `UID` and an incoming event
+also matches that, so the project's own file read in again makes no
+second date; a series with exceptions comes in as its next single date,
+and a moved occurrence never changes the item of a whole series; each of
+the two file pickers keeps its own list and only adds the two mail
+endings.
+
 **Next:** PJ48, `feat(projects): a project chat keeps to the project`
 (`04`, Release 1).
 

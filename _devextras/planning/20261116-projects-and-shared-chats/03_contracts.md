@@ -830,6 +830,7 @@ regenerated in the same PR.
 | `GET` · `POST /projects/{uuid}/watches` · `PATCH` · `DELETE …/{watchUuid}` | PJ44 | |
 | `GET /projects/{uuid}/since` | PJ47 | changes since the caller's last visit |
 | `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `unread` per row (§20.5) |
+| `POST /projects/{uuid}/sources` (exists) | PJ50 | a file upload may carry `selection` and `selectionMedia` (§20.4) |
 | `PATCH /projects/{uuid}/sources/{fileId}` | PJ50 | `{group}`; the file counts as moved by a person |
 | `POST /projects/{uuid}/groups/rename` | PJ50 | `{from, to}`; onto an existing name the two merge |
 | `POST /projects/{uuid}/sources/read` | PJ50 | reads the pictures, films and sound files that were stored unread (§20.4) |
@@ -879,7 +880,7 @@ existing installs ships as a migration `UPDATE`.
 | `PUSH` | `DELAY_SECONDS` | 20 | §8.4 |
 | `FILES` | `MAIL_ENABLED` | 0 | `.eml` and `.msg` are accepted as files and read (§20.3). Off: refused as today |
 | `PROJECTS` | `MAX_SOURCES` | 500 | per project, from PJ50 on (50 until then; a code default, no row is seeded) |
-| `PROJECTS` | `MEDIA_READ_AT_ONCE` | 20 | more pictures, films or sound files in one request are stored unread (§20.4) |
+| `PROJECTS` | `MEDIA_READ_AT_ONCE` | 20 | more pictures, films or sound files in one selection, or within one minute, are stored unread (§20.4) |
 | `PROJECTS` | `MAIL_MAX_ATTACHMENTS` / `MAIL_MAX_DEPTH` | 25 / 2 | §20.3 |
 | `PROJECTS` | `CALENDAR_FILE_MAX_EVENTS` | 500 | §21 |
 | `PROJECTS` | `EXPORT_MAX_MB` | 2048 | §22 |
@@ -1190,9 +1191,12 @@ file, with the project and with the account (`ProjectEraser`, G29).
   `msg` are refused exactly as today, the list of endings the upload
   reports (`allowed_extensions`) does not name them, and nothing reads a
   mail. On: both endings are accepted in the library, in a chat and in a
-  project. The two `accept` lists of the frontend follow the reported
-  list, so they change with the flag and not with the build. The flag
-  turns on in PJ53, after G25.
+  project. The two `accept` lists of the frontend keep exactly what they
+  hold today; they differ from each other and from the server's list
+  (`ChatInput.vue` names fewer endings than `FilesView.vue`). With the
+  flag on each of them adds `.eml` and `.msg`, and nothing else; it
+  learns that from the reported list, so it changes with the flag and not
+  with the build. The flag turns on in PJ53, after G25.
 - Tika reads the mail in its own container. One call gives the text and
   the headers, one the attachments as bytes (its recursive and unpack
   endpoints). PJ49 proves both against the pinned image before anything
@@ -1239,10 +1243,21 @@ file, with the project and with the account (`ProjectEraser`, G29).
 - A row with `BGROUPBY = person` is never changed by this unit.
 - No sort model, no text, or no room in the person's budget: the file
   keeps an empty group and no line. Nothing fails.
-- **Many at once.** A request that adds more than
-  `PROJECTS.MEDIA_READ_AT_ONCE` (20) pictures, films or sound files stores
-  them unread. The page shows one line with the count and "Read them
-  now"; `POST …/sources/read` starts the reading.
+- **Many at once.** What counts is the selection, not the request. The
+  browser sends one drop or one pick in requests of at most
+  `max_files_per_request` files (20 as a rule,
+  `services/filesService.ts`), so a drop of 150 photos is eight requests.
+  Every request of a selection carries the same `selection` ID and
+  `selectionMedia`, the number of pictures, films and sound files in the
+  whole selection. When that number is above
+  `PROJECTS.MEDIA_READ_AT_ONCE` (20), all of them are stored unread,
+  across every request of the selection. The page shows one line with
+  the count and "Read them now"; `POST …/sources/read` starts the
+  reading.
+- **The server's own line.** For a client that sends no such number, and
+  for files that arrive through a project chat, the server counts per
+  person and project: of the media files that arrive within one minute it
+  reads `MEDIA_READ_AT_ONCE`, and stores the further ones unread.
 - A picture's capture time goes into `BTAKENAT` when the server can read
   it. Position and place names are PJ73.
 - A person moves a file with `PATCH …/sources/{fileId}` `{group}`
@@ -1291,10 +1306,36 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
 
   The file that brought the latest version is the item's source. Earlier
   files stay in its history.
-- **Limits.** 1 MB and `CALENDAR_FILE_MAX_EVENTS` (500) per file. A
-  repetition is taken over when it uses only what PJ30 allows (`FREQ`,
-  `INTERVAL`, `BYDAY`, `COUNT`, `UNTIL`). Otherwise the first occurrence
-  is proposed and its detail says that it repeats.
+- **One identity, in and out.** A date goes out, in the feed and as a
+  file, with its own `UID`, the item's `BUUID` (§16), also when it came
+  from a calendar file. An incoming event is the same as an item of the
+  project when its `UID` is the item's `BSOURCEUID` or the item's own
+  `UID`. So a file the project wrote, read in again, meets its item and
+  makes no second date, whether the date was made in the project or came
+  from a file.
+- **What counts as newer.** `SEQUENCE`, then `LAST-MODIFIED` or
+  `DTSTAMP`. The writer sets `SEQUENCE` to the number of times the item's
+  time changed and `LAST-MODIFIED` to the item's last change. An event
+  that says the same as its item (start, end, all day, repetition, title,
+  place) changes nothing, whatever its numbers say.
+- **Series.** An item holds one rule and no exceptions (PJ30: `FREQ`,
+  `INTERVAL`, `BYDAY`, `COUNT`, `UNTIL`). A series inside that set and
+  without exceptions is taken over as one item. Any other series (a rule
+  outside the set, `EXDATE`, `RDATE`, or a part with `RECURRENCE-ID`) is
+  not taken over as a series: its next occurrence from today, with the
+  exceptions applied, is proposed as one single date, and its detail says
+  that it repeats and that only this date was taken over. Nothing is
+  taken over as a rule that the item cannot hold.
+- **One occurrence.** A single date taken from a series, and a part that
+  changes one occurrence (`RECURRENCE-ID`), are identified by the `UID`
+  and the occurrence's original start, kept together in `BSOURCEUID` as
+  `{UID}#{start}`. Such a part never matches and never changes the item
+  of a whole series. When the project holds the series as one item, the
+  moved occurrence is proposed as a single date, and the proposal names
+  the day of the series it replaces; the series itself is left for the
+  person to change. A single date from a series goes out as a single
+  event.
+- **Limits.** 1 MB and `CALENDAR_FILE_MAX_EVENTS` (500) per file.
 - **Zones.** `TZID` is honoured, Windows zone names are mapped, a time
   without a zone is read in the project's zone, and an all-day event
   stays on its day (G35).
