@@ -112,8 +112,8 @@ tools (§0 #96). Until G, every reminder goes out by e-mail.
 
 | Release | Holds |
 | ------- | ----- |
-| R1 Collect | A (done) and the new steps PJ48–PJ53 |
-| R2 Plan | C, with PJ42, PJ43 and PJ37 pulled in and the new steps PJ54–PJ58 |
+| R1 Collect | A (done) and the new steps PJ48–PJ54 |
+| R2 Plan | C, with PJ42, PJ43 and PJ37 pulled in and the new steps PJ55–PJ58 |
 | R3 Together | E and F, in projects only (§0 #124), with the new steps PJ59–PJ62 |
 | Final | D first, then connectors (PJ65–PJ74), then G, H, I as demand says |
 | Beside them | B (§0 #157) |
@@ -140,7 +140,7 @@ J is no longer one step at the end: each release turns its own flags on.
 10. [`mockups/project-page.html`](./mockups/project-page.html) — the look
     agreed on 2026-11-26. It still shows a price watch, classified ads, a
     "More" menu and a second member. The tabs of `06` §4 win; PJ54 brings
-    the mockup in line before PJ32 builds the page.
+    the mockup in line before PJ52 and PJ32 build the page.
 
 ## Rules for the AI assistant
 
@@ -156,8 +156,9 @@ J is no longer one step at the end: each release turns its own flags on.
 - Every flag in this plan defaults to off. A default flips with a migration
   `UPDATE`, in its own step, after the gate in §6 and `06` §6, with the
   green run pasted into `STATUS.md` (§0 #153).
-- A gate is not bent. No gold file, threshold or timeout changes in the
-  pull request whose code it judges.
+- A gate is not bent. A corpus and its gold files are created in the step
+  that needs them. Once merged, no gold file, threshold or timeout
+  changes in a pull request that also changes the code it judges.
 - Copy comes from `02` §4, in all five locales, in the PR that paints it.
 - A fact about the code in this plan has a path. If the path moved, fix the
   plan in the same PR.
@@ -276,7 +277,7 @@ proposal and wait for a tick. **Ask** rows are ask-first by `AGENTS.md`.
 | # | Decision | Default | Agree? |
 | - | -------- | ------- | ------ |
 | 63 | **Ask — schema.** New tables `BPROJECTS`, `BPROJECTMEMORIES`, `BCHATALLOWANCES`, `BCHATAPPGRANTS`, `BPUSHDEVICES`, and from 2026-11-26 `BPROJECTITEMS`, `BPROJECTITEMLOG`, `BPROJECTREMINDERS`, `BPROJECTWATCHES`, `BOUTGOINGMAILS`, and from the review `BPROJECTMEMBERFEEDS`, `BPROJECTSENDERS` (`03` §2.7–§2.12); new columns `BPROJECTS.BSTATUSTEXT`, `BPROJECTS.BSTATUSAT`, `BPROJECTS.BBUDGET`, `BPROJECTS.BMAILKEY`, `BPROJECTS.BMAINCHATID`; `BCHATS.BPROJECTID`, `BCHATS.BPROJECTSHARED`, `BCHATS.BMEMORYMODE`, `BMESSAGES.BAUTHORID`, `BRUNS.BNOTES`; `BRUNS.BKIND` gets the value `chat`; two switches in `BUSERDETAILS` (`03` §2). | — | `BPROJECTS`, `BCHATS.BPROJECTID/BPROJECTSHARED/BMEMORYMODE`: Yes — owner (PJ3); `BPROJECTS.BPINNEDAT` shipped with PJ4; `BRUNS.BKIND = chat` and `BRUNS.BNOTES`: Yes — owner, 2026-11-19, in AH8a's `BRUNS` migration; `BPROJECTITEMS` (with kind `note`), `BPROJECTITEMLOG` (with `BSTAGE`), `BPROJECTS.BTIMEZONE` and `BCURRENCY`: Yes — owner, 2026-11-27, lean for v1 (PJ30); `BPROJECTMEMORIES` not built (#122); the rest ☐ Ask, each in its step |
-| 64 | Four flags, all off: `LOOP.ENABLED`, `SHARED_CHATS.ENABLED`, `PROJECTS.ENABLED`, `PUSH.ENABLED`. Projects and shared chats are feature modules. Phases C, D, H and I add `PROJECTS.BOARD_ENABLED`, `PROJECTS.REMINDERS_ENABLED`, `PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS.MAIL_ENABLED`, `PROJECTS.INBOX_ENABLED`, `PROJECTS.WATCHES_ENABLED` (`03` §11), all off. Since 2026-11-29: writing together exists in projects only (#124), so its flag is `PROJECTS.SHARING_ENABLED` and `SHARED_CHATS.ENABLED` is not built; the connectors add `PROJECTS.CALDAV_ENABLED` and `PROJECTS.OPENPROJECT_ENABLED`. Each flag turns on in its release (#135). | Off | ☐ |
+| 64 | Four flags, all off: `LOOP.ENABLED`, `SHARED_CHATS.ENABLED`, `PROJECTS.ENABLED`, `PUSH.ENABLED`. Projects and shared chats are feature modules. Phases C, D, H and I add `PROJECTS.BOARD_ENABLED`, `PROJECTS.REMINDERS_ENABLED`, `PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS.MAIL_ENABLED`, `PROJECTS.INBOX_ENABLED`, `PROJECTS.WATCHES_ENABLED` (`03` §11), all off. Since 2026-11-29: writing together exists in projects only (#124), so its flag is `PROJECTS.SHARING_ENABLED` and `SHARED_CHATS.ENABLED` is not built; mails as files have `FILES.MAIL_ENABLED` (#145); the connectors add `PROJECTS.CALDAV_ENABLED` and `PROJECTS.OPENPROJECT_ENABLED`. Each flag turns on in its release (#135). | Off | ☐ |
 | 65 | `LOOP.ENABLED` turns on for everyone only after the gate in §6 is green on the corpus of PJ1. | Gate first | ☐ |
 | 66 | Order: 0, then A and C in either order, B as soon as AU26 and AH8 are on `main`, then D, E, F. | As written | Yes — owner, 2026-11-19: after A comes AU26, then AH8a, AH8b, then PJ5. Replaced by #85 (2026-11-26) for everything after B |
 | 67 | In a shared chat the Chat model is the sender's, also when the owner pays. The amount bounds what that can cost. | Sender's model | ☐ — a model the owner pinned comes first (#140, 2026-11-29) |
@@ -415,15 +416,15 @@ wins where `00`–`05` differ. Research behind them: `01` §1.14 and §2.8.
 | 142 | **One AI per project until R3 is out.** Several AI participants addressed by name (an agent as a member) come later. | One | ☐ |
 | 143 | **The outside project tool.** Synaplan's own board is the store and works without setup (#128 stays). The final set adds connectors: CalDAV first (Vikunja, Nextcloud, OX App Suite and every CalDAV server), OpenProject second (REST API v3). Vikunja can ship as an optional companion next to Synaplan. No outside tool is ever needed (`01` §2.8). | Own board; CalDAV; OpenProject | Yes — boss, 2026-11-29 (click) |
 | 144 | **The group chat is Synaplan's own.** It runs on the realtime service that is already deployed. This track bundles no chat server and builds no Slack or Teams connector (roadmap row 39 has those). A bridge to Matrix is Later. | Own chat | ☐ |
-| 145 | **Mails are files.** `.eml` and `.msg` are accepted wherever files are. A mail becomes one file with its headers and text, and each attachment a file of its own. A mail's HTML is never shown and nothing is loaded from the internet for it. Dragging a mail straight out of a mail program works only where the program hands the browser a file (classic Outlook, `01` §2.8); otherwise one sentence says what to do. Forwarding (PJ40) and the Outlook add-in (PJ71) are the other doors. | As written | ☐ |
+| 145 | **Mails are files.** `.eml` and `.msg` are accepted wherever files are, behind a flag of their own (`FILES.MAIL_ENABLED`) that turns on with R1. A mail becomes one file with its headers and text, and each attachment a file of its own. A mail's HTML is never shown and nothing is loaded from the internet for it. Dragging a mail straight out of a mail program works only where the program hands the browser a file (classic Outlook, `01` §2.8); otherwise one sentence says what to do. Forwarding (PJ40) and the Outlook add-in (PJ71) are the other doors. | As written | ☐ |
 | 146 | **Files sort themselves.** Every project file has one group. The AI picks an existing group or names a new one from what is in the file, and writes one line of what it read. It is written at once, with Undo. A person can move a file and rename a group; the AI never changes a group a person set. Groups are flat. A drop of more than 20 pictures or films is stored first and read on one click. A project holds up to 500 files (`PROJECTS.MAX_SOURCES`, 50 today). | As written | ☐ |
 | 147 | **What a project chat drops or makes belongs to the project.** A file attached in a project chat and a file the AI makes there are project files. Confirms #116 and moves it into R1. | As written | ☐ |
-| 148 | **Photos.** Grouped by what they show and ordered by the day they were taken (R1); by place, from the picture's own position and an offline list of place names (Final). **People on photos:** only through tags a person sets by hand. Recognising faces is not planned: it makes biometric data of people who never agreed (GDPR Art. 9). If it is ever wanted: opt-in, a local model only, after a legal check. | No face recognition | ☐ Ask |
-| 149 | **Ask — schema.** R1: `BPROJECTFILES` (`03` §20). R3: `BPROJECTS.BMODELID`, `BPROJECTBUDGETS`, and the columns of #63 for authors and private chats. Final: `BPROJECTS.BARCHIVEDAT`, `BPROJECTLINKS`, `BPROJECTCONTACTS`. Each in its step. `BCHATALLOWANCES` is not built (#126). | — | ☐ Ask |
+| 148 | **Photos.** Grouped by what they show and ordered by the day they were taken (R1); by place, from the picture's own position and an offline list of place names (Final). **People on photos:** a person sorts them by hand into groups of their own ("Family", "Friends", "Service"), several photos at once. Recognising faces is not planned: it makes biometric data of people who never agreed (GDPR Art. 9). If it is ever wanted: opt-in, a local model only, after a legal check. | No face recognition | ☐ Ask |
+| 149 | **Ask — schema.** R1: `BPROJECTFILES` (`03` §20). R2: `BPROJECTITEMS.BSOURCEUID` (`03` §21). R3: `BPROJECTS.BMODELID`, `BPROJECTBUDGETS`, and the columns of #63 for authors and private chats. Final: `BPROJECTS.BARCHIVEDAT`, `BPROJECTLINKS`, `BPROJECTCONTACTS`. Each in its step. `BCHATALLOWANCES` is not built (#126). | — | ☐ Ask |
 | 150 | **Ask — dependency.** `sabre/vobject` (BSD-3-Clause) to read and write iCalendar and vCard, from PJ56 on. `sabre/dav` only if the spike PJ65 picks the server side. | — | ☐ Ask |
 | 151 | **Dates in open formats, step by step.** R2: the subscription of #103, a date as an `.ics` file, and dates read from an `.ics` file or from the invitation inside a mail, always as proposals. A task with a due day is in the subscription as an all-day entry. Final: CalDAV both ways, and invitations with replies. Extends #103. | As written | ☐ |
 | 152 | **Take it with you.** From R2 on a project exports as one ZIP: the files in their groups, `tasks.csv`, `dates.ics`, `notes.md`, `project.json`, the chats as Markdown. | As written | ☐ |
-| 153 | **Gates are tests.** Every release gate is a test or a corpus run in the repository, with a number (`06` §6). A flag flips only in the step that pastes the green run into `STATUS.md`. Gold files and thresholds change only in a pull request of their own. | As written | Hard gates: Yes — boss, 2026-11-29 ("be brutal in testing gates"). The gates of `06` §6: ☐ |
+| 153 | **Gates are tests.** Every release gate is a test or a corpus run in the repository, with a number (`06` §6). A flag flips only in the step that pastes the green run into `STATUS.md`. A corpus and its gold files are created in the step that needs them; once merged, they and the thresholds change only in a pull request of their own. | As written | Hard gates: Yes — boss, 2026-11-29 ("be brutal in testing gates"). The gates of `06` §6: ☐ |
 | 154 | **Built by coding agents.** One step is one agent session, one branch and one pull request, with a step card that names what to read, the tests to write first, where code may change and when to stop (`06` §7). A step that touches who may see what, money, or what leaves the server gets a second agent pass that tries to break it. | As written | Agents write it: Yes — boss, 2026-11-29 ("we will vibe code the plan"). The rules of `06` §7: ☐ |
 | 155 | **Ask — dependency, development only.** Mutation testing (Infection) on the rule classes under `Service/Project/`, with a floor of 80 %, run before a release's flag flips. Reason: a test written by an agent can pass without checking anything; a mutation run shows whether a wrong line would be noticed. | — | ☐ Ask |
 | 156 | **Projects for other programs.** A project's tasks, dates and files can be read and written through the documented REST interface with an API key and through Synaplan's own MCP server. Later; it needs the roles of R3. | Later | ☐ |
@@ -868,12 +869,12 @@ release:
 | PJ49 | `feat(files): mails are files, with their attachments` | ota-candidate | §0 #145 |
 | PJ50 | `feat(projects): project files sort themselves into groups` | backend-only | §0 #146, #149 |
 | PJ51 | `feat(projects): what a project chat drops or makes belongs to the project` | backend-only | PJ50, §0 #147 |
-| PJ52 | `feat(projects): the Files tab — drop anywhere, groups, preview` | ota-candidate | PJ49–PJ51, §0 #137 |
+| PJ54 | `docs(planning): mockup of the project page per release` | no-app-impact | — (its walk ticks §0 #137) |
+| PJ52 | `feat(projects): the Files tab — drop anywhere, groups, preview` | ota-candidate | PJ49–PJ51, PJ54 with §0 #137 ticked |
 | PJ53 | `feat(projects): projects are on` | backend-only | PJ48–PJ52, G24–G32 green; G33 is its own exit |
 | **R2 — Plan** | | | |
-| PJ54 | `docs(planning): mockup of the project page per release` | no-app-impact | §0 #137, #158 |
 | PJ55 | `feat(projects): the board is on` | backend-only | PJ29, PJ31–PJ33, PJ22 and their gates |
-| PJ56 | `feat(projects): dates from a calendar file, and a date as one` | ota-candidate | PJ30, PJ42, §0 #150, #151 |
+| PJ56 | `feat(projects): dates from a calendar file, and a date as one` | ota-candidate | PJ30, PJ42, §0 #149, #150, #151 |
 | PJ57 | `feat(projects): take the project with you as one ZIP` | ota-candidate | PJ30, PJ50, §0 #152 |
 | PJ58 | `feat(projects): calendar files are on` | backend-only | PJ37, PJ56, PJ57 and their gates |
 | **R3 — Together** | | | |
@@ -896,8 +897,8 @@ release:
 | PJ74 | `feat(projects): close a project` | ota-candidate | §0 #149 |
 
 Changed by `06`: PJ22 loses the memory choice (§0 #138). PJ32 builds the
-tabs of `06` §4. PJ37 also carries tasks with a due day (§0 #151). PJ42,
-PJ43 and PJ37 move into R2. PJ12 and PJ13 work in project chats only
+tabs of `06` §4. PJ37 also carries tasks with a due day (§0 #151) and
+comes after PJ56, whose writer it uses. PJ42, PJ43 and PJ37 move into R2. PJ12 and PJ13 work in project chats only
 (§0 #124). PJ14 and PJ15 are replaced by PJ61. PJ28 keeps the user docs
 and the archive of this track; the flags turn on in PJ53, PJ55, PJ58 and
 PJ62.
@@ -1024,7 +1025,7 @@ of G24 and G38. G11 is replaced by G41, because the amount is per project
 | Six tabs on a small screen | The strip wraps or hides tabs at 320 px | The strip scrolls sideways; PJ54 shows it before it is built; G32 walks it. |
 | An outside tool's edition | OpenProject documents OpenID Connect as an Enterprise add-on; Vikunja is a small project with paid extras | No outside tool is needed (§0 #143); connectors use documented interfaces only; `01` §2.8 is read again before PJ67 and PJ69. |
 | R1 ships without the board | It looks like the files-and-chats projects others have | It is built, it is useful alone, and the same page grows by tabs; the board follows as R2 and is judged on its own numbers (§0 #129). |
-| Faces | Sorting people on photos needs biometric data of persons who never agreed | Not planned; tags by hand (§0 #148). |
+| Faces | Sorting people on photos needs biometric data of persons who never agreed | Not planned; a person sorts photos into groups by hand (§0 #148). |
 
 ---
 

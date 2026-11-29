@@ -432,15 +432,17 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
 Seit 2026-11-29 steht die Reihenfolge in `06_release_plan.md` §5 (§0 #135). Die
 Phasenbuchstaben bleiben nur Namen für Schrittgruppen. Kurzfassung:
 
-1. **Release 1 — Sammeln** (PJ48–PJ53): Memory-Mauer für Projekt-Chats; Mails als
-   Dateien (`.eml`, `.msg`) mit Anhängen; Projektdateien sortieren sich in Gruppen
-   (`BPROJECTFILES`, Ask-Zeile #149); was ein Projekt-Chat ablegt oder erzeugt,
-   gehört zum Projekt; Tab "Dateien" mit Ablegen auf der ganzen Seite; dann
-   `PROJECTS.ENABLED` an. Gates G24–G33.
-2. **Release 2 — Planen**: PJ54 (Mockup), PJ29, PJ31, PJ32, PJ33, PJ22 (nur noch die
-   Notizliste unter KI → Erinnerungen), PJ55 (Board an), PJ42, PJ43, PJ37, PJ56
-   (Kalenderdateien rein und raus), PJ57 (Export als ZIP), PJ34, PJ58. Gates
-   G14–G17, G20, G22, G23, G34–G37 und die Zahlen aus §0 #129.
+1. **Release 1 — Sammeln** (PJ48–PJ54): Memory-Mauer für Projekt-Chats (PJ48); Mails
+   als Dateien (`.eml`, `.msg`) mit Anhängen, hinter dem eigenen Flag
+   `FILES.MAIL_ENABLED` (PJ49); Projektdateien sortieren sich in Gruppen
+   (`BPROJECTFILES`, Ask-Zeile #149; PJ50); was ein Projekt-Chat ablegt oder erzeugt,
+   gehört zum Projekt (PJ51); das Mockup der Seite (PJ54), dessen Durchgang die Tabs
+   aus #137 freigibt; Tab "Dateien" mit Ablegen auf der ganzen Seite (PJ52); dann
+   `PROJECTS.ENABLED` und `FILES.MAIL_ENABLED` an (PJ53). Gates G24–G33.
+2. **Release 2 — Planen**: PJ29, PJ31, PJ32, PJ33, PJ22 (nur noch die Notizliste
+   unter KI → Erinnerungen), PJ55 (Board an), PJ42, PJ43, PJ56 (Kalenderdateien rein
+   und raus), PJ37 (Kalender-Abo, nutzt den Writer aus PJ56), PJ57 (Export als ZIP),
+   PJ34, PJ58. Gates G14–G17, G20, G22, G23, G34–G37 und die Zahlen aus §0 #129.
 3. **Release 3 — Zusammen**: PJ12, PJ13 (nur in Projekt-Chats), PJ20 (Tab
    "Personen"), PJ59 (die KI antwortet in der Gruppe nur auf Ansprache), PJ60 (ein
    Modell fürs Projekt), PJ61 (Projektbudget, ersetzt PJ14/PJ15), PJ47, PJ62.
@@ -460,7 +462,8 @@ Nicht gebaut werden: PJ14, PJ15 (ersetzt durch PJ61), PJ21 (§0 #122), die
 Memory-Auswahl aus PJ22 (§0 #138), PJ18, PJ19, PJ39.
 
 Offene Zeilen in §0 **nicht** selbst entscheiden. Vor PJ49–PJ51: #145–#147 und
-#149. Vor PJ52: die Tabs aus #137. Vor PJ56: #150 (`sabre/vobject`).
+#149. Vor PJ52: die Tabs aus #137, freigegeben durch den Durchgang des Mockups
+(PJ54). Vor PJ56: #149 (`BPROJECTITEMS.BSOURCEUID`) und #150 (`sabre/vobject`).
 
 ## 9. Exakt nächster Schritt: PJ48
 

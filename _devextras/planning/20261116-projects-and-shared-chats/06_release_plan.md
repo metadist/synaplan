@@ -46,7 +46,7 @@ Five rules:
 | **Tabs** | Chats · Files · AI | Overview · Tasks · Calendar · Files · AI, next to the chat | adds People | — |
 | **In** (open formats) | PDF, Office, Markdown, pictures, films, mails (`.eml`, `.msg`), links, text | `.ics` files and invitations inside mails | — | CalDAV, WebDAV folders, forwarded mail, vCard and CSV for contacts |
 | **Out** | every file as it is; chats as Markdown or JSON (exists) | `.ics` feed and file; one ZIP with the files, `tasks.csv`, `dates.ics`, `notes.md`, `project.json` | — | CalDAV, OpenProject REST |
-| **Flags on** | `PROJECTS.ENABLED` | `PROJECTS.BOARD_ENABLED`, then `PROJECTS.CALENDAR_FEED_ENABLED` | `PROJECTS.SHARING_ENABLED` | one per step |
+| **Flags on** | `PROJECTS.ENABLED`, `FILES.MAIL_ENABLED` | `PROJECTS.BOARD_ENABLED`, then `PROJECTS.CALENDAR_FEED_ENABLED` | `PROJECTS.SHARING_ENABLED` | one per step |
 | **Gate** | G24–G33 | G14–G17, G20, G22, G23, G34–G37, the numbers of §0 #129 | G12, G21, G38–G42 | G18, G43 and one gate per connector |
 
 Beside the releases runs lane B, the chat that works as long as it needs
@@ -71,6 +71,10 @@ release (§0 #157).
 | Jira and Asana through MCP, later | CalDAV first, OpenProject second, Vikunja as an optional companion | #143 |
 
 ## 4. The page
+
+The page follows a project's life, and each stage has its place: start
+(name it, drop things in) → collect (Files) → plan (Overview, Tasks,
+Calendar) → work together (the chat, People) → finish (Export, Close).
 
 **Rules**
 
@@ -124,7 +128,9 @@ release (§0 #157).
 - `New ▾`: Upload files · Add a link · Write a text — Create with AI:
   Document · Sheet · Slides · Web page. A "Create" entry opens a new chat
   in the project with the sentence started; the result lands under Files.
-- A row's `⋯` is `FileRowActions` plus "Move to …".
+- A row's `⋯` is `FileRowActions` plus "Move to …". Several picked files
+  move together, so a person can sort photos into groups of their own
+  ("Family", "Friends", "Service") in one go.
 - Dropping anywhere on the page adds to the project. When a mail program
   hands over nothing, one sentence says what to do (`02` §4).
 - AI tab: the instructions field of today, and one sentence: "This project
@@ -232,24 +238,27 @@ pass of §7. "Needs" names the §0 row that must be ticked first.
 | PJ49 🔒 | `feat(files): mails are files, with their attachments` | ota-candidate | #145 | G25, G30 |
 | PJ50 | `feat(projects): project files sort themselves into groups` | backend-only | #146, #149 | G27, G28, G29, G31 |
 | PJ51 🔒 | `feat(projects): what a project chat drops or makes belongs to the project` | backend-only | #147 | G26 |
-| PJ52 | `feat(projects): the Files tab — drop anywhere, groups, preview` | ota-candidate | PJ49–PJ51 | G30, G32 |
+| PJ54 | `docs(planning): mockup of the project page per release` | no-app-impact | — | the boss walks it and ticks or changes #137 |
+| PJ52 | `feat(projects): the Files tab — drop anywhere, groups, preview` | ota-candidate | PJ49–PJ51, PJ54 (#137 ticked) | G30, G32 |
 | PJ53 | `feat(projects): projects are on` | backend-only | PJ48–PJ52, G24–G32 green | G33 |
+
+PJ54 needs no tick: its walk is what ticks §0 #137. It can run beside
+PJ48–PJ51.
 
 **R2 — Plan** (two drops: the board with PJ55, calendar files with PJ58)
 
 | Step | Commit title | Class | Needs | Gate |
 | ---- | ------------ | ----- | ----- | ---- |
-| PJ54 | `docs(planning): mockup of the project page per release` | no-app-impact | #137 | boss walks it |
 | PJ29 | `refactor(chat): a chat area that a page can embed` | ota-candidate | — | G34 |
 | PJ31 🔒 | `feat(projects): the board fills itself from the chat` | backend-only | PJ30 | G14–G17, G20, G23 |
-| PJ32 | `feat(projects): project page with chat and tabs side by side` | ota-candidate | PJ29, PJ54 | G34, G37 |
+| PJ32 | `feat(projects): project page with chat and tabs side by side` | ota-candidate | PJ29, #137 | G34, G37 |
 | PJ33 | `feat(projects): a written status and a first plan` | ota-candidate | PJ31, PJ32 | — |
 | PJ22 | `feat(projects): the notes of a project under AI` | ota-candidate | PJ31, PJ32, #139 | G23 |
 | PJ55 | `feat(projects): the board is on` | backend-only | gates above green | §0 #129 |
 | PJ42 🔒 | `feat(projects): files of a project are read for items` | backend-only | PJ31, PJ50 | G15 |
 | PJ43 | `feat(projects): "To confirm" — add or ignore` | ota-candidate | PJ42 | — |
-| PJ37 🔒 | `feat(projects): the project's dates as a calendar subscription` | ota-candidate | #151 | G22, G35 |
-| PJ56 | `feat(projects): dates from a calendar file, and a date as one` | ota-candidate | #150, #151 | G35 |
+| PJ56 | `feat(projects): dates from a calendar file, and a date as one` | ota-candidate | #149, #150, #151 | G35, the files |
+| PJ37 🔒 | `feat(projects): the project's dates as a calendar subscription` | ota-candidate | PJ56, #151 | G22; G35, the feed |
 | PJ57 🔒 | `feat(projects): take the project with you as one ZIP` | ota-candidate | #152 | G36 |
 | PJ34 | `feat(projects): search all chats of a project` | ota-candidate | PJ32 | — |
 | PJ58 | `feat(projects): calendar files are on` | backend-only | G22, G35, G36 green | — |
@@ -313,8 +322,10 @@ into `STATUS.md` (§0 #153). G1–G23 are in `00` §6 and stay as written.
 5. No test is skipped, deleted or loosened in a pull request that changes
    product code, unless the brief names it. No `skip`, `only`, `todo` or
    `markTestSkipped` in new tests.
-6. Gold files, corpora and thresholds change only in a pull request of
-   their own that touches nothing under `src/`.
+6. A corpus, its gold files and its thresholds are created in the step
+   that needs them, with the code. Once merged they are frozen: a later
+   change to any of them is a pull request of its own that touches
+   nothing under `src/`.
 7. A number in `STATUS.md` has its command next to it.
 
 **Before R1 is on (`PROJECTS.ENABLED`)**
@@ -327,7 +338,7 @@ into `STATUS.md` (§0 #153). G1–G23 are in `00` §6 and stay as written.
 | G27 | **Sorting corpus.** Groups and the "Read:" line | 60 files in `backend/tests/Eval/ProjectFiles/`: ten from each reference project and twenty mixed, five locales, each with a gold group and its accepted other names. Run live on the seeded default sort model and on one local Ollama model; the clean-up of the model's answer runs in CI on recorded answers | The gold group in at least 85 % (default) and 75 % (local); a second file of a kind joins the existing group in at least 95 %; at most 8 groups per reference project; a group a person set is never changed; a group name has at most 3 words and is in the project's language; median cost per file at most 0.002 |
 | G28 | **Access matrix, fail closed** | One test reads every route under `/api/v1/projects` from the router. Each route has a row: owner, another signed-in account, signed out, flag off | Every cell answers as its row says (2xx, 404, 401, 404). A route without a row fails the build |
 | G29 | **Erasure, fail closed** | One test lists every table whose name starts with `BPROJECT`. It builds a full project (files, a mail with attachments, items), deletes the project, then the account | No row in any of these tables, no file on disk and no vector is left. A table missing from the eraser's list fails the build |
-| G30 | **Upload safety** | Playwright: an uploaded HTML file and an SVG with a script are opened in the preview; a mail with a remote picture is opened | The script cannot change the page's title and cannot read a cookie; no request goes to the picture's host; the file route sends HTML and SVG as a download or under a sandbox policy |
+| G30 | **Active content** | Playwright: a web page the AI made, and an SVG with a script that the test seeds as a project file, are opened in the preview; a mail with a remote picture is opened. A second test tries to upload an `.html` and an `.svg` file | The upload of `.html` and `.svg` is refused as today; the script cannot change the page's title and cannot read a cookie; no request goes to the picture's host; the file route sends HTML and SVG as a download or under a sandbox policy |
 | G31 | **Load shape** | The files list of a project with 500 files | At most 6 database queries, whatever the number of files |
 | G32 | **Journeys.** J-PJ-21 to J-PJ-24 as Playwright `@ci`, each "must survive" line as its own test | Chromium, the phone project, Firefox for the drop; an axe scan of the project page; a walk with the keyboard only | All green; no serious or critical axe finding; every file can be added without a mouse |
 | G33 | **Walk and use** | A person builds the four reference projects on staging with real material: 20 files each, one film of 100 MB, 150 photos in one drop, ten mails. Then five working days of team use with the flag pinned on by environment | A STATUS entry with what broke; no blocker open |
@@ -338,7 +349,7 @@ G34 and G37. `PROJECTS.CALENDAR_FEED_ENABLED` needs G22, G35 and G36.
 | # | Gate | How | Bar |
 | - | ---- | --- | --- |
 | G34 | **Two panes.** The chat moved, nothing else did | PJ29: the chat's E2E suite before and after, with no spec edited. PJ32: divider, hide and show, reload, 320 px, the divider with arrow keys; visual snapshots of the page new, filled and on the phone | The suite is green unchanged; the size entry of `ChatView.vue` is smaller; axe has no serious finding; the snapshots are committed |
-| G35 | **Calendar files.** `.ics` in and out | A corpus of 40 events: invitations written by Outlook, Google, Apple and Thunderbird; a clock change; all-day over several days; a time without a zone; Windows zone names; a repetition with exceptions; a cancelled event; 500 events in one file. Every file and feed the server writes is read back by an independent parser | No event is off by a day or an hour; out and in again gives the same dates; everything read lands as a proposal; a hostile file (10 MB, 100,000 events, a repetition every second) is refused within the limits |
+| G35 | **Calendar files.** `.ics` in and out | A corpus of 40 events: invitations written by Outlook, Google, Apple and Thunderbird; a clock change; all-day over several days; a time without a zone; Windows zone names; a repetition with exceptions; a cancelled event; 500 events in one file; the same invitation sent again and cancelled, before and after its date was added. Every file and feed the server writes is read back by an independent parser. PJ56 covers the files, PJ37 the feed | No event is off by a day or an hour; out and in again gives the same dates; everything read lands as a proposal; an event sent again never makes a second date and never changes an added date without a yes; a hostile file (10 MB, 100,000 events, a repetition every second) is refused within the limits |
 | G36 | **Export.** One ZIP in open formats | A seeded project is exported and unpacked: the CSV is read back, `project.json` is checked against its schema in `docs/`, `dates.ics` passes G35, files are counted and summed. Fifty files of 5 MB are exported while memory is measured | Counts and bytes match; nothing private of another member is inside; peak memory stays under 64 MB |
 | G37 | **Board load shape** | The board of a project with 1,000 items and 500 files | At most 8 database queries; the answer is under 150 KB |
 
@@ -425,9 +436,9 @@ step's row in `STATUS.md` and the "next step" of `HANDOFF.md`.
 
 | Row | What | Blocks |
 | --- | ---- | ------ |
-| #137 | The six tabs and what moved into them | PJ52 (three of them), PJ54, PJ32 |
+| #137 | The six tabs and what moved into them. The walk of PJ54 is what ticks it | PJ52 (three of the tabs), PJ32 |
 | #145–#147 | Mails as files; groups; what a chat drops or makes | PJ49–PJ51 |
-| #149 | Schema: `BPROJECTFILES` now; `BPROJECTS.BMODELID` and `BPROJECTBUDGETS` in R3 | PJ50; PJ60, PJ61 |
+| #149 | Schema: `BPROJECTFILES` now; `BPROJECTITEMS.BSOURCEUID` in R2; `BPROJECTS.BMODELID` and `BPROJECTBUDGETS` in R3 | PJ50; PJ56; PJ60, PJ61 |
 | #150 | Dependency: `sabre/vobject` | PJ56 |
 | #151, #152 | Calendar files; the export ZIP | PJ56, PJ57 |
 | #139, #142, #144, #148, #155–#158 | Notes under AI; one AI; own group chat; photos and people; mutation tests; project tools for other programs; lane B; the board corpus | their steps |

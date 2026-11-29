@@ -457,10 +457,12 @@ Later.
   `webcal://`, renew); flag `PROJECTS.CALENDAR_FEED_ENABLED`.
 - **User-flow:** J-PJ-19 on a phone.
 - **Exit:** G22; the five bullets.
-- **2026-11-29:** release 2. The feed also carries every open task with a
-  due day as an all-day entry (§0 #151, `03` §21). The feed and the file
-  of PJ56 share one writer. Also G35. Checked once by hand in Outlook,
-  Thunderbird, Apple Calendar and Google Calendar.
+- **2026-11-29:** release 2, after PJ56. The feed also carries every open
+  task with a due day as an all-day entry (§0 #151, `03` §21). It is
+  written by the writer PJ56 built for the file. Gates: G22, and the feed
+  part of G35: what the feed serves is read back by the parser. Checked
+  once by hand in Outlook, Thunderbird, Apple Calendar and Google
+  Calendar.
 
 ### PJ38 — mail preview to decline, move and follow up
 
@@ -813,8 +815,9 @@ release, and nothing before it does.
 ## Release 1 — Collect
 
 Step cards as `06` §7 defines them. Order: PJ48 → PJ49 → PJ50 → PJ51 →
-PJ52 → PJ53. PJ48 and PJ49 touch different code and can run side by side.
-🔒 means the second pass of `06` §7.
+PJ54 → PJ52 → PJ53. PJ48 and PJ49 touch different code and can run side
+by side; PJ54 is a mockup and can run beside all of them, as long as it
+is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
 
 ### PJ48 — a project chat keeps to the project 🔒
 
@@ -868,9 +871,12 @@ PJ52 → PJ53. PJ48 and PJ49 touch different code and can run side by side.
 
 - **Release, class:** R1 · ota-candidate (two `accept` lists). Needs §0
   #145.
-- **Goal:** G25 and the server half of J-PJ-22. `.eml` and `.msg` upload
-  wherever files do; a mail is one file, each attachment a file of its
-  own (`03` §20.3).
+- **Flag:** `FILES.MAIL_ENABLED`, seeded 0. It covers the server's list
+  of endings, the reading of a mail, and through the reported list the
+  two `accept` lists. It turns on in PJ53.
+- **Goal:** G25 and the server half of J-PJ-22. With the flag on, `.eml`
+  and `.msg` upload wherever files do; a mail is one file, each
+  attachment a file of its own (`03` §20.3).
 - **Reads:** `Service/File/FileStorageService.php`,
   `FileUploadService.php`, `FileProcessor.php`, `TikaClient.php`,
   `FileTypeResolver.php`, `Entity/File.php` (`SOURCES`),
@@ -890,18 +896,22 @@ PJ52 → PJ53. PJ48 and PJ49 touch different code and can run side by side.
   encrypted mail ends `failed` with its sentence. Reading a mail with a
   remote picture makes no request; the egress inventory test stays
   unchanged. The stored text holds no HTML tag. Without Tika the upload
-  works and the mail ends `failed` with its sentence. Every upload test
-  that exists stays green and unedited.
-- **Do:** add `eml` and `msg` to the allow list and to the two `accept`
-  lists; `Service/File/Mail/MailFileReader` (the Tika calls, a
-  `ParsedMail` value with headers, text and attachments) and
-  `MailAttachmentStore` (each attachment through the normal upload path,
-  `BSOURCE = mail_attachment`, the mail's ID in `BSOURCEID`);
-  `File::SOURCES` gains `mail_attachment`.
-- **Touches:** `FileStorageService` (the constant), `TikaClient` (one
-  method), new `Service/File/Mail/*`, the two `accept` lists,
-  `backend/tests/Fixtures/mail/` with a notice file for the samples from
-  Apache Tika.
+  works and the mail ends `failed` with its sentence. With the flag off a
+  mail is refused with today's sentence, the reported list of endings is
+  today's, and both `accept` lists are unchanged (G0, point 3). Every
+  upload test that exists stays green and unedited.
+- **Do:** the flag, seeded by migration; with it on, `eml` and `msg` join
+  the accepted endings; the two `accept` lists follow the list the
+  upload reports instead of repeating it;
+  `Service/File/Mail/MailFileReader` (the Tika calls, a `ParsedMail`
+  value with headers, text and attachments) and `MailAttachmentStore`
+  (each attachment through the normal upload path, `BSOURCE =
+  mail_attachment`, the mail's ID in `BSOURCEID`); `File::SOURCES` gains
+  `mail_attachment`.
+- **Touches:** `FileStorageService` (the accepted endings), `TikaClient`
+  (one method), new `Service/File/Mail/*`, a migration for the flag, the
+  two `accept` lists, `backend/tests/Fixtures/mail/` with a notice file
+  for the samples from Apache Tika.
 - **Not in this step:** how a mail looks on the project page (PJ52);
   groups (PJ50); dates from a mail (PJ56); forwarding (PJ40).
 - **Stop and ask:** Tika needs a config change or another image; a
@@ -990,10 +1000,24 @@ PJ52 → PJ53. PJ48 and PJ49 touch different code and can run side by side.
 - **Exit:** G26; the second pass tried to add a file to a project it
   does not own.
 
+### PJ54 — mockup of the project page per release
+
+- **Release, class:** R1 · no-app-impact. Needs nothing: its walk is what
+  ticks §0 #137. It must be walked before PJ52 starts.
+- **Goal:** the boss clicks through what `06` §4 describes before PJ52
+  and PJ32 build it (U1).
+- **Do:** bring `mockups/project-page.html` in line: a switch R1 · R2 ·
+  R3; the six tabs; no "More", no price watch, no classified ads; two
+  cases, "Flat in Hamburg" and "Demo for Nordwind" (§0 #158); light and
+  dark; phone width with the chat as the first tab; copy from `02` §4.
+- **Not in this step:** product code.
+- **Exit:** the boss walked it and ticked or changed the tabs of §0
+  #137. The answer is in `STATUS.md`.
+
 ### PJ52 — the Files tab: drop anywhere, groups, preview
 
-- **Release, class:** R1 · ota-candidate. Needs PJ49–PJ51, and §0 #137
-  for the three tabs.
+- **Release, class:** R1 · ota-candidate. Needs PJ49–PJ51, and PJ54
+  walked with §0 #137 ticked for the three tabs.
 - **User-flow:** J-PJ-21, J-PJ-22, J-PJ-23, J-PJ-24 step 3; `06` §4, R1.
 - **Reads:** `views/ProjectView.vue`,
   `components/projects/ProjectSourcesTab.vue`, `ProjectSourceRow.vue`,
@@ -1003,28 +1027,32 @@ PJ52 → PJ53. PJ48 and PJ49 touch different code and can run side by side.
   overlay only), `frontend/tests/e2e/tests/projects.spec.ts`,
   `docs/FRONTEND_CONVENTIONS.md`.
 - **Tests first:** Vitest: the group sections, each state of a row, the
-  move menu, the empty state, the sentence for a drop without a file, the
-  "Read them now" line. Playwright `@ci`: J-PJ-21 through the file
-  chooser and through a made drop event; the groups appear; move; Undo; a
-  mail's row with its attachments; an HTML file and an SVG open in the
-  closed frame and cannot touch the page (G30); upload with the keyboard
-  only; phone width; Firefox for the drop; an axe scan without a serious
-  finding.
+  move menu for one file and for several picked files, the empty state,
+  the sentence for a drop without a file, the "Read them now" line.
+  Playwright `@ci`: J-PJ-21 through the file chooser and through a made
+  drop event; the groups appear; move; Undo; a mail's row with its
+  attachments; a web page the AI made and an SVG the test seeds as a
+  project file open in the closed frame and cannot touch the page, and
+  an upload of `.html` or `.svg` is still refused (G30); upload with the
+  keyboard only; phone width; Firefox for the drop; an axe scan without
+  a serious finding.
 - **Do:** the tabs Chats · Files · AI through `TabNav`. Files: the
   search, "New" with its two groups of entries, the group sections, rows
   with the "Read:" line and where a file came from, the row's menu as
-  `FileRowActions` plus "Move to …". A drop target over the whole page.
-  The toast with Undo. The view of a mail: headers, text, attachments as
-  chips, never its HTML. "Create with AI" opens a new project chat with
-  the sentence started. The AI tab is today's instructions plus the
-  sentence on memory. Copy in five locales from `02` §4.
+  `FileRowActions` plus "Move to …"; several picked files move together.
+  A drop target over the whole page. The toast with Undo. The view of a
+  mail: headers, text, attachments as chips, never its HTML. "Create
+  with AI" opens a new project chat with the sentence started. The AI
+  tab is today's instructions plus the sentence on memory. Copy in five
+  locales from `02` §4.
 - **Touches:** `views/ProjectView.vue`, `components/projects/*` (each
   under 300 lines), `stores/projects.ts`,
   `services/api/projectsApi.ts`, the five `chat.json` files, the
   generated schemas.
 - **Not in this step:** two panes (PJ32); tasks and dates; People.
-- **Stop and ask:** the tabs of §0 #137 are not ticked; a part that `06`
-  §4 lists as existing does not fit.
+- **Stop and ask:** the mockup of PJ54 is not walked or the tabs of §0
+  #137 are not ticked; a part that `06` §4 lists as existing does not
+  fit.
 - **By hand, once:** drag a mail out of classic Outlook, new Outlook and
   Thunderbird, on Windows and on macOS. Write what arrived into
   `STATUS.md`.
@@ -1033,7 +1061,8 @@ PJ52 → PJ53. PJ48 and PJ49 touch different code and can run side by side.
 ### PJ53 — projects are on
 
 - **Release, class:** R1 · backend-only. Needs PJ48–PJ52 merged.
-- **Goal:** `PROJECTS.ENABLED` is 1 for everyone (§0 #135).
+- **Goal:** `PROJECTS.ENABLED` and `FILES.MAIL_ENABLED` are 1 for
+  everyone (§0 #135, #145).
 - **Do, in this order:**
   1. Run the gates G24–G32 on staging. Paste the commands and the
      numbers into `STATUS.md`.
@@ -1041,10 +1070,10 @@ PJ52 → PJ53. PJ48 and PJ49 touch different code and can run side by side.
      reference projects with real material (G33). Five working days of
      team use.
   3. User docs: one page for projects, and a line in `docs/FEATURES.md`.
-  4. A migration that sets `PROJECTS.ENABLED` to 1 and adds the row where
-     it is missing. The seeder default follows.
-- **Tests first:** the migration runs twice without a change; with the
-  flag set to 0 again everything of this track is gone (G0, point 3).
+  4. A migration that sets `PROJECTS.ENABLED` and `FILES.MAIL_ENABLED` to
+     1 and adds a row where it is missing. The seeder defaults follow.
+- **Tests first:** the migration runs twice without a change; with both
+  flags set to 0 again everything of this track is gone (G0, point 3).
 - **Stop and ask:** a gate is red; a blocker from the walk is open.
 - **Exit:** G33; the gate table of R1 is green in `STATUS.md`.
 
@@ -1052,23 +1081,12 @@ PJ52 → PJ53. PJ48 and PJ49 touch different code and can run side by side.
 
 ## Release 2 — Plan
 
-Order: PJ54, PJ29 and PJ31 side by side → PJ32 → PJ33 → PJ22 → PJ55 (the
-board is on) → PJ42 → PJ43 → PJ37 → PJ56 → PJ57 → PJ34 → PJ58 (calendar
-files are on). The briefs of PJ29, PJ31–PJ34, PJ22, PJ37, PJ42 and PJ43
-are above, each with its line of 2026-11-29.
-
-### PJ54 — mockup of the project page per release
-
-- **Release, class:** R2 · no-app-impact. Needs §0 #137 and #158.
-- **Goal:** the boss clicks through what `06` §4 describes before PJ32
-  builds it (U1).
-- **Do:** bring `mockups/project-page.html` in line: a switch R1 · R2 ·
-  R3; the six tabs; no "More", no price watch, no classified ads; two
-  cases, "Flat in Hamburg" and "Demo for Nordwind"; light and dark; phone
-  width with the chat as the first tab; copy from `02` §4.
-- **Not in this step:** product code.
-- **Exit:** the boss walked it and ticked or changed the tabs of §0
-  #137. The answer is in `STATUS.md`.
+Order: PJ29 and PJ31 side by side → PJ32 → PJ33 → PJ22 → PJ55 (the board
+is on) → PJ42 → PJ43 → PJ56 → PJ37 → PJ57 → PJ34 → PJ58 (calendar files
+are on). PJ56 comes before PJ37, because it brings the parser and the one
+writer the feed uses. The briefs of PJ29, PJ31–PJ34, PJ22, PJ37, PJ42 and
+PJ43 are above, each with its line of 2026-11-29. The mockup, PJ54, is
+part of release 1.
 
 ### PJ55 — the board is on
 
@@ -1085,27 +1103,32 @@ are above, each with its line of 2026-11-29.
 
 ### PJ56 — dates from a calendar file, and a date as one
 
-- **Release, class:** R2 · ota-candidate. Needs §0 #150 (dependency) and
-  #151, PJ30, PJ42.
-- **Goal:** G35; `03` §21; J-PJ-25.
+- **Release, class:** R2 · ota-candidate. Needs §0 #149
+  (`BPROJECTITEMS.BSOURCEUID`), #150 (dependency) and #151, PJ30, PJ42.
+- **Goal:** the file part of G35; `03` §21; J-PJ-25.
 - **Reads:** `Service/Calendar/CalendarEventService.php`,
   `Service/Project/Item/ProjectItemService.php`, `ProjectZone.php`,
   `RecurrenceRule.php`, the trigger of PJ42, the calendar part of PJ49.
 - **Tests first:** the corpus of G35 in
   `backend/tests/Fixtures/calendar/`, one gold file per case. Out and in
-  again gives the same dates. Everything read is a proposal. An update
-  with the same `UID` changes the proposal. The limits hold; a hostile
-  file is refused. The file route answers 404 for an item the caller may
-  not see.
-- **Do:** `Service/Project/Calendar/CalendarFileReader` and one writer
-  for the feed and the file, both on `sabre/vobject`; the read after
-  indexing for `.ics` files and for a mail's calendar part;
-  `GET …/items/{itemUuid}.ics`; on the Calendar tab the drop target and
-  "Download as calendar file" in a date's menu.
-- **Not in this step:** sending invitations; CalDAV.
-- **Stop and ask:** §0 #150 is not ticked. Do not write a parser by
-  hand.
-- **Exit:** G35; the five exit bullets.
+  again gives the same dates. Everything read is a proposal. The same
+  event again, in a second upload: before its date was added the
+  proposal is updated and there is still one; after, the date is
+  unchanged and the change waits under "To confirm"; a cancellation the
+  same; an older version changes nothing; a dropped one comes back only
+  when the event changed. The limits hold; a hostile file is refused.
+  The file route answers 404 for an item the caller may not see.
+- **Do:** the column for the event's `UID`;
+  `Service/Project/Calendar/CalendarFileReader` and one writer for
+  iCalendar text, both on `sabre/vobject` (PJ37 uses the writer for the
+  feed); the read after indexing for `.ics` files and for a mail's
+  calendar part; `GET …/items/{itemUuid}.ics`; on the Calendar tab the
+  drop target and "Download as calendar file" in a date's menu.
+- **Not in this step:** the subscription feed (PJ37); sending
+  invitations; CalDAV.
+- **Stop and ask:** §0 #149 or #150 is not ticked. Do not write a parser
+  by hand.
+- **Exit:** the file part of G35; the five exit bullets.
 
 ### PJ57 — take the project with you as one ZIP 🔒
 

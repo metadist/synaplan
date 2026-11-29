@@ -490,9 +490,10 @@ what it **must survive**.
 - **Undo:** ✕ on a proposal; an added item like any item; "Renew
   address" for the subscription.
 - **Must survive:** an invitation from another time zone; an invitation
-  that is changed and sent again (the proposal is updated, not doubled);
-  a cancelled one (it proposes to drop the date); a calendar file with
-  2,000 dates (refused with one sentence).
+  that is changed and sent again before she added it (the proposal is
+  updated, not doubled) and after (the date stays, and the change waits
+  under "To confirm"); a cancelled one (it proposes to drop the date); a
+  calendar file with 2,000 dates (refused with one sentence).
 
 ### J-PJ-26 — Take it with you (R2)
 
@@ -593,7 +594,7 @@ what it **must survive**.
 AI in R1; two panes with Overview · Tasks · Calendar · Files · AI in R2;
 People added in R3. There is no "More" menu. Where the skeleton below
 shows "More", "Dates" or a bar on the phone, `06` §4 wins. PJ54 brings the
-mockup in line before PJ32 builds the page.
+mockup in line before PJ52 and PJ32 build the page.
 
 The look agreed on 2026-11-26 is
 [`mockups/project-page.html`](./mockups/project-page.html).

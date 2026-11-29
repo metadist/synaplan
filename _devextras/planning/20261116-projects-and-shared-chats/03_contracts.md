@@ -876,6 +876,7 @@ existing installs ships as a migration `UPDATE`.
 | `PUSH` | `ENABLED` | 0 | |
 | `PUSH` | `RELAY_URL` | empty | set by the seeder to Synaplan's relay once it exists |
 | `PUSH` | `DELAY_SECONDS` | 20 | §8.4 |
+| `FILES` | `MAIL_ENABLED` | 0 | `.eml` and `.msg` are accepted as files and read (§20.3). Off: refused as today |
 | `PROJECTS` | `MAX_SOURCES` | 500 | per project, from PJ50 on (50 until then; a code default, no row is seeded) |
 | `PROJECTS` | `MEDIA_READ_AT_ONCE` | 20 | more pictures, films or sound files in one request are stored unread (§20.4) |
 | `PROJECTS` | `MAIL_MAX_ATTACHMENTS` / `MAIL_MAX_DEPTH` | 25 / 2 | §20.3 |
@@ -884,9 +885,10 @@ existing installs ships as a migration `UPDATE`.
 | `PROJECTS` | `SHARING_ENABLED` | 0 | members, writing together, the People tab (R3). Takes the place of `SHARED_CHATS.ENABLED`, which is not built (§0 #124) |
 | `PROJECTS` | `CALDAV_ENABLED` / `OPENPROJECT_ENABLED` | 0 / 0 | the connectors of §25 |
 
-Which flag turns on in which step: `PROJECTS.ENABLED` in PJ53,
-`BOARD_ENABLED` in PJ55, `CALENDAR_FEED_ENABLED` in PJ58, `SHARING_ENABLED`
-in PJ62; every other flag in the step that ends its own gate (`06` §5).
+Which flag turns on in which step: `PROJECTS.ENABLED` and
+`FILES.MAIL_ENABLED` in PJ53, `BOARD_ENABLED` in PJ55,
+`CALENDAR_FEED_ENABLED` in PJ58, `SHARING_ENABLED` in PJ62; every other
+flag in the step that ends its own gate (`06` §5).
 
 Env pins follow the module pattern: `PROJECTS_ENABLED` (as built in PJ3; set wins over the database), later `SHARED_CHATS_ENABLED`, `LOOP_ENABLED`, `PUSH_ENABLED`. No new compose line is needed for the four flags;
 if one turns out to be, it is an ask-first item.
@@ -1174,12 +1176,20 @@ file, with the project and with the account (`ProjectEraser`, G29).
   the project keeps it too; the chat still shows its own attachments and
   no longer searches the project (§0 #7).
 - Moving a chat into a project does not take its old attachments along.
+- A web page the AI makes is stored as an `.html` file of the project
+  with origin `made`, and opens only in the closed frame. Uploading
+  `.html` or `.svg` stays refused: this track widens the list of endings
+  for mails only.
 
 ### 20.3 Mails
 
-- `eml` and `msg` join `FileStorageService::ALLOWED_EXTENSIONS` and the
-  two `accept` lists of the frontend. They are accepted in the library,
-  in a chat and in a project.
+- **Behind a flag of its own.** `FILES.MAIL_ENABLED` (0). Off: `eml` and
+  `msg` are refused exactly as today, the list of endings the upload
+  reports (`allowed_extensions`) does not name them, and nothing reads a
+  mail. On: both endings are accepted in the library, in a chat and in a
+  project. The two `accept` lists of the frontend follow the reported
+  list, so they change with the flag and not with the build. The flag
+  turns on in PJ53, after G25.
 - Tika reads the mail in its own container. One call gives the text and
   the headers, one the attachments as bytes (its recursive and unpack
   endpoints). PJ49 proves both against the pinned image before anything
@@ -1261,9 +1271,22 @@ number of files (G31).
 - **In.** An `.ics` project file, and the calendar part of a mail that is
   a project file (§20.3), are read once after indexing. Every event
   becomes a `date` item in state `proposed` with `BSOURCEKIND = file` and
-  the file as `BSOURCEID` (stage 3 of `05` §3). An event whose `UID`
-  matches a proposal from the same file updates it instead of adding one.
-  A cancelled event proposes to drop its date.
+  the file as `BSOURCEID` (stage 3 of `05` §3).
+- **The same event again.** An event's `UID` is kept on its item
+  (`BPROJECTITEMS.BSOURCEUID`, varchar(255) null, indexed with the
+  project; Ask — §0 #149). A later file or mail with that `UID` is the
+  same event, whichever upload brought it. The match is made inside the
+  project and inside what the person may see. Only a newer version counts
+  (`SEQUENCE`, then `DTSTAMP`); an older or equal one changes nothing.
+  - The item is still `proposed`: the proposal is updated in place.
+  - The item was added (`open` or `done`): it is not changed. The change
+    or the cancellation waits under "To confirm" as a proposed change to
+    that date, in the form PJ31 uses to propose closing an item (§13).
+  - The item was dropped: it stays dropped unless the event changed; then
+    it is proposed once more.
+
+  The file that brought the latest version is the item's source. Earlier
+  files stay in its history.
 - **Limits.** 1 MB and `CALENDAR_FILE_MAX_EVENTS` (500) per file. A
   repetition is taken over when it uses only what PJ30 allows (`FREQ`,
   `INTERVAL`, `BYDAY`, `COUNT`, `UNTIL`). Otherwise the first occurrence

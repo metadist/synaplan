@@ -26,8 +26,8 @@ to them.
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
 | Release plan | open | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
-| PJ48–PJ53 (R1) | not started | — | next is PJ48; order and gates in `06` §5 and §6 |
-| PJ54–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
+| PJ48–PJ54 (R1) | not started | — | next is PJ48; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
+| PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
@@ -72,7 +72,18 @@ on and wins where `00`–`05` differ.
 (#3284) are merged.
 
 **Waiting for a tick:** §0 #145–#147 and #149 (`BPROJECTFILES`) before
-PJ49–PJ51; the tabs of #137 before PJ52. PJ48 needs nothing more.
+PJ49–PJ51. The tabs of #137 before PJ52: the walk of the mockup (PJ54)
+is what ticks them. PJ48 and PJ54 need nothing more.
+
+**Review of this pull request (#3343).** Six points of the review were
+taken over: the mockup (PJ54) moved into release 1, before PJ52, and its
+walk ticks #137 instead of needing it; PJ56 comes before PJ37 and G35 is
+split into files and feed; a corpus and its gold files are created in the
+step that needs them and frozen once merged; mails as files got a flag of
+their own, `FILES.MAIL_ENABLED`; an event read from a calendar file keeps
+its `UID`, so a resend never doubles a date and never changes an added
+one without a yes; uploading `.html` and `.svg` stays refused and G30
+uses a made page and a seeded file.
 
 **Next:** PJ48, `feat(projects): a project chat keeps to the project`
 (`04`, Release 1).
