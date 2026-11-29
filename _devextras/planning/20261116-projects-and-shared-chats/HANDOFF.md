@@ -1,11 +1,18 @@
 # HANDOFF — Projects and shared chats
 
-Stand: 2026-11-26, Plan umgebaut (Board, Erinnerungen, Mail, Beobachtungen; Mockup #3282). Code-Stand wie 2026-11-25: Bildkosten im Lauf #3269 und PJ7b #3270 gemergt. Geschrieben für einen Agenten ohne Zugriff
-auf den bisherigen Chat. Jede Aussage wurde gegen `main` und die Planungsdateien
-geprüft. Was nicht geprüft wurde, steht unter "Nicht verifiziert".
+Stand: 2026-11-29, Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
+und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
+mit Schrittkarten. Code-Stand: PJ30 (#3307) gemergt, alle Flags dieses Tracks aus.
+Die Abschnitte 1, 8 und 9 sind auf diesem Stand; die Abschnitte 2–7 und 10–11
+beschreiben den Code bis PJ7b und gelten weiter. Geschrieben für einen Agenten ohne
+Zugriff auf den bisherigen Chat. Jede Aussage wurde gegen `main` und die
+Planungsdateien geprüft. Was nicht geprüft wurde, steht unter "Nicht verifiziert".
 
-Lies zuerst: `/AGENTS.md` (die Schleife und das Gate), danach in diesem Ordner
-`STATUS.md` (Schrittprotokoll), `04_sprints.md` (die Briefs PJ0–PJ47),
+Lies zuerst: `/AGENTS.md` (die Schleife und das Gate), dann in diesem Ordner
+`06_release_plan.md` (was ein Projekt ist, die Releases, die Seite, die Schritte in
+Reihenfolge, die Gates und in §7 die Arbeitsweise: Schrittkarte, Stopp-Regeln,
+zweiter Durchgang). Danach
+`STATUS.md` (Schrittprotokoll), `04_sprints.md` (die Briefs PJ0–PJ74),
 `00_master_plan.md` §0 (Entscheidungstabelle, ☐ = offen) und `03_contracts.md`
 (§1.1 ist der Vertrag für PJ5). Für den Kernel:
 `../20261023-agent-handling/STATUS.md` (AH8a, AH8b). Für den Loop:
@@ -27,6 +34,17 @@ Ein Praxistest mit ChatGPT und Claude Projects (§0 #112–#119, alle ☐, `01`
 §2.7) ergänzt: aktualisieren statt anhängen, schreiben erst nach Bestätigung,
 erzeugte Dateien bleiben im Projekt, zuerst C und D für eine Person.
 
+**Seit 2026-11-29** (§0 #133–#158, `06_release_plan.md`): Ein Projekt ist ein
+einfacher Ort, um ein Vorhaben zu recherchieren und zu steuern (Referenzprojekte:
+Wohnungskauf mit Renovierung, Vertriebs-Demo mit Filmen und erzeugten Seiten,
+Firmenkauf, 50. Geburtstag mit 120 Gästen). Daten werden nur über offene Standards
+ausgetauscht. Ausgeliefert wird in drei Releases (R1 Sammeln, R2 Planen, R3
+Zusammen) und einem Schlussblock; jedes Release schaltet seine Flags selbst an.
+Persönliche Erinnerungen haben in Projekten keinen Platz. In der Gruppe antwortet
+die KI nur auf Ansprache (`@AI`). Jede Person nutzt ihr eigenes Modell, der Besitzer
+kann eines für alle festlegen. Das eigene Board bleibt der Speicher; Anbindungen
+kommen am Ende (CalDAV zuerst, dann OpenProject, Vikunja als optionaler Begleiter).
+
 **Auftrag des Owners:** die Schritte der Reihe nach umsetzen, nach `AGENTS.md`,
 mit Blick auf Usability und vor allem Sicherheit.
 
@@ -35,8 +53,9 @@ mit Blick auf Usability und vor allem Sicherheit.
 dem Kernel), **PJ5b** (die Übergabe im Request) und **PJ5c** (der Check vor der
 Auslieferung) sind gemergt, ebenso **PJ6** (Kostenlimit und Kreiserkennung). PJ7 ist
 geteilt: **PJ7a** (Chat-Suche und Dateien per ID) ist gemergt. Gemergt sind auch die Bildkosten
-im Lauf (#3269) und **PJ7b** (Notizen und Verdichtung, #3270). Als Nächstes kommt
-**PJ7c** (Abschnitt 9).
+im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt-Items
+über die API, #3307). PJ7c ist geparkt (Owner, 2026-11-27). Als Nächstes kommt
+**PJ48**, der erste Schritt von Release 1 (Abschnitt 9).
 
 | Schritt | Zustand | PR |
 | ------- | ------- | -- |
@@ -58,11 +77,16 @@ im Lauf (#3269) und **PJ7b** (Notizen und Verdichtung, #3270). Als Nächstes kom
 | Vision-Aufrufe als `VISION` abgerechnet (Voraussetzung für Bildkosten im Lauf) | gemergt | #3267 |
 | Bildkosten im Lauf (`analyze_image` zählt zum Limit) | gemergt | #3269 |
 | PJ7b Notizen, Verdichtung, `BRUNS.BNOTES` | gemergt | #3270 |
-| PJ7c Bild bearbeiten per file_id | **nächster Schritt** | — |
+| PJ7c Bild bearbeiten per file_id | geparkt (Owner, 2026-11-27) | — |
 | Plan umgebaut (Board, Phasen neu) | gemergt (Doku) | #3283 |
-| Review des Plans (§0 #96–#111) | offen (Doku) | — |
-| Praxistest ChatGPT/Claude (§0 #112–#119) | offen (Doku) | — |
-| PJ8–PJ47 | nicht begonnen | — |
+| Review des Plans (§0 #96–#111) | gemergt (Doku) | #3284 |
+| Praxistest ChatGPT/Claude (§0 #112–#119) | gemergt (Doku) | #3288 |
+| v1-Spec (§0 #120–#130, `05_v1_spec.md`) | gemergt (Doku) | #3300 |
+| Allgemeiner Kern (§0 #128, #131, #132) | gemergt (Doku) | #3309 |
+| PJ30 Projekt-Items über die API (Flag aus) | gemergt | #3307 |
+| Release-Plan (§0 #133–#158, `06_release_plan.md`) | offen (Doku) | #3343 |
+| PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | **nächster Schritt** | — |
+| PJ49–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
 
 ## 2. Bisherige Implementierungen
 
@@ -405,41 +429,71 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
 
 ## 8. Offene Aufgaben, nach Reihenfolge
 
-1. **PJ7c** Bild bearbeiten per file_id (Abschnitt 9).
-   Noch offen aus PJ7b: der Browser-Walk mit echtem Modell (Verdichtung im Dev-Stack
-   mit kleinem `COMPACT_AT_PERCENT` auslösen, `BNOTES` und `notes.compacted`
-   ansehen). Das sichtbare "Conversation summarized" (§0) kommt mit PJ8.
-2. **"Weiter"** (`continueFrom`) kommt mit PJ8, zusammen mit dem Knopf
-   (Owner, 2026-11-25; §0 #13 bleibt offen). Ebenso "Jetzt antworten".
-3. **PJ8–PJ11** (Karte für den Lauf, Stop, Rückfragekarte usw.); offene Zeilen siehe
-   Abschnitt 6. `LOOP.ENABLED` bleibt 0 bis PJ8 gemergt ist.
-4. **Phase C — Board** (PJ30 Items-API, PJ21 Projekt-Memory, PJ31 Extraktion nach
-   der Antwort füllt Board und Memory, PJ29 Chat-Bereich herauslösen, PJ32
-   Projektseite Chat links / Board rechts, PJ33 Status und erster Plan, PJ22
-   Memory-Auswahl, PJ34 Suche im Projekt). Wartet nicht auf PJ11 (§0 #96); PJ30,
-   PJ21, PJ31 können neben B laufen, sobald #96 und das Schema getickt sind.
-5. **Phase D — Erinnern und zurückschreiben ohne neuen Dienst**: PJ35–PJ38
-   (Erinnerungen und Wochenüberblick per Mail, Kalender-Abo, Mail-Vorschau mit
-   Kopieren / Mail-App, Senden mit Microsoft 365).
-6. **Phase E** gemeinsame Chats (PJ12–PJ19; PJ18 und Notion in PJ19 vorgeschlagen für
-   später), **F** geteilte Projekte (PJ20, PJ47), **G** Push (PJ23–PJ27), **H** Dinge
-   kommen ins Projekt (PJ40–PJ43), **I** Beobachtungen (PJ44–PJ46, nur `version`
-   und `page`), **J** Rollout (PJ28). PJ39 ist in §9 (Später).
-   Buchstaben nach dem Review: Push aus D → G, G → H, H → I, I → J.
+Seit 2026-11-29 steht die Reihenfolge in `06_release_plan.md` §5 (§0 #135). Die
+Phasenbuchstaben bleiben nur Namen für Schrittgruppen. Kurzfassung:
 
-## 9. Exakt nächster Schritt: PJ7c
+1. **Release 1 — Sammeln** (PJ48–PJ54): Memory-Mauer für Projekt-Chats (PJ48); Mails
+   als Dateien (`.eml`, `.msg`) mit Anhängen, hinter dem eigenen Flag
+   `FILES.MAIL_ENABLED` (PJ49); Projektdateien sortieren sich in Gruppen
+   (`BPROJECTFILES`, Ask-Zeile #149; PJ50); was ein Projekt-Chat ablegt oder erzeugt,
+   gehört zum Projekt (PJ51); das Mockup der Seite (PJ54), dessen Durchgang die Tabs
+   aus #137 freigibt; Tab "Dateien" mit Ablegen auf der ganzen Seite (PJ52); dann
+   `PROJECTS.ENABLED` und `FILES.MAIL_ENABLED` an (PJ53). Gates G24–G33.
+2. **Release 2 — Planen**: PJ29, PJ31, PJ32, PJ33, PJ22 (nur noch die Notizliste
+   unter KI → Erinnerungen), PJ42, PJ43, PJ34, dann PJ55 (Board an); danach PJ56
+   (Kalenderdateien rein und raus), PJ37 (Kalender-Abo, nutzt den Writer aus PJ56),
+   PJ57 (Export als ZIP), PJ58 (Kalenderdateien und Export an). Gates G14–G17, G20,
+   G22, G23, G34–G37 und die Zahlen aus §0 #129. Kein Schritt geht durch den Merge
+   live: jede neue Route und jeder neue Bildschirm liegt hinter einem Flag, das noch
+   aus ist.
+3. **Release 3 — Zusammen**: PJ12, PJ13 (nur in Projekt-Chats), PJ20 (Tab
+   "Personen"), PJ59 (die KI antwortet in der Gruppe nur auf Ansprache), PJ60 (ein
+   Modell fürs Projekt), PJ61 (Projektbudget, ersetzt PJ14/PJ15), PJ47, PJ62.
+   Gates G12, G21, G38–G42.
+4. **Schlussblock**: zuerst Erinnern und Schreiben (PJ35, PJ36, PJ63, PJ38, PJ64),
+   dann Anbindungen (PJ65–PJ74: CalDAV, OpenProject, Vikunja als Begleiter,
+   Cloud-Ordner, Synamail, Kontakte, Fotos nach Ort, Projekt abschließen), danach
+   Gast-Link, Push (PJ23–PJ27), Mail ins Projekt (PJ40, PJ41), Beobachtungen
+   (PJ44–PJ46). Jeder Schritt mit eigenem Flag und eigenem Gate.
+5. **Spur B daneben** (§0 #157): PJ7c (geparkt), PJ8–PJ11. Offen aus PJ7b: der
+   Browser-Walk mit echtem Modell (Verdichtung mit kleinem `COMPACT_AT_PERCENT`
+   auslösen, `BNOTES` und `notes.compacted` ansehen). "Weiter" und "Jetzt
+   antworten" kommen mit PJ8. `LOOP.ENABLED` bleibt 0 bis PJ8 gemergt ist. Kein
+   Release wartet auf Spur B.
 
-PJ7b (#3270) und die Bildkosten (#3269) sind gemergt. PJ7c gibt dem
-Chat-Lauf ein Bildwerkzeug, das ein Bild per file_id bearbeitet (04 "PJ7",
-Test: das bearbeitete Bild aus Nachricht 5). Der Lauf hat heute kein
-Bildwerkzeug; Brief und Schnitt mit dem Owner klären, falls unklar.
+Nicht gebaut werden: PJ14, PJ15 (ersetzt durch PJ61), PJ21 (§0 #122), die
+Memory-Auswahl aus PJ22 (§0 #138), PJ18, PJ19, PJ39.
+
+Offene Zeilen in §0 **nicht** selbst entscheiden. Vor PJ49–PJ51: #145–#147 und
+#149. Vor PJ52: die Tabs aus #137, freigegeben durch den Durchgang des Mockups
+(PJ54). Vor PJ56: #149 (`BPROJECTITEMS.BSOURCEUID`) und #150 (`sabre/vobject`).
+
+## 9. Exakt nächster Schritt: PJ48
+
+`feat(projects): a project chat keeps to the project`. Schrittkarte in
+`04_sprints.md` ("Release 1 — Collect"), Vertrag `03_contracts.md` §19, Gate G24
+(`06` §6). Braucht keine weitere Freigabe: §0 #138 ist entschieden. Heute lesen und
+schreiben Projekt-Chats persönliche Erinnerungen wie jeder Chat (`01` §1.14).
 
 1. `git checkout main && git pull --ff-only`, neuer Branch.
-2. **Tests zuerst.** Das Bild wird nur über `ChatFileRepository` (Person, Chat,
-   Projekt-Ordner) und `catalog->absolutePath()` geladen. Die Kosten zählen zum
-   Lauf wie bei `analyze_image`. Bilddaten kommen nie ins Transkript oder in die
-   Notizen.
-3. Gate wie immer. `LOOP.ENABLED` bleibt 0 bis PJ8.
+2. **Tests zuerst, erster Commit rot** (`06` §6, G0): ein Markerwort in einer
+   persönlichen Erinnerung; 20 Turns im Projekt-Chat auf dem Test-Provider (normal,
+   mit Datei, Medien-Turn, `chat`-Lauf); der Marker steht in keinem Request an ein
+   Modell; keine neue `BUSERMEMORIES`-Zeile, keine Extraktion in der Queue; kein
+   "anderer Chat"-Tail, kein Digest; ein normaler Chat desselben Accounts merkt sich
+   weiter alles; aus dem Projekt verschobene Chats nehmen nichts mit. Dazu der
+   Listentest `ProjectMemoryReadersTest`, der bei einer neuen, nicht gelisteten
+   Klasse fehlschlägt.
+3. Eine Klasse `Service/Project/ProjectMemoryWall`, die an jeder dieser Stellen
+   gefragt wird. `MessageRepository` und `UserMemoryService` wachsen nicht
+   (Size-Ledger).
+4. **Zweiter Durchgang** (🔒, `06` §7): eine frische Agent-Sitzung bekommt nur den
+   Diff, die Schrittkarte und `03` §19 und versucht, den Marker über jeden Pfad
+   herauszubekommen. Was sie findet, wird im selben PR behoben.
+5. Gate wie immer; alle Flags bleiben aus.
+
+Danach: PJ49 (Mails als Dateien) kann parallel laufen, sobald §0 #145 getickt ist.
+PJ7c (Bild bearbeiten per file_id im Lauf) ist geparkt und gehört zu Spur B.
 
 **Notizen (PJ7b) für spätere Schritte:** `TranscriptCompactor` hängt an
 `ChatRunStep` (nur `MODE_FREE`). `ChatRunState::$head` markiert das Ende des
@@ -505,6 +559,15 @@ den neuen Lauf aus diesen Notizen.
   Postfach, Push und Mail zuerst, WhatsApp später), Reihenfolge Board vor gemeinsamen
   Chats, kein Modell-Picker pro Projekt. Offen: #49, #83, #87–#95; die neuen Tabellen
   in #63 sind eine Ask-Zeile (Schema). Offene ☐-Zeilen **nicht** selbst entscheiden.
+- Richtung vom 2026-11-29 (§0 #133–#158, "Yes — boss"): offene Standards; drei
+  Releases und ein Schlussblock; R1 vor dem Board; zwei Spalten mit Tabs, die die
+  Funktionen gruppieren; keine persönlichen Erinnerungen im Projekt, kein Schalter
+  (ersetzt #53, #54); eigenes Modell pro Person, der Besitzer kann eines für alle
+  festlegen (ändert #86); die KI antwortet in der Gruppe nur auf Ansprache (ersetzt
+  #36); eigenes Board als Speicher, CalDAV zuerst, OpenProject danach, Vikunja als
+  optionaler Begleiter; harte Gates als Tests; gebaut von Coding-Agenten. Weiter
+  offen (☐ oder Ask): die sechs Tabs im Einzelnen (#137), #139, #142, #144–#152,
+  #155–#158.
 
 ## 11. Lokale Umgebung
 

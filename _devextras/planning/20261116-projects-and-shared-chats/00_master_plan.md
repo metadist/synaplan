@@ -1,7 +1,9 @@
 # Projects, shared chats and a chat that works as long as it needs
 
-**Status:** 2026-11-26. Phase 0 and A are on `main`; phase B is under way
-(PJ5a–PJ7b merged, PJ7c next, [`STATUS.md`](./STATUS.md)). On 2026-11-26 the
+**Status:** 2026-11-29. Phase 0 and A and the items API (PJ30) are on
+`main`, with every flag off; phase B is under way (PJ5a–PJ7b merged,
+[`STATUS.md`](./STATUS.md)). Next is release 1, PJ48
+([`06_release_plan.md`](./06_release_plan.md)). On 2026-11-26 the
 owner reshaped the track after a whiteboard session: a project gets its own
 state that the AI keeps (tasks, dates, decisions, waiting on, costs), the
 project page becomes chat plus board, and reminders, mail and watching move
@@ -15,9 +17,15 @@ person. A discussion of 2026-11-27 (§0 #120–#130) fixes v1 in
 one store for board and memory, sharing only in projects with a project
 budget, a general core for every purpose (#128, #131, #132), and the
 numbers that decide what comes after v1.
+On 2026-11-29 the boss set the direction (§0 #133–#158):
+projects are easy places to research and manage one undertaking, data is
+exchanged in open standards only, the track ships in three releases and a
+final set, each behind its own flag and gate, and coding agents write it.
+[`06_release_plan.md`](./06_release_plan.md) is the order of work from
+then on.
 §0 records what the owner said; rows marked ☐ wait for the owner.
 **Owner:** product owner.
-**Roadmap:** row 46. Steps `PJ0`–`PJ47`, journeys `J-PJ-1`–`J-PJ-20`.
+**Roadmap:** row 46. Steps `PJ0`–`PJ74`, journeys `J-PJ-1`–`J-PJ-30`.
 **Mockup:** [`mockups/project-page.html`](./mockups/project-page.html), the
 agreed look of the project page (open it in a browser; the bar on top
 switches "new project" / "after two weeks" and light / dark).
@@ -64,6 +72,13 @@ row 22 [`20261021-architecture-update`](../20261021-architecture-update/00_maste
    project becomes a file and proposals ("two dates wait for your yes").
    Watches look out for a new version or a changed page and say when
    something changed (prices and classified ads later, §0 #106).
+9. **Everything comes in and goes out in open formats.** Mails, Office
+   files, pictures and films go in. Calendar files, CSV, JSON and one ZIP
+   come out. At the end a project keeps in step with a CalDAV calendar or
+   an OpenProject project (§0 #134, #143, #151, #152).
+10. **It ships in small releases.** Collect, Plan, Together, then a final
+    set of steps that each ship alone (§0 #135,
+    [`06_release_plan.md`](./06_release_plan.md)).
 
 ## Phases
 
@@ -91,25 +106,46 @@ mail preview, all without a new service.
 C does not wait for PJ11: items are extracted after the answer, not by loop
 tools (§0 #96). Until G, every reminder goes out by e-mail.
 
+**Since 2026-11-29 the order of work is the releases of
+[`06_release_plan.md`](./06_release_plan.md) §5, not the letters** (§0
+#135). The letters stay as names for groups of steps:
+
+| Release | Holds |
+| ------- | ----- |
+| R1 Collect | A (done) and the new steps PJ48–PJ54 |
+| R2 Plan | C, with PJ42, PJ43 and PJ37 pulled in and the new steps PJ55–PJ58 |
+| R3 Together | E and F, in projects only (§0 #124), with the new steps PJ59–PJ62 |
+| Final | D first, then connectors (PJ65–PJ74), then G, H, I as demand says |
+| Beside them | B (§0 #157) |
+
+J is no longer one step at the end: each release turns its own flags on.
+
 ## Start here
 
-1. [`05_v1_spec.md`](./05_v1_spec.md) — what v1 is, what comes after, and
-   how v1 is measured. It wins where `00`–`04` differ.
-2. §0 — every decision, what the owner already said, what is still open.
+1. [`06_release_plan.md`](./06_release_plan.md) — what a project is, the
+   releases, the page, the steps in order, the gates, and how a coding
+   agent works on a step. It wins where `00`–`05` differ.
+2. [`05_v1_spec.md`](./05_v1_spec.md) — what v1 is (release 2 in `06`), what
+   comes after, and how it is measured. It wins where `00`–`04` differ.
+3. §0 — every decision, what the owner already said, what is still open.
    The rows of 2026-11-26 (#74–#95) reshape C–H; the review rows
-   (#96–#111) narrow them.
-3. §2 — the target shape in one page.
-4. [`02_journeys_and_ui.md`](./02_journeys_and_ui.md) — what people see.
-5. [`03_contracts.md`](./03_contracts.md) — tables, events, endpoints, flags.
-6. [`04_sprints.md`](./04_sprints.md) — one brief per step.
-7. [`01_research.md`](./01_research.md) — what was read and measured.
-8. [`STATUS.md`](./STATUS.md) — step log.
-9. [`mockups/project-page.html`](./mockups/project-page.html) — the agreed
-   project page. It still shows a price watch, classified ads and a second
-   member, none of which is in v1 (`05` §8).
+   (#96–#111) narrow them; the rows of 2026-11-29 (#133–#158) set the
+   releases.
+4. §2 — the target shape in one page.
+5. [`02_journeys_and_ui.md`](./02_journeys_and_ui.md) — what people see.
+6. [`03_contracts.md`](./03_contracts.md) — tables, events, endpoints, flags.
+7. [`04_sprints.md`](./04_sprints.md) — one brief per step.
+8. [`01_research.md`](./01_research.md) — what was read and measured.
+9. [`STATUS.md`](./STATUS.md) — step log.
+10. [`mockups/project-page.html`](./mockups/project-page.html) — the look
+    agreed on 2026-11-26. It still shows a price watch, classified ads, a
+    "More" menu and a second member. The tabs of `06` §4 win; PJ54 brings
+    the mockup in line before PJ52 and PJ32 build the page.
 
 ## Rules for the AI assistant
 
+- Start with `06` §7: the step card, when to stop and ask, the second pass,
+  and what is left for the next session.
 - One step is one branch and one pull request (root `AGENTS.md`, Loop).
 - A row marked **Ask** in §0 is a stop. Do not write the migration, add the
   dependency or the service before the owner ticks it.
@@ -118,7 +154,11 @@ tools (§0 #96). Until G, every reminder goes out by e-mail.
 - A limit that counts steps, rounds or minutes is not allowed in the `chat`
   run profile. If a test needs one, the test is wrong.
 - Every flag in this plan defaults to off. A default flips with a migration
-  `UPDATE`, in its own step, after the gate in §6.
+  `UPDATE`, in its own step, after the gate in §6 and `06` §6, with the
+  green run pasted into `STATUS.md` (§0 #153).
+- A gate is not bent. A corpus and its gold files are created in the step
+  that needs them. Once merged, no gold file, threshold or timeout
+  changes in a pull request that also changes the code it judges.
 - Copy comes from `02` §4, in all five locales, in the PR that paints it.
 - A fact about the code in this plan has a path. If the path moved, fix the
   plan in the same PR.
@@ -189,7 +229,7 @@ proposal and wait for a tick. **Ask** rows are ask-first by `AGENTS.md`.
 | 33 | A chat can be shared so that others write in it — in plain chats and in projects. | As written | Yes — owner |
 | 34 | It is the existing share (`BSHARES`, kind `conversation`) with a third level, "Can write" (`edit`). People and groups, not "everyone". "Can read" and "Can continue as a copy" stay. | Extend | ☐ |
 | 35 | Who wrote what: every message stores its author. Other people's messages show an avatar with initials and the name. The answer shows "Reply to {name}". Avatar colours come from a fixed set of tokens that meet AA in both themes. | Avatar + name | ☐ |
-| 36 | The AI answers every message. A message that starts with `@Name` of a member is for that person, and the AI stays quiet. | Always, except @member | ☐ |
+| 36 | The AI answers every message. A message that starts with `@Name` of a member is for that person, and the AI stays quiet. | Always, except @member | Replaced by #141 (2026-11-29) |
 | 37 | One run per chat. A new message from the same person steers the run. A message from someone else appears at once; its answer is queued and starts when the current run ends. | Queue | ☐ |
 | 38 | Each person pays for their own messages. | Sender pays | Yes — owner |
 | 39 | The owner can pay instead: one amount for the chat. Only the others' usage counts against it, not the owner's. When it is used up, everyone pays for themselves again, automatically. The chat shows which mode is on and a bar. | As written | Yes — owner |
@@ -216,8 +256,8 @@ proposal and wait for a tick. **Ask** rows are ask-first by `AGENTS.md`.
 | 50 | A project has its own memory. Every entry names the member it belongs to. | As written | Yes — owner |
 | 51 | Entries come only from what a member wrote in the project. Personal memories are never copied in. | As written | Yes — owner |
 | 52 | Conflicts are pointed out by the model ("…, but Cristian does not like green"). No rule list. A test corpus proves it (§6). | Model + corpus | Yes — owner |
-| 53 | In a chat that is not shared, inside a project, the person chooses: "Project memory only" or "Project memory and my memories". | Choice | Yes — owner |
-| 54 | The default of that choice. | Project memory only | Yes — owner, 2026-11-26 |
+| 53 | In a chat that is not shared, inside a project, the person chooses: "Project memory only" or "Project memory and my memories". | Choice | Yes — owner; replaced by #138 (2026-11-29) |
+| 54 | The default of that choice. | Project memory only | Yes — owner, 2026-11-26; replaced by #138 (2026-11-29) |
 | 55 | In a shared project a chat is private until its author shares it with the project. Private chats read the project memory and do not add to it. | Private first | ☐ |
 | 56 | Everyone in the project sees the memory list. A member deletes their own entries; the owner any. | As written | ☐ |
 
@@ -237,16 +277,16 @@ proposal and wait for a tick. **Ask** rows are ask-first by `AGENTS.md`.
 | # | Decision | Default | Agree? |
 | - | -------- | ------- | ------ |
 | 63 | **Ask — schema.** New tables `BPROJECTS`, `BPROJECTMEMORIES`, `BCHATALLOWANCES`, `BCHATAPPGRANTS`, `BPUSHDEVICES`, and from 2026-11-26 `BPROJECTITEMS`, `BPROJECTITEMLOG`, `BPROJECTREMINDERS`, `BPROJECTWATCHES`, `BOUTGOINGMAILS`, and from the review `BPROJECTMEMBERFEEDS`, `BPROJECTSENDERS` (`03` §2.7–§2.12); new columns `BPROJECTS.BSTATUSTEXT`, `BPROJECTS.BSTATUSAT`, `BPROJECTS.BBUDGET`, `BPROJECTS.BMAILKEY`, `BPROJECTS.BMAINCHATID`; `BCHATS.BPROJECTID`, `BCHATS.BPROJECTSHARED`, `BCHATS.BMEMORYMODE`, `BMESSAGES.BAUTHORID`, `BRUNS.BNOTES`; `BRUNS.BKIND` gets the value `chat`; two switches in `BUSERDETAILS` (`03` §2). | — | `BPROJECTS`, `BCHATS.BPROJECTID/BPROJECTSHARED/BMEMORYMODE`: Yes — owner (PJ3); `BPROJECTS.BPINNEDAT` shipped with PJ4; `BRUNS.BKIND = chat` and `BRUNS.BNOTES`: Yes — owner, 2026-11-19, in AH8a's `BRUNS` migration; `BPROJECTITEMS` (with kind `note`), `BPROJECTITEMLOG` (with `BSTAGE`), `BPROJECTS.BTIMEZONE` and `BCURRENCY`: Yes — owner, 2026-11-27, lean for v1 (PJ30); `BPROJECTMEMORIES` not built (#122); the rest ☐ Ask, each in its step |
-| 64 | Four flags, all off: `LOOP.ENABLED`, `SHARED_CHATS.ENABLED`, `PROJECTS.ENABLED`, `PUSH.ENABLED`. Projects and shared chats are feature modules. Phases C, D, H and I add `PROJECTS.BOARD_ENABLED`, `PROJECTS.REMINDERS_ENABLED`, `PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS.MAIL_ENABLED`, `PROJECTS.INBOX_ENABLED`, `PROJECTS.WATCHES_ENABLED` (`03` §11), all off. | Off | ☐ |
+| 64 | Four flags, all off: `LOOP.ENABLED`, `SHARED_CHATS.ENABLED`, `PROJECTS.ENABLED`, `PUSH.ENABLED`. Projects and shared chats are feature modules. Phases C, D, H and I add `PROJECTS.BOARD_ENABLED`, `PROJECTS.REMINDERS_ENABLED`, `PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS.MAIL_ENABLED`, `PROJECTS.INBOX_ENABLED`, `PROJECTS.WATCHES_ENABLED` (`03` §11), all off. Since 2026-11-29: writing together exists in projects only (#124), so its flag is `PROJECTS.SHARING_ENABLED` and `SHARED_CHATS.ENABLED` is not built; mails as files have `FILES.MAIL_ENABLED` (#145); the export has `PROJECTS.EXPORT_ENABLED` (#152); the connectors add `PROJECTS.CALDAV_ENABLED` and `PROJECTS.OPENPROJECT_ENABLED`. Each flag turns on in its release (#135). | Off | ☐ |
 | 65 | `LOOP.ENABLED` turns on for everyone only after the gate in §6 is green on the corpus of PJ1. | Gate first | ☐ |
 | 66 | Order: 0, then A and C in either order, B as soon as AU26 and AH8 are on `main`, then D, E, F. | As written | Yes — owner, 2026-11-19: after A comes AU26, then AH8a, AH8b, then PJ5. Replaced by #85 (2026-11-26) for everything after B |
-| 67 | In a shared chat the Chat model is the sender's, also when the owner pays. The amount bounds what that can cost. | Sender's model | ☐ |
+| 67 | In a shared chat the Chat model is the sender's, also when the owner pays. The amount bounds what that can cost. | Sender's model | ☐ — a model the owner pinned comes first (#140, 2026-11-29) |
 | 68 | How a `chat` run ends. A turn without a work list ends when the model answers without a tool. A run with open `update_plan` items or ledger values is ended by the loop: one required `finish`, checked against the work list (`03` §1.5.1). Resolves the conflict between `03` §3 and §1.5.1. | Staged | Yes — owner, 2026-11-19 |
 | 69 | AU26 and AH8 take their limits as profile input. `ToolLimits` keeps today's numbers as defaults; the `chat` profile sets no iteration cap, no deadline, no step and no minute budget. Their briefs say so (row 22 S4, row 25 `04_sprints.md`). AH8 is split: AH8a kernel and `BRUNS` extracted from the research engine, no consumer; AH8b research runs on it, no behaviour change. | Profile input; split | Yes — owner, 2026-11-19 |
 | 70 | Until PJ6, a `chat` run checks the payer's monthly budget before every model call and ends cleanly when it is empty. `LOOP.ENABLED` stays 0 in every environment until PJ6 and PJ8 are merged. | Budget per call, flag off | Yes — owner, 2026-11-19 |
 | 71 | A chat inside a project cannot get a "Can write" share until projects can be shared (PJ20). "Can read" stays possible. The share dialog says why in one sentence. | Not before PJ20 | Yes — owner, 2026-11-19 |
 | 72 | When a member's account is deleted, their messages in other people's shared chats stay as rows, but the text becomes "Message deleted" and the name a neutral label. The AI's answers stay. | Replace text | Yes — owner, 2026-11-19 |
-| 73 | `PROJECTS.ENABLED` turns on with PJ28, together with the other flags, not in its own step. | With PJ28 | Yes — owner, 2026-11-19 |
+| 73 | `PROJECTS.ENABLED` turns on with PJ28, together with the other flags, not in its own step. | With PJ28 | Yes — owner, 2026-11-19; replaced by #135 (2026-11-29): it turns on with PJ53 |
 
 
 ### The project board (2026-11-26)
@@ -262,15 +302,15 @@ mockup. "Yes" rows quote what the owner said in that session.
 | 75 | The AI writes items from the person's own messages directly, with "Undo" under the message. Items from a forwarded mail, a file or a watch are only proposed ("Zum Bestätigen") and need a yes. The AI never ticks a task off silently; it proposes it. | Write own, propose the rest | Yes — owner, 2026-11-26 |
 | 76 | Built for every kind of project, not for one niche: the same items fit a kitchen, a flat purchase, a PHP upgrade or a client project. No templates (#2 stays); when a project is created the AI asks two or three questions and writes the first plan. | General core | Yes — owner, 2026-11-26 |
 | 77 | The project page is chat and board side by side: the chat on the left, about 40 % and at least 420 px, the board on the right. A divider can be dragged, either side can be hidden, and the choice is remembered per person. No free layout and no switch to swap the sides. | As written | Yes — owner, 2026-11-26 |
-| 78 | A new project shows only the chat, full width. The board slides in with the first item. On the phone chat and board are two tabs, the chat first; a new project has no tabs. | As written | Yes — owner, 2026-11-26 |
-| 79 | The board is calm. Four tabs: Overview, Tasks, Dates, Files, and "More" (Costs, Watching for you, Decisions, Waiting on others, What I remember, Chats, People and settings). The overview starts with a written status of two or three sentences and one line "As of today, 14:05. 4 of 11 steps done.", then the cards "To confirm", Tasks, Dates, Watching, Costs; Decisions, Waiting on and Remembered sit behind "Show more". A card appears only when it has content. Everyday words, no product words (`02` §4). | As the mockup | Yes — owner, 2026-11-26 |
+| 78 | A new project shows only the chat, full width. The board slides in with the first item. On the phone chat and board are two tabs, the chat first; a new project has no tabs. | As written | Yes — owner, 2026-11-26; changed by #137 (2026-11-29): the tabs are always there, and on the phone the chat is the first tab |
+| 79 | The board is calm. Four tabs: Overview, Tasks, Dates, Files, and "More" (Costs, Watching for you, Decisions, Waiting on others, What I remember, Chats, People and settings). The overview starts with a written status of two or three sentences and one line "As of today, 14:05. 4 of 11 steps done.", then the cards "To confirm", Tasks, Dates, Watching, Costs; Decisions, Waiting on and Remembered sit behind "Show more". A card appears only when it has content. Everyday words, no product words (`02` §4). | As the mockup | Yes — owner, 2026-11-26; the tabs changed by #137 (2026-11-29), the overview stays |
 | 80 | The board is fixed building blocks that the AI fills with data. The AI never writes HTML or UI. What does not fit a block becomes a document in the project (a comparison table, a checklist). | Fixed blocks | Yes — owner, 2026-11-26 |
 | 81 | A proposed date has three answers: "Add", "Doesn't work" and "Ignore". "Doesn't work" opens a mail that declines or proposes other times; a confirmed date can be moved the same way. "Follow up" on a waiting item opens a reminder mail. | As written | Yes — owner, 2026-11-26 |
 | 82 | Every outgoing mail is shown first: from, to, subject and an editable text, with variants (decline / other times). It is sent only when the person clicks "Send". No agent, watch or run sends a mail on its own. | Preview and click | Yes — owner, 2026-11-26 |
 | 83 | Who sends: with a connected mailbox the mail goes out from the person's own address and lies in their sent mails (Microsoft 365 today, `M365MailSender`). Without one, the same preview offers "Copy text" and "Open in mail app". Synaplan never sends in the person's name from a Synaplan address. A recipient whose address is unknown (the date came from the chat, not from a mail) is asked for first. | Own mailbox, else template | ☐ — narrowed by #104 |
 | 84 | Channels: push and e-mail first; push moves forward into phase D. WhatsApp and Telegram come later as extra channels (Meta's rules for AI assistants on the business API, no bot in existing groups, paid templates outside 24 hours; `01` §2.6). | Push and mail first | Yes — owner, 2026-11-26 |
 | 85 | Order after B: C board, D remind and write back (with push), E shared chats, F shared projects, G into the project, H watches, I rollout. | As written | Yes — owner, 2026-11-26 |
-| 86 | No model picker per project. Whoever triggers a turn uses their own Chat model and pays (#38, #67). Vision, image and sound models are tools the loop calls. A project default model is not planned. | None | Yes — owner, 2026-11-26 |
+| 86 | No model picker per project. Whoever triggers a turn uses their own Chat model and pays (#38, #67). Vision, image and sound models are tools the loop calls. A project default model is not planned. | None | Yes — owner, 2026-11-26; changed by #140 (2026-11-29): the owner can pin one model |
 | 87 | Nothing is bought automatically. A watch says "Oven at 439 €, here is the link". | Alert and link | ☐ |
 | 88 | Project dates are written into the person's calendar (Outlook, CalDAV) and stay linked; moving them in the project updates the calendar entry. The calendar is read only to warn about a clash ("You already have something on Monday at 10"); it is never shown in the project. | Write and link, read for clashes | ☐ — replaced by #103 (proposal) |
 | 89 | Reminders: the evening before a date at 19:00, a weekly overview on Monday at 08:00, and one notice the day after something became overdue. Push when the app has it, e-mail otherwise. Each switch is per project in "People and settings". | As written | ☐ |
@@ -295,8 +335,8 @@ The rest of this plan already follows these rows.
 | 98 | **One statement, one place.** Project memory holds facts and preferences ("The niche is 560 × 590 mm", "Ben does not like green"); the board holds choices and work ("No green fronts"). The one extraction call of #96 decides where a statement goes and never writes it to both. | Memory or board | Yes — owner, 2026-11-27, as `05` and #120–#130 read it |
 | 99 | **Items from a private chat stay private.** In a shared project, an item that came from a member's private chat is seen only by that member until the chat is shared with the project or the member shares the item ("Show to everyone" in its menu). Replaces the last bullet of `03` §13 ("visible to all members"). | Private first, like #55 | Yes — owner, 2026-11-27, as `05` and #120–#130 read it |
 | 100 | **Add by hand.** Tasks and Dates have one quick-add line on top ("Add a task …"); what is typed goes through the same extraction (date, person) and lands as `open` with source `manual`. The board still needs no upkeep; it only allows it. Changes the mockup's "Neu anlegen geht im Chat". | Quick-add line | Yes — owner, 2026-11-27, as `05` and #120–#130 read it |
-| 101 | **Personal memories are chosen per chat** (#53, #54), in the composer menu. The switch "Meine persönlichen Erinnerungen in diesem Projekt nutzen" under "People and settings" in the mockup goes; that section shows one line that points to the composer. | Per chat, as #53 | Yes — owner, 2026-11-27, as `05` and #120–#130 read it |
-| 102 | **Fewer places on the board.** Tabs: Overview, Tasks, Dates, Files. "More" holds only Chats, What I remember, People and settings. Costs, Decisions, Waiting on others and Watching for you are cards on the overview; "All" on a card opens its full list in the board, not a tab. Changes #79 (owner). | 4 tabs + 3 in More | ☐ Owner (changes #79) |
+| 101 | **Personal memories are chosen per chat** (#53, #54), in the composer menu. The switch "Meine persönlichen Erinnerungen in diesem Projekt nutzen" under "People and settings" in the mockup goes; that section shows one line that points to the composer. | Per chat, as #53 | Yes — owner, 2026-11-27, as `05` and #120–#130 read it; replaced by #138 (2026-11-29) |
+| 102 | **Fewer places on the board.** Tabs: Overview, Tasks, Dates, Files. "More" holds only Chats, What I remember, People and settings. Costs, Decisions, Waiting on others and Watching for you are cards on the overview; "All" on a card opens its full list in the board, not a tab. Changes #79 (owner). | 4 tabs + 3 in More | Replaced by #137 (2026-11-29): six tabs, no "More"; the cards on the overview stay |
 | 103 | **Calendar as a subscription.** Every member gets a private calendar address per project (`webcal://…/projects/{uuid}/calendar.ics?token=…`, read-only, can be renewed). Google, Apple and Outlook show the project's dates and keep them current by themselves. No OAuth, no write access to anyone's calendar, no drift when an entry is moved in the calendar, no question whose calendar a shared date goes to. Writing into Outlook or CalDAV and reading for clashes move to §9. Replaces #88. | Subscription | Yes — owner, 2026-11-27, as `05` and #120–#130 read it |
 | 104 | **Mail out: copy and mail app first.** Every mail preview offers "Copy text" and "Open in mail app" (`mailto:` with subject and body); "Send" from the person's own mailbox is an extra where a Microsoft 365 connection with `Mail.Send` exists. The private persona (GMX, Gmail) has no such connection, so the copy path is the main path and must be complete on its own. Narrows #83. | Copy first, Send where possible | Yes — owner, 2026-11-27, as `05` and #120–#130 read it |
 | 105 | **Forwarded mail must be authentic.** A mail to a project's address is accepted only when its `From` is a member's address and that domain's DMARC check passes (SPF or DKIM aligned). A member can add further own sender addresses, each confirmed by a link mailed to it. Anything else is dropped and audited. Extends #91. | DMARC pass + confirmed addresses | Yes — owner, 2026-11-27, as `05` and #120–#130 read it |
@@ -342,7 +382,7 @@ step that builds each part.
 | 120 | **Three stages for writing to the board.** (1) Written at once with "Undo": what the person says plainly as a fact or a commitment, or a yes to a proposal. (2) Proposed in the chat with one tap: what the AI derives or suggests, what the person hedges, the first plan. (3) "To confirm": everything from a mail, a file or a watch. A decision, closing an item and an estimated cost are never stage 1. Replaces #75 and #113 with one rule (`05` §3). | Three stages | Yes — owner, 2026-11-27 |
 | 121 | **A proposal stays visible until someone decides.** It shows under the message and under "To confirm" (one item, two places), never expires, and "Reject all" clears one source. Only `open` and `done` items go into the open items block of a turn; a `proposed` item is never given to the model as a fact. Extends #115. | Visible until decided | Yes — owner, 2026-11-27 |
 | 122 | **One store for board and memory.** `BPROJECTITEMS` gets a fifth kind, `note` (facts and preferences); `BPROJECTMEMORIES` is not built; PJ21 falls away; PJ22 becomes the notes list and the memory choice per chat. Notes get their own budget in a turn. #51, #53, #54 stay. Changes #50, #97 and #98 (`05` §4). | One store | Yes — owner, 2026-11-27 |
-| 123 | "Remembered" stays behind "Show more" on the overview; no own tab. | As the mockup | Yes — owner, 2026-11-27 |
+| 123 | "Remembered" stays behind "Show more" on the overview; no own tab. | As the mockup | Yes — owner, 2026-11-27; changed by #139 (2026-11-29, ☐): the notes are under AI → Memory |
 | 124 | **Writing together only in projects.** Plain chats keep "Can read" and "Can continue as a copy". "Can write" in a plain chat may come later. Changes #33. | Projects only | Yes — owner, 2026-11-27 |
 | 125 | **Apps when sharing starts:** off in the shared chats of a project, on in a member's private chats inside a shared project. Apps in shared chats with the per-person switches of #43–#46 follow after the first sharing step; the owner wants them then. | Off in shared chats first | Yes — owner, 2026-11-27 |
 | 126 | **Project budget.** The creator sets an amount per month for the members of a project; the creator's own use never counts; when it is used up, a member's messages draw on their own budget automatically; a member without a budget gets one sentence that names who can raise it. Per project, not per chat. Replaces #39; #40 stays. | Per project, monthly | Yes — owner, 2026-11-27 |
@@ -351,7 +391,45 @@ step that builds each part.
 | 129 | **How v1 is judged.** Undo rate of stage-1 items below 10 %, accept rate of proposals above 60 %, projects still used in week 3 clearly more often with board than without, G20. Counted on the server without content: `BPROJECTITEMLOG` gets `accepted`, `rejected`, `undone` and `BSTAGE`; one counter for "board opened"; the board flag on for part of the people who use projects. Team use first, then a beta (`05` §6). | As written | Yes — owner, 2026-11-27 |
 | 131 | **The second mockup case is "learning something".** It is the case furthest from the kitchen: hardly any dates or costs, a lot of progress, material, notes and open questions. The mockup shows whether the board is still worth a look when cards stay empty (#79), whether progress fits ordered tasks (`BSORT`), and whether the status text reads well ("3 of 12 chapters"). Decides #110. | Learning | Yes — owner, 2026-11-27 |
 | 132 | **The board corpus is spread wide.** The 40 turns of G14 come from five kinds of project, eight each: a kitchen renovation, tuning a car, learning something (a language to B1), a client project, a move. If the core fails one of them, it is not general, and that shows before PJ31 is built. | Five spread cases | Yes — owner, 2026-11-27 |
-| 130 | **Order.** v1 = phase C for one person, measured → sharing with the partner and the project budget → phase D (reminders, mail preview, calendar subscription) → guest link, apps in shared chats, push, forwarded mail and watches, each decided on the numbers of #129. Refines #107 and #119. | As written | Yes — owner, 2026-11-27 |
+| 130 | **Order.** v1 = phase C for one person, measured → sharing with the partner and the project budget → phase D (reminders, mail preview, calendar subscription) → guest link, apps in shared chats, push, forwarded mail and watches, each decided on the numbers of #129. Refines #107 and #119. | As written | Yes — owner, 2026-11-27; refined by #135 and #136 (2026-11-29): R1 Collect comes before it, and each release turns its own flags on |
+
+### Direction of 2026-11-29
+
+The boss, whose whiteboard started the reshape of 2026-11-26, read the plan
+and described the product. "Yes — boss" marks what he wrote or clicked that
+day; "(click)" is an answer to one of six questions put to him with a
+recommendation. ☐ rows are this plan's proposal for everything he left
+open. [`06_release_plan.md`](./06_release_plan.md) spells the rows out and
+wins where `00`–`05` differ. Research behind them: `01` §1.14 and §2.8.
+
+| # | Decision | Default | Agree? |
+| - | -------- | ------- | ------ |
+| 133 | **What a project is.** An easy place to research and manage one undertaking: buying and renovating a flat, a sales demo with film clips and generated pages, buying a company, a 50th birthday with 120 guests. These four are the reference projects every release is walked on. It is not a project-management suite: no Gantt chart, no sprints, no time tracking. | As written | The purpose and the four cases: Yes — boss, 2026-11-29. No Gantt chart, sprints or time tracking: ☐ |
+| 134 | **Open standards only** for exchanging data in this track: iCalendar files and feeds, CalDAV, WebDAV, CSV, JSON, HTML, and the documented REST interfaces of open source products. This track builds no connector to a closed product; those stay reachable through a person's own MCP connection (#128) and through roadmap rows 39 and 40. Whatever is added is open source and runs on Kubernetes, on Docker and on bare metal. | As written | Yes — boss, 2026-11-29 |
+| 135 | **Releases instead of one rollout.** R1 Collect, R2 Plan, R3 Together, then a final set of steps that each ship alone (`06` §2). Each release turns its own flags on by migration, in its own step, after its gate. Replaces #73 and phase J as "all flags at once". Reminders and mail (phase D) become the first block of the final set. | As `06` §2 | Three to four releases, quick and often: Yes — boss, 2026-11-29. The cut of `06` §2 beyond R1: ☐ |
+| 136 | **R1 first.** The research place for one person (files of every kind, groups, chats, the memory wall) ships before the board. The board for one person, `05`'s v1, is R2. Refines #130. | R1 before the board | Yes — boss, 2026-11-29 (click) |
+| 137 | **The page.** Two panes as in #77: the chat on the left, the work on the right. The right side groups its functions in one strip of tabs: Overview · Tasks · Calendar · Files · People · AI. No "More" menu. The tabs are always there; a new project opens on Files. On a phone the chat is the first tab. Changes #78, #79, #102 and #123. | Six tabs | Two panes, with tabs that group the functions: Yes — boss, 2026-11-29 ("Like A, but we could work with tabs for better grouping of functionality", A being chat left and tabs right). The six tabs and what each holds (`06` §4): ☐, walked in the mockup of PJ54 |
+| 138 | **No personal memories in a project.** A project chat never reads and never writes personal memories and takes no part in the digests or in the "other chat" tail. What is said in a project stays there, also after the chat is moved out. No switch. Replaces #53, #54 and #101; the choice of PJ22 falls away; `BCHATS.BMEMORYMODE` stays unused. Today personal memories are read and written in project chats (`01` §1.14). | Never | Yes — boss, 2026-11-29 (click: never, no switch) |
+| 139 | **A project's memory can be seen and changed.** It is the notes of #122, under AI → Memory. Every note names who said it and where, and a person can add, correct and delete notes by hand. Changes #123. | Under AI | ☐ |
+| 140 | **Which model answers.** Each person's own Chat model, as #86 has it. The project's owner can pin one model for everyone, for example a local model for a confidential project. A pinned model answers every member's message and a request cannot override it. A member whose group may not use that model (`MODELS.ALLOWED`) gets one sentence instead of an answer. Side calls stay on each member's small model (#109). Changes #67 and #86. | Own model; the owner can pin one | Yes — boss, 2026-11-29 (click); the details ☐ |
+| 141 | **When the AI answers.** Alone in a project chat: always. In a chat that other members write in: only when the message names the AI (`@AI` and its forms, `03` §24) or replies to one of its answers. It reads every message either way and keeps tasks, dates and notes from it (#96). Replaces #36. | When asked | Yes — boss, 2026-11-29 (click) |
+| 142 | **One AI per project until R3 is out.** Several AI participants addressed by name (an agent as a member) come later. | One | ☐ |
+| 143 | **The outside project tool.** Synaplan's own board is the store and works without setup (#128 stays). The final set adds connectors: CalDAV first (Vikunja, Nextcloud, OX App Suite and every CalDAV server), OpenProject second (REST API v3). Vikunja can ship as an optional companion next to Synaplan. No outside tool is ever needed (`01` §2.8). | Own board; CalDAV; OpenProject | Yes — boss, 2026-11-29 (click) |
+| 144 | **The group chat is Synaplan's own.** It runs on the realtime service that is already deployed. This track bundles no chat server and builds no Slack or Teams connector (roadmap row 39 has those). A bridge to Matrix is Later. | Own chat | ☐ |
+| 145 | **Mails are files.** `.eml` and `.msg` are accepted wherever files are, behind a flag of their own (`FILES.MAIL_ENABLED`) that turns on with R1. A mail becomes one file with its headers and text, and each attachment a file of its own. A mail's HTML is never shown and nothing is loaded from the internet for it. Dragging a mail straight out of a mail program works only where the program hands the browser a file (classic Outlook, `01` §2.8); otherwise one sentence says what to do. Forwarding (PJ40) and the Outlook add-in (PJ71) are the other doors. | As written | ☐ |
+| 146 | **Files sort themselves.** Every project file has one group. The AI picks an existing group or names a new one from what is in the file, and writes one line of what it read. It is written at once, with Undo. A person can move a file and rename a group; the AI never changes a group a person set. Groups are flat. A drop of more than 20 pictures or films is stored first and read on one click. A project holds up to 500 files (`PROJECTS.MAX_SOURCES`, 50 today). | As written | ☐ |
+| 147 | **What a project chat drops or makes belongs to the project.** A file attached in a project chat and a file the AI makes there are project files. Confirms #116 and moves it into R1. | As written | ☐ |
+| 148 | **Photos.** Grouped by what they show and ordered by the day they were taken (R1); by place, from the picture's own position and an offline list of place names (Final). **People on photos:** a person sorts them by hand into groups of their own ("Family", "Friends", "Service"), several photos at once. Recognising faces is not planned: it makes biometric data of people who never agreed (GDPR Art. 9). If it is ever wanted: opt-in, a local model only, after a legal check. | No face recognition | ☐ Ask |
+| 149 | **Ask — schema.** R1: `BPROJECTFILES` (`03` §20). R2: `BPROJECTITEMS.BSOURCEUID` and `BSOURCEOCCURRENCE` (`03` §21). R3: `BPROJECTS.BMODELID`, `BPROJECTBUDGETS`, and the columns of #63 for authors and private chats. Final: `BPROJECTS.BARCHIVEDAT`, `BPROJECTLINKS`, `BPROJECTCONTACTS`. Each in its step. `BCHATALLOWANCES` is not built (#126). | — | ☐ Ask |
+| 150 | **Ask — dependency.** `sabre/vobject` (BSD-3-Clause) to read and write iCalendar and vCard, from PJ56 on. `sabre/dav` only if the spike PJ65 picks the server side. | — | ☐ Ask |
+| 151 | **Dates in open formats, step by step.** R2: the subscription of #103, a date as an `.ics` file, and dates read from an `.ics` file or from the invitation inside a mail, always as proposals. A task with a due day is in the subscription as an all-day entry. Final: CalDAV both ways, and invitations with replies. Extends #103. | As written | ☐ |
+| 152 | **Take it with you.** From R2 on a project exports as one ZIP: the files in their groups, `tasks.csv`, `dates.ics`, `notes.md`, `project.json`, the chats as Markdown. | As written | ☐ |
+| 153 | **Gates are tests.** Every release gate is a test or a corpus run in the repository, with a number (`06` §6). A flag flips only in the step that pastes the green run into `STATUS.md`. A corpus and its gold files are created in the step that needs them; once merged, they and the thresholds change only in a pull request of their own. | As written | Hard gates: Yes — boss, 2026-11-29 ("be brutal in testing gates"). The gates of `06` §6: ☐ |
+| 154 | **Built by coding agents.** One step is one agent session, one branch and one pull request, with a step card that names what to read, the tests to write first, where code may change and when to stop (`06` §7). A step that touches who may see what, money, or what leaves the server gets a second agent pass that tries to break it. | As written | Agents write it: Yes — boss, 2026-11-29 ("we will vibe code the plan"). The rules of `06` §7: ☐ |
+| 155 | **Ask — dependency, development only.** Mutation testing (Infection) on the rule classes under `Service/Project/`, with a floor of 80 %, run before a release's flag flips. Reason: a test written by an agent can pass without checking anything; a mutation run shows whether a wrong line would be noticed. | — | ☐ Ask |
+| 156 | **Projects for other programs.** A project's tasks, dates and files can be read and written through the documented REST interface with an API key and through Synaplan's own MCP server. Later; it needs the roles of R3. | Later | ☐ |
+| 157 | **Lane B runs beside the releases.** The chat that works as long as it needs (PJ7c, PJ8–PJ11) ships when G1–G7 are green. No release waits for it; the first plan of PJ33 works without it (owner, 2026-11-27). | As written | ☐ |
+| 158 | **The reference projects feed the checks.** The mockup of PJ54 shows the flat and the sales demo; the sales demo takes the part #131 gave to "learning something": hardly any dates or costs. The board corpus keeps its five kinds (#132) and gains two, a party with guests and buying a company, eight turns each, 56 in all. | As written | ☐ |
 
 ---
 
@@ -457,6 +535,32 @@ Details and numbers: [`01_research.md`](./01_research.md).
 - The backend can sign short notification tokens (`NotificationToken`,
   Ed25519) and publish its key; today only for Platform Links.
 
+**Files, memory, models and standards** (checked 2026-11-29 on `main` @
+`1e8c11736`; details `01` §1.14)
+
+- Projects (PJ3, PJ4) and the items API (PJ30) are merged and off:
+  `PROJECTS.ENABLED` and `PROJECTS.BOARD_ENABLED` are 0. Nothing of this
+  track has reached a user.
+- `.eml` and `.msg` are refused (`FileStorageService::ALLOWED_EXTENSIONS`);
+  Tika reads both formats but is called for plain text only
+  (`TikaClient::extractText`).
+- A project's files share one folder key; there is no group inside a
+  project. `FileGroupSorter` suggests a folder for a library file, and
+  only on the "Describe" action.
+- A file attached in a project chat stays a chat attachment. A file the
+  AI makes there is not linked to the project. The project page has no
+  drop zone. A project holds 50 sources (`ProjectsConfig`).
+- Personal memories, the digests and the "other chat" tail are read and
+  written in project chats like in any chat. `BCHATS.BMEMORYMODE` is read
+  nowhere.
+- A person picks a model per message (`modelId`, `ModelDropdown.vue`);
+  a group can be limited to a list of models (`MODELS.ALLOWED`). There is
+  no model per project.
+- iCalendar text is written by `CalendarEventService::buildIcs`; nothing
+  reads an `.ics` file. CalDAV and WebDAV exist as clients
+  (`Service/Dav/`); Synaplan serves neither. Its REST interface is
+  documented at `/api/doc`, and it is an MCP server at `/mcp`.
+
 ---
 
 ## 2. Target shape
@@ -557,6 +661,29 @@ when the value changed.
 the relay a signed request with that ID and a kind. The relay sends the
 push. Text and content never leave the server.
 
+**Files** (R1, §0 #145–#147). A project file is a `BFILES` row under the
+project's folder key plus one row in `BPROJECTFILES`: its group, one line
+of what was read, where it came from, the mail it was attached to. Files
+arrive by drop, through the "New" menu, as a mail with its attachments,
+and from a project chat, attached by a person or made by the AI. After a
+file is read, one small call picks its group and writes the line. A person
+can move it; the AI never moves it back.
+
+**The memory wall** (R1, §0 #138). One class answers "is this chat in a
+project?" for every path that reads or writes personal memory. A list test
+fails when a new path does not ask it.
+
+**The AI in a group** (R3, §0 #140, #141). In a chat that others write in,
+a message starts an answer only when it names the AI or replies to an
+answer. Every message still goes to the extraction of the board. The model
+is the sender's own, or the one the owner pinned for the project.
+
+**Open formats** (R2 and Final, §0 #143, #151, #152). Dates leave as an
+`.ics` subscription and file, and come in from `.ics` files and
+invitations, as proposals. A project leaves as one ZIP. In the final set a
+project can keep in step with a CalDAV calendar or an OpenProject project.
+The board stays the store; a connector mirrors it.
+
 ---
 
 ## 3. Journeys
@@ -585,6 +712,16 @@ Full text, wireframes and copy: [`02_journeys_and_ui.md`](./02_journeys_and_ui.m
 | **J-PJ-19** — Ana subscribes to the project's calendar in her phone's calendar app; a date the chat adds shows up there after the app's next refresh (Google: up to a day) | Ana | PJ37 |
 | **J-PJ-20** — Ana drops an offer as PDF into the project chat while her Chat model is Gemini; the answer comes as today, without the loop, and "To confirm" still shows the offer's cost and delivery date | Ana | PJ31 |
 | **J-PJ-18** — Ana drags the divider, hides the board to read a long answer, opens the project on the phone and lands in the chat | Ana | PJ32 |
+| **J-PJ-21** — Mira creates "Flat in Hamburg", drops the exposé, three loan offers, eight photos and a mail saved from Thunderbird; the files sort themselves into groups; she asks which offer is cheapest over ten years | Mira | PJ49–PJ52 |
+| **J-PJ-22** — Mira drags a mail straight out of classic Outlook; it lands with its two attachments as files. From new Outlook nothing arrives, and the page says what to do | Mira | PJ49, PJ52 |
+| **J-PJ-23** — Tom asks in "Demo for Nordwind" for a one-page web demo and a Word handout; both appear under Files; he drops a 90 MB film clip and the chat quotes what is said in it | Tom | PJ50–PJ52 |
+| **J-PJ-24** — Mira's personal memory says she is a vegetarian; nothing of it shows in the project, and what she says in the project shows up in no other chat | Mira | PJ48 |
+| **J-PJ-25** — Jo drops the caterer's offer and the castle's mail with an invitation; "To confirm" proposes the tasting date and the deposit; she adds both, and the date is in her phone's calendar | Jo | PJ42, PJ43, PJ56, PJ37 |
+| **J-PJ-26** — Jo takes the project with her: one ZIP with the files, the tasks as CSV, the dates as a calendar file and the notes | Jo | PJ57 |
+| **J-PJ-27** — Kim pins a local model for "Project Falcon" and invites two advisers; every answer comes from that model, whatever each person's own setting is | Kim | PJ60, PJ20 |
+| **J-PJ-28** — Three people sort out who does what without an answer from the AI; the tasks appear under their messages; Kim writes `@AI` and gets "Reply to Kim" | Kim | PJ59, PJ12, PJ13, PJ31 |
+| **J-PJ-29** — Jo writes to all helpers: the preview opens her mail program with everyone in BCC | Jo | PJ64 |
+| **J-PJ-30** — Kim links the project to the team's task list on a CalDAV server; a task ticked there is done in Synaplan a minute later | Kim | PJ66 |
 
 ---
 
@@ -615,6 +752,15 @@ Full text, wireframes and copy: [`02_journeys_and_ui.md`](./02_journeys_and_ui.m
 | Watching a page | `UrlWatch`, `UrlWatchService`, `TextDiff` | The "page changed" kind of a watch; `version` is new; prices and ads are §9 (§0 #106). |
 | Schedules | Saved Tasks, `SavedTasksTickCommand`, `CronNextRun` | Watches run on the Saved Tasks tick, no third scheduler; the weekly overview reuses the pattern; one-off reminders are new. |
 | Asking two things at the start | `ask_user` and the question card (PJ9) | The first plan of a project uses them. |
+| Reading a mail file | Tika reads `.eml` and `.msg` (`TikaClient`) | One more call for headers and attachments; no mail parser of our own (PJ49). |
+| A group for a file | `FileGroupSorter` (prompt, clean-up of the answer) | The same idea per project, after every file is read, with one line of what was read (PJ50). |
+| Showing a made web page safely | `ArtifactPanel.vue` (a frame without same origin) | The preview of an HTML file in a project (PJ52). |
+| A model per message | `modelId` on the stream, `ModelDropdown.vue` | The pin overrides it on the server; the control shows it (PJ60). |
+| Limiting a group to models | `MODELS.ALLOWED`, `PolicyAllowList`, `GroupPolicyService` | A pinned model is checked against it per member (PJ60). |
+| Talking CalDAV and WebDAV | `Service/Dav/CalDavClient.php`, `WebDavClient.php`, `DavConnectionResolver` | The CalDAV sync starts from the client (PJ65, PJ66). |
+| Writing iCalendar text | `CalendarEventService::buildIcs` | The subscription and the file; reading needs a parser (PJ56, §0 #150). |
+| A documented interface for other programs | OpenAPI at `/api/doc`, API keys (`BAPIKEYS`), the MCP server at `/mcp` | Projects join both, later (§0 #156). |
+| An optional service next to Synaplan | Compose profiles and `deploy/compose.yaml`, the helmfile releases in `synaplan-charts` | Vikunja as a companion is one more profile and release (PJ69). |
 
 **Related tracks**
 
@@ -635,6 +781,16 @@ Full text, wireframes and copy: [`02_journeys_and_ui.md`](./02_journeys_and_ui.m
   sources and project memory like to any file and memory.
 - **Row 26 / UP7.** The built object is called "agent". This plan adds no
   new noun besides "project".
+- **Row 9, cloud file sharing.** Copying into a cloud folder and watched
+  folders are built there. PJ70 links one such folder to a project and
+  builds no second WebDAV path.
+- **Row 39, workplace channels.** Slack and Teams belong there, not here
+  (§0 #134, #144).
+- **Row 41, governance.** "Local only" for a group and a model pinned for
+  a project must agree; the stricter one wins (PJ60).
+- **Row 43, hosted plugins.** The Outlook add-in saves a mail to a
+  knowledge folder today. PJ71 adds a project as the target, in the
+  `Synamail` repository.
 
 ---
 
@@ -702,6 +858,51 @@ of `.github/mobile-impact-policy.json`.
 | PJ46 | `feat(projects): watches report in the project, by mail and push` | backend-only | PJ44, PJ36 (push once PJ27 is there) |
 | **J — rollout** | | | |
 | PJ28 | `docs: projects, the board, shared chats, long answers, push` + flags on | backend-only | all |
+
+**Added on 2026-11-29.** The order of work is `06` §5. The new steps, by
+release:
+
+| Step | Commit title | Class | Depends |
+| ---- | ------------ | ----- | ------- |
+| **R1 — Collect** | | | |
+| PJ48 | `feat(projects): a project chat keeps to the project` | backend-only | §0 #138 |
+| PJ49 | `feat(files): mails are files, with their attachments` | ota-candidate | §0 #145 |
+| PJ50 | `feat(projects): project files sort themselves into groups` | backend-only | §0 #146, #149 |
+| PJ51 | `feat(projects): what a project chat drops or makes belongs to the project` | backend-only | PJ50, §0 #147 |
+| PJ54 | `docs(planning): mockup of the project page per release` | no-app-impact | — (its walk ticks §0 #137) |
+| PJ52 | `feat(projects): the Files tab — drop anywhere, groups, preview` | ota-candidate | PJ49–PJ51, PJ54 with §0 #137 ticked |
+| PJ53 | `feat(projects): projects are on` | backend-only | PJ48–PJ52, G24–G32 green; G33 is its own exit |
+| **R2 — Plan** | | | |
+| PJ55 | `feat(projects): the board is on` | backend-only | PJ29, PJ31–PJ34, PJ22, PJ42, PJ43 and their gates |
+| PJ56 | `feat(projects): dates from a calendar file, and a date as one` | ota-candidate | PJ30, PJ42, §0 #149, #150, #151 |
+| PJ57 | `feat(projects): take the project with you as one ZIP` | ota-candidate | PJ30, PJ50, PJ56, §0 #152 |
+| PJ58 | `feat(projects): calendar files and the export are on` | backend-only | PJ37, PJ56, PJ57 and their gates |
+| **R3 — Together** | | | |
+| PJ59 | `feat(projects): the AI answers when it is asked` | ota-candidate | PJ12, PJ31, §0 #141 |
+| PJ60 | `feat(projects): one model for a project` | ota-candidate | PJ20, §0 #140, #149 |
+| PJ61 | `feat(projects): a budget for the members of a project` | ota-candidate | PJ20, §0 #126, #149 |
+| PJ62 | `feat(projects): shared projects are on` | backend-only | PJ12, PJ13, PJ20, PJ47, PJ59–PJ61 and their gates |
+| **Final — reach and connect** | | | |
+| PJ63 | `feat(projects): a mention reaches the person by e-mail` | ota-candidate | PJ12, PJ36 |
+| PJ64 | `feat(projects): write to everyone through the mail preview` | ota-candidate | PJ38, PJ20 |
+| PJ65 | `docs(planning): spike — CalDAV both ways` | no-app-impact | §0 #143 |
+| PJ66 | `feat(projects): a project's dates and tasks in a CalDAV calendar` | ota-candidate | PJ65, §0 #149, #150 |
+| PJ67 | `docs(planning): spike — OpenProject through its REST interface` | no-app-impact | §0 #143 |
+| PJ68 | `feat(projects): a project linked to an OpenProject project` | ota-candidate | PJ67, §0 #149 |
+| PJ69 | `feat(deploy): Vikunja as an optional companion` | no-app-impact | PJ66; ask first: Docker, chart |
+| PJ70 | `feat(projects): a cloud folder linked to a project` | ota-candidate | roadmap row 9 |
+| PJ71 | "Save to project" in the Outlook add-in (`Synamail`, own PR there) | — | PJ49 |
+| PJ72 | `feat(projects): contacts of a project, with vCard and CSV` | ota-candidate | PJ20, §0 #149, #150 |
+| PJ73 | `feat(projects): photos by place` | backend-only | PJ50, §0 #148 |
+| PJ74 | `feat(projects): close a project` | ota-candidate | §0 #149 |
+
+Changed by `06`: PJ22 loses the memory choice (§0 #138). PJ32 builds the
+tabs of `06` §4. PJ37 also carries tasks with a due day (§0 #151) and
+comes after PJ56, whose writer it uses. PJ42, PJ43 and PJ37 move into R2;
+PJ42, PJ43 and PJ34 come before PJ55, so the board turns on complete. PJ12 and PJ13 work in project chats only
+(§0 #124). PJ14 and PJ15 are replaced by PJ61. PJ28 keeps the user docs
+and the archive of this track; the flags turn on in PJ53, PJ55, PJ58 and
+PJ62.
 
 ---
 
@@ -772,6 +973,17 @@ self-hosted server behind NAT: push arrives with the app closed; a forged
 request, a replayed request and a request for another server's device are
 refused.
 
+**Release gates (2026-11-29).** G0 (every step) and G24–G45 are defined in
+`06` §6: the memory wall, the mail corpus, file flows, the sorting corpus,
+access and erasure tests that fail closed, upload safety, load shape,
+journeys and the walk on the four reference projects (R1); the two panes,
+calendar files, the export and the board's load shape (R2); roles,
+addressing, the model pin, the budget and two browsers (R3); notices,
+CalDAV and OpenProject (Final). A release's flags flip only when its gates
+are green and the run is pasted into `STATUS.md` (§0 #153). G10 is now part
+of G24 and G38. G11 is replaced by G41, because the amount is per project
+(§0 #126).
+
 ---
 
 ## 7. Risks
@@ -805,6 +1017,16 @@ refused.
 | Watches cost money while nothing happens | Always-on checking eats the budget | Cheap compare first, model only on change (§0 #90, #106); a watch counts to its creator. |
 | Splitting `ChatView.vue` breaks the chat | The main screen of the product | PJ29 is a refactor with no visible change, behind the existing E2E suite. |
 | Scope doubles | Five half-done features are worse than what Claude has | One phase at a time, each with its own flag and gate; C must stand alone. |
+| A hostile mail or file | A mail brings attachments, HTML, remote pictures and file names of its own; one bad read can write outside the folder or call home | Tika reads it in its own container; attachments go through the normal upload path with every limit; a mail's HTML is never shown; G25, G30. |
+| Groups become noise | "Offers" next to "Quotes" next to "Angebote" makes Files worse than one flat list | The sorter sees the project's groups first; a person's choice is final; G27. |
+| Tests that check nothing | An agent can write a test that passes without the change; a green run then proves nothing | Tests first and red; gold files frozen; the second pass; a mutation run before a flag flips (§0 #153–#155). |
+| Two stores drift | A task changed in an outside tool and in Synaplan at once | The board is the store; a connector mirrors it and keeps the losing side in the item's history; spikes first; G44, G45. |
+| The CalDAV step grows | Two-way sync has clashes, repetitions, deletes and time zones | A spike picks client or server and the smallest set (PJ65); one kind of server at a time; G44. |
+| Big drops cost money | 150 photos are 150 calls of a vision model | More than 20 pictures or films in one drop are stored first and read on one click that says so (§0 #146). |
+| Six tabs on a small screen | The strip wraps or hides tabs at 320 px | The strip scrolls sideways; PJ54 shows it before it is built; G32 walks it. |
+| An outside tool's edition | OpenProject documents OpenID Connect as an Enterprise add-on; Vikunja is a small project with paid extras | No outside tool is needed (§0 #143); connectors use documented interfaces only; `01` §2.8 is read again before PJ67 and PJ69. |
+| R1 ships without the board | It looks like the files-and-chats projects others have | It is built, it is useful alone, and the same page grows by tabs; the board follows as R2 and is judged on its own numbers (§0 #129). |
+| Faces | Sorting people on photos needs biometric data of persons who never agreed | Not planned; a person sorts photos into groups by hand (§0 #148). |
 
 ---
 
@@ -818,9 +1040,18 @@ refused.
 - A list of approved models, a second "deep" model, a per-turn effort
   switch.
 - A step, round or time limit.
-- Paying for a whole project (the allowance is per chat in v1).
+- An amount per chat (§0 #126: the budget is per project).
 - Buying anything automatically (§0 #87).
-- A model picker per project (§0 #86).
+- A model per chat inside a project, or one model per member of a project
+  (§0 #140: each person's own, or one pinned for all).
+- A project-management suite: Gantt charts, sprints, time tracking, a
+  kanban board, nested folders (§0 #133, #146).
+- A connector to a closed product in this track (§0 #134).
+- A bundled chat server, Slack or Teams (§0 #144).
+- Recognising faces on photos (§0 #148).
+- Showing a mail's own HTML, or loading anything from the internet for a
+  mail (§0 #145).
+- An outside tool as the store of a project's tasks (§0 #143).
 - A board, card or page that the AI writes as HTML (§0 #80).
 - Free placement of the board's cards; a switch to swap chat and board.
 - The person's whole calendar inside a project (§0 #88).
@@ -834,10 +1065,17 @@ refused.
 
 - The same loop for agents in chat (through row 25), then Telegram and
   WhatsApp with a result message instead of a card.
-- An allowance per project.
 - Sources that refresh on their own (`UrlWatch` exists).
 - A push with the chat title, encrypted for the device.
-- Project memory that a member can edit, not only delete.
+- More than one AI in a project, each addressed by name: an agent as a
+  member (§0 #142).
+- A bridge between a project chat and a Matrix room (§0 #144).
+- Projects for other programs: REST with an API key and tools on
+  Synaplan's MCP server (§0 #156).
+- Invitations by e-mail that guests answer from their calendar, and the
+  answers on the contact's row (§0 #151, after PJ72).
+- Tasks read from a CSV file.
+- A month grid in the Calendar tab, if the list is not enough (`06` §4).
 - Drive, SharePoint, Confluence scoping (row 40).
 - WhatsApp and Telegram as channels for reminders and for forwarding into a
   project (§0 #84).
@@ -846,14 +1084,15 @@ refused.
 - A voice note into the project from the phone (voice and transcription
   exist).
 - A finished project as the starting point of the next ("like the last
-  one") and a closing summary when a project is archived.
+  one"). Closing a project with a summary is PJ74.
 - Collections whose columns the AI chooses (flats: price, m², viewing) and
   budget against actual with receipt photos.
 - A card the AI assembles from a small kit (list, number, table, history).
 - The Notion page picker and narrowing apps (PJ18, PJ19), if §0 #49 is
   ticked.
-- Writing project dates into Outlook or CalDAV and keeping them linked,
-  and reading a calendar for clashes (old PJ37 and PJ39, §0 #103).
+- Writing project dates into Outlook through Microsoft's own interface,
+  and reading a calendar for clashes (old PJ37 and PJ39, §0 #103). Keeping
+  a project in step with a CalDAV calendar is PJ66 (§0 #143, #151).
 - Watches for prices across shops and for new classified ads (`number`,
   `entries`, `yesno`), where a source offers a feed or an API (§0 #106).
 
@@ -867,4 +1106,5 @@ refused.
 | 2026-11-26 | Hands-on comparison with ChatGPT and Claude Projects (`01` §2.7): §0 #112–#119 (proposals; #119 needs the owner because it changes #107); gate G23. `02`–`04` follow once the rows are ticked. |
 | 2026-11-27 | #128 reworded from "Households first" to a general core for every purpose with connections for companies as a later layer; #131 (second mockup case: learning something, decides #110) and #132 (board corpus from five spread cases). `04` PJ31 and the C intro follow. |
 | 2026-11-27 | Owner discussion of an outside review: §0 #120–#130 and [`05_v1_spec.md`](./05_v1_spec.md) (three stages, proposals visible until decided, one store with kind `note`, writing together only in projects, apps and project budget for sharing, partner before guest, households first, success numbers, order). #111 answered, #119 refined. J-PJ-19 no longer promises "within the hour". `02`–`04` follow in the steps that build each part. |
+| 2026-11-29 | Direction of the boss: §0 #133–#158 and [`06_release_plan.md`](./06_release_plan.md). Projects are places to research and manage one undertaking, on four reference projects; open standards only; three releases (R1 Collect, R2 Plan, R3 Together) and a final set, each with its own flags and gates; written by coding agents with step cards, a second pass and gates that are tests. Clicked: R1 before the board; two panes with tabs that group; no personal memories in a project; each person's own model with a pin for the owner; the AI answers in a group when asked; own board with CalDAV first, OpenProject second and Vikunja as an optional companion. Rows #36, #53, #54, #67, #73, #78, #79, #86, #101, #102, #123 and #130 are marked. Goals 9 and 10; steps PJ48–PJ74; journeys J-PJ-21–J-PJ-30; gates G0 and G24–G45; `01` §1.14 and §2.8; `02`–`04` follow in the same change for R1 and in outline for the rest. Code map on `1e8c11736`. |
 | 2026-11-19 | After PJ4 (`89694c4b2`): §0 #21–#25 ticked; #63 partly; #66 order fixed (AU26 → AH8a → AH8b → PJ5); new rows #68–#73 (end of a run, limits as profile input, budget per call until PJ6, no write share for project chats before PJ20, deleted member's text, projects flag with PJ28). `03` and `04` follow. |

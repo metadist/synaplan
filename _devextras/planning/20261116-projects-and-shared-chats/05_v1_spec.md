@@ -4,6 +4,15 @@
 (`00` §0 #120–#132). Where this page and `00`–`04` differ, this page wins
 until those files are brought in line in the step that builds the part.
 **Builds on:** [`00_master_plan.md`](./00_master_plan.md) §0 #96–#119.
+**2026-11-29:** this v1 is release 2 in
+[`06_release_plan.md`](./06_release_plan.md), which wins where the two
+differ. What `06` changes here: release 1 (files, chats, the memory wall)
+ships before it (§0 #136). A project never uses personal memories, so the
+choice per chat in §4 is gone (§0 #138). The notes are under AI → Memory
+(§0 #139). The page groups everything in tabs and has no "More" (§0
+#137). §5 is release 3, with a model the owner can pin and an AI that
+answers in a group when asked (§0 #140, #141). §7's order is `06` §2
+(§0 #135).
 
 ## 1. The bet
 
@@ -42,7 +51,7 @@ blocks change before PJ31 and PJ32 are built.
 | The board fills itself from the chat, in three stages (§3) | PJ31 |
 | Project page with chat and board side by side | PJ32 |
 | A written status and a first plan from two questions; the plan is a proposal (§3) | PJ33 |
-| "What I remember" as the list of notes, and the memory choice per chat | PJ22 (reduced, §4) |
+| "What I remember" as the list of notes, under AI → Memory. No memory choice per chat (§0 #138) | PJ22 (reduced, §4) |
 | Search all chats of a project | PJ34 |
 | Counting what people do with the board (§6) | in PJ31 and PJ32 |
 
@@ -99,16 +108,19 @@ table.
   visibility (§0 #99), the item log and the stages of §3, like every item.
 - **Where it shows:** "Remembered" behind "Show more" on the overview, as
   in the mockup (§0 #123). "More → What I remember" lists all notes; each
-  can be corrected or deleted.
+  can be corrected or deleted. Since 2026-11-29 the list is AI → Memory,
+  and a person can also add a note by hand (§0 #139).
 - **In a turn:** notes get their own budget next to the open items block.
   Up to a threshold (start: 60 notes or 1,000 tokens) all go in; above it
   the most relevant are searched, as personal memory does today.
 - **Conflicts** (§0 #52) need no store of their own: "Ben does not like
   green" is in the context when Ana asks for green fronts. G12 runs on
   notes.
-- **Unchanged:** personal memories are never copied in (#51); the choice
-  "Project memory only" / "Project memory and my memories" per chat (#53,
-  #54); who may delete what (#56) follows the items.
+- **Unchanged:** personal memories are never copied in (#51); who may
+  delete what (#56) follows the items.
+- **Gone since 2026-11-29:** the choice "Project memory only" / "Project
+  memory and my memories" per chat (#53, #54). A project never reads or
+  writes personal memories (#138, `03` §19).
 - **Consequences:** `BPROJECTMEMORIES` is dropped from `03` §2; PJ21 is
   not built; PJ22 becomes the notes list plus the memory choice; the one
   extraction call of #96 returns items only, so #98 ("one statement, one
