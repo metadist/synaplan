@@ -24,7 +24,7 @@
 # digest would hard-lock every build — including Apple Silicon dev machines,
 # which now run the backend natively instead of under emulation — to that one
 # architecture.
-FROM ghcr.io/metadist/synaplan-base-php:1.2.1@sha256:e10e74c5047cd9218ad8337b8e36af928871702df4711add15669747988f8ce4 AS base
+FROM ghcr.io/metadist/synaplan-base-php:1.2.2@sha256:6badc3435e2b22e7952c1235ea55c5aa2bf9a8d45e4c2c4566b6a0435833fd70 AS base
 
 # The capacity watchdog is a static binary built in its own stage and copied
 # into `dev` below, so the dev and prod images both carry it. A stage has to
