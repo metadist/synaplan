@@ -1292,8 +1292,12 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   becomes a `date` item in state `proposed` with `BSOURCEKIND = file` and
   the file as `BSOURCEID` (stage 3 of `05` §3).
 - **The same event again.** An event's `UID` is kept on its item
-  (`BPROJECTITEMS.BSOURCEUID`, varchar(255) null, indexed with the
-  project; Ask — §0 #149). A later file or mail with that `UID` is the
+  (`BPROJECTITEMS.BSOURCEUID`, varchar(255) null, and
+  `BSOURCEOCCURRENCE`, datetime null in UTC, indexed together with the
+  project; Ask — §0 #149). A `UID` longer than 255 characters is kept as
+  `sha256:` and its SHA-256 in hex, by the same rule on every read, so
+  it is never cut and still matches. A later file or mail with that
+  `UID` is the
   same event, whichever upload brought it. The match is made inside the
   project and inside what the person may see. Only a newer version counts
   (`SEQUENCE`, then `DTSTAMP`); an older or equal one changes nothing.
@@ -1317,7 +1321,9 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   `DTSTAMP`. The writer sets `SEQUENCE` to the number of times the item's
   time changed and `LAST-MODIFIED` to the item's last change. An event
   that says the same as its item (start, end, all day, repetition, title,
-  place) changes nothing, whatever its numbers say.
+  place, and whether it is cancelled) changes nothing, whatever its
+  numbers say. A cancellation is a change of its own: a newer event that
+  differs only in being cancelled proposes to drop its date.
 - **Series.** An item holds one rule and no exceptions (PJ30: `FREQ`,
   `INTERVAL`, `BYDAY`, `COUNT`, `UNTIL`). A series inside that set and
   without exceptions is taken over as one item. Any other series (a rule
@@ -1328,8 +1334,9 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   taken over as a rule that the item cannot hold.
 - **One occurrence.** A single date taken from a series, and a part that
   changes one occurrence (`RECURRENCE-ID`), are identified by the `UID`
-  and the occurrence's original start, kept together in `BSOURCEUID` as
-  `{UID}#{start}`. Such a part never matches and never changes the item
+  and the occurrence's original start: the `UID` in `BSOURCEUID`, the
+  start in `BSOURCEOCCURRENCE`. An item of a whole event or series has
+  no occurrence. Such a part never matches and never changes the item
   of a whole series. When the project holds the series as one item, the
   moved occurrence is proposed as a single date, and the proposal names
   the day of the series it replaces; the series itself is left for the

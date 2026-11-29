@@ -95,7 +95,9 @@ also matches that, so the project's own file read in again makes no
 second date; a series with exceptions comes in as its next single date,
 and a moved occurrence never changes the item of a whole series; each of
 the two file pickers keeps its own list and only adds the two mail
-endings.
+endings. A third pass added two: being cancelled is part of what makes
+an event "the same", and an occurrence is kept in a column of its own
+beside the `UID`, with a hash for a `UID` longer than the column.
 
 **Next:** PJ48, `feat(projects): a project chat keeps to the project`
 (`04`, Release 1).

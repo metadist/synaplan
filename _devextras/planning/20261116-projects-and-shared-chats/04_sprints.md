@@ -1116,7 +1116,8 @@ The mockup, PJ54, is part of release 1.
 ### PJ56 — dates from a calendar file, and a date as one
 
 - **Release, class:** R2 · ota-candidate. Needs §0 #149
-  (`BPROJECTITEMS.BSOURCEUID`), #150 (dependency) and #151, PJ30, PJ42.
+  (`BPROJECTITEMS.BSOURCEUID` and `BSOURCEOCCURRENCE`), #150
+  (dependency) and #151, PJ30, PJ42.
 - **Flag:** `PROJECTS.CALENDAR_FEED_ENABLED`, off until PJ58.
 - **Goal:** the file part of G35; `03` §21; J-PJ-25.
 - **Reads:** `Service/Calendar/CalendarEventService.php`,
@@ -1134,10 +1135,13 @@ The mockup, PJ54, is part of release 1.
   and no proposal; the written file changed by hand and read in: one
   proposed change. A series with exceptions comes in as its next single
   date and says so; a moved occurrence of a series the project holds is
-  one proposed single date and leaves the series alone. The limits hold;
-  a hostile file is refused.
+  one proposed single date and leaves the series alone. A newer event
+  that differs only in being cancelled proposes to drop its date. A
+  `UID` of 255 characters with a moved occurrence, and one of 600
+  characters, are stored whole or as their hash and still match on a
+  resend. The limits hold; a hostile file is refused.
   The file route answers 404 for an item the caller may not see.
-- **Do:** the column for the event's `UID`;
+- **Do:** the two columns for the event's `UID` and its occurrence;
   `Service/Project/Calendar/CalendarFileReader` and one writer for
   iCalendar text, both on `sabre/vobject` (PJ37 uses the writer for the
   feed); the read after indexing for `.ics` files and for a mail's
