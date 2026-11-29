@@ -83,7 +83,10 @@ step that needs them and frozen once merged; mails as files got a flag of
 their own, `FILES.MAIL_ENABLED`; an event read from a calendar file keeps
 its `UID`, so a resend never doubles a date and never changes an added
 one without a yes; uploading `.html` and `.svg` stays refused and G30
-uses a made page and a seeded file.
+uses a made page and a seeded file. From the same pass: no step ships by
+being merged. PJ42, PJ43 and PJ34 come before PJ55, so the board turns on
+complete; the export has a flag of its own, `PROJECTS.EXPORT_ENABLED`,
+and turns on with the calendar files in PJ58.
 
 **Next:** PJ48, `feat(projects): a project chat keeps to the project`
 (`04`, Release 1).

@@ -1081,17 +1081,19 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
 
 ## Release 2 — Plan
 
-Order: PJ29 and PJ31 side by side → PJ32 → PJ33 → PJ22 → PJ55 (the board
-is on) → PJ42 → PJ43 → PJ56 → PJ37 → PJ57 → PJ34 → PJ58 (calendar files
-are on). PJ56 comes before PJ37, because it brings the parser and the one
-writer the feed uses. The briefs of PJ29, PJ31–PJ34, PJ22, PJ37, PJ42 and
-PJ43 are above, each with its line of 2026-11-29. The mockup, PJ54, is
-part of release 1.
+Order: PJ29 and PJ31 side by side → PJ32 → PJ33 → PJ22 → PJ42 → PJ43 →
+PJ34 → PJ55 (the board is on) → PJ56 → PJ37 → PJ57 → PJ58 (calendar files
+and the export are on). Everything up to PJ55 is behind
+`PROJECTS.BOARD_ENABLED`, so the board turns on complete, with proposals
+from files and the search. PJ56 comes before PJ37, because it brings the
+parser and the one writer the feed uses. The briefs of PJ29, PJ31–PJ34,
+PJ22, PJ37, PJ42 and PJ43 are above, each with its line of 2026-11-29.
+The mockup, PJ54, is part of release 1.
 
 ### PJ55 — the board is on
 
-- **Release, class:** R2 · backend-only. Needs PJ29, PJ31, PJ32, PJ33 and
-  PJ22 merged.
+- **Release, class:** R2 · backend-only. Needs PJ29, PJ31, PJ32, PJ33,
+  PJ22, PJ42, PJ43 and PJ34 merged.
 - **Do:** the gates G14–G17, G20, G23, G34 and G37 on staging, with
   numbers in `STATUS.md`. The flag on for part of the people who use
   projects, as `05` §6 says. After the numbers of §0 #129 are read and
@@ -1105,6 +1107,7 @@ part of release 1.
 
 - **Release, class:** R2 · ota-candidate. Needs §0 #149
   (`BPROJECTITEMS.BSOURCEUID`), #150 (dependency) and #151, PJ30, PJ42.
+- **Flag:** `PROJECTS.CALENDAR_FEED_ENABLED`, off until PJ58.
 - **Goal:** the file part of G35; `03` §21; J-PJ-25.
 - **Reads:** `Service/Calendar/CalendarEventService.php`,
   `Service/Project/Item/ProjectItemService.php`, `ProjectZone.php`,
@@ -1132,7 +1135,9 @@ part of release 1.
 
 ### PJ57 — take the project with you as one ZIP 🔒
 
-- **Release, class:** R2 · ota-candidate. Needs §0 #152.
+- **Release, class:** R2 · ota-candidate. Needs §0 #152, and PJ56 for
+  the writer of `dates.ics`.
+- **Flag:** `PROJECTS.EXPORT_ENABLED`, seeded 0, off until PJ58.
 - **Goal:** G36; `03` §22; J-PJ-26.
 - **Reads:** `Controller/ChatLibraryController.php` (today's chat
   export), `Service/Project/Item/ProjectItemService.php`, the list of
@@ -1148,14 +1153,14 @@ part of release 1.
 - **Exit:** G36; the second pass looked for another person's data and
   for a secret in the ZIP.
 
-### PJ58 — calendar files are on
+### PJ58 — calendar files and the export are on
 
 - **Release, class:** R2 · backend-only. Needs PJ37, PJ56 and PJ57
   merged.
 - **Do:** the gates G22, G35 and G36 with numbers in `STATUS.md`. The
   subscription checked by hand in Outlook, Thunderbird, Apple Calendar
   and Google Calendar, tasks with a due day included. A migration sets
-  `PROJECTS.CALENDAR_FEED_ENABLED` to 1.
+  `PROJECTS.CALENDAR_FEED_ENABLED` and `PROJECTS.EXPORT_ENABLED` to 1.
 - **Exit:** the gate table of R2 is green in `STATUS.md`.
 
 ---

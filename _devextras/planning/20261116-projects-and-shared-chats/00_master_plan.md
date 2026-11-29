@@ -277,7 +277,7 @@ proposal and wait for a tick. **Ask** rows are ask-first by `AGENTS.md`.
 | # | Decision | Default | Agree? |
 | - | -------- | ------- | ------ |
 | 63 | **Ask — schema.** New tables `BPROJECTS`, `BPROJECTMEMORIES`, `BCHATALLOWANCES`, `BCHATAPPGRANTS`, `BPUSHDEVICES`, and from 2026-11-26 `BPROJECTITEMS`, `BPROJECTITEMLOG`, `BPROJECTREMINDERS`, `BPROJECTWATCHES`, `BOUTGOINGMAILS`, and from the review `BPROJECTMEMBERFEEDS`, `BPROJECTSENDERS` (`03` §2.7–§2.12); new columns `BPROJECTS.BSTATUSTEXT`, `BPROJECTS.BSTATUSAT`, `BPROJECTS.BBUDGET`, `BPROJECTS.BMAILKEY`, `BPROJECTS.BMAINCHATID`; `BCHATS.BPROJECTID`, `BCHATS.BPROJECTSHARED`, `BCHATS.BMEMORYMODE`, `BMESSAGES.BAUTHORID`, `BRUNS.BNOTES`; `BRUNS.BKIND` gets the value `chat`; two switches in `BUSERDETAILS` (`03` §2). | — | `BPROJECTS`, `BCHATS.BPROJECTID/BPROJECTSHARED/BMEMORYMODE`: Yes — owner (PJ3); `BPROJECTS.BPINNEDAT` shipped with PJ4; `BRUNS.BKIND = chat` and `BRUNS.BNOTES`: Yes — owner, 2026-11-19, in AH8a's `BRUNS` migration; `BPROJECTITEMS` (with kind `note`), `BPROJECTITEMLOG` (with `BSTAGE`), `BPROJECTS.BTIMEZONE` and `BCURRENCY`: Yes — owner, 2026-11-27, lean for v1 (PJ30); `BPROJECTMEMORIES` not built (#122); the rest ☐ Ask, each in its step |
-| 64 | Four flags, all off: `LOOP.ENABLED`, `SHARED_CHATS.ENABLED`, `PROJECTS.ENABLED`, `PUSH.ENABLED`. Projects and shared chats are feature modules. Phases C, D, H and I add `PROJECTS.BOARD_ENABLED`, `PROJECTS.REMINDERS_ENABLED`, `PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS.MAIL_ENABLED`, `PROJECTS.INBOX_ENABLED`, `PROJECTS.WATCHES_ENABLED` (`03` §11), all off. Since 2026-11-29: writing together exists in projects only (#124), so its flag is `PROJECTS.SHARING_ENABLED` and `SHARED_CHATS.ENABLED` is not built; mails as files have `FILES.MAIL_ENABLED` (#145); the connectors add `PROJECTS.CALDAV_ENABLED` and `PROJECTS.OPENPROJECT_ENABLED`. Each flag turns on in its release (#135). | Off | ☐ |
+| 64 | Four flags, all off: `LOOP.ENABLED`, `SHARED_CHATS.ENABLED`, `PROJECTS.ENABLED`, `PUSH.ENABLED`. Projects and shared chats are feature modules. Phases C, D, H and I add `PROJECTS.BOARD_ENABLED`, `PROJECTS.REMINDERS_ENABLED`, `PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS.MAIL_ENABLED`, `PROJECTS.INBOX_ENABLED`, `PROJECTS.WATCHES_ENABLED` (`03` §11), all off. Since 2026-11-29: writing together exists in projects only (#124), so its flag is `PROJECTS.SHARING_ENABLED` and `SHARED_CHATS.ENABLED` is not built; mails as files have `FILES.MAIL_ENABLED` (#145); the export has `PROJECTS.EXPORT_ENABLED` (#152); the connectors add `PROJECTS.CALDAV_ENABLED` and `PROJECTS.OPENPROJECT_ENABLED`. Each flag turns on in its release (#135). | Off | ☐ |
 | 65 | `LOOP.ENABLED` turns on for everyone only after the gate in §6 is green on the corpus of PJ1. | Gate first | ☐ |
 | 66 | Order: 0, then A and C in either order, B as soon as AU26 and AH8 are on `main`, then D, E, F. | As written | Yes — owner, 2026-11-19: after A comes AU26, then AH8a, AH8b, then PJ5. Replaced by #85 (2026-11-26) for everything after B |
 | 67 | In a shared chat the Chat model is the sender's, also when the owner pays. The amount bounds what that can cost. | Sender's model | ☐ — a model the owner pinned comes first (#140, 2026-11-29) |
@@ -873,10 +873,10 @@ release:
 | PJ52 | `feat(projects): the Files tab — drop anywhere, groups, preview` | ota-candidate | PJ49–PJ51, PJ54 with §0 #137 ticked |
 | PJ53 | `feat(projects): projects are on` | backend-only | PJ48–PJ52, G24–G32 green; G33 is its own exit |
 | **R2 — Plan** | | | |
-| PJ55 | `feat(projects): the board is on` | backend-only | PJ29, PJ31–PJ33, PJ22 and their gates |
+| PJ55 | `feat(projects): the board is on` | backend-only | PJ29, PJ31–PJ34, PJ22, PJ42, PJ43 and their gates |
 | PJ56 | `feat(projects): dates from a calendar file, and a date as one` | ota-candidate | PJ30, PJ42, §0 #149, #150, #151 |
-| PJ57 | `feat(projects): take the project with you as one ZIP` | ota-candidate | PJ30, PJ50, §0 #152 |
-| PJ58 | `feat(projects): calendar files are on` | backend-only | PJ37, PJ56, PJ57 and their gates |
+| PJ57 | `feat(projects): take the project with you as one ZIP` | ota-candidate | PJ30, PJ50, PJ56, §0 #152 |
+| PJ58 | `feat(projects): calendar files and the export are on` | backend-only | PJ37, PJ56, PJ57 and their gates |
 | **R3 — Together** | | | |
 | PJ59 | `feat(projects): the AI answers when it is asked` | ota-candidate | PJ12, PJ31, §0 #141 |
 | PJ60 | `feat(projects): one model for a project` | ota-candidate | PJ20, §0 #140, #149 |
@@ -898,7 +898,8 @@ release:
 
 Changed by `06`: PJ22 loses the memory choice (§0 #138). PJ32 builds the
 tabs of `06` §4. PJ37 also carries tasks with a due day (§0 #151) and
-comes after PJ56, whose writer it uses. PJ42, PJ43 and PJ37 move into R2. PJ12 and PJ13 work in project chats only
+comes after PJ56, whose writer it uses. PJ42, PJ43 and PJ37 move into R2;
+PJ42, PJ43 and PJ34 come before PJ55, so the board turns on complete. PJ12 and PJ13 work in project chats only
 (§0 #124). PJ14 and PJ15 are replaced by PJ61. PJ28 keeps the user docs
 and the archive of this track; the flags turn on in PJ53, PJ55, PJ58 and
 PJ62.

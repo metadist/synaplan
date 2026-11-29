@@ -440,9 +440,12 @@ Phasenbuchstaben bleiben nur Namen für Schrittgruppen. Kurzfassung:
    aus #137 freigibt; Tab "Dateien" mit Ablegen auf der ganzen Seite (PJ52); dann
    `PROJECTS.ENABLED` und `FILES.MAIL_ENABLED` an (PJ53). Gates G24–G33.
 2. **Release 2 — Planen**: PJ29, PJ31, PJ32, PJ33, PJ22 (nur noch die Notizliste
-   unter KI → Erinnerungen), PJ55 (Board an), PJ42, PJ43, PJ56 (Kalenderdateien rein
-   und raus), PJ37 (Kalender-Abo, nutzt den Writer aus PJ56), PJ57 (Export als ZIP),
-   PJ34, PJ58. Gates G14–G17, G20, G22, G23, G34–G37 und die Zahlen aus §0 #129.
+   unter KI → Erinnerungen), PJ42, PJ43, PJ34, dann PJ55 (Board an); danach PJ56
+   (Kalenderdateien rein und raus), PJ37 (Kalender-Abo, nutzt den Writer aus PJ56),
+   PJ57 (Export als ZIP), PJ58 (Kalenderdateien und Export an). Gates G14–G17, G20,
+   G22, G23, G34–G37 und die Zahlen aus §0 #129. Kein Schritt geht durch den Merge
+   live: jede neue Route und jeder neue Bildschirm liegt hinter einem Flag, das noch
+   aus ist.
 3. **Release 3 — Zusammen**: PJ12, PJ13 (nur in Projekt-Chats), PJ20 (Tab
    "Personen"), PJ59 (die KI antwortet in der Gruppe nur auf Ansprache), PJ60 (ein
    Modell fürs Projekt), PJ61 (Projektbudget, ersetzt PJ14/PJ15), PJ47, PJ62.

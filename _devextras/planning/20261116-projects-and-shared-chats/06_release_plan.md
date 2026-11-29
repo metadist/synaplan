@@ -46,7 +46,7 @@ Five rules:
 | **Tabs** | Chats · Files · AI | Overview · Tasks · Calendar · Files · AI, next to the chat | adds People | — |
 | **In** (open formats) | PDF, Office, Markdown, pictures, films, mails (`.eml`, `.msg`), links, text | `.ics` files and invitations inside mails | — | CalDAV, WebDAV folders, forwarded mail, vCard and CSV for contacts |
 | **Out** | every file as it is; chats as Markdown or JSON (exists) | `.ics` feed and file; one ZIP with the files, `tasks.csv`, `dates.ics`, `notes.md`, `project.json` | — | CalDAV, OpenProject REST |
-| **Flags on** | `PROJECTS.ENABLED`, `FILES.MAIL_ENABLED` | `PROJECTS.BOARD_ENABLED`, then `PROJECTS.CALENDAR_FEED_ENABLED` | `PROJECTS.SHARING_ENABLED` | one per step |
+| **Flags on** | `PROJECTS.ENABLED`, `FILES.MAIL_ENABLED` | `PROJECTS.BOARD_ENABLED`, then `PROJECTS.CALENDAR_FEED_ENABLED` and `PROJECTS.EXPORT_ENABLED` | `PROJECTS.SHARING_ENABLED` | one per step |
 | **Gate** | G24–G33 | G14–G17, G20, G22, G23, G34–G37, the numbers of §0 #129 | G12, G21, G38–G42 | G18, G43 and one gate per connector |
 
 Beside the releases runs lane B, the chat that works as long as it needs
@@ -243,9 +243,11 @@ pass of §7. "Needs" names the §0 row that must be ticked first.
 | PJ53 | `feat(projects): projects are on` | backend-only | PJ48–PJ52, G24–G32 green | G33 |
 
 PJ54 needs no tick: its walk is what ticks §0 #137. It can run beside
-PJ48–PJ51.
+PJ48–PJ51. PJ48, PJ50, PJ51 and PJ52 are behind `PROJECTS.ENABLED`, PJ49
+behind `FILES.MAIL_ENABLED`. Both turn on in PJ53.
 
-**R2 — Plan** (two drops: the board with PJ55, calendar files with PJ58)
+**R2 — Plan** (two drops: the board with PJ55, calendar files and the
+export with PJ58)
 
 | Step | Commit title | Class | Needs | Gate |
 | ---- | ------------ | ----- | ----- | ---- |
@@ -254,14 +256,19 @@ PJ48–PJ51.
 | PJ32 | `feat(projects): project page with chat and tabs side by side` | ota-candidate | PJ29, #137 | G34, G37 |
 | PJ33 | `feat(projects): a written status and a first plan` | ota-candidate | PJ31, PJ32 | — |
 | PJ22 | `feat(projects): the notes of a project under AI` | ota-candidate | PJ31, PJ32, #139 | G23 |
-| PJ55 | `feat(projects): the board is on` | backend-only | gates above green | §0 #129 |
 | PJ42 🔒 | `feat(projects): files of a project are read for items` | backend-only | PJ31, PJ50 | G15 |
 | PJ43 | `feat(projects): "To confirm" — add or ignore` | ota-candidate | PJ42 | — |
+| PJ34 | `feat(projects): search all chats of a project` | ota-candidate | PJ32 | — |
+| PJ55 | `feat(projects): the board is on` | backend-only | the eight steps above, their gates green | §0 #129 |
 | PJ56 | `feat(projects): dates from a calendar file, and a date as one` | ota-candidate | #149, #150, #151 | G35, the files |
 | PJ37 🔒 | `feat(projects): the project's dates as a calendar subscription` | ota-candidate | PJ56, #151 | G22; G35, the feed |
-| PJ57 🔒 | `feat(projects): take the project with you as one ZIP` | ota-candidate | #152 | G36 |
-| PJ34 | `feat(projects): search all chats of a project` | ota-candidate | PJ32 | — |
-| PJ58 | `feat(projects): calendar files are on` | backend-only | G22, G35, G36 green | — |
+| PJ57 🔒 | `feat(projects): take the project with you as one ZIP` | ota-candidate | PJ56, #152 | G36 |
+| PJ58 | `feat(projects): calendar files and the export are on` | backend-only | G22, G35, G36 green | — |
+
+PJ29 changes nothing a person sees. Every other step up to PJ55 is behind
+`PROJECTS.BOARD_ENABLED`. PJ56 and PJ37 are behind
+`PROJECTS.CALENDAR_FEED_ENABLED`, PJ57 behind `PROJECTS.EXPORT_ENABLED`.
+A step never ships by being merged: its flag turns on in PJ55 or PJ58.
 
 **R3 — Together**
 
@@ -275,6 +282,9 @@ PJ48–PJ51.
 | PJ61 🔒 | `feat(projects): a budget for the members of a project` | ota-candidate | PJ20, #126, #149 | G41 |
 | PJ47 | `feat(projects): members on the board and "Since you were here"` | ota-candidate | PJ20 | G38 |
 | PJ62 | `feat(projects): shared projects are on` | backend-only | G12, G21, G38–G42 green | — |
+
+Every step of R3 is behind `PROJECTS.SHARING_ENABLED`, which turns on in
+PJ62.
 
 **Final — reach and connect.** Each step ships alone, with its own flag,
 after its own gate. The order below is the proposal; demand decides.
@@ -344,7 +354,8 @@ into `STATUS.md` (§0 #153). G1–G23 are in `00` §6 and stay as written.
 | G33 | **Walk and use** | A person builds the four reference projects on staging with real material: 20 files each, one film of 100 MB, 150 photos in one drop, ten mails. Then five working days of team use with the flag pinned on by environment | A STATUS entry with what broke; no blocker open |
 
 **Before R2 is on.** `PROJECTS.BOARD_ENABLED` needs G14–G17, G20, G23,
-G34 and G37. `PROJECTS.CALENDAR_FEED_ENABLED` needs G22, G35 and G36.
+G34 and G37. `PROJECTS.CALENDAR_FEED_ENABLED` needs G22 and G35.
+`PROJECTS.EXPORT_ENABLED` needs G36.
 
 | # | Gate | How | Bar |
 | - | ---- | --- | --- |

@@ -863,7 +863,8 @@ existing installs ships as a migration `UPDATE`.
 | `PROJECTS` | `MEMORIES_PER_TURN` / `MAX_MEMORIES` | 8 / 300 | |
 | `PROJECTS` | `BOARD_ENABLED` | 0 | items, board, status, the extraction, `project_plan` |
 | `PROJECTS` | `BOARD_ITEMS_IN_PROMPT` / `BOARD_PROMPT_MAX_TOKENS` | 40 / 2000 | the open items an answer sees (§0 #108) |
-| `PROJECTS` | `CALENDAR_FEED_ENABLED` | 0 | the calendar subscription, after G22 |
+| `PROJECTS` | `CALENDAR_FEED_ENABLED` | 0 | the calendar subscription, and calendar files in and out (§16, §21), after G22 and G35 |
+| `PROJECTS` | `EXPORT_ENABLED` | 0 | the export of a project as one ZIP (§22), after G36 |
 | `PROJECTS` | `MAX_ITEMS` | 1000 | per project |
 | `PROJECTS` | `REMINDERS_ENABLED` | 0 | reminders and the weekly overview |
 | `PROJECTS` | `REMINDER_EVENING_HOUR` / `WEEKLY_DAY` / `WEEKLY_HOUR` | 19 / 1 / 8 | §15, in the person's time zone |
@@ -887,8 +888,10 @@ existing installs ships as a migration `UPDATE`.
 
 Which flag turns on in which step: `PROJECTS.ENABLED` and
 `FILES.MAIL_ENABLED` in PJ53, `BOARD_ENABLED` in PJ55,
-`CALENDAR_FEED_ENABLED` in PJ58, `SHARING_ENABLED` in PJ62; every other
-flag in the step that ends its own gate (`06` §5).
+`CALENDAR_FEED_ENABLED` and `EXPORT_ENABLED` in PJ58, `SHARING_ENABLED`
+in PJ62; every other flag in the step that ends its own gate (`06` §5).
+No step ships by being merged: a new route or screen is behind a flag
+that is still off.
 
 Env pins follow the module pattern: `PROJECTS_ENABLED` (as built in PJ3; set wins over the database), later `SHARED_CHATS_ENABLED`, `LOOP_ENABLED`, `PUSH_ENABLED`. No new compose line is needed for the four flags;
 if one turns out to be, it is an ask-first item.
@@ -1260,7 +1263,8 @@ number of files (G31).
 
 ## 21. Calendar files (R2)
 
-§0 #151. Needs `sabre/vobject` (§0 #150).
+§0 #151. Needs `sabre/vobject` (§0 #150). Everything in this section is
+behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
 
 - **Out, the feed.** The subscription of §16, plus every `task` in state
   `open` with a due day that the member may see, as an all-day `VEVENT`
@@ -1299,7 +1303,9 @@ number of files (G31).
 
 ## 22. Taking a project along (R2)
 
-§0 #152. `GET /projects/{uuid}/export` answers one ZIP.
+§0 #152. `GET /projects/{uuid}/export` answers one ZIP. It is behind
+`PROJECTS.EXPORT_ENABLED`; off, the route answers 404 and the menu has
+no entry.
 
 | Path in the ZIP | Holds |
 | --------------- | ----- |
