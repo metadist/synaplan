@@ -84,7 +84,7 @@ im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt
 | v1-Spec (§0 #120–#130, `05_v1_spec.md`) | gemergt (Doku) | #3300 |
 | Allgemeiner Kern (§0 #128, #131, #132) | gemergt (Doku) | #3309 |
 | PJ30 Projekt-Items über die API (Flag aus) | gemergt | #3307 |
-| Release-Plan (§0 #133–#158, `06_release_plan.md`) | offen (Doku) | — |
+| Release-Plan (§0 #133–#158, `06_release_plan.md`) | offen (Doku) | #3343 |
 | PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | **nächster Schritt** | — |
 | PJ49–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
 
