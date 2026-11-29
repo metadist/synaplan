@@ -1291,12 +1291,12 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   a project file (§20.3), are read once after indexing. Every event
   becomes a `date` item in state `proposed` with `BSOURCEKIND = file` and
   the file as `BSOURCEID` (stage 3 of `05` §3).
-- **The same event again.** An event's `UID` is kept on its item
-  (`BPROJECTITEMS.BSOURCEUID`, varchar(255) null, and
+- **The same event again.** An event's `UID` is kept on its item as its
+  SHA-256 in hex: `BPROJECTITEMS.BSOURCEUID`, char(64) null, beside
   `BSOURCEOCCURRENCE`, datetime null in UTC, indexed together with the
-  project; Ask — §0 #149). A `UID` longer than 255 characters is kept as
-  `sha256:` and its SHA-256 in hex, by the same rule on every read, so
-  it is never cut and still matches. A later file or mail with that
+  project (Ask — §0 #149). Every `UID` is hashed, whatever its length or
+  look, before it is stored and before it is matched, so none is cut
+  and no `UID` can pass for another. A later file or mail with that
   `UID` is the
   same event, whichever upload brought it. The match is made inside the
   project and inside what the person may see. Only a newer version counts
@@ -1313,8 +1313,9 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
 - **One identity, in and out.** A date goes out, in the feed and as a
   file, with its own `UID`, the item's `BUUID` (§16), also when it came
   from a calendar file. An incoming event is the same as an item of the
-  project when its `UID` is the item's `BSOURCEUID` or the item's own
-  `UID`. So a file the project wrote, read in again, meets its item and
+  project when the hash of its `UID` is the item's `BSOURCEUID`, or when
+  its `UID` is the item's own. So a file the project wrote, read in
+  again, meets its item and
   makes no second date, whether the date was made in the project or came
   from a file.
 - **What counts as newer.** `SEQUENCE`, then `LAST-MODIFIED` or
@@ -1334,8 +1335,8 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   taken over as a rule that the item cannot hold.
 - **One occurrence.** A single date taken from a series, and a part that
   changes one occurrence (`RECURRENCE-ID`), are identified by the `UID`
-  and the occurrence's original start: the `UID` in `BSOURCEUID`, the
-  start in `BSOURCEOCCURRENCE`. An item of a whole event or series has
+  and the occurrence's original start: the hash of the `UID` in
+  `BSOURCEUID`, the start in `BSOURCEOCCURRENCE`. An item of a whole event or series has
   no occurrence. Such a part never matches and never changes the item
   of a whole series. When the project holds the series as one item, the
   moved occurrence is proposed as a single date, and the proposal names

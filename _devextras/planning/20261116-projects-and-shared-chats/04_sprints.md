@@ -1136,10 +1136,11 @@ The mockup, PJ54, is part of release 1.
   proposed change. A series with exceptions comes in as its next single
   date and says so; a moved occurrence of a series the project holds is
   one proposed single date and leaves the series alone. A newer event
-  that differs only in being cancelled proposes to drop its date. A
-  `UID` of 255 characters with a moved occurrence, and one of 600
-  characters, are stored whole or as their hash and still match on a
-  resend. The limits hold; a hostile file is refused.
+  that differs only in being cancelled proposes to drop its date. Every
+  `UID` is stored as its hash: one of 600 characters with a moved
+  occurrence still matches on a resend, and one that is itself 64 hex
+  characters or starts with `sha256:` matches only itself. The limits
+  hold; a hostile file is refused.
   The file route answers 404 for an item the caller may not see.
 - **Do:** the two columns for the event's `UID` and its occurrence;
   `Service/Project/Calendar/CalendarFileReader` and one writer for
