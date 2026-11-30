@@ -20,6 +20,8 @@ final readonly class InboundEmailService
         private string $mailhogApiUrl = 'http://mailhog:8025/api/v2',
         private ?string $gmailUsername = null,
         private ?string $gmailPassword = null,
+        private bool $requireAuthenticatedSender = true,
+        private SmartMailboxScreen $screen = new SmartMailboxScreen(),
     ) {
     }
 
@@ -247,6 +249,7 @@ final readonly class InboundEmailService
             'total' => 0,
             'processed' => 0,
             'failed' => 0,
+            'refused' => 0,
             'errors' => [],
         ];
 
@@ -285,28 +288,18 @@ final readonly class InboundEmailService
                     }
 
                     $fromEmail = $header->from[0]->mailbox.'@'.$header->from[0]->host;
-                    $toAddresses = [];
-                    if (isset($header->to)) {
-                        foreach ($header->to as $to) {
-                            if (isset($to->mailbox) && isset($to->host)) {
-                                $toAddresses[] = $to->mailbox.'@'.$to->host;
-                            }
-                        }
+                    $refusal = $this->screen->refusal((string) imap_fetchheader($connection, $msgNumber), $fromEmail, $this->requireAuthenticatedSender);
+                    if (null !== $refusal) {
+                        // No answer goes out: it would reach a forged address or feed a mail loop.
+                        $this->logger->warning('Smart mailbox left an email unanswered', ['from' => $fromEmail, 'reason' => $refusal->value]);
+                        ++$results['refused'];
+                        imap_setflag_full($connection, $msgNumber, '\\Seen');
+                        continue;
                     }
 
-                    // Find the smart@synaplan.net address in TO field
-                    $toEmail = null;
-                    foreach ($toAddresses as $toAddr) {
-                        if (SmartEmailHelper::isValidSmartAddress($toAddr)) {
-                            $toEmail = $toAddr;
-                            break;
-                        }
-                    }
-
-                    if (!$toEmail) {
-                        $this->logger->debug('Skipping email - not to smart address', [
-                            'to' => $toAddresses,
-                        ]);
+                    $toEmail = $this->smartRecipient($header);
+                    if (null === $toEmail) {
+                        $this->logger->debug('Skipping email - not to smart address');
                         continue;
                     }
 
@@ -384,6 +377,24 @@ final readonly class InboundEmailService
         }
 
         return $results;
+    }
+
+    /**
+     * The first smart address among the To recipients, or null when there is none.
+     */
+    private function smartRecipient(object $header): ?string
+    {
+        foreach ($header->to ?? [] as $to) {
+            if (!isset($to->mailbox, $to->host)) {
+                continue;
+            }
+            $address = $to->mailbox.'@'.$to->host;
+            if (SmartEmailHelper::isValidSmartAddress($address)) {
+                return $address;
+            }
+        }
+
+        return null;
     }
 
     /**

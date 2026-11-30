@@ -83,6 +83,23 @@ Content-Type: application/json
 
 The answer itself is sent to the sender by email; it is not part of the webhook response.
 
+### Smart-Mailbox Poller: Which Emails Get an Answer
+
+The poller (`SYNAPLAN_SCHEDULER_SMART_MAILBOX=1`) assigns an email to the account of its `From` address and answers to that address. Anyone can write any `From` address, so the poller answers only when Gmail confirmed the sender in its `Authentication-Results` header:
+
+- DMARC passed for the `From` domain, **or**
+- SPF or DKIM passed for the `From` domain itself (or a parent or subdomain of it), and DMARC did not fail.
+
+Only the topmost `Authentication-Results` header with the ID `mx.google.com` counts; any other one arrived with the email.
+
+The poller also leaves automatic mail unanswered, so two mail systems never answer each other in a loop: bounces (`Return-Path: <>`), `Auto-Submitted` other than `no`, `Precedence: bulk`, `junk`, `list` or `auto_reply`, mailing lists (`List-Id`, `List-Unsubscribe`), and senders such as `mailer-daemon@` or `no-reply@`.
+
+A refused email gets **no reply**: a reply would reach the forged address. It stays in the mailbox, marked as read, and the backend logs a warning `Smart mailbox left an email unanswered` with the sender and the reason (`unauthenticated_sender` or `automatic_mail`).
+
+**A real sender got no answer?** Their mail domain publishes neither SPF nor DKIM for the address they write from, or their DMARC check fails. They fix it at their mail provider. Publish DMARC with `p=quarantine` or `p=reject` for your own domains, so forged mail in your name is not delivered in the first place.
+
+`SMART_MAILBOX_REQUIRE_AUTHENTICATED_SENDER=0` switches the sender check off (automatic mail stays unanswered). Use it only when a relay in front of the mailbox already checks the sender and rewrites the header.
+
 ### Outgoing Email (SMTP)
 
 Configure `MAILER_DSN` in `backend/.env` (or `deploy/.env` in production):
