@@ -22,6 +22,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class ChatKnowledgeContextLoader
 {
+    /** Turn option: search the user's own library on every real question. */
+    public const SEARCH_USER_KNOWLEDGE = 'search_user_knowledge';
+
     public function __construct(
         private VectorSearchService $vectorSearchService,
         private KnowledgeContextFormatter $knowledgeContextFormatter,
@@ -116,8 +119,26 @@ final readonly class ChatKnowledgeContextLoader
         return \App\Service\Agent\AgentKnowledgeSearchGate::shouldSearch(
             $agentScopes,
             $text,
-            (is_string($explicit) && '' !== $explicit) || $isRagQuery || $this->namesLibraryDocument($agentScopes, $userId, $text),
+            (is_string($explicit) && '' !== $explicit)
+                || $isRagQuery
+                || $this->asksOwnLibrary($agentScopes, $text, $options)
+                || $this->namesLibraryDocument($agentScopes, $userId, $text),
         );
+    }
+
+    /**
+     * A caller that answers without the sorter has nobody to pick the
+     * document route, so a real question searches the user's own library.
+     * An assistant keeps its own scopes.
+     *
+     * @param list<RagScope>|null  $agentScopes
+     * @param array<string, mixed> $options
+     */
+    private function asksOwnLibrary(?array $agentScopes, string $text, array $options): bool
+    {
+        return null === $agentScopes
+            && !empty($options[self::SEARCH_USER_KNOWLEDGE])
+            && !WebSearchTopicPolicy::isTrivialConversational($text);
     }
 
     /**

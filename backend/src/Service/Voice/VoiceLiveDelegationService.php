@@ -12,6 +12,7 @@ use App\Repository\UserRepository;
 use App\Service\Message\Chat\ChatReplyGenerator;
 use App\Service\Message\MessageProcessor;
 use App\Service\ModelConfigService;
+use App\Service\RAG\ChatKnowledgeContextLoader;
 use App\Service\Usage\CostCalculationService;
 use Psr\Log\LoggerInterface;
 
@@ -85,6 +86,9 @@ final readonly class VoiceLiveDelegationService
                 // decides the route: a picture, video or document request
                 // hands off to its handler, anything else is answered at once.
                 'defer_routing' => true,
+                // Without the sorter nobody picks the document route, so the
+                // user's own library is searched on every real question.
+                ChatKnowledgeContextLoader::SEARCH_USER_KNOWLEDGE => true,
                 // A picture or video is billed the moment the provider bills
                 // it, exactly like the typed chat.
                 'record_media_usage' => true,

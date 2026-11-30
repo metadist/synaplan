@@ -116,6 +116,6 @@ final readonly class RoutingDeferral
     {
         $provider = $this->modelConfigService->getDefaultProvider($userId, 'chat');
 
-        return '' !== $provider && $this->toolCallingCapability->supports($provider, null, false);
+        return '' !== $provider && $this->toolCallingCapability->handsOff($provider);
     }
 }

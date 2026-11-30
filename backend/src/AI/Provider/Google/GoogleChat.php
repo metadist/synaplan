@@ -11,6 +11,7 @@ use App\AI\Provider\ChatStopReason;
 use App\AI\Stream\GeminiStreamDecoder;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
+use App\AI\Tool\ToolCallAccumulator;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -157,7 +158,13 @@ final class GoogleChat
                 $this->durationLimit($options, $timeout),
             );
 
-            return ['usage' => $this->readStream($response, $callback)];
+            // The routing hand-off reads the completed calls off this
+            // method's return value, so the deltas are folded here as well
+            // as forwarded.
+            $toolCalls = new ToolCallAccumulator();
+            $result = ['usage' => $this->readStream($response, $toolCalls->foldAndForward($callback))];
+
+            return $toolCalls->isEmpty() ? $result : $result + ['tool_calls' => $toolCalls->complete()];
         } catch (ProviderException $e) {
             throw $e;
         } catch (HttpExceptionInterface $e) {
