@@ -27,6 +27,7 @@ export function createOpenAiAdapter({
   const state = {}
   let ws = null
   let lastInjectAt = 0
+  let announced = 0
   let opened = false
 
   const send = (payload) => {
@@ -98,6 +99,10 @@ export function createOpenAiAdapter({
         send({ type: 'session.commentary.append', delegation_id: payload.delegationId, content })
       }
     },
+    announce(text) {
+      lastInjectAt = Date.now()
+      send(liveAnnouncement(text, ++announced))
+    },
     async close() {
       const wait = Date.now() - lastInjectAt < 500 ? 500 - (Date.now() - lastInjectAt) : 0
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
@@ -117,6 +122,7 @@ export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket } = 
   let ws = null
   let opened = false
   let lastInjectAt = 0
+  let announced = 0
 
   const send = (payload) => {
     if (ws && ws.readyState === WebSocketImpl.OPEN) ws.send(JSON.stringify(payload))
@@ -176,6 +182,10 @@ export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket } = 
         send({ type: 'session.commentary.append', delegation_id: payload.delegationId, content })
       }
     },
+    announce(text) {
+      lastInjectAt = Date.now()
+      send(liveAnnouncement(text, ++announced))
+    },
     async close() {
       const wait = Date.now() - lastInjectAt < 500 ? 500 - (Date.now() - lastInjectAt) : 0
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
@@ -212,12 +222,34 @@ export function applyLiveServerEvent(event, state, emit) {
     turns.commit('assistant')
     emit('interrupted')
   }
+  // A refused announcement is not worth the call: only that sentence is lost.
+  if (event.type === 'error' && isAnnouncementError(event)) return
   if (event.type === 'error') emit('error', providerError(event.error))
   if (event.type === 'session.closed') {
     turns.commitAll()
     if (event.usage) emit('usage', mapOpenAiUsage(event.usage))
     emit('closed')
   }
+}
+
+export const ANNOUNCE_EVENT_PREFIX = 'announce_'
+
+/**
+ * Something Synaplan has to say on its own, with no question open: general
+ * session context, which GPT-Live takes as commentary without a delegation.
+ */
+export function liveAnnouncement(text, number) {
+  return {
+    type: 'session.commentary.append',
+    event_id: `${ANNOUNCE_EVENT_PREFIX}${number}`,
+    delegation_id: null,
+    content: commentaryChunks(text)[0],
+  }
+}
+
+function isAnnouncementError(event) {
+  const id = String(event.error?.client_event_id ?? event.client_event_id ?? '')
+  return id.startsWith(ANNOUNCE_EVENT_PREFIX)
 }
 
 /**

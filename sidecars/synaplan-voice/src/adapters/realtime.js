@@ -11,6 +11,8 @@ function emit(map, event, payload) {
   for (const fn of map.get(event) ?? []) fn(payload)
 }
 
+const ANNOUNCE_EVENT_PREFIX = 'announce_'
+
 /**
  * OpenAI Realtime dialect, shared by GPT-Realtime and xAI Grok Voice.
  * Facts go through consult_synaplan. Token usage is accumulated across
@@ -24,6 +26,7 @@ export function createRealtimeAdapter({
   countTextItems = false,
   omitAudioFormat = false,
   headers,
+  announces = false,
 } = {}) {
   const listeners = new Map()
   let ws = null
@@ -33,6 +36,24 @@ export function createRealtimeAdapter({
   const turns = createTurnAssembler((turn) => emit(listeners, 'transcript', turn), { autoCommit: false })
   let openInput = null
   let totals = emptyUsage()
+  let responding = false
+  let hearing = false
+  let announced = 0
+  const waiting = []
+
+  /** Said only between turns: a response on top of another one is refused. */
+  const sayWaiting = () => {
+    if (responding || hearing || waiting.length === 0) return
+    const text = waiting.shift()
+    const id = `${ANNOUNCE_EVENT_PREFIX}${++announced}`
+    responding = true
+    send({
+      type: 'conversation.item.create',
+      event_id: `${id}_item`,
+      item: { type: 'message', role: 'system', content: [{ type: 'input_text', text }] },
+    })
+    send({ type: 'response.create', event_id: id })
+  }
 
   const inputItem = (itemId) => {
     const id = String(itemId ?? 'input')
@@ -130,8 +151,22 @@ export function createRealtimeAdapter({
               question: questionFrom(event.arguments),
             })
           }
-          if (event.type === 'response.done') addUsage(event.response?.usage)
-          if (event.type === 'error') emit(listeners, 'error', new Error('provider_error'))
+          if (event.type === 'input_audio_buffer.speech_started') hearing = true
+          if (event.type === 'input_audio_buffer.speech_stopped') hearing = false
+          if (event.type === 'response.created') responding = true
+          if (event.type === 'response.done') {
+            addUsage(event.response?.usage)
+            responding = false
+            sayWaiting()
+          }
+          if (event.type === 'error') {
+            // A refused announcement is not worth the call: only that sentence is lost.
+            if (String(event.error?.event_id ?? '').startsWith(ANNOUNCE_EVENT_PREFIX)) {
+              responding = false
+              return
+            }
+            emit(listeners, 'error', new Error('provider_error'))
+          }
         })
         ws.on('close', () => {
           if (!opened) {
@@ -161,14 +196,23 @@ export function createRealtimeAdapter({
       })
       send({ type: 'response.create' })
     },
+    ...(announces
+      ? {
+        announce(text) {
+          waiting.push(`Tell the user this now, in one short sentence, in the language of the conversation: ${String(text ?? '')}`)
+          sayWaiting()
+        },
+      }
+      : {}),
     close() {
       ws?.close()
     },
   }
 }
 
+/** Only OpenAI's own Realtime is known to take a system item between turns. */
 export function createOpenAiRealtimeAdapter(options = {}) {
-  return createRealtimeAdapter(options)
+  return createRealtimeAdapter({ ...options, announces: true })
 }
 
 export function mapRealtimeUsage(usage = {}) {

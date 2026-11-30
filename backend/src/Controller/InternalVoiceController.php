@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Exception\VoiceLiveRejectedException;
+use App\Service\Voice\VoiceLiveArtifactState;
 use App\Service\Voice\VoiceLiveInternalAuth;
 use App\Service\Voice\VoiceLiveSessionService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -23,6 +24,7 @@ final class InternalVoiceController extends AbstractController
     public function __construct(
         private readonly VoiceLiveInternalAuth $auth,
         private readonly VoiceLiveSessionService $sessions,
+        private readonly VoiceLiveArtifactState $artifacts,
     ) {
     }
 
@@ -50,6 +52,12 @@ final class InternalVoiceController extends AbstractController
 
             return $this->sessions->delegate($id, is_string($question) ? $question : '');
         });
+    }
+
+    #[Route('/sessions/{id}/artifacts/{messageId}', name: 'artifact', methods: ['POST'])]
+    public function artifact(int $id, int $messageId, Request $request): JsonResponse
+    {
+        return $this->run($request, fn (): array => $this->artifacts->of($id, $messageId));
     }
 
     #[Route('/sessions/{id}/transcript', name: 'transcript', methods: ['POST'])]

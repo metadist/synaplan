@@ -1,4 +1,5 @@
 import { createLiveSideband } from './adapters/openai.js'
+import { createArtifactWatch } from './announce.js'
 import { createOpenAiRealtimeAdapter } from './adapters/realtime.js'
 import { sign } from './hmac.js'
 import { exchangeSdp } from './webrtc.js'
@@ -268,12 +269,24 @@ export function handleConnection(socket, request, deps) {
     }
   }
 
+  const watchArtifact = createArtifactWatch({
+    check: async (messageId) => (await post(`/internal/voice/sessions/${sessionId}/artifacts/${messageId}`, {})).json,
+    announce: (text) => {
+      if (!adapter?.announce) return
+      adapter.announce(text)
+      log({ event: 'artifact_announced' })
+    },
+    isOver: () => ended,
+    pollMs: deps.artifactPollMs,
+  })
+
   const ask = async (question, reply) => {
     try {
       const result = await post(`/internal/voice/sessions/${sessionId}/delegate`, { question }, DELEGATE_TIMEOUT_MS)
       const frame = artifactFrame(result.json)
       if (frame) send(frame)
       reply(String(result.json.text ?? ''))
+      if (frame) watchArtifact(frame.artifact)
     } catch {
       reply('')
       log({ event: 'delegate_failed' })
