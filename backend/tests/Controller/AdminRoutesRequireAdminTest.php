@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\User;
+use App\Module\Http\ModuleGateListener;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -47,14 +48,20 @@ final class AdminRoutesRequireAdminTest extends WebTestCase
         $member = $this->createMember();
         $this->authenticateClient($this->client, $member);
 
-        $failures = $this->requestAll((string) $member->getId(), [Response::HTTP_FORBIDDEN, Response::HTTP_NOT_FOUND]);
+        $failures = $this->requestAll(
+            (string) $member->getId(),
+            static fn (Response $response): bool => Response::HTTP_FORBIDDEN === $response->getStatusCode() || self::isModuleGate($response),
+        );
 
-        self::assertSame([], $failures, "Admin routes that did not refuse a signed-in non-admin (add #[IsGranted('ROLE_ADMIN')] to the controller):\n".implode("\n", $failures));
+        self::assertSame([], $failures, "Admin routes that did not refuse a signed-in non-admin with 403 (add #[IsGranted('ROLE_ADMIN')] to the controller, so the role is checked before any lookup):\n".implode("\n", $failures));
     }
 
     public function testEveryAdminRouteRefusesAnAnonymousRequest(): void
     {
-        $failures = $this->requestAll('1', [Response::HTTP_UNAUTHORIZED]);
+        $failures = $this->requestAll(
+            '1',
+            static fn (Response $response): bool => Response::HTTP_UNAUTHORIZED === $response->getStatusCode(),
+        );
 
         self::assertSame([], $failures, "Admin routes that did not answer 401 without sign-in:\n".implode("\n", $failures));
     }
@@ -67,11 +74,26 @@ final class AdminRoutesRequireAdminTest extends WebTestCase
     }
 
     /**
-     * @param list<int> $allowed
+     * A 404 refuses only when the module gate answered it. Any other 404 can
+     * come from a lookup of the filled-in id, which tells nothing about the
+     * role check.
+     */
+    private static function isModuleGate(Response $response): bool
+    {
+        if (Response::HTTP_NOT_FOUND !== $response->getStatusCode()) {
+            return false;
+        }
+        $body = json_decode((string) $response->getContent(), true);
+
+        return \is_array($body) && ModuleGateListener::ERROR_CODE === ($body['error'] ?? null);
+    }
+
+    /**
+     * @param callable(Response): bool $refused
      *
      * @return list<string>
      */
-    private function requestAll(string $idValue, array $allowed): array
+    private function requestAll(string $idValue, callable $refused): array
     {
         $routes = $this->adminRoutes();
         self::assertGreaterThanOrEqual(self::MIN_ADMIN_ROUTES, \count($routes), 'The admin route selection matched suspiciously few routes.');
@@ -81,9 +103,9 @@ final class AdminRoutesRequireAdminTest extends WebTestCase
             $uri = $this->uriFor($route, $idValue);
             foreach ($route->getMethods() ?: ['GET'] as $method) {
                 $this->client->request($method, $uri, [], [], ['CONTENT_TYPE' => 'application/json'], '{}');
-                $status = $this->client->getResponse()->getStatusCode();
-                if (!\in_array($status, $allowed, true)) {
-                    $failures[] = sprintf('%s %s (%s) answered %d', $method, $uri, $name, $status);
+                $response = $this->client->getResponse();
+                if (!$refused($response)) {
+                    $failures[] = sprintf('%s %s (%s) answered %d', $method, $uri, $name, $response->getStatusCode());
                 }
             }
         }
