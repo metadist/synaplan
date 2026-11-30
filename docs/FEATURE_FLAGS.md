@@ -36,8 +36,8 @@ spelling such as `true`, `false`, `1`, `0`, `on`, `off`, `yes`, `no`) is
 ignored rather than guessed.
 
 The variable name is derived from the `BCONFIG` key: `IAM.SHARING_ENABLED`
-becomes `FEATURE_IAM_SHARING_ENABLED`, `MODULES.GATE_TIKA` becomes
-`FEATURE_MODULES_GATE_TIKA`. The same name is the field key in the admin UI.
+becomes `FEATURE_IAM_SHARING_ENABLED`, `MODULES.GATE_WHATSAPP` becomes
+`FEATURE_MODULES_GATE_WHATSAPP`. The same name is the field key in the admin UI.
 
 Example for a Kubernetes values file that ships an instance without the
 Synaplan Desktop and without group policies:
