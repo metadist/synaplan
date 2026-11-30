@@ -1145,7 +1145,7 @@
             },
             "GMAIL_PASSWORD": {
                 "default": "",
-                "description": "Gmail App Password",
+                "description": "Smart Mail mailbox password (Gmail: an App Password)",
                 "section": "gmail",
                 "sensitive": true,
                 "tab": "channels",
@@ -1153,7 +1153,7 @@
             },
             "GMAIL_USERNAME": {
                 "default": "",
-                "description": "Gmail address for Smart Mail",
+                "description": "Smart Mail mailbox login (a Gmail address unless an IMAP host is set below)",
                 "section": "gmail",
                 "sensitive": false,
                 "tab": "channels",
@@ -1892,6 +1892,54 @@
                 "tab": "auth",
                 "type": "boolean"
             },
+            "SMART_MAILBOX_DOMAINS": {
+                "default": "",
+                "description": "Domains of the smart@ address, comma-separated; the first one is used for replies",
+                "placeholder": "synaplan.net,synaplan.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "default": "ssl",
+                "description": "IMAP encryption; the server certificate is always checked",
+                "options": [
+                    "ssl",
+                    "starttls"
+                ],
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "select"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "default": "",
+                "description": "IMAP server of the Smart Mail mailbox; empty uses Gmail",
+                "placeholder": "imap.gmail.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "default": "",
+                "description": "IMAP port; empty uses 993 for SSL/TLS and 143 for STARTTLS",
+                "placeholder": "993",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "number"
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "default": "",
+                "description": "Server ID at the start of the Authentication-Results header your receiving mail server writes; only its sender verdict counts",
+                "placeholder": "mx.google.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
+            },
             "SYNAPLAN_TTS_URL": {
                 "default": "http://localhost:10200",
                 "description": "Synaplan TTS service URL (self-hosted, Piper-based)",
@@ -2456,10 +2504,15 @@
                     {
                         "fields": [
                             "GMAIL_USERNAME",
-                            "GMAIL_PASSWORD"
+                            "GMAIL_PASSWORD",
+                            "SMART_MAILBOX_IMAP_HOST",
+                            "SMART_MAILBOX_IMAP_PORT",
+                            "SMART_MAILBOX_IMAP_ENCRYPTION",
+                            "SMART_MAILBOX_DOMAINS",
+                            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID"
                         ],
                         "id": "gmail",
-                        "label": "Smart Mail (Gmail IMAP)"
+                        "label": "Smart Mail (IMAP)"
                     },
                     {
                         "fields": [
@@ -3865,6 +3918,31 @@
                 "locked": false,
                 "value": "false"
             },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
                 "isSet": false,
@@ -5233,6 +5311,31 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
             },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
@@ -6805,7 +6908,7 @@
             },
             "GMAIL_PASSWORD": {
                 "default": "",
-                "description": "Gmail App Password",
+                "description": "Smart Mail mailbox password (Gmail: an App Password)",
                 "section": "gmail",
                 "sensitive": true,
                 "tab": "channels",
@@ -6813,7 +6916,7 @@
             },
             "GMAIL_USERNAME": {
                 "default": "",
-                "description": "Gmail address for Smart Mail",
+                "description": "Smart Mail mailbox login (a Gmail address unless an IMAP host is set below)",
                 "section": "gmail",
                 "sensitive": false,
                 "tab": "channels",
@@ -7552,6 +7655,54 @@
                 "tab": "auth",
                 "type": "boolean"
             },
+            "SMART_MAILBOX_DOMAINS": {
+                "default": "",
+                "description": "Domains of the smart@ address, comma-separated; the first one is used for replies",
+                "placeholder": "synaplan.net,synaplan.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "default": "ssl",
+                "description": "IMAP encryption; the server certificate is always checked",
+                "options": [
+                    "ssl",
+                    "starttls"
+                ],
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "select"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "default": "",
+                "description": "IMAP server of the Smart Mail mailbox; empty uses Gmail",
+                "placeholder": "imap.gmail.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "default": "",
+                "description": "IMAP port; empty uses 993 for SSL/TLS and 143 for STARTTLS",
+                "placeholder": "993",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "number"
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "default": "",
+                "description": "Server ID at the start of the Authentication-Results header your receiving mail server writes; only its sender verdict counts",
+                "placeholder": "mx.google.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
+            },
             "SYNAPLAN_TTS_URL": {
                 "default": "http://localhost:10200",
                 "description": "Synaplan TTS service URL (self-hosted, Piper-based)",
@@ -8116,10 +8267,15 @@
                     {
                         "fields": [
                             "GMAIL_USERNAME",
-                            "GMAIL_PASSWORD"
+                            "GMAIL_PASSWORD",
+                            "SMART_MAILBOX_IMAP_HOST",
+                            "SMART_MAILBOX_IMAP_PORT",
+                            "SMART_MAILBOX_IMAP_ENCRYPTION",
+                            "SMART_MAILBOX_DOMAINS",
+                            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID"
                         ],
                         "id": "gmail",
-                        "label": "Smart Mail (Gmail IMAP)"
+                        "label": "Smart Mail (IMAP)"
                     },
                     {
                         "fields": [
@@ -9706,6 +9862,31 @@
                 "locked": false,
                 "value": "false"
             },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
                 "isSet": false,
@@ -10914,6 +11095,31 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
             },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
@@ -12141,6 +12347,31 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
             },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
@@ -13501,6 +13732,31 @@
                 "locked": false,
                 "value": "false"
             },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
                 "isSet": false,
@@ -14859,6 +15115,31 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
             },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,

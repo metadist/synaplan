@@ -5,39 +5,31 @@ declare(strict_types=1);
 namespace App\Service\Email;
 
 /**
- * Helper for parsing and validating "smart" email addresses.
+ * Parses and builds "smart" email addresses:
+ * - smart@DOMAIN (general)
+ * - smart+KEYWORD@DOMAIN (keyword selects a dedicated thread)
  *
- * Synaplan uses a Gmail-based inbound email system where users can send emails to:
- * - smart@synaplan.net (general)
- * - smart+KEYWORD@synaplan.net (keyword triggers user-specific handling)
- *
- * Legacy domain synaplan.com is also accepted for backwards compatibility.
- *
- * @todo Make the accepted domain(s) configurable for self-hosted installations.
- *       See: https://github.com/metadist/synaplan/issues/177
+ * The accepted domains come from SMART_MAILBOX_DOMAINS (default
+ * synaplan.net, synaplan.com); the first one is used to build addresses.
  */
 final readonly class SmartEmailHelper
 {
     /**
-     * Accepted email domains for smart addresses.
-     * First domain is the canonical one used when building addresses.
-     */
-    private const ACCEPTED_DOMAINS = ['synaplan.net', 'synaplan.com'];
-
-    /**
      * The local part prefix for smart addresses.
      */
-    private const LOCAL_PART = 'smart';
+    public const string LOCAL_PART = 'smart';
+
+    public function __construct(
+        private SmartMailboxConfig $config = new SmartMailboxConfig(),
+    ) {
+    }
 
     /**
      * Check if email is a valid smart address (smart@domain or smart+keyword@domain).
      */
-    public static function isValidSmartAddress(string $email): bool
+    public function isValidSmartAddress(string $email): bool
     {
-        $email = strtolower(trim($email));
-        $domainsPattern = implode('|', array_map('preg_quote', self::ACCEPTED_DOMAINS));
-
-        return 1 === preg_match('/^'.self::LOCAL_PART.'(\+[a-z0-9\-_]+)?@('.$domainsPattern.')$/i', $email);
+        return 1 === preg_match($this->addressPattern(), strtolower(trim($email)));
     }
 
     /**
@@ -45,12 +37,9 @@ final readonly class SmartEmailHelper
      *
      * @return string|null The keyword, or null if no keyword or invalid address
      */
-    public static function extractKeyword(string $email): ?string
+    public function extractKeyword(string $email): ?string
     {
-        $email = strtolower(trim($email));
-        $domainsPattern = implode('|', array_map('preg_quote', self::ACCEPTED_DOMAINS));
-
-        if (preg_match('/^'.self::LOCAL_PART.'\+([a-z0-9\-_]+)@('.$domainsPattern.')$/i', $email, $matches)) {
+        if (1 === preg_match($this->addressPattern(), strtolower(trim($email)), $matches) && '' !== ($matches[1] ?? '')) {
             return $matches[1];
         }
 
@@ -58,15 +47,14 @@ final readonly class SmartEmailHelper
     }
 
     /**
-     * Build a smart email address, optionally with a keyword.
+     * Build a smart email address on the canonical domain, optionally with a keyword.
      */
-    public static function buildAddress(?string $keyword = null): string
+    public function buildAddress(?string $keyword = null): string
     {
-        $domain = self::ACCEPTED_DOMAINS[0]; // Use canonical domain
+        $domain = $this->config->domains()[0];
+        $keyword = (string) preg_replace('/[^a-z0-9\-_]/', '', strtolower((string) $keyword));
 
-        if ($keyword) {
-            $keyword = preg_replace('/[^a-z0-9\-_]/', '', strtolower($keyword));
-
+        if ('' !== $keyword) {
             return self::LOCAL_PART.'+'.$keyword.'@'.$domain;
         }
 
@@ -76,8 +64,25 @@ final readonly class SmartEmailHelper
     /**
      * Get the base smart email address (without keyword).
      */
-    public static function getBaseAddress(): string
+    public function getBaseAddress(): string
     {
-        return self::buildAddress();
+        return $this->buildAddress();
+    }
+
+    /**
+     * The base address on every accepted domain, canonical one first.
+     *
+     * @return non-empty-list<string>
+     */
+    public function baseAddresses(): array
+    {
+        return array_map(static fn (string $domain): string => self::LOCAL_PART.'@'.$domain, $this->config->domains());
+    }
+
+    private function addressPattern(): string
+    {
+        $domains = implode('|', array_map(static fn (string $domain): string => preg_quote($domain, '/'), $this->config->domains()));
+
+        return '/^'.self::LOCAL_PART.'(?:\+([a-z0-9\-_]+))?@(?:'.$domains.')$/';
     }
 }

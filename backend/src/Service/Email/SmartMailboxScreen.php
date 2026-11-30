@@ -15,16 +15,24 @@ namespace App\Service\Email;
  *
  * Automatic mail (bounces, auto-replies, mailing lists) is left unanswered
  * as well, so two mail systems never answer each other in a loop.
+ *
+ * Only the verdict of the server that receives the smart mailbox counts
+ * (SMART_MAILBOX_TRUSTED_AUTHSERV_ID, default mx.google.com).
  */
 final readonly class SmartMailboxScreen
 {
-    /** The server that receives the smart mailbox; only its verdict counts. */
-    private const TRUSTED_AUTHSERV_ID = 'mx.google.com';
-
     private const AUTOMATIC_PRECEDENCE = ['bulk', 'junk', 'list', 'auto_reply'];
 
     private const AUTOMATIC_SENDERS = ['mailer-daemon', 'postmaster', 'noreply', 'no-reply', 'donotreply', 'do-not-reply'];
 
+    public function __construct(
+        private SmartMailboxConfig $config = new SmartMailboxConfig(),
+    ) {
+    }
+
+    /**
+     * @throws InvalidSmartMailboxConfig
+     */
     public function refusal(string $rawHeaders, string $fromEmail, bool $requireAuthenticatedSender = true): ?SmartMailboxRefusal
     {
         $headers = $this->parse($rawHeaders);
@@ -33,11 +41,38 @@ final readonly class SmartMailboxScreen
         if ($this->isAutomatic($headers, $from)) {
             return SmartMailboxRefusal::AutomaticMail;
         }
-        if ($requireAuthenticatedSender && !$this->isAuthenticated($headers, self::domainOf($from))) {
+        if (!$requireAuthenticatedSender) {
+            return null;
+        }
+
+        $trusted = $this->config->trustedAuthservId();
+        if (!in_array($trusted, $this->authservIds($rawHeaders), true)) {
+            return SmartMailboxRefusal::NoTrustedVerdict;
+        }
+        if (!$this->isAuthenticated($headers, self::domainOf($from), $trusted)) {
             return SmartMailboxRefusal::UnauthenticatedSender;
         }
 
         return null;
+    }
+
+    /**
+     * The server IDs of all Authentication-Results headers, topmost first.
+     * A header that starts with a result instead of an ID has none.
+     *
+     * @return list<string>
+     */
+    public function authservIds(string $rawHeaders): array
+    {
+        $ids = [];
+        foreach ($this->parse($rawHeaders)['authentication-results'] ?? [] as $header) {
+            $id = self::authservIdOf($header);
+            if (null !== $id) {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids;
     }
 
     /**
@@ -69,18 +104,15 @@ final readonly class SmartMailboxScreen
      *
      * @param array<string, list<string>> $headers
      */
-    private function isAuthenticated(array $headers, string $fromDomain): bool
+    private function isAuthenticated(array $headers, string $fromDomain, string $trustedAuthservId): bool
     {
         $topmost = $headers['authentication-results'][0] ?? null;
-        if (null === $topmost || '' === $fromDomain) {
+        if (null === $topmost || '' === $fromDomain || self::authservIdOf($topmost) !== $trustedAuthservId) {
             return false;
         }
 
         $results = array_map(trim(...), explode(';', self::withoutComments($topmost)));
-        $authservId = strtolower(explode(' ', (string) array_shift($results))[0]);
-        if (self::TRUSTED_AUTHSERV_ID !== $authservId) {
-            return false;
-        }
+        array_shift($results);
 
         $confirmed = false;
         foreach ($results as $result) {
@@ -105,6 +137,18 @@ final readonly class SmartMailboxScreen
         }
 
         return $confirmed;
+    }
+
+    /**
+     * The lower-case server ID an Authentication-Results header starts with,
+     * or null when it starts with a result such as `spf=pass`.
+     */
+    private static function authservIdOf(string $header): ?string
+    {
+        $first = trim(explode(';', self::withoutComments($header))[0]);
+        $id = strtolower((preg_split('/\s+/', $first) ?: [''])[0]);
+
+        return '' === $id || str_contains($id, '=') ? null : $id;
     }
 
     /**

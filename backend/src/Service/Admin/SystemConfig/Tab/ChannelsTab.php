@@ -9,12 +9,13 @@ use App\Service\Admin\SystemConfig\DatabaseRow;
 use App\Service\Admin\SystemConfig\FieldDefinition;
 use App\Service\Admin\SystemConfig\SystemConfigTab;
 use App\Service\Dropbox\DropboxOAuthConfig;
+use App\Service\Email\SmartMailboxConfig;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Microsoft\MicrosoftOAuthConfig;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
 /**
- * The Inbound Channels tab: WhatsApp, Telegram, Smart Mail (Gmail IMAP), the
+ * The Inbound Channels tab: WhatsApp, Telegram, Smart Mail (IMAP), the
  * Microsoft 365 and Dropbox app registrations and the MCP client switches.
  */
 #[AsTaggedItem(priority: 80)]
@@ -100,15 +101,41 @@ final readonly class ChannelsTab implements SystemConfigTab
 
     private function gmail(): ConfigSection
     {
-        return new ConfigSection('Smart Mail (Gmail IMAP)', [
+        return new ConfigSection('Smart Mail (IMAP)', [
             'GMAIL_USERNAME' => new FieldDefinition(
                 type: 'email',
-                description: 'Gmail address for Smart Mail',
+                description: 'Smart Mail mailbox login (a Gmail address unless an IMAP host is set below)',
             ),
             'GMAIL_PASSWORD' => new FieldDefinition(
                 type: 'password',
-                description: 'Gmail App Password',
+                description: 'Smart Mail mailbox password (Gmail: an App Password)',
                 sensitive: true,
+            ),
+            'SMART_MAILBOX_IMAP_HOST' => new FieldDefinition(
+                type: 'text',
+                description: 'IMAP server of the Smart Mail mailbox; empty uses Gmail',
+                placeholder: SmartMailboxConfig::DEFAULT_IMAP_HOST,
+            ),
+            'SMART_MAILBOX_IMAP_PORT' => new FieldDefinition(
+                type: 'number',
+                description: 'IMAP port; empty uses 993 for SSL/TLS and 143 for STARTTLS',
+                placeholder: '993',
+            ),
+            'SMART_MAILBOX_IMAP_ENCRYPTION' => new FieldDefinition(
+                type: 'select',
+                description: 'IMAP encryption; the server certificate is always checked',
+                default: SmartMailboxConfig::ENCRYPTION_SSL,
+                options: [SmartMailboxConfig::ENCRYPTION_SSL, SmartMailboxConfig::ENCRYPTION_STARTTLS],
+            ),
+            'SMART_MAILBOX_DOMAINS' => new FieldDefinition(
+                type: 'text',
+                description: 'Domains of the smart@ address, comma-separated; the first one is used for replies',
+                placeholder: implode(',', SmartMailboxConfig::DEFAULT_DOMAINS),
+            ),
+            'SMART_MAILBOX_TRUSTED_AUTHSERV_ID' => new FieldDefinition(
+                type: 'text',
+                description: 'Server ID at the start of the Authentication-Results header your receiving mail server writes; only its sender verdict counts',
+                placeholder: SmartMailboxConfig::DEFAULT_TRUSTED_AUTHSERV_ID,
             ),
         ]);
     }

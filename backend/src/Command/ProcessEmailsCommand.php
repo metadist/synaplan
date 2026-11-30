@@ -14,7 +14,7 @@ use Symfony\Component\Lock\LockFactory;
 
 #[AsCommand(
     name: 'app:process-emails',
-    description: 'Process incoming emails from Gmail IMAP (or Mailhog in dev) and forward to webhook for smart@synaplan.net'
+    description: 'Process incoming emails from the IMAP smart mailbox (or Mailhog in dev) and forward them to the email webhook'
 )]
 class ProcessEmailsCommand extends Command
 {
@@ -92,7 +92,13 @@ class ProcessEmailsCommand extends Command
             $results = $this->inboundEmailService->processMailhogEmails($webhookUrl, $deleteAfter);
 
             if (0 === $results['total']) {
-                $io->text('No emails found.');
+                // A connection or settings error stops the run before any email is fetched.
+                foreach ($results['errors'] as $error) {
+                    $io->error(is_array($error) ? $error['error'] : $error);
+                }
+                if ([] === $results['errors']) {
+                    $io->text('No emails found.');
+                }
 
                 return;
             }
@@ -105,6 +111,15 @@ class ProcessEmailsCommand extends Command
 
             if (($results['refused'] ?? 0) > 0) {
                 $io->note(sprintf('%d emails left unanswered (unconfirmed sender or automatic mail)', $results['refused']));
+            }
+
+            if (($results['unverified'] ?? 0) > 0) {
+                $found = $results['authserv_ids_found'] ?? [];
+                $io->warning(sprintf(
+                    '%d emails carried no Authentication-Results header from the trusted mail server. Server IDs found: %s. Set SMART_MAILBOX_TRUSTED_AUTHSERV_ID to the ID your receiving mail server writes (see docs/EMAIL.md).',
+                    $results['unverified'],
+                    [] === $found ? 'none' : implode(', ', $found),
+                ));
             }
 
             if ($results['failed'] > 0) {
