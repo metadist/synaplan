@@ -3,13 +3,11 @@
     <button
       ref="trigger"
       type="button"
-      :class="[
-        'pill text-xs disabled:opacity-50 disabled:cursor-not-allowed',
-        open && 'pill--active',
-      ]"
+      class="icon-ghost inline-flex h-8 w-8 items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
       :disabled="busy"
       :aria-busy="busy"
       :aria-label="t('research.download.menuLabel')"
+      :title="t('research.download.button')"
       :aria-expanded="open"
       aria-haspopup="menu"
       data-testid="btn-research-download"
@@ -17,11 +15,10 @@
     >
       <ResearchSpinner v-if="busy" class="w-4 h-4" />
       <ArrowDownTrayIcon v-else class="w-4 h-4" aria-hidden="true" />
-      <span class="font-medium hidden sm:inline">{{ t('research.download.button') }}</span>
     </button>
     <div
       v-if="open"
-      class="dropdown-up right-0 w-56 max-w-[calc(100vw-1rem)]"
+      class="dropdown-up left-0 w-56 max-w-[calc(100vw-1rem)]"
       role="menu"
       data-testid="dropdown-research-download"
     >
