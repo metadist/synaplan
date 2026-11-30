@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Entity\User;
+use App\Tests\Trait\AuthenticatedTestTrait;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Route;
+
+/**
+ * Every administrator route refuses everyone else.
+ *
+ * The routes are read from the router, so a new admin endpoint is covered the
+ * moment it exists. An admin route is any route with an `admin` path segment
+ * or an `*Admin*` controller class; there is no firewall rule for them, each
+ * controller checks the role itself.
+ */
+final class AdminRoutesRequireAdminTest extends WebTestCase
+{
+    use AuthenticatedTestTrait;
+
+    /**
+     * Routes that match the admin selection but are reachable without the
+     * administrator role by design.
+     */
+    private const NOT_ADMIN_ONLY = [
+        'api_setup_admin' => 'First-run setup creates the first administrator; public until any account exists, 409 afterwards.',
+    ];
+
+    private const MIN_ADMIN_ROUTES = 120;
+
+    private KernelBrowser $client;
+
+    protected function setUp(): void
+    {
+        self::ensureKernelShutdown();
+        $this->client = static::createClient();
+    }
+
+    public function testEveryAdminRouteRefusesASignedInNonAdmin(): void
+    {
+        $member = $this->createMember();
+        $this->authenticateClient($this->client, $member);
+
+        $failures = $this->requestAll((string) $member->getId(), [Response::HTTP_FORBIDDEN, Response::HTTP_NOT_FOUND]);
+
+        self::assertSame([], $failures, "Admin routes that did not refuse a signed-in non-admin (add #[IsGranted('ROLE_ADMIN')] to the controller):\n".implode("\n", $failures));
+    }
+
+    public function testEveryAdminRouteRefusesAnAnonymousRequest(): void
+    {
+        $failures = $this->requestAll('1', [Response::HTTP_UNAUTHORIZED]);
+
+        self::assertSame([], $failures, "Admin routes that did not answer 401 without sign-in:\n".implode("\n", $failures));
+    }
+
+    public function testEveryExemptionStillNamesARealRoute(): void
+    {
+        $names = array_keys(iterator_to_array(static::getContainer()->get('router')->getRouteCollection()));
+
+        self::assertSame([], array_values(array_diff(array_keys(self::NOT_ADMIN_ONLY), $names)));
+    }
+
+    /**
+     * @param list<int> $allowed
+     *
+     * @return list<string>
+     */
+    private function requestAll(string $idValue, array $allowed): array
+    {
+        $routes = $this->adminRoutes();
+        self::assertGreaterThanOrEqual(self::MIN_ADMIN_ROUTES, \count($routes), 'The admin route selection matched suspiciously few routes.');
+
+        $failures = [];
+        foreach ($routes as $name => $route) {
+            $uri = $this->uriFor($route, $idValue);
+            foreach ($route->getMethods() ?: ['GET'] as $method) {
+                $this->client->request($method, $uri, [], [], ['CONTENT_TYPE' => 'application/json'], '{}');
+                $status = $this->client->getResponse()->getStatusCode();
+                if (!\in_array($status, $allowed, true)) {
+                    $failures[] = sprintf('%s %s (%s) answered %d', $method, $uri, $name, $status);
+                }
+            }
+        }
+
+        return $failures;
+    }
+
+    /**
+     * @return array<string, Route>
+     */
+    private function adminRoutes(): array
+    {
+        $routes = [];
+        foreach (static::getContainer()->get('router')->getRouteCollection() as $name => $route) {
+            if (isset(self::NOT_ADMIN_ONLY[$name])) {
+                continue;
+            }
+            $controller = (string) $route->getDefault('_controller');
+            $class = substr(strrchr('\\'.strstr($controller.'::', '::', true), '\\') ?: '', 1);
+            if (preg_match('#/admin(/|$)#', $route->getPath()) || str_contains($class, 'Admin')) {
+                $routes[$name] = $route;
+            }
+        }
+
+        return $routes;
+    }
+
+    /**
+     * Fills path variables so an unguarded handler would act on a real
+     * account (the caller's own) instead of failing on a missing record.
+     */
+    private function uriFor(Route $route, string $idValue): string
+    {
+        return (string) preg_replace_callback(
+            '/\{(\w+)\}/',
+            static fn (array $m): string => preg_match('/id$/i', $m[1]) || str_contains((string) $route->getRequirement($m[1]), '\d') ? $idValue : 'x',
+            $route->getPath(),
+        );
+    }
+
+    private function createMember(): User
+    {
+        /** @var EntityManagerInterface $em */
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $member = (new User())
+            ->setMail('admin-guard-'.uniqid().'@synaplan.internal')
+            ->setType('WEB')
+            ->setProviderId('admin-guard-'.uniqid())
+            ->setUserLevel('PRO');
+        $member->setCreated(date('YmdHis'));
+        $member->setEmailVerified(true);
+        $em->persist($member);
+        $em->flush();
+
+        return $member;
+    }
+}
