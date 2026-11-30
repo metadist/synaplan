@@ -215,31 +215,34 @@ final readonly class FeaturesTab implements SystemConfigTab
     }
 
     /**
-     * One switch per declared feature module, `MODULES.GATE_<ID>`, with the
-     * new-install default of {@see ModuleGateSeeder::defaultValue()}. On
-     * answers 404 on the module's routes and hides its cards while the
-     * module is not configured.
+     * One switch per declared feature module that owns API routes,
+     * `MODULES.GATE_<ID>`, with the new-install default of
+     * {@see ModuleGateSeeder::defaultValue()}. On answers 404 on the module's
+     * routes while the module is not configured. Which cards the interface
+     * shows follows `configured` alone, never the gate, and a module without
+     * routes has nothing the gate could close, so it gets no switch.
      */
     private function moduleGates(): ConfigSection
     {
         $fields = [];
-        foreach ($this->modules?->ids() ?? [] as $id) {
+        foreach ($this->modules?->all() ?? [] as $id => $module) {
+            if ([] === $module->routeNames()) {
+                continue;
+            }
             $setting = ModuleGateConfig::settingFor($id);
             $onByDefault = '1' === ModuleGateSeeder::defaultValue($id);
             $fields[FeatureFlagEnv::envVarFor(ModuleGateConfig::GROUP, $setting)] = new FieldDefinition(
                 type: 'boolean',
                 description: sprintf(
-                    'Hide the "%s" module while it is not configured: its API routes answer 404 and the interface shows no card for it. %s Configure the module first — see Admin → System status.',
+                    'While the "%s" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. %s See Admin → System status for what the module needs.',
                     $id,
-                    $onByDefault
-                        ? 'On is the shipped default for new installs.'
-                        : 'Off (the shipped default) keeps the module visible with a "needs setup" state.',
+                    $onByDefault ? 'On is the shipped default for new installs.' : 'Off is the shipped default.',
                 ),
                 default: $onByDefault ? 'true' : 'false',
                 row: new DatabaseRow(ModuleGateConfig::GROUP, $setting),
             );
         }
 
-        return new ConfigSection('Optional modules — hide what is not configured', $fields);
+        return new ConfigSection('Optional modules — refuse requests while not configured', $fields);
     }
 }
