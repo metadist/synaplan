@@ -70,7 +70,7 @@ final readonly class EnvSettings
         $pattern = '/^'.preg_quote($key, '/').'=.*$/m';
         $replacement = $key.'='.$this->escape($value);
         $updated = preg_match($pattern, $content)
-            ? preg_replace($pattern, $replacement, $content)
+            ? preg_replace_callback($pattern, static fn (): string => $replacement, $content)
             : rtrim($content)."\n".$replacement."\n";
 
         return $this->replace($envFile, (string) $updated);
@@ -255,16 +255,24 @@ final readonly class EnvSettings
     }
 
     /**
-     * A value with whitespace, #, quotes or = is double-quoted, inner double
-     * quotes escaped.
+     * The file is read by Symfony Dotenv and by Docker Compose (`env_file`).
+     * Both expand `$NAME` in unquoted and double-quoted values; Dotenv also
+     * folds `\\` to `\` in unquoted values and turns `\n` into a line break
+     * inside double quotes, even after an escaped backslash. Single quotes
+     * are literal in both, so a value with a dollar or a backslash goes there
+     * unless it holds an apostrophe itself.
      */
     private function escape(string $value): string
     {
-        if (preg_match('/[\s#\'"]/', $value) || str_contains($value, '=')) {
-            return '"'.str_replace('"', '\\"', $value).'"';
+        if (!preg_match('/[\s#\'"=$\\\\]/', $value)) {
+            return $value;
         }
 
-        return $value;
+        if (!str_contains($value, "'") && preg_match('/[$\\\\]/', $value)) {
+            return "'".$value."'";
+        }
+
+        return '"'.strtr($value, ['\\' => '\\\\', '"' => '\\"', '$' => '\\$']).'"';
     }
 
     private function envFile(): string
