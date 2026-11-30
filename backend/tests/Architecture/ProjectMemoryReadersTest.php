@@ -37,7 +37,12 @@ final class ProjectMemoryReadersTest extends TestCase
         'App\Repository\MessageDigestRepository',
         'App\Message\ExtractMemoriesCommand',
         'App\Message\DigestOtherChatsCommand',
+        'App\Repository\UserMemoryRepository',
+        'App\Entity\UserMemory',
     ];
+
+    /** Reading or writing the person's memories or digests in the vector store directly. */
+    private const VECTOR_STORE_CALLS = '/->(?:upsertMemory|getMemory|searchMemories|scrollMemories|upsertDigest|searchDigests|scrollDigests)\(/';
 
     /** What a guard file must mention to count as asking the wall. */
     private const WALL_TOKENS = ['ProjectMemoryWall', 'MessageMeta::KEY_PROJECT', 'FeedbackMessageGate'];
@@ -112,6 +117,10 @@ final class ProjectMemoryReadersTest extends TestCase
         'src/Service/Memory/UserMemoryService.php' => 'the store itself; every caller is on one of the two lists',
         'src/Service/Memory/MemoryInputParser.php' => 'parses the memory page input',
         'src/Service/Memory/MemoryServiceStatus.php' => 'reports whether the memory service is up',
+        'src/Command/BackfillUserMemoriesCommand.php' => 'operator tool that copies stored memories between the vector store and the table; reads no chat',
+        'src/Service/Embedding/EmbeddingReindexService.php' => 're-embeds memories that are already stored; reads no chat',
+        'src/Entity/UserMemory.php' => 'the entity names its repository',
+        'src/Repository/UserMemoryRepository.php' => 'the memory table itself; rows come from UserMemoryService and the backfill only',
     ];
 
     public function testGateG24EveryReaderOfThePersonsStoresIsAccountedFor(): void
@@ -178,12 +187,18 @@ final class ProjectMemoryReadersTest extends TestCase
             return false;
         }
         $self = $ns[1].'\\'.$class[1];
+        if (1 === preg_match(self::VECTOR_STORE_CALLS, $source)) {
+            return true;
+        }
         foreach (self::STORES as $store) {
             if ($store === $self) {
                 return true;
             }
             $short = substr($store, (int) strrpos($store, '\\') + 1);
-            $imported = str_contains($source, 'use '.$store.';');
+            // A plain, an aliased or a grouped import.
+            $namespace = substr($store, 0, (int) strrpos($store, '\\'));
+            $imported = 1 === preg_match('/^use\s+'.preg_quote($store, '/').'(\s+as\s+\w+)?;/m', $source)
+                || 1 === preg_match('/^use\s+'.preg_quote($namespace, '/').'\\\\\{[^}]*\b'.preg_quote($short, '/').'\b/m', $source);
             $sibling = substr($store, 0, (int) strrpos($store, '\\')) === $ns[1]
                 && 1 === preg_match('/\b'.preg_quote($short, '/').'\b/', $source);
             if ($imported || $sibling) {

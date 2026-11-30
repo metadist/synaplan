@@ -6,12 +6,15 @@ namespace App\Tests\Integration\Service\Project;
 
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Entity\MessageDigest;
 use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Message\ExtractMemoriesCommand;
+use App\Repository\MessageDigestRepository;
 use App\Repository\MessageRepository;
 use App\Repository\OtherChatTailRepository;
 use App\Service\Feedback\FeedbackMessageGate;
+use App\Service\Iam\ConversationCopyService;
 use App\Service\Memory\PendingMemoryExtraction;
 use App\Service\Project\ProjectChatMembership;
 use App\Service\Project\ProjectMemoryWall;
@@ -153,6 +156,76 @@ final class ProjectMemoryWallStoresTest extends KernelTestCase
         self::assertSame(Response::HTTP_CONFLICT, $gate->refusal($owner, (int) $inProject->getId())['status'] ?? null);
         self::assertSame(Response::HTTP_CONFLICT, $gate->refusal($owner, (int) $writtenInside->getId())['status'] ?? null);
         self::assertNull($gate->refusal($owner, (int) $plain->getId()));
+    }
+
+    public function testGateG24AChatThatLeftItsProjectHandsNoProjectMessageToTheExtraction(): void
+    {
+        $pending = static::getContainer()->get(PendingMemoryExtraction::class);
+        $chat = $this->chat(self::PROJECT_ID);
+        $inside = $this->message($chat, 'ZITRONENFALTER before leaving');
+        static::getContainer()->get(ProjectChatMembership::class)->move($chat, null);
+        $after = $this->message($chat, 'hi');
+
+        $command = $pending->build($after, 'Hello.', [$inside, $after], [], false, false);
+
+        self::assertInstanceOf(ExtractMemoriesCommand::class, $command);
+        self::assertSame([['role' => 'user', 'content' => 'hi']], $command->getThreadSnapshot());
+    }
+
+    public function testGateG24ADigestOfAProjectMessageIsNeverAMatch(): void
+    {
+        $digests = static::getContainer()->get(MessageDigestRepository::class);
+        $marked = $this->message($this->chat(self::PROJECT_ID), 'ZITRONENFALTER in the project');
+        $joinedLater = $this->chat(null);
+        $beforeJoining = $this->message($joinedLater, 'written before the chat joined');
+        $plain = $this->message($this->chat(null), 'plain chat');
+        foreach ([$marked, $beforeJoining, $plain] as $i => $message) {
+            $this->em->persist((new MessageDigest())
+                ->setId(987_655_000_000 + $i)
+                ->setUserId(self::OWNER_ID)
+                ->setChatId((int) $message->getChatId())
+                ->setMessageId((int) $message->getId())
+                ->setTitle('ZITRONENFALTER plan')
+                ->setChannel('web')
+                ->setSourceDate(time())
+                ->setActive(true)
+                ->setCreated(time()));
+        }
+        $joinedLater->setProjectId(self::PROJECT_ID);
+        $this->em->flush();
+
+        $ids = [(int) $marked->getId(), (int) $beforeJoining->getId(), (int) $plain->getId()];
+        $active = $digests->findActiveMatches(self::OWNER_ID, $ids, [987_655_000_000, 987_655_000_001, 987_655_000_002]);
+
+        self::assertSame([(int) $plain->getId()], $active['message_ids']);
+        self::assertSame([987_655_000_002], $active['digest_ids']);
+    }
+
+    public function testGateG24ACopyOfAProjectChatKeepsItsMessagesBehindTheWall(): void
+    {
+        $owner = $this->createStub(User::class);
+        $owner->method('getId')->willReturn(self::OWNER_ID);
+        $source = $this->chat(self::PROJECT_ID);
+        $this->message($source, 'ZITRONENFALTER in the project');
+        $left = $this->chat(self::PROJECT_ID);
+        $this->message($left, 'ZITRONENFALTER before leaving');
+        static::getContainer()->get(ProjectChatMembership::class)->move($left, null);
+        $copies = static::getContainer()->get(ConversationCopyService::class);
+
+        $copyIds = [(int) $copies->copyForUser($source, $owner)->getId(), (int) $copies->copyForUser($left, $owner)->getId()];
+        $this->em->clear();
+
+        $copied = $this->messages->findBy(['chatId' => $copyIds]);
+        self::assertCount(2, $copied);
+        foreach ($copied as $message) {
+            self::assertFalse($this->wall->holdsChatId($message->getChatId()), 'the copy is a plain chat');
+            self::assertTrue($this->wall->holds($message), 'its copied messages stay behind the wall');
+        }
+        $candidates = array_map(
+            static fn (Message $m): ?int => $m->getId(),
+            $this->messages->findDigestCandidates(self::OWNER_ID, 0, self::FAR_FUTURE, 50),
+        );
+        self::assertSame([], array_values(array_intersect($candidates, array_map(static fn (Message $m): ?int => $m->getId(), $copied))));
     }
 
     private function chat(?int $projectId, ?int $updatedAt = null): Chat

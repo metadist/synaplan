@@ -51,6 +51,19 @@ final readonly class ProjectMemoryWall
     }
 
     /**
+     * A copy of a project message is a project message: the mark goes with
+     * the text, into whichever chat the copy is written.
+     */
+    public static function carry(Message $from, Message $to, ?int $projectIdOfSourceChat = null): void
+    {
+        $mark = $from->getMeta(MessageMeta::KEY_PROJECT)
+            ?? (null !== $projectIdOfSourceChat ? (string) $projectIdOfSourceChat : null);
+        if (null !== $mark && null === $to->getMeta(MessageMeta::KEY_PROJECT)) {
+            $to->setMeta(MessageMeta::KEY_PROJECT, $mark);
+        }
+    }
+
+    /**
      * Marks a message that is written while its chat is in a project.
      */
     public function mark(Message $message): void

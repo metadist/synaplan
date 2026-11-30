@@ -57,6 +57,7 @@ use App\Service\ModelConfigService;
 use App\Service\Multitask\Execution\InputFileText;
 use App\Service\PlatformLink\PickupService;
 use App\Service\Plugin\PluginContextProviderInterface;
+use App\Service\Project\ProjectMemoryWall;
 use App\Service\Prompt\ChatSystemPromptBuilder;
 use App\Service\Prompt\PromptService;
 use App\Service\Prompt\TimeContextBuilder;
@@ -69,7 +70,6 @@ use App\Service\Vision\VisionAttachmentEncoder;
 use App\Service\Vision\VisionModelResolver;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
-use App\Service\Project\ProjectMemoryWall;
 
 /**
  * Builds a ChatHandler from its leaf services, the way the container wires

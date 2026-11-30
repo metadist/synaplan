@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
+use App\Service\Project\ProjectMemoryWall;
 use App\Service\RAG\RagScopeResolver;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -46,6 +47,7 @@ final readonly class ConversationCopyService
         $pendingRefs = [];
         foreach ($messages as $original) {
             $copied = $this->copyMessage($original, $copy, (int) $user->getId());
+            ProjectMemoryWall::carry($original, $copied, $source->getProjectId());
             $fileIds = $this->sourceFileIds($original);
             if ([] !== $fileIds) {
                 $pendingRefs[] = [$copied, $fileIds];

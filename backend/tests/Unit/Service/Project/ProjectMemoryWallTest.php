@@ -64,6 +64,23 @@ final class ProjectMemoryWallTest extends TestCase
         self::assertNull($loose->getMeta(MessageMeta::KEY_PROJECT));
     }
 
+    public function testGateG24ACopyCarriesTheMarkOfItsOriginalOrOfTheSourceChat(): void
+    {
+        $marked = $this->message(self::PLAIN_CHAT);
+        $marked->setMeta(MessageMeta::KEY_PROJECT, (string) self::PROJECT_ID);
+        $fromMarked = $this->message(self::PLAIN_CHAT);
+        $fromProjectChat = $this->message(self::PLAIN_CHAT);
+        $fromPlain = $this->message(self::PLAIN_CHAT);
+
+        ProjectMemoryWall::carry($marked, $fromMarked);
+        ProjectMemoryWall::carry($this->message(self::PROJECT_CHAT), $fromProjectChat, self::PROJECT_ID);
+        ProjectMemoryWall::carry($this->message(self::PLAIN_CHAT), $fromPlain);
+
+        self::assertSame((string) self::PROJECT_ID, $fromMarked->getMeta(MessageMeta::KEY_PROJECT));
+        self::assertSame((string) self::PROJECT_ID, $fromProjectChat->getMeta(MessageMeta::KEY_PROJECT));
+        self::assertNull($fromPlain->getMeta(MessageMeta::KEY_PROJECT));
+    }
+
     private function wall(): ProjectMemoryWall
     {
         $chats = $this->createStub(ChatRepository::class);

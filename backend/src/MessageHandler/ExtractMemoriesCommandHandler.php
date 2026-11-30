@@ -45,21 +45,8 @@ final readonly class ExtractMemoriesCommandHandler
         $messageId = $command->getMessageId();
         $userId = $command->getUserId();
 
-        $message = $this->em->getRepository(Message::class)->find($messageId);
-        if (!$message) {
-            $this->logger->warning('ExtractMemoriesCommand: source message not found, skipping', [
-                'message_id' => $messageId,
-            ]);
-
-            return;
-        }
-
-        if ($this->wall->holds($message)) {
-            $this->logger->info('ExtractMemoriesCommand: the message belongs to a project, skipping', [
-                'message_id' => $messageId,
-                'reason' => ProjectMemoryWall::REASON,
-            ]);
-
+        $message = $this->sourceMessage($messageId);
+        if (null === $message) {
             return;
         }
 
@@ -672,5 +659,32 @@ final readonly class ExtractMemoriesCommandHandler
         ];
 
         return in_array(mb_strtolower(trim($key)), $singletons, true);
+    }
+
+    /**
+     * The stored message of the turn, or null when the job has nothing to
+     * do: the message is gone, or it belongs to a project.
+     */
+    private function sourceMessage(int $messageId): ?Message
+    {
+        $message = $this->em->getRepository(Message::class)->find($messageId);
+        if (!$message instanceof Message) {
+            $this->logger->warning('ExtractMemoriesCommand: source message not found, skipping', [
+                'message_id' => $messageId,
+            ]);
+
+            return null;
+        }
+
+        if ($this->wall->holds($message)) {
+            $this->logger->info('ExtractMemoriesCommand: the message belongs to a project, skipping', [
+                'message_id' => $messageId,
+                'reason' => ProjectMemoryWall::REASON,
+            ]);
+
+            return null;
+        }
+
+        return $message;
     }
 }

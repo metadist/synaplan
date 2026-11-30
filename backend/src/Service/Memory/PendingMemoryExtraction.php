@@ -201,6 +201,10 @@ final readonly class PendingMemoryExtraction
         $out = [];
         foreach ($thread as $entry) {
             if ($entry instanceof Message) {
+                if ($this->wall->holds($entry)) {
+                    // Written in a project, before the chat left it: not input to personal memory.
+                    continue;
+                }
                 $out[] = [
                     'role' => 'IN' === $entry->getDirection() ? 'user' : 'assistant',
                     'content' => $entry->getText(),
