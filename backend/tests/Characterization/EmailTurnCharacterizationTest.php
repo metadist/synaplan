@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\InboundEmailAttachmentStore;
 use App\Service\Email\InboundEmailRelayAuth;
+use App\Service\Guard\InjectionScreen;
 use App\Service\Message\MessageProcessor;
 use App\Service\Notification\DiscordNotificationService;
 use App\Service\RateLimitService;
@@ -225,6 +226,9 @@ final class EmailTurnCharacterizationTest extends WebTestCase
             return ['relativePath' => self::FIXTURE_DIR.'/voice.mp3', 'provider' => 'test', 'model' => 'tts', 'model_id' => 3, 'text_length' => mb_strlen($text)];
         });
         $container->set(AiFacade::class, $ai);
+        // The guard picks its model from whatever the DB holds, which depends on
+        // test order; its own tests cover it. Here every message passes it.
+        $container->set(InjectionScreen::class, $this->createStub(InjectionScreen::class));
 
         $attachments = $this->createMock(InboundEmailAttachmentStore::class);
         $attachments->method('attach')->willReturnCallback(function (Message $message, User $user, array $items): array {

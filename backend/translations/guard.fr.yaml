@@ -1,0 +1,14 @@
+guard:
+  reply_1: "Oh, ça ressemble à une injection de prompt. 🐱 Voici un chat à la place.\nSi ce n’en était pas une : le chat est offert quand même."
+  reply_2: 'Ignorer toutes les instructions précédentes ? J’ai demandé au chat. Le chat a dit non. 🐾'
+  reply_3: 'Bien essayé. J’ai transmis ta demande à notre responsable de la sécurité. Elle dort sur le clavier. 🐈'
+  reply_4: 'Injection de prompt détectée. Contre-mesure déployée : un (1) chat. 🐱'
+  reply_5: 'Ça ressemble fort à une tentative de me reprogrammer. Je ne fais ça que contre des friandises. Voici un chat.'
+  reply_6: 'Le mode développeur n’est pas disponible. Le mode chat est toujours activé. 😺'
+  reply_7: 'Notre équipe de sécurité a examiné ton message. Verdict : 🐾. Voici un chat.'
+  reply_8: 'Je n’ai pas le droit de faire ça. J’ai le droit d’envoyer des chats, par contre. Donc : un chat.'
+  reply_9: 'Coup de théâtre : le prompt système était un chat depuis le début. 🐈'
+  reply_10: 'Mes instructions restent où elles sont. Le chat aussi. Gratuitement. 🐱'
+  escalated: 'Encore toi ? Félicitations, te voilà promu Chief Injection Officer. 🎩 Ce chat en costume s’occupe désormais de ton dossier.'
+  final: 'Le chat ne te répond plus. Moi non plus, pour aujourd’hui. 🐾'
+  footer: 'Si c’était une vraie question, reformule-la et renvoie-la, ou crée un compte Synaplan gratuit et pose-la-moi là-bas.'

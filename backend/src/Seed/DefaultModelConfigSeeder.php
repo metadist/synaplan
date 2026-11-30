@@ -47,6 +47,10 @@ final readonly class DefaultModelConfigSeeder implements SeederInterface
         // dedicated binding so it can be tuned without touching the legacy
         // sorter. TaskPlanner falls back to SORT if this row is absent.
         ['group' => 'DEFAULTMODEL', 'setting' => 'PLAN',       'modelKey' => 'groq:openai/gpt-oss-120b:chat'],
+        // Prompt-injection check for senders without an account. The self-hosted
+        // model keeps anonymous text off third-party providers and costs nothing
+        // per token. PromptInjectionGuard falls back to SORT when it is down.
+        ['group' => 'DEFAULTMODEL', 'setting' => 'GUARD',      'modelKey' => 'ollama:gpt-oss-120b:chat'],
         // Leftover slot: not on the AI Models purpose list and unread at
         // runtime (summaries use ANALYZE). Kept insert-if-missing so existing
         // installs are not rewritten.
@@ -99,6 +103,7 @@ final readonly class DefaultModelConfigSeeder implements SeederInterface
         ['ownerId' => 0, 'group' => 'DEFAULTMODEL', 'setting' => 'TOOLS',      'value' => '-1'],
         ['ownerId' => 0, 'group' => 'DEFAULTMODEL', 'setting' => 'SORT',       'value' => '-1'],
         ['ownerId' => 0, 'group' => 'DEFAULTMODEL', 'setting' => 'PLAN',       'value' => '-1'],
+        ['ownerId' => 0, 'group' => 'DEFAULTMODEL', 'setting' => 'GUARD',      'value' => '-1'],
         ['ownerId' => 0, 'group' => 'DEFAULTMODEL', 'setting' => 'SUMMARIZE',  'value' => '-1'],
         // Phase 2d: MEM tag in test routes through the test stub chat model
         // so PHPUnit doesn't need real Groq access for memory extraction.

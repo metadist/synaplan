@@ -203,15 +203,15 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
 
         $systemContent = 'system' === $messages[0]['role'] ? ($messages[0]['content'] ?? '') : '';
 
-        // Schema-aware structured-output path: every real call-site that
-        // expects JSON back (MessageSorter, TaskPlanner, MemoryExtractionService,
-        // …) now unconditionally attaches a StructuredOutputSchema, the same
-        // way a real provider would receive one. Marker detection below still
-        // decides WHICH mock generator runs — this only makes the generator
-        // itself schema-conformant (real booleans, schema-derived enums) and
-        // self-validating instead of a schema-oblivious guess.
+        // JSON call-sites attach a StructuredOutputSchema as with a real
+        // provider. Markers below pick the mock; the schema keeps it conformant.
         $schema = $options['structured_output'] ?? null;
         $schema = $schema instanceof StructuredOutputSchema ? $schema : null;
+
+        // Prompt-injection guard (tools:injection_guard): benign unless marked.
+        if (str_starts_with($userContent, TestInjectionVerdict::PROMPT_START)) {
+            return TestInjectionVerdict::answer($userContent);
+        }
 
         // Sort/classification prompt (tools:sort): return realistic JSON
         if (str_contains($systemContent, 'BTOPIC') && str_contains($systemContent, 'BWEBSEARCH')) {

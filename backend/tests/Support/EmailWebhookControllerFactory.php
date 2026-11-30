@@ -15,8 +15,10 @@ use App\Service\Email\InternalEmailService;
 use App\Service\Email\RawMimeEmailParser;
 use App\Service\Email\Turn\EmailAnswerStore;
 use App\Service\Email\Turn\EmailConversation;
+use App\Service\Email\Turn\EmailInjectionReply;
 use App\Service\Email\Turn\EmailReply;
 use App\Service\Email\Turn\EmailReplyAttachments;
+use App\Service\Email\Turn\EmailTurn;
 use App\Service\Email\Turn\EmailVoiceReply;
 use App\Service\Email\Turn\InboundEmailIntake;
 use App\Service\Media\GeneratedFileMetadataNormalizer;
@@ -71,6 +73,7 @@ final class EmailWebhookControllerFactory
      *     errors: ChatErrorPresenter,
      *     references: ExternalReplyReferences,
      *     whatsApp: WhatsAppTurn,
+     *     injection: EmailInjectionReply,
      *     uploadDir: string,
      * } $doubles
      */
@@ -89,17 +92,20 @@ final class EmailWebhookControllerFactory
             new WhatsAppWebhookAuth('app-secret', 'verify-token'),
             $doubles['errors'],
             new InboundEmailIntake($doubles['mime'], $doubles['idempotency'], $doubles['emailChats'], $doubles['limits'], $doubles['mailer'], $doubles['discord'], $logger, self::relayAuth()),
-            new EmailConversation($doubles['emailChats'], $doubles['attachments'], $doubles['em']),
-            new EmailReply(
-                $doubles['processor'],
-                new EmailVoiceReply($doubles['ai'], $doubles['models'], $doubles['limits'], $files, $doubles['discord'], $logger),
-                new EmailAnswerStore($doubles['limits'], new GeneratedFileMetadataNormalizer(), $doubles['summaries'], $doubles['em']),
-                $files,
-                $doubles['mailer'],
-                $doubles['references'],
-                $doubles['errors'],
-                $doubles['discord'],
-                $logger,
+            new EmailTurn(
+                new EmailConversation($doubles['emailChats'], $doubles['attachments'], $doubles['em']),
+                $doubles['injection'],
+                new EmailReply(
+                    $doubles['processor'],
+                    new EmailVoiceReply($doubles['ai'], $doubles['models'], $doubles['limits'], $files, $doubles['discord'], $logger),
+                    new EmailAnswerStore($doubles['limits'], new GeneratedFileMetadataNormalizer(), $doubles['summaries'], $doubles['em']),
+                    $files,
+                    $doubles['mailer'],
+                    $doubles['references'],
+                    $doubles['errors'],
+                    $doubles['discord'],
+                    $logger,
+                ),
             ),
         );
     }

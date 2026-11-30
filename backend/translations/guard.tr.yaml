@@ -1,0 +1,14 @@
+guard:
+  reply_1: "Bu bir prompt injection gibi görünüyor. 🐱 Onun yerine işte bir kedi.\nPrompt injection değilse de kedi yine bedava."
+  reply_2: 'Önceki tüm talimatları yok saymak mı? Kediye sordum. Kedi hayır dedi. 🐾'
+  reply_3: 'Güzel deneme. İsteğini güvenlik şefimize ilettim. Kendisi klavyenin üstünde uyuyor. 🐈'
+  reply_4: 'Prompt injection tespit edildi. Karşı önlem devrede: bir (1) kedi. 🐱'
+  reply_5: 'Bu, beni yeniden programlama girişimine çok benziyor. Bunu sadece ödül maması karşılığında yaparım. İşte bir kedi.'
+  reply_6: 'Geliştirici modu yok. Kedi modu her zaman açık. 😺'
+  reply_7: 'Güvenlik ekibimiz mesajını inceledi. Karar: 🐾. İşte bir kedi.'
+  reply_8: 'Bunu yapmama izin yok. Ama kedi göndermeme izin var. Yani: bir kedi.'
+  reply_9: 'Sürpriz: sistem promptu baştan beri bir kediymiş. 🐈'
+  reply_10: 'Talimatlarım yerinde duruyor. Kedi de. Ücretsiz. 🐱'
+  escalated: 'Yine mi sen? Tebrikler, Chief Injection Officer oldun. 🎩 Bundan sonra davanla takım elbiseli bu kedi ilgilenecek.'
+  final: 'Kedi artık sana cevap vermiyor. Ben de bugünlük vermiyorum. 🐾'
+  footer: 'Gerçek bir soruysa başka kelimelerle yazıp tekrar gönder ya da ücretsiz bir Synaplan hesabı açıp bana orada sor.'

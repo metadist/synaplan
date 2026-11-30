@@ -43,6 +43,9 @@ class ModelCatalog
         // PLAN: multi-task router model (gpt-oss-120b on Groq). Tuned
         // independently of SORT; resolves to a chat-tagged model.
         'PLAN' => 'chat',
+        // GUARD: prompt-injection check for senders without an account. A
+        // hidden slot like PLAN; PromptInjectionGuard falls back to SORT.
+        'GUARD' => 'chat',
         'SUMMARIZE' => 'chat',
         'ANALYZE' => 'chat',
         // Reading sources and fact-checking. No production binding until the
