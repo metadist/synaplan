@@ -1114,8 +1114,9 @@ owner.
 | Reading memories into a turn | `Service/Memory/ChatMemoryContextLoader` | nothing is loaded; the reason is logged as `project` |
 | Queuing the extraction after a turn | `PendingMemoryExtraction` (from `ChatHandler` and `MediaTurnMemory`), `MemoryExtractionDispatcher` (from `StreamTurnFinisher`) | nothing is queued |
 | The memory block of a `chat` run | `Service/Chat/Loop/*` | absent |
-| The "other chat" tail | `Service/Digest/DigestSearchService`, `MessageRepository::findRecentOtherChatTail` | a project chat is never the source and never gets one |
+| The "other chat" tail | `Service/Digest/DigestSearchService`, `OtherChatTailRepository::findRecentOtherChatTail` | a project chat is never the source and never gets one |
 | Digests and long-term memory | `Service/Digest/*` | messages of project chats are left out |
+| Feedback ("that was wrong", "remember this") | `ChatMemoryContextLoader::loadFeedback`, `Service/Feedback/FeedbackMessageGate` | none is loaded; a message of a project chat takes none (409); the buttons are hidden (§0 #159) |
 
 - **Also after the chat has left.** A message written while its chat was
   in a project is marked (the per-message meta, key `project`). A marked
@@ -1124,6 +1125,9 @@ owner.
 - **The other direction.** A project chat gets the project's instructions,
   its files and, from R2 on, its notes (§13, `05` §4). It gets nothing the
   person said elsewhere.
+- **Not behind the flag.** The wall reads the data, `BCHATS.BPROJECTID`
+  and the mark. `PROJECTS.ENABLED` off does not open what was written
+  while it was on.
 - **Fail closed.** `ProjectMemoryReadersTest` lists every class under
   `backend/src` that touches `UserMemoryService`,
   `MemoryExtractionService`, the `user_memories` collection, the digests

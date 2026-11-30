@@ -25,10 +25,81 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| Release plan | open | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
-| PJ48–PJ54 (R1) | not started | — | next is PJ48; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
+| Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
+| PJ48 | open | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
+| PJ49–PJ54 (R1) | not started | — | next is PJ49; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
+
+---
+
+## 2026-11-30 — PJ48
+
+`feat(projects): a project chat keeps to the project` (#3358), Gate G24,
+contract `03` §19. No flag: the wall reads the data (`BCHATS.BPROJECTID`
+and the per-message meta `project`), so it also holds while
+`PROJECTS.ENABLED` is off.
+
+**Built.** `Service/Project/ProjectMemoryWall` is asked by the read path of
+a turn (`ChatMemoryContextLoader`: memories, feedback, digests, the tail),
+by the one place an extraction is built (`PendingMemoryExtraction`) and
+again by its worker, and by `FeedbackMessageGate` (409 for a project
+message). A Doctrine listener marks every message stored while its chat
+is in a project; a migration marks the messages of chats that are in a
+project today. Digest candidates, the "other chat" tail
+(`OtherChatTailRepository`, moved out of `MessageRepository`) and the
+digest confirmation query leave project messages out. The feedback
+actions are hidden in a project chat (§0 #159).
+
+**Owner, 2026-11-30.** Feedback stops at the wall too (#159). §0 #145,
+#146, #147 and the R1 part of #149 are ticked.
+
+**Second pass (🔒).** A fresh agent got the diff, the step card and `03`
+§19 and tried to get the marker out. Found and fixed in the same pull
+request:
+
+1. A chat that left its project handed its project messages to the
+   memory extraction through the thread snapshot. The snapshot now
+   leaves marked messages out.
+2. Digests made of project messages before this change were still found
+   by title. The confirmation query (`findActiveMatches`) now drops a
+   digest whose message is marked or whose chat is in a project.
+3. "Continue as copy" and "again" wrote the text of a project message
+   into a new, unmarked message. The mark now goes with the copy.
+4. The list test did not see direct access to the memory table and the
+   vector store, or grouped and aliased imports. It does now; four more
+   files are listed.
+
+**Known limits, not fixed here.**
+
+- The feedback actions are hidden from what the page has loaded about
+  projects. Before that list has loaded, or with `PROJECTS.ENABLED` off,
+  the "not correct" dialog can be opened in a project chat. Its feedback
+  branch is refused by the server (409). Its "save as memory" branch and
+  feedback sent without a message ID are not checked: they carry text
+  the person typed, no message. The chat payload needs an "in a project"
+  field for this; `ChatController` is on the size ledger, so it goes
+  with PJ52.
+- Memories, feedback examples and digests that were made from project
+  chats before this change stay stored. Digests are no longer found;
+  memories and feedback examples are. Whether to delete them is the
+  owner's call. Production has had `PROJECTS.ENABLED` off.
+- A chat that left its project before the migration ran cannot be
+  marked.
+- An answer that is stored after its chat was moved out in the middle of
+  the turn is not marked.
+- When every one of the last eight messages of the most recent other
+  chat is marked, the tail is empty; it does not fall back to an older
+  chat.
+- The 20 turns of G24 drive `ChatHandler` with a recording provider, not
+  the whole pipeline; the media turn and the `chat` run are covered
+  through the one loader and the one `build()` they share, and through
+  the list test.
+
+**Numbers** (2026-11-30, head `f2c530c58`). `make ci-local`: PHPUnit
+13811 tests, 65444 assertions, 0 failures; PHPStan no errors; Deptrac 0
+violations; Vitest 559 files, 3854 passed; `vue-tsc` clean.
+`make test-e2e`: 227 passed, 2 skipped. 17 product files, +403 −93.
 
 ---
 
@@ -71,9 +142,10 @@ on and wins where `00`–`05` differ.
 **Corrected in the table above:** PJ30 (#3307) and the plan review
 (#3284) are merged.
 
-**Waiting for a tick:** §0 #145–#147 and #149 (`BPROJECTFILES`) before
-PJ49–PJ51. The tabs of #137 before PJ52: the walk of the mockup (PJ54)
-is what ticks them. PJ48 and PJ54 need nothing more.
+**Waiting for a tick:** the tabs of #137 before PJ52: the walk of the
+mockup (PJ54) is what ticks them. §0 #145–#147 and the R1 part of #149
+(`BPROJECTFILES`) were ticked by the owner on 2026-11-30, so PJ49–PJ51
+need nothing more.
 
 **Review of this pull request (#3343).** Six points of the review were
 taken over: the mockup (PJ54) moved into release 1, before PJ52, and its
@@ -100,8 +172,8 @@ an event "the same", and an occurrence is kept in a column of its own
 beside the `UID`. A fourth pass: every `UID` is stored as its hash, so
 none is cut and none can pass for another.
 
-**Next:** PJ48, `feat(projects): a project chat keeps to the project`
-(`04`, Release 1).
+**Next:** PJ49, mails are files, with their attachments (`04`,
+Release 1).
 
 ---
 
