@@ -16,6 +16,7 @@ use App\Service\Email\EmailWebhookIdempotencyService;
 use App\Service\Email\InboundEmailAttachmentStore;
 use App\Service\Email\InternalEmailService;
 use App\Service\Email\RawMimeEmailParser;
+use App\Service\Email\Turn\EmailInjectionReply;
 use App\Service\Message\ChatErrorPresenter;
 use App\Service\Message\ExternalReplyReferences;
 use App\Service\Message\MessageProcessor;
@@ -199,6 +200,7 @@ final class EmailVoiceReplyLanguageTest extends TestCase
             'errors' => $this->createStub(ChatErrorPresenter::class),
             'references' => $references,
             'whatsApp' => $this->createStub(WhatsAppTurn::class),
+            'injection' => $this->createStub(EmailInjectionReply::class),
             'uploadDir' => '/tmp/var/uploads',
         ]);
 

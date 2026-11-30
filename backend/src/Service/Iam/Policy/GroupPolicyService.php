@@ -336,7 +336,7 @@ final readonly class GroupPolicyService
         }
 
         return match (strtoupper($capability)) {
-            'ANALYZE', 'CHAT', 'PLAN', 'SORT', 'SUMMARIZE', 'TOOLS' => 'chat',
+            'ANALYZE', 'CHAT', 'GUARD', 'PLAN', 'SORT', 'SUMMARIZE', 'TOOLS' => 'chat',
             'MEM' => 'mem',
             'EMBEDDING', 'SYNAPSE_VECTORIZE', 'VECTORIZE' => 'vectorize',
             'PIC2TEXT' => 'pic2text',

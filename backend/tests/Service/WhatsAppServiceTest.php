@@ -24,6 +24,7 @@ use App\Service\Usage\RecordedUsage;
 use App\Service\WhatsApp\Turn\WhatsAppAnswerStore;
 use App\Service\WhatsApp\Turn\WhatsAppConversation;
 use App\Service\WhatsApp\Turn\WhatsAppInboundContent;
+use App\Service\WhatsApp\Turn\WhatsAppInjectionReply;
 use App\Service\WhatsApp\Turn\WhatsAppIntake;
 use App\Service\WhatsApp\Turn\WhatsAppReply;
 use App\Service\WhatsApp\Turn\WhatsAppReplyDelivery;
@@ -172,6 +173,7 @@ class WhatsAppServiceTest extends TestCase
                 $this->em,
                 $this->logger,
             ),
+            $this->createStub(WhatsAppInjectionReply::class),
         );
     }
 

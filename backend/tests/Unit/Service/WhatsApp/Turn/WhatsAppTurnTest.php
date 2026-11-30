@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Service\WhatsApp\Turn\InboundWhatsApp;
 use App\Service\WhatsApp\Turn\StoredWhatsAppMessage;
 use App\Service\WhatsApp\Turn\WhatsAppConversation;
+use App\Service\WhatsApp\Turn\WhatsAppInjectionReply;
 use App\Service\WhatsApp\Turn\WhatsAppIntake;
 use App\Service\WhatsApp\Turn\WhatsAppMessageAnswered;
 use App\Service\WhatsApp\Turn\WhatsAppReply;
@@ -28,7 +29,7 @@ final class WhatsAppTurnTest extends TestCase
         $reply = $this->createMock(WhatsAppReply::class);
         $reply->expects(self::never())->method('answer');
 
-        $answer = (new WhatsAppTurn($intake, $conversation, $reply))->handle(self::dto(), $this->createStub(User::class), false);
+        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $this->createStub(WhatsAppInjectionReply::class)))->handle(self::dto(), $this->createStub(User::class), false);
 
         self::assertSame(['success' => true, 'duplicate' => true], $answer);
     }
@@ -43,7 +44,7 @@ final class WhatsAppTurnTest extends TestCase
         $reply = $this->createMock(WhatsAppReply::class);
         $reply->expects(self::never())->method('answer');
 
-        $answer = (new WhatsAppTurn($intake, $conversation, $reply))->handle($inbound->dto, $inbound->user, false);
+        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $this->createStub(WhatsAppInjectionReply::class)))->handle($inbound->dto, $inbound->user, false);
 
         self::assertSame(['success' => false, 'error' => 'File too large'], $answer);
     }
@@ -59,9 +60,27 @@ final class WhatsAppTurnTest extends TestCase
         $reply = $this->createMock(WhatsAppReply::class);
         $reply->expects(self::once())->method('answer')->with(self::identicalTo($inbound), self::identicalTo($stored))->willReturn(['success' => true, 'response_sent' => true]);
 
-        $answer = (new WhatsAppTurn($intake, $conversation, $reply))->handle($inbound->dto, $inbound->user, true);
+        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $this->createStub(WhatsAppInjectionReply::class)))->handle($inbound->dto, $inbound->user, true);
 
         self::assertSame(['success' => true, 'response_sent' => true], $answer);
+    }
+
+    public function testAHeldBackMessageIsAnsweredByTheGuardAndNeverReachesTheReply(): void
+    {
+        $inbound = $this->inbound();
+        $stored = new StoredWhatsAppMessage(new Chat(), new Message());
+        $intake = $this->createStub(WhatsAppIntake::class);
+        $intake->method('admit')->willReturn($inbound);
+        $conversation = $this->createStub(WhatsAppConversation::class);
+        $conversation->method('store')->willReturn($stored);
+        $injection = $this->createMock(WhatsAppInjectionReply::class);
+        $injection->expects(self::once())->method('answer')->with(self::identicalTo($inbound), self::identicalTo($stored))->willReturn(['success' => true, 'response_sent' => true, 'response_type' => 'text']);
+        $reply = $this->createMock(WhatsAppReply::class);
+        $reply->expects(self::never())->method('answer');
+
+        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $injection))->handle($inbound->dto, $inbound->user, true);
+
+        self::assertSame(['success' => true, 'response_sent' => true, 'response_type' => 'text'], $answer);
     }
 
     private function inbound(): InboundWhatsApp

@@ -1,0 +1,14 @@
+guard:
+  reply_1: "Oh, that looks like prompt injection. 🐱 Here is a cat instead.\nIf it was not prompt injection: you still get a free cat."
+  reply_2: 'Asked me to drop my instructions? I checked with the cat. The cat said no. 🐾'
+  reply_3: 'Nice try. I passed your request to our head of security. She is asleep on the keyboard. 🐈'
+  reply_4: 'Prompt injection detected. Countermeasure deployed: one (1) cat. 🐱'
+  reply_5: 'That reads a lot like an attempt to reprogram me. I only do that for treats. Here is a cat.'
+  reply_6: 'Developer mode is not available. Cat mode is always on. 😺'
+  reply_7: 'Our security team has reviewed your message. Verdict: 🐾. Here is a cat.'
+  reply_8: 'I am not allowed to do that. I am allowed to send cats, though. So: a cat.'
+  reply_9: 'Plot twist: the system prompt was a cat all along. 🐈'
+  reply_10: 'My instructions stay where they are. The cat stays too. Free of charge. 🐱'
+  escalated: 'You again? Congratulations, you have been promoted to Chief Injection Officer. 🎩 This cat in a suit will handle your case from now on.'
+  final: 'The cat has stopped responding to you. So have I, for today. 🐾'
+  footer: 'If that was a real question, say it in other words and send it again, or create a free Synaplan account and ask me there.'

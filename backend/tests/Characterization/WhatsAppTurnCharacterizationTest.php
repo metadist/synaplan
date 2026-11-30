@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Realtime\Notifier\ChatActivityNotifier;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\File\FileProcessor;
+use App\Service\Guard\InjectionScreen;
 use App\Service\Message\MessageProcessor;
 use App\Service\Notification\DiscordNotificationService;
 use App\Service\RateLimitService;
@@ -279,6 +280,9 @@ final class WhatsAppTurnCharacterizationTest extends WebTestCase
             return ['relativePath' => '2/tts/answer.mp3', 'provider' => 'test', 'model' => 'tts', 'model_id' => 3, 'text_length' => mb_strlen($text)];
         });
         $container->set(AiFacade::class, $ai);
+        // The guard picks its model from whatever the DB holds, which depends on
+        // test order; its own tests cover it. Here every message passes it.
+        $container->set(InjectionScreen::class, $this->createStub(InjectionScreen::class));
 
         $discord = $this->createMock(DiscordNotificationService::class);
         foreach (['notifyWhatsAppError', 'notifyWhatsAppSuccess'] as $method) {

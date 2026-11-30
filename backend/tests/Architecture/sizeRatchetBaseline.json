@@ -80,7 +80,6 @@
         "src/Controller/OpenAICompatibleController.php::OpenAICompatibleController": 11,
         "src/Controller/PromptController.php::PromptController": 16,
         "src/Controller/SubscriptionController.php::SubscriptionController": 16,
-        "src/Controller/WebhookController.php::WebhookController": 11,
         "src/Controller/WidgetController.php::WidgetController": 20,
         "src/Controller/WidgetPublicController.php::WidgetPublicController": 21,
         "src/Entity/UserMemory.php::UserMemory": 11,

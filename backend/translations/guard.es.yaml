@@ -1,0 +1,14 @@
+guard:
+  reply_1: "Vaya, eso parece una inyección de prompt. 🐱 Aquí tienes un gato.\nSi no era una inyección de prompt: el gato te lo regalamos igualmente."
+  reply_2: '¿Que me olvide de mis instrucciones? Se lo he preguntado al gato. El gato dice que no. 🐾'
+  reply_3: 'Buen intento. He pasado tu petición a nuestra jefa de seguridad. Está dormida sobre el teclado. 🐈'
+  reply_4: 'Inyección de prompt detectada. Contramedida activada: un (1) gato. 🐱'
+  reply_5: 'Esto se parece mucho a un intento de reprogramarme. Eso solo lo hago a cambio de premios. Aquí tienes un gato.'
+  reply_6: 'El modo desarrollador no está disponible. El modo gato está siempre activado. 😺'
+  reply_7: 'Nuestro equipo de seguridad ha revisado tu mensaje. Veredicto: 🐾. Aquí tienes un gato.'
+  reply_8: 'Eso no lo puedo hacer. Enviar gatos, en cambio, sí. Así que: un gato.'
+  reply_9: 'Giro de guion: el prompt del sistema siempre fue un gato. 🐈'
+  reply_10: 'Mis instrucciones se quedan donde están. El gato también. Gratis. 🐱'
+  escalated: '¿Otra vez tú? Enhorabuena, te hemos ascendido a Chief Injection Officer. 🎩 A partir de ahora, este gato de traje se ocupa de tu caso.'
+  final: 'El gato ya no te responde. Yo tampoco, por hoy. 🐾'
+  footer: 'Si era una pregunta de verdad, dila con otras palabras y vuelve a enviarla, o crea una cuenta gratuita de Synaplan y pregúntame allí.'
