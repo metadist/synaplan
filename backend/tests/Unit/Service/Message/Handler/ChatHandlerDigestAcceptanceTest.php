@@ -14,6 +14,7 @@ use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Repository\MessageDigestRepository;
 use App\Repository\MessageRepository;
+use App\Repository\OtherChatTailRepository;
 use App\Repository\ModelRepository;
 use App\Repository\PromptRepository;
 use App\Repository\UserRepository;
@@ -93,7 +94,6 @@ class ChatHandlerDigestAcceptanceTest extends TestCase
         $messageRepository->method('find')->willReturnCallback(
             static fn (mixed $id) => self::RENT_MESSAGE_ID === $id ? $rentMessage : null
         );
-        $messageRepository->method('findRecentOtherChatTail')->willReturn([]);
 
         // Real config on defaults (no BCONFIG rows).
         $configRepository = $this->createMock(ConfigRepository::class);
@@ -106,6 +106,7 @@ class ChatHandlerDigestAcceptanceTest extends TestCase
             $this->confirmingDigestRepository(),
             $digestConfig,
             new NullLogger(),
+            $this->createStub(OtherChatTailRepository::class),
         );
 
         $capturedMessages = null;
@@ -209,7 +210,6 @@ class ChatHandlerDigestAcceptanceTest extends TestCase
         $messageRepository->method('find')->willReturnCallback(
             static fn (mixed $id) => $oldId === $id ? $oldMessage : null
         );
-        $messageRepository->method('findRecentOtherChatTail')->willReturn([]);
 
         $configRepository = $this->createMock(ConfigRepository::class);
         $configRepository->method('getValue')->willReturn(null);
@@ -221,6 +221,7 @@ class ChatHandlerDigestAcceptanceTest extends TestCase
             $this->confirmingDigestRepository(),
             $digestConfig,
             new NullLogger(),
+            $this->createStub(OtherChatTailRepository::class),
         );
 
         $capturedMessages = null;
@@ -291,7 +292,6 @@ class ChatHandlerDigestAcceptanceTest extends TestCase
         $messageRepository->method('find')->willReturnCallback(
             static fn (mixed $id) => $fileTurnId === $id ? $fileTurn : null
         );
-        $messageRepository->method('findRecentOtherChatTail')->willReturn([]);
 
         $configRepository = $this->createMock(ConfigRepository::class);
         $configRepository->method('getValue')->willReturn(null);
@@ -303,6 +303,7 @@ class ChatHandlerDigestAcceptanceTest extends TestCase
             $this->confirmingDigestRepository(),
             $digestConfig,
             new NullLogger(),
+            $this->createStub(OtherChatTailRepository::class),
         );
 
         $aiFacade = $this->createMock(AiFacade::class);

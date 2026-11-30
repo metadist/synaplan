@@ -1144,6 +1144,8 @@ import { useGuestStore } from '@/stores/guest'
 import { isChannelSource } from '@/utils/channelSource'
 import { useMemoriesStore } from '@/stores/userMemories'
 import { useFeedbackStore } from '@/stores/userFeedback'
+import { useChatsStore } from '@/stores/chats'
+import { useProjectChatsStore } from '@/stores/projectChats'
 import { useConfigStore } from '@/stores/config'
 import type { UserMemory } from '@/services/api/userMemoriesApi'
 import ChatErrorNotice from './ChatErrorNotice.vue'
@@ -1568,7 +1570,13 @@ const memoriesStore = useMemoriesStore()
 const feedbackStore = useFeedbackStore()
 const config = useConfigStore()
 
-const isFeedbackServiceAvailable = computed(() => config.features.memoryService)
+// A feedback example is stored with the person's own memories, and a project
+// keeps to itself, so a project chat offers none.
+const isFeedbackServiceAvailable = computed(
+  () =>
+    config.features.memoryService &&
+    !useProjectChatsStore().projectIdOfChat.has(useChatsStore().activeChatId ?? -1)
+)
 
 const memories = computed(() => {
   if (!props.memoryIds || props.memoryIds.length === 0) {

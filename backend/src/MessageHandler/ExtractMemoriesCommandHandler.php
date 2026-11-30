@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Message\ExtractMemoriesCommand;
 use App\Service\Memory\MemoryExtractionService;
 use App\Service\Memory\UserMemoryService;
+use App\Service\Project\ProjectMemoryWall;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -35,6 +36,7 @@ final readonly class ExtractMemoriesCommandHandler
         private MemoryExtractionService $memoryExtractionService,
         private UserMemoryService $memoryService,
         private LoggerInterface $logger,
+        private ProjectMemoryWall $wall,
     ) {
     }
 
@@ -47,6 +49,15 @@ final readonly class ExtractMemoriesCommandHandler
         if (!$message) {
             $this->logger->warning('ExtractMemoriesCommand: source message not found, skipping', [
                 'message_id' => $messageId,
+            ]);
+
+            return;
+        }
+
+        if ($this->wall->holds($message)) {
+            $this->logger->info('ExtractMemoriesCommand: the message belongs to a project, skipping', [
+                'message_id' => $messageId,
+                'reason' => ProjectMemoryWall::REASON,
             ]);
 
             return;

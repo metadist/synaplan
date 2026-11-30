@@ -92,6 +92,7 @@ final class MediaGenerationHandlerEditBillingTest extends TestCase
                 new MemoryExtractionDispatcher($this->createMock(MessageBusInterface::class), new NullLogger()),
                 $this->createMock(PerfPipelineFlag::class),
                 new NullLogger(),
+                \App\Tests\Support\ProjectWallStub::open(),
             ),
             'cancellation' => $this->createMock(MediaCancellationStore::class),
             'jobConfig' => $mediaJobConfig,

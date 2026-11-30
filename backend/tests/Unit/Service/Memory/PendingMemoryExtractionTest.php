@@ -66,6 +66,7 @@ final class PendingMemoryExtractionTest extends TestCase
             new MemoryExtractionDispatcher($bus ?? $this->createStub(MessageBusInterface::class), new NullLogger()),
             $perfFlag,
             new NullLogger(),
+            \App\Tests\Support\ProjectWallStub::open(),
         );
     }
 
