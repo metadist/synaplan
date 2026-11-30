@@ -237,20 +237,16 @@ final readonly class EnvSettings
     }
 
     /**
-     * A value with whitespace, #, quotes or = is double-quoted, inner double
-     * quotes escaped.
-     */
-    /**
      * The file is read by Symfony Dotenv and by Docker Compose (`env_file`).
-     * Both expand `$NAME` in unquoted and double-quoted values and resolve
-     * backslash escapes inside double quotes; Dotenv turns `\n` into a line
-     * break even after an escaped backslash. Single quotes are literal in
-     * both, so a value with a dollar or a backslash goes there unless it
-     * holds an apostrophe itself.
+     * Both expand `$NAME` in unquoted and double-quoted values; Dotenv also
+     * folds `\\` to `\` in unquoted values and turns `\n` into a line break
+     * inside double quotes, even after an escaped backslash. Single quotes
+     * are literal in both, so a value with a dollar or a backslash goes there
+     * unless it holds an apostrophe itself.
      */
     private function escape(string $value): string
     {
-        if (!preg_match('/[\s#\'"=$]/', $value)) {
+        if (!preg_match('/[\s#\'"=$\\\\]/', $value)) {
             return $value;
         }
 

@@ -134,6 +134,7 @@ final class EnvSettingsTest extends TestCase
         yield 'a braced variable reference' => ['pa${HOME}word'];
         yield 'a dollar at the end' => ['secret$'];
         yield 'a backslash' => ['C:\new'];
+        yield 'two backslashes' => ['\\\\server\share'];
         yield 'a backslash with a space' => ['C:\new folder'];
         yield 'quotes and a hash' => ['say "hi" # not a comment'];
         yield 'an apostrophe' => ["it's"];
