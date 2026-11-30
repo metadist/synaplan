@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\AI\Messages;
 
 use App\AI\Messages\DesktopTurnOptions;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -29,6 +30,46 @@ final class DesktopTurnOptionsTest extends TestCase
         $this->assertSame(12, $opts->agentId);
         $this->assertSame('DESKTOP:personal', $opts->ragGroupKey);
         $this->assertFalse($opts->isEmpty());
+    }
+
+    public function testMemoriesStayUnlessTheClientDeclinesThem(): void
+    {
+        $this->assertFalse(DesktopTurnOptions::fromRequest(Request::create('/v1/messages', 'POST'))->memoriesOff);
+        $this->assertFalse(DesktopTurnOptions::none()->memoriesOff);
+    }
+
+    #[DataProvider('memoriesHeaderValues')]
+    public function testOnlyOffDeclinesMemories(string $value, bool $expected): void
+    {
+        $request = Request::create('/v1/messages', 'POST');
+        $request->headers->set(DesktopTurnOptions::HEADER_MEMORIES, $value);
+
+        $this->assertSame($expected, DesktopTurnOptions::fromRequest($request)->memoriesOff);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: bool}>
+     */
+    public static function memoriesHeaderValues(): iterable
+    {
+        yield 'off' => ['off', true];
+        yield 'any case' => ['OFF', true];
+        yield 'with spaces' => ['  Off ', true];
+        yield 'on asks for nothing' => ['on', false];
+        yield 'empty' => ['', false];
+        yield 'a word that contains it' => ['offline', false];
+        yield 'zero' => ['0', false];
+    }
+
+    public function testDecliningMemoriesPinsNothing(): void
+    {
+        $request = Request::create('/v1/messages', 'POST');
+        $request->headers->set('x-synaplan-memories', 'off');
+
+        $opts = DesktopTurnOptions::fromRequest($request);
+
+        $this->assertTrue($opts->memoriesOff);
+        $this->assertTrue($opts->isEmpty(), 'asking for less must not count as a desktop pin');
     }
 
     public function testInvalidAgentIdIsIgnored(): void
