@@ -52,6 +52,7 @@ final class AdminPlugsWebSearchControllerTest extends WebTestCase
         self::assertContains('firecrawl', $keys);
         self::assertContains('specstream', $keys);
         self::assertContains('perplexity', $keys);
+        self::assertContains('you', $keys);
     }
 
     public function testPutUnknownProviderReturns422(): void

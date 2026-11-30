@@ -103,6 +103,18 @@ final readonly class WebSearchCapabilities
         );
     }
 
+    public static function youcom(): self
+    {
+        return new self(
+            freshness: false,
+            country: false,
+            language: false,
+            siteFilter: false,
+            fullContent: false,
+            answer: false,
+        );
+    }
+
     /**
      * @return array{freshness: bool, country: bool, language: bool, siteFilter: bool, fullContent: bool, answer: bool}
      */
