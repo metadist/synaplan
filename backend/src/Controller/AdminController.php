@@ -709,7 +709,7 @@ class AdminController extends AbstractController
     #[OA\Parameter(
         name: 'period',
         in: 'query',
-        description: 'Time period',
+        description: 'Rolling window ending now: day = last 24 hours, week = last 7 days, month = last 30 days, all = no limit',
         required: false,
         schema: new OA\Schema(type: 'string', enum: ['day', 'week', 'month', 'all'], default: 'week')
     )]

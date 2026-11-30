@@ -541,13 +541,12 @@ final readonly class UsageStatsService
     {
         $conn = $this->em->getConnection();
 
-        // Calculate date range
-        $since = match ($period) {
-            'day' => strtotime('today'),
-            'week' => strtotime('monday this week'),
-            'month' => strtotime('first day of this month'),
-            default => 0, // All time
-        };
+        $since = AdminUsageService::sinceFor(match ($period) {
+            'day' => '24h',
+            'week' => '7d',
+            'month' => '30d',
+            default => 'all',
+        });
 
         $whereClause = $since > 0 ? 'WHERE BUNIXTIMES >= :since' : '';
         $params = $since > 0 ? ['since' => $since] : [];
