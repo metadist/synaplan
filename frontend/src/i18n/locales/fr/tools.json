@@ -1050,7 +1050,8 @@
       "copy": "Copier",
       "copied": "Adresse copiée.",
       "copyFailed": "L'adresse n'a pas pu être copiée. Sélectionnez-la et copiez-la manuellement.",
-      "saveFailed": "Le mot-clé n'a pas été enregistré. Réessayez."
+      "saveFailed": "Le mot-clé n'a pas été enregistré. Réessayez.",
+      "loadFailed": "Impossible de charger ton adresse. Recharge la page."
     },
     "mailbox": {
       "loadFailed": "Vos boîtes mail n'ont pas pu être chargées. Rechargez la page.",

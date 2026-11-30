@@ -11,6 +11,7 @@ use App\Repository\ConfigRepository;
 use App\Service\Agent\AgentConfig;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Digest\MessageDigestConfig;
+use App\Service\Email\SmartMailboxConfig;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Media\MediaJobConfig;
 use App\Service\Message\ConversationSummaryConstants;
@@ -90,7 +91,7 @@ final readonly class SystemConfigWriter
                 : $this->clearEnvValue($key);
         }
 
-        $invalidChoice = $this->invalidChoice($value, $field);
+        $invalidChoice = $this->invalidChoice($value, $field) ?? SmartMailboxConfig::problemWith($key, $value);
         if (null !== $invalidChoice) {
             return ['success' => false, 'requiresRestart' => false, 'message' => $invalidChoice];
         }

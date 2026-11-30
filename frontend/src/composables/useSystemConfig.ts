@@ -18,6 +18,7 @@ import {
   type ConfigSectionRef,
 } from '@/constants/operateSettings'
 import { applyBrandingTheme } from '@/utils/brandingTheme'
+import { getRefusalMessage } from '@/utils/errorMessage'
 
 export interface ResolvedConfigField {
   key: string
@@ -210,7 +211,7 @@ export function useSystemConfig() {
       }
     } catch (err) {
       console.error('Failed to update config:', err)
-      showError(t('admin.config.saveError'))
+      showError(getRefusalMessage(err) ?? t('admin.config.saveError'))
     }
   }
 

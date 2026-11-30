@@ -976,7 +976,8 @@
       "copy": "Kopyala",
       "copied": "Adres kopyalandı.",
       "copyFailed": "Adres kopyalanamadı. Seçip elle kopyalayın.",
-      "saveFailed": "Anahtar kelime kaydedilmedi. Tekrar deneyin."
+      "saveFailed": "Anahtar kelime kaydedilmedi. Tekrar deneyin.",
+      "loadFailed": "Adresin yüklenemedi. Sayfayı yeniden yükle."
     },
     "mailbox": {
       "loadFailed": "Posta kutularınız yüklenemedi. Sayfayı yenileyin.",

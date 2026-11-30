@@ -362,4 +362,12 @@ final readonly class EmailChatService
     {
         return $this->smartEmails->buildAddress($this->getUserEmailKeyword($user));
     }
+
+    /**
+     * The smart address without keyword on the canonical domain (SMART_MAILBOX_DOMAINS).
+     */
+    public function getBaseEmailAddress(): string
+    {
+        return $this->smartEmails->getBaseAddress();
+    }
 }

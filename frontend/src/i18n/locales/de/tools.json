@@ -973,7 +973,8 @@
       "copy": "Kopieren",
       "copied": "Adresse kopiert.",
       "copyFailed": "Die Adresse konnte nicht kopiert werden. Markiere sie und kopiere sie selbst.",
-      "saveFailed": "Das Stichwort wurde nicht gespeichert. Versuche es erneut."
+      "saveFailed": "Das Stichwort wurde nicht gespeichert. Versuche es erneut.",
+      "loadFailed": "Deine Adresse konnte nicht geladen werden. Lade die Seite neu."
     },
     "mailbox": {
       "loadFailed": "Deine Postfächer konnten nicht geladen werden. Lade die Seite neu.",

@@ -83,6 +83,16 @@ final class SmartMailboxConfigTest extends TestCase
         (new SmartMailboxConfig(domains: $domains))->domains();
     }
 
+    public function testProblemWithNamesTheInvalidSettingAndPassesValidOnes(): void
+    {
+        self::assertNull(SmartMailboxConfig::problemWith(SmartMailboxConfig::KEY_DOMAINS, 'example.org,example.com'));
+        self::assertNull(SmartMailboxConfig::problemWith(SmartMailboxConfig::KEY_IMAP_PORT, '143'));
+        self::assertNull(SmartMailboxConfig::problemWith('GMAIL_USERNAME', 'not a host'));
+        self::assertStringContainsString('SMART_MAILBOX_IMAP_PORT', (string) SmartMailboxConfig::problemWith(SmartMailboxConfig::KEY_IMAP_PORT, '70000'));
+        self::assertStringContainsString('SMART_MAILBOX_IMAP_ENCRYPTION', (string) SmartMailboxConfig::problemWith(SmartMailboxConfig::KEY_IMAP_ENCRYPTION, 'none'));
+        self::assertStringContainsString('SMART_MAILBOX_TRUSTED_AUTHSERV_ID', (string) SmartMailboxConfig::problemWith(SmartMailboxConfig::KEY_TRUSTED_AUTHSERV_ID, 'mx.example.org; spf=pass'));
+    }
+
     public function testTheMessageNeverRepeatsTheValue(): void
     {
         try {

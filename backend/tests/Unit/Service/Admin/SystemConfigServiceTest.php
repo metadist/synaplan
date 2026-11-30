@@ -102,6 +102,26 @@ final class SystemConfigServiceTest extends TestCase
         $this->assertSame('Choose one of: open, admission.', $result['message']);
     }
 
+    /**
+     * The value goes into the IMAP mailbox string and the address shown to
+     * users; a typo must be refused on save instead of breaking both later.
+     */
+    public function testAnInvalidSmartMailboxDomainIsRefusedOnSave(): void
+    {
+        $result = $this->service->setValue('SMART_MAILBOX_DOMAINS', 'example.org" OR ALL "');
+
+        $this->assertFalse($result['success']);
+        $this->assertStringContainsString('SMART_MAILBOX_DOMAINS is invalid', $result['message']);
+    }
+
+    public function testAnImapHostWithAMailboxFlagIsRefusedOnSave(): void
+    {
+        $result = $this->service->setValue('SMART_MAILBOX_IMAP_HOST', 'imap.example.org/novalidate-cert');
+
+        $this->assertFalse($result['success']);
+        $this->assertStringContainsString('SMART_MAILBOX_IMAP_HOST is invalid', $result['message']);
+    }
+
     public function testAKnownRegistrationModeIsStored(): void
     {
         $this->configRepository->expects($this->once())

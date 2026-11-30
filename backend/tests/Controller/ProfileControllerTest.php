@@ -122,6 +122,21 @@ class ProfileControllerTest extends WebTestCase
         $this->assertResponseStatusCodeSame(Response::HTTP_UNAUTHORIZED);
     }
 
+    public function testTheEmailKeywordEndpointNamesTheConfiguredBaseAddress(): void
+    {
+        $this->client->request(
+            'GET',
+            '/api/v1/profile/email-keyword',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer '.$this->token]
+        );
+
+        $this->assertResponseIsSuccessful();
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame('smart@synaplan.net', $data['baseAddress']);
+    }
+
     public function testClearingTheEmailKeywordRemovesItFromTheProfile(): void
     {
         $this->user->setUserDetails([...$this->user->getUserDetails(), 'email_keyword' => 'sales']);

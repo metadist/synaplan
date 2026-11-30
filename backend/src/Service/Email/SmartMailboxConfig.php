@@ -21,6 +21,12 @@ final readonly class SmartMailboxConfig
     /** The first domain is the canonical one used when building addresses. */
     public const array DEFAULT_DOMAINS = ['synaplan.net', 'synaplan.com'];
 
+    public const string KEY_IMAP_HOST = 'SMART_MAILBOX_IMAP_HOST';
+    public const string KEY_IMAP_PORT = 'SMART_MAILBOX_IMAP_PORT';
+    public const string KEY_IMAP_ENCRYPTION = 'SMART_MAILBOX_IMAP_ENCRYPTION';
+    public const string KEY_DOMAINS = 'SMART_MAILBOX_DOMAINS';
+    public const string KEY_TRUSTED_AUTHSERV_ID = 'SMART_MAILBOX_TRUSTED_AUTHSERV_ID';
+
     public const string ENCRYPTION_SSL = 'ssl';
     public const string ENCRYPTION_STARTTLS = 'starttls';
 
@@ -51,6 +57,37 @@ final readonly class SmartMailboxConfig
     }
 
     /**
+     * Why $value cannot be stored for the smart-mailbox setting $key, or null
+     * when it can (or $key is not a smart-mailbox setting). Admin → System
+     * settings checks a value before saving it, so a typo is refused at once
+     * instead of stopping the poller and the address shown to users later.
+     */
+    public static function problemWith(string $key, string $value): ?string
+    {
+        $config = match ($key) {
+            self::KEY_IMAP_HOST => new self(imapHost: $value),
+            self::KEY_IMAP_PORT => new self(imapPort: $value),
+            self::KEY_IMAP_ENCRYPTION => new self(imapEncryption: $value),
+            self::KEY_DOMAINS => new self(domains: $value),
+            self::KEY_TRUSTED_AUTHSERV_ID => new self(trustedAuthservId: $value),
+            default => null,
+        };
+        if (null === $config) {
+            return null;
+        }
+
+        try {
+            $config->imapMailbox();
+            $config->domains();
+            $config->trustedAuthservId();
+        } catch (InvalidSmartMailboxConfig $e) {
+            return $e->getMessage();
+        }
+
+        return null;
+    }
+
+    /**
      * The c-client mailbox string, e.g. `{imap.gmail.com:993/imap/ssl}INBOX`.
      * The server certificate is always validated.
      *
@@ -70,7 +107,7 @@ final readonly class SmartMailboxConfig
             return self::DEFAULT_IMAP_HOST;
         }
         if (1 !== preg_match(self::HOST_PATTERN, $this->imapHost)) {
-            throw InvalidSmartMailboxConfig::forKey('SMART_MAILBOX_IMAP_HOST', 'a host name such as imap.example.org');
+            throw InvalidSmartMailboxConfig::forKey(self::KEY_IMAP_HOST, 'a host name such as imap.example.org');
         }
 
         return $this->imapHost;
@@ -86,7 +123,7 @@ final readonly class SmartMailboxConfig
         }
         $port = filter_var($this->imapPort, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
         if (false === $port) {
-            throw InvalidSmartMailboxConfig::forKey('SMART_MAILBOX_IMAP_PORT', 'a port between 1 and 65535');
+            throw InvalidSmartMailboxConfig::forKey(self::KEY_IMAP_PORT, 'a port between 1 and 65535');
         }
 
         return $port;
@@ -104,7 +141,7 @@ final readonly class SmartMailboxConfig
             return self::ENCRYPTION_SSL;
         }
         if (!isset(self::MAILBOX_FLAGS[$this->imapEncryption])) {
-            throw InvalidSmartMailboxConfig::forKey('SMART_MAILBOX_IMAP_ENCRYPTION', 'ssl or starttls');
+            throw InvalidSmartMailboxConfig::forKey(self::KEY_IMAP_ENCRYPTION, 'ssl or starttls');
         }
 
         return $this->imapEncryption;
@@ -130,12 +167,12 @@ final readonly class SmartMailboxConfig
                 continue;
             }
             if (!str_contains($domain, '.') || 1 !== preg_match(self::HOST_PATTERN, $domain)) {
-                throw InvalidSmartMailboxConfig::forKey('SMART_MAILBOX_DOMAINS', 'comma-separated domains such as example.org,example.com');
+                throw InvalidSmartMailboxConfig::forKey(self::KEY_DOMAINS, 'comma-separated domains such as example.org,example.com');
             }
             $domains[$domain] = $domain;
         }
         if ([] === $domains) {
-            throw InvalidSmartMailboxConfig::forKey('SMART_MAILBOX_DOMAINS', 'comma-separated domains such as example.org,example.com');
+            throw InvalidSmartMailboxConfig::forKey(self::KEY_DOMAINS, 'comma-separated domains such as example.org,example.com');
         }
 
         return array_values($domains);
@@ -153,7 +190,7 @@ final readonly class SmartMailboxConfig
             return self::DEFAULT_TRUSTED_AUTHSERV_ID;
         }
         if (1 !== preg_match(self::AUTHSERV_ID_PATTERN, $this->trustedAuthservId)) {
-            throw InvalidSmartMailboxConfig::forKey('SMART_MAILBOX_TRUSTED_AUTHSERV_ID', 'the server ID from the Authentication-Results header, such as mx.google.com');
+            throw InvalidSmartMailboxConfig::forKey(self::KEY_TRUSTED_AUTHSERV_ID, 'the server ID from the Authentication-Results header, such as mx.google.com');
         }
 
         return $this->trustedAuthservId;
