@@ -615,10 +615,17 @@ const handleLogin = async () => {
 }
 
 const handleSocialLogin = async (provider: string) => {
-  const redirect = route.query.redirect as string | undefined
-  if (await signInWith(provider, redirect)) {
-    const queryPath = isSafeRedirectPath(redirect) ? redirect : null
-    router.push(queryPath ?? consumePendingRedirect() ?? takeDesktopConnectResume() ?? '/')
+  const fromQuery = route.query.redirect as string | undefined
+  // The provider round trip leaves this page, so the destination has to be
+  // settled before it starts: signInWith keeps it for the callback.
+  const destination =
+    (isSafeRedirectPath(fromQuery) ? fromQuery : null) ??
+    consumePendingRedirect() ??
+    takeDesktopConnectResume()
+  if (await signInWith(provider, destination ?? undefined)) {
+    // Signed in without leaving (native shell): the kept copy is not needed.
+    consumePendingRedirect()
+    router.push(destination ?? '/')
   }
 }
 </script>

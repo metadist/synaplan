@@ -60,6 +60,8 @@ export function useDesktopConnect() {
   const canRetry = ref(false)
   const checking = ref(false)
   let handoverTimer: ReturnType<typeof setTimeout> | undefined
+  /** False once the person left the page; a code that arrives later goes nowhere. */
+  let onPage = true
 
   const request = computed(() => parseDesktopConnectRequest(route.query))
 
@@ -111,10 +113,11 @@ export function useDesktopConnect() {
     viewState.value = 'busy'
     try {
       const { code } = await desktopApi.createPairingCode()
+      if (!onPage) return
       handoverTimer = setTimeout(() => fail('errorNoAnswer', true), HANDOVER_GRACE_MS)
       window.location.assign(desktopCallbackUrl(target, code))
     } catch (err) {
-      fail(...codeFailure(err))
+      if (onPage) fail(...codeFailure(err))
     }
   }
 
@@ -128,7 +131,10 @@ export function useDesktopConnect() {
     if (viewState.value === 'blocked') void checkAgain()
   })
   onMounted(() => void evaluate())
-  onUnmounted(() => clearTimeout(handoverTimer))
+  onUnmounted(() => {
+    onPage = false
+    clearTimeout(handoverTimer)
+  })
 
   return {
     ...account,

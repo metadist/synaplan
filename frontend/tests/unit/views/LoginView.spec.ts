@@ -52,7 +52,8 @@ vi.mock('@/composables/useBrandLogo', () => ({
 }))
 
 import LoginView from '@/views/LoginView.vue'
-import { rememberDesktopConnect } from '@/desktop-connect/resume'
+import { rememberDesktopConnect, takeDesktopConnectResume } from '@/desktop-connect/resume'
+import { setPendingRedirect } from '@/utils/pendingAuthRedirect'
 
 let router: ReturnType<typeof createRouter>
 
@@ -220,5 +221,77 @@ describe('LoginView after sign-in', () => {
     await signIn()
 
     expect(router.currentRoute.value.path).toBe('/login')
+  })
+})
+
+describe('LoginView social sign-in', () => {
+  const CONNECT = `/connect/desktop?port=50123&state=${'a'.repeat(64)}`
+
+  /** What the round trip to the provider will come back to. */
+  function keptDestination(): string | null {
+    const raw = sessionStorage.getItem('synaplan.pendingAuthRedirect')
+    return raw ? (JSON.parse(raw) as { path: string }).path : null
+  }
+
+  async function pressGoogle(path?: string) {
+    const wrapper = await mountView(path)
+    await flushPromises()
+    await wrapper.find('[data-testid="btn-social-google"]').trigger('click')
+    await flushPromises()
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        json: async () => ({ providers: [{ id: 'google', name: 'Google' }] }),
+      })
+    )
+    vi.stubGlobal('location', { ...window.location, href: 'http://localhost/login' })
+    localStorage.clear()
+    sessionStorage.clear()
+    authState.error.value = ''
+    authState.errorCode.value = null
+    config.auth.registrationEnabled = true
+    config.auth.signupPaused = false
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('leaves for the provider', async () => {
+    await pressGoogle()
+
+    expect(window.location.href).toContain('/api/v1/auth/google/login')
+    expect(keptDestination()).toBeNull()
+  })
+
+  it('keeps the connect page a new person left in another tab', async () => {
+    rememberDesktopConnect(CONNECT)
+
+    await pressGoogle()
+
+    expect(keptDestination()).toBe(CONNECT)
+  })
+
+  it('keeps the redirect it was given before anything else', async () => {
+    rememberDesktopConnect(CONNECT)
+
+    await pressGoogle('/login?redirect=/files')
+
+    expect(keptDestination()).toBe('/files')
+    expect(takeDesktopConnectResume()).toBe(CONNECT)
+  })
+
+  it('keeps a destination this tab already had before the connect page', async () => {
+    setPendingRedirect('/files')
+    rememberDesktopConnect(CONNECT)
+
+    await pressGoogle()
+
+    expect(keptDestination()).toBe('/files')
+    expect(takeDesktopConnectResume()).toBe(CONNECT)
   })
 })

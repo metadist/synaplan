@@ -321,6 +321,42 @@ describe('DesktopConnectView', () => {
       expect(find(wrapper, 'section-busy').text()).toContain(copy.handingOver)
     })
 
+    it('sends the browser nowhere when the person left before the code arrived', async () => {
+      vi.useFakeTimers()
+      let arrive!: (value: { code: string; expiresAt: number }) => void
+      createPairingCode.mockReturnValueOnce(
+        new Promise((resolve) => {
+          arrive = resolve
+        })
+      )
+      const { wrapper } = await mountAt(PAGE)
+      await find(wrapper, 'btn-connect').trigger('click')
+      wrapper.unmount()
+
+      arrive({ code: 'AB3K7Q2M', expiresAt: 0 })
+      await flushPromises()
+      vi.advanceTimersByTime(HANDOVER_GRACE_MS)
+
+      expect(assign).not.toHaveBeenCalled()
+    })
+
+    it('reports nothing when the code fails after the person left', async () => {
+      let refuse!: (reason: unknown) => void
+      createPairingCode.mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          refuse = reject
+        })
+      )
+      const { wrapper } = await mountAt(PAGE)
+      await find(wrapper, 'btn-connect').trigger('click')
+      wrapper.unmount()
+
+      refuse(new ApiError(429, 'slow down'))
+      await flushPromises()
+
+      expect(assign).not.toHaveBeenCalled()
+    })
+
     it('says so when the app never takes the code', async () => {
       vi.useFakeTimers()
       const { wrapper } = await mountAt(PAGE)
