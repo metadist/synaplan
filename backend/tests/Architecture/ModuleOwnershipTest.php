@@ -238,6 +238,7 @@ final class ModuleOwnershipTest extends TestCase
         'email_and_notifications' => [
             'GMAIL_USERNAME',
             'GMAIL_PASSWORD',
+            'SMART_MAILBOX_REQUIRE_AUTHENTICATED_SENDER',
             'DISCORD_WEBHOOK_URL',
             'MODEL_DISCOVERY_ENABLED',
         ],

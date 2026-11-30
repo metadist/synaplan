@@ -23,6 +23,10 @@ parameters:
     # The capacity watchdog runs unless SYNAPLAN_WATCHDOG is set to 0.
     synaplan_watchdog_default: '1'
 
+    # The smart mailbox answers confirmed senders only, unless
+    # SMART_MAILBOX_REQUIRE_AUTHENTICATED_SENDER is set to 0.
+    smart_mailbox_require_authenticated_sender_default: '1'
+
     # Deployment platform hint for the release-notice guide link. Optional and
     # additive: an unset (or unknown) value means the self-hosted guide, so
     # nothing breaks when a deployment does not set it. deploy/compose.yaml
@@ -875,6 +879,7 @@ services:
             $mailhogApiUrl: 'http://mailhog:8025/api/v2'
             $gmailUsername: '%env(GMAIL_USERNAME)%'
             $gmailPassword: '%env(GMAIL_PASSWORD)%'
+            $requireAuthenticatedSender: '%env(bool:default:smart_mailbox_require_authenticated_sender_default:SMART_MAILBOX_REQUIRE_AUTHENTICATED_SENDER)%'
 
     # Process Emails Command
     App\Command\ProcessEmailsCommand:

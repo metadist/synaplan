@@ -256,7 +256,7 @@ not pass them through from `deploy/.env`):
 
 | Variable | Adds |
 |----------|------|
-| `SYNAPLAN_SCHEDULER_SMART_MAILBOX=1` | `app:process-emails` every minute: the operator smart mailbox (`GMAIL_USERNAME` / `GMAIL_PASSWORD`) |
+| `SYNAPLAN_SCHEDULER_SMART_MAILBOX=1` | `app:process-emails` every minute: the operator smart mailbox (`GMAIL_USERNAME` / `GMAIL_PASSWORD`). It answers only senders Gmail confirmed; see [Email](EMAIL.md#smart-mailbox-poller-which-emails-get-an-answer) |
 | `SYNAPLAN_SCHEDULER_PRICE_SYNC=1` | `app:sync-model-prices` daily: writes LiteLLM prices into the model table; read [Pricing maintenance](PRICING_MAINTENANCE.md) first |
 
 ---

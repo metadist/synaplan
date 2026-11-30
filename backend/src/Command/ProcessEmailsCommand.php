@@ -103,6 +103,10 @@ class ProcessEmailsCommand extends Command
                 $results['total']
             ));
 
+            if (($results['refused'] ?? 0) > 0) {
+                $io->note(sprintf('%d emails left unanswered (unconfirmed sender or automatic mail)', $results['refused']));
+            }
+
             if ($results['failed'] > 0) {
                 $io->warning(sprintf('%d emails failed to process', $results['failed']));
                 foreach ($results['errors'] as $error) {
