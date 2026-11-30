@@ -11,7 +11,7 @@
   >
     <!-- Dim the glyph, not the button: .icon-ghost pins its own opacity. -->
     <HandThumbDownIcon
-      :class="['w-5 h-5 stroke-2', falsePositiveDisabled && 'opacity-50']"
+      :class="['w-4 h-4 stroke-2', falsePositiveDisabled && 'opacity-50']"
       aria-hidden="true"
     />
     <LockClosedIcon
@@ -29,7 +29,7 @@
     data-testid="btn-message-report"
     @click="emit('report')"
   >
-    <FlagIcon class="w-5 h-5 stroke-2" aria-hidden="true" />
+    <FlagIcon class="w-4 h-4 stroke-2" aria-hidden="true" />
   </button>
 </template>
 

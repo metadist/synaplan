@@ -616,9 +616,13 @@
           ]"
           data-testid="message-footer"
         >
-          <div class="flex items-center gap-1.5 min-w-0">
+          <!-- A user message puts the time on the far right, its icons left of it. -->
+          <div :class="['flex items-center gap-1.5 min-w-0', role === 'user' && 'order-last']">
             <span
-              class="text-xs flex-shrink-0 whitespace-nowrap txt-secondary mr-1"
+              :class="[
+                'text-xs flex-shrink-0 whitespace-nowrap txt-secondary',
+                role === 'user' ? 'ml-1' : 'mr-1',
+              ]"
               data-testid="message-time"
             >
               {{ formattedTime }}
@@ -645,9 +649,9 @@
               >
                 <CheckIcon
                   v-if="copied"
-                  class="w-5 h-5 stroke-2 text-green-600 dark:text-green-400"
+                  class="w-4 h-4 stroke-2 text-green-600 dark:text-green-400"
                 />
-                <ClipboardDocumentIcon v-else class="w-5 h-5 stroke-2" aria-hidden="true" />
+                <ClipboardDocumentIcon v-else class="w-4 h-4 stroke-2" aria-hidden="true" />
               </button>
 
               <template v-if="!isStreaming">
@@ -687,7 +691,7 @@
                     data-testid="btn-message-again"
                     @click.stop="!isGuestMode && handleSimpleAgain()"
                   >
-                    <ArrowPathIcon class="w-5 h-5 stroke-2" aria-hidden="true" />
+                    <ArrowPathIcon class="w-4 h-4 stroke-2" aria-hidden="true" />
                     <LockClosedIcon
                       v-if="isGuestMode"
                       class="w-3 h-3 text-amber-600 dark:text-amber-400 absolute -top-0.5 -right-0.5"
@@ -713,7 +717,7 @@
                       @click.stop="!isGuestMode && toggleModelDropdown()"
                       @keydown.escape="closeModelDropdown"
                     >
-                      <ArrowPathIcon class="w-5 h-5 stroke-2" aria-hidden="true" />
+                      <ArrowPathIcon class="w-4 h-4 stroke-2" aria-hidden="true" />
                       <LockClosedIcon
                         v-if="isGuestMode"
                         class="w-3 h-3 text-amber-600 dark:text-amber-400 absolute -top-0.5 -right-0.5"
@@ -761,7 +765,7 @@
                   data-testid="btn-message-info"
                   @click.stop="infoPopoverOpen = !infoPopoverOpen"
                 >
-                  <LightBulbIcon class="w-5 h-5 stroke-2" aria-hidden="true" />
+                  <LightBulbIcon class="w-4 h-4 stroke-2" aria-hidden="true" />
                 </button>
 
                 <Transition
@@ -972,7 +976,7 @@
               data-testid="btn-version-previous"
               @click="stepVersion(-1)"
             >
-              <ChevronLeftIcon class="w-5 h-5 stroke-2" />
+              <ChevronLeftIcon class="w-4 h-4 stroke-2" />
             </button>
             <span class="text-xs txt-secondary tabular-nums">
               {{
@@ -989,7 +993,7 @@
               data-testid="btn-version-next"
               @click="stepVersion(1)"
             >
-              <ChevronRightIcon class="w-5 h-5 stroke-2" />
+              <ChevronRightIcon class="w-4 h-4 stroke-2" />
             </button>
           </div>
           <button
@@ -1024,7 +1028,7 @@
               data-testid="btn-message-edit"
               @click="startEdit"
             >
-              <PencilIcon class="w-5 h-5 stroke-2" aria-hidden="true" />
+              <PencilIcon class="w-4 h-4 stroke-2" aria-hidden="true" />
             </button>
           </div>
         </div>

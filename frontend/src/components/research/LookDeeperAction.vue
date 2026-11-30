@@ -10,7 +10,7 @@
       @click="emit('look-deeper')"
     >
       <MagnifyingGlassPlusIcon
-        :class="['w-5 h-5 stroke-2', busy && 'opacity-50']"
+        :class="['w-4 h-4 stroke-2', busy && 'opacity-50']"
         aria-hidden="true"
       />
     </button>

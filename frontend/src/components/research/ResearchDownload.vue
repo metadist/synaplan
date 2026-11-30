@@ -13,8 +13,8 @@
       data-testid="btn-research-download"
       @click.stop="open = !open"
     >
-      <ResearchSpinner v-if="busy" class="w-5 h-5" />
-      <ArrowDownTrayIcon v-else class="w-5 h-5 stroke-2" aria-hidden="true" />
+      <ResearchSpinner v-if="busy" class="w-4 h-4" />
+      <ArrowDownTrayIcon v-else class="w-4 h-4 stroke-2" aria-hidden="true" />
     </button>
     <div
       v-if="open"
