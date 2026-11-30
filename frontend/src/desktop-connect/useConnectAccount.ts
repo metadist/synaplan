@@ -21,6 +21,8 @@ export function useConnectAccount() {
   const config = useConfigStore()
 
   const signedIn = computed(() => authStore.isAuthenticated)
+  /** Which account this is; `null` when nobody is signed in. */
+  const identity = computed(() => authStore.user?.id ?? null)
   const userEmail = computed(() => authStore.user?.email ?? '')
   const signupOpen = computed(() => isSelfSignupOpen(config.auth))
   const plansHref = computed(() => router.resolve('/subscription').href)
@@ -57,6 +59,7 @@ export function useConnectAccount() {
 
   return {
     signedIn,
+    identity,
     userEmail,
     signupOpen,
     plansHref,

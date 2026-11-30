@@ -10,6 +10,7 @@ const desktopEnabled = ref(true)
 const isAuthenticated = ref(true)
 const isPro = ref(true)
 const emailVerified = ref<boolean | undefined>(true)
+const account = ref({ id: 1, email: 'demo@synaplan.com' })
 const signupEnabled = ref(true)
 const logout = vi.fn()
 const refreshUser = vi.fn()
@@ -47,9 +48,7 @@ vi.mock('@/stores/auth', () => ({
       return isPro.value
     },
     get user() {
-      return isAuthenticated.value
-        ? { email: 'demo@synaplan.com', emailVerified: emailVerified.value }
-        : null
+      return isAuthenticated.value ? { ...account.value, emailVerified: emailVerified.value } : null
     },
     logout,
     refreshUser,
@@ -120,6 +119,7 @@ describe('DesktopConnectView', () => {
     isAuthenticated.value = true
     isPro.value = true
     emailVerified.value = true
+    account.value = { id: 1, email: 'demo@synaplan.com' }
     signupEnabled.value = true
     createPairingCode.mockReset().mockResolvedValue({ code: 'AB3K7Q2M', expiresAt: 0 })
     logout.mockReset().mockResolvedValue(undefined)
@@ -355,6 +355,66 @@ describe('DesktopConnectView', () => {
       await flushPromises()
 
       expect(assign).not.toHaveBeenCalled()
+    })
+
+    describe('when the account changes while a code is on its way', () => {
+      /** A code request whose answer the test hands over when it chooses to. */
+      function slowCode() {
+        let arrive!: (value: { code: string; expiresAt: number }) => void
+        createPairingCode.mockReturnValueOnce(
+          new Promise((resolve) => {
+            arrive = resolve
+          })
+        )
+        return () => arrive({ code: 'AB3K7Q2M', expiresAt: 0 })
+      }
+
+      it('does not connect the app to the account that was signed in before', async () => {
+        const arrive = slowCode()
+        const { wrapper } = await mountAt(PAGE)
+        await find(wrapper, 'btn-connect').trigger('click')
+
+        account.value = { id: 2, email: 'other@synaplan.com' }
+        await flushPromises()
+        arrive()
+        await flushPromises()
+
+        expect(assign).not.toHaveBeenCalled()
+        // The other account is asked on its own.
+        expect(find(wrapper, 'text-account').text()).toBe('other@synaplan.com')
+        expect(find(wrapper, 'btn-connect').exists()).toBe(true)
+      })
+
+      it('does not connect the app after the person signed out', async () => {
+        const arrive = slowCode()
+        const { wrapper } = await mountAt(PAGE)
+        await find(wrapper, 'btn-connect').trigger('click')
+
+        isAuthenticated.value = false
+        await flushPromises()
+        expect(find(wrapper, 'section-signed-out').exists()).toBe(true)
+        arrive()
+        await flushPromises()
+
+        expect(assign).not.toHaveBeenCalled()
+        expect(find(wrapper, 'section-signed-out').exists()).toBe(true)
+      })
+
+      it('stops waiting for the app once another account is here', async () => {
+        vi.useFakeTimers()
+        const { wrapper } = await mountAt(PAGE)
+        await find(wrapper, 'btn-connect').trigger('click')
+        await flushPromises()
+        expect(assign).toHaveBeenCalledTimes(1)
+
+        account.value = { id: 2, email: 'other@synaplan.com' }
+        await flushPromises()
+        vi.advanceTimersByTime(HANDOVER_GRACE_MS)
+        await flushPromises()
+
+        expect(find(wrapper, 'error-message').exists()).toBe(false)
+        expect(find(wrapper, 'text-account').text()).toBe('other@synaplan.com')
+      })
     })
 
     describe('when only the query changes', () => {

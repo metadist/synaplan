@@ -148,8 +148,16 @@ export function useDesktopConnect() {
     }
   }
 
-  // Signing in or out in another tab changes what this page may offer.
-  watch([account.signedIn, account.blocker], () => {
+  // Another account in another tab, or none: a code asked for the account
+  // before must not connect the app, so the person presses the button again.
+  watch(account.identity, () => {
+    if (viewState.value === 'loading' || viewState.value === 'error') return
+    round++
+    clearTimeout(handoverTimer)
+    settle()
+  })
+  // The same account gained a plan or a confirmed address, or lost one.
+  watch(account.blocker, () => {
     if (['signedOut', 'blocked', 'ready'].includes(viewState.value)) settle()
   })
   // Back, Forward, or the app asking again change only the query: same page,
