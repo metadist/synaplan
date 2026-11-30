@@ -839,9 +839,11 @@ final class SystemConfigServiceTest extends TestCase
     }
 
     /**
-     * FM21: with a module registry the Features tab must expose each
-     * MODULES.GATE_<ID> field and use the seeder's new-install default.
-     * The setUp() service omits $modules, so this path is not covered there.
+     * FM21: with a module registry the Features tab must expose the
+     * MODULES.GATE_<ID> field of every module that owns routes and use the
+     * seeder's new-install default. A module without routes has nothing the
+     * gate could close and gets no switch. The setUp() service omits
+     * $modules, so this path is not covered there.
      */
     public function testModuleGateSchemaDefaultsFollowTheSeeder(): void
     {
@@ -857,14 +859,21 @@ final class SystemConfigServiceTest extends TestCase
         ]);
 
         $fields = $service->getSchema()['fields'];
-        foreach (array_keys($modules) as $id) {
+        $withRoutes = 0;
+        foreach ($modules as $id => $module) {
             $key = FeatureFlagEnv::envVarFor(ModuleGateConfig::GROUP, ModuleGateConfig::settingFor($id));
+            if ([] === $module->routeNames()) {
+                $this->assertArrayNotHasKey($key, $fields, $id);
+                continue;
+            }
+            ++$withRoutes;
             $this->assertArrayHasKey($key, $fields, $id);
             $expected = '1' === ModuleGateSeeder::defaultValue($id) ? 'true' : 'false';
             $this->assertSame($expected, $fields[$key]['default'], $key);
             $this->assertSame(ModuleGateConfig::GROUP, $fields[$key]['dbGroup']);
             $this->assertSame(ModuleGateConfig::settingFor($id), $fields[$key]['dbKey']);
         }
+        $this->assertGreaterThan(0, $withRoutes);
     }
 
     /**
