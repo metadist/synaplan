@@ -9,9 +9,28 @@ use App\Service\Usage\CostCalculationService;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Clock\NativeClock;
 
 class ModelCatalogTest extends TestCase
 {
+    /**
+     * These tests pin the prices the catalog rows author. A dated step in
+     * {@see \App\Model\ScheduledPriceSteps} replaces an authored price once
+     * its date has passed, so the clock is held before every step.
+     * ScheduledPriceStepsTest covers the prices after each date.
+     */
+    protected function setUp(): void
+    {
+        Clock::set(new MockClock(new \DateTimeImmutable('2026-11-30 00:00:00', new \DateTimeZone('UTC'))));
+    }
+
+    protected function tearDown(): void
+    {
+        Clock::set(new NativeClock());
+    }
+
     public function testFindByServiceAndProviderId(): void
     {
         $results = ModelCatalog::find('groq:qwen/qwen3.6-27b:chat');

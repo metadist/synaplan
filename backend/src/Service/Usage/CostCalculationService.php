@@ -8,6 +8,7 @@ use App\DTO\CostResult;
 use App\Entity\Model;
 use App\Model\ImageTokenUsage;
 use App\Model\ModelCatalog;
+use App\Model\ScheduledPriceSteps;
 use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
 use App\Service\Voice\VoiceLiveMeter;
@@ -156,7 +157,7 @@ final readonly class CostCalculationService
     }
 
     /**
-     * @return array{price_in: string, price_out: string, in_unit: string, out_unit: string, cache_price_in: string|null, source: string}
+     * @return array{price_in: string, price_out: string, in_unit: string, out_unit: string, cache_price_in: string|null, source: string, scheduled_step?: string}
      */
     private function getPriceSnapshot(Model $model, ?int $timestamp): array
     {
@@ -166,27 +167,66 @@ final readonly class CostCalculationService
         $historyEntry = $this->priceHistoryRepository->findPriceAtTimestamp($model, $dateTime);
 
         if ($historyEntry) {
-            return [
+            return $this->withScheduledStep($model, [
                 'price_in' => $historyEntry->getPriceIn(),
                 'price_out' => $historyEntry->getPriceOut(),
                 'in_unit' => $historyEntry->getInUnit(),
                 'out_unit' => $historyEntry->getOutUnit(),
                 'cache_price_in' => $historyEntry->getCachePriceIn(),
                 'source' => 'history',
-            ];
+            ], $dateTime);
         }
 
         // Fallback to current model prices
         $cachePrice = $model->getJson()['cache_read_price_per_1M'] ?? null;
 
-        return [
+        return $this->withScheduledStep($model, [
             'price_in' => number_format($model->getPriceIn(), 8, '.', ''),
             'price_out' => number_format($model->getPriceOut(), 8, '.', ''),
             'in_unit' => $model->getInUnit(),
             'out_unit' => $model->getOutUnit(),
             'cache_price_in' => null !== $cachePrice ? number_format((float) $cachePrice, 8, '.', '') : null,
             'source' => 'model',
-        ];
+        ], $dateTime);
+    }
+
+    /**
+     * Bill a price the provider announced for a fixed date from that date on,
+     * by the request's own time. The stored row only follows on the next seed
+     * run, and a price sync can move early or late, so the stored price alone
+     * would bill the wrong side around the date. A stored price that is
+     * neither side of the step is an operator's or the sync's own value and is
+     * billed as stored. `scheduled_step` records the step's date whenever the
+     * billed price differs from the stored one.
+     *
+     * @param array{price_in: string, price_out: string, in_unit: string, out_unit: string, cache_price_in: string|null, source: string} $snapshot
+     *
+     * @return array{price_in: string, price_out: string, in_unit: string, out_unit: string, cache_price_in: string|null, source: string, scheduled_step?: string}
+     */
+    private function withScheduledStep(Model $model, array $snapshot, \DateTimeInterface $at): array
+    {
+        $inForce = ScheduledPriceSteps::priceAt($model->getService(), $model->getProviderId(), [
+            'priceIn' => (float) $snapshot['price_in'],
+            'priceOut' => (float) $snapshot['price_out'],
+            'cacheRead' => null !== $snapshot['cache_price_in'] ? (float) $snapshot['cache_price_in'] : null,
+            'inUnit' => $snapshot['in_unit'],
+            'outUnit' => $snapshot['out_unit'],
+        ], $at);
+        if (null === $inForce) {
+            return $snapshot;
+        }
+
+        $stepped = $snapshot;
+        $stepped['price_in'] = number_format($inForce['priceIn'], 8, '.', '');
+        $stepped['price_out'] = number_format($inForce['priceOut'], 8, '.', '');
+        $stepped['cache_price_in'] = null !== $inForce['cacheRead'] ? number_format($inForce['cacheRead'], 8, '.', '') : null;
+
+        if ((float) $stepped['price_in'] === (float) $snapshot['price_in'] && (float) $stepped['price_out'] === (float) $snapshot['price_out']) {
+            return $snapshot;
+        }
+        $stepped['scheduled_step'] = $inForce['effectiveFrom'];
+
+        return $stepped;
     }
 
     /**
