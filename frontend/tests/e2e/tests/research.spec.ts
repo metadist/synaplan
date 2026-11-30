@@ -567,5 +567,18 @@ test.describe('@ci @research Research the chat starts on its own', () => {
     await expect(section.locator('[data-testid="text-research-lead-note"]')).toContainText(
       'always use the model selected in your chat'
     )
+
+    // The slots open the same model menu as the default models above, without saving anything.
+    const reading = section.locator('[data-testid="select-research-reading-model"]')
+    await reading.click()
+    await expect(reading).toHaveAttribute('aria-expanded', 'true')
+    await expect(
+      section.locator('[data-testid="btn-select-research-reading-model-auto"]')
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(section.locator('[data-testid="menu-select-research-reading-model"]')).toHaveCount(
+      0
+    )
+    await expect(reading).toBeFocused()
   })
 })

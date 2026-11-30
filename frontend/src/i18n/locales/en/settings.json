@@ -378,7 +378,6 @@
       "intro": "Choose the voice for live conversations. Your voice goes to {company} while you talk, and the cost uses the same monthly usage budget as chat.",
       "model": "Voice model",
       "voice": "Voice",
-      "captions": "Show captions while you talk",
       "save": "Save",
       "saved": "Saved.",
       "saveFailed": "Could not save voice settings.",

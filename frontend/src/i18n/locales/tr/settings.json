@@ -374,7 +374,6 @@
       "intro": "Canlı konuşmalar için sesi seçin. Konuşurken sesiniz {company} şirketine gider ve maliyet, sohbetle aynı aylık kullanım bütçesini kullanır.",
       "model": "Ses modeli",
       "voice": "Ses",
-      "captions": "Konuşurken altyazıları göster",
       "save": "Kaydet",
       "saved": "Kaydedildi.",
       "saveFailed": "Ses ayarları kaydedilemedi.",

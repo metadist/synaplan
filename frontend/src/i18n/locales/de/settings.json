@@ -378,7 +378,6 @@
       "intro": "Wähle die Stimme für Live-Gespräche. Deine Stimme geht an {company}, solange du sprichst, und die Kosten nutzen dasselbe monatliche Nutzungsbudget wie der Chat.",
       "model": "Sprachmodell",
       "voice": "Stimme",
-      "captions": "Untertitel während des Gesprächs zeigen",
       "save": "Speichern",
       "saved": "Gespeichert.",
       "saveFailed": "Die Spracheinstellungen konnten nicht gespeichert werden.",

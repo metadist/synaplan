@@ -373,7 +373,6 @@
       "intro": "Elige la voz para las conversaciones en vivo. Tu voz va a {company} mientras hablas, y el coste usa el mismo presupuesto mensual de uso que el chat.",
       "model": "Modelo de voz",
       "voice": "Voz",
-      "captions": "Mostrar subtítulos mientras hablas",
       "save": "Guardar",
       "saved": "Guardado.",
       "saveFailed": "No se pudieron guardar los ajustes de voz.",

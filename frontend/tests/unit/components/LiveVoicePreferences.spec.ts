@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import LiveVoicePreferences from '@/components/config/LiveVoicePreferences.vue'
-import { captionsPreferred, setCaptionsPreferred } from '@/services/liveVoice/preferences'
 
 const fetchLiveVoiceOptions = vi.hoisted(() => vi.fn())
 const setLiveVoiceConsent = vi.hoisted(() => vi.fn())
@@ -23,22 +22,14 @@ describe('LiveVoicePreferences', () => {
     setLiveVoiceConsent.mockReset()
     success.mockReset()
     notifyError.mockReset()
-    setCaptionsPreferred(true)
   })
 
-  it('stores the captions choice on the native checkbox', async () => {
+  it('offers no captions switch and hides withdraw until permission was given', async () => {
     fetchLiveVoiceOptions.mockResolvedValue({ consentGiven: false })
     const wrapper = mount(LiveVoicePreferences)
     await flushPromises()
 
-    const box = wrapper.get('[data-testid="check-live-voice-captions"]')
-    expect(box.classes()).not.toContain('checkbox-brand')
-    expect((box.element as HTMLInputElement).checked).toBe(true)
-
-    await box.setValue(false)
-
-    expect(captionsPreferred()).toBe(false)
-    expect(localStorage.getItem('synaplan.liveVoice.captions')).toBe('0')
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="btn-live-voice-withdraw"]').exists()).toBe(false)
   })
 

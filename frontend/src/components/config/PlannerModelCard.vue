@@ -1,8 +1,9 @@
 <template>
-  <div class="surface-card overflow-hidden" data-testid="section-routing-planner-model">
+  <div class="surface-card" data-testid="section-routing-planner-model">
     <button
       type="button"
       class="w-full p-6 flex items-start justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+      :class="expanded ? 'rounded-t-[inherit]' : 'rounded-[inherit]'"
       :aria-expanded="expanded"
       data-testid="btn-toggle-agent-models"
       @click="expanded = !expanded"
@@ -52,74 +53,50 @@
       class="px-6 pb-6 pt-2 border-t border-light-border/30 dark:border-dark-border/20 space-y-4"
       data-testid="panel-agent-models"
     >
-      <div class="grid grid-cols-1 gap-4" :class="researchEnabled ? 'md:grid-cols-3' : 'max-w-md'">
+      <div class="grid grid-cols-1 gap-5" :class="researchEnabled ? 'md:grid-cols-3' : 'max-w-md'">
         <div>
-          <label class="block text-sm font-medium txt-primary mb-1" for="planner-model-select">
-            {{ $t('config.routing.plannerSlotLabel') }}
-          </label>
-          <select
-            id="planner-model-select"
-            :value="plannerModelId ?? ''"
+          <ModelSelectMenu
+            menu-key="planner-model"
+            :label="$t('config.routing.plannerSlotLabel')"
+            :models="plannerModels"
+            :model-value="plannerModelId"
+            :auto-label="$t('config.routing.plannerModelAuto')"
             :disabled="loading || savingSlot === 'modelId'"
-            class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed"
-            data-testid="select-planner-model"
-            @change="onChange('modelId', ($event.target as HTMLSelectElement).value)"
-          >
-            <option value="">{{ $t('config.routing.plannerModelAuto') }}</option>
-            <option v-for="model in plannerModels" :key="model.id" :value="model.id">
-              {{ model.name }} ({{ model.service }})
-            </option>
-          </select>
+            test-id="select-planner-model"
+            @update:model-value="onChange('modelId', $event)"
+          />
           <p class="text-xs txt-secondary mt-1.5">
             {{ $t('config.routing.plannerSlotHint') }}
           </p>
         </div>
 
         <div v-if="researchEnabled" data-testid="slot-research-reading">
-          <label
-            class="block text-sm font-medium txt-primary mb-1"
-            for="research-reading-model-select"
-          >
-            {{ $t('config.routing.readingSlotLabel') }}
-          </label>
-          <select
-            id="research-reading-model-select"
-            :value="readingModelId ?? ''"
+          <ModelSelectMenu
+            menu-key="research-reading-model"
+            :label="$t('config.routing.readingSlotLabel')"
+            :models="plannerModels"
+            :model-value="readingModelId"
+            :auto-label="$t('config.routing.readingModelAuto')"
             :disabled="loading || savingSlot === 'readingModelId'"
-            class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed"
-            data-testid="select-research-reading-model"
-            @change="onChange('readingModelId', ($event.target as HTMLSelectElement).value)"
-          >
-            <option value="">{{ $t('config.routing.readingModelAuto') }}</option>
-            <option v-for="model in plannerModels" :key="model.id" :value="model.id">
-              {{ model.name }} ({{ model.service }})
-            </option>
-          </select>
+            test-id="select-research-reading-model"
+            @update:model-value="onChange('readingModelId', $event)"
+          />
           <p class="text-xs txt-secondary mt-1.5">
             {{ $t('config.routing.readingSlotHint') }}
           </p>
         </div>
 
         <div v-if="researchEnabled" data-testid="slot-research-checking">
-          <label
-            class="block text-sm font-medium txt-primary mb-1"
-            for="research-checking-model-select"
-          >
-            {{ $t('config.routing.checkingSlotLabel') }}
-          </label>
-          <select
-            id="research-checking-model-select"
-            :value="checkingModelId ?? ''"
+          <ModelSelectMenu
+            menu-key="research-checking-model"
+            :label="$t('config.routing.checkingSlotLabel')"
+            :models="plannerModels"
+            :model-value="checkingModelId"
+            :auto-label="$t('config.routing.checkingModelAuto')"
             :disabled="loading || savingSlot === 'checkingModelId'"
-            class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed"
-            data-testid="select-research-checking-model"
-            @change="onChange('checkingModelId', ($event.target as HTMLSelectElement).value)"
-          >
-            <option value="">{{ $t('config.routing.checkingModelAuto') }}</option>
-            <option v-for="model in plannerModels" :key="model.id" :value="model.id">
-              {{ model.name }} ({{ model.service }})
-            </option>
-          </select>
+            test-id="select-research-checking-model"
+            @update:model-value="onChange('checkingModelId', $event)"
+          />
           <p class="text-xs txt-secondary mt-1.5">
             {{ $t('config.routing.checkingSlotHint') }}
           </p>
@@ -141,6 +118,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDownIcon, CpuChipIcon } from '@heroicons/vue/24/outline'
+import ModelSelectMenu from '@/components/config/ModelSelectMenu.vue'
 import {
   getModels,
   getPlannerModel,
@@ -187,8 +165,8 @@ async function load(): Promise<void> {
   }
 }
 
-async function onChange(slot: AgentSlotKey, rawValue: string): Promise<void> {
-  const nextId = rawValue === '' ? null : Number(rawValue)
+async function onChange(slot: AgentSlotKey, nextId: number | null): Promise<void> {
+  if (nextId !== null && !plannerModels.value.some((model) => model.id === nextId)) return
   const slotRef =
     slot === 'readingModelId'
       ? readingModelId

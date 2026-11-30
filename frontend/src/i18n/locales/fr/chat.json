@@ -345,8 +345,6 @@
       "warnBanner": "Environ {seconds} secondes restent dans votre budget mensuel. La conversation se terminera par un court au revoir.",
       "mute": "Couper le son",
       "unmute": "Réactiver le son",
-      "captionsOn": "Sous-titres activés",
-      "captionsOff": "Sous-titres désactivés",
       "end": "Terminer",
       "companyLine": "Votre voix est envoyée à {company} pendant que vous parlez.",
       "touchesLine": "Les réponses peuvent utiliser vos notes. La transcription est enregistrée dans ce chat.",

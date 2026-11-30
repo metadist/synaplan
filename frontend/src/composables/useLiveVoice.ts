@@ -24,11 +24,7 @@ import { openDirectVoice } from '@/services/liveVoice/webrtc'
 import { voiceCompany } from '@/services/liveVoice/company'
 import { liveCueForTransition, playLiveCue } from '@/services/liveVoice/cues'
 import { nextLivePhase, type LivePhase } from '@/services/liveVoice/machine'
-import {
-  captionsPreferredRef,
-  resolveLiveVoice,
-  setCaptionsPreferred,
-} from '@/services/liveVoice/preferences'
+import { resolveLiveVoice } from '@/services/liveVoice/preferences'
 import {
   liveEndReason,
   liveErrorReason,
@@ -64,7 +60,6 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   const consentOpen = ref(false)
   const reason = ref<LiveEndReason>('provider_error')
   const muted = ref(false)
-  const captions = captionsPreferredRef()
   const level = ref(0)
   const outLevel = ref(0)
   const secondsLeft = ref<number | null>(null)
@@ -511,10 +506,6 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     audio?.setMuted(muted.value)
   }
 
-  function toggleCaptions() {
-    setCaptionsPreferred(!captions.value)
-  }
-
   function dismiss() {
     liveRun += 1
     teardown()
@@ -554,7 +545,6 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     consentOpen,
     reason,
     muted,
-    captions,
     level,
     outLevel,
     secondsLeft,
@@ -572,7 +562,6 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     declineConsent,
     end,
     toggleMute,
-    toggleCaptions,
     dismiss,
   }
 }
