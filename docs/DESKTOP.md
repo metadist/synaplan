@@ -181,6 +181,40 @@ Flow:
    stores the key in the OS secret store.
 4. The client polls with the key from then on.
 
+### Connect from the app (`/connect/desktop`)
+
+A client that offers *Connect this computer* spares the person steps 1 and 2.
+It needs no endpoint of its own: the page mints a code with the same
+`POST /pairing-codes` and the client calls the same `POST /pair`.
+
+1. The client waits on a loopback port and opens
+   `/connect/desktop?port=<port>&state=<state>&name=<computer>` in the browser.
+   `state` is a value the client made up for this attempt.
+2. The page (`DesktopConnectView.vue`) asks the person to sign in, or to create
+   an account first. On an install that sells plans it names what is missing
+   — a paid plan (the plans open in a new tab) or a confirmed address — and
+   continues by itself when the person comes back to the tab.
+3. The person presses *Connect this computer*. The page mints a code and sends
+   the browser to `http://127.0.0.1:<port>/callback?code=<code>&state=<state>`.
+4. The client checks the `state`, exchanges the code with `POST /pair` and
+   keeps the key. The key never reaches the browser.
+
+What the page guarantees (`frontend/src/desktop-connect/handoff.ts`):
+
+- The target is always `127.0.0.1`. `port` must be a number from 1024 to
+  65535 and `state` 32 to 128 URL-safe characters, each sent once. Anything
+  else is "not opened by the app" and gets no code.
+- A code is minted only on the person's click, never on page load, and the
+  page says which account and which computer it is for.
+- A link sent by somebody else cannot do more than hand a code to a program
+  already listening on the person's own computer; the page tells them to
+  continue only if they started this in the app themselves.
+
+A new person confirms their address from a mail, and that link opens another
+tab. The first sign-in there leads back to the connect page once
+(`desktop-connect/resume.ts`, a note in `localStorage` that lasts half an hour
+and only ever points at `/connect/desktop`).
+
 ## The job contract
 
 Frozen at **`protocol: 1`** (Sprint A3 / DS18). Every enum is closed; the wire

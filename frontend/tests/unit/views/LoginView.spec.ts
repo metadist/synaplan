@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -32,11 +32,12 @@ vi.mock('@/composables/useSignupChallenge', () => ({
 const authState = vi.hoisted(() => ({
   error: { value: '' },
   errorCode: { value: null as string | null },
+  login: vi.fn(),
 }))
 
 vi.mock('@/composables/useAuth', () => ({
   useAuth: () => ({
-    login: vi.fn(),
+    login: (...args: unknown[]) => authState.login(...args),
     error: authState.error,
     errorCode: authState.errorCode,
     loading: { value: false },
@@ -51,18 +52,23 @@ vi.mock('@/composables/useBrandLogo', () => ({
 }))
 
 import LoginView from '@/views/LoginView.vue'
+import { rememberDesktopConnect } from '@/desktop-connect/resume'
 
-async function mountView() {
-  const router = createRouter({
+let router: ReturnType<typeof createRouter>
+
+async function mountView(path = '/login') {
+  router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<div />' } },
       { path: '/login', name: 'login', component: { template: '<div />' } },
       { path: '/register', name: 'register', component: { template: '<div />' } },
       { path: '/forgot-password', name: 'forgot-password', component: { template: '<div />' } },
+      { path: '/connect/desktop', component: { template: '<div />' } },
+      { path: '/files', component: { template: '<div />' } },
     ],
   })
-  await router.push('/login')
+  await router.push(path)
   await router.isReady()
   return mount(LoginView, {
     global: {
@@ -153,5 +159,66 @@ describe('LoginView unverified email', () => {
     expect(wrapper.find('[data-testid="alert-login-unverified"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="alert-login-error"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Email not verified')
+  })
+})
+
+describe('LoginView after sign-in', () => {
+  const CONNECT = `/connect/desktop?port=50123&state=${'a'.repeat(64)}`
+
+  async function signIn(path?: string) {
+    const wrapper = await mountView(path)
+    await flushPromises()
+    await wrapper.find('#email').setValue('person@example.com')
+    await wrapper.find('#password').setValue('a-password')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ providers: [] }) }))
+    vi.useFakeTimers()
+    localStorage.clear()
+    sessionStorage.clear()
+    authState.error.value = ''
+    authState.errorCode.value = null
+    authState.login.mockReset().mockResolvedValue(true)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('lands on the start page when nothing is waiting', async () => {
+    await signIn()
+
+    expect(router.currentRoute.value.fullPath).toBe('/')
+  })
+
+  it('goes back to the connect page a new person left in another tab', async () => {
+    rememberDesktopConnect(CONNECT)
+
+    await signIn()
+
+    expect(router.currentRoute.value.fullPath).toBe(CONNECT)
+  })
+
+  it('follows the redirect it was given before anything else', async () => {
+    rememberDesktopConnect(CONNECT)
+
+    await signIn('/login?redirect=/files')
+
+    expect(router.currentRoute.value.fullPath).toBe('/files')
+  })
+
+  it('stays on the sign-in page when the sign-in fails', async () => {
+    authState.login.mockResolvedValue(false)
+    rememberDesktopConnect(CONNECT)
+
+    await signIn()
+
+    expect(router.currentRoute.value.path).toBe('/login')
   })
 })

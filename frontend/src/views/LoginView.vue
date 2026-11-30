@@ -440,6 +440,7 @@ import UnverifiedLoginHint from '@/components/verification/UnverifiedLoginHint.v
 import { FIRST_RUN_ADMIN_EMAIL, FIRST_RUN_ADMIN_PASSWORD } from '@/constants/firstRunAdmin'
 import { firstRunLandingPath } from '@/composables/useFirstRunSetup'
 import { consumePendingRedirect, isSafeRedirectPath } from '@/utils/pendingAuthRedirect'
+import { takeDesktopConnectResume } from '@/desktop-connect/resume'
 
 const router = useRouter()
 const route = useRoute()
@@ -605,7 +606,7 @@ const handleLogin = async () => {
       setTimeout(() => {
         const fromQuery = router.currentRoute.value.query.redirect as string | undefined
         const queryPath = isSafeRedirectPath(fromQuery) ? fromQuery : null
-        router.push(queryPath ?? consumePendingRedirect() ?? '/')
+        router.push(queryPath ?? consumePendingRedirect() ?? takeDesktopConnectResume() ?? '/')
       }, 400)
     }
   } finally {
@@ -617,7 +618,7 @@ const handleSocialLogin = async (provider: string) => {
   const redirect = route.query.redirect as string | undefined
   if (await signInWith(provider, redirect)) {
     const queryPath = isSafeRedirectPath(redirect) ? redirect : null
-    router.push(queryPath ?? consumePendingRedirect() ?? '/')
+    router.push(queryPath ?? consumePendingRedirect() ?? takeDesktopConnectResume() ?? '/')
   }
 }
 </script>

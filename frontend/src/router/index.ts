@@ -38,6 +38,7 @@ import type { SupportedLanguage } from '@/i18n'
 import { inferNavContext } from '@/router/navContext'
 import { settingsLocationFor } from '@/composables/useSettingsSections'
 import { settingsRoutes } from '@/router/settingsRoutes'
+import { connectRoutes } from '@/router/connectRoutes'
 import { assistantsRouteGuard } from '@/router/assistantGuards'
 import { capacityRoute } from '@/router/capacityRoute'
 import { aiModelsTabRedirect, routingRedirect, topicsRedirect } from '@/router/aiSettingsRedirects'
@@ -175,45 +176,7 @@ const router = createRouter({
       component: () => import('../components/auth/OAuthCallback.vue'),
       meta: { requiresAuth: false, public: true, titleKey: 'pageTitles.login', i18n: ['auth'] },
     },
-    {
-      // Partner-platform confirm card (Nextcloud / ownCloud / Outlook).
-      // Outlook keeps working when PLATFORM_LINKS is off. Synamail still
-      // opens /addin/connect; that route redirects here with client=outlook.
-      path: '/connect/platform',
-      name: 'platform-connect',
-      component: () => import('@/views/PlatformConnectView.vue'),
-      meta: {
-        requiresAuth: false,
-        public: true,
-        titleKey: 'pageTitles.platformConnect',
-        i18n: ['admin'],
-      },
-    },
-    {
-      // Consent for a cloud asking to act for the person (OAuth2). The
-      // cloud's server pushed the request; /oauth/authorize sends the
-      // browser here with its id under ?request=.
-      path: '/connect/cloud',
-      name: 'cloud-consent',
-      component: () => import('@/views/CloudConsentView.vue'),
-      meta: {
-        requiresAuth: false,
-        public: true,
-        titleKey: 'pageTitles.platformConnect',
-        i18n: ['admin'],
-      },
-    },
-    {
-      // Kept so Synamail's buildDialogUrl stays unchanged. Every query
-      // param survives; client=outlook is forced last so a forged client
-      // on this legacy path cannot switch delivery mode.
-      path: '/addin/connect',
-      name: 'addin-connect',
-      redirect: (to) => ({
-        path: '/connect/platform',
-        query: { ...to.query, client: 'outlook' },
-      }),
-    },
+    ...connectRoutes,
     {
       path: '/logged-out',
       name: 'logged-out',
