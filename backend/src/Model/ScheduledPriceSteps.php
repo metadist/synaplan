@@ -42,6 +42,9 @@ final class ScheduledPriceSteps
 
     private const GOOGLE_PRICING_URL = 'https://aistudio.google.com/docs/pricing';
 
+    /** @var array<string, \DateTimeImmutable> 00:00 UTC of each `effectiveFrom` */
+    private static array $startsAt = [];
+
     /**
      * @var array<string, array{
      *     effectiveFrom: string,
@@ -193,7 +196,10 @@ final class ScheduledPriceSteps
 
     private static function isInForce(string $effectiveFrom, \DateTimeInterface $at): bool
     {
-        return $at >= new \DateTimeImmutable($effectiveFrom.' 00:00:00', new \DateTimeZone('UTC'));
+        // ModelCatalog::all() asks on every call, so each date is parsed once.
+        self::$startsAt[$effectiveFrom] ??= new \DateTimeImmutable($effectiveFrom.' 00:00:00', new \DateTimeZone('UTC'));
+
+        return $at >= self::$startsAt[$effectiveFrom];
     }
 
     /**

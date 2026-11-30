@@ -682,7 +682,7 @@ A provider sometimes publishes both sides of a price change in advance ("$2.00 t
 
 Read from Google's [pricing page](https://aistudio.google.com/docs/pricing) on 2026-11-30. Gemini 4 Neon and Hydrogen have no dated price.
 
-- **Billing** switches at the date by the request's own time. `CostCalculationService` asks the registry for every per-token request, so no deploy is needed, and a usage row billed off the stored price records the step's date as `scheduled_step` in its price snapshot.
+- **Billing** switches at the date by the request's own time. `CostCalculationService` asks the registry for every per-token request, so no deploy is needed, and a usage row billed off the stored price records the step's date as `scheduled_step` in its price snapshot. The chat-run budget check (`ChatRunRates`) estimates with the same price in force.
 - **`BMODELS`** follows on the next `app:seed` (every container start): `ModelCatalog::all()` hands out the price in force, so the seeder writes it like any other catalog price change, and a fresh install starts on it. Until that seed the admin list still shows the earlier price while billing already uses the later one.
 - **A stored price that is neither side of the step is left alone.** An operator's own price, or a LiteLLM value that is neither, is billed as stored. A stored price that is the *other* side (a sync that moved early, or a row not seeded since the date) is billed at the side in force.
 - **The step starts at 00:00 UTC.** Google does not publish the hour. UTC is the earliest reading, so a request is never billed below what Google charges for it.
