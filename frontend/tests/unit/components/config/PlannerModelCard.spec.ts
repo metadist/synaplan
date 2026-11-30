@@ -155,6 +155,26 @@ describe('PlannerModelCard', () => {
     wrapper.unmount()
   })
 
+  it('names a saved model that left the list instead of showing Auto', async () => {
+    getPlannerModel.mockResolvedValue({
+      success: true,
+      modelId: 999,
+      fallbackModelId: 12,
+      researchEnabled: false,
+      readingModelId: null,
+      checkingModelId: null,
+    })
+
+    const wrapper = mount(PlannerModelCard, mountOptions)
+    await flushPromises()
+    await wrapper.get('[data-testid="btn-toggle-agent-models"]').trigger('click')
+
+    const planner = wrapper.get('[data-testid="select-planner-model"]')
+    expect(planner.text()).toContain('Saved model is no longer available')
+    expect(planner.attributes('aria-labelledby')).toBe('planner-model-label planner-model-value')
+    expect(wrapper.get('[data-testid="badge-agent-models-summary"]').text()).toBe('1 custom')
+  })
+
   it('hides the research slots and lead note when research is turned off (U11)', async () => {
     getPlannerModel.mockResolvedValue({
       success: true,

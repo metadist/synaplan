@@ -810,6 +810,7 @@
       "plannerModelDesc": "Choisissez quel modèle IA découpe les demandes complexes en cartes de tâches. Passez à un autre modèle si le vôtre par défaut est indisponible (p. ex. limité en débit).",
       "plannerModelLabel": "Modèle",
       "plannerModelAuto": "Auto (utiliser le modèle de tri)",
+      "agentModelUnavailable": "Le modèle enregistré n'est plus disponible",
       "plannerModelFallbackHint": "Aucun modèle de planificateur sélectionné — le planificateur utilise votre modèle de tri.",
       "plannerModelSaved": "Modèle du planificateur enregistré.",
       "plannerModelSaveFailed": "Échec de l’enregistrement du modèle du planificateur.",

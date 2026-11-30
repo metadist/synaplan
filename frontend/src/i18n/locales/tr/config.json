@@ -567,6 +567,7 @@
       "plannerModelDesc": "Karmaşık istekleri görev kartlarına ayıran yapay zeka modelini seçin. Varsayılanınız kullanılamıyorsa (ör. hız sınırı) başka bir modele geçin.",
       "plannerModelLabel": "Model",
       "plannerModelAuto": "Otomatik (Sıralama modelini kullan)",
+      "agentModelUnavailable": "Kaydedilen model artık kullanılamıyor",
       "plannerModelFallbackHint": "Planlayıcı modeli seçilmedi — planlayıcı Sıralama modelinizi kullanır.",
       "plannerModelSaved": "Planlayıcı modeli kaydedildi.",
       "plannerModelSaveFailed": "Planlayıcı modeli kaydedilemedi.",

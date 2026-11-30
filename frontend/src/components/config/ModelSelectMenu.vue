@@ -13,13 +13,13 @@
         aria-haspopup="listbox"
         :aria-expanded="open"
         :aria-controls="menuId"
-        :aria-labelledby="labelId"
+        :aria-labelledby="`${labelId} ${valueId}`"
         :data-testid="testId"
         @click="toggle"
       >
         <span class="flex items-center gap-2 truncate">
-          <span class="truncate" :class="{ 'txt-model-placeholder': !selected }">
-            {{ selected?.name ?? autoLabel }}
+          <span :id="valueId" class="truncate" :class="{ 'txt-model-placeholder': !selected }">
+            {{ triggerText }}
           </span>
           <ModelCostBadge
             v-if="selected"
@@ -119,10 +119,12 @@ const props = withDefaults(
     /** First row and trigger text while no model is picked. */
     autoLabel: string
     testId: string
+    /** Trigger text while the saved model is no longer in the list. */
+    unavailableLabel?: string
     capability?: string
     disabled?: boolean
   }>(),
-  { capability: 'CHAT', disabled: false }
+  { unavailableLabel: undefined, capability: 'CHAT', disabled: false }
 )
 
 const emit = defineEmits<{
@@ -141,7 +143,14 @@ const filter = ref('')
 
 const labelId = computed(() => `${props.menuKey}-label`)
 const menuId = computed(() => `${props.menuKey}-menu`)
+const valueId = computed(() => `${props.menuKey}-value`)
 const selected = computed(() => props.models.find((model) => model.id === props.modelValue) ?? null)
+/** A saved model that left the list is not "Auto": say so instead of hiding the override. */
+const triggerText = computed(() => {
+  if (selected.value) return selected.value.name
+  if (props.modelValue !== null && props.unavailableLabel) return props.unavailableLabel
+  return props.autoLabel
+})
 const showFilter = computed(() => props.models.length >= FILTER_MIN)
 
 const triggerClass = computed(() => [
@@ -152,7 +161,10 @@ const triggerClass = computed(() => [
 ])
 
 function normalize(value: string): string {
-  return value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
 }
 
 const visibleModels = computed(() => {
