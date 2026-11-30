@@ -811,6 +811,7 @@
       "plannerModelDesc": "Wählen Sie, welches KI-Modell komplexe Anfragen in Aufgabenkarten zerlegt. Wechseln Sie zu einem anderen Modell, wenn Ihr Standard nicht verfügbar ist (z. B. ratenbegrenzt).",
       "plannerModelLabel": "Modell",
       "plannerModelAuto": "Automatisch (Sortier-Modell verwenden)",
+      "agentModelUnavailable": "Gespeichertes Modell ist nicht mehr verfügbar",
       "plannerModelFallbackHint": "Kein Planer-Modell ausgewählt – der Planer verwendet Ihr Sortier-Modell.",
       "plannerModelSaved": "Planer-Modell gespeichert.",
       "plannerModelSaveFailed": "Planer-Modell konnte nicht gespeichert werden.",

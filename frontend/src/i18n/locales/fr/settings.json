@@ -378,7 +378,6 @@
       "intro": "Choisissez la voix des conversations en direct. Votre voix est envoyée à {company} pendant que vous parlez, et le coût utilise le même budget d’utilisation mensuel que le chat.",
       "model": "Modèle vocal",
       "voice": "Voix",
-      "captions": "Afficher les sous-titres pendant que vous parlez",
       "save": "Enregistrer",
       "saved": "Enregistré.",
       "saveFailed": "Les réglages de la voix n’ont pas pu être enregistrés.",

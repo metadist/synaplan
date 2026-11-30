@@ -345,8 +345,6 @@
       "warnBanner": "About {seconds} seconds left in your monthly budget. The conversation will end with a short goodbye.",
       "mute": "Mute",
       "unmute": "Unmute",
-      "captionsOn": "Captions on",
-      "captionsOff": "Captions off",
       "end": "End",
       "companyLine": "Your voice goes to {company} while you talk.",
       "touchesLine": "Answers can use your notes. The transcript is saved in this chat.",

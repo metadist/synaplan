@@ -342,8 +342,6 @@
       "warnBanner": "Aylık bütçenizde yaklaşık {seconds} saniye kaldı. Konuşma kısa bir veda ile bitecek.",
       "mute": "Sessiz",
       "unmute": "Sesi aç",
-      "captionsOn": "Altyazılar açık",
-      "captionsOff": "Altyazılar kapalı",
       "end": "Bitir",
       "companyLine": "Konuşurken sesiniz {company} şirketine gider.",
       "touchesLine": "Yanıtlar notlarınızı kullanabilir. Döküm bu sohbete kaydedilir.",

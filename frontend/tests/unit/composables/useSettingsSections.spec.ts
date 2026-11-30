@@ -171,7 +171,7 @@ describe('settingsLocationFor keeps bookmarks on the page that shows them', () =
     })
   })
 
-  it('sends live-voice captions to AI settings', () => {
+  it('sends live-voice settings to AI settings', () => {
     voiceLiveEnabled.mockReturnValue(true)
     expect(settingsLocationFor(location({ section: 'voice' }))).toEqual({
       path: '/ai/models',

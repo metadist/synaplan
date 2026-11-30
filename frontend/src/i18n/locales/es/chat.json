@@ -342,8 +342,6 @@
       "warnBanner": "Quedan unos {seconds} segundos en tu presupuesto mensual. La conversación terminará con una despedida breve.",
       "mute": "Silenciar",
       "unmute": "Activar sonido",
-      "captionsOn": "Subtítulos activados",
-      "captionsOff": "Subtítulos desactivados",
       "end": "Terminar",
       "companyLine": "Tu voz va a {company} mientras hablas.",
       "touchesLine": "Las respuestas pueden usar tus notas. La transcripción se guarda en este chat.",

@@ -2118,7 +2118,6 @@ const {
   active: liveActive,
   consentOpen: liveConsentOpen,
   muted: liveMuted,
-  captions: liveCaptions,
   level: liveLevel,
   outLevel: liveOutLevel,
   secondsLeft: liveSecondsLeft,
@@ -2183,7 +2182,6 @@ const liveStage = computed<LiveVoiceStageState | null>(() => {
     outLevel: liveOutLevel.value,
     muted: liveMuted.value,
     captionText: liveCaptionText.value,
-    showCaption: liveCaptions.value,
   }
 })
 

@@ -475,7 +475,7 @@ final class ConfigController extends AbstractController
     #[OA\Post(
         path: '/api/v1/config/routing/planner-model',
         summary: 'Save the planner or research model selections',
-        description: 'Writes per-user DEFAULTMODEL.PLAN (`modelId`), DEFAULTMODEL.READ (`readingModelId`), or DEFAULTMODEL.VERIFY (`checkingModelId`) overrides. Pass `null` for a field to clear that override.',
+        description: 'Writes per-user DEFAULTMODEL.PLAN (`modelId`), DEFAULTMODEL.READ (`readingModelId`), or DEFAULTMODEL.VERIFY (`checkingModelId`) overrides. Pass `null` for a field to clear that override. Each model must be an active chat model the person\'s group allows; otherwise nothing is saved.',
         security: [['Bearer' => []]],
         tags: ['Configuration'],
         requestBody: new OA\RequestBody(
@@ -501,7 +501,15 @@ final class ConfigController extends AbstractController
             ]
         )
     )]
-    #[OA\Response(response: 400, description: 'Invalid request body or model not available')]
+    #[OA\Response(
+        response: 400,
+        description: 'Invalid request body, or a model that is inactive, not a chat model, or not allowed for this account. Nothing is saved.',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'error', type: 'string', example: 'Model is not allowed for this account'),
+            ]
+        )
+    )]
     #[OA\Response(response: 401, description: 'Not authenticated')]
     public function savePlannerModel(
         Request $request,

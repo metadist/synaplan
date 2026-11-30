@@ -812,6 +812,7 @@
       "plannerModelDesc": "Choose which AI model breaks complex requests into task cards. Switch to a different model if your default is unavailable (e.g. rate-limited).",
       "plannerModelLabel": "Model",
       "plannerModelAuto": "Auto (use Sorting model)",
+      "agentModelUnavailable": "Saved model is no longer available",
       "plannerModelFallbackHint": "No planner model selected — the planner uses your Sorting model.",
       "plannerModelSaved": "Planner model saved.",
       "plannerModelSaveFailed": "Failed to save planner model.",
