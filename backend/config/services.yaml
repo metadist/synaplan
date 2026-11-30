@@ -129,6 +129,13 @@ parameters:
     env(MODEL_DISCOVERY_ENABLED): 'false'
     env(GMAIL_USERNAME): ''
     env(GMAIL_PASSWORD): ''
+    # Smart mailbox on another IMAP provider or domain; empty keeps Gmail and
+    # synaplan.net / synaplan.com (SmartMailboxConfig holds the defaults).
+    env(SMART_MAILBOX_IMAP_HOST): ''
+    env(SMART_MAILBOX_IMAP_PORT): ''
+    env(SMART_MAILBOX_IMAP_ENCRYPTION): ''
+    env(SMART_MAILBOX_DOMAINS): ''
+    env(SMART_MAILBOX_TRUSTED_AUTHSERV_ID): ''
     env(TIKA_HTTP_USER): ''
     env(TIKA_HTTP_PASS): ''
     env(VECTOR_STORAGE_PROVIDER): ''
@@ -873,7 +880,16 @@ services:
         arguments:
             $appSecret: '%env(APP_SECRET)%'
 
-    # Inbound Email Service (fetches emails from Gmail IMAP or Mailhog)
+    # Where the smart mailbox lives and which recipient domains it answers.
+    App\Service\Email\SmartMailboxConfig:
+        arguments:
+            $imapHost: '%env(SMART_MAILBOX_IMAP_HOST)%'
+            $imapPort: '%env(SMART_MAILBOX_IMAP_PORT)%'
+            $imapEncryption: '%env(SMART_MAILBOX_IMAP_ENCRYPTION)%'
+            $domains: '%env(SMART_MAILBOX_DOMAINS)%'
+            $trustedAuthservId: '%env(SMART_MAILBOX_TRUSTED_AUTHSERV_ID)%'
+
+    # Inbound Email Service (fetches emails from the IMAP smart mailbox or Mailhog)
     App\Service\Email\InboundEmailService:
         arguments:
             $mailhogApiUrl: 'http://mailhog:8025/api/v2'

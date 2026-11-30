@@ -29,6 +29,7 @@ final readonly class InternalEmailService
         private ?GeneratedMediaTextRenderer $mediaTextRenderer = null,
         private ?MailerConfig $mailerConfig = null,
         private ?AiResponseEmailBody $emailBodies = null,
+        private SmartEmailHelper $smartEmails = new SmartEmailHelper(),
     ) {
     }
 
@@ -185,7 +186,7 @@ final readonly class InternalEmailService
     }
 
     /**
-     * Send AI response email (for smart@synaplan.net chat).
+     * Send AI response email (for smart-address chat).
      *
      * @param string      $to                Recipient email address
      * @param string      $subject           Original email subject
@@ -215,11 +216,11 @@ final readonly class InternalEmailService
         ?int $ownerId = null,
         bool $disclose = true,
     ): void {
-        $fallbackAddress = $_ENV['SMART_EMAIL_ADDRESS'] ?? SmartEmailHelper::getBaseAddress();
-        $smartAddress = ($originalRecipient && SmartEmailHelper::isValidSmartAddress($originalRecipient))
+        $fallbackAddress = $_ENV['SMART_EMAIL_ADDRESS'] ?? $this->smartEmails->getBaseAddress();
+        $smartAddress = ($originalRecipient && $this->smartEmails->isValidSmartAddress($originalRecipient))
             ? $originalRecipient
             : $fallbackAddress;
-        $fromEmail = $this->configuredAddress('APP_SENDER_EMAIL') ?? 'smart@synaplan.net';
+        $fromEmail = $this->configuredAddress('APP_SENDER_EMAIL') ?? $this->smartEmails->getBaseAddress();
         $fromName = $_ENV['APP_SENDER_NAME'] ?? 'Synaplan AI';
         $replyToEmail = $smartAddress;
 

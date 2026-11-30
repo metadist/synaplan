@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Email;
 
+use App\Service\Email\InvalidSmartMailboxConfig;
+use App\Service\Email\SmartMailboxConfig;
 use App\Service\Email\SmartMailboxRefusal;
 use App\Service\Email\SmartMailboxScreen;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -66,10 +68,6 @@ final class SmartMailboxScreenTest extends TestCase
             'mx.google.com; dkim=pass header.d=com',
             'ada@example.com',
         ];
-        yield 'the verdict of another server' => [
-            'mail.attacker.test; dkim=pass header.i=@example.com; spf=pass smtp.mailfrom=ada@example.com; dmarc=pass header.from=example.com',
-            'ada@example.com',
-        ];
         yield 'a pass only inside a comment' => [
             'mx.google.com; spf=fail (dmarc=pass header.from=example.com) smtp.mailfrom=ada@example.com',
             'ada@example.com',
@@ -92,9 +90,26 @@ final class SmartMailboxScreenTest extends TestCase
     public function testAnEmailWithoutAVerdictIsRefused(): void
     {
         self::assertSame(
-            SmartMailboxRefusal::UnauthenticatedSender,
+            SmartMailboxRefusal::NoTrustedVerdict,
             $this->refusal("From: ada@example.com\nTo: smart@synaplan.net\n", 'ada@example.com'),
         );
+    }
+
+    public function testOnlyTheVerdictOfAnotherServerIsRefusedAsMissingTrustedVerdict(): void
+    {
+        $headers = "Authentication-Results: mail.attacker.test; dkim=pass header.i=@example.com; spf=pass smtp.mailfrom=ada@example.com; dmarc=pass header.from=example.com\n"
+            ."From: ada@example.com\n";
+
+        self::assertSame(SmartMailboxRefusal::NoTrustedVerdict, $this->refusal($headers, 'ada@example.com'));
+    }
+
+    public function testATrustedVerdictBelowAnotherServersHeaderDoesNotCount(): void
+    {
+        $headers = "Authentication-Results: mx.example.org; dmarc=fail header.from=example.com\n"
+            ."Authentication-Results: mx.google.com; dmarc=pass header.from=example.com\n"
+            ."From: ada@example.com\n";
+
+        self::assertSame(SmartMailboxRefusal::UnauthenticatedSender, $this->refusal($headers, 'ada@example.com'));
     }
 
     public function testAVerdictTheSenderWroteBelowTheServersOwnDoesNotCount(): void
@@ -110,7 +125,52 @@ final class SmartMailboxScreenTest extends TestCase
     {
         $headers = "From: ada@example.com\n\nAuthentication-Results: mx.google.com; dmarc=pass header.from=example.com\n";
 
-        self::assertSame(SmartMailboxRefusal::UnauthenticatedSender, $this->refusal($headers, 'ada@example.com'));
+        self::assertSame(SmartMailboxRefusal::NoTrustedVerdict, $this->refusal($headers, 'ada@example.com'));
+    }
+
+    public function testTheTrustedServerOfAnotherProviderConfirmsTheSender(): void
+    {
+        $screen = new SmartMailboxScreen(new SmartMailboxConfig(trustedAuthservId: ' MX.Example.ORG '));
+        $headers = "Authentication-Results: mx.example.org;\n\tdkim=pass header.d=example.com;\n\tspf=pass smtp.mailfrom=ada@example.com;\n\tdmarc=pass header.from=example.com\n"
+            ."From: Ada <ada@example.com>\nTo: smart@example.org\n";
+
+        self::assertNull($screen->refusal($headers, 'ada@example.com'));
+    }
+
+    public function testTheTrustedServerOfAnotherProviderRefusesAForgedSender(): void
+    {
+        $screen = new SmartMailboxScreen(new SmartMailboxConfig(trustedAuthservId: 'mx.example.org'));
+        $forged = "Authentication-Results: mx.example.org; spf=pass smtp.mailfrom=bounce@attacker.test; dmarc=fail header.from=example.com\n"
+            ."From: ada@example.com\nTo: smart@example.org\n";
+
+        self::assertSame(SmartMailboxRefusal::UnauthenticatedSender, $screen->refusal($forged, 'ada@example.com'));
+    }
+
+    public function testGmailsVerdictDoesNotCountForAnotherProvider(): void
+    {
+        $screen = new SmartMailboxScreen(new SmartMailboxConfig(trustedAuthservId: 'mx.example.org'));
+
+        self::assertSame(SmartMailboxRefusal::NoTrustedVerdict, $screen->refusal(self::CONFIRMED, 'ada@example.com'));
+    }
+
+    public function testItListsTheServerIdsTheEmailCarries(): void
+    {
+        $headers = "Authentication-Results: mx.example.org (Postfix) 1; dmarc=pass header.from=example.com\n"
+            ."Authentication-Results: spf=pass (sender IP is 203.0.113.7) smtp.mailfrom=example.com\n"
+            ."Authentication-Results: Mail.Attacker.Test; dmarc=pass header.from=example.com\n"
+            ."From: ada@example.com\n\nAuthentication-Results: body.test; none\n";
+
+        self::assertSame(['mx.example.org', 'mail.attacker.test'], (new SmartMailboxScreen())->authservIds($headers));
+        self::assertSame([], (new SmartMailboxScreen())->authservIds("From: ada@example.com\n"));
+    }
+
+    public function testAnInvalidTrustedServerIdIsReportedInsteadOfUsed(): void
+    {
+        $screen = new SmartMailboxScreen(new SmartMailboxConfig(trustedAuthservId: 'mx.google.com; dmarc=pass'));
+
+        $this->expectException(InvalidSmartMailboxConfig::class);
+        $this->expectExceptionMessage('SMART_MAILBOX_TRUSTED_AUTHSERV_ID');
+        $screen->refusal(self::CONFIRMED, 'ada@example.com');
     }
 
     /**

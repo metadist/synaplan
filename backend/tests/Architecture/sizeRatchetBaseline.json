@@ -1,7 +1,7 @@
 {
     "_comment": "Size ratchet ledger (tests/Architecture/SizeRatchetTest.php). Frozen offenders only; entries may shrink or disappear, never grow or be added. Regenerate with UPDATE_SIZE_RATCHET=1 and review the diff.",
     "recorded": "2026-10-14",
-    "updated": "2026-11-05",
+    "updated": "2026-11-30",
     "limits": {
         "fileLines": 800,
         "constructorParams": 10,
@@ -10,7 +10,7 @@
     "counts": {
         "fileLines": 47,
         "constructorParams": 63,
-        "methodLines": 115
+        "methodLines": 114
     },
     "fileLines": {
         "src/AI/Messages/MessagesGateway.php": 1025,
@@ -171,7 +171,6 @@
         "src/Service/Email/InboundEmailAttachmentStore.php::InboundEmailAttachmentStore::storeOne": 103,
         "src/Service/Email/InboundEmailHandlerService.php::InboundEmailHandlerService::processHandler": 197,
         "src/Service/Email/InboundEmailHandlerService.php::InboundEmailHandlerService::routeEmailToDepartment": 135,
-        "src/Service/Email/InboundEmailService.php::InboundEmailService::processGmailImapEmails": 155,
         "src/Service/Embedding/EmbeddingReindexService.php::EmbeddingReindexService::reindexDocuments": 111,
         "src/Service/Embedding/EmbeddingReindexService.php::EmbeddingReindexService::reindexMemories": 126,
         "src/Service/Feedback/FeedbackExampleService.php::FeedbackExampleService::previewFalsePositive": 132,
