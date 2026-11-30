@@ -45,7 +45,11 @@
         </div>
       </Transition>
 
-      <LiveVoiceStage v-if="liveStage && !needsProviderSetup" v-bind="liveStage" />
+      <LiveVoiceStage
+        v-if="liveStage && !needsProviderSetup"
+        v-bind="liveStage"
+        :media="liveStageMedia"
+      />
 
       <!-- First-run: no usable AI provider — replace the chat, do not let
            the user send messages that can only fail with HTTP 500. -->
@@ -707,6 +711,7 @@ import {
 } from '@/composables/useScrollToMessage'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
 import LimitReachedModal from '@/components/common/LimitReachedModal.vue'
+import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
 import { useHistoryStore, type MediaJobInfo, type Message, type Part } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
 import { iamApi } from '@/services/api/iamApi'
@@ -1302,6 +1307,7 @@ const isEmptyLanding = computed(
 // A running live conversation puts its orb above the messages, and the
 // welcome cards step aside until the first words arrive.
 const liveStage = computed(() => chatInputRef.value?.liveStage ?? null)
+const liveStageMedia = useLiveStageMedia(() => liveStage.value !== null)
 
 // Runtime-config first-run signal: the default chat model has no usable
 // provider. Replace the composer with a tombstone so a fresh install cannot
