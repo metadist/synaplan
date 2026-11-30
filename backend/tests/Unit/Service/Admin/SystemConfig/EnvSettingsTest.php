@@ -100,6 +100,63 @@ final class EnvSettingsTest extends TestCase
         self::assertSame(['success' => false, 'message' => 'Backup not found'], $env->restore('20190101_000000'));
     }
 
+    /**
+     * Saving two settings in a row (the web search key and its result count)
+     * takes two backups within the same second; the first one holds the file
+     * as it was before the save and must survive the second.
+     */
+    public function testTwoEditsInTheSameSecondKeepTwoBackups(): void
+    {
+        $env = $this->settings();
+        $env->write('OLLAMA_BASE_URL', 'http://gpu:11434');
+        $env->write('APP_ENV', 'dev');
+
+        $backups = $env->backups();
+        self::assertCount(2, $backups);
+        self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $backups[0]['timestamp']);
+        self::assertSame(['success' => true, 'message' => 'Backup restored successfully'], $env->restore($backups[1]['id']));
+        self::assertSame("APP_ENV=prod\nOLLAMA_BASE_URL=http://ollama:11434\n", $this->envFile());
+    }
+
+    public function testRestoringTheOldestKeptBackupRestoresIt(): void
+    {
+        mkdir($this->projectDir.'/var/env-backups', 0o755, true);
+        foreach (range(1, 5) as $day) {
+            file_put_contents(sprintf('%s/var/env-backups/.env.backup.2020010%d_120000', $this->projectDir, $day), "APP_ENV=day{$day}\n");
+        }
+
+        self::assertSame(['success' => true, 'message' => 'Backup restored successfully'], $this->settings()->restore('20200101_120000'));
+        self::assertSame("APP_ENV=day1\n", $this->envFile());
+    }
+
+    public function testABackupRestoresAMissingEnvFile(): void
+    {
+        mkdir($this->projectDir.'/var/env-backups', 0o755, true);
+        file_put_contents($this->projectDir.'/var/env-backups/.env.backup.20200101_120000', "APP_ENV=prod\n");
+        unlink($this->projectDir.'/.env');
+
+        self::assertSame(['success' => true, 'message' => 'Backup restored successfully'], $this->settings()->restore('20200101_120000'));
+        self::assertSame("APP_ENV=prod\n", $this->envFile());
+    }
+
+    public function testNothingIsRestoredWhenTheCurrentFileCannotBeBackedUp(): void
+    {
+        mkdir($this->projectDir.'/var/env-backups', 0o755, true);
+        file_put_contents($this->projectDir.'/var/env-backups/.env.backup.20200101_120000', "APP_ENV=old\n");
+        unlink($this->projectDir.'/.env');
+        mkdir($this->projectDir.'/.env');
+
+        try {
+            self::assertSame(
+                ['success' => false, 'message' => 'Failed to back up the current .env, nothing was restored'],
+                $this->settings()->restore('20200101_120000'),
+            );
+            self::assertDirectoryExists($this->projectDir.'/.env');
+        } finally {
+            rmdir($this->projectDir.'/.env');
+        }
+    }
+
     public function testTheRunningValueComesFromTheProcessEnvironment(): void
     {
         $_ENV['ENV_SETTINGS_TEST_KEY'] = 'from-env-array';
