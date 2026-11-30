@@ -1869,6 +1869,41 @@ class MessageClassifierTest extends TestCase
         self::assertNull($result['web_search']);
     }
 
+    public function testATurnThatAsksForTheDeferralSkipsTheSorterWhileTheFlagIsOff(): void
+    {
+        $sorter = $this->createMock(MessageSorter::class);
+        $sorter->expects($this->never())->method('classify');
+
+        $classifier = $this->classifierWithNativeToolRouting($sorter, enabled: false);
+
+        $result = $classifier->classify($this->plainMessage(902, 'What is the capital of France?'), [], null, true, ['defer_routing' => true]);
+
+        self::assertSame('native_tool_calling', $result['source']);
+        self::assertTrue($result['defer_routing_to_chat']);
+    }
+
+    /**
+     * A deferred turn has no web-search vote, so the question that may need
+     * the web keeps the sorter.
+     */
+    public function testARequestedDeferralLeavesAQuestionAboutTodayToTheSorter(): void
+    {
+        $sorter = $this->createMock(MessageSorter::class);
+        $sorter->expects($this->once())->method('classify')->willReturn([
+            'topic' => 'general',
+            'language' => 'en',
+            'source' => 'ai_sorting',
+            'web_search' => true,
+        ]);
+
+        $classifier = $this->classifierWithNativeToolRouting($sorter, enabled: false);
+
+        $result = $classifier->classify($this->plainMessage(903, 'What is the weather in Berlin tomorrow?'), [], null, true, ['defer_routing' => true]);
+
+        self::assertSame('ai_sorting', $result['source']);
+        self::assertArrayNotHasKey('defer_routing_to_chat', $result);
+    }
+
     public function testDisabledNativeToolRoutingKeepsTheSorterCall(): void
     {
         $sorter = $this->createMock(MessageSorter::class);

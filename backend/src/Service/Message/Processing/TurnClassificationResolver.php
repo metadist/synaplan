@@ -100,6 +100,9 @@ final readonly class TurnClassificationResolver
         if (!empty($options['web_search']) || !empty($options['force_web_search'])) {
             $classifyOptions['web_search_requested'] = true;
         }
+        if (!empty($options['defer_routing'])) {
+            $classifyOptions['defer_routing'] = true;
+        }
 
         return $this->classifier->classify($message, $history, null, true, $classifyOptions);
     }

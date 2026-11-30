@@ -45,6 +45,17 @@ final class RoutingDeferralTest extends TestCase
         self::assertNull($this->deferral(provider: '')->defer($message, 'Explain photosynthesis to me', null, true, false), 'no chat model');
     }
 
+    public function testACallerCanAskForTheDeferralWhileTheInstallHasItSwitchedOff(): void
+    {
+        $message = $this->message('Explain photosynthesis to me');
+
+        $route = $this->deferral(enabled: false)->defer($message, 'Explain photosynthesis to me', null, true, false, true);
+
+        self::assertSame(['native_tool_calling', true], [$route['source'] ?? null, $route['defer_routing_to_chat'] ?? null]);
+        self::assertNull($this->deferral(enabled: false, provider: 'openai')->defer($message, 'Explain photosynthesis to me', null, true, false, true), 'no native routing');
+        self::assertNull($this->deferral(enabled: false)->defer($message, 'Explain photosynthesis to me', null, false, false, true), 'not allowed');
+    }
+
     private function deferral(bool $enabled = true, string $provider = 'anthropic'): RoutingDeferral
     {
         $config = $this->createStub(NativeToolRoutingConfig::class);

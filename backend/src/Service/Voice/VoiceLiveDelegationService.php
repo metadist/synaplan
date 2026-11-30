@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Entity\VoiceSession;
 use App\Repository\UserRepository;
+use App\Service\Message\Chat\ChatReplyGenerator;
 use App\Service\Message\MessageProcessor;
 use App\Service\ModelConfigService;
 use App\Service\Usage\CostCalculationService;
@@ -40,9 +41,15 @@ final readonly class VoiceLiveDelegationService
     }
 
     /**
+     * With `$say`, each finished sentence of a plain answer is handed over
+     * while the model still writes, and the returned text is only what is
+     * left to say. Without it the whole answer comes back at once.
+     *
+     * @param (\Closure(string): void)|null $say
+     *
      * @return array{text: string, facts: list<string>, artifact: array<string, mixed>|null}
      */
-    public function answer(VoiceSession $session, string $question): array
+    public function answer(VoiceSession $session, string $question, ?\Closure $say = null): array
     {
         $question = trim($question);
         if ('' === $question || 'ended' === $session->getStatus()) {
@@ -61,10 +68,12 @@ final readonly class VoiceLiveDelegationService
             'text' => $question,
             'startMs' => 0,
             'endMs' => 0,
-        ]]);
+        ]], title: false);
         if (!$message instanceof Message) {
             $message = $this->transient($session, $user, $question);
         }
+
+        $sentences = null !== $say ? new SpokenSentenceStream($say) : null;
 
         try {
             $result = $this->processor->process($message, [
@@ -72,9 +81,14 @@ final readonly class VoiceLiveDelegationService
                 'disable_memories' => $skipSavedContext,
                 'disable_knowledge' => $skipSavedContext,
                 'source' => 'live_voice',
+                // The caller waits in silence, so the answering model also
+                // decides the route: a picture, video or document request
+                // hands off to its handler, anything else is answered at once.
+                'defer_routing' => true,
                 // A picture or video is billed the moment the provider bills
                 // it, exactly like the typed chat.
                 'record_media_usage' => true,
+                ChatReplyGenerator::ANSWER_LISTENER => null !== $sentences ? $sentences->push(...) : null,
             ]);
         } catch (\Throwable $e) {
             $this->logger->error('Live voice delegation failed', [
@@ -110,7 +124,7 @@ final readonly class VoiceLiveDelegationService
             $this->usage->savePendingReply($session, $pending);
         }
 
-        return $this->reply($text);
+        return $this->reply($sentences?->rest($text) ?? $text);
     }
 
     /**

@@ -22,6 +22,35 @@ export const CALLBACK_TIMEOUT_MS = 10_000
 /** A delegated question can run a whole chat turn or start a render. */
 export const DELEGATE_TIMEOUT_MS = 90_000
 
+export const NDJSON = 'application/x-ndjson'
+
+/**
+ * Reads an answer that arrives as one JSON object per line. Every line is
+ * handed on as soon as it is complete; a broken line is skipped.
+ */
+export async function readJsonLines(body, onLine) {
+  const decoder = new TextDecoder()
+  let buffered = ''
+  const take = (line) => {
+    if (line.trim() === '') return
+    try {
+      onLine(JSON.parse(line))
+    } catch {
+      // A broken line must not end the answer.
+    }
+  }
+  for await (const chunk of body) {
+    buffered += decoder.decode(chunk, { stream: true })
+    let end = buffered.indexOf('\n')
+    while (end !== -1) {
+      take(buffered.slice(0, end))
+      buffered = buffered.slice(end + 1)
+      end = buffered.indexOf('\n')
+    }
+  }
+  take(buffered + decoder.decode())
+}
+
 export function shouldDropAudio(bufferedAmount, limit = AUDIO_BUFFER_LIMIT) {
   return bufferedAmount > limit
 }
@@ -130,7 +159,7 @@ export function handleConnection(socket, request, deps) {
     if (clientSocket && clientSocket.readyState === 1) clientSocket.send(JSON.stringify(payload))
   }
 
-  const post = async (path, payload, timeoutMs = CALLBACK_TIMEOUT_MS) => {
+  const post = async (path, payload, timeoutMs = CALLBACK_TIMEOUT_MS, onLine = null) => {
     const body = JSON.stringify(payload)
     const { timestamp, signature } = sign(deps.secret, body)
     const response = await deps.fetch(`${deps.synaplanUrl}${path}`, {
@@ -143,6 +172,14 @@ export function handleConnection(socket, request, deps) {
       body,
       signal: AbortSignal.timeout(timeoutMs),
     })
+    if (onLine && response.body && String(response.headers?.get?.('content-type') ?? '').includes(NDJSON)) {
+      let done = {}
+      await readJsonLines(response.body, (line) => {
+        if (line?.type === 'done') done = line
+        else onLine(line)
+      })
+      return { status: response.status, json: done }
+    }
     const text = await response.text()
     let json = {}
     if (text) {
@@ -268,9 +305,19 @@ export function handleConnection(socket, request, deps) {
     }
   }
 
-  const ask = async (question, reply) => {
+  /**
+   * `say` takes each finished sentence while Synaplan still writes the
+   * answer; `reply` then gets only what is left. An adapter that can take
+   * one reply only leaves `say` out and gets the whole answer.
+   */
+  const ask = async (question, reply, say = null) => {
     try {
-      const result = await post(`/internal/voice/sessions/${sessionId}/delegate`, { question }, DELEGATE_TIMEOUT_MS)
+      const result = await post(
+        `/internal/voice/sessions/${sessionId}/delegate`,
+        say ? { question, stream: true } : { question },
+        DELEGATE_TIMEOUT_MS,
+        say ? (line) => { if (line?.type === 'say' && typeof line.text === 'string' && line.text !== '') say(line.text) } : null,
+      )
       const frame = artifactFrame(result.json)
       if (frame) send(frame)
       reply(String(result.json.text ?? ''))
@@ -344,9 +391,13 @@ export function handleConnection(socket, request, deps) {
       adapter.on('delegate', (event) => {
         send({ type: 'state', state: 'thinking' })
         adapter.inject({ kind: 'thinking', text: 'One moment.', delegationId: event.id })
-        void ask(event.question, (text) => {
-          adapter.inject({ kind: 'commentary', text, delegationId: event.id })
-        })
+        let said = false
+        const speak = (text) => adapter.inject({ kind: 'commentary', text, delegationId: event.id })
+        void ask(
+          event.question,
+          (text) => { if (text !== '' || !said) speak(text) },
+          (text) => { said = true; speak(text) },
+        )
       })
       adapter.on('tool', (event) => {
         send({ type: 'state', state: 'thinking' })

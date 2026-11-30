@@ -141,8 +141,10 @@ final readonly class ChatKnowledgeContextLoader
     }
 
     /**
-     * Build messages for non-streaming (JSON format)
-     * Like old system: topicPrompt with $stream = false.
+     * The buffered turn's knowledge search (email, MCP, webhooks, live voice).
+     *
+     * @param (\Closure(): ?array<int, float>)|null $resolveSharedVector the turn's query embedding, so the memory
+     *                                                                   search after this one does not embed the question again
      */
     public function load(
         Message $message,
@@ -152,7 +154,9 @@ final readonly class ChatKnowledgeContextLoader
         float $minScore = 0.3,
         ?array $explicitScopes = null,
         bool $forceUserKnowledge = false,
+        ?\Closure $resolveSharedVector = null,
     ): array {
+        $resolveSharedVector ??= static fn (): ?array => null;
         if (empty($message->getText())) {
             $this->logger->debug('ChatHandler: Skipping RAG context (empty text)', [
                 'topic' => $topic,
@@ -180,14 +184,7 @@ final readonly class ChatKnowledgeContextLoader
             error_log('🔍 ChatHandler: Attempting to load RAG context for topic: '.$topic.' (groupKey: '.($groupKey ?? 'user-kb').')');
             error_log('🔍 ChatHandler: Searching RAG with groupKey: '.($groupKey ?? 'user-kb').', query: '.substr($message->getText(), 0, 100));
 
-            $ragResults = $this->vectorSearchService->semanticSearch(
-                $message->getText(),
-                $message->getUserId(),
-                $groupKey,
-                limit: $limit,
-                minScore: $minScore,
-                explicitScopes: $explicitScopes,
-            );
+            $ragResults = $this->searchByTurnVector($message, $groupKey, $limit, $minScore, $explicitScopes, $resolveSharedVector);
 
             error_log('🔍 ChatHandler: RAG search returned '.count($ragResults).' results');
 
@@ -195,14 +192,7 @@ final readonly class ChatKnowledgeContextLoader
                 $fallbackGroupKey = "TASKPROMPT:{$topic}";
                 if ($fallbackGroupKey !== $groupKey) {
                     error_log('🔄 ChatHandler: RAG fallback search with groupKey: '.$fallbackGroupKey);
-                    $ragResults = $this->vectorSearchService->semanticSearch(
-                        $message->getText(),
-                        $message->getUserId(),
-                        $fallbackGroupKey,
-                        limit: $limit,
-                        minScore: $minScore,
-                        explicitScopes: $explicitScopes,
-                    );
+                    $ragResults = $this->searchByTurnVector($message, $fallbackGroupKey, $limit, $minScore, $explicitScopes, $resolveSharedVector);
                     error_log('🔍 ChatHandler: RAG fallback returned '.count($ragResults).' results');
 
                     if (!empty($ragResults)) {

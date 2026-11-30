@@ -642,6 +642,62 @@ class ChatHandlerTest extends TestCase
         $this->assertSame(3, $beats);
     }
 
+    public function testAnAnswerListenerHearsTheVisibleTextWhileTheReplyIsCollected(): void
+    {
+        $message = $this->plainMessage('Hello');
+        $heard = [];
+
+        $this->promptRepository->method('findOneBy')->willReturn(null);
+        $this->modelConfigService->method('getDefaultModel')->willReturn(null);
+        $this->aiFacade->expects($this->never())->method('chat');
+        $this->aiFacade
+            ->expects($this->once())
+            ->method('chatStream')
+            ->willReturnCallback(function (array|string $messages, callable $callback): array {
+                $callback('Hel');
+                $callback(['type' => 'reasoning', 'content' => 'hidden']);
+                $callback(['type' => 'content', 'content' => 'lo']);
+
+                return ['provider' => 'test', 'model' => 'test-model', 'usage' => [], 'tool_calls' => []];
+            });
+
+        $result = $this->handler->handle($message, [], ['topic' => 'CHAT', 'language' => 'en'], null, [
+            'answer_listener' => function (string $text) use (&$heard): void {
+                $heard[] = $text;
+            },
+        ]);
+
+        $this->assertSame('Hello', $result['content']);
+        $this->assertSame(['Hel', 'lo'], $heard);
+    }
+
+    /**
+     * The reply may be the model's request for a web search and not an
+     * answer, so nothing of it is handed on before it has been read in full.
+     */
+    public function testAnAnswerListenerStaysSilentWhileTheModelMayAskForAWebSearch(): void
+    {
+        $message = $this->plainMessage('Hello');
+
+        $this->promptRepository->method('findOneBy')->willReturn(null);
+        $this->modelConfigService->method('getDefaultModel')->willReturn(null);
+        $this->aiFacade->expects($this->never())->method('chatStream');
+        $this->aiFacade->expects($this->once())->method('chat')->willReturn([
+            'content' => 'Hello',
+            'provider' => 'test',
+            'model' => 'test',
+        ]);
+
+        $result = $this->handler->handle($message, [], ['topic' => 'CHAT', 'language' => 'en'], null, [
+            'answer_listener' => static function (string $text): void {
+                self::fail('The listener must not hear a reply that may be a search request.');
+            },
+            \App\Service\Message\Chat\FreshInfoRequest::OPTION => true,
+        ]);
+
+        $this->assertSame('Hello', $result['content']);
+    }
+
     public function testHandleHistoryHasNoTimestampStamp(): void
     {
         $message = $this->plainMessage('What next?');

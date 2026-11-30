@@ -39,8 +39,10 @@ final readonly class VoiceTranscriptWriter
 
     /**
      * @param list<array{role?: mixed, text?: mixed, startMs?: mixed, endMs?: mixed}> $chunks
+     * @param bool                                                                    $title  false while the caller waits for a spoken answer: naming the chat is a model
+     *                                                                                        call, and the transcript callback of the same turn makes it anyway
      */
-    public function record(VoiceSession $session, array $chunks, ?VoiceLiveMeter $meter = null): ?Message
+    public function record(VoiceSession $session, array $chunks, ?VoiceLiveMeter $meter = null, bool $title = true): ?Message
     {
         if ($this->usage->isIncognito($session) || null === $session->getChatId()) {
             return null;
@@ -74,7 +76,9 @@ final readonly class VoiceTranscriptWriter
         }
 
         if ($last instanceof Message) {
-            $this->titleIfNeeded($chat, $user);
+            if ($title) {
+                $this->titleIfNeeded($chat, $user);
+            }
             if ('OUT' === $last->getDirection()) {
                 $this->attributeVoice($session);
             }

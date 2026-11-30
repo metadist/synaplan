@@ -451,3 +451,72 @@ async function waitFor(predicate) {
     await new Promise((resolve) => setTimeout(resolve, 15))
   }
 }
+
+test('a delegated answer is spoken sentence by sentence while Synaplan still writes it', async () => {
+  const bodies = []
+  const backend = http.createServer((req, res) => {
+    const chunks = []
+    req.on('data', (chunk) => chunks.push(chunk))
+    req.on('end', () => {
+      if (req.url === '/internal/voice/tickets/redeem') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({
+          sessionId: 11,
+          provider: 'mock-openai',
+          model: 'gpt-live-1',
+          voice: 'marin',
+          instructions: 'Ask Synaplan.',
+          allowedSeconds: 80,
+          audio: { format: 'pcm16', inRate: 24000, outRate: 24000 },
+        }))
+        return
+      }
+      if (String(req.url).endsWith('/delegate')) {
+        bodies.push(JSON.parse(Buffer.concat(chunks).toString()))
+        res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+        res.write('{"type":"say","text":"It is four."}\n{"type":"say","te')
+        res.write('xt":"The shops close at six."}\nnot json\n')
+        res.end('{"type":"done","text":"","facts":[],"artifact":null}\n')
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ action: 'continue', allowedSeconds: 80, reason: '', ok: true }))
+    })
+  })
+  await listen(backend)
+
+  let adapter
+  const gateway = createServer({
+    synaplanUrl: `http://127.0.0.1:${backend.address().port}`,
+    secret: SECRET,
+    tickSeconds: 0,
+    idleSeconds: 0,
+    adapterFor: (provider) => {
+      adapter = createMockAdapter(provider)
+      return adapter
+    },
+    log: () => {},
+  })
+  await listen(gateway)
+
+  const client = new WebSocket(`ws://127.0.0.1:${gateway.address().port}/voice/ws?ticket=${TICKET}`)
+  const frames = []
+  client.on('message', (data, isBinary) => {
+    frames.push(isBinary ? { binary: true } : JSON.parse(data.toString()))
+  })
+  await once(client, 'open')
+  await waitFor(() => frames.some((frame) => frame.type === 'ready'))
+  client.send(Buffer.from([0, 0, 1, 0]))
+  await waitFor(() => adapter.injects.filter((item) => item.kind === 'commentary').length === 2)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+
+  assert.deepEqual(bodies, [{ question: 'What time is it?', stream: true }])
+  assert.deepEqual(
+    adapter.injects.filter((item) => item.kind === 'commentary').map((item) => item.text),
+    ['It is four.', 'The shops close at six.'],
+  )
+
+  client.terminate()
+  gateway.close()
+  backend.close()
+})
