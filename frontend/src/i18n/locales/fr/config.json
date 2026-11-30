@@ -1005,7 +1005,7 @@
       "removeFailed": "Impossible de retirer l'ordinateur de la liste.",
       "pairing": {
         "title": "Associer cet ordinateur",
-        "intro": "Ouvrez Synaplan Desktop sur l'ordinateur à connecter, puis saisissez cette adresse et ce code.",
+        "intro": "Ouvrez Synaplan Desktop sur l'ordinateur à connecter et choisissez « Saisir plutôt un code d’association ». Saisissez ensuite cette adresse et ce code.",
         "addressLabel": "Adresse du serveur",
         "addressHint": "Saisissez cette adresse dans Synaplan Desktop. En local, c’est l’API (http://localhost:8000), pas le port de l’interface web.",
         "codeLabel": "Code d'association",
@@ -1117,8 +1117,8 @@
         "betaNote": "Il n’y a pas encore d’installateur. Le dépôt explique comment construire Synaplan Desktop vous-même.",
         "stepsTitle": "Se connecter en trois étapes",
         "step1": "Construisez Synaplan Desktop à partir du dépôt source sur l’ordinateur que vous voulez utiliser.",
-        "step2": "Cliquez ici sur « Associer cet ordinateur » et copiez l’adresse et le code.",
-        "step3": "Saisissez les deux dans l’application. L’ordinateur apparaît ensuite dans la liste ci-dessous.",
+        "step2": "Ouvrez l’application. Le serveur affiché devrait être {address}. S’il en affiche un autre, cliquez sur « Utiliser un autre serveur » et saisissez cette adresse.",
+        "step3": "Cliquez sur « Associer cet ordinateur » dans l’application, puis une nouvelle fois sur la page que votre navigateur ouvre. L’ordinateur apparaît ensuite dans la liste ci-dessous.",
         "compact": "Il n’y a pas encore d’installateur. Construisez Synaplan Desktop à partir du dépôt source."
       }
     },

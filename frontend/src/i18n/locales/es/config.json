@@ -760,7 +760,7 @@
       "removeFailed": "No se pudo quitar el equipo de la lista.",
       "pairing": {
         "title": "Vincular este equipo",
-        "intro": "Abre Synaplan Desktop en el equipo que quieres conectar e introduce esta dirección y este código.",
+        "intro": "Abre Synaplan Desktop en el equipo que quieres conectar y elige «Introducir un código de vinculación». Después introduce esta dirección y este código.",
         "addressLabel": "Dirección del servidor",
         "addressHint": "Escribe esta dirección en Synaplan Desktop. En local es la API (http://localhost:8000), no el puerto de la interfaz web.",
         "codeLabel": "Código de vinculación",
@@ -872,8 +872,8 @@
         "betaNote": "Aún no hay instalador. El repositorio explica cómo compilar Synaplan Desktop tú mismo.",
         "stepsTitle": "Conectar en tres pasos",
         "step1": "Compila Synaplan Desktop desde el repositorio de código en el equipo que quieras usar.",
-        "step2": "Pulsa aquí «Vincular este equipo» y copia la dirección y el código.",
-        "step3": "Introduce ambos en la aplicación. El equipo aparecerá en la lista de abajo.",
+        "step2": "Abre la aplicación. El servidor que muestra debería ser {address}. Si muestra otro, pulsa «Usar otro servidor» e introduce esta dirección.",
+        "step3": "Pulsa «Vincular este equipo» en la aplicación y después otra vez en la página que abre tu navegador. El equipo aparecerá en la lista de abajo.",
         "compact": "Aún no hay instalador. Compila Synaplan Desktop desde el repositorio de código."
       }
     },

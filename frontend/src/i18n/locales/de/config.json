@@ -1006,7 +1006,7 @@
       "removeFailed": "Der Computer konnte nicht aus der Liste entfernt werden.",
       "pairing": {
         "title": "Diesen Computer verbinden",
-        "intro": "Öffne Synaplan Desktop auf dem Computer, den du verbinden möchtest, und gib diese Adresse und den Code ein.",
+        "intro": "Öffne Synaplan Desktop auf dem Computer, den du verbinden möchtest, und wähle „Stattdessen einen Verbindungscode eingeben“. Gib dann diese Adresse und den Code ein.",
         "addressLabel": "Serveradresse",
         "addressHint": "Diese Adresse in Synaplan Desktop eingeben. Lokal ist das die API (http://localhost:8000), nicht der Port der Web-Oberfläche.",
         "codeLabel": "Verbindungscode",
@@ -1118,8 +1118,8 @@
         "betaNote": "Es gibt noch kein Installationsprogramm. Im Repository steht, wie du Synaplan Desktop selbst baust.",
         "stepsTitle": "In drei Schritten verbinden",
         "step1": "Baue Synaplan Desktop aus dem Quell-Repository auf dem Computer, den du nutzen willst.",
-        "step2": "Klicke hier auf „Diesen Computer verbinden“ und kopiere Adresse und Code.",
-        "step3": "Gib beides in der App ein. Der Computer erscheint dann in der Liste unten.",
+        "step2": "Öffne die App. Als Server sollte dort {address} stehen. Steht dort ein anderer, klicke auf „Anderen Server verwenden“ und gib diese Adresse ein.",
+        "step3": "Klicke in der App auf „Diesen Computer verbinden“ und danach noch einmal auf der Seite, die dein Browser öffnet. Der Computer erscheint dann in der Liste unten.",
         "compact": "Es gibt noch kein Installationsprogramm. Baue Synaplan Desktop aus dem Quell-Repository."
       }
     },

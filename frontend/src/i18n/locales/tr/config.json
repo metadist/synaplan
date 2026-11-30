@@ -760,7 +760,7 @@
       "removeFailed": "Bilgisayar listeden kaldırılamadı.",
       "pairing": {
         "title": "Bu bilgisayarı bağla",
-        "intro": "Bağlamak istediğiniz bilgisayarda Synaplan Desktop'ı açın, ardından bu adresi ve kodu girin.",
+        "intro": "Bağlamak istediğiniz bilgisayarda Synaplan Desktop'ı açın ve “Bunun yerine eşleme kodu gir”i seçin. Ardından bu adresi ve kodu girin.",
         "addressLabel": "Sunucu adresi",
         "addressHint": "Bu adresi Synaplan Desktop’a yazın. Yerelde bu API’dir (http://localhost:8000), web arayüzü bağlantı noktası değil.",
         "codeLabel": "Eşleme kodu",
@@ -872,8 +872,8 @@
         "betaNote": "Henüz bir yükleyici yok. Depo, Synaplan Desktop'u kendiniz nasıl derleyeceğinizi anlatır.",
         "stepsTitle": "Üç adımda bağlan",
         "step1": "Kullanmak istediğiniz bilgisayarda Synaplan Desktop'u kaynak depodan derleyin.",
-        "step2": "Burada “Bu bilgisayarı bağla”ya tıklayın ve adres ile kodu kopyalayın.",
-        "step3": "İkisini de uygulamaya girin. Bilgisayar ardından aşağıdaki listede görünür.",
+        "step2": "Uygulamayı açın. Gösterdiği sunucu {address} olmalıdır. Başka bir sunucu gösteriyorsa “Başka bir sunucu kullan”a tıklayın ve bu adresi girin.",
+        "step3": "Uygulamada “Bu bilgisayarı bağla”ya tıklayın, ardından tarayıcınızın açtığı sayfada bir kez daha tıklayın. Bilgisayar ardından aşağıdaki listede görünür.",
         "compact": "Henüz bir yükleyici yok. Synaplan Desktop'u kaynak depodan derleyin."
       }
     },

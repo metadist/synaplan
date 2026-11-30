@@ -1007,7 +1007,7 @@
       "removeFailed": "The computer could not be removed from the list.",
       "pairing": {
         "title": "Pair this computer",
-        "intro": "Open Synaplan Desktop on the computer you want to connect, then enter this address and code.",
+        "intro": "Open Synaplan Desktop on the computer you want to connect and choose “Enter a pairing code instead”. Then enter this address and code.",
         "addressLabel": "Server address",
         "addressHint": "Type this address in Synaplan Desktop. On a local install it is the API (http://localhost:8000), not the web UI port.",
         "codeLabel": "Pairing code",
@@ -1119,8 +1119,8 @@
         "betaNote": "There is no installer yet. The repository explains how to build Synaplan Desktop yourself.",
         "stepsTitle": "Connect in three steps",
         "step1": "Build Synaplan Desktop from the source repository on the computer you want to use.",
-        "step2": "Click “Pair this computer” here and copy the address and the code.",
-        "step3": "Enter both in the app. The computer then appears in the list below.",
+        "step2": "Open the app. The server it shows should be {address}. If it shows another one, click “Use another server” and enter this address.",
+        "step3": "Click “Connect this computer” in the app, then once more on the page your browser opens. The computer then appears in the list below.",
         "compact": "There is no installer yet. Build Synaplan Desktop from the source repository."
       }
     },
