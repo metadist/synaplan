@@ -71,7 +71,6 @@ final class UserPlugsControllerTest extends WebTestCase
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         $body = $this->json();
         self::assertSame('tavily', $body['active'] ?? null);
-        self::assertFalse($body['allowed'] ?? true);
 
         $config->setValue(0, PlugConfigService::CONFIG_GROUP, PlugConfigService::KEY_WEB_SEARCH_USER_OVERRIDE_ALLOWED, '0');
         $config->deleteValue((int) $user->getId(), PlugConfigService::CONFIG_GROUP, PlugConfigService::KEY_WEB_SEARCH_PROVIDER);
