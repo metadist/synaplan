@@ -1050,7 +1050,8 @@
       "copy": "Copy",
       "copied": "Address copied.",
       "copyFailed": "The address could not be copied. Select it and copy it by hand.",
-      "saveFailed": "The keyword was not saved. Try again."
+      "saveFailed": "The keyword was not saved. Try again.",
+      "loadFailed": "Your address could not be loaded. Reload the page."
     },
     "mailbox": {
       "loadFailed": "Your mailboxes could not be loaded. Reload the page.",

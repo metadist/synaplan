@@ -976,7 +976,8 @@
       "copy": "Copiar",
       "copied": "Dirección copiada.",
       "copyFailed": "No se pudo copiar la dirección. Selecciónala y cópiala a mano.",
-      "saveFailed": "La palabra clave no se guardó. Inténtalo de nuevo."
+      "saveFailed": "La palabra clave no se guardó. Inténtalo de nuevo.",
+      "loadFailed": "No se pudo cargar tu dirección. Recarga la página."
     },
     "mailbox": {
       "loadFailed": "No se pudieron cargar tus buzones. Recarga la página.",

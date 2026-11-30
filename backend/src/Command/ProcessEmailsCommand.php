@@ -116,7 +116,7 @@ class ProcessEmailsCommand extends Command
             if (($results['unverified'] ?? 0) > 0) {
                 $found = $results['authserv_ids_found'] ?? [];
                 $io->warning(sprintf(
-                    '%d emails carried no Authentication-Results header from the trusted mail server. Server IDs found: %s. Set SMART_MAILBOX_TRUSTED_AUTHSERV_ID to the ID your receiving mail server writes (see docs/EMAIL.md).',
+                    '%d emails carried no Authentication-Results header from the trusted mail server. Server IDs found: %s. Set SMART_MAILBOX_TRUSTED_AUTHSERV_ID to the ID your receiving mail server writes; a sender can add any header, so confirm the ID in the raw source first (see docs/EMAIL.md).',
                     $results['unverified'],
                     [] === $found ? 'none' : implode(', ', $found),
                 ));

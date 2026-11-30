@@ -41,6 +41,8 @@ export interface EmailKeywordResponse {
   success: boolean
   keyword: string | null
   emailAddress: string
+  /** smart@ on the domain the server is configured for (SMART_MAILBOX_DOMAINS) */
+  baseAddress: string
 }
 
 export const profileApi = {
