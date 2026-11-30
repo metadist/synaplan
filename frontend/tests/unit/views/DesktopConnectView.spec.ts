@@ -357,6 +357,66 @@ describe('DesktopConnectView', () => {
       expect(assign).not.toHaveBeenCalled()
     })
 
+    describe('when only the query changes', () => {
+      const OTHER = `/connect/desktop?port=50999&state=${'c'.repeat(64)}&name=Other%20box`
+
+      it('reads the new request instead of keeping the old verdict', async () => {
+        const { wrapper, router } = await mountAt('/connect/desktop?port=50123')
+        expect(find(wrapper, 'error-message').text()).toContain(copy.errorInvalid)
+
+        await router.push(PAGE)
+        await flushPromises()
+
+        expect(find(wrapper, 'section-ready').exists()).toBe(true)
+        expect(find(wrapper, 'text-computer').text()).toBe("Jan's laptop")
+      })
+
+      it('refuses a request that turned invalid', async () => {
+        const { wrapper, router } = await mountAt(PAGE)
+
+        await router.push('/connect/desktop?port=80')
+        await flushPromises()
+
+        expect(find(wrapper, 'error-message').text()).toContain(copy.errorInvalid)
+        expect(find(wrapper, 'btn-connect').exists()).toBe(false)
+      })
+
+      it('drops a code that was asked for the request before', async () => {
+        let arrive!: (value: { code: string; expiresAt: number }) => void
+        createPairingCode.mockReturnValueOnce(
+          new Promise((resolve) => {
+            arrive = resolve
+          })
+        )
+        const { wrapper, router } = await mountAt(PAGE)
+        await find(wrapper, 'btn-connect').trigger('click')
+
+        await router.push(OTHER)
+        await flushPromises()
+        arrive({ code: 'AB3K7Q2M', expiresAt: 0 })
+        await flushPromises()
+
+        expect(assign).not.toHaveBeenCalled()
+        expect(find(wrapper, 'text-computer').text()).toBe('Other box')
+      })
+
+      it('stops waiting for the answer to the request before', async () => {
+        vi.useFakeTimers()
+        const { wrapper, router } = await mountAt(PAGE)
+        await find(wrapper, 'btn-connect').trigger('click')
+        await flushPromises()
+        expect(assign).toHaveBeenCalledTimes(1)
+
+        await router.push(OTHER)
+        await flushPromises()
+        vi.advanceTimersByTime(HANDOVER_GRACE_MS)
+        await flushPromises()
+
+        expect(find(wrapper, 'section-ready').exists()).toBe(true)
+        expect(find(wrapper, 'error-message').exists()).toBe(false)
+      })
+    })
+
     it('says so when the app never takes the code', async () => {
       vi.useFakeTimers()
       const { wrapper } = await mountAt(PAGE)

@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { authReady } from '@/stores/auth'
 import { isDesktopAgentEnabled } from '@/composables/useDesktopAgentFeature'
@@ -24,6 +24,9 @@ export type DesktopConnectError =
  */
 export const HANDOVER_GRACE_MS = 6000
 
+/** The page's own path; a change of anything else is another page. */
+const CONNECT_ROUTE = '/connect/desktop'
+
 /** A code could not be made: which message, and whether trying again helps. */
 function codeFailure(err: unknown): [DesktopConnectError, boolean] {
   const status = err instanceof ApiError ? err.status : 0
@@ -46,6 +49,32 @@ function onTabReturn(onReturn: () => void): void {
   onUnmounted(() => document.removeEventListener('visibilitychange', listener))
 }
 
+/** Run `task` unless it is already running; `busy` says whether it is. */
+async function once(busy: Ref<boolean>, task: () => Promise<void>): Promise<void> {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await task()
+  } finally {
+    busy.value = false
+  }
+}
+
+/** What the page shows, and the one way it turns into an error. */
+function usePageState() {
+  const viewState = ref<DesktopConnectState>('loading')
+  const errorKey = ref<DesktopConnectError>('errorInvalid')
+  const canRetry = ref(false)
+
+  function fail(key: DesktopConnectError, retry: boolean): void {
+    errorKey.value = key
+    canRetry.value = retry
+    viewState.value = 'error'
+  }
+
+  return { viewState, errorKey, canRetry, fail }
+}
+
 /**
  * What /connect/desktop does: read the app's request, find out whether the
  * signed-in account may connect a computer, and on the person's click carry a
@@ -55,21 +84,18 @@ export function useDesktopConnect() {
   const route = useRoute()
   const account = useConnectAccount()
 
-  const viewState = ref<DesktopConnectState>('loading')
-  const errorKey = ref<DesktopConnectError>('errorInvalid')
-  const canRetry = ref(false)
+  const page = usePageState()
+  const { viewState, fail } = page
   const checking = ref(false)
   let handoverTimer: ReturnType<typeof setTimeout> | undefined
-  /** False once the person left the page; a code that arrives later goes nowhere. */
-  let onPage = true
+  /**
+   * Counts the requests this page has shown. Work started for an earlier
+   * request, or before the person left, sees another number and stops, so a
+   * late code never sends the browser to a port the page no longer shows.
+   */
+  let round = 0
 
   const request = computed(() => parseDesktopConnectRequest(route.query))
-
-  function fail(key: DesktopConnectError, retry: boolean): void {
-    errorKey.value = key
-    canRetry.value = retry
-    viewState.value = 'error'
-  }
 
   /** Where the page stands for the current session. */
   function settle(): void {
@@ -82,7 +108,10 @@ export function useDesktopConnect() {
     viewState.value = account.blocker.value ? 'blocked' : 'ready'
   }
 
+  /** Start over for the request the address bar shows now. */
   async function evaluate(): Promise<void> {
+    const mine = ++round
+    clearTimeout(handoverTimer)
     viewState.value = 'loading'
     const problem = requestProblem(request.value)
     if (problem) {
@@ -90,22 +119,20 @@ export function useDesktopConnect() {
       return
     }
     await authReady
-    settle()
+    if (mine === round) settle()
   }
 
-  async function checkAgain(): Promise<void> {
-    if (checking.value) return
-    checking.value = true
-    try {
+  function checkAgain(): Promise<void> {
+    const mine = round
+    return once(checking, async () => {
       await account.refresh()
-      settle()
-    } finally {
-      checking.value = false
-    }
+      if (mine === round) settle()
+    })
   }
 
   async function connect(): Promise<void> {
     const target = request.value
+    const mine = round
     if (!target) {
       fail('errorInvalid', false)
       return
@@ -113,11 +140,11 @@ export function useDesktopConnect() {
     viewState.value = 'busy'
     try {
       const { code } = await desktopApi.createPairingCode()
-      if (!onPage) return
+      if (mine !== round) return
       handoverTimer = setTimeout(() => fail('errorNoAnswer', true), HANDOVER_GRACE_MS)
       window.location.assign(desktopCallbackUrl(target, code))
     } catch (err) {
-      if (onPage) fail(...codeFailure(err))
+      if (mine === round) fail(...codeFailure(err))
     }
   }
 
@@ -125,26 +152,23 @@ export function useDesktopConnect() {
   watch([account.signedIn, account.blocker], () => {
     if (['signedOut', 'blocked', 'ready'].includes(viewState.value)) settle()
   })
-
+  // Back, Forward, or the app asking again change only the query: same page,
+  // another request.
+  watch(
+    () => route.fullPath,
+    () => {
+      if (route.path === CONNECT_ROUTE) void evaluate()
+    }
+  )
   // A plan bought or an address confirmed in another tab shows up on return.
   onTabReturn(() => {
     if (viewState.value === 'blocked') void checkAgain()
   })
   onMounted(() => void evaluate())
   onUnmounted(() => {
-    onPage = false
+    round++
     clearTimeout(handoverTimer)
   })
 
-  return {
-    ...account,
-    viewState,
-    errorKey,
-    canRetry,
-    checking,
-    request,
-    evaluate,
-    checkAgain,
-    connect,
-  }
+  return { ...account, ...page, checking, request, evaluate, checkAgain, connect }
 }
