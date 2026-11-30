@@ -760,6 +760,7 @@ services:
     App\Service\Guard\InjectionReplyCatalog:
         arguments:
             $imagesDir: '%kernel.project_dir%/resources/guard'
+            $frontendUrl: '%env(FRONTEND_URL)%'
     App\Service\Guard\GuardCatImage:
         arguments:
             $cache: '@cache.app'

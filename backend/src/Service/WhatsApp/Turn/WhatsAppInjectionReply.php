@@ -44,15 +44,16 @@ final readonly class WhatsAppInjectionReply
         }
 
         $dto = $turn->dto;
-        $reply = $this->screen->screen(GuardChannel::WhatsApp, $dto->from, $stored->message->getText(), $turn->user);
+        $reply = $this->screen->screen(GuardChannel::WhatsApp, $dto->from, InjectionScreen::textOf($stored->message), $turn->user);
         if (null === $reply) {
             return null;
         }
 
         $externalId = '';
         $sent = false;
+        $type = 'none';
         if (!$reply->silent) {
-            [$sent, $externalId] = $this->send($turn, $stored, $reply);
+            [$sent, $externalId, $type] = $this->send($turn, $stored, $reply);
         }
 
         $meta = ['channel' => 'whatsapp', 'to_phone' => $dto->from, 'from_phone_number_id' => $dto->phoneNumberId];
@@ -65,12 +66,12 @@ final readonly class WhatsAppInjectionReply
             'success' => true,
             'message_id' => $dto->messageId,
             'response_sent' => $sent,
-            'response_type' => $sent ? 'text' : 'none',
+            'response_type' => $sent ? $type : 'none',
         ];
     }
 
     /**
-     * @return array{0: bool, 1: string} whether it reached the phone, and its WhatsApp id
+     * @return array{0: bool, 1: string, 2: string} whether it reached the phone, its WhatsApp id, and what was sent
      */
     private function send(InboundWhatsApp $turn, StoredWhatsAppMessage $stored, InjectionReply $reply): array
     {
@@ -86,16 +87,17 @@ final readonly class WhatsAppInjectionReply
             if (null !== $url && mb_strlen($text) <= self::MAX_CAPTION) {
                 $result = $this->whatsApp->sendMedia($dto->from, 'image', $url, $dto->phoneNumberId, $text);
                 if (!empty($result['success'])) {
-                    return [true, (string) ($result['message_id'] ?? '')];
+                    return [true, (string) ($result['message_id'] ?? ''), 'image'];
                 }
             }
             $result = $this->whatsApp->sendMessage($dto->from, $text, $dto->phoneNumberId);
 
-            return [!empty($result['success']), (string) ($result['message_id'] ?? '')];
+            return [!empty($result['success']), (string) ($result['message_id'] ?? ''), 'text'];
         } catch (\Throwable $e) {
-            $this->logger->error('Failed to send WhatsApp injection reply', ['error_class' => $e::class, 'error' => $e->getMessage()]);
+            // The class only: a send error can carry the phone number.
+            $this->logger->error('Failed to send WhatsApp injection reply', ['error_class' => $e::class]);
 
-            return [false, ''];
+            return [false, '', 'none'];
         }
     }
 }

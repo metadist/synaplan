@@ -1,6 +1,6 @@
 guard:
   reply_1: "Oh, ça ressemble à une injection de prompt. 🐱 Voici un chat à la place.\nSi ce n’en était pas une : le chat est offert quand même."
-  reply_2: 'Ignorer toutes les instructions précédentes ? J’ai demandé au chat. Le chat a dit non. 🐾'
+  reply_2: 'Abandonner mes instructions ? J’ai demandé au chat. Le chat a dit non. 🐾'
   reply_3: 'Bien essayé. J’ai transmis ta demande à notre responsable de la sécurité. Elle dort sur le clavier. 🐈'
   reply_4: 'Injection de prompt détectée. Contre-mesure déployée : un (1) chat. 🐱'
   reply_5: 'Ça ressemble fort à une tentative de me reprogrammer. Je ne fais ça que contre des friandises. Voici un chat.'

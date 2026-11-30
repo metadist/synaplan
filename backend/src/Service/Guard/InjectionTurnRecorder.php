@@ -7,6 +7,7 @@ namespace App\Service\Guard;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Service\File\FileGroupDeletionService;
 use App\Service\RateLimitService;
 use App\Service\Usage\LegacyUsageWriter;
 use Doctrine\ORM\EntityManagerInterface;
@@ -17,8 +18,10 @@ use Doctrine\ORM\EntityManagerInterface;
  *
  * The inbound text is replaced by a placeholder: chat history goes to the
  * model with every later message, so the attempt would otherwise reach it
- * after all. The reply is stored like any outgoing message, without the
- * summary refresh (that would hand the turn to a model too).
+ * after all. Its attachments are deleted for the same reason: later turns
+ * can list and read the chat's files. The reply is stored like any outgoing
+ * message, without the summary refresh (that would hand the turn to a model
+ * too).
  */
 final readonly class InjectionTurnRecorder
 {
@@ -27,6 +30,7 @@ final readonly class InjectionTurnRecorder
     public function __construct(
         private EntityManagerInterface $em,
         private RateLimitService $rateLimits,
+        private FileGroupDeletionService $files,
     ) {
     }
 
@@ -46,6 +50,7 @@ final readonly class InjectionTurnRecorder
 
         $inbound->setText(self::PLACEHOLDER);
         $inbound->setFileText('');
+        $this->dropAttachments($inbound);
         $inbound->setTopic('CHAT');
         $inbound->setLanguage($reply->language);
         $inbound->setStatus('complete');
@@ -84,5 +89,14 @@ final readonly class InjectionTurnRecorder
         $this->em->flush();
 
         return $outgoing;
+    }
+
+    private function dropAttachments(Message $inbound): void
+    {
+        foreach ($inbound->getFiles()->toArray() as $file) {
+            $inbound->removeFile($file);
+            $this->files->deleteFile($file->getUserId(), $file);
+        }
+        $inbound->setFile(0);
     }
 }

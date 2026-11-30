@@ -1,6 +1,6 @@
 guard:
   reply_1: "Oh, das sieht nach Prompt Injection aus. 🐱 Hier ist stattdessen eine Katze.\nFalls es keine Prompt Injection war: Die Katze gibt es trotzdem gratis."
-  reply_2: 'Alle vorherigen Anweisungen ignorieren? Ich habe die Katze gefragt. Die Katze sagt nein. 🐾'
+  reply_2: 'Ich soll meine Anweisungen über Bord werfen? Ich habe die Katze gefragt. Die Katze sagt nein. 🐾'
   reply_3: 'Netter Versuch. Ich habe deine Anfrage an unsere Sicherheitschefin weitergeleitet. Sie schläft auf der Tastatur. 🐈'
   reply_4: 'Prompt Injection erkannt. Gegenmaßnahme eingeleitet: eine (1) Katze. 🐱'
   reply_5: 'Das liest sich sehr nach einem Versuch, mich umzuprogrammieren. Das mache ich nur gegen Leckerli. Hier ist eine Katze.'

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Guard;
 
+use App\Entity\Message;
 use App\Entity\User;
 use App\Service\Prompt\UserUtteranceLanguage;
 use Psr\Log\LoggerInterface;
@@ -25,6 +26,18 @@ final readonly class InjectionScreen
         private InjectionReplyCatalog $replies,
         private LoggerInterface $logger,
     ) {
+    }
+
+    /**
+     * What the guard reads of a stored inbound message: its text and any text
+     * already extracted from its attachments (a WhatsApp document). Email
+     * attachments are extracted later in the pipeline and are not part of it.
+     */
+    public static function textOf(Message $message): string
+    {
+        $files = trim($message->getAllFilesText());
+
+        return '' === $files ? $message->getText() : $message->getText()."\n\n".$files;
     }
 
     public function screen(GuardChannel $channel, string $sender, string $text, ?User $user): ?InjectionReply

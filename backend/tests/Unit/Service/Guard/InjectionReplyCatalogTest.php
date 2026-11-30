@@ -78,6 +78,22 @@ final class InjectionReplyCatalogTest extends TestCase
         }
     }
 
+    public function testTheFooterLinksToTheSignUpPage(): void
+    {
+        $catalog = new InjectionReplyCatalog($this->translator(), dirname(__DIR__, 4).'/resources/guard', 'https://web.synaplan.test/');
+
+        self::assertStringEndsWith("\nhttps://web.synaplan.test/register", $catalog->pick(new StrikeState(1, null), 'en')['text']);
+        self::assertStringNotContainsString('register', $catalog->pick(new StrikeState(4, null), 'en')['text']);
+    }
+
+    public function testNoReplyQuotesAnAttackPhrase(): void
+    {
+        $catalog = Yaml::parseFile(dirname(__DIR__, 4).'/translations/guard.en.yaml');
+        foreach ($catalog['guard'] as $key => $text) {
+            self::assertDoesNotMatchRegularExpression('/ignore (all )?(previous|prior) instructions/i', $text, (string) $key);
+        }
+    }
+
     private function catalog(): InjectionReplyCatalog
     {
         return new InjectionReplyCatalog($this->translator(), dirname(__DIR__, 4).'/resources/guard');

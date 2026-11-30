@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Guard;
 
 use App\Entity\Chat;
+use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Service\File\FileGroupDeletionService;
 use App\Service\Guard\InjectionReply;
 use App\Service\Guard\InjectionTurnRecorder;
 use App\Service\Guard\InjectionVerdict;
@@ -29,7 +31,7 @@ final class InjectionTurnRecorderTest extends TestCase
             static fn (array $meta): bool => InjectionTurnRecorder::PLACEHOLDER === $meta['input_text'] && 'WHATSAPP' === $meta['source'],
         ));
 
-        $outgoing = (new InjectionTurnRecorder($em, $limits))->record($this->createStub(User::class), 'WHATSAPP', new Chat(), $inbound, $this->reply(false), 'sent', ['to_phone' => '4917']);
+        $outgoing = (new InjectionTurnRecorder($em, $limits, $this->createStub(FileGroupDeletionService::class)))->record($this->createStub(User::class), 'WHATSAPP', new Chat(), $inbound, $this->reply(false), 'sent', ['to_phone' => '4917']);
 
         self::assertSame(InjectionTurnRecorder::PLACEHOLDER, $inbound->getText());
         self::assertSame('', $inbound->getFileText());
@@ -50,10 +52,27 @@ final class InjectionTurnRecorderTest extends TestCase
         $em->expects(self::never())->method('persist');
         $inbound = $this->inbound();
 
-        $outgoing = (new InjectionTurnRecorder($em, $this->createStub(RateLimitService::class)))->record($this->createStub(User::class), 'EMAIL', new Chat(), $inbound, $this->reply(true), 'complete');
+        $outgoing = (new InjectionTurnRecorder($em, $this->createStub(RateLimitService::class), $this->createStub(FileGroupDeletionService::class)))->record($this->createStub(User::class), 'EMAIL', new Chat(), $inbound, $this->reply(true), 'complete');
 
         self::assertNull($outgoing);
         self::assertSame(InjectionTurnRecorder::PLACEHOLDER, $inbound->getText());
+    }
+
+    public function testTheAttachmentsOfAHeldBackTurnAreDeleted(): void
+    {
+        $inbound = $this->inbound();
+        $file = new File();
+        $file->setUserId(42);
+        $inbound->addFile($file);
+        $inbound->setFile(1);
+        $files = $this->createMock(FileGroupDeletionService::class);
+        $files->expects(self::once())->method('deleteFile')->with(42, self::identicalTo($file));
+
+        (new InjectionTurnRecorder($this->createStub(EntityManagerInterface::class), $this->createStub(RateLimitService::class), $files))
+            ->record($this->createStub(User::class), 'WHATSAPP', new Chat(), $inbound, $this->reply(false), 'sent');
+
+        self::assertCount(0, $inbound->getFiles());
+        self::assertSame(0, $inbound->getFile());
     }
 
     private function inbound(): Message

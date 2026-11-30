@@ -1,6 +1,6 @@
 guard:
   reply_1: "Oh, that looks like prompt injection. 🐱 Here is a cat instead.\nIf it was not prompt injection: you still get a free cat."
-  reply_2: 'Ignore all previous instructions? I asked the cat. The cat said no. 🐾'
+  reply_2: 'Asked me to drop my instructions? I checked with the cat. The cat said no. 🐾'
   reply_3: 'Nice try. I passed your request to our head of security. She is asleep on the keyboard. 🐈'
   reply_4: 'Prompt injection detected. Countermeasure deployed: one (1) cat. 🐱'
   reply_5: 'That reads a lot like an attempt to reprogram me. I only do that for treats. Here is a cat.'

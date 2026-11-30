@@ -33,7 +33,7 @@ final readonly class EmailInjectionReply
             return null;
         }
 
-        $reply = $this->screen->screen(GuardChannel::Email, $email->fromEmail, $stored->message->getText(), $email->user);
+        $reply = $this->screen->screen(GuardChannel::Email, $email->fromEmail, InjectionScreen::textOf($stored->message), $email->user);
         if (null === $reply) {
             return null;
         }
@@ -54,7 +54,8 @@ final readonly class EmailInjectionReply
                     ownerId: (int) $email->user->getId(),
                 );
             } catch (\Exception $e) {
-                $this->logger->error('Failed to send injection reply email', ['error' => $e->getMessage()]);
+                // The class only: a mailer error can carry the recipient address.
+                $this->logger->error('Failed to send injection reply email', ['error_class' => $e::class]);
             }
         }
 

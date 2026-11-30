@@ -8,9 +8,10 @@ use App\Entity\User;
 /**
  * One inbound WhatsApp message as a turn: the intake admits it or answers
  * early, the conversation stores it with its media, a sender without an
- * account is checked for prompt injection, and the reply answers. A text is answered with text, a voice note with a spoken
- * reply, an image with a description (or the answer to its caption), and a
- * video with an answer to its audio track.
+ * account is checked for prompt injection, and the reply answers. A text is
+ * answered with text, a voice note with a spoken reply, an image with a
+ * description (or the answer to its caption), and a video with an answer to
+ * its audio track.
  */
 final readonly class WhatsAppTurn
 {

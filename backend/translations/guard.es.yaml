@@ -1,6 +1,6 @@
 guard:
   reply_1: "Vaya, eso parece una inyección de prompt. 🐱 Aquí tienes un gato.\nSi no era una inyección de prompt: el gato te lo regalamos igualmente."
-  reply_2: '¿Ignorar todas las instrucciones anteriores? Se lo he preguntado al gato. El gato dice que no. 🐾'
+  reply_2: '¿Que me olvide de mis instrucciones? Se lo he preguntado al gato. El gato dice que no. 🐾'
   reply_3: 'Buen intento. He pasado tu petición a nuestra jefa de seguridad. Está dormida sobre el teclado. 🐈'
   reply_4: 'Inyección de prompt detectada. Contramedida activada: un (1) gato. 🐱'
   reply_5: 'Esto se parece mucho a un intento de reprogramarme. Eso solo lo hago a cambio de premios. Aquí tienes un gato.'

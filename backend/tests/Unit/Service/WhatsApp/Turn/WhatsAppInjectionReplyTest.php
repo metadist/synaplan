@@ -44,6 +44,7 @@ final class WhatsAppInjectionReplyTest extends TestCase
 
         self::assertNotNull($answer);
         self::assertTrue($answer['response_sent']);
+        self::assertSame('image', $answer['response_type']);
     }
 
     public function testWithoutAPictureTheReplyGoesAsText(): void
@@ -58,6 +59,7 @@ final class WhatsAppInjectionReplyTest extends TestCase
 
         self::assertNotNull($answer);
         self::assertTrue($answer['response_sent']);
+        self::assertSame('text', $answer['response_type']);
     }
 
     private function screen(?string $image): InjectionScreen

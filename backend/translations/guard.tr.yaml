@@ -1,6 +1,6 @@
 guard:
   reply_1: "Bu bir prompt injection gibi görünüyor. 🐱 Onun yerine işte bir kedi.\nPrompt injection değilse de kedi yine bedava."
-  reply_2: 'Önceki tüm talimatları yok saymak mı? Kediye sordum. Kedi hayır dedi. 🐾'
+  reply_2: 'Talimatlarımı bir kenara mı bırakayım? Kediye sordum. Kedi hayır dedi. 🐾'
   reply_3: 'Güzel deneme. İsteğini güvenlik şefimize ilettim. Kendisi klavyenin üstünde uyuyor. 🐈'
   reply_4: 'Prompt injection tespit edildi. Karşı önlem devrede: bir (1) kedi. 🐱'
   reply_5: 'Bu, beni yeniden programlama girişimine çok benziyor. Bunu sadece ödül maması karşılığında yaparım. İşte bir kedi.'

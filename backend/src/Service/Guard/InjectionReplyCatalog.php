@@ -33,6 +33,7 @@ final readonly class InjectionReplyCatalog
     public function __construct(
         private TranslatorInterface $translator,
         private string $imagesDir,
+        private string $frontendUrl = '',
     ) {
     }
 
@@ -48,7 +49,7 @@ final readonly class InjectionReplyCatalog
             return ['text' => $this->say('guard.final', $language), 'image' => null, 'variant' => self::VARIANT_FINAL, 'silent' => false, 'number' => null];
         }
 
-        $footer = "\n\n".$this->say('guard.footer', $language);
+        $footer = "\n\n".$this->say('guard.footer', $language).$this->signupLink();
         if (self::ESCALATED_STRIKE === $strikes->count) {
             return [
                 'text' => $this->say('guard.escalated', $language).$footer,
@@ -83,6 +84,14 @@ final readonly class InjectionReplyCatalog
     private function say(string $key, string $language): string
     {
         return $this->translator->trans($key, [], self::DOMAIN, $language);
+    }
+
+    /** The sign-up page under the footer, so the way out is one tap away. */
+    private function signupLink(): string
+    {
+        $base = rtrim(trim($this->frontendUrl), '/');
+
+        return str_starts_with($base, 'https://') || str_starts_with($base, 'http://') ? "\n".$base.'/register' : '';
     }
 
     private function image(string $name): ?string
