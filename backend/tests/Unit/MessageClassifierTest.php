@@ -1904,6 +1904,27 @@ class MessageClassifierTest extends TestCase
         self::assertArrayNotHasKey('defer_routing_to_chat', $result);
     }
 
+    /**
+     * Making a video or a file must not depend on the answering model
+     * choosing to hand off, so the sorter routes it as it routes a typed one.
+     */
+    public function testARequestedDeferralLeavesARequestToMakeSomethingToTheSorter(): void
+    {
+        $sorter = $this->createMock(MessageSorter::class);
+        $sorter->expects($this->once())->method('classify')->willReturn([
+            'topic' => 'mediamaker',
+            'language' => 'de',
+            'source' => 'ai_sorting',
+        ]);
+
+        $classifier = $this->classifierWithNativeToolRouting($sorter, enabled: false);
+
+        $result = $classifier->classify($this->plainMessage(904, 'Mach mir ein kurzes Video von Wellen am Strand.'), [], null, true, ['defer_routing' => true]);
+
+        self::assertSame('mediamaker', $result['topic']);
+        self::assertArrayNotHasKey('defer_routing_to_chat', $result);
+    }
+
     public function testDisabledNativeToolRoutingKeepsTheSorterCall(): void
     {
         $sorter = $this->createMock(MessageSorter::class);

@@ -128,7 +128,7 @@ final readonly class VoiceLiveDelegationService
             $this->usage->savePendingReply($session, $pending);
         }
 
-        return $this->reply($sentences?->rest($text) ?? $text);
+        return $this->reply($sentences?->rest($text) ?? SpokenSentenceStream::spoken($text));
     }
 
     /**

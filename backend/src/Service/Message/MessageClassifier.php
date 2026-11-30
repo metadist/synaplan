@@ -9,6 +9,7 @@ use App\Service\Message\Classification\AttachmentIntent;
 use App\Service\Message\Classification\ConfidentLanguage;
 use App\Service\Message\Classification\EmbeddingRoute;
 use App\Service\Message\Classification\FastPathClassifier;
+use App\Service\Message\Classification\MadeThingRequest;
 use App\Service\Message\Classification\RoutingDeferral;
 use App\Service\Message\Classification\SlashCommandRoute;
 use App\Service\Message\Classification\SorterVerdict;
@@ -127,8 +128,12 @@ final readonly class MessageClassifier
 
         $mayDefer = $allowRoutingDeferral && !$produceFileWork && !$spokenOutput && !$embedding->declinedForLanguage;
         // A deferred turn carries no web-search vote, so a question about
-        // today's weather or a price keeps the sorter.
-        $deferralRequested = !empty($options['defer_routing']) && !WebSearchTopicPolicy::mentionsLiveData($text);
+        // today's weather or a price keeps the sorter. So does a request to
+        // make a picture, a video, audio or a file: the sorter routes it the
+        // way it routes a typed one.
+        $deferralRequested = !empty($options['defer_routing'])
+            && !WebSearchTopicPolicy::mentionsLiveData($text)
+            && !MadeThingRequest::matches($text);
 
         return $this->answerInTheMessagesLanguage(
             $message,

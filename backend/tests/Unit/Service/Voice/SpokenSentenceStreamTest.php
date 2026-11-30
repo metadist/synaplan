@@ -102,4 +102,19 @@ final class SpokenSentenceStreamTest extends TestCase
             $said->append($sentence);
         }), $said];
     }
+
+    public function testSourceMarkersOfADocumentAnswerAreNotSaid(): void
+    {
+        $said = [];
+        $stream = new SpokenSentenceStream(static function (string $sentence) use (&$said): void {
+            $said[] = $sentence;
+        });
+        $answer = 'The budget for project Aurora is 48,300 euros [1]. The delivery date is the 14th of March [2, 3].';
+
+        $stream->push('The budget for project Aurora is 48,300 euros [1]. The delivery');
+
+        self::assertSame(['The budget for project Aurora is 48,300 euros.'], $said);
+        self::assertSame('The delivery date is the 14th of March.', $stream->rest($answer));
+        self::assertSame('Costs 5 [euros] in total.', SpokenSentenceStream::spoken('Costs 5 [euros] in total [4].'));
+    }
 }

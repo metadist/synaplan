@@ -20,6 +20,9 @@ final class SpokenSentenceStream
 
     private const SENTENCE_END = '/[.!?…。！？]["\'”’)\]]*\s+|\n+/u';
 
+    /** A source marker ("[1]", "[2, 3]") belongs to the written answer. */
+    private const SOURCE_MARKER = '/\s*\[\d+(?:\s*,\s*\d+)*\]/';
+
     private const ECHOED_HISTORY_STAMP = '/^\[\d{14}\]:\s*/';
 
     private string $pending = '';
@@ -50,7 +53,10 @@ final class SpokenSentenceStream
 
         while (null !== ($sentence = $this->nextSentence())) {
             $this->handedOn[] = $sentence;
-            ($this->say)(trim($sentence));
+            $spoken = self::spoken($sentence);
+            if ('' !== $spoken) {
+                ($this->say)($spoken);
+            }
         }
     }
 
@@ -67,11 +73,20 @@ final class SpokenSentenceStream
         for ($from = 0; $from < $count; ++$from) {
             $said = rtrim(implode('', array_slice($this->handedOn, $from)));
             if ('' !== $said && str_starts_with($final, $said)) {
-                return ltrim(substr($final, strlen($said)));
+                return self::spoken(substr($final, strlen($said)));
             }
         }
 
-        return $final;
+        return self::spoken($final);
+    }
+
+    /**
+     * The text as it is said aloud: without the source markers of a document
+     * answer.
+     */
+    public static function spoken(string $text): string
+    {
+        return trim(preg_replace(self::SOURCE_MARKER, '', $text) ?? $text);
     }
 
     private function nextSentence(): ?string
