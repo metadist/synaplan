@@ -2,14 +2,14 @@
   <div v-if="offered" class="flex flex-col items-start gap-1" data-testid="section-look-deeper">
     <button
       type="button"
-      class="icon-ghost inline-flex h-8 w-8 items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+      class="icon-ghost inline-flex h-8 w-8 items-center justify-center disabled:cursor-not-allowed"
       :disabled="busy"
       :aria-label="$t('research.lookDeeper')"
       :title="$t('research.lookDeeper')"
       data-testid="btn-look-deeper"
       @click="emit('look-deeper')"
     >
-      <MagnifyingGlassPlusIcon class="w-4 h-4" aria-hidden="true" />
+      <MagnifyingGlassPlusIcon :class="['w-4 h-4', busy && 'opacity-50']" aria-hidden="true" />
     </button>
     <p
       v-if="research.startError && research.startError !== 'stopFailed'"

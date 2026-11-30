@@ -2,14 +2,18 @@
   <button
     v-if="showFalsePositive"
     type="button"
-    class="icon-ghost relative inline-flex h-8 w-8 items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+    class="icon-ghost relative inline-flex h-8 w-8 items-center justify-center disabled:cursor-not-allowed"
     :disabled="falsePositiveDisabled"
     :aria-label="t('feedback.falsePositive.button')"
     :title="t('feedback.falsePositive.button')"
     data-testid="btn-message-false-positive"
     @click="emit('false-positive')"
   >
-    <HandThumbDownIcon class="w-4 h-4" aria-hidden="true" />
+    <!-- Dim the glyph, not the button: .icon-ghost pins its own opacity. -->
+    <HandThumbDownIcon
+      :class="['w-4 h-4', falsePositiveDisabled && 'opacity-50']"
+      aria-hidden="true"
+    />
     <LockClosedIcon
       v-if="guest"
       class="w-3 h-3 text-amber-600 dark:text-amber-400 absolute -top-0.5 -right-0.5"

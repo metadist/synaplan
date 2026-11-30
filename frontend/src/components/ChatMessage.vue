@@ -48,13 +48,14 @@
         @preview="openPreview"
       />
 
-      <!-- Single bubble with content + footer. A file-only user send has
-           nothing left in here, so the bubble stays unmounted. -->
+      <!-- Message content + footer. A user message keeps its bubble around
+           the content only, with the footer underneath it. A file-only user
+           send has nothing left in here, so it stays unmounted. -->
       <div
         v-if="role !== 'user' || showUserBubble"
         :class="[
           'flex flex-col relative group/bubble min-w-0 max-w-full',
-          role === 'user' ? 'bubble-user' : 'bubble-ai',
+          role === 'user' ? 'items-end' : 'bubble-ai',
         ]"
         :data-testid="role === 'user' ? 'user-message-bubble' : 'assistant-message-bubble'"
       >
@@ -178,7 +179,10 @@
 
         <!-- Bubble content (only non-thinking parts) -->
         <div
-          class="px-4 py-3 overflow-x-auto overflow-y-visible space-y-3 scroll-thin"
+          :class="[
+            'px-4 py-3 overflow-x-auto overflow-y-visible space-y-3 scroll-thin',
+            role === 'user' && 'bubble-user max-w-full',
+          ]"
           data-quotable
           :data-message-id="backendMessageId"
           :data-message-role="role"
@@ -602,25 +606,19 @@
           </div>
         </div>
 
-        <!-- Footer. A user message keeps its separator row. An assistant reply
-             has no chrome: the time always shows, every other control fades
-             in while the reply is hovered or holds keyboard focus, and stays
-             visible on touch, where there is no hover. -->
+        <!-- Footer, outside any bubble. The time always shows; every other
+             control fades in while the message is hovered or holds keyboard
+             focus, and stays visible on touch, where there is no hover. -->
         <div
           :class="[
-            'flex items-center gap-2',
-            role === 'user'
-              ? 'px-3 md:px-4 py-2 border-t md:min-h-[46px] justify-between border-white/20'
-              : 'px-4 min-h-9 flex-wrap',
+            'flex items-center gap-2 min-h-9 flex-wrap',
+            role === 'user' ? 'px-1 justify-end' : 'px-4',
           ]"
           data-testid="message-footer"
         >
           <div class="flex items-center gap-1.5 min-w-0">
             <span
-              :class="[
-                'text-xs flex-shrink-0 whitespace-nowrap',
-                role === 'user' ? 'text-white/80' : 'txt-secondary mr-1',
-              ]"
+              class="text-xs flex-shrink-0 whitespace-nowrap txt-secondary mr-1"
               data-testid="message-time"
             >
               {{ formattedTime }}
@@ -637,7 +635,7 @@
               <button
                 v-if="isStreaming || copyableText"
                 type="button"
-                :class="[iconButtonClass, isStreaming && 'opacity-0 pointer-events-none']"
+                :class="[iconButtonClass, isStreaming && 'invisible']"
                 :aria-hidden="isStreaming ? 'true' : undefined"
                 :tabindex="isStreaming ? -1 : 0"
                 :aria-label="t('chatMessage.copy')"
@@ -1004,7 +1002,8 @@
             <EyeIcon class="h-4 w-4" />
             {{ t('chatMessage.previewArtifact') }}
           </button>
-          <button
+          <!-- The reveal sits on a wrapper: .icon-ghost pins its own opacity. -->
+          <div
             v-if="
               role === 'user' &&
               backendMessageId &&
@@ -1012,20 +1011,25 @@
               canRewrite !== false &&
               !isGuestMode
             "
-            type="button"
-            class="btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium"
-            data-testid="btn-message-edit"
-            @click="startEdit"
+            :class="['flex', footerRevealClass]"
           >
-            <PencilIcon class="h-4 w-4" />
-            {{ t('chatMessage.edit') }}
-          </button>
+            <button
+              type="button"
+              :class="iconButtonClass"
+              :aria-label="t('chatMessage.edit')"
+              :title="t('chatMessage.edit')"
+              data-testid="btn-message-edit"
+              @click="startEdit"
+            >
+              <PencilIcon class="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <!-- Rate Limit Error Banner for User Messages -->
         <div
           v-if="role === 'user' && status === 'rate_limited'"
-          class="mt-2 surface-card border border-amber-500/30 rounded-xl p-4 fade-in"
+          class="self-stretch mt-2 surface-card border border-amber-500/30 rounded-xl p-4 fade-in"
         >
           <div class="flex items-start gap-3">
             <div
@@ -1877,11 +1881,11 @@ const infoPopoverOpen = ref(false)
 // Footer icon controls: the icon alone, a tint only on hover and focus.
 const iconButtonClass = 'icon-ghost inline-flex h-8 w-8 items-center justify-center'
 
-// An assistant reply's footer controls fade in on hover or keyboard focus
-// (fine pointers only; touch keeps them visible). An open popover or model
-// menu pins them so its trigger does not vanish under it.
+// A message's footer controls fade in on hover or keyboard focus (fine
+// pointers only; touch keeps them visible). An open popover or model menu
+// pins them so its trigger does not vanish under it.
 const footerRevealClass = computed(() =>
-  props.role !== 'assistant' || infoPopoverOpen.value || modelDropdownOpen.value
+  infoPopoverOpen.value || modelDropdownOpen.value
     ? ''
     : 'transition-opacity duration-200 pointer-fine:opacity-0 pointer-fine:group-hover/bubble:opacity-100 pointer-fine:group-focus-within/bubble:opacity-100'
 )

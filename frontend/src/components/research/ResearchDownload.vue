@@ -3,7 +3,7 @@
     <button
       ref="trigger"
       type="button"
-      class="icon-ghost inline-flex h-8 w-8 items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+      class="icon-ghost inline-flex h-8 w-8 items-center justify-center disabled:cursor-not-allowed"
       :disabled="busy"
       :aria-busy="busy"
       :aria-label="t('research.download.menuLabel')"
