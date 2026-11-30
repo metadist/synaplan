@@ -643,8 +643,11 @@
                 data-testid="btn-message-copy"
                 @click="copyMessageText"
               >
-                <CheckIcon v-if="copied" class="w-4 h-4 text-green-600 dark:text-green-400" />
-                <ClipboardDocumentIcon v-else class="w-4 h-4" aria-hidden="true" />
+                <CheckIcon
+                  v-if="copied"
+                  class="w-5 h-5 stroke-2 text-green-600 dark:text-green-400"
+                />
+                <ClipboardDocumentIcon v-else class="w-5 h-5 stroke-2" aria-hidden="true" />
               </button>
 
               <template v-if="!isStreaming">
@@ -684,7 +687,7 @@
                     data-testid="btn-message-again"
                     @click.stop="!isGuestMode && handleSimpleAgain()"
                   >
-                    <ArrowPathIcon class="w-4 h-4" aria-hidden="true" />
+                    <ArrowPathIcon class="w-5 h-5 stroke-2" aria-hidden="true" />
                     <LockClosedIcon
                       v-if="isGuestMode"
                       class="w-3 h-3 text-amber-600 dark:text-amber-400 absolute -top-0.5 -right-0.5"
@@ -710,7 +713,7 @@
                       @click.stop="!isGuestMode && toggleModelDropdown()"
                       @keydown.escape="closeModelDropdown"
                     >
-                      <ArrowPathIcon class="w-4 h-4" aria-hidden="true" />
+                      <ArrowPathIcon class="w-5 h-5 stroke-2" aria-hidden="true" />
                       <LockClosedIcon
                         v-if="isGuestMode"
                         class="w-3 h-3 text-amber-600 dark:text-amber-400 absolute -top-0.5 -right-0.5"
@@ -758,7 +761,7 @@
                   data-testid="btn-message-info"
                   @click.stop="infoPopoverOpen = !infoPopoverOpen"
                 >
-                  <LightBulbIcon class="w-4 h-4" aria-hidden="true" />
+                  <LightBulbIcon class="w-5 h-5 stroke-2" aria-hidden="true" />
                 </button>
 
                 <Transition
@@ -964,12 +967,12 @@
           >
             <button
               type="button"
-              class="icon-ghost inline-flex h-7 w-7 items-center justify-center rounded-lg"
+              class="icon-ghost inline-flex h-8 w-8 items-center justify-center"
               :aria-label="t('chatMessage.versionPrevious')"
               data-testid="btn-version-previous"
               @click="stepVersion(-1)"
             >
-              <ChevronLeftIcon class="h-4 w-4" />
+              <ChevronLeftIcon class="w-5 h-5 stroke-2" />
             </button>
             <span class="text-xs txt-secondary tabular-nums">
               {{
@@ -981,12 +984,12 @@
             </span>
             <button
               type="button"
-              class="icon-ghost inline-flex h-7 w-7 items-center justify-center rounded-lg"
+              class="icon-ghost inline-flex h-8 w-8 items-center justify-center"
               :aria-label="t('chatMessage.versionNext')"
               data-testid="btn-version-next"
               @click="stepVersion(1)"
             >
-              <ChevronRightIcon class="h-4 w-4" />
+              <ChevronRightIcon class="w-5 h-5 stroke-2" />
             </button>
           </div>
           <button
@@ -1021,7 +1024,7 @@
               data-testid="btn-message-edit"
               @click="startEdit"
             >
-              <PencilIcon class="h-4 w-4" aria-hidden="true" />
+              <PencilIcon class="w-5 h-5 stroke-2" aria-hidden="true" />
             </button>
           </div>
         </div>
