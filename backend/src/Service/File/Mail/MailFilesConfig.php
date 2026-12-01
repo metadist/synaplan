@@ -51,19 +51,23 @@ final readonly class MailFilesConfig
 
     public function maxAttachments(): int
     {
-        return $this->positiveInt(self::MAX_ATTACHMENTS, self::DEFAULT_MAX_ATTACHMENTS);
+        return $this->lowered(self::MAX_ATTACHMENTS, self::DEFAULT_MAX_ATTACHMENTS);
     }
 
     public function maxDepth(): int
     {
-        return $this->positiveInt(self::MAX_DEPTH, self::DEFAULT_MAX_DEPTH);
+        return $this->lowered(self::MAX_DEPTH, self::DEFAULT_MAX_DEPTH);
     }
 
-    private function positiveInt(string $setting, int $default): int
+    /**
+     * The default is the hard cap: a setting may lower it, never raise it,
+     * and anything not a positive number keeps it.
+     */
+    private function lowered(string $setting, int $cap): int
     {
         $stored = $this->configRepository->getValue(0, self::LIMITS_GROUP, $setting);
         $value = null === $stored ? 0 : (int) $stored;
 
-        return $value > 0 ? $value : $default;
+        return $value > 0 ? min($value, $cap) : $cap;
     }
 }
