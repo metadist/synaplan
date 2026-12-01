@@ -1617,14 +1617,16 @@ const ingestTimeline = (data: StreamUpdatePayload) => {
   message.processingModel = cloneTimelineModel(processingTimeline.value.model)
 }
 
-// Phase 3e: non-blocking pill that surfaces when backgrounded memory
-// extraction (Phase 2) completes after the assistant message has already
-// landed. Lives outside the bubble so it can never push content around.
-const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } = useExtractedMemoryPoll()
-
 // Memory suggestion toasts
 const activeMemoryToasts = ref<Array<UserMemory & { toastId: number }>>([])
 let memoryToastIdCounter = 0
+
+// Phase 3e: non-blocking pill that surfaces when backgrounded memory
+// extraction (Phase 2) completes after the assistant message has already
+// landed. Lives outside the bubble so it can never push content around.
+const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } = useExtractedMemoryPoll(
+  (memory) => openMemoryDeleteDialog({ ...memory, toastId: memoryToastIdCounter++ })
+)
 
 // Content report modal (Apple Guideline 1.2)
 const reportModalOpen = ref(false)
