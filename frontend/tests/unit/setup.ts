@@ -1,5 +1,5 @@
-import { config } from '@vue/test-utils'
-import { vi } from 'vitest'
+import { config, enableAutoUnmount } from '@vue/test-utils'
+import { afterEach, vi } from 'vitest'
 import { i18n, supportedLanguages } from '@/i18n'
 import { loadAllMessages } from '@/i18n/loadAllMessages'
 import { markNamespacesLoadedForTests } from '@/i18n/loader'
@@ -10,6 +10,10 @@ for (const locale of supportedLanguages) {
 markNamespacesLoadedForTests()
 
 config.global.plugins = [i18n]
+
+// A component left mounted keeps its timers and listeners running after the
+// test file has torn its DOM down.
+enableAutoUnmount(afterEach)
 
 // Suppress console.log in tests
 global.console.log = () => {}
