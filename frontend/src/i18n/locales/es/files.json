@@ -328,6 +328,7 @@
     "sourceLabel": {
       "web_upload": "Subida",
       "chat_attachment": "Chat",
+      "mail_attachment": "De un correo",
       "outlook": "Outlook",
       "nextcloud": "Nextcloud",
       "opencloud": "OpenCloud",

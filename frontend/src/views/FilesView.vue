@@ -1424,7 +1424,7 @@ import {
   previewIconForName,
 } from '@/services/filePreview'
 import { isDocumentToolsEnabled } from '@/composables/useDocumentToolsFeature'
-import { filesAccept } from '@/utils/uploadAccept'
+import { filesAccept, unreadUploads } from '@/utils/uploadAccept'
 import { isModuleConfigured } from '@/composables/useModuleFeature'
 import { useNotification } from '@/composables/useNotification'
 import { useNotionFilePush } from '@/composables/useNotionFilePush'
@@ -2130,7 +2130,7 @@ const uploadFiles = async () => {
 
     if (result.success) {
       showSuccess(`Successfully uploaded ${result.files.length} file(s)`)
-
+      unreadUploads(result).forEach((line) => showError(line))
       selectedFiles.value = []
       if (!openFolder.value) {
         groupKeyword.value = ''

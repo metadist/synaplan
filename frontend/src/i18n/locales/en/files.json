@@ -246,6 +246,7 @@
     "sourceLabel": {
       "web_upload": "Upload",
       "chat_attachment": "Chat",
+      "mail_attachment": "From a mail",
       "outlook": "Outlook",
       "nextcloud": "Nextcloud",
       "opencloud": "OpenCloud",

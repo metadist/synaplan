@@ -328,6 +328,7 @@
     "sourceLabel": {
       "web_upload": "Yükleme",
       "chat_attachment": "Sohbet",
+      "mail_attachment": "E-postadan",
       "outlook": "Outlook",
       "nextcloud": "Nextcloud",
       "opencloud": "OpenCloud",

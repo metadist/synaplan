@@ -15,3 +15,20 @@ export function filesAccept(): string {
 export function chatAccept(): string {
   return withMailEndings(CHAT_ACCEPT)
 }
+
+/** What the upload answers for each stored file; only the fields read here. */
+interface StoredUpload {
+  filename: string
+  status?: string
+  error?: string
+}
+
+/**
+ * A file the server stored but could not read (an encrypted mail, a silent
+ * recording) still counts as uploaded. Its one sentence must reach the user.
+ */
+export function unreadUploads(result: { files: StoredUpload[] }): string[] {
+  return result.files
+    .filter((file) => file.status === 'error' && !!file.error)
+    .map((file) => `${file.filename}: ${file.error}`)
+}

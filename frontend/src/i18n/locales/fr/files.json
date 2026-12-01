@@ -246,6 +246,7 @@
     "sourceLabel": {
       "web_upload": "Téléversement",
       "chat_attachment": "Chat",
+      "mail_attachment": "D’un e-mail",
       "outlook": "Outlook",
       "nextcloud": "Nextcloud",
       "opencloud": "OpenCloud",
