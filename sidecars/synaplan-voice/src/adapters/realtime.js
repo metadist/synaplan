@@ -99,6 +99,7 @@ export function createRealtimeAdapter({
           }
           const audio = event.delta && (event.type === 'response.output_audio.delta' || event.type === 'response.audio.delta')
           if (audio) emit(listeners, 'audio', Buffer.from(event.delta, 'base64'))
+          if (event.type === 'input_audio_buffer.speech_started') emit(listeners, 'speech')
           if (event.type === 'conversation.item.input_audio_transcription.delta') {
             inputItem(event.item_id)
             turns.append('user', String(event.delta ?? ''))
@@ -206,7 +207,7 @@ export function realtimeSessionPayload(config, options = {}) {
     tools: [{
       type: 'function',
       name: 'consult_synaplan',
-      description: 'Ask Synaplan for the answer. Required for every factual question and every request to create an image, video, audio or document. Pass the whole request.',
+      description: 'Ask Synaplan for the answer. Required for every factual question and every request to create an image, video, audio or document. Pass the whole request. The answer takes a few seconds: first say one short sentence, in the language the person speaks, that you are looking it up, then call this.',
       parameters: {
         type: 'object',
         properties: { question: { type: 'string' } },

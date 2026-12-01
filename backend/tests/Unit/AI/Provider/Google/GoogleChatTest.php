@@ -200,6 +200,42 @@ final class GoogleChatTest extends TestCase
         self::assertSame('Partial segment.', $result['content']);
     }
 
+    /**
+     * The routing hand-off reads the calls off the stream's result, not off
+     * the chunks the caller was sent.
+     */
+    public function testAStreamHandsItsToolCallsBackFolded(): void
+    {
+        $chat = $this->chat([
+            new MockResponse(['data: '.json_encode([
+                'candidates' => [[
+                    'content' => ['parts' => [['functionCall' => ['name' => 'handoff_mediamaker', 'args' => ['reason' => 'a picture']]]]],
+                    'finishReason' => 'STOP',
+                ]],
+            ])."\r\n\r\n"]),
+        ]);
+
+        $result = $chat->chatStream([['role' => 'user', 'content' => 'Draw a fox']], static function (mixed $event): void {
+        }, ['model' => 'gemini-2.5-flash']);
+
+        self::assertSame('handoff_mediamaker', $result['tool_calls'][0]['function']['name']);
+        self::assertSame(['reason' => 'a picture'], json_decode($result['tool_calls'][0]['function']['arguments'], true));
+    }
+
+    public function testAStreamWithoutAToolCallHandsNoneBack(): void
+    {
+        $chat = $this->chat([
+            new MockResponse(['data: '.json_encode([
+                'candidates' => [['content' => ['parts' => [['text' => 'Hello.']]], 'finishReason' => 'STOP']],
+            ])."\r\n\r\n"]),
+        ]);
+
+        $result = $chat->chatStream([['role' => 'user', 'content' => 'Hi']], static function (mixed $event): void {
+        }, ['model' => 'gemini-2.5-flash']);
+
+        self::assertArrayNotHasKey('tool_calls', $result);
+    }
+
     public function testCarbonRoundTripsThoughtSignaturesAcrossToolTurns(): void
     {
         $chunk = static fn (array $data): string => 'data: '.json_encode($data)."\r\n\r\n";

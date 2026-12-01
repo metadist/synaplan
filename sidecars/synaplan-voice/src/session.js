@@ -1,7 +1,9 @@
+import { CALLER_HOLD_MS, createCallerTurn } from './callerTurn.js'
 import { createLiveSideband } from './adapters/openai.js'
 import { createOpenAiRealtimeAdapter } from './adapters/realtime.js'
 import { sign } from './hmac.js'
 import { createPonger, PING_INTERVAL_MS, watchSocket } from './liveness.js'
+import { createMuteTail, MUTE_TAIL_MS } from './mute.js'
 import { exchangeSdp } from './webrtc.js'
 
 export const AUDIO_BUFFER_LIMIT = 1_000_000
@@ -22,6 +24,35 @@ export const CALLBACK_TIMEOUT_MS = 10_000
 
 /** A delegated question can run a whole chat turn or start a render. */
 export const DELEGATE_TIMEOUT_MS = 90_000
+
+export const NDJSON = 'application/x-ndjson'
+
+/**
+ * Reads an answer that arrives as one JSON object per line. Every line is
+ * handed on as soon as it is complete; a broken line is skipped.
+ */
+export async function readJsonLines(body, onLine) {
+  const decoder = new TextDecoder()
+  let buffered = ''
+  const take = (line) => {
+    if (line.trim() === '') return
+    try {
+      onLine(JSON.parse(line))
+    } catch {
+      // A broken line must not end the answer.
+    }
+  }
+  for await (const chunk of body) {
+    buffered += decoder.decode(chunk, { stream: true })
+    let end = buffered.indexOf('\n')
+    while (end !== -1) {
+      take(buffered.slice(0, end))
+      buffered = buffered.slice(end + 1)
+      end = buffered.indexOf('\n')
+    }
+  }
+  take(buffered + decoder.decode())
+}
 
 export function shouldDropAudio(bufferedAmount, limit = AUDIO_BUFFER_LIMIT) {
   return bufferedAmount > limit
@@ -113,6 +144,7 @@ export function handleConnection(socket, request, deps) {
   let idleTimer = null
   let wrapTimer = null
   let parkTimer = null
+  let muteTail = null
   let clientSocket = socket
   let lastConfig = null
   let adopted = false
@@ -147,7 +179,7 @@ export function handleConnection(socket, request, deps) {
     heartbeat: true,
   })
 
-  const post = async (path, payload, timeoutMs = CALLBACK_TIMEOUT_MS) => {
+  const post = async (path, payload, timeoutMs = CALLBACK_TIMEOUT_MS, onLine = null) => {
     const body = JSON.stringify(payload)
     const { timestamp, signature } = sign(deps.secret, body)
     const response = await deps.fetch(`${deps.synaplanUrl}${path}`, {
@@ -160,6 +192,14 @@ export function handleConnection(socket, request, deps) {
       body,
       signal: AbortSignal.timeout(timeoutMs),
     })
+    if (onLine && response.body && String(response.headers?.get?.('content-type') ?? '').includes(NDJSON)) {
+      let done = {}
+      await readJsonLines(response.body, (line) => {
+        if (line?.type === 'done') done = line
+        else onLine(line)
+      })
+      return { status: response.status, json: done }
+    }
     const text = await response.text()
     let json = {}
     if (text) {
@@ -219,6 +259,20 @@ export function handleConnection(socket, request, deps) {
     return job
   }
 
+  // One message per caller turn: pauses do not split what they say.
+  const callerTurn = createCallerTurn({
+    emit: (turn) => {
+      send({ type: 'transcript', ...turn })
+      if (ended) return
+      if (turn.final) openTurn.delete(turn.role)
+      else openTurn.set(turn.role, turn.text)
+    },
+    store: (role, text) => {
+      if (!ended) void storeTurn(role, text)
+    },
+    holdMs: Number(deps.callerHoldMs ?? CALLER_HOLD_MS),
+  })
+
   const finish = async (reason) => {
     if (ended) return
     ended = true
@@ -226,6 +280,8 @@ export function handleConnection(socket, request, deps) {
     clearInterval(idleTimer)
     clearTimeout(wrapTimer)
     clearTimeout(parkTimer)
+    muteTail?.stop()
+    callerTurn.end()
     for (const [role, text] of openTurn) void storeTurn(role, text)
     openTurn.clear()
     while (saving.size > 0) await Promise.all([...saving])
@@ -285,10 +341,25 @@ export function handleConnection(socket, request, deps) {
     }
   }
 
-  const ask = async (question, reply) => {
+  /**
+   * `say` takes each finished sentence while Synaplan still writes the
+   * answer; `reply` then gets only what is left. An adapter that can take
+   * one reply only leaves `say` out and gets the whole answer.
+   */
+  const ask = async (question, reply, say = null) => {
     let text = ''
+    let spoke = false
     try {
-      const result = await post(`/internal/voice/sessions/${sessionId}/delegate`, { question }, DELEGATE_TIMEOUT_MS)
+      const result = await post(
+        `/internal/voice/sessions/${sessionId}/delegate`,
+        say ? { question, stream: true } : { question },
+        DELEGATE_TIMEOUT_MS,
+        say ? (line) => {
+          if (line?.type !== 'say' || typeof line.text !== 'string' || line.text === '') return
+          spoke = true
+          say(line.text)
+        } : null,
+      )
       const frame = artifactFrame(result.json)
       if (frame) send(frame)
       text = String(result.json.text ?? '')
@@ -297,8 +368,9 @@ export function handleConnection(socket, request, deps) {
     }
     reply(text)
     // No answer means nothing is spoken, so no audio moves the client on
-    // from "thinking". The call is listening again.
-    if (text.trim() === '' && !ended) send({ type: 'state', state: 'listening' })
+    // from "thinking". The call is listening again. An answer that was
+    // already said sentence by sentence leaves nothing for the end.
+    if (text.trim() === '' && !spoke && !ended) send({ type: 'state', state: 'listening' })
   }
 
   void (async () => {
@@ -353,23 +425,23 @@ export function handleConnection(socket, request, deps) {
         lastAudioAt = Date.now()
         if (pausedAt !== null) setStandby(false)
         if (!turn?.text || !turn.role) return
-        send({ type: 'transcript', role: turn.role, text: turn.text, final: turn.final === true })
-        if (ended) return
-        if (turn.final) {
-          openTurn.delete(turn.role)
-          void storeTurn(turn.role, turn.text)
-        } else {
-          openTurn.set(turn.role, turn.text)
-        }
+        callerTurn.turn({ role: turn.role, text: turn.text, final: turn.final === true })
       })
       adapter.on('delegate', (event) => {
+        const question = callerTurn.text() || event.question
+        callerTurn.asked()
         send({ type: 'state', state: 'thinking' })
         adapter.inject({ kind: 'thinking', text: 'One moment.', delegationId: event.id })
-        void ask(event.question, (text) => {
-          adapter.inject({ kind: 'commentary', text, delegationId: event.id })
-        })
+        let said = false
+        const speak = (text) => adapter.inject({ kind: 'commentary', text, delegationId: event.id })
+        void ask(
+          question,
+          (text) => { if (text !== '' || !said) speak(text) },
+          (text) => { said = true; speak(text) },
+        )
       })
       adapter.on('tool', (event) => {
+        callerTurn.asked()
         send({ type: 'state', state: 'thinking' })
         void ask(event.question, (text) => {
           adapter.inject({ kind: 'tool', id: event.id, name: event.name, text })
@@ -384,7 +456,11 @@ export function handleConnection(socket, request, deps) {
         setStandby(paused === true)
         log({ event: 'standby', paused: paused === true, atSeconds: (Date.now() - startedAt) / 1000 })
       })
-      adapter.on('interrupted', () => send({ type: 'interrupted' }))
+      adapter.on('interrupted', () => {
+        callerTurn.spokeOver()
+        send({ type: 'interrupted' })
+      })
+      adapter.on('speech', () => callerTurn.spokeOver())
       adapter.on('error', (error) => {
         log({ event: 'provider_error', code: error?.code ?? '', detail: error?.detail ?? '' })
         void finish('provider_error')
@@ -445,6 +521,13 @@ export function handleConnection(socket, request, deps) {
     }
     // The person hung up, or the session was closed, while the provider was opening.
     if (ended) return
+    muteTail = createMuteTail({
+      rate: Number(config.audio?.inRate ?? 24000),
+      sendSilence: direct ? null : (frame) => { if (!ended) adapter.sendAudio(frame) },
+      mute: () => adapter.mute?.(),
+      unmute: () => adapter.unmute?.(),
+      tailMs: Number(deps.muteTailMs ?? MUTE_TAIL_MS),
+    })
     if ((!clientSocket || clientSocket.readyState !== 1) && !parkedSessions.has(sessionId)) {
       await finish('network_lost')
       return
@@ -492,11 +575,11 @@ export function handleConnection(socket, request, deps) {
     }
     if (message.type === 'mute') {
       muted = true
-      adapter.mute?.()
+      muteTail?.mute()
     }
     if (message.type === 'unmute') {
       muted = false
-      adapter.unmute?.()
+      muteTail?.unmute()
     }
     if (message.type === 'interrupt') adapter.interrupt()
     if (message.type === 'end') void finish('user_end')

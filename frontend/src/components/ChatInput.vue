@@ -483,7 +483,6 @@
           :status-hint="liveStatusHint"
           :muted="liveMuted"
           :model-label="liveModelLabel"
-          :budget-label="liveBudgetLabel"
           :mute-label="
             liveMuted ? $t('chatInput.liveVoice.unmute') : $t('chatInput.liveVoice.mute')
           "
@@ -2167,13 +2166,6 @@ const liveStage = computed<LiveVoiceStageState | null>(() => {
 })
 
 const liveModelLabel = computed(() => liveModel.value?.name ?? '')
-
-const liveBudgetLabel = computed(() => {
-  const left = liveSecondsLeft.value
-  if (left === null) return ''
-  if (left < 90) return t('chatInput.liveVoice.budgetSeconds', { seconds: left })
-  return t('chatInput.liveVoice.budgetMinutes', { minutes: Math.max(1, Math.round(left / 60)) })
-})
 
 /** A private conversation stores nothing, so its copy must not claim a saved transcript. */
 function liveLine(key: string): string {

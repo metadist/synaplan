@@ -43,7 +43,7 @@ Connect to `wsUrl`. Send PCM16 mono as binary frames at `audio.inRate`. Send tex
 
 | Client | Meaning |
 | --- | --- |
-| `{ "type": "mute" }` | Stop sending audio to the provider |
+| `{ "type": "mute" }` | Stop listening. What was said before it is still answered: the provider gets two seconds of silence first, so the open turn closes |
 | `{ "type": "unmute" }` | Send audio again |
 | `{ "type": "interrupt" }` | Barge in |
 | `{ "type": "end" }` | The person hung up |
@@ -55,7 +55,7 @@ The server sends:
 | --- | --- |
 | `{ "type": "ready", "audio", "allowedSeconds", "heartbeat" }` | The provider session is up. `heartbeat: true` means the sidecar answers `ping` |
 | `{ "type": "pong" }` | The answer to `ping`, at most one per 500 ms |
-| `{ "type": "transcript", "role", "text", "final" }` | A closed caption |
+| `{ "type": "transcript", "role", "text", "final" }` | A closed caption. Everything the caller says is one message until the assistant answers: pauses do not split it, and `final` comes when the reply starts, ends, or Synaplan is asked |
 | binary | PCM16 from the provider at `audio.outRate` |
 | `{ "type": "interrupted" }` | The model stopped speaking |
 | `{ "type": "usage", "seconds", "secondsLeft" }` | Cumulative time |
@@ -76,7 +76,15 @@ Inside the mobile app the page also tells the shell when a call runs: `window.Sy
 
 GPT-Live uses client delegation. Gemini Live uses the tool `consult_synaplan`. Both come back through `POST /internal/voice/sessions/{id}/delegate`. The answer is spoken. It is not a separate `MESSAGES` usage row. Its cost is added to the one `VOICE_LIVE` row.
 
-The delegated question runs through the same sorter as a typed one, so "draw a fox" reaches the media generator and "write a report" reaches the document writer. That result cannot be spoken. Synaplan stores it as the same reply the typed chat shows (file, background-job banner, prompt, models and cost) and returns a short English sentence instead of the storage marker, for example "I am creating the image now. It will appear in the chat in a moment." The voice model says it in the language being spoken. The delegate response carries `artifact` (`type`, `state`, `messageId`); the sidecar forwards it as the `artifact` frame and the browser inserts that row after the question. A background render is moved to that row, so its banner resolves and the jobs tray shows it. The render is billed like a typed one (`IMAGES`, `VIDEOS`, `AUDIOS`), not on the `VOICE_LIVE` row. An incognito call stores nothing and sends the row itself. With background jobs turned off, a render can outlast Gemini's 20-second tool timeout; the message still appears, only the spoken sentence may be generic.
+The delegated question takes the same routes as a typed one, so "draw a fox" reaches the media generator and "write a report" reaches the document writer. The caller waits in silence, so a voice turn skips the separate sorting call where it can: the answering model gets the hand-off tools of native tool routing and either answers at once or hands the turn to the media or document handler. This needs a chat model whose provider hands its tool calls back (Anthropic, Groq, OpenAI, Google); any other model, a question that may need the web (a year, "today", "weather", "price") and a request to make something (it names a picture, a video, audio or a file type, or asks to write a document) keep the sorter, so making something never depends on the answering model choosing to hand off.
+
+No sorter means nobody picks the document route, so a voice turn searches the user's own library on every real question (not on a greeting), the way an assistant with knowledge does. Source markers such as `[1]` are part of the written answer and are not spoken. A call that skips saved context searches nothing.
+
+A plain answer is spoken while it is written. The sidecar posts `stream: true` for a provider that takes a reply in parts (GPT-Live). The response is then `application/x-ndjson`: one `{"type":"say","text":"…"}` line per finished sentence, then one `{"type":"done","text":"…","facts":[],"artifact":null}` line whose `text` is only what is left to say. Without `stream` the response is the single JSON body, which is what the tool providers (GPT-Realtime, xAI, Gemini Live) get, because a tool call takes one output. Their tool description asks the model to say one short sentence before it calls Synaplan; GPT-Live gets "One moment." from the sidecar.
+
+The chat title is written by the transcript callback, not while the caller waits for the answer.
+
+A picture, video or document cannot be spoken. Synaplan stores it as the same reply the typed chat shows (file, background-job banner, prompt, models and cost) and returns a short English sentence instead of the storage marker, for example "I am creating the image now. It will appear in the chat in a moment." The voice model says it in the language being spoken. The delegate response carries `artifact` (`type`, `state`, `messageId`); the sidecar forwards it as the `artifact` frame and the browser inserts that row after the question. A background render is moved to that row, so its banner resolves and the jobs tray shows it. The render is billed like a typed one (`IMAGES`, `VIDEOS`, `AUDIOS`), not on the `VOICE_LIVE` row. An incognito call stores nothing and sends the row itself. With background jobs turned off, a render can outlast Gemini's 20-second tool timeout; the message still appears, only the spoken sentence may be generic.
 
 ## Direct connection
 

@@ -354,8 +354,6 @@
       "touchesLine": "Les réponses peuvent utiliser vos notes. La transcription est enregistrée dans ce chat.",
       "touchesLineIncognito": "Les réponses peuvent utiliser vos notes. Cette conversation privée n’est pas enregistrée.",
       "ownerLine": "Cette conversation est la vôtre.",
-      "budgetMinutes": "Environ {minutes} min restantes dans votre budget",
-      "budgetSeconds": "Environ {seconds} s restantes dans votre budget",
       "settings": "Réglages de la voix",
       "terminal": {
         "user_end": "Conversation terminée. La transcription est dans ce chat.",

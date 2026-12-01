@@ -392,6 +392,18 @@ final readonly class VoiceLiveSessionService
     }
 
     /**
+     * Checks the session now; the answer runs once the caller takes sentences.
+     *
+     * @return \Closure(\Closure(string): void): array{text: string, facts: list<string>, artifact: array<string, mixed>|null}
+     */
+    public function delegateInSentences(int $sessionId, string $question): \Closure
+    {
+        $session = $this->openSession($sessionId);
+
+        return fn (\Closure $say): array => $this->delegation->answer($session, $question, $say);
+    }
+
+    /**
      * @param array<string, mixed> $body
      *
      * @return array<string, mixed>

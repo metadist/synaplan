@@ -12,7 +12,8 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Phase 9 of the cascade (NATIVE_TOOL_ROUTING, off by default): hand the
- * routing decision to the answering call itself.
+ * routing decision to the answering call itself. A caller whose person is
+ * waiting in silence (a live voice call) asks for it per turn.
  *
  * Every layer before this one must decide BEFORE any model runs — an
  * override, a slash command, an attachment rule, a cheap embedding match.
@@ -45,11 +46,12 @@ final readonly class RoutingDeferral
     }
 
     /**
-     * @param bool $allowed the caller allows it, the turn does not need the sorter, and the embedding router did not decline for language
+     * @param bool $allowed   the caller allows it, the turn does not need the sorter, and the embedding router did not decline for language
+     * @param bool $requested the caller asked for the deferral on this turn, whatever the install's flag says
      *
      * @return array<string, mixed>|null the deferred classification, or null to ask the sorter
      */
-    public function defer(Message $message, string $text, ?int $overrideModelId, bool $allowed, bool $forceWebSearch): ?array
+    public function defer(Message $message, string $text, ?int $overrideModelId, bool $allowed, bool $forceWebSearch, bool $requested = false): ?array
     {
         $userId = $message->getUserId();
         $messageId = $message->getId();
@@ -57,7 +59,7 @@ final readonly class RoutingDeferral
         if ($allowed
             && null === $overrideModelId
             && !empty($text)
-            && $this->nativeToolRoutingConfig->isEnabled($userId)
+            && ($requested || $this->nativeToolRoutingConfig->isEnabled($userId))
             && !$this->selfAware->matches($text, $userId)
             && $this->accountChatModelCanRouteNatively($userId)
         ) {
@@ -114,6 +116,6 @@ final readonly class RoutingDeferral
     {
         $provider = $this->modelConfigService->getDefaultProvider($userId, 'chat');
 
-        return '' !== $provider && $this->toolCallingCapability->supports($provider, null, false);
+        return '' !== $provider && $this->toolCallingCapability->handsOff($provider);
     }
 }
