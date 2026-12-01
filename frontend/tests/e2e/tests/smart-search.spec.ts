@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../test-setup'
 import { selectors } from '../helpers/selectors'
 import { login } from '../helpers/auth'
+import { ChatHelper, nameActiveChat } from '../helpers/chat'
 import { CREDENTIALS } from '../config/credentials'
 import { TIMEOUTS, getApiUrl } from '../config/config'
 
@@ -15,10 +16,11 @@ const S = selectors.smartSearch
  * switch no other spec reads, so flipping it cannot disturb parallel workers.
  * It is written back to its default after every test.
  *
- * Deterministic and provider-free (@ci): pages and commands come from the
- * in-browser index, settings from the lexical backend search; neither needs
- * an embedding or chat model. Auth: the worker `storageState` is a non-admin
- * user, so the settings tests log in as the seeded admin.
+ * Deterministic (@ci): pages and commands come from the in-browser index,
+ * settings and chat titles from the lexical backend search; none of them
+ * needs an embedding model. Only the chat-hit test sends messages, answered
+ * by the test model. Auth: the worker `storageState` is a non-admin user, so
+ * the settings tests log in as the seeded admin.
  */
 const SETTING_KEY = 'PROGRESS_SHOW_TIMINGS'
 
@@ -170,6 +172,45 @@ test.describe('@ci Smart Search', () => {
       await ask.click()
       await expect(page.locator(S.modal)).toBeHidden()
       await expect(userBubbles).toHaveCount(1, { timeout: TIMEOUTS.STANDARD })
+    })
+  })
+
+  test('a chat hit opens that chat while another chat is on screen', async ({ page }) => {
+    const stamp = Date.now()
+    const title = `Palette target ${stamp}`
+    const targetText = `palette target message ${stamp}`
+    const otherText = `palette other message ${stamp}`
+    const chat = new ChatHelper(page)
+    const bubble = (text: string) =>
+      page.locator(selectors.chat.userMessageBubble).filter({ hasText: text })
+
+    await test.step('Arrange: a named chat, then a second chat on screen', async () => {
+      await page.goto('/')
+      await chat.startNewChat()
+      await chat.waitForAnswer(await chat.sendMessage(targetText))
+      await nameActiveChat(page, title)
+      await chat.startNewChat()
+      await chat.waitForAnswer(await chat.sendMessage(otherText))
+      await expect(bubble(otherText)).toBeVisible()
+    })
+
+    await test.step('Act: pick the named chat in the palette', async () => {
+      await openPalette(page)
+      const row = page.locator(S.row('chat')).filter({ hasText: title })
+      // The worker indexes the new title shortly after the rename.
+      await expect(async () => {
+        await search(page, '')
+        await search(page, title)
+        await expect(row).toBeVisible({ timeout: TIMEOUTS.SHORT })
+      }).toPass({ timeout: TIMEOUTS.LONG })
+      await row.click()
+      await expect(page.locator(S.modal)).toBeHidden()
+    })
+
+    await test.step('Assert: the named chat is on screen, the other one is gone', async () => {
+      await expect(bubble(targetText)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+      await expect(bubble(otherText)).toHaveCount(0)
+      await expect(page).not.toHaveURL(/[?&]chat=/)
     })
   })
 
