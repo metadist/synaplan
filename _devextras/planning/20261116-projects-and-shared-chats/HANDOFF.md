@@ -84,9 +84,10 @@ im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt
 | v1-Spec (§0 #120–#130, `05_v1_spec.md`) | gemergt (Doku) | #3300 |
 | Allgemeiner Kern (§0 #128, #131, #132) | gemergt (Doku) | #3309 |
 | PJ30 Projekt-Items über die API (Flag aus) | gemergt | #3307 |
-| Release-Plan (§0 #133–#158, `06_release_plan.md`) | offen (Doku) | #3343 |
-| PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | **nächster Schritt** | — |
-| PJ49–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
+| Release-Plan (§0 #133–#158, `06_release_plan.md`) | gemergt (Doku) | #3343 |
+| PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | offen | #3358 |
+| PJ49 Mails sind Dateien, mit Anhängen | **nächster Schritt** | — |
+| PJ50–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
 
 ## 2. Bisherige Implementierungen
 
@@ -465,34 +466,40 @@ Nicht gebaut werden: PJ14, PJ15 (ersetzt durch PJ61), PJ21 (§0 #122), die
 Memory-Auswahl aus PJ22 (§0 #138), PJ18, PJ19, PJ39.
 
 Offene Zeilen in §0 **nicht** selbst entscheiden. Vor PJ49–PJ51: #145–#147 und
-#149. Vor PJ52: die Tabs aus #137, freigegeben durch den Durchgang des Mockups
+#149 (alle vier getickt, Owner, 2026-11-30; #149 nur der R1-Teil). Vor PJ52: die Tabs aus #137, freigegeben durch den Durchgang des Mockups
 (PJ54). Vor PJ56: #149 (`BPROJECTITEMS.BSOURCEUID`) und #150 (`sabre/vobject`).
 
-## 9. Exakt nächster Schritt: PJ48
+## 9. Exakt nächster Schritt: PJ49
 
-`feat(projects): a project chat keeps to the project`. Schrittkarte in
-`04_sprints.md` ("Release 1 — Collect"), Vertrag `03_contracts.md` §19, Gate G24
-(`06` §6). Braucht keine weitere Freigabe: §0 #138 ist entschieden. Heute lesen und
-schreiben Projekt-Chats persönliche Erinnerungen wie jeder Chat (`01` §1.14).
+`feat(files): mails are files, with their attachments`. Schrittkarte in
+`04_sprints.md` ("Release 1 — Collect"), Vertrag `03_contracts.md` §20.3, Gate G25
+(`06` §6). §0 #145 ist getickt (Owner, 2026-11-30). Flag `FILES.MAIL_ENABLED`, per
+Migration mit 0 angelegt; es geht erst in PJ53 an.
 
-1. `git checkout main && git pull --ff-only`, neuer Branch.
-2. **Tests zuerst, erster Commit rot** (`06` §6, G0): ein Markerwort in einer
-   persönlichen Erinnerung; 20 Turns im Projekt-Chat auf dem Test-Provider (normal,
-   mit Datei, Medien-Turn, `chat`-Lauf); der Marker steht in keinem Request an ein
-   Modell; keine neue `BUSERMEMORIES`-Zeile, keine Extraktion in der Queue; kein
-   "anderer Chat"-Tail, kein Digest; ein normaler Chat desselben Accounts merkt sich
-   weiter alles; aus dem Projekt verschobene Chats nehmen nichts mit. Dazu der
-   Listentest `ProjectMemoryReadersTest`, der bei einer neuen, nicht gelisteten
-   Klasse fehlschlägt.
-3. Eine Klasse `Service/Project/ProjectMemoryWall`, die an jeder dieser Stellen
-   gefragt wird. `MessageRepository` und `UserMemoryService` wachsen nicht
-   (Size-Ledger).
-4. **Zweiter Durchgang** (🔒, `06` §7): eine frische Agent-Sitzung bekommt nur den
-   Diff, die Schrittkarte und `03` §19 und versucht, den Marker über jeden Pfad
-   herauszubekommen. Was sie findet, wird im selben PR behoben.
-5. Gate wie immer; alle Flags bleiben aus.
+1. `git checkout main && git pull --ff-only`, neuer Branch. PJ48 muss gemergt sein
+   oder der Branch setzt nicht darauf auf (anderer Code, kein Konflikt erwartet).
+2. **Erste Stunde:** drei Fixture-Mails von Hand an das gepinnte Tika-Image. Liefert
+   der rekursive Endpunkt Header und Text, der Unpack-Endpunkt die Anhänge, für
+   `.eml` und `.msg`? Antwort in `STATUS.md`. Fehlt einer: stoppen und fragen.
+3. **Tests zuerst, erster Commit rot** (`06` §6, G0): der Korpus von G25 mit einer
+   Gold-Datei pro Mail; die Grenzen (25 Anhänge, Tiefe 2, Endungen, Größe, Logos,
+   Archive nie entpackt); `../` im Namen verlässt die Upload-Wurzel nicht;
+   verschlüsselte Mail endet `failed`; kein Request beim Lesen einer Mail mit
+   entferntem Bild; mit Flag aus sind beide `accept`-Listen Zeichen für Zeichen wie
+   heute.
+4. `Service/File/Mail/MailFileReader` und `MailAttachmentStore`; jeder Anhang läuft
+   durch den normalen Upload-Pfad (`BSOURCE = mail_attachment`).
+5. **Zweiter Durchgang** (🔒): Pfadausbruch, eine Mail, die sich in tausende Teile
+   entfaltet, ein entfernter Abruf.
+6. Gate wie immer; alle Flags bleiben aus.
 
-Danach: PJ49 (Mails als Dateien) kann parallel laufen, sobald §0 #145 getickt ist.
+**Aus PJ48 mitnehmen:** Wer persönliches Gedächtnis, Feedback, Digests oder den
+"anderer Chat"-Tail neu liest oder schreibt, fragt `ProjectMemoryWall` und trägt
+sich in `ProjectMemoryReadersTest` ein; sonst schlägt der Build fehl. Die Mauer
+hängt an den Daten (`BCHATS.BPROJECTID`, Meta `project` an der Nachricht), nicht an
+`PROJECTS.ENABLED`.
+
+Danach: PJ50 (Gruppen), PJ51 (Chat-Dateien gehören zum Projekt), PJ54 (Mockup).
 PJ7c (Bild bearbeiten per file_id im Lauf) ist geparkt und gehört zu Spur B.
 
 **Notizen (PJ7b) für spätere Schritte:** `TranscriptCompactor` hängt an

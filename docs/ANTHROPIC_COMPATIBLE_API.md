@@ -88,6 +88,7 @@ Env fallback for local smoke tests: `MESSAGES_GATEWAY_UPSTREAM_URL` (DB value wi
 Per-request overrides:
 
 - `X-Synaplan-Context: on|off` — force context injection on/off for one request
+- `X-Synaplan-Memories: off` — keep the account's memories out of this request, also where context injection is on. The knowledge search stays, which `X-Synaplan-Context: off` would drop. Only `off` means something: a client can decline memories, never ask for ones the operator did not switch on. Meant for clients that work on local files, such as Synaplan Desktop.
 - `X-Synaplan-Debug: 1` — response header `x-synaplan-context-hash` (SHA-256 of the injected block)
 
 For Claude Code, prefer native MCP over server-side injection:

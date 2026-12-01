@@ -205,7 +205,91 @@ interface SettingHit {
 }
 
 const searchQuery = ref('')
+const searchInputEl = ref<HTMLInputElement | null>(null)
+// Chrome writes the saved account into this box without a keystroke. Until
+// the person actually edits it, that write is not a search.
+const searchTouched = ref(false)
+let sweepGeneration = 0
 const normalizedQuery = computed(() => searchQuery.value.trim().toLowerCase())
+
+const NON_EDITING_KEYS = new Set([
+  'Tab',
+  'Shift',
+  'Control',
+  'Alt',
+  'Meta',
+  'Escape',
+  'CapsLock',
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+])
+
+function markSearchTouched(event: KeyboardEvent): void {
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    searchTouched.value = true
+    return
+  }
+  if (NON_EDITING_KEYS.has(event.key)) return
+  searchTouched.value = true
+}
+
+function noteSearchEdit(event: Event): void {
+  if (!(event instanceof InputEvent)) return
+  if (event.inputType === '' || event.inputType === 'insertReplacementText') return
+  searchTouched.value = true
+}
+
+function acceptSearchEdit(): void {
+  searchTouched.value = true
+}
+
+function discardUntouchedSearch(event?: Event): void {
+  if (searchTouched.value) return
+  const target = event?.target
+  const input = target instanceof HTMLInputElement ? target : searchInputEl.value
+  if (!input || input.value === '') return
+  input.value = ''
+  searchQuery.value = ''
+}
+
+function onSearchInput(event: Event): void {
+  const input = event.target
+  if (!(input instanceof HTMLInputElement)) return
+  if (!searchTouched.value) {
+    input.value = ''
+    searchQuery.value = ''
+    return
+  }
+  searchQuery.value = input.value
+}
+
+function clearSearch(): void {
+  searchTouched.value = false
+  searchQuery.value = ''
+  if (searchInputEl.value) searchInputEl.value.value = ''
+}
+
+function scheduleAutofillSweeps(): void {
+  const generation = ++sweepGeneration
+  const started = Date.now()
+  const tick = () => {
+    if (generation !== sweepGeneration) return
+    discardUntouchedSearch()
+    // The API-key fields render after this box, and Chrome fills the saved
+    // account only once it sees them. Keep discarding until a real edit.
+    if (searchTouched.value || Date.now() - started > 5000) return
+    window.setTimeout(tick, 200)
+  }
+  tick()
+}
+
+watch(searchInputEl, (input) => {
+  if (input) scheduleAutofillSweeps()
+})
 
 /** Every setting whose key, help text, section or tab name contains the query. */
 const searchHits = computed<SettingHit[]>(() => {
@@ -256,7 +340,7 @@ const searchHits = computed<SettingHit[]>(() => {
 })
 
 function openHit(hit: SettingHit): void {
-  searchQuery.value = ''
+  clearSearch()
   const query: Record<string, string> = { tab: hit.tabId }
   if (hit.sectionId) query.section = hit.sectionId
   if (hit.key) query.highlight = hit.key
@@ -306,6 +390,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleOutsideClick)
   document.removeEventListener('keydown', handleEscape)
+  sweepGeneration += 1
 })
 </script>
 
@@ -342,30 +427,50 @@ onBeforeUnmount(() => {
         <!-- Release notice: informs and links to the guide, never updates anything -->
         <UpdatePanel v-if="updatesStore.canRead" class="mb-6" />
 
-        <div v-if="schema" class="mb-6">
+        <form
+          v-if="schema"
+          class="mb-6"
+          role="search"
+          autocomplete="off"
+          data-testid="form-admin-config-search"
+          @submit.prevent
+        >
           <label for="admin-config-search" class="sr-only">{{
             $t('admin.config.search.label')
           }}</label>
           <!--
-            Secret settings further down render as password inputs, so to a
-            password manager this page is a sign-in form and the first text
-            field — this one — is its username. Opt out explicitly, otherwise
-            the saved account e-mail lands here on every load and hides all
-            settings behind "No setting matches".
+            Secret settings further down render as password inputs. Chrome
+            groups every formless control on the page into one sign-in form
+            and ignores autocomplete="off" on the username slot, so the saved
+            account e-mail lands in the first text field and hides every
+            setting behind "No setting matches". This search is its own form,
+            and a value that arrives before a keystroke is discarded.
           -->
           <input
             id="admin-config-search"
-            v-model="searchQuery"
+            ref="searchInputEl"
+            :value="searchQuery"
             type="search"
             autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
             data-1p-ignore
             data-lpignore="true"
             data-bwignore
+            data-form-type="other"
             :placeholder="$t('admin.config.search.placeholder')"
             class="w-full max-w-xl px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
             data-testid="input-admin-config-search"
+            @keydown="markSearchTouched"
+            @paste="acceptSearchEdit"
+            @drop="acceptSearchEdit"
+            @beforeinput="noteSearchEdit"
+            @input="onSearchInput"
+            @change="discardUntouchedSearch"
+            @animationstart="discardUntouchedSearch"
           />
-        </div>
+        </form>
 
         <div
           v-if="!schema && !systemConfig.loadFailed.value"
@@ -387,7 +492,7 @@ onBeforeUnmount(() => {
             :action-label="$t('admin.config.search.clear')"
             test-id="state-admin-config-no-hits"
             action-test-id="btn-admin-config-clear-search"
-            @action="searchQuery = ''"
+            @action="clearSearch"
           />
           <ul
             v-else
@@ -599,3 +704,19 @@ onBeforeUnmount(() => {
     </div>
   </MainLayout>
 </template>
+
+<style scoped>
+@keyframes admin-config-search-autofill {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+#admin-config-search:-webkit-autofill {
+  animation-duration: 1ms;
+  animation-name: admin-config-search-autofill;
+}
+</style>

@@ -637,6 +637,7 @@ import {
 import { useDialog } from '../composables/useDialog'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { goToFreshChat } from '@/composables/usePinnedAssistant'
+import { newChatOpening as isCreatingChat, openNewChat } from '@/composables/useNewChatOpening'
 import { displaySessionTitle } from '@/utils/displaySessionTitle'
 import { useI18n } from 'vue-i18n'
 import { isLibraryLinkActive, useLibraryLinks } from '@/composables/useLibraryLinks'
@@ -666,7 +667,6 @@ const moreExpanded = ref(false)
 const libraryExpanded = ref(false)
 const expandedSection = ref<string | null>(null)
 const expandedGroup = ref<string | null>(null)
-const isCreatingChat = ref(false)
 const featureGateOpen = ref(false)
 const featureGateKey = ref('general')
 
@@ -743,17 +743,12 @@ const handleSearchClick = () => {
 // transition starts synchronously on tap (main thread still free) and the
 // GPU-composited transform keeps sliding smoothly while the destination page
 // renders. Navigating first would delay the animation behind that render.
-const handleNewChat = async () => {
-  if (isCreatingChat.value) return
-  isCreatingChat.value = true
-  closeDrawer()
-  try {
+const handleNewChat = () =>
+  openNewChat(async () => {
+    closeDrawer()
     await chatsStore.findOrCreateEmptyChat()
     await goToFreshChat(router, route)
-  } finally {
-    isCreatingChat.value = false
-  }
-}
+  })
 
 const handleFilesClick = () => {
   if (isGuestMode.value) {

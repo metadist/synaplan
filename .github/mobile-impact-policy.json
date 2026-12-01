@@ -66,6 +66,7 @@
       "frontend/src/**",
       "frontend/src/i18n/locales/**",
       "frontend/src/platform-connect/**",
+      "frontend/src/desktop-connect/**",
       "frontend/public/**",
       "frontend/index.html",
       "frontend/package.json",

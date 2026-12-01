@@ -1143,7 +1143,7 @@ import {
 import { useGuestStore } from '@/stores/guest'
 import { isChannelSource } from '@/utils/channelSource'
 import { useMemoriesStore } from '@/stores/userMemories'
-import { useFeedbackStore } from '@/stores/userFeedback'
+import { useMessageFeedback } from '@/composables/useMessageFeedback'
 import { useConfigStore } from '@/stores/config'
 import type { UserMemory } from '@/services/api/userMemoriesApi'
 import ChatErrorNotice from './ChatErrorNotice.vue'
@@ -1565,10 +1565,8 @@ const openSourceCard = (index: number, url: string) => {
 const thinkingParts = computed(() => props.parts.filter((p) => p.type === 'thinking'))
 
 const memoriesStore = useMemoriesStore()
-const feedbackStore = useFeedbackStore()
+const { feedbackStore, isFeedbackServiceAvailable } = useMessageFeedback()
 const config = useConfigStore()
-
-const isFeedbackServiceAvailable = computed(() => config.features.memoryService)
 
 const memories = computed(() => {
   if (!props.memoryIds || props.memoryIds.length === 0) {

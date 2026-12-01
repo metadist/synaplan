@@ -2649,7 +2649,7 @@ class ChatHandlerTest extends TestCase
 
     private function pendingMemory(): PendingMemoryExtraction
     {
-        return new PendingMemoryExtraction($this->memoryExtractionDispatcher, $this->perfPipelineFlag, $this->logger);
+        return new PendingMemoryExtraction($this->memoryExtractionDispatcher, $this->perfPipelineFlag, $this->logger, \App\Tests\Support\ProjectWallStub::open());
     }
 
     private function messageAssembler(): ChatMessageAssembler

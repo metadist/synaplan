@@ -254,6 +254,7 @@ final class MediaGenerationHandlerAudioEchoTest extends TestCase
                 new MemoryExtractionDispatcher($this->messageBus, new NullLogger()),
                 $this->perfPipelineFlag,
                 new NullLogger(),
+                \App\Tests\Support\ProjectWallStub::open(),
             ),
             'cancellation' => $this->createMock(MediaCancellationStore::class),
             'jobConfig' => $mediaJobConfig,

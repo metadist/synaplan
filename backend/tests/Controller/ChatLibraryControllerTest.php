@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\Chat;
+use App\Repository\ConfigRepository;
+use App\Service\Chat\ChatActionPolicy;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\CreatesTestEntities;
 use Doctrine\ORM\EntityManagerInterface;
@@ -14,6 +16,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 /**
  * The chat library's writes: archive, unarchive and tags are stored for the
  * owner, and a chat of another account is not found and stays unchanged.
+ * The export of every chat holds the owner's chats only and is refused
+ * while chat export is turned off.
  */
 final class ChatLibraryControllerTest extends WebTestCase
 {
@@ -21,6 +25,7 @@ final class ChatLibraryControllerTest extends WebTestCase
     use CreatesTestEntities;
 
     private KernelBrowser $client;
+    private ?int $exportSwitchOwner = null;
 
     protected function setUp(): void
     {
@@ -31,6 +36,10 @@ final class ChatLibraryControllerTest extends WebTestCase
 
     protected function tearDown(): void
     {
+        if (null !== $this->exportSwitchOwner) {
+            static::getContainer()->get(ConfigRepository::class)
+                ->deleteValue($this->exportSwitchOwner, ChatActionPolicy::GROUP, ChatActionPolicy::EXPORT);
+        }
         $this->removeCreatedEntities();
         parent::tearDown();
     }
@@ -99,6 +108,38 @@ final class ChatLibraryControllerTest extends WebTestCase
         self::assertStringNotContainsString('Secret title', (string) $this->client->getResponse()->getContent());
 
         self::assertTrue($this->reload($chat)->isArchived());
+    }
+
+    public function testExportAllDownloadsEveryChatOfTheOwnerAndNoOtherAccount(): void
+    {
+        $owner = $this->createUser('library-owner');
+        $this->chatOf((int) $owner->getId(), false, 'Open export');
+        $this->chatOf((int) $owner->getId(), true, 'Archived export');
+        $this->chatOf((int) $this->createUser('library-stranger')->getId(), false, 'Stranger export');
+        $this->authenticateClient($this->client, $owner);
+
+        $this->client->request('GET', '/api/v1/chats/export-all');
+
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('attachment; filename="chats.json"', (string) $this->client->getResponse()->headers->get('Content-Disposition'));
+        $titles = array_map(static fn (array $chat): string => (string) $chat['title'], $this->chatRows());
+        sort($titles);
+        self::assertSame(['Archived export', 'Open export'], $titles);
+    }
+
+    public function testExportAllIsForbiddenWhileExportIsTurnedOff(): void
+    {
+        $owner = $this->createUser('library-owner');
+        $this->chatOf((int) $owner->getId(), false, 'Kept inside');
+        $this->exportSwitchOwner = (int) $owner->getId();
+        static::getContainer()->get(ConfigRepository::class)
+            ->setValue($this->exportSwitchOwner, ChatActionPolicy::GROUP, ChatActionPolicy::EXPORT, '0');
+        $this->authenticateClient($this->client, $owner);
+
+        $this->client->request('GET', '/api/v1/chats/export-all');
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertStringNotContainsString('Kept inside', (string) $this->client->getResponse()->getContent());
     }
 
     public function testChatListIsolatesArchivedRowsAndAccounts(): void

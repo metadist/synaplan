@@ -583,6 +583,39 @@ export const selectors = {
     name: '[data-testid="input-assistant-name"]',
     nameError: '[data-testid="error-name"]',
     greeting: '[data-testid="input-assistant-greeting"]',
+    /** Chat: "Talking to <name>" above a thread that uses an assistant */
+    pinnedBanner: '[data-testid="banner-pinned-assistant"]',
+    pinnedStop: '[data-testid="btn-pinned-assistant-stop"]',
+    /** Chat: shown instead of the composer when no AI provider is set up */
+    providerSetup: '[data-testid="state-provider-setup"]',
+  },
+
+  projects: {
+    sidebarSection: '[data-testid="section-sidebar-projects"]',
+    sidebarToggle: '[data-testid="btn-sidebar-projects-toggle"]',
+    sidebarNew: '[data-testid="btn-sidebar-project-new"]',
+    /** One `li` per project in the panel */
+    sidebarList: '[data-testid="list-sidebar-projects"]',
+    sidebarRowMenu: '[data-testid="btn-sidebar-project-menu"]',
+    sidebarRowNewChat: '[data-testid="btn-sidebar-project-new-chat"]',
+    sidebarRowPin: '[data-testid="btn-sidebar-project-pin"]',
+    sidebarRowPinned: '[data-testid="icon-sidebar-project-pinned"]',
+    name: '[data-testid="text-project-name"]',
+    tabSources: '[data-testid="tab-project-sources"]',
+    tabChats: '[data-testid="tab-project-chats"]',
+    addSource: '[data-testid="btn-project-add-source"]',
+    addSourceTextTab: '[data-testid="tab-project-add-source-text"]',
+    sourceTextTitle: '[data-testid="input-project-source-text-title"]',
+    sourceText: '[data-testid="input-project-source-text"]',
+    addSourceSubmit: '[data-testid="btn-project-add-source-submit"]',
+    sourceItem: '[data-testid^="item-project-source-"]',
+    newChat: '[data-testid="btn-project-new-chat"]',
+    delete: '[data-testid="btn-project-delete"]',
+    /** Composer: the project picker, its options and the link to the project page */
+    chatPicker: '[data-testid="btn-chat-project"]',
+    chatPickerOption: '[data-testid^="btn-chat-project-"]',
+    chatPickerNone: '[data-testid="btn-chat-project-none"]',
+    chatPickerOpen: '[data-testid="link-chat-project-open"]',
   },
 
   taskPrompts: {
@@ -816,6 +849,10 @@ export const selectors = {
     inputKey: '[data-testid="input-memory-key"]',
     inputValue: '[data-testid="input-memory-value"]',
     btnSave: '[data-testid="btn-memory-save"]',
+    /** Chat: confirm a memory the user asked to forget */
+    deleteModal: '[data-testid="modal-memory-delete"]',
+    btnDeleteUndo: '[data-testid="btn-memory-delete-undo"]',
+    btnDeleteConfirm: '[data-testid="btn-memory-delete-confirm"]',
     btnViewLongTerm: '[data-testid="btn-memories-view-long-term"]',
     sectionLongTerm: '[data-testid="section-long-term-memory"]',
     textLongTermIntro: '[data-testid="text-long-term-intro"]',

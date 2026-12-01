@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Digest;
 use App\Entity\Message;
 use App\Repository\MessageDigestRepository;
 use App\Repository\MessageRepository;
+use App\Repository\OtherChatTailRepository;
 use App\Service\Digest\DigestSearchService;
 use App\Service\Digest\MessageDigestConfig;
 use App\Service\VectorSearch\QdrantClientInterface;
@@ -23,6 +24,7 @@ final class DigestSearchServiceTest extends TestCase
     private MessageRepository&MockObject $messageRepository;
     private MessageDigestRepository&MockObject $digestRepository;
     private MessageDigestConfig&MockObject $config;
+    private OtherChatTailRepository&MockObject $otherChatTail;
     private DigestSearchService $service;
 
     /** @var list<int>|null null means every candidate id is an active row */
@@ -57,6 +59,7 @@ final class DigestSearchServiceTest extends TestCase
             },
         );
         $this->config = $this->createMock(MessageDigestConfig::class);
+        $this->otherChatTail = $this->createMock(OtherChatTailRepository::class);
 
         $this->config->method('getTopK')->willReturn(5);
         $this->config->method('getMinScore')->willReturn(0.5);
@@ -70,6 +73,7 @@ final class DigestSearchServiceTest extends TestCase
             $this->digestRepository,
             $this->config,
             new NullLogger(),
+            $this->otherChatTail,
         );
     }
 
@@ -271,7 +275,7 @@ final class DigestSearchServiceTest extends TestCase
         $other->setChatId(12);
         $other->setProviderIndex('WEB');
         $other->setUnixTimestamp(self::NOW);
-        $this->messageRepository->method('findRecentOtherChatTail')->willReturn([$other]);
+        $this->otherChatTail->method('findRecentOtherChatTail')->willReturn([$other]);
 
         $tail = $this->service->recentOtherChatTail(self::USER_ID, 55);
 
@@ -289,7 +293,7 @@ final class DigestSearchServiceTest extends TestCase
         $other->setChatId(12);
         $other->setProviderIndex('WEB');
         $other->setUnixTimestamp(self::NOW);
-        $this->messageRepository->method('findRecentOtherChatTail')->willReturn([$other]);
+        $this->otherChatTail->method('findRecentOtherChatTail')->willReturn([$other]);
 
         $tail = $this->service->recentOtherChatTail(self::USER_ID, 55);
 

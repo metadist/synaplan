@@ -47,12 +47,14 @@ Connect to `wsUrl`. Send PCM16 mono as binary frames at `audio.inRate`. Send tex
 | `{ "type": "unmute" }` | Send audio again |
 | `{ "type": "interrupt" }` | Barge in |
 | `{ "type": "end" }` | The person hung up |
+| `{ "type": "ping" }` | Asks whether the sidecar is still there. Sent only after `ready` carried `heartbeat: true` |
 
 The server sends:
 
 | Server | Meaning |
 | --- | --- |
-| `{ "type": "ready", "audio", "allowedSeconds" }` | The provider session is up |
+| `{ "type": "ready", "audio", "allowedSeconds", "heartbeat" }` | The provider session is up. `heartbeat: true` means the sidecar answers `ping` |
+| `{ "type": "pong" }` | The answer to `ping`, at most one per 500 ms |
 | `{ "type": "transcript", "role", "text", "final" }` | A closed caption. Everything the caller says is one message until the assistant answers: pauses do not split it, and `final` comes when the reply starts, ends, or Synaplan is asked |
 | binary | PCM16 from the provider at `audio.outRate` |
 | `{ "type": "interrupted" }` | The model stopped speaking |
@@ -63,6 +65,14 @@ The server sends:
 | `{ "type": "ended", "reason" }` | The conversation is over. A dropped tab may close before this frame arrives |
 
 Closing the socket without `end` is a dropped tab. The sidecar closes the provider and posts `network_lost`. A CarPlay client is the exception: the sidecar keeps the provider session for 20 seconds and the app reconnects with a fresh ticket for the same session. After 20 seconds it posts `network_lost`. A web or phone tab still ends immediately. Reasons are `user_end`, `idle`, `max_duration`, `limit_budget`, `provider_error`, `network_lost`, `capacity`, `admin_disabled`.
+
+A socket can stay open on both ends after the network under it is gone, for example after a switch from Wi-Fi to mobile data. Three checks end such a call instead of leaving it listening to nobody. The browser sends `ping` every 5 seconds and treats three unanswered pings in a row as a dropped connection (`network_lost`); any frame from the sidecar counts as an answer. The sidecar sends a protocol ping to the browser and to the provider every 15 seconds. A peer that answered once and then misses a whole interval is closed: the browser side ends as `network_lost`, the provider side as `provider_error`. A peer that never answers a protocol ping is left alone.
+
+The page also watches its own microphone. A phone call, Siri, a headset that disconnects or a trip to another app can stop the audio context or the microphone track while the socket stays up. The page then shows "Microphone interrupted" and recovers without a click: it resumes the context when the page is visible again and takes the microphone again when its track has ended or stays silent. A failed attempt is repeated with a pause that doubles up to 30 seconds, and only while the page is visible. Every stream the page took is stopped when the call ends. It holds a screen wake lock for the length of the call where the browser offers one.
+
+A call that was up and then loses its socket is dialed again by the page, also without a click. The page shows "Reconnecting…", ends the old session, and starts a new one in the same chat after 0.5, 2 and 5 seconds. Three attempts in a row without a turn in between end the call as `network_lost`. A call that never reached `ready` is not dialed again.
+
+Inside the mobile app the page also tells the shell when a call runs: `window.SynaplanLiveVoice.setCallActive(true)` once the call is up and `false` when it has ended. A redial in between sends nothing. The shell uses it to keep the call alive while the app is not in front. A browser, or a shell without the hook, ignores it.
 
 GPT-Live uses client delegation. Gemini Live uses the tool `consult_synaplan`. Both come back through `POST /internal/voice/sessions/{id}/delegate`. The answer is spoken. It is not a separate `MESSAGES` usage row. Its cost is added to the one `VOICE_LIVE` row.
 

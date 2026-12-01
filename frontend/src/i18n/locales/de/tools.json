@@ -1086,7 +1086,7 @@
       "desktop": {
         "name": "Synaplan Desktop",
         "tagline": "Lass deinen Agenten mit Dateien auf deinem Computer arbeiten.",
-        "about": "Kopple die Desktop-App mit einem Code. Sie führt Aufträge aus dem Chat auf deinem eigenen Rechner aus.",
+        "about": "Verbinde die Desktop-App von ihrem ersten Bildschirm aus oder mit einem Code. Sie führt Aufträge aus dem Chat auf deinem eigenen Rechner aus.",
         "stop": "Entferne das Gerät unten. Laufende Aufträge werden abgebrochen."
       },
       "api": {

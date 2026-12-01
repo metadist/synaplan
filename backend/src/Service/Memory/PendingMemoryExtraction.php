@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Message\ExtractMemoriesCommand;
 use App\Service\Message\PerfPipelineFlag;
+use App\Service\Project\ProjectMemoryWall;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -23,6 +24,7 @@ final readonly class PendingMemoryExtraction
         private MemoryExtractionDispatcher $memoryExtractionDispatcher,
         private PerfPipelineFlag $perfPipelineFlag,
         private LoggerInterface $logger,
+        private ProjectMemoryWall $wall,
     ) {
     }
 
@@ -98,6 +100,15 @@ final readonly class PendingMemoryExtraction
         array $requestDisableContext = [],
         bool $incognito = false,
     ): ?ExtractMemoriesCommand {
+        if ($this->wall->holds($message)) {
+            $this->logger->info('Memory extraction skipped: the message belongs to a project', [
+                'user_id' => $message->getUserId(),
+                'reason' => ProjectMemoryWall::REASON,
+            ]);
+
+            return null;
+        }
+
         if ($incognito) {
             // Incognito is read-only for memories: extraction would persist
             // conversation content to Qdrant, which the mode forbids. (Also,
@@ -190,6 +201,10 @@ final readonly class PendingMemoryExtraction
         $out = [];
         foreach ($thread as $entry) {
             if ($entry instanceof Message) {
+                if ($this->wall->holds($entry)) {
+                    // Written in a project, before the chat left it: not input to personal memory.
+                    continue;
+                }
                 $out[] = [
                     'role' => 'IN' === $entry->getDirection() ? 'user' : 'assistant',
                     'content' => $entry->getText(),

@@ -4670,19 +4670,7 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_C2PA_SIGNER": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "false"
-            },
             "FEATURE_MODULES_GATE_CAPACITY": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4700,12 +4688,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_DOCLING": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_FEDERATION": {
                 "isMasked": false,
                 "isSet": false,
@@ -4718,37 +4700,13 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_GOOGLE_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_HIGGSFIELD": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_LIVE_VOICE": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_LOCAL_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_MOBILE_IAP": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_OFFICE_CONVERT": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4766,12 +4724,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_PIPER_TTS": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_PROJECTS": {
                 "isMasked": false,
                 "isSet": false,
@@ -4784,12 +4736,6 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_SEARXNG": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_STRIPE_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -4797,18 +4743,6 @@
                 "value": "true"
             },
             "FEATURE_MODULES_GATE_TELEGRAM": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_THEHIVE": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_TIKA": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -6538,33 +6472,11 @@
                 "tab": "features",
                 "type": "boolean"
             },
-            "FEATURE_MODULES_GATE_C2PA_SIGNER": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_C2PA_SIGNER",
-                "default": "false",
-                "description": "Hide the \"c2pa_signer\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. Off (the shipped default) keeps the module visible with a \"needs setup\" state. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
             "FEATURE_MODULES_GATE_CAPACITY": {
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_CAPACITY",
                 "default": "true",
-                "description": "Hide the \"capacity\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_CHAT_ARTIFACTS",
-                "default": "true",
-                "description": "Hide the \"chat_artifacts\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"capacity\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6575,7 +6487,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_CLOUD_FILES",
                 "default": "false",
-                "description": "Hide the \"cloud_files\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. Off (the shipped default) keeps the module visible with a \"needs setup\" state. Configure the module first — see Admin → System status.",
+                "description": "While the \"cloud_files\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. Off is the shipped default. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6586,18 +6498,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_COMPUTE",
                 "default": "true",
-                "description": "Hide the \"compute\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_DOCLING": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_DOCLING",
-                "default": "true",
-                "description": "Hide the \"docling\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"compute\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6608,7 +6509,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_FEDERATION",
                 "default": "true",
-                "description": "Hide the \"federation\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"federation\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6619,29 +6520,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_FREEAPI",
                 "default": "true",
-                "description": "Hide the \"freeapi\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_GOOGLE_AI": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_GOOGLE_AI",
-                "default": "true",
-                "description": "Hide the \"google_ai\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_HIGGSFIELD": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_HIGGSFIELD",
-                "default": "true",
-                "description": "Hide the \"higgsfield\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"freeapi\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6652,18 +6531,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_LIVE_VOICE",
                 "default": "true",
-                "description": "Hide the \"live_voice\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_LOCAL_AI": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_LOCAL_AI",
-                "default": "true",
-                "description": "Hide the \"local_ai\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"live_voice\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6674,18 +6542,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_MOBILE_IAP",
                 "default": "true",
-                "description": "Hide the \"mobile_iap\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_OFFICE_CONVERT": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_OFFICE_CONVERT",
-                "default": "true",
-                "description": "Hide the \"office_convert\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"mobile_iap\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6696,7 +6553,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_OFFICE_EDITOR",
                 "default": "true",
-                "description": "Hide the \"office_editor\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"office_editor\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6707,18 +6564,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_OPENDESK_STT",
                 "default": "true",
-                "description": "Hide the \"opendesk_stt\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_PIPER_TTS": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_PIPER_TTS",
-                "default": "true",
-                "description": "Hide the \"piper_tts\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"opendesk_stt\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6729,7 +6575,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_PROJECTS",
                 "default": "true",
-                "description": "Hide the \"projects\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"projects\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6740,18 +6586,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_RESEARCH",
                 "default": "false",
-                "description": "Hide the \"research\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. Off (the shipped default) keeps the module visible with a \"needs setup\" state. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_SEARXNG": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_SEARXNG",
-                "default": "true",
-                "description": "Hide the \"searxng\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"research\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. Off is the shipped default. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6762,7 +6597,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_STRIPE_BILLING",
                 "default": "true",
-                "description": "Hide the \"stripe_billing\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"stripe_billing\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6773,29 +6608,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_TELEGRAM",
                 "default": "true",
-                "description": "Hide the \"telegram\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_THEHIVE": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_THEHIVE",
-                "default": "true",
-                "description": "Hide the \"thehive\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_TIKA": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_TIKA",
-                "default": "true",
-                "description": "Hide the \"tika\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"telegram\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6806,7 +6619,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_WHATSAPP",
                 "default": "true",
-                "description": "Hide the \"whatsapp\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"whatsapp\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -8453,34 +8266,23 @@
                     },
                     {
                         "fields": [
-                            "FEATURE_MODULES_GATE_C2PA_SIGNER",
                             "FEATURE_MODULES_GATE_CAPACITY",
-                            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS",
                             "FEATURE_MODULES_GATE_CLOUD_FILES",
                             "FEATURE_MODULES_GATE_COMPUTE",
-                            "FEATURE_MODULES_GATE_DOCLING",
                             "FEATURE_MODULES_GATE_FEDERATION",
                             "FEATURE_MODULES_GATE_FREEAPI",
-                            "FEATURE_MODULES_GATE_GOOGLE_AI",
-                            "FEATURE_MODULES_GATE_HIGGSFIELD",
                             "FEATURE_MODULES_GATE_LIVE_VOICE",
-                            "FEATURE_MODULES_GATE_LOCAL_AI",
                             "FEATURE_MODULES_GATE_MOBILE_IAP",
-                            "FEATURE_MODULES_GATE_OFFICE_CONVERT",
                             "FEATURE_MODULES_GATE_OFFICE_EDITOR",
                             "FEATURE_MODULES_GATE_OPENDESK_STT",
-                            "FEATURE_MODULES_GATE_PIPER_TTS",
                             "FEATURE_MODULES_GATE_PROJECTS",
                             "FEATURE_MODULES_GATE_RESEARCH",
-                            "FEATURE_MODULES_GATE_SEARXNG",
                             "FEATURE_MODULES_GATE_STRIPE_BILLING",
                             "FEATURE_MODULES_GATE_TELEGRAM",
-                            "FEATURE_MODULES_GATE_THEHIVE",
-                            "FEATURE_MODULES_GATE_TIKA",
                             "FEATURE_MODULES_GATE_WHATSAPP"
                         ],
                         "id": "modules",
-                        "label": "Optional modules — hide what is not configured"
+                        "label": "Optional modules — refuse requests while not configured"
                     }
                 ]
             },
@@ -9226,19 +9028,7 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_C2PA_SIGNER": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "false"
-            },
             "FEATURE_MODULES_GATE_CAPACITY": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -9256,12 +9046,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_DOCLING": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_FEDERATION": {
                 "isMasked": false,
                 "isSet": false,
@@ -9274,37 +9058,13 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_GOOGLE_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_HIGGSFIELD": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_LIVE_VOICE": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_LOCAL_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_MOBILE_IAP": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_OFFICE_CONVERT": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -9322,12 +9082,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_PIPER_TTS": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_PROJECTS": {
                 "isMasked": false,
                 "isSet": false,
@@ -9340,12 +9094,6 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_SEARXNG": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_STRIPE_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -9353,18 +9101,6 @@
                 "value": "true"
             },
             "FEATURE_MODULES_GATE_TELEGRAM": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_THEHIVE": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_TIKA": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -13096,19 +12832,7 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_C2PA_SIGNER": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "false"
-            },
             "FEATURE_MODULES_GATE_CAPACITY": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -13126,12 +12850,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_DOCLING": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_FEDERATION": {
                 "isMasked": false,
                 "isSet": false,
@@ -13144,37 +12862,13 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_GOOGLE_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_HIGGSFIELD": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_LIVE_VOICE": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_LOCAL_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_MOBILE_IAP": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_OFFICE_CONVERT": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -13192,12 +12886,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_PIPER_TTS": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_PROJECTS": {
                 "isMasked": false,
                 "isSet": false,
@@ -13210,12 +12898,6 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_SEARXNG": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_STRIPE_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -13223,18 +12905,6 @@
                 "value": "true"
             },
             "FEATURE_MODULES_GATE_TELEGRAM": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_THEHIVE": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_TIKA": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -14480,19 +14150,7 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_C2PA_SIGNER": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "false"
-            },
             "FEATURE_MODULES_GATE_CAPACITY": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -14510,12 +14168,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_DOCLING": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_FEDERATION": {
                 "isMasked": false,
                 "isSet": false,
@@ -14528,37 +14180,13 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_GOOGLE_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_HIGGSFIELD": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_LIVE_VOICE": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_LOCAL_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_MOBILE_IAP": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_OFFICE_CONVERT": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -14576,12 +14204,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_PIPER_TTS": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_PROJECTS": {
                 "isMasked": false,
                 "isSet": false,
@@ -14594,12 +14216,6 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_SEARXNG": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_STRIPE_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -14607,18 +14223,6 @@
                 "value": "true"
             },
             "FEATURE_MODULES_GATE_TELEGRAM": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_THEHIVE": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_TIKA": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,

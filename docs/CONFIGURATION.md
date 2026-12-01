@@ -965,7 +965,7 @@ migration to roll out a new default.
 | `EXTRACTION.QUALITY.min_entropy` | `3.0` | PDF quality gate (bootstrap from `TIKA_MIN_ENTROPY`) |
 | `EXTRACTION.QUALITY.apply_to` | `pdf` | Families / extensions the quality gate runs on |
 | `WEB_SEARCH.ENABLED` | `1` when missing | Master switch. Off means chat does not search. On means the preferred provider is used, and each person chooses when two or more engines are ready |
-| `WEB_SEARCH.PROVIDER` | `brave` | Preferred search adapter (`brave`, `searxng`, `tavily`, `exa`, `firecrawl`, `specstream`, `perplexity`) |
+| `WEB_SEARCH.PROVIDER` | `brave` | Preferred search adapter (`brave`, `searxng`, `tavily`, `exa`, `firecrawl`, `specstream`, `perplexity`, `you`) |
 | `WEB_SEARCH.FALLBACK` | _(empty)_ | One-shot fallback when the active provider is down or errors |
 | `WEB_SEARCH.USER_OVERRIDE_ALLOWED` | `0` | When `1`, Settings shows **Use my own search** |
 | `WEB_SEARCH.TIMEOUT_MS` | `8000` | Per-provider HTTP timeout |
@@ -1004,6 +1004,7 @@ Web search**, next to the Brave key and result count):
 | `firecrawl` | US cloud | full content | `FIRECRAWL_API_KEY` or **plug_keys** |
 | `specstream` | EU | freshness, country, language, site filter, full content, answer | `SPECSTREAM_API_KEY` or **plug_keys** |
 | `perplexity` | US cloud | freshness, answer | `PERPLEXITY_API_KEY` (shared with chat) |
+| `you` | US cloud | (none listed) | optional `YDC_API_KEY` or **plug_keys**; keyless search works without a key |
 
 `SEARXNG_BASE_URL` empty = off. Compose injects `http://searxng:8080`
 when the backend starts; enable the sidecar with

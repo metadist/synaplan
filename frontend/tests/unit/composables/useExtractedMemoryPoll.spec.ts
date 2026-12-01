@@ -11,6 +11,7 @@ import { useMemoriesStore } from '@/stores/userMemories'
 import type { UserMemory } from '@/services/api/userMemoriesApi'
 
 const getExtractedMemories = vi.fn()
+const offerDelete = vi.fn()
 
 vi.mock('@/services/api', () => ({
   chatApi: { getExtractedMemories: (messageId: number) => getExtractedMemories(messageId) },
@@ -32,7 +33,7 @@ function mountPoll() {
   const wrapper = mount(
     defineComponent({
       setup() {
-        poll = useExtractedMemoryPoll()
+        poll = useExtractedMemoryPoll(offerDelete)
         return () => null
       },
     }),
@@ -46,7 +47,6 @@ function mountPoll() {
               en: {
                 processing: {
                   memoriesCompleteTitle: 'Memories saved',
-                  analyzingMemoriesTitle: 'Reviewing memories',
                 },
               },
             },
@@ -68,6 +68,7 @@ describe('useExtractedMemoryPoll', () => {
     setActivePinia(createPinia())
     vi.useFakeTimers()
     getExtractedMemories.mockReset()
+    offerDelete.mockReset()
   })
 
   afterEach(() => vi.useRealTimers())
@@ -95,18 +96,19 @@ describe('useExtractedMemoryPoll', () => {
     expect(poll.memoryToastVisible.value).toBe(false)
   })
 
-  it('names a review when the extraction only suggests deletions', async () => {
+  it('asks the user about every memory the extraction would delete', async () => {
     getExtractedMemories.mockResolvedValueOnce({
       status: 'complete',
       saved: [],
-      delete_suggestions: [memory(2)],
+      delete_suggestions: [memory(2), memory(3)],
     })
     const { poll } = mountPoll()
 
     poll.scheduleMemoryPoll(501)
     await after(2_000)
 
-    expect(poll.memoryToastMessage.value).toBe('Reviewing memories')
+    expect(offerDelete.mock.calls.map(([offered]) => offered.id)).toEqual([2, 3])
+    expect(poll.memoryToastVisible.value).toBe(false)
     expect(useMemoriesStore().memories).toEqual([])
   })
 

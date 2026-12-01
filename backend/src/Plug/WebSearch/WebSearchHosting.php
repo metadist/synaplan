@@ -25,6 +25,7 @@ final class WebSearchHosting
         'firecrawl' => 'US',
         'perplexity' => 'US',
         'specstream' => 'ES',
+        'you' => 'US',
     ];
 
     public static function selfHosted(string $provider): bool
