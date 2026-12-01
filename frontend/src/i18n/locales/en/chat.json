@@ -350,8 +350,6 @@
       "touchesLine": "Answers can use your notes. The transcript is saved in this chat.",
       "touchesLineIncognito": "Answers can use your notes. This private conversation is not saved.",
       "ownerLine": "This conversation is yours.",
-      "budgetMinutes": "About {minutes} min left in your budget",
-      "budgetSeconds": "About {seconds} s left in your budget",
       "settings": "Voice settings",
       "terminal": {
         "user_end": "Conversation ended. The transcript is in this chat.",

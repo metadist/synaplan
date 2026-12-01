@@ -350,8 +350,6 @@
       "touchesLine": "Antworten können deine Notizen nutzen. Das Transkript bleibt in diesem Chat.",
       "touchesLineIncognito": "Antworten können deine Notizen nutzen. Dieses private Gespräch wird nicht gespeichert.",
       "ownerLine": "Dieses Gespräch gehört dir.",
-      "budgetMinutes": "Noch etwa {minutes} Min. in deinem Budget",
-      "budgetSeconds": "Noch etwa {seconds} Sek. in deinem Budget",
       "settings": "Spracheinstellungen",
       "terminal": {
         "user_end": "Gespräch beendet. Das Transkript ist in diesem Chat.",

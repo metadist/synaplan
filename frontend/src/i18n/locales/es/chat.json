@@ -347,8 +347,6 @@
       "touchesLine": "Las respuestas pueden usar tus notas. La transcripción se guarda en este chat.",
       "touchesLineIncognito": "Las respuestas pueden usar tus notas. Esta conversación privada no se guarda.",
       "ownerLine": "Esta conversación es tuya.",
-      "budgetMinutes": "Quedan unos {minutes} min en tu presupuesto",
-      "budgetSeconds": "Quedan unos {seconds} s en tu presupuesto",
       "settings": "Ajustes de voz",
       "terminal": {
         "user_end": "Conversación terminada. La transcripción está en este chat.",
