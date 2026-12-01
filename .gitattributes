@@ -29,3 +29,8 @@
 *.woff2 binary
 *.ttf binary
 *.eot binary
+
+# Mail fixtures are byte-exact: their recorded Tika answers are keyed by SHA-256.
+backend/tests/Fixtures/mail/*.eml -text
+backend/tests/Fixtures/mail/*.msg -text
+backend/tests/Fixtures/mail/tika/** -text

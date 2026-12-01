@@ -1,0 +1,25 @@
+From: Hanna <hanna@example.org>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Zwei Mal Plan
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-23"
+
+--mix-23
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Alter und neuer Plan.
+--mix-23
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="plan.txt"
+
+UGxhbiBhbHQK
+--mix-23
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="plan.txt"
+
+UGxhbiBuZXUK
+--mix-23--

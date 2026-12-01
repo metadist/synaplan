@@ -1,0 +1,31 @@
+From: Unbekannt <x@example.com>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Dateien
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-14"
+
+--mix-14
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Drei Dateien.
+--mix-14
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="../../etc/passwd.txt"
+
+cm9vdDp4OjA6MAo=
+--mix-14
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="/var/www/html/shell.txt"
+
+bm9wZQo=
+--mix-14
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="..\..\windows\win.txt"
+
+bm9wZQo=
+--mix-14--

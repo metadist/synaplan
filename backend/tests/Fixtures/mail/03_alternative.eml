@@ -1,0 +1,18 @@
+From: Kita Sonnenschein <info@example.org>
+To: eltern@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Elternabend
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="alt-03"
+
+--alt-03
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Der Elternabend ist am 12. Dezember um 19 Uhr.
+--alt-03
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<p>Der <b>Elternabend</b> ist am 12. Dezember um 19 Uhr.</p>
+--alt-03--

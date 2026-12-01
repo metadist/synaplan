@@ -1,0 +1,20 @@
+From: Unbekannt <x@example.com>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Rechnung offen
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-15"
+
+--mix-15
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Bitte die Rechnung öffnen.
+--mix-15
+Content-Type: application/x-msdownload
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="rechnung.pdf.exe"
+
+TVqQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAA==
+--mix-15--

@@ -1,0 +1,281 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\File\Mail;
+
+use App\Entity\File;
+use App\Entity\User;
+use App\Plug\Extraction\Adapter\TikaMailParts;
+use App\Repository\ConfigRepository;
+use App\Service\File\FileStorageService;
+use App\Service\File\FileUploadService;
+use App\Service\File\HeicConverter;
+use App\Service\File\Mail\MailFileIntake;
+use App\Service\File\Mail\MailFileReader;
+use App\Service\File\Mail\MailFilesConfig;
+use App\Service\File\ThumbnailService;
+use App\Service\File\TikaClient;
+use App\Service\File\UploadOptions;
+use App\Service\File\UserUploadPathBuilder;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+
+/**
+ * G25: every mail of the corpus, read through Tika's recorded answers and
+ * stored through the real FileStorageService, against its gold file.
+ *
+ * The answers in `Fixtures/mail/tika/` were recorded from the pinned Tika
+ * image, keyed by the SHA-256 of the bytes sent. Record new gold files with
+ * UPDATE_MAIL_GOLD=1 and read every line of the diff.
+ */
+final class MailCorpusGoldTest extends TestCase
+{
+    private const FIXTURES = __DIR__.'/../../../Fixtures/mail';
+    private const TIKA = 'http://tika.test:9998';
+    private const USER_ID = 7;
+
+    private string $root;
+    /** @var list<string> */
+    private array $requested = [];
+    /** @var list<array<string, mixed>> */
+    private array $stored = [];
+    private int $nextId = 100;
+    private FileStorageService $storage;
+    private MailFileIntake $intake;
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir().'/synaplan_mail_gold_'.bin2hex(random_bytes(4));
+        mkdir($this->root, 0755, true);
+
+        $config = $this->createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(
+            static fn (int $owner, string $group, string $setting): ?string => 'MAIL_ENABLED' === $setting ? '1' : null,
+        );
+        $mailFiles = new MailFilesConfig($config);
+        $logger = new NullLogger();
+        $this->storage = new FileStorageService(
+            $this->root,
+            $logger,
+            new UserUploadPathBuilder(),
+            new ThumbnailService($this->root, $logger),
+            new HeicConverter($logger),
+            $mailFiles,
+        );
+
+        $tika = new TikaClient(new MockHttpClient($this->answer(...)), $logger, self::TIKA, 5000, 0, 0, null, null);
+        $uploader = $this->createStub(FileUploadService::class);
+        $uploader->method('uploadBatch')->willReturnCallback($this->upload(...));
+        $this->intake = new MailFileIntake(
+            $mailFiles,
+            new MailFileReader(new TikaMailParts($tika), $mailFiles, $logger),
+            $this->storage,
+            static fn (): FileUploadService => $uploader,
+            $logger,
+        );
+    }
+
+    protected function tearDown(): void
+    {
+        (new \Symfony\Component\Filesystem\Filesystem())->remove($this->root);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function mails(): iterable
+    {
+        foreach (glob(self::FIXTURES.'/*.{eml,msg}', \GLOB_BRACE) ?: [] as $path) {
+            yield basename($path) => [basename($path)];
+        }
+    }
+
+    #[DataProvider('mails')]
+    public function testG25MailMatchesGold(string $name): void
+    {
+        $result = $this->readMail($name);
+
+        $goldName = pathinfo($name, \PATHINFO_FILENAME).'.gold.json';
+        $gold = self::FIXTURES.'/gold/'.$goldName;
+        $json = json_encode($result, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR)."\n";
+        $record = getenv('UPDATE_MAIL_GOLD');
+        if (\is_string($record) && '' !== $record && '0' !== $record) {
+            // '1' writes next to the fixtures; a directory writes there instead.
+            $target = '1' === $record ? \dirname($gold) : $record;
+            @mkdir($target, 0755, true);
+            file_put_contents($target.'/'.$goldName, $json);
+            self::markTestIncomplete('Gold recorded to '.$target.'; review it.');
+        }
+        self::assertFileExists($gold, 'No gold file; record it with UPDATE_MAIL_GOLD=1 and review it.');
+        self::assertSame(file_get_contents($gold), $json);
+    }
+
+    #[DataProvider('mails')]
+    public function testG25MailStaysInsideTheRootAndTalksOnlyToTika(string $name): void
+    {
+        $before = $this->tempParts();
+        $this->readMail($name);
+
+        foreach ($this->requested as $url) {
+            self::assertStringStartsWith(self::TIKA.'/', $url);
+        }
+        foreach ($this->stored as $file) {
+            $real = realpath($this->storage->getAbsolutePath((string) $file['path']));
+            self::assertNotFalse($real);
+            self::assertStringStartsWith(realpath($this->root).'/', $real);
+            self::assertDoesNotMatchRegularExpression('/[\/\\\\]|\.\./', (string) $file['name']);
+            self::assertDoesNotMatchRegularExpression('/<\s*(html|body|div|p|br|script|style|a|img|table)\b/i', (string) ($file['text'] ?? ''));
+        }
+        self::assertSame($before, $this->tempParts(), 'temporary parts are removed');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function readMail(string $name): array
+    {
+        $upload = new UploadedFile(self::FIXTURES.'/'.$name, $name, null, null, true);
+        $stored = $this->storage->storeUploadedFile($this->copyOf($upload), self::USER_ID);
+        self::assertTrue($stored['success'], (string) ($stored['error'] ?? ''));
+
+        [$text, $meta] = $this->intake->extract($this->file($stored, null), $this->user(), 'extract', new UploadOptions());
+
+        return [
+            'failure' => $meta['failure'] ?? null,
+            'text' => $text,
+            'files' => array_map(static fn (array $f): array => array_diff_key($f, ['path' => true]), $this->stored),
+        ];
+    }
+
+    /**
+     * Stands in for FileUploadService::uploadBatch(): the real storage, and
+     * the mail intake again for a mail inside the mail.
+     *
+     * @param list<UploadedFile> $files
+     *
+     * @return array<string, mixed>
+     */
+    private function upload(array $files, User $user, ?string $groupKey, string $processLevel, UploadOptions $options): array
+    {
+        $upload = $files[0];
+        self::assertSame(MailFileIntake::SOURCE, $options->source);
+        $result = $this->storage->storeUploadedFile($upload, self::USER_ID);
+        if (!$result['success']) {
+            return ['success' => false, 'files' => [], 'errors' => [['filename' => $upload->getClientOriginalName(), 'error' => $result['error']]]];
+        }
+
+        $index = \count($this->stored);
+        $this->stored[] = [
+            'name' => $upload->getClientOriginalName(),
+            'size' => $result['size'],
+            'depth' => $options->mail->depth ?? 0,
+            'parent' => $options->sourceId,
+            'path' => $result['path'],
+        ];
+        $file = $this->file($result, $options->sourceId);
+        if (MailFilesConfig::isMailExtension((string) $result['extension'])) {
+            [$text, $meta] = $this->intake->extract($file, $user, $processLevel, $options);
+            $this->stored[$index]['failure'] = $meta['failure'] ?? null;
+            $this->stored[$index]['text'] = $text;
+        }
+
+        return ['success' => true, 'files' => [['id' => $file->getId()]], 'errors' => []];
+    }
+
+    /**
+     * @param array<string, mixed> $stored
+     */
+    private function file(array $stored, ?string $parent): File
+    {
+        $file = new File();
+        $file->setUserId(self::USER_ID);
+        $file->setFilePath((string) $stored['path']);
+        $file->setFileType((string) $stored['extension']);
+        $file->setFileName((string) $stored['display_name']);
+        $file->setSourceId($parent);
+        $id = new \ReflectionProperty(File::class, 'id');
+        $id->setValue($file, $this->nextId++);
+
+        return $file;
+    }
+
+    private function user(): User
+    {
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(self::USER_ID);
+
+        return $user;
+    }
+
+    /**
+     * storeUploadedFile() reads the upload; the fixture itself stays put.
+     */
+    private function copyOf(UploadedFile $upload): UploadedFile
+    {
+        $copy = tempnam(sys_get_temp_dir(), 'mailgold');
+        self::assertNotFalse($copy);
+        copy($upload->getPathname(), $copy);
+
+        return new UploadedFile($copy, $upload->getClientOriginalName(), null, null, true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function tempParts(): array
+    {
+        $parts = array_merge(
+            glob(sys_get_temp_dir().'/mailpart*') ?: [],
+            glob(sys_get_temp_dir().'/tika*') ?: [],
+        );
+        sort($parts);
+
+        return $parts;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function answer(string $method, string $url, array $options): MockResponse
+    {
+        $this->requested[] = $url;
+        self::assertSame('PUT', $method);
+        $hash = hash('sha256', self::bodyOf($options['body'] ?? ''));
+        $base = self::FIXTURES.'/tika/'.$hash;
+        $status = json_decode((string) file_get_contents($base.'.status.json'), true, 4, \JSON_THROW_ON_ERROR);
+
+        if (str_ends_with($url, '/rmeta/text')) {
+            return new MockResponse((string) file_get_contents($base.'.rmeta.json'), ['http_code' => (int) $status['rmeta']]);
+        }
+        if (str_ends_with($url, '/unpack')) {
+            $zip = is_file($base.'.unpack.zip') ? (string) file_get_contents($base.'.unpack.zip') : '';
+
+            return new MockResponse($zip, ['http_code' => (int) $status['unpack']]);
+        }
+
+        return new MockResponse('', ['http_code' => 404]);
+    }
+
+    private static function bodyOf(mixed $body): string
+    {
+        if (\is_string($body)) {
+            return $body;
+        }
+        if (\is_resource($body)) {
+            return (string) stream_get_contents($body);
+        }
+        $out = '';
+        if ($body instanceof \Closure) {
+            while ('' !== ($chunk = (string) $body(16384))) {
+                $out .= $chunk;
+            }
+        }
+
+        return $out;
+    }
+}

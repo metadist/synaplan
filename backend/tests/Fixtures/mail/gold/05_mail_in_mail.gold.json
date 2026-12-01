@@ -1,0 +1,14 @@
+{
+    "failure": null,
+    "text": "From: Anna <anna@example.org>\nTo: ben@example.net\nDate: 2026-11-30 09:15 UTC\nSubject: Fwd: Angebot Malerarbeiten\n\nSchau mal, das Angebot vom Maler.\n\nAttachments:\n- Angebot Malerarbeiten.eml",
+    "files": [
+        {
+            "name": "Angebot Malerarbeiten.eml",
+            "size": 256,
+            "depth": 1,
+            "parent": "100",
+            "failure": null,
+            "text": "From: Maler <maler@example.org>\nTo: anna@example.org\nDate: 2026-11-30 09:15 UTC\nSubject: Angebot Malerarbeiten\n\nAngebot: Wohnzimmer streichen, 800 Euro."
+        }
+    ]
+}

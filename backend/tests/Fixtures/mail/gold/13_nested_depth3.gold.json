@@ -1,0 +1,22 @@
+{
+    "failure": null,
+    "text": "From: fwd1@example.org\nTo: ben@example.net\nDate: 2026-11-30 09:15 UTC\nSubject: Fwd level 1\n\nWeitergeleitet, Ebene 1.\n\nAttachments:\n- Fwd level 2.eml",
+    "files": [
+        {
+            "name": "Fwd level 2.eml",
+            "size": 1196,
+            "depth": 1,
+            "parent": "100",
+            "failure": null,
+            "text": "From: fwd2@example.org\nTo: ben@example.net\nDate: 2026-11-30 09:15 UTC\nSubject: Fwd level 2\n\nWeitergeleitet, Ebene 2.\n\nAttachments:\n- Fwd level 3.eml"
+        },
+        {
+            "name": "Fwd level 3.eml",
+            "size": 830,
+            "depth": 2,
+            "parent": "101",
+            "failure": null,
+            "text": "From: fwd3@example.org\nTo: ben@example.net\nDate: 2026-11-30 09:15 UTC\nSubject: Fwd level 3\n\nWeitergeleitet, Ebene 3.\n\nLeft out:\n- Original.eml (a mail nested more than 2 deep)"
+        }
+    ]
+}
