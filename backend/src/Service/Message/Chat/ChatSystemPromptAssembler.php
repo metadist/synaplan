@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Message\Chat;
 
 use App\Service\Document\ChatDocumentOutput;
+use App\Service\Project\ProjectMemoryWall;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\ChatSystemPromptBuilder;
 use App\Service\Prompt\LanguageDirectiveBuilder;
@@ -203,6 +204,10 @@ final readonly class ChatSystemPromptAssembler
         $projectInstructions = $options['project_instructions'] ?? null;
         if (is_string($projectInstructions) && '' !== trim($projectInstructions)) {
             $prompt .= ChatPromptBlocks::projectInstructions(is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $projectInstructions);
+        }
+
+        if (ProjectMemoryWall::REASON === ($turn->personal->memories['requestDisableContext']['reason'] ?? null)) {
+            $prompt .= ChatPromptBlocks::projectMemoryNote();
         }
 
         $memoriesContext = $turn->personal->memories['context'] ?? '';

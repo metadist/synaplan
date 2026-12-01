@@ -4,15 +4,10 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Entity\Chat;
 use App\Entity\User;
-use App\Repository\ChatRepository;
-use App\Repository\MessageRepository;
 use App\Service\Feedback\FeedbackContradictionService;
 use App\Service\Feedback\FeedbackExampleService;
-use App\Service\Iam\AccessGate;
-use App\Service\Iam\Permission;
-use App\Service\Iam\ResourceKind\ConversationKind;
+use App\Service\Feedback\FeedbackMessageGate;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -29,9 +24,7 @@ final class FeedbackController extends AbstractController
     public function __construct(
         private readonly FeedbackContradictionService $feedbackContradictionService,
         private readonly FeedbackExampleService $feedbackExampleService,
-        private readonly MessageRepository $messageRepository,
-        private readonly ChatRepository $chatRepository,
-        private readonly AccessGate $accessGate,
+        private readonly FeedbackMessageGate $messageGate,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -380,6 +373,7 @@ final class FeedbackController extends AbstractController
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 403, description: 'No access to the referenced message'),
             new OA\Response(response: 404, description: 'Referenced message not found'),
+            new OA\Response(response: 409, description: 'The referenced message belongs to a project chat, which takes no feedback'),
             new OA\Response(response: 503, description: 'Memory service unavailable'),
         ]
     )]
@@ -602,6 +596,7 @@ final class FeedbackController extends AbstractController
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 403, description: 'No access to the referenced message'),
             new OA\Response(response: 404, description: 'Referenced message not found'),
+            new OA\Response(response: 409, description: 'The referenced message belongs to a project chat, which takes no feedback'),
             new OA\Response(response: 503, description: 'Memory service unavailable'),
         ]
     )]
@@ -806,32 +801,12 @@ final class FeedbackController extends AbstractController
     }
 
     /**
-     * Rejects a feedback reference to a message the caller cannot see.
-     * Mirrors ChatController::denyConversation: unknown message is 404,
-     * a visible message in a foreign conversation needs at least read access.
+     * Rejects a feedback reference the caller may not make ({@see FeedbackMessageGate}).
      */
     private function denyMessage(User $user, int $messageId): ?JsonResponse
     {
-        $message = $this->messageRepository->find($messageId);
-        if (null === $message || null === $message->getChatId()) {
-            return $this->json(['error' => 'Message not found'], Response::HTTP_NOT_FOUND);
-        }
-        $chat = $this->chatRepository->find($message->getChatId());
-        if (!$chat instanceof Chat) {
-            return $this->json(['error' => 'Message not found'], Response::HTTP_NOT_FOUND);
-        }
-        if ($chat->getUserId() === (int) $user->getId()) {
-            return null;
-        }
-        if (!$this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), Permission::Read)) {
-            $this->logger->warning('Feedback reference to an inaccessible message', [
-                'user_id' => $user->getId(),
-                'message_id' => $messageId,
-            ]);
+        $refusal = $this->messageGate->refusal($user, $messageId);
 
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
-        }
-
-        return null;
+        return null === $refusal ? null : $this->json(['error' => $refusal['error']], $refusal['status']);
     }
 }
