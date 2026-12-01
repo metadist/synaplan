@@ -7,6 +7,7 @@
 
 interface NativeLiveVoiceApi {
   isAvailable: () => boolean
+  setCallActive?: (active: boolean) => void
 }
 
 /** True when this binary can show the live-conversation button. */
@@ -23,5 +24,24 @@ export function hasNativeLiveVoice(): boolean {
     return true === (api as NativeLiveVoiceApi).isAvailable()
   } catch {
     return false
+  }
+}
+
+/**
+ * MOBILE-APP SEAM: tells the binary that a live call runs, or that it is
+ * over. The binary decides what that means for it, such as keeping the
+ * microphone while the app is in the background and not swapping the web
+ * bundle under a running call. A binary without the hook, and the plain web
+ * build, ignore it. A failing bridge never reaches the call.
+ */
+export function setNativeLiveCall(active: boolean): void {
+  const api = (globalThis as { SynaplanLiveVoice?: unknown }).SynaplanLiveVoice
+  if (!api || 'object' !== typeof api) return
+  const hook = (api as NativeLiveVoiceApi).setCallActive
+  if ('function' !== typeof hook) return
+  try {
+    hook.call(api, active)
+  } catch {
+    // The call goes on without the binary's help.
   }
 }

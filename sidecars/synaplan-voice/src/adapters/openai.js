@@ -1,4 +1,5 @@
 import WebSocket from 'ws'
+import { watchProvider } from '../liveness.js'
 import { createTurnAssembler } from '../turns.js'
 
 function listen(map, event, fn) {
@@ -20,6 +21,7 @@ export function createOpenAiAdapter({
   region = 'us',
   url,
   WebSocketImpl = WebSocket,
+  pingMs,
 } = {}) {
   const host = region === 'eu' ? 'eu.api.openai.com' : 'api.openai.com'
   const socketUrl = url ?? `wss://${host}/v1/live/sessions`
@@ -44,6 +46,7 @@ export function createOpenAiAdapter({
           if (!opened) reject(error)
           else emit(listeners, 'error', error)
         })
+        watchProvider(ws, (error) => emit(listeners, 'error', error), pingMs)
         ws.on('open', () => {
           send({
             type: 'session.start',
@@ -111,7 +114,7 @@ export function createOpenAiAdapter({
  * Sideband for a Live WebRTC call. The browser already carries the audio.
  * This socket only hears usage, delegation and transcripts.
  */
-export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket } = {}) {
+export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket, pingMs } = {}) {
   const listeners = new Map()
   const state = {}
   let ws = null
@@ -133,6 +136,7 @@ export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket } = 
           if (!opened) reject(error)
           else emit(listeners, 'error', error)
         })
+        watchProvider(ws, (error) => emit(listeners, 'error', error), pingMs)
         ws.on('open', () => {
           opened = true
           resolve()
