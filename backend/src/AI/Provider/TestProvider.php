@@ -557,13 +557,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
     }
 
     /**
-     * Mock memory extraction: deterministic contract for E2E tests.
-     *
-     * The current user message may contain an explicit instruction of the
-     * form `memorize: some_key = some value` — exactly that becomes a
-     * `create` action (category `preferences`). Everything else returns no
-     * actions so ordinary E2E chat turns never pollute the user's memory
-     * list.
+     * Mock memory extraction: the actions come from {@see TestMemoryExtraction}.
      *
      * Schema-aware: {@see \App\AI\StructuredOutput\Schema\MemoryExtractionSchema}
      * wraps the action list under a `memories` key (OpenAI-dialect structured
@@ -576,21 +570,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
      */
     private function mockMemoryExtraction(string $userContent, ?StructuredOutputSchema $schema): string
     {
-        $currentMessage = '';
-        if (preg_match('/Current Message \(from the user\):\n(.*?)(?:\n\n|$)/s', $userContent, $m)) {
-            $currentMessage = $m[1];
-        }
-
-        $memories = [];
-        if (preg_match('/memorize:\s*([a-z0-9_]+)\s*=\s*([^\n]+)/i', $currentMessage, $m)) {
-            $memories[] = [
-                'action' => 'create',
-                'memory_id' => null,
-                'category' => 'preferences',
-                'key' => strtolower($m[1]),
-                'value' => trim($m[2]),
-            ];
-        }
+        $memories = TestMemoryExtraction::actions($userContent);
 
         if (null !== $schema) {
             $wrapped = ['memories' => $memories];

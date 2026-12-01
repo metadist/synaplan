@@ -15,7 +15,8 @@ const MEM = selectors.memories
  * test env (messenger.yaml `when@test` routes ExtractMemoriesCommand to the
  * sync transport) with a deterministic TestProvider contract: a chat message
  * containing `memorize: some_key = some value` yields exactly one `create`
- * action; everything else extracts nothing.
+ * action, `forget: some_key` one `delete` suggestion for that memory;
+ * everything else extracts nothing.
  */
 test.describe('@ci Memories', () => {
   test('user can create a memory manually and delete it', async ({ page }) => {
@@ -109,6 +110,55 @@ test.describe('@ci Memories', () => {
       await expect(
         page.locator(MEM.item).filter({ hasText: value }).filter({ visible: true })
       ).toHaveCount(1, { timeout: TIMEOUTS.STANDARD })
+    })
+  })
+
+  test('asking to forget a memory asks first: Undo keeps it, Delete removes it', async ({
+    page,
+  }) => {
+    test.setTimeout(TIMEOUTS.EXTREME + TIMEOUTS.VERY_LONG)
+    const key = `forget_me_${Date.now()}`
+    const value = `forget value ${Date.now()}`
+    const chat = new ChatHelper(page)
+    const modal = page.locator(MEM.deleteModal)
+    const listed = page.locator(MEM.item).filter({ hasText: key }).filter({ visible: true })
+
+    const askToForget = async () => {
+      await chat.startNewChat()
+      await chat.waitForAnswer(await chat.sendMessage(`Please forget: ${key}`))
+      await expect(modal).toBeVisible({ timeout: TIMEOUTS.LONG })
+      await expect(modal).toContainText(value)
+    }
+
+    await test.step('Arrange: a saved memory, and the chat open', async () => {
+      const created = await page.request.post(`${getApiUrl()}/api/v1/user/memories`, {
+        data: { category: 'preferences', key, value },
+      })
+      expect(created.ok(), `create memory: ${created.status()}`).toBeTruthy()
+      await openApp(page)
+    })
+
+    await test.step('Act: ask to forget it, then Undo', async () => {
+      await askToForget()
+      await page.locator(MEM.btnDeleteUndo).click()
+      await expect(modal).toBeHidden()
+    })
+
+    await test.step('Assert: the memory is still listed', async () => {
+      await openMemories(page)
+      await expect(listed).toHaveCount(1, { timeout: TIMEOUTS.STANDARD })
+    })
+
+    await test.step('Act: ask again and confirm Delete', async () => {
+      await openApp(page)
+      await askToForget()
+      await page.locator(MEM.btnDeleteConfirm).click()
+      await expect(modal).toBeHidden()
+    })
+
+    await test.step('Assert: the memory is gone after a reload', async () => {
+      await openMemories(page)
+      await expect(listed).toHaveCount(0, { timeout: TIMEOUTS.STANDARD })
     })
   })
 })
