@@ -54,8 +54,7 @@ final readonly class MailFileIntake
     }
 
     /**
-     * @return array{0: string, 1: array<string, mixed>} text and meta; meta `failure` names why the mail is unreadable,
-     *                                                   `files` the ids of every file the mail added (whole tree, shallow first)
+     * @return array{0: string, 1: array<string, mixed>} text and meta; meta `failure` names why the mail is unreadable
      */
     public function extract(File $mail, User $user, string $processLevel, UploadOptions $options): array
     {
@@ -90,30 +89,39 @@ final readonly class MailFileIntake
 
         $text = MailText::render($parsed->headers, $parsed->body, $stored, $leftOut);
 
-        return [$text, ['strategy' => 'mail', 'attachments' => \count($stored), 'left_out' => \count($leftOut), 'files' => $budget->addedFiles()]];
+        return [$text, ['strategy' => 'mail', 'attachments' => \count($stored), 'left_out' => \count($leftOut)]];
     }
 
     /**
-     * The files a read of this mail added that join a chat message: the
-     * owner's own that the chat can read (a text, or an image for the model
-     * to look at), shallow first, at most {@see self::CHAT_FILES}. A file
-     * without text would stop the turn; the mail's text still names it.
-     *
-     * @param array<string, mixed> $meta what {@see self::extract()} returned
+     * The stored attachments of this mail that join a chat message, read now
+     * or at upload: the owner's own that the chat can read (a text, or an
+     * image for the model to look at), level by level down to the mail
+     * depth, at most {@see self::CHAT_FILES}. A file without text would stop
+     * the turn; the mail's text still names it.
      *
      * @return list<File>
      */
-    public function chatFiles(File $mail, array $meta): array
+    public function chatFiles(File $mail): array
     {
         $chat = [];
-        foreach (\is_array($meta['files'] ?? null) ? $meta['files'] : [] as $id) {
-            $file = \is_int($id) ? $this->files->find($id) : null;
-            if (null !== $file && $file->getUserId() === $mail->getUserId() && self::readableInChat($file)) {
-                $chat[] = $file;
+        $parents = [$mail];
+        for ($level = 0; $level < $this->config->maxDepth() && [] !== $parents; ++$level) {
+            $children = [];
+            foreach ($parents as $parent) {
+                $children = [...$children, ...$this->files->findBy(
+                    ['userId' => $mail->getUserId(), 'source' => self::SOURCE, 'sourceId' => (string) $parent->getId()],
+                    ['id' => 'ASC'],
+                )];
             }
-            if (\count($chat) >= self::CHAT_FILES) {
-                break;
+            foreach ($children as $file) {
+                if ($file->getUserId() === $mail->getUserId() && self::readableInChat($file)) {
+                    $chat[] = $file;
+                }
+                if (\count($chat) >= self::CHAT_FILES) {
+                    return $chat;
+                }
             }
+            $parents = array_values(array_filter($children, static fn (File $file): bool => MailFilesConfig::isMailExtension(strtolower($file->getFileType()))));
         }
 
         return $chat;
@@ -146,8 +154,6 @@ final readonly class MailFileIntake
         }
 
         if ([] !== $result['files']) {
-            $budget->added((int) ($result['files'][0]['id'] ?? 0), $depth);
-
             return null;
         }
         $error = (string) ($result['errors'][0]['error'] ?? 'unknown');

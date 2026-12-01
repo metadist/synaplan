@@ -153,24 +153,23 @@ final class MailCorpusGoldTest extends TestCase
      */
     public function testG25AMailBringsEveryFileItAddedShallowFirst(): void
     {
-        [$mail, $meta] = $this->extracted('13_nested_depth3.eml');
+        [$mail] = $this->extracted('13_nested_depth3.eml');
 
-        self::assertSame([101, 102], $meta['files']);
-        self::assertSame(['Fwd level 2.eml', 'Fwd level 3.eml'], $this->names($this->intake->chatFiles($mail, $meta)));
+        self::assertSame(['Fwd level 2.eml', 'Fwd level 3.eml'], $this->names($this->intake->chatFiles($mail)));
     }
 
     public function testG25AChatTakesTenFilesOfAMailAndOnlyTheOwners(): void
     {
-        [$mail, $meta] = $this->extracted('12_thirty_attachments.eml');
-        self::assertCount(25, $meta['files']);
+        [$mail] = $this->extracted('12_thirty_attachments.eml');
 
-        $chat = $this->intake->chatFiles($mail, $meta);
+        $chat = $this->intake->chatFiles($mail);
         self::assertCount(MailFileIntake::CHAT_FILES, $chat);
         self::assertSame('beleg-01.txt', $chat[0]->getFileName());
 
         $this->byId[101]->setUserId(self::USER_ID + 1);
-        self::assertSame('beleg-02.txt', $this->intake->chatFiles($mail, $meta)[0]->getFileName(), 'another owner\'s file never joins');
-        self::assertSame([], $this->intake->chatFiles($mail, ['files' => ['101', null]]));
+        self::assertSame('beleg-02.txt', $this->intake->chatFiles($mail)[0]->getFileName(), 'another owner\'s file never joins');
+        $this->byId[102]->setSource('upload');
+        self::assertSame('beleg-03.txt', $this->intake->chatFiles($mail)[0]->getFileName(), 'only what came from the mail joins');
     }
 
     /**
@@ -179,13 +178,14 @@ final class MailCorpusGoldTest extends TestCase
      */
     public function testG25OnlyWhatTheChatCanReadJoins(): void
     {
-        [$mail, $meta] = $this->extracted('04_three_attachments.eml');
-        self::assertCount(3, $meta['files']);
-        self::assertSame(['kosten.csv', 'notiz.txt'], $this->names($this->intake->chatFiles($mail, $meta)));
+        [$mail] = $this->extracted('04_three_attachments.eml');
+        self::assertCount(3, $this->stored);
+        self::assertSame(['kosten.csv', 'notiz.txt'], $this->names($this->intake->chatFiles($mail)));
 
-        [$mail, $meta] = $this->extracted('19_apple_mail.eml');
-        self::assertSame('', $this->byId[$meta['files'][0]]->getFileText());
-        self::assertSame(['IMG_0042.png'], $this->names($this->intake->chatFiles($mail, $meta)));
+        [$mail] = $this->extracted('19_apple_mail.eml');
+        $image = $this->intake->chatFiles($mail);
+        self::assertSame(['IMG_0042.png'], $this->names($image));
+        self::assertSame('', $image[0]->getFileText());
     }
 
     public function testG25AnIncognitoMailKeepsItsAttachmentsTemporary(): void
@@ -207,28 +207,30 @@ final class MailCorpusGoldTest extends TestCase
         [$mail] = $this->extracted('04_three_attachments.eml', false, false);
         $message = new Message();
         $message->addFile($mail);
-        $users = $this->createStub(UserRepository::class);
-        $users->method('find')->willReturn($this->user());
-        $tika = new TikaClient(new MockHttpClient($this->answer(...)), new NullLogger(), self::TIKA, 5000, 0, 0, null, null);
-        $processor = $this->createMock(FileProcessor::class);
-        $processor->expects(self::never())->method('extractText');
-
-        (new MessagePreProcessor(
-            $this->createStub(MessageRepository::class),
-            $tika,
-            $this->createStub(WhisperService::class),
-            $this->createStub(AiFacade::class),
-            new NullLogger(),
-            $this->root,
-            $this->createStub(RateLimitService::class),
-            $users,
-            $processor,
-            $this->intake,
-        ))->process($message);
+        $this->preProcessor()->process($message);
 
         self::assertSame(['mail.eml', 'kosten.csv', 'notiz.txt'], $this->names($message->getFiles()->toArray()), 'the unreadable PDF stays in the library');
         self::assertStringContainsString('fliesen;1200', $message->getAllFilesText());
         self::assertStringContainsString('grundriss.pdf', $mail->getFileText());
+    }
+
+    /**
+     * A mail picked from the library was read at upload. In a chat it is not
+     * read again, and its stored attachments still join the message.
+     */
+    public function testG25AMailReadBeforeBringsItsAttachmentsToTheChat(): void
+    {
+        [$mail, , $text] = $this->extracted('04_three_attachments.eml');
+        $mail->setFileName('mail.eml')->setFileText($text)->setStatus('vectorized');
+        $stored = \count($this->stored);
+        $message = new Message();
+        $message->addFile($mail);
+
+        $this->preProcessor()->process($message);
+
+        self::assertSame(['mail.eml', 'kosten.csv', 'notiz.txt'], $this->names($message->getFiles()->toArray()));
+        self::assertCount($stored, $this->stored, 'nothing is stored twice');
+        self::assertStringContainsString('fliesen;1200', $message->getAllFilesText());
     }
 
     /**
@@ -265,6 +267,28 @@ final class MailCorpusGoldTest extends TestCase
         return [$mail, $meta, $text];
     }
 
+    private function preProcessor(): MessagePreProcessor
+    {
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($this->user());
+        $tika = new TikaClient(new MockHttpClient($this->answer(...)), new NullLogger(), self::TIKA, 5000, 0, 0, null, null);
+        $processor = $this->createMock(FileProcessor::class);
+        $processor->expects(self::never())->method('extractText');
+
+        return new MessagePreProcessor(
+            $this->createStub(MessageRepository::class),
+            $tika,
+            $this->createStub(WhisperService::class),
+            $this->createStub(AiFacade::class),
+            new NullLogger(),
+            $this->root,
+            $this->createStub(RateLimitService::class),
+            $users,
+            $processor,
+            $this->intake,
+        );
+    }
+
     /**
      * @param list<File> $files
      *
@@ -278,7 +302,10 @@ final class MailCorpusGoldTest extends TestCase
     private function fileRepository(): FileRepository
     {
         $files = $this->createStub(FileRepository::class);
-        $files->method('find')->willReturnCallback(fn (mixed $id): ?File => \is_int($id) ? ($this->byId[$id] ?? null) : null);
+        $files->method('findBy')->willReturnCallback(fn (array $by): array => array_values(array_filter(
+            $this->byId,
+            static fn (File $file): bool => $file->getUserId() === $by['userId'] && $file->getSource() === $by['source'] && $file->getSourceId() === $by['sourceId'],
+        )));
 
         return $files;
     }
@@ -333,6 +360,9 @@ final class MailCorpusGoldTest extends TestCase
         $file->setFileType((string) $stored['extension']);
         $file->setFileName((string) $stored['display_name']);
         $file->setSourceId($parent);
+        if (null !== $parent) {
+            $file->setSource(MailFileIntake::SOURCE);
+        }
         $id = new \ReflectionProperty(File::class, 'id');
         $id->setValue($file, $this->nextId++);
         $this->byId[(int) $file->getId()] = $file;

@@ -364,28 +364,20 @@ final readonly class MessagePreProcessor
     }
 
     /**
-     * Bill exactly one FILE_ANALYSIS event per file the user actually used.
-     *
-     * Issue #887: the chat upload no longer writes a BUSELOG row up front,
-     * so the moment of analysis (here, during the streamed message turn)
-     * is the correct billing event. RateLimitService::recordFileAnalysisOnce
-     * is idempotent on (user_id, file_id) — re-runs of the preprocessor
-     * (chunked stream retries, Vue HMR replays in dev, etc.) are no-ops.
-     *
-     * Failures here MUST NOT block the message from completing — usage
-     * recording is best-effort accounting, not a hard prerequisite. We log
-     * and swallow.
-     */
-    /**
      * A mail not read yet is read as on upload: its own text, and each
-     * attachment a file of its own in the user's library, the first of them
-     * attached to the message too. False for every
-     * other file, and for a mail read before (reading it again would store
-     * its attachments twice).
+     * attachment a file of its own in the user's library. A mail read before
+     * is not read again (that would store its attachments twice). Either way
+     * its stored attachments the chat can read join the message. False for
+     * every other file and for a mail read before, so the usual path runs.
      */
     private function readMail(File $messageFile, Message $message): bool
     {
-        if (true !== $this->mailFiles?->handles(strtolower($messageFile->getFileType())) || '' !== trim($messageFile->getFileText())) {
+        if (null === $this->mailFiles || !$this->mailFiles->handles(strtolower($messageFile->getFileType()))) {
+            return false;
+        }
+        if ('' !== trim($messageFile->getFileText())) {
+            $this->joinAttachments($messageFile, $message);
+
             return false;
         }
 
@@ -398,9 +390,7 @@ final readonly class MessagePreProcessor
         } catch (\Throwable $e) {
             $this->logger->error('PreProcessor: Mail could not be read', ['file_id' => $messageFile->getId(), 'error' => $e->getMessage()]);
         }
-        foreach ($this->mailFiles->chatFiles($messageFile, $meta) as $attachment) {
-            $message->addFile($attachment);
-        }
+        $this->joinAttachments($messageFile, $message);
         $messageFile->setFileText($text);
         $messageFile->setStatus('' === trim($text) ? 'error' : 'processed');
         if ('' === trim($text)) {
@@ -411,6 +401,26 @@ final readonly class MessagePreProcessor
         return true;
     }
 
+    private function joinAttachments(File $mail, Message $message): void
+    {
+        foreach ($this->mailFiles?->chatFiles($mail) ?? [] as $attachment) {
+            $message->addFile($attachment);
+        }
+    }
+
+    /**
+     * Bill exactly one FILE_ANALYSIS event per file the user actually used.
+     *
+     * Issue #887: the chat upload no longer writes a BUSELOG row up front,
+     * so the moment of analysis (here, during the streamed message turn)
+     * is the correct billing event. RateLimitService::recordFileAnalysisOnce
+     * is idempotent on (user_id, file_id) — re-runs of the preprocessor
+     * (chunked stream retries, Vue HMR replays in dev, etc.) are no-ops.
+     *
+     * Failures here MUST NOT block the message from completing — usage
+     * recording is best-effort accounting, not a hard prerequisite. We log
+     * and swallow.
+     */
     private function billFileAnalysis(File $messageFile, Message $message, string $stage): void
     {
         $fileId = $messageFile->getId();

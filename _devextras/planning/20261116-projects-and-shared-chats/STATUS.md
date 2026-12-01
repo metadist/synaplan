@@ -149,6 +149,12 @@ stopped the whole turn ("couldn't read any text"), so a file without text
 does not join and stays named in the mail's text. A mail in an incognito
 chat stored its attachments as permanent library files; they are now as
 temporary as the mail (walked: `BEPHEMERAL = 1`, not on the Files page).
+A mail picked from the library was read at upload, so the chat skipped it
+and its attachments did not join. The chat now looks up a mail's stored
+attachments (`BSOURCE = mail_attachment`, `BSOURCEID` = the mail, down to
+the mail depth), for a mail read now or before, and never reads it twice
+(walked: `modal-test.eml` from the library, the forwarded mail linked to
+the message).
 
 ### Known limits
 
