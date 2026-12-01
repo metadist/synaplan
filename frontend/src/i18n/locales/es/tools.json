@@ -1089,7 +1089,7 @@
       "desktop": {
         "name": "Synaplan Desktop",
         "tagline": "Deja que tu agente trabaje con archivos de tu ordenador.",
-        "about": "Vincula la app de escritorio con un código. Ejecuta en tu propio equipo los trabajos que inicies desde el chat.",
+        "about": "Vincula la app de escritorio desde su primera pantalla o con un código. Ejecuta en tu propio equipo los trabajos que inicies desde el chat.",
         "stop": "Elimina el dispositivo abajo. Los trabajos en curso se cancelan."
       },
       "api": {

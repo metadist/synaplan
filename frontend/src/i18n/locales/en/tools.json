@@ -1163,7 +1163,7 @@
       "desktop": {
         "name": "Synaplan Desktop",
         "tagline": "Let your agent work with files on your computer.",
-        "about": "Pair the desktop app with a code. It runs jobs you start from chat on your own machine.",
+        "about": "Connect the desktop app from its first screen, or with a code. It runs jobs you start from chat on your own machine.",
         "stop": "Remove the device below. Running jobs are cancelled."
       },
       "api": {

@@ -1089,7 +1089,7 @@
       "desktop": {
         "name": "Synaplan Desktop",
         "tagline": "Ajanınız bilgisayarınızdaki dosyalarla çalışsın.",
-        "about": "Masaüstü uygulamasını bir kodla eşleyin. Sohbetten başlattığınız işleri kendi bilgisayarınızda çalıştırır.",
+        "about": "Masaüstü uygulamasını ilk ekranından ya da bir kodla bağlayın. Sohbetten başlattığınız işleri kendi bilgisayarınızda çalıştırır.",
         "stop": "Aşağıdan cihazı kaldırın. Çalışan işler iptal edilir."
       },
       "api": {
