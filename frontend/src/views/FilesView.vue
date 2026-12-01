@@ -2015,8 +2015,8 @@ const onFolderDrop = async (event: DragEvent, folderName: string) => {
 
     if (result.success) {
       showSuccess(t('files.droppedToFolder', { count: result.files.length, folder: folderName }))
-      await loadFileGroups()
-      await loadFiles()
+      unreadUploads(result).forEach((line) => showError(line))
+      await Promise.all([loadFileGroups(), loadFiles()])
       if (storageWidget.value) await storageWidget.value.refresh()
     } else {
       result.errors.forEach((err) => showError(`${err.filename}: ${err.error}`))
