@@ -572,11 +572,7 @@ import { WebSpeechService, isWebSpeechSupported } from '@/services/webSpeechServ
 import { useConfigStore } from '@/stores/config'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  useAutoPersist,
-  useAttachmentPersist,
-  usePastedBlocksPersist,
-} from '@/composables/useInputPersistence'
+import { useComposerDrafts } from '@/composables/useComposerDrafts'
 import { bindComposerTyping } from '@/composables/useComposerTyping'
 import { useChatsStore } from '@/stores/chats'
 import { useAuthStore } from '@/stores/auth'
@@ -627,6 +623,8 @@ interface Props {
    * until that finishes so the message is not written into the previous chat.
    */
   sendLocked?: boolean
+  /** The app is replacing the chat on screen with the one this message is for. */
+  chatHandover?: boolean
   beforeSend?: (text: string) => boolean | Promise<boolean>
 }
 
@@ -1181,28 +1179,13 @@ const voiceActivityLabel = computed(() =>
     : t('chatInput.voiceStatus.recording')
 )
 
-// Input persistence - auto-save with proper debouncing. Disabled during an
-// incognito session: drafts must never survive in localStorage.
-const { clearInput: clearPersistedInput } = useAutoPersist(
-  message,
-  'chat',
-  computed(() => chatsStore.activeChatId),
-  computed(() => incognitoStore.active)
-)
-
-// #1345: also persist already-uploaded attachments per chat (file_id + meta).
-const { clearAttachments: clearPersistedAttachments } = useAttachmentPersist(
-  uploadedFiles,
-  'chat',
-  computed(() => chatsStore.activeChatId),
-  computed(() => incognitoStore.active)
-)
-
-const { clearPastedBlocks: clearPersistedBlocks } = usePastedBlocksPersist(
-  pastedBlocks,
-  'chat',
-  computed(() => chatsStore.activeChatId),
-  computed(() => incognitoStore.active)
+const { clearDrafts: clearPersistedDrafts } = useComposerDrafts(
+  { text: message, files: uploadedFiles, pastedBlocks },
+  {
+    chatId: computed(() => chatsStore.activeChatId),
+    disabled: computed(() => incognitoStore.active),
+    held: computed(() => props.chatHandover === true),
+  }
 )
 
 const editingPastedBlock = computed(
@@ -1487,9 +1470,7 @@ const sendMessage = async () => {
   originalMessage.value = ''
   enhancedMessage.value = ''
   // Clear persisted input after successful send
-  clearPersistedInput()
-  clearPersistedAttachments()
-  clearPersistedBlocks()
+  clearPersistedDrafts()
 
   // Sending via the button moves focus onto that button, so the next message
   // would need a click back into the composer. Refocus synchronously — inside
