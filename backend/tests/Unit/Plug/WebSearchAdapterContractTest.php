@@ -13,12 +13,14 @@ use App\Plug\WebSearch\Adapter\PerplexityAdapter;
 use App\Plug\WebSearch\Adapter\SearxngAdapter;
 use App\Plug\WebSearch\Adapter\SpecStreamAdapter;
 use App\Plug\WebSearch\Adapter\TavilyAdapter;
+use App\Plug\WebSearch\Adapter\YouComAdapter;
 use App\Plug\WebSearch\Client\ExaClient;
 use App\Plug\WebSearch\Client\FirecrawlClient;
 use App\Plug\WebSearch\Client\PerplexitySearchClient;
 use App\Plug\WebSearch\Client\SearxngClient;
 use App\Plug\WebSearch\Client\SpecStreamClient;
 use App\Plug\WebSearch\Client\TavilyClient;
+use App\Plug\WebSearch\Client\YouComClient;
 use App\Plug\WebSearch\WebSearchQuery;
 use App\Repository\ConfigRepository;
 use PHPUnit\Framework\TestCase;
@@ -100,6 +102,37 @@ final class WebSearchAdapterContractTest extends TestCase
         $this->assertTrue($adapter->health()->available);
     }
 
+    public function testYoucomMapsFixtureTitlesWithoutAKey(): void
+    {
+        $adapter = new YouComAdapter($this->youComClient(withKey: false));
+        $set = $adapter->search(new WebSearchQuery('synaplan'));
+
+        $this->assertSame('Synaplan', $set->results[0]['title'] ?? null);
+        $this->assertSame('https://www.synaplan.com/', $set->results[0]['url'] ?? null);
+        $this->assertTrue($adapter->health()->available);
+        $this->assertFalse($adapter->capabilities()->answer);
+        $this->assertFalse($set->meta['keyed'] ?? true);
+    }
+
+    public function testYoucomMapsFixtureTitlesWithAStoredKey(): void
+    {
+        $adapter = new YouComAdapter($this->youComClient(withKey: true));
+        $set = $adapter->search(new WebSearchQuery('synaplan'));
+
+        $this->assertSame('Synaplan', $set->results[0]['title'] ?? null);
+        $this->assertTrue($set->meta['keyed'] ?? false);
+    }
+
+    public function testYoucomQuotaErrorIsExplicit(): void
+    {
+        $http = new MockHttpClient([new MockResponse('quota', ['http_code' => 429])]);
+        $adapter = new YouComAdapter(new YouComClient($http, $this->plugKeysEmpty(), $this->plugConfig()));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('You.com free search quota was reached');
+        $adapter->search(new WebSearchQuery('synaplan'));
+    }
+
     public function testExaGarbageKeyIsUnavailableOnProbe(): void
     {
         $http = new MockHttpClient([new MockResponse('unauthorized', ['http_code' => 401])]);
@@ -158,6 +191,21 @@ final class WebSearchAdapterContractTest extends TestCase
         $keys->method('getKey')->with('perplexity')->willReturn('test-key');
 
         return new PerplexitySearchClient($this->mockClient('perplexity/search.json'), $keys, $this->plugConfig());
+    }
+
+    private function youComClient(bool $withKey): YouComClient
+    {
+        $keys = $withKey ? $this->plugKeys('you') : $this->plugKeysEmpty();
+
+        return new YouComClient($this->mockClient('you/search.json'), $keys, $this->plugConfig());
+    }
+
+    private function plugKeysEmpty(): PlugKeyStore
+    {
+        $keys = $this->createMock(PlugKeyStore::class);
+        $keys->method('getKey')->willReturn(null);
+
+        return $keys;
     }
 
     private function mockClient(string $relative): MockHttpClient
