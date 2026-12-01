@@ -10,11 +10,18 @@ lint: ## Check code formatting (PSR-12)
 format: ## Fix code formatting
 	docker compose -f ../docker-compose.yml exec -T backend composer lint:fix
 
+# The container's 512M memory_limit is sized for web requests and also applies
+# to CLI. A PHPStan run without a result cache (new checkout, or after merging
+# main) peaks at about 510M in its largest worker, so it crashes as soon as a
+# branch adds code. CI does not hit this because shivammathur/setup-php ships
+# memory_limit=-1. PHPStan passes the limit on to its workers.
+PHPSTAN_MEMORY_LIMIT ?= 1G
+
 phpstan: ## Run static analysis
-	docker compose -f ../docker-compose.yml exec -T backend composer phpstan
+	docker compose -f ../docker-compose.yml exec -T backend composer phpstan -- --memory-limit=$(PHPSTAN_MEMORY_LIMIT)
 
 phpstan-baseline: ## Regenerate PHPStan baseline
-	docker compose -f ../docker-compose.yml exec -T backend vendor/bin/phpstan analyse --generate-baseline
+	docker compose -f ../docker-compose.yml exec -T backend vendor/bin/phpstan analyse --memory-limit=$(PHPSTAN_MEMORY_LIMIT) --generate-baseline
 
 deptrac: ## Check layer dependencies (deptrac.yaml); fails on violations not in deptrac.baseline.yaml
 	docker compose -f ../docker-compose.yml exec -T backend composer deptrac
