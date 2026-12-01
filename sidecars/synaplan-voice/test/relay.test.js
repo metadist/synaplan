@@ -436,6 +436,54 @@ test('a session ended by an admin stops the provider on the next usage tick', as
   backend.close()
 })
 
+test('muting right after speaking still hands the turn to the provider', async () => {
+  const backend = redeemingBackend(23, { action: 'continue', allowedSeconds: 80, reason: '' })
+  await listen(backend)
+  let adapter
+  const gateway = createServer({
+    synaplanUrl: `http://127.0.0.1:${backend.address().port}`,
+    secret: SECRET,
+    tickSeconds: 0,
+    idleSeconds: 0,
+    muteTailMs: 40,
+    adapterFor: (provider) => {
+      adapter = createMockAdapter(provider)
+      adapter.heard = []
+      const ask = adapter.sendAudio
+      adapter.sendAudio = (chunk) => {
+        adapter.heard.push(chunk)
+        ask(chunk)
+      }
+      return adapter
+    },
+  })
+  await listen(gateway)
+
+  const client = new WebSocket(`ws://127.0.0.1:${gateway.address().port}/voice/ws?ticket=${TICKET}`)
+  const frames = []
+  client.on('message', (data, isBinary) => {
+    if (!isBinary) frames.push(JSON.parse(data.toString()))
+  })
+  await once(client, 'open')
+  await waitFor(() => frames.some((frame) => frame.type === 'ready'))
+
+  client.send(JSON.stringify({ type: 'mute' }))
+  await waitFor(() => adapter.asked)
+  assert.equal(adapter.heard[0].every((byte) => byte === 0), true)
+
+  client.send(Buffer.alloc(480, 7))
+  await new Promise((resolve) => setTimeout(resolve, 120))
+  assert.equal(adapter.heard.every((chunk) => chunk.every((byte) => byte === 0)), true)
+  const settled = adapter.heard.length
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  assert.equal(adapter.heard.length, settled)
+
+  client.close()
+  await waitFor(() => adapter.closed)
+  gateway.close()
+  backend.close()
+})
+
 function listen(server) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 }

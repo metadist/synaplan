@@ -14,6 +14,7 @@ export function createServer(options = {}) {
     idleSeconds: options.idleSeconds ?? process.env.IDLE_SECONDS ?? 120,
     reconnectGraceMs: options.reconnectGraceMs,
     finalUsageMs: options.finalUsageMs,
+    muteTailMs: options.muteTailMs,
     fetch: options.fetch ?? globalThis.fetch,
     adapterFor: options.adapterFor ?? ((provider, model) => adapterFor(provider, process.env, model)),
     openaiApiKey: options.openaiApiKey ?? process.env.OPENAI_API_KEY ?? '',

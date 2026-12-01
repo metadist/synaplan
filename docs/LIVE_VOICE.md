@@ -43,7 +43,7 @@ Connect to `wsUrl`. Send PCM16 mono as binary frames at `audio.inRate`. Send tex
 
 | Client | Meaning |
 | --- | --- |
-| `{ "type": "mute" }` | Stop sending audio to the provider |
+| `{ "type": "mute" }` | Stop listening. What was said before it is still answered: the provider gets two seconds of silence first, so the open turn closes |
 | `{ "type": "unmute" }` | Send audio again |
 | `{ "type": "interrupt" }` | Barge in |
 | `{ "type": "end" }` | The person hung up |

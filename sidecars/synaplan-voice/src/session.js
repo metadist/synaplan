@@ -1,6 +1,7 @@
 import { createLiveSideband } from './adapters/openai.js'
 import { createOpenAiRealtimeAdapter } from './adapters/realtime.js'
 import { sign } from './hmac.js'
+import { createMuteTail, MUTE_TAIL_MS } from './mute.js'
 import { exchangeSdp } from './webrtc.js'
 
 export const AUDIO_BUFFER_LIMIT = 1_000_000
@@ -141,6 +142,7 @@ export function handleConnection(socket, request, deps) {
   let idleTimer = null
   let wrapTimer = null
   let parkTimer = null
+  let muteTail = null
   let clientSocket = socket
   let lastConfig = null
   let adopted = false
@@ -246,6 +248,7 @@ export function handleConnection(socket, request, deps) {
     clearInterval(idleTimer)
     clearTimeout(wrapTimer)
     clearTimeout(parkTimer)
+    muteTail?.stop()
     for (const [role, text] of openTurn) void storeTurn(role, text)
     openTurn.clear()
     while (saving.size > 0) await Promise.all([...saving])
@@ -475,6 +478,13 @@ export function handleConnection(socket, request, deps) {
     }
     // The person hung up, or the session was closed, while the provider was opening.
     if (ended) return
+    muteTail = createMuteTail({
+      rate: Number(config.audio?.inRate ?? 24000),
+      sendSilence: direct ? null : (frame) => { if (!ended) adapter.sendAudio(frame) },
+      mute: () => adapter.mute?.(),
+      unmute: () => adapter.unmute?.(),
+      tailMs: Number(deps.muteTailMs ?? MUTE_TAIL_MS),
+    })
     if ((!clientSocket || clientSocket.readyState !== 1) && !parkedSessions.has(sessionId)) {
       await finish('network_lost')
       return
@@ -522,11 +532,11 @@ export function handleConnection(socket, request, deps) {
     }
     if (message.type === 'mute') {
       muted = true
-      adapter.mute?.()
+      muteTail?.mute()
     }
     if (message.type === 'unmute') {
       muted = false
-      adapter.unmute?.()
+      muteTail?.unmute()
     }
     if (message.type === 'interrupt') adapter.interrupt()
     if (message.type === 'end') void finish('user_end')
