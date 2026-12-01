@@ -1652,10 +1652,6 @@ services:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'
 
-    App\Service\File\FileUploadService:
-        arguments:
-            $uploadDir: '%kernel.project_dir%/var/uploads'
-
     App\Controller\FileController:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'

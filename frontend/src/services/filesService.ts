@@ -217,8 +217,9 @@ export const fileItemSchema = z.object({
   text_preview: z.string(),
   /** Length of the stored extract; 0 on a failed row means nothing was readable. */
   extracted_text_length: z.number().optional(),
-  /** Plain-language reason when the row failed with an empty extract. */
+  /** Why a failed row is empty: `error` in English, `failure` as a code (`files.failure.*`). */
   error: z.string().nullable().optional(),
+  failure: z.string().nullable().optional(),
   uploaded_at: z.number(),
   uploaded_date: z.string(),
   message_id: z.number().nullable(),
@@ -423,9 +424,8 @@ const uploadFilesBatch = async (
     batch.forEach((file) => fd.append('files[]', file))
     if (options.groupKey) fd.append('group_key', options.groupKey)
     if (options.processLevel) fd.append('process_level', options.processLevel)
-    // Explicit declared count lets the backend detect PHP's silent
-    // `max_file_uploads` truncation and respond 413 instead of swallowing
-    // the missing files.
+    // Explicit declared count lets the backend detect PHP's silent `max_file_uploads`
+    // truncation and respond 413 instead of swallowing the missing files.
     fd.append('file_count', String(batch.length))
     return fd
   }

@@ -1,0 +1,37 @@
+From: Carla Muster <carla@example.org>
+To: ben@example.net
+Cc: Anna <anna@example.org>
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Abstimmung Küche
+MIME-Version: 1.0
+Thread-Topic: Abstimmung Küche
+X-MS-Has-Attach: yes
+X-MS-Exchange-Organization-SCL: -1
+Content-Type: multipart/mixed; boundary="mix-17"
+
+--mix-17
+Content-Type: multipart/alternative; boundary="alt-17"
+
+--alt-17
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Hallo Ben,
+
+die Küche wird am 15. Dezember geliefert.
+
+Viele Grüße
+Carla
+--alt-17
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<html xmlns:o="urn:schemas-microsoft-com:office:office"><body><div class="WordSection1"><p class="MsoNormal">Hallo Ben,<o:p></o:p></p><p class="MsoNormal">die Küche wird am 15. Dezember geliefert.<o:p></o:p></p></div></body></html>
+--alt-17--
+--mix-17
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="lieferschein.pdf"
+
+JVBERi0xLjQKMSAwIG9iajw8Pj5lbmRvYmoKdHJhaWxlcjw8Pj4KJSVFT0YK
+--mix-17--

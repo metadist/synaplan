@@ -1,0 +1,19 @@
+From: Outlook Nutzer <outlook@example.org>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Rechnung
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-07"
+
+--mix-07
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Die Rechnung liegt bei.
+--mix-07
+Content-Type: application/ms-tnef
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="winmail.dat"
+
+eJ8+IgAAAQaQCAAEAAAAAAABAAEA
+--mix-07--

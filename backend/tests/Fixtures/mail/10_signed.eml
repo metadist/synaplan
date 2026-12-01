@@ -1,0 +1,19 @@
+From: Notariat <notar@example.org>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Signierte Nachricht
+MIME-Version: 1.0
+Content-Type: multipart/signed; protocol="application/pkcs7-signature"; micalg=sha-256; boundary="sig-10"
+
+--sig-10
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Der Termin beim Notar ist bestätigt.
+--sig-10
+Content-Type: application/pkcs7-signature
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="smime.p7s"
+
+MIIBAG5vdC1hLXJlYWwtc2lnbmF0dXJl
+--sig-10--

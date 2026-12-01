@@ -165,6 +165,7 @@ final readonly class FileListService
             'chunks' => $chunkCount,
             'chunk_count' => $chunkCount,
             'vector_state' => $mf->getVectorState(),
+            'failure' => $mf->getFailure(),
             'is_vectorized' => $chunkCount > 0,
         ];
     }

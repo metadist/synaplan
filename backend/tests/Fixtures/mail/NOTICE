@@ -1,0 +1,22 @@
+Mail fixtures for the mails-as-files tests (G25).
+
+01_*.eml to 26_*.eml are written for these tests. Every name and address in
+them is made up; the domains are example.org, example.net, example.com and
+example.invalid.
+
+27_outlook_classic.msg and 28_outlook_attachments.msg come from Apache Tika's
+test documents and are used under the Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0):
+
+  repository  https://github.com/apache/tika
+  commit      7caa0d8346f2b21b432a189437ec590a1991ed2c
+  27_outlook_classic.msg      was test-outlook2003.msg
+  28_outlook_attachments.msg  was testMSG_att_doc.msg
+
+  Apache Tika
+  Copyright The Apache Software Foundation
+
+tika/ holds the answers of the pinned Tika image to each mail
+(`/rmeta/text`, `/unpack`), keyed by the SHA-256 of the bytes sent. The
+gold/ files are what the mail intake makes of each mail; re-record them with
+UPDATE_MAIL_GOLD=1 and review every line.

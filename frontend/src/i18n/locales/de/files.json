@@ -287,6 +287,7 @@
     "sourceLabel": {
       "web_upload": "Upload",
       "chat_attachment": "Chat",
+      "mail_attachment": "Aus einer Mail",
       "outlook": "Outlook",
       "nextcloud": "Nextcloud",
       "opencloud": "OpenCloud",
@@ -322,6 +323,13 @@
       "vectorizedYes": "KI-durchsuchbar",
       "vectorizedNo": "Nicht durchsuchbar",
       "noGroup": "Keine Gruppe"
+    },
+    "failure": {
+      "mail_no_reader": "Mails werden mit Tika gelesen, und Tika ist auf diesem Server nicht eingerichtet. Frag deine Admins.",
+      "mail_encrypted": "Diese Mail ist verschlüsselt und kann nicht gelesen werden. Ein neuer Versuch ändert daran nichts.",
+      "mail_unreadable": "Diese Datei konnte nicht als Mail gelesen werden. Vielleicht ist sie beschädigt.",
+      "no_text": "Aus dieser Datei konnte kein Text gelesen werden. Versuch es noch einmal.",
+      "no_speech": "In dieser Aufnahme wurde keine Sprache gefunden. Vielleicht ist sie still oder in einem Format, das nicht gelesen werden kann."
     },
     "help": {
       "vectorized": "Wenn eine Datei KI-durchsuchbar ist, wird ihr Inhalt deiner Wissensbasis hinzugefügt, damit die KI ihn für Antworten nutzen kann.",

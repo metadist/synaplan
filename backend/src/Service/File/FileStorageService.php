@@ -2,6 +2,7 @@
 
 namespace App\Service\File;
 
+use App\Service\File\Mail\MailFilesConfig;
 use App\Service\File\Office\DocumentExportService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -69,7 +70,21 @@ final readonly class FileStorageService
         private UserUploadPathBuilder $userUploadPathBuilder,
         private ThumbnailService $thumbnailService,
         private HeicConverter $heicConverter,
+        private ?MailFilesConfig $mailFiles = null,
     ) {
+    }
+
+    /**
+     * What this server accepts now: the base list, plus `.eml` and `.msg`
+     * while mails as files are switched on.
+     *
+     * @return list<string>
+     */
+    public function allowedExtensions(): array
+    {
+        return true === $this->mailFiles?->isEnabled()
+            ? [...self::ALLOWED_EXTENSIONS, ...MailFilesConfig::EXTENSIONS]
+            : self::ALLOWED_EXTENSIONS;
     }
 
     /**
@@ -250,10 +265,11 @@ final readonly class FileStorageService
 
         // Check extension
         $extension = strtolower($file->getClientOriginalExtension());
-        if (!in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
+        $allowed = $this->allowedExtensions();
+        if (!in_array($extension, $allowed, true)) {
             return [
                 'valid' => false,
-                'error' => 'File type not allowed. Allowed: '.implode(', ', self::ALLOWED_EXTENSIONS),
+                'error' => 'File type not allowed. Allowed: '.implode(', ', $allowed),
             ];
         }
 

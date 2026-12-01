@@ -36,6 +36,7 @@ const icon = computed(() => {
   const map: Record<FileSource, string> = {
     web_upload: 'mdi:tray-arrow-up',
     chat_attachment: 'mdi:chat-outline',
+    mail_attachment: 'mdi:email-outline',
     outlook: 'mdi:microsoft-outlook',
     nextcloud: 'mdi:cloud-outline',
     opencloud: 'mdi:cloud-outline',

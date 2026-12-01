@@ -1,0 +1,193 @@
+From: Scanner <scan@example.org>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Scan Belege
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-12"
+
+--mix-12
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+30 Belege.
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-01.txt"
+
+QmVsZWcgMQo=
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-02.txt"
+
+QmVsZWcgMgo=
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-03.txt"
+
+QmVsZWcgMwo=
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-04.txt"
+
+QmVsZWcgNAo=
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-05.txt"
+
+QmVsZWcgNQo=
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-06.txt"
+
+QmVsZWcgNgo=
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-07.txt"
+
+QmVsZWcgNwo=
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-08.txt"
+
+QmVsZWcgOAo=
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-09.txt"
+
+QmVsZWcgOQo=
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-10.txt"
+
+QmVsZWcgMTAK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-11.txt"
+
+QmVsZWcgMTEK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-12.txt"
+
+QmVsZWcgMTIK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-13.txt"
+
+QmVsZWcgMTMK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-14.txt"
+
+QmVsZWcgMTQK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-15.txt"
+
+QmVsZWcgMTUK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-16.txt"
+
+QmVsZWcgMTYK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-17.txt"
+
+QmVsZWcgMTcK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-18.txt"
+
+QmVsZWcgMTgK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-19.txt"
+
+QmVsZWcgMTkK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-20.txt"
+
+QmVsZWcgMjAK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-21.txt"
+
+QmVsZWcgMjEK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-22.txt"
+
+QmVsZWcgMjIK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-23.txt"
+
+QmVsZWcgMjMK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-24.txt"
+
+QmVsZWcgMjQK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-25.txt"
+
+QmVsZWcgMjUK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-26.txt"
+
+QmVsZWcgMjYK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-27.txt"
+
+QmVsZWcgMjcK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-28.txt"
+
+QmVsZWcgMjgK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-29.txt"
+
+QmVsZWcgMjkK
+--mix-12
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg-30.txt"
+
+QmVsZWcgMzAK
+--mix-12--

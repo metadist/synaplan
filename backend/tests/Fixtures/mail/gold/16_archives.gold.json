@@ -1,0 +1,12 @@
+{
+    "failure": null,
+    "text": "From: Entwickler <dev@example.org>\nTo: ben@example.net\nDate: 2026-11-30 09:15 UTC\nSubject: Archive\n\nZwei Archive.\n\nAttachments:\n- mod.jar\n\nLeft out:\n- fotos.zip (file type not accepted)",
+    "files": [
+        {
+            "name": "mod.jar",
+            "size": 22,
+            "depth": 1,
+            "parent": "100"
+        }
+    ]
+}

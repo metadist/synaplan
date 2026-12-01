@@ -70,3 +70,20 @@ export function vectorStateOf(file: {
 }): FileVectorState {
   return file.vector_state ?? (file.is_vectorized ? 'vectorized' : 'none')
 }
+
+/** Everything the row's FileVectorPill shows, in one `v-bind`. */
+export function vectorPillOf(file: {
+  vector_state?: FileVectorState
+  is_vectorized?: boolean
+  chunk_count?: number
+  chunks?: number
+  group_key?: string | null
+  failure?: string | null
+}) {
+  return {
+    state: vectorStateOf(file),
+    chunkCount: file.chunk_count ?? file.chunks ?? 0,
+    groupKey: file.group_key ?? null,
+    failure: file.failure ?? null,
+  }
+}

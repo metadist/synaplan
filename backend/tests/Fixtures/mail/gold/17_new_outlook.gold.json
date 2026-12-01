@@ -1,0 +1,12 @@
+{
+    "failure": null,
+    "text": "From: Carla Muster <carla@example.org>\nTo: ben@example.net\nCc: Anna <anna@example.org>\nDate: 2026-11-30 09:15 UTC\nSubject: Abstimmung Küche\n\nHallo Ben,\n\ndie Küche wird am 15. Dezember geliefert.\n\nViele Grüße\nCarla\n\nAttachments:\n- lieferschein.pdf",
+    "files": [
+        {
+            "name": "lieferschein.pdf",
+            "size": 45,
+            "depth": 1,
+            "parent": "100"
+        }
+    ]
+}
