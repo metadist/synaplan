@@ -31,7 +31,7 @@ written; these rows say what a later decision changed.
 | ------- | ---------- | --- |
 | J-PJ-1 | §0 #137, #146 | The tab is "Files"; files drop anywhere and sort themselves (J-PJ-21) |
 | J-PJ-6 | §0 #124 | Writing together happens in a project chat, not in a plain chat |
-| J-PJ-7 | §0 #126 | The amount is per project and month, under AI → Model |
+| J-PJ-7 | §0 #126, #160 | Dropped: everyone pays for their own messages, also in a project |
 | J-PJ-8 | §0 #125 | Apps are off in shared project chats; the switches come later |
 | J-PJ-9 | §0 #122, #139 | The entry is a note under AI → Memory |
 | J-PJ-10 | §0 #138 | Dropped: a project never uses personal memories, there is no choice |
@@ -142,21 +142,11 @@ what it **must survive**.
   result stays); both sending in the same second; Ben's account deleted
   (his messages stay, the name becomes a neutral label).
 
-### J-PJ-7 — Ana pays, up to an amount
+### J-PJ-7 — dropped (§0 #160)
 
-1. Share dialog → "Who pays" → "I pay, up to an amount". Ana enters 10.
-2. The chat header shows "Ana pays for this chat" and a bar. Ben sees the
-   bar and a percentage, Ana also the amount.
-3. Ben's messages fill the bar. Ana's do not.
-4. At 100 % a line appears in the chat: "The amount is used up. From now on
-   everyone pays for their own messages." The header changes.
-
-- **Found:** share dialog; chat header.
-- **Undo:** Ana switches back to "Everyone pays for their own messages", or
-  raises the amount.
-- **Must survive:** the amount ends in the middle of Ben's run (the next
-  step is on Ben's budget; if Ben has none, the run wraps up); Ana's own
-  monthly budget is empty (same as amount used up).
+Nobody pays for someone else. Ben's messages draw on Ben's own budget, in a
+shared chat and in a project. When it is used up, Ben gets today's
+sentence; inside a run the answer wraps up with what it has.
 
 ### J-PJ-8 — Ben's Notion, only for Ben
 
@@ -679,7 +669,7 @@ Folded when done: `Worked 24 min · 31 sources · 6 files read  ▾`.
 ### 3.5 Shared chat
 
 ```
- Kitchen offers     Ana pays for this chat  ▓▓▓▓▓░░░ 62 %    (A)(B)
+ Kitchen offers                                           (A)(B)
  ──────────────────────────────────────────────────────────────────
  (B) Ben
      Which worktop did we note in Notion?
@@ -703,11 +693,6 @@ Folded when done: `Worked 24 min · 31 sources · 6 files read  ▾`.
  Ben can write in this chat. He will see everything written so far.
  Your memories and apps are not used here.
 
- Who pays
-  (•) Everyone pays for their own messages
-  ( ) I pay, up to an amount   [ 10.00 ]
-      Only the others' messages count. When it is used up,
-      everyone pays for their own messages again.
                                               [ Cancel ] [ Share ]
 ```
 
@@ -802,12 +787,6 @@ are identical in every locale.
 | They will see everything written in this chat so far. | Alles, was bisher in diesem Chat steht, wird für sie sichtbar. | Verán todo lo escrito en este chat hasta ahora. | Ces personnes verront tout ce qui a été écrit dans ce chat jusqu'ici. | Bu sohbette şimdiye kadar yazılan her şeyi görecekler. |
 | Reply to {name} | Antwort an {name} | Respuesta a {name} | Réponse à {name} | {name} için yanıt |
 | Waiting for the current answer | Wartet auf die laufende Antwort | Esperando la respuesta en curso | En attente de la réponse en cours | Süren yanıt bekleniyor |
-| Who pays | Wer zahlt | Quién paga | Qui paie | Kim öder |
-| Everyone pays for their own messages | Alle zahlen ihre eigenen Nachrichten | Cada persona paga sus mensajes | Chacun paie ses propres messages | Herkes kendi mesajını öder |
-| I pay, up to an amount | Ich zahle, bis zu einem Betrag | Pago yo, hasta un importe | Je paie, jusqu'à un montant | Ben öderim, bir tutara kadar |
-| {name} pays for this chat | {name} zahlt für diesen Chat | {name} paga este chat | {name} paie pour ce chat | Bu sohbeti {name} ödüyor |
-| {percent} % used | {percent} % verbraucht | {percent} % usado | {percent} % utilisé | %{percent} kullanıldı |
-| The amount is used up. From now on everyone pays for their own messages. | Der Betrag ist aufgebraucht. Ab jetzt zahlen alle ihre eigenen Nachrichten. | El importe se ha agotado. A partir de ahora cada persona paga sus mensajes. | Le montant est épuisé. Désormais, chacun paie ses propres messages. | Tutar tükendi. Bundan sonra herkes kendi mesajını öder. |
 | My apps in this chat | Meine Apps in diesem Chat | Mis apps en este chat | Mes apps dans ce chat | Bu sohbetteki uygulamalarım |
 | Only your own messages can use your apps. | Nur deine eigenen Nachrichten können deine Apps nutzen. | Solo tus mensajes pueden usar tus apps. | Seuls vos messages peuvent utiliser vos apps. | Uygulamalarını yalnızca kendi mesajların kullanabilir. |
 | Only these pages | Nur diese Seiten | Solo estas páginas | Uniquement ces pages | Yalnızca bu sayfalar |
@@ -902,7 +881,6 @@ are identical in every locale.
 | Set by {name} for this project | Von {name} für dieses Projekt festgelegt | Fijado por {name} para este proyecto | Défini par {name} pour ce projet | {name} tarafından bu proje için belirlendi |
 | {name} set a model for this project that your account may not use. | {name} hat für dieses Projekt ein Modell festgelegt, das dein Konto nicht nutzen darf. | {name} ha fijado para este proyecto un modelo que tu cuenta no puede usar. | {name} a défini pour ce projet un modèle que votre compte ne peut pas utiliser. | {name} bu proje için hesabının kullanamayacağı bir model belirledi. |
 | Write to the project … @AI for an answer | Schreib ins Projekt … @KI für eine Antwort | Escribe en el proyecto… @IA para una respuesta | Écrivez dans le projet… @IA pour une réponse | Projeye yaz… yanıt için @YZ |
-| Budget for members per month | Budget für Mitglieder pro Monat | Presupuesto mensual para los miembros | Budget mensuel pour les membres | Üyeler için aylık bütçe |
 | Write to everyone | An alle schreiben | Escribir a todos | Écrire à tous | Herkese yaz |
 | Keep in step with … | Abgleichen mit … | Mantener al día con… | Garder à jour avec… | Şununla eşitle… |
 
@@ -940,7 +918,6 @@ files, groups, read, keep in step, one model for everyone.
 | Run card | — | "Working" from the first second | "Something went wrong" + what was done + "Try again" | today's bubble |
 | Question card | — | — | "Your answer could not be sent" + retry; card stays | — |
 | Shared chat | "Shared with me" hidden when empty | — | posting refused: "You can view this chat" | "Can write" not offered |
-| Allowance bar | hidden when "everyone pays" | — | bar hidden, mode line stays | — |
 | My apps in this chat | "You have no connected apps" + link to Apps | — | switch reverts with a toast | menu entry absent |
 | Project memory | "Nothing remembered yet" | skeleton | retry | tab absent |
 | Project page, board | the chat only, full width; the board appears with the first item | skeleton cards beside the chat | "The board could not be loaded" + retry; the chat still works | today's project page |

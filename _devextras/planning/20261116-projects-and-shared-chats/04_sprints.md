@@ -122,7 +122,7 @@ their limits as profile input.
   cannot read `run:{uuid}:events` or re-attach (403/404); a unit after the
   chat was moved out of its project runs without the project's sources; a
   unit for a deleted or disabled account ends `interrupted`; a write tool
-  in a unit waits for approval and is never auto-approved; a payer whose
+  in a unit waits for approval and is never auto-approved; a sender whose
   monthly budget runs out between two calls stops before the next call
   (§0 #70); the checkpoint is gone after terminal + TTL and on account
   erasure. End of a run (§0 #68): a turn without `update_plan` ends on a
@@ -533,28 +533,12 @@ writing into calendars (§0 #103).
 
 ### PJ14 — who pays in a shared chat (API)
 
-- **Goal:** `03` §5.
-- **Reads:** `RateLimitService`, `UseLog`, row 23's plan.
-- **Tests first:** G11 as tests — the owner's usage is not counted; the
-  switch happens at the exact call; two parallel runs cannot overdraw by
-  more than one call each; an owner with an empty monthly budget counts as
-  used up; a sender without budget inside a run gets the wrap-up.
-- **Do:** `BCHATALLOWANCES`, `PayerResolver`, reserve and settle around
-  every model call, usage metadata, the notice line, the endpoints.
-- **Exit:** the tests.
-- **2026-11-29:** not built. PJ14 and PJ15 are replaced by PJ61, the
-  budget per project (§0 #126). Their tests and the resolver are the
-  model for it.
+- **Not built** (§0 #160): everyone pays for their own use. A shared
+  turn is checked and recorded against the sender's own budget (`03` §5).
 
 ### PJ15 — allowance bar
 
-- **Goal:** J-PJ-7 in the browser.
-- **Reads:** `UsageBudgetCard.vue` (extract the bar), `ShareDialog.vue`.
-- **Do:** "Who pays" in the share dialog; mode line and bar in the chat
-  header; amount for the owner only; the notice line.
-- **Tests first:** Vitest for both roles; Playwright: set an amount, a
-  member's message moves the bar, the owner's does not.
-- **Exit:** the five bullets.
+- **Not built** (§0 #160): with no amount for others there is no bar.
 
 ### PJ16 — my apps in this chat (API)
 
@@ -1188,7 +1172,7 @@ The mockup, PJ54, is part of release 1.
 
 ## Release 3 — Together
 
-Order: PJ12 → PJ13 → PJ20 → PJ59 → PJ60 → PJ61 → PJ47 → PJ62. The briefs
+Order: PJ12 → PJ13 → PJ20 → PJ59 → PJ60 → PJ47 → PJ62. The briefs
 of PJ12, PJ13, PJ20 and PJ47 are above, each with its line of
 2026-11-29. Apps stay off in shared project chats (§0 #125).
 
@@ -1241,28 +1225,14 @@ of PJ12, PJ13, PJ20 and PJ47 are above, each with its line of
 
 ### PJ61 — a budget for the members of a project 🔒
 
-- **Release, class:** R3 · ota-candidate. Needs §0 #126 and #149
-  (`BPROJECTBUDGETS`), PJ20.
-- **Goal:** G41; `03` §24.3 and §5; `05` §5.
-- **Reads:** `Service/RateLimitService.php` (in the size ledger: add,
-  do not grow), the briefs of PJ14 and PJ15 above, roadmap row 23's
-  plan.
-- **Tests first:** G41: fifty reservations at once never overdraw by
-  more than one call; the owner's own turns are never counted; the
-  switch to the member's own budget happens at the call that uses the
-  amount up, also inside a run; a new month starts at zero; a member
-  without a budget of their own gets the sentence of `05` §5.
-- **Do:** the table; `PayerResolver` with the project as its key,
-  reserve and settle around every model call; the amount and the bar
-  under AI → Model; the notice line.
-- **Exit:** G41; the second pass tried to spend the owner's money
-  outside the project.
+- **Not built** (§0 #160): every member pays for their own use; the
+  creator sets no budget for the others. `BPROJECTBUDGETS` is not built.
 
 ### PJ62 — shared projects are on
 
 - **Release, class:** R3 · backend-only. Needs PJ12, PJ13, PJ20, PJ47
-  and PJ59–PJ61 merged.
-- **Do:** the gates G12, G21 and G38–G42 with numbers in `STATUS.md`; a
+  and PJ59, PJ60 merged.
+- **Do:** the gates G12, G21, G38–G40 and G42 with numbers in `STATUS.md`; a
   walk of "Flat in Hamburg" and "Project Falcon" with three accounts; a
   migration sets `PROJECTS.SHARING_ENABLED` to 1.
 - **Exit:** the gate table of R3 is green in `STATUS.md`.

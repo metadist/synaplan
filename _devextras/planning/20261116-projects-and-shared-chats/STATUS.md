@@ -34,6 +34,19 @@ to them.
 
 ---
 
+## 2026-12-01 — everyone pays for their own use
+
+Owner: the creator of a project does not release budget for the other
+members. Every member's messages, runs and watches draw on their own
+budget, in a shared chat and in a shared project (§0 #160). #39 and #126
+are dropped, #40 falls away. Removed from `00`–`06`: PJ14, PJ15, PJ61, G11,
+G41, J-PJ-7 (kept as a dropped stub), `BCHATALLOWANCES`, `BPROJECTBUDGETS`,
+the "Who pays" block of the share dialog, the bar, their strings, the
+endpoints `/chats/{id}/allowance` and `/projects/{uuid}/budget`, the event
+`payer.changed` and the audit events `chat.allowance.*`. `03` §5 now says
+the sender pays, always. Untouched: the guest link (§0 #127, later), whose
+guest has no account; `05` §5 still counts a guest's cost to the creator.
+
 ## 2026-12-01 — PJ49
 
 `feat(files): mails are files, with their attachments`, Gate G25 and the
