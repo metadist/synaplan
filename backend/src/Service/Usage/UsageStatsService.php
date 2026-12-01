@@ -320,7 +320,7 @@ final readonly class UsageStatsService
         $now = time();
         $todayStart = strtotime('today');
         $weekStart = strtotime('monday this week');
-        $monthStart = strtotime('first day of this month');
+        $monthStart = strtotime('first day of this month midnight');
 
         $periods = [
             'today' => $todayStart,
@@ -551,13 +551,13 @@ final readonly class UsageStatsService
         $whereClause = $since > 0 ? 'WHERE BUNIXTIMES >= :since' : '';
         $params = $since > 0 ? ['since' => $since] : [];
 
-        // Total stats
+        // A call nobody timed is stored with BLATENCY 0, so the mean skips it.
         $sql = "
             SELECT 
                 COUNT(*) as total_requests,
                 SUM(BTOKENS) as total_tokens,
                 SUM(BCOST) as total_cost,
-                AVG(BLATENCY) as avg_latency
+                AVG(NULLIF(BLATENCY, 0)) as avg_latency
             FROM BUSELOG
             {$whereClause}
         ";
@@ -724,7 +724,7 @@ final readonly class UsageStatsService
 
         $todayStart = (int) strtotime('today');
         $weekStart = (int) strtotime('monday this week');
-        $monthStart = (int) strtotime('first day of this month');
+        $monthStart = (int) strtotime('first day of this month midnight');
 
         $periods = [
             'today' => $todayStart,

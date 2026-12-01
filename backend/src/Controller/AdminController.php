@@ -722,7 +722,7 @@ class AdminController extends AbstractController
                 new OA\Property(property: 'total_requests', type: 'integer'),
                 new OA\Property(property: 'total_tokens', type: 'integer'),
                 new OA\Property(property: 'total_cost', type: 'number'),
-                new OA\Property(property: 'avg_latency', type: 'number'),
+                new OA\Property(property: 'avg_latency', type: 'number', description: 'Mean latency in milliseconds of the calls whose latency was measured; 0 when none was', example: 1840.5),
                 new OA\Property(property: 'byAction', type: 'object'),
                 new OA\Property(property: 'byProvider', type: 'object'),
                 new OA\Property(property: 'byModel', type: 'object'),
@@ -904,7 +904,7 @@ class AdminController extends AbstractController
 
             // Determine group key based on groupBy
             $groupKey = match ($groupBy) {
-                'week' => $created->format('Y-\WW'),
+                'week' => $created->format('o-\WW'),
                 'month' => $created->format('Y-m'),
                 default => $created->format('Y-m-d'), // day
             };
