@@ -365,6 +365,13 @@
       "vectorizedNo": "Aranamaz",
       "noGroup": "Grup yok"
     },
+    "failure": {
+      "mail_no_reader": "E-postalar Tika ile okunur ve Tika bu sunucuda kurulu değil. Yöneticinden kurmasını iste.",
+      "mail_encrypted": "Bu e-posta şifreli, bu yüzden okunamıyor. Tekrar denemek bunu değiştirmez.",
+      "mail_unreadable": "Bu dosya e-posta olarak okunamadı. Hasarlı olabilir.",
+      "no_text": "Bu dosyadan metin okunamadı. Tekrar dene.",
+      "no_speech": "Bu kayıtta konuşma bulunamadı. Sessiz olabilir ya da okunamayan bir biçimde olabilir."
+    },
     "help": {
       "vectorized": "Bir dosya yapay zekâ ile aranabilir olduğunda içeriği bilgi tabanınıza eklenir; böylece yapay zekâ yanıt verirken bunu kullanabilir.",
       "notSearchable": "Yapay zekâ bu dosyayı henüz yanıtlarda kullanamaz. Bilgiye eklemek için onu aranabilir yapın.",

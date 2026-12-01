@@ -12,6 +12,7 @@ use App\Plug\Extraction\Adapter\TikaMailParts;
 use App\Repository\ConfigRepository;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
+use App\Service\File\FileFailure;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\File\HeicConverter;
@@ -62,6 +63,7 @@ final class MailChatAttachmentTest extends TestCase
         // Tika is off here, so the intake ends the mail with its sentence.
         self::assertSame('error', $file->getStatus());
         self::assertSame('', $file->getFileText());
+        self::assertSame(FileFailure::MAIL_NO_READER, $file->getFailure());
     }
 
     private function preProcessor(FileProcessor $processor): MessagePreProcessor

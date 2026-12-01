@@ -283,6 +283,13 @@
       "vectorizedNo": "Not searchable",
       "noGroup": "No group"
     },
+    "failure": {
+      "mail_no_reader": "Mails are read by Tika, which is not set up on this server. Ask your admin to set it up.",
+      "mail_encrypted": "This mail is encrypted, so it cannot be read. Trying again will not change that.",
+      "mail_unreadable": "This file could not be read as a mail. It may be damaged.",
+      "no_text": "No text could be read from this file. You can try again.",
+      "no_speech": "No speech was found in this recording. It may be silent or in a format that cannot be read."
+    },
     "help": {
       "vectorized": "When a file is searchable by AI, its contents are added to your knowledge base so the AI can use them to answer you.",
       "notSearchable": "The AI cannot use this file in answers yet. Make it searchable to add it to your knowledge.",

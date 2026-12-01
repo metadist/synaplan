@@ -7,6 +7,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
+use App\Service\File\FileFailure;
 use App\Service\File\FileProcessor;
 use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\TikaClient;
@@ -387,16 +388,19 @@ final readonly class MessagePreProcessor
         }
 
         $user = $this->userRepository->find((int) $messageFile->getUserId());
-        $text = '';
+        [$text, $meta] = ['', []];
         try {
             if (null !== $user) {
-                [$text] = $this->mailFiles->extract($messageFile, $user, 'vectorize', new UploadOptions());
+                [$text, $meta] = $this->mailFiles->extract($messageFile, $user, 'vectorize', new UploadOptions());
             }
         } catch (\Throwable $e) {
             $this->logger->error('PreProcessor: Mail could not be read', ['file_id' => $messageFile->getId(), 'error' => $e->getMessage()]);
         }
         $messageFile->setFileText($text);
         $messageFile->setStatus('' === trim($text) ? 'error' : 'processed');
+        if ('' === trim($text)) {
+            $messageFile->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::of($meta['failure'] ?? null, false));
+        }
         $this->billFileAnalysis($messageFile, $message, 'document');
 
         return true;

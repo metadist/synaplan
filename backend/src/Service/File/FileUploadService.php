@@ -348,11 +348,12 @@ final readonly class FileUploadService
      */
     private function failEmptyExtract(File $file, string $fileExtension, ?string $reason = null): array
     {
+        $media = FileProcessor::isTranscribableMediaExtension($fileExtension);
         $file->setStatus('error');
-        $file->setVectorState(File::VECTOR_STATE_FAILED);
+        $file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::of($reason, $media));
         $this->em->flush();
 
-        $error = $reason ?? (FileProcessor::isTranscribableMediaExtension($fileExtension)
+        $error = $reason ?? ($media
             ? 'Transcription produced no text — the file may be silent or in an unsupported codec.'
             : self::EMPTY_DOCUMENT_EXTRACT);
 
@@ -715,7 +716,7 @@ final readonly class FileUploadService
     /**
      * Delete existing vectors, re-extract text if needed, and re-vectorize.
      *
-     * @return array{success: bool, error?: string, errorType?: string, chunksCreated?: int, extractedTextLength?: int, groupKey?: string, provider?: string}
+     * @return array{success: bool, status?: string, error?: string, errorType?: string, chunksCreated?: int, extractedTextLength?: int, groupKey?: string, provider?: string}
      */
     public function reVectorize(File $file, User $user, string $groupKey): array
     {
@@ -759,7 +760,7 @@ final readonly class FileUploadService
         }
 
         if ('' === trim($extractedText)) {
-            return ['success' => false, 'error' => $extractMeta['failure'] ?? 'Text extraction produced no content', 'errorType' => 'empty_content'];
+            return ['errorType' => 'empty_content'] + $this->failEmptyExtract($file, $fileExtension, $extractMeta['failure'] ?? null);
         }
 
         try {
@@ -867,6 +868,7 @@ final readonly class FileUploadService
 
         if ('' === trim($extractedText)) {
             $file->setStatus('error');
+            $file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::of($failure, FileProcessor::isTranscribableMediaExtension($fileExtension)));
             $this->em->flush();
 
             return ['success' => false, 'error' => $failure ?? 'Could not derive any searchable content from this file.', 'errorType' => 'empty_content'];

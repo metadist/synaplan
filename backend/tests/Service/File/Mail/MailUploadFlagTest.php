@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Plug\Extraction\Adapter\TikaMailParts;
 use App\Repository\ConfigRepository;
 use App\Repository\FileRepository;
+use App\Service\File\FileFailure;
 use App\Service\File\FileGroupSorter;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
@@ -105,9 +106,15 @@ final class MailUploadFlagTest extends TestCase
         $processor->expects(self::never())->method('extractText');
         $service = $this->uploader($storage, true, false, $processor);
 
-        self::assertSame(ParsedMail::NO_TIKA, $service->processFile($this->storedMail($storage, 'uploaded', ''), $this->user())['error']);
-        self::assertSame(ParsedMail::NO_TIKA, $service->reVectorize($this->storedMail($storage, 'error', ''), $this->user(), '')['error']);
-        self::assertSame(ParsedMail::NO_TIKA, $service->describeVectorizeAndSort($this->storedMail($storage, 'error', ''), $this->user())['error']);
+        $mail = $this->storedMail($storage, 'uploaded', '');
+        self::assertSame(ParsedMail::NO_TIKA, $service->processFile($mail, $this->user())['error']);
+        self::assertSame(FileFailure::MAIL_NO_READER, $mail->getFailure(), 'the row keeps why');
+        $again = $this->storedMail($storage, 'error', '');
+        self::assertSame(ParsedMail::NO_TIKA, $service->reVectorize($again, $this->user(), '')['error']);
+        self::assertSame([File::VECTOR_STATE_FAILED, FileFailure::MAIL_NO_READER], [$again->getVectorState(), $again->getFailure()], 'a failed retry stays failed');
+        $described = $this->storedMail($storage, 'error', '');
+        self::assertSame(ParsedMail::NO_TIKA, $service->describeVectorizeAndSort($described, $this->user())['error']);
+        self::assertSame([File::VECTOR_STATE_FAILED, FileFailure::MAIL_NO_READER], [$described->getVectorState(), $described->getFailure()], 'the row button keeps why');
     }
 
     /**

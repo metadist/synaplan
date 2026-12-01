@@ -902,11 +902,7 @@
                         {{ displayName(file) }}
                       </p>
                       <div class="flex items-center gap-1.5 mt-1 min-w-0 flex-wrap overflow-hidden">
-                        <FileVectorPill
-                          :state="vectorStateOf(file)"
-                          :chunk-count="file.chunk_count ?? file.chunks ?? 0"
-                          :group-key="file.group_key"
-                        />
+                        <FileVectorPill v-bind="vectorPillOf(file)" />
                         <span class="text-[10px] txt-secondary shrink-0">{{
                           formatFileSize(file.file_size)
                         }}</span>
@@ -1177,11 +1173,7 @@
                       {{ displayName(file) }}
                     </p>
                     <div class="flex items-center gap-1.5 mt-1 min-w-0 flex-wrap overflow-hidden">
-                      <FileVectorPill
-                        :state="vectorStateOf(file)"
-                        :chunk-count="file.chunk_count ?? file.chunks ?? 0"
-                        :group-key="file.group_key"
-                      />
+                      <FileVectorPill v-bind="vectorPillOf(file)" />
                       <span class="text-[10px] txt-secondary shrink-0">{{
                         formatFileSize(file.file_size)
                       }}</span>
@@ -1381,7 +1373,7 @@
 
 <script setup lang="ts">
 import { getErrorMessage } from '@/utils/errorMessage'
-import { fileDisplayName, vectorStateOf } from '@/utils/fileDisplayName'
+import { fileDisplayName, vectorPillOf } from '@/utils/fileDisplayName'
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import MainLayout from '@/components/MainLayout.vue'
@@ -1913,7 +1905,6 @@ const describeAndSort = async (file: FileItem) => {
         showSuccess(t('files.describeSortDone'))
       }
       await loadFileGroups()
-      await loadFiles()
     } else {
       showError(res.error || t('files.describeSortFailed'))
     }
@@ -1921,6 +1912,8 @@ const describeAndSort = async (file: FileItem) => {
     showError(getErrorMessage(err) || t('files.describeSortFailed'))
   } finally {
     describingIds.value = describingIds.value.filter((x) => x !== file.id)
+    // Success or not, the row shows what the server now holds (a failure keeps its reason).
+    await loadFiles()
   }
 }
 
