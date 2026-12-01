@@ -2079,16 +2079,23 @@ const handleOpenMessageReferenceEvent = (event: Event) => {
   void enqueueMessageFocus({ chatId, messageId })
 }
 
+// The view stays mounted when only the query changes, so a `?chat=` link
+// opened from the chat itself (Smart Search, a project's New chat) lands here.
 watch(
   () => [route.query.chat, route.query.message] as const,
   () => {
     if (!assistantChatBootstrapped) return
     const target = parseOpenMessageQuery(route.query)
-    if (!target) return
+    const chatId = target?.chatId ?? parsePositiveQueryId(route.query.chat)
+    if (chatId === null) return
     void router.replace({
-      query: { ...route.query, chat: undefined, message: undefined },
+      query: { ...route.query, chat: undefined, ...(target ? { message: undefined } : {}) },
     })
-    void enqueueMessageFocus(target)
+    if (target) {
+      void enqueueMessageFocus(target)
+    } else {
+      chatsStore.setActiveChat(chatId)
+    }
   }
 )
 

@@ -1,6 +1,7 @@
 import { test, expect } from '../test-setup'
 import { selectors } from '../helpers/selectors'
 import { openApp, getAuthHeaders } from '../helpers/auth'
+import { ChatHelper } from '../helpers/chat'
 import { CREDENTIALS } from '../config/credentials'
 import { TIMEOUTS, getApiUrl } from '../config/config'
 
@@ -125,5 +126,51 @@ test.describe('@ci Projects', () => {
         page.locator('[data-testid="list-sidebar-projects"]').getByText(name)
       ).toHaveCount(0, { timeout: TIMEOUTS.STANDARD })
     })
+  })
+
+  test('New chat in the panel replaces the chat on screen', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    const name = `Panel chat ${Date.now()}`
+    const earlierText = `message before the project chat ${Date.now()}`
+    const headers = await getAuthHeaders(request, credentials)
+    const created = await request.post(`${getApiUrl()}/api/v1/projects`, {
+      headers,
+      data: { name },
+    })
+    expect(created.ok()).toBeTruthy()
+    const projectId = ((await created.json()) as { project: { id: string } }).project.id
+
+    try {
+      await test.step('Arrange: a chat with a message is on screen', async () => {
+        await openApp(page)
+        const chat = new ChatHelper(page)
+        await chat.startNewChat()
+        await chat.waitForAnswer(await chat.sendMessage(earlierText))
+      })
+
+      await test.step('Act: New chat from the project row in the panel', async () => {
+        const row = page
+          .locator('[data-testid="list-sidebar-projects"] li')
+          .filter({ hasText: name })
+        await row.hover()
+        await row.locator('[data-testid="btn-sidebar-project-menu"]').click()
+        await page.locator('[data-testid="btn-sidebar-project-new-chat"]').click()
+      })
+
+      await test.step('Assert: the project chat is on screen, the earlier chat is gone', async () => {
+        await expect(page.locator('[data-testid="btn-chat-project"]')).toContainText(name, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(
+          page.locator(selectors.chat.userMessageBubble).filter({ hasText: earlierText })
+        ).toHaveCount(0)
+        await expect(page).not.toHaveURL(/[?&]chat=/)
+      })
+    } finally {
+      await request.delete(`${getApiUrl()}/api/v1/projects/${projectId}?chats=delete`, { headers })
+    }
   })
 })
