@@ -209,8 +209,8 @@ export function applyLiveServerEvent(event, state, emit) {
   if (event.type === 'session.paused') emit('standby', true)
   if (event.type === 'session.resumed') emit('standby', false)
   if (event.type === 'session.interrupted') {
-    turns.commit('assistant')
     emit('interrupted')
+    turns.commit('assistant')
   }
   if (event.type === 'error') emit('error', providerError(event.error))
   if (event.type === 'session.closed') {

@@ -114,8 +114,8 @@ export function createGeminiAdapter({
       }
       if (event.usageMetadata) emit(listeners, 'usage', mapGeminiUsage(event.usageMetadata))
       if (event.serverContent?.interrupted) {
-        turns.commit('assistant')
         emit(listeners, 'interrupted')
+        turns.commit('assistant')
       }
       if (event.serverContent?.turnComplete) turns.commit('assistant')
     })

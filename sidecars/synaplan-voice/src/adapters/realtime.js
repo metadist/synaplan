@@ -96,6 +96,7 @@ export function createRealtimeAdapter({
           }
           const audio = event.delta && (event.type === 'response.output_audio.delta' || event.type === 'response.audio.delta')
           if (audio) emit(listeners, 'audio', Buffer.from(event.delta, 'base64'))
+          if (event.type === 'input_audio_buffer.speech_started') emit(listeners, 'speech')
           if (event.type === 'conversation.item.input_audio_transcription.delta') {
             inputItem(event.item_id)
             turns.append('user', String(event.delta ?? ''))

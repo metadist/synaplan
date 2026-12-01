@@ -53,7 +53,7 @@ The server sends:
 | Server | Meaning |
 | --- | --- |
 | `{ "type": "ready", "audio", "allowedSeconds" }` | The provider session is up |
-| `{ "type": "transcript", "role", "text", "final" }` | A closed caption |
+| `{ "type": "transcript", "role", "text", "final" }` | A closed caption. Everything the caller says is one message until the assistant answers: pauses do not split it, and `final` comes when the reply starts, ends, or Synaplan is asked |
 | binary | PCM16 from the provider at `audio.outRate` |
 | `{ "type": "interrupted" }` | The model stopped speaking |
 | `{ "type": "usage", "seconds", "secondsLeft" }` | Cumulative time |

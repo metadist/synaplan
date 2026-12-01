@@ -1,3 +1,4 @@
+import { CALLER_HOLD_MS, createCallerTurn } from './callerTurn.js'
 import { createLiveSideband } from './adapters/openai.js'
 import { createOpenAiRealtimeAdapter } from './adapters/realtime.js'
 import { sign } from './hmac.js'
@@ -241,6 +242,20 @@ export function handleConnection(socket, request, deps) {
     return job
   }
 
+  // One message per caller turn: pauses do not split what they say.
+  const callerTurn = createCallerTurn({
+    emit: (turn) => {
+      send({ type: 'transcript', ...turn })
+      if (ended) return
+      if (turn.final) openTurn.delete(turn.role)
+      else openTurn.set(turn.role, turn.text)
+    },
+    store: (role, text) => {
+      if (!ended) void storeTurn(role, text)
+    },
+    holdMs: Number(deps.callerHoldMs ?? CALLER_HOLD_MS),
+  })
+
   const finish = async (reason) => {
     if (ended) return
     ended = true
@@ -249,6 +264,7 @@ export function handleConnection(socket, request, deps) {
     clearTimeout(wrapTimer)
     clearTimeout(parkTimer)
     muteTail?.stop()
+    callerTurn.end()
     for (const [role, text] of openTurn) void storeTurn(role, text)
     openTurn.clear()
     while (saving.size > 0) await Promise.all([...saving])
@@ -382,27 +398,23 @@ export function handleConnection(socket, request, deps) {
         lastAudioAt = Date.now()
         if (pausedAt !== null) setStandby(false)
         if (!turn?.text || !turn.role) return
-        send({ type: 'transcript', role: turn.role, text: turn.text, final: turn.final === true })
-        if (ended) return
-        if (turn.final) {
-          openTurn.delete(turn.role)
-          void storeTurn(turn.role, turn.text)
-        } else {
-          openTurn.set(turn.role, turn.text)
-        }
+        callerTurn.turn({ role: turn.role, text: turn.text, final: turn.final === true })
       })
       adapter.on('delegate', (event) => {
+        const question = callerTurn.text() || event.question
+        callerTurn.asked()
         send({ type: 'state', state: 'thinking' })
         adapter.inject({ kind: 'thinking', text: 'One moment.', delegationId: event.id })
         let said = false
         const speak = (text) => adapter.inject({ kind: 'commentary', text, delegationId: event.id })
         void ask(
-          event.question,
+          question,
           (text) => { if (text !== '' || !said) speak(text) },
           (text) => { said = true; speak(text) },
         )
       })
       adapter.on('tool', (event) => {
+        callerTurn.asked()
         send({ type: 'state', state: 'thinking' })
         void ask(event.question, (text) => {
           adapter.inject({ kind: 'tool', id: event.id, name: event.name, text })
@@ -417,7 +429,11 @@ export function handleConnection(socket, request, deps) {
         setStandby(paused === true)
         log({ event: 'standby', paused: paused === true, atSeconds: (Date.now() - startedAt) / 1000 })
       })
-      adapter.on('interrupted', () => send({ type: 'interrupted' }))
+      adapter.on('interrupted', () => {
+        callerTurn.spokeOver()
+        send({ type: 'interrupted' })
+      })
+      adapter.on('speech', () => callerTurn.spokeOver())
       adapter.on('error', (error) => {
         log({ event: 'provider_error', code: error?.code ?? '', detail: error?.detail ?? '' })
         void finish('provider_error')
