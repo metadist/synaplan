@@ -686,5 +686,6 @@ watch(
 onMounted(() => {
   loadOverview()
   loadRegistrationAnalytics()
+  if (activeTab.value === 'usage') loadUsageStats()
 })
 </script>
