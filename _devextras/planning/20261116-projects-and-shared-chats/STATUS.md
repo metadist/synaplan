@@ -107,10 +107,40 @@ Apache Tika's test documents.
   nothing is written outside the upload root, only Tika is called, no
   stored text holds an HTML tag, and the temporary parts are gone.
 
+### Walked by hand, 2026-12-01
+
+On the branch's stack with the flag on, as a user would: the Files picker,
+upload, list, source filter, preview, "Make searchable", delete, and a mail
+attached in a chat. The walk found five faults the tests had not; each is
+fixed on the branch with a test:
+
+- Tika read every uploaded mail as plain text ("could not be read as a
+  mail"): the HTTP client sent a form content type. `TikaClient` now sends
+  `message/rfc822` or `application/vnd.ms-outlook`; the gold test checks
+  the header, and Tika's answers were recorded again with it. Sent as a
+  mail, Tika calls any bytes a mail, so a mail with no header and no part
+  is now unreadable (the broken fixture).
+- The Files list failed to load once an attachment existed: the frontend
+  source list lacked `mail_attachment`. It has it now, with the badge and
+  the filter entry "From a mail" in five languages.
+- The upload toast said "uploaded" and dropped the sentence of a mail that
+  could not be read; each such file now shows its sentence.
+- "Make searchable" and "Describe, vectorize & sort" read a mail with
+  FileProcessor (flat text, no attachments). All three re-read paths now go
+  through the mail intake; describe keeps a mail's text, so attachments
+  are never stored twice.
+- A mail attached in a chat was never read (`eml` / `msg` are in none of
+  the pre-processor's lists); the model saw it only through the library.
+  The pre-processor now reads a mail not read yet through the mail intake.
+
 ### Known limits
 
-- Re-processing a mail file (`processFile`, describe) still goes through
-  FileProcessor, so it gets Tika's plain text and no attachments.
+- After the upload, a failed mail's row says only "could not be made
+  searchable"; the sentence is not stored (that needs a column).
+- Deleting a mail does not ask about its attachments; they stay. The
+  question belongs to the project page (PJ52).
+- In a chat the model gets the mail's text and its attachments' names; an
+  attachment's own text reaches it through the library search.
 - `BORIGIN` / `BPARENTFILEID` do not exist yet; the link is
   `BSOURCE` + `BSOURCEID` until PJ50 / PJ51.
 - A `.zip` attachment is refused by the list; a `.jar` is stored and never
