@@ -561,6 +561,7 @@ import type { FileItem } from '@/services/filesService'
 import { deleteFile, getFileGroups } from '@/services/filesService'
 import { AudioRecorder } from '@/services/audioRecorder'
 import { useLiveVoice } from '@/composables/useLiveVoice'
+import { reportLiveCall } from '@/services/liveVoice/nativeCall'
 import { useComposerStop } from '@/composables/useComposerStop'
 import { liveCostBudget, type LiveVoiceCostBudget } from '@/services/api/liveVoiceApi'
 import type { LimitCheckResult } from '@/composables/useLimitCheck'
@@ -2121,6 +2122,7 @@ const {
   toggleMute: liveToggleMute,
   dismiss: liveDismiss,
 } = useLiveVoice((budget) => emit('budgetBlocked', liveBudgetResult(budget)))
+reportLiveCall(livePhase)
 
 const {
   composerStopping,
