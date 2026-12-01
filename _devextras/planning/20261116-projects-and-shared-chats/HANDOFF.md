@@ -54,8 +54,8 @@ dem Kernel), **PJ5b** (die Übergabe im Request) und **PJ5c** (der Check vor der
 Auslieferung) sind gemergt, ebenso **PJ6** (Kostenlimit und Kreiserkennung). PJ7 ist
 geteilt: **PJ7a** (Chat-Suche und Dateien per ID) ist gemergt. Gemergt sind auch die Bildkosten
 im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt-Items
-über die API, #3307). PJ7c ist geparkt (Owner, 2026-11-27). Als Nächstes kommt
-**PJ48**, der erste Schritt von Release 1 (Abschnitt 9).
+über die API, #3307) und **PJ48** (Memory-Mauer, #3358). PJ7c ist geparkt (Owner,
+2026-11-27). **PJ49** (Mails sind Dateien) ist offen; danach kommt **PJ50** (Abschnitt 9).
 
 | Schritt | Zustand | PR |
 | ------- | ------- | -- |
@@ -85,9 +85,10 @@ im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt
 | Allgemeiner Kern (§0 #128, #131, #132) | gemergt (Doku) | #3309 |
 | PJ30 Projekt-Items über die API (Flag aus) | gemergt | #3307 |
 | Release-Plan (§0 #133–#158, `06_release_plan.md`) | gemergt (Doku) | #3343 |
-| PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | offen | #3358 |
-| PJ49 Mails sind Dateien, mit Anhängen | **nächster Schritt** | — |
-| PJ50–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
+| PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | gemergt | #3358 |
+| PJ49 Mails sind Dateien, mit Anhängen (Flag aus) | offen | — |
+| PJ50 Projektdateien sortieren sich in Gruppen | **nächster Schritt** | — |
+| PJ51–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
 
 ## 2. Bisherige Implementierungen
 
@@ -469,29 +470,28 @@ Offene Zeilen in §0 **nicht** selbst entscheiden. Vor PJ49–PJ51: #145–#147 
 #149 (alle vier getickt, Owner, 2026-11-30; #149 nur der R1-Teil). Vor PJ52: die Tabs aus #137, freigegeben durch den Durchgang des Mockups
 (PJ54). Vor PJ56: #149 (`BPROJECTITEMS.BSOURCEUID`) und #150 (`sabre/vobject`).
 
-## 9. Exakt nächster Schritt: PJ49
+## 9. Exakt nächster Schritt: PJ50
 
-`feat(files): mails are files, with their attachments`. Schrittkarte in
-`04_sprints.md` ("Release 1 — Collect"), Vertrag `03_contracts.md` §20.3, Gate G25
-(`06` §6). §0 #145 ist getickt (Owner, 2026-11-30). Flag `FILES.MAIL_ENABLED`, per
-Migration mit 0 angelegt; es geht erst in PJ53 an.
+`feat(projects): project files sort themselves into groups`. Schrittkarte in
+`04_sprints.md` ("Release 1 — Collect"), Vertrag `03_contracts.md` §20.1, §20.4,
+§20.5, Gates G27, G28, G29, G31 (`06` §6). §0 #146 und der R1-Teil von #149
+(`BPROJECTFILES`) sind getickt (Owner, 2026-11-30). Hinter `PROJECTS.ENABLED`.
 
-1. `git checkout main && git pull --ff-only`, neuer Branch. PJ48 muss gemergt sein
+1. `git checkout main && git pull --ff-only`, neuer Branch. PJ49 muss gemergt sein
    oder der Branch setzt nicht darauf auf (anderer Code, kein Konflikt erwartet).
-2. **Erste Stunde:** drei Fixture-Mails von Hand an das gepinnte Tika-Image. Liefert
-   der rekursive Endpunkt Header und Text, der Unpack-Endpunkt die Anhänge, für
-   `.eml` und `.msg`? Antwort in `STATUS.md`. Fehlt einer: stoppen und fragen.
-3. **Tests zuerst, erster Commit rot** (`06` §6, G0): der Korpus von G25 mit einer
-   Gold-Datei pro Mail; die Grenzen (25 Anhänge, Tiefe 2, Endungen, Größe, Logos,
-   Archive nie entpackt); `../` im Namen verlässt die Upload-Wurzel nicht;
-   verschlüsselte Mail endet `failed`; kein Request beim Lesen einer Mail mit
-   entferntem Bild; mit Flag aus sind beide `accept`-Listen Zeichen für Zeichen wie
-   heute.
-4. `Service/File/Mail/MailFileReader` und `MailAttachmentStore`; jeder Anhang läuft
-   durch den normalen Upload-Pfad (`BSOURCE = mail_attachment`).
-5. **Zweiter Durchgang** (🔒): Pfadausbruch, eine Mail, die sich in tausende Teile
-   entfaltet, ein entfernter Abruf.
-6. Gate wie immer; alle Flags bleiben aus.
+2. **Tests zuerst, erster Commit rot** (`06` §6, G0): die neun Tests der
+   Schrittkarte, darunter `ProjectAccessMatrixTest` (G28),
+   `ProjectErasureCoverageTest` (G29) und die Abfragezahl der Dateiliste (G31).
+3. Migration für `BPROJECTFILES` (roh, idempotent), Entity, Repository,
+   `Service/Project/File/ProjectFileSorter`, die Felder aus `03` §20.5 und die
+   drei Routen mit OpenAPI und Zod.
+4. Gate wie immer; alle Flags bleiben aus.
+
+**Aus PJ49 mitnehmen:** Ein Mail-Anhang ist eine Datei mit
+`BSOURCE = mail_attachment` und `BSOURCEID` = Datei-ID der Mail, im Ordner der
+Mail. `BORIGIN` / `BPARENTFILEID` gibt es noch nicht; wer in PJ50/PJ51 die Herkunft
+einer Datei braucht, liest diese beiden Felder. `FILES.MAIL_ENABLED` bleibt 0 bis
+PJ53.
 
 **Aus PJ48 mitnehmen:** Wer persönliches Gedächtnis, Feedback, Digests oder den
 "anderer Chat"-Tail neu liest oder schreibt, fragt `ProjectMemoryWall` und trägt
@@ -499,7 +499,7 @@ sich in `ProjectMemoryReadersTest` ein; sonst schlägt der Build fehl. Die Mauer
 hängt an den Daten (`BCHATS.BPROJECTID`, Meta `project` an der Nachricht), nicht an
 `PROJECTS.ENABLED`.
 
-Danach: PJ50 (Gruppen), PJ51 (Chat-Dateien gehören zum Projekt), PJ54 (Mockup).
+Danach: PJ51 (Chat-Dateien gehören zum Projekt), PJ54 (Mockup).
 PJ7c (Bild bearbeiten per file_id im Lauf) ist geparkt und gehört zu Spur B.
 
 **Notizen (PJ7b) für spätere Schritte:** `TranscriptCompactor` hängt an

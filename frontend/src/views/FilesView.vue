@@ -45,7 +45,7 @@
             ref="fileInputRef"
             type="file"
             multiple
-            accept=".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.txt,.md,.ocnote,.csv,.odt,.ods,.odp,.odg,.odf,.rtf,.pages,.numbers,.key,.ics,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.mp3,.mp4,.wav,.ogg,.m4a,.webm,.mov,.avi,.mkv,.jar"
+            :accept="filesAccept()"
             class="hidden"
             data-testid="input-files"
             @change="handleFileSelect"
@@ -1424,6 +1424,7 @@ import {
   previewIconForName,
 } from '@/services/filePreview'
 import { isDocumentToolsEnabled } from '@/composables/useDocumentToolsFeature'
+import { filesAccept } from '@/utils/uploadAccept'
 import { isModuleConfigured } from '@/composables/useModuleFeature'
 import { useNotification } from '@/composables/useNotification'
 import { useNotionFilePush } from '@/composables/useNotionFilePush'
@@ -2179,8 +2180,7 @@ const translateUploadBlocked = (err: UploadBlockedError): string => {
   const reasonTranslated = t(reasonKey, params)
   if (reasonTranslated !== reasonKey) return reasonTranslated
 
-  // Reason-specific copy missing in the active locale → try the generic
-  // localized template.
+  // Reason-specific copy missing in the active locale → try the generic localized template.
   const genericKey = 'files.uploadBlocked.generic'
   const genericTranslated = t(genericKey, params)
   if (genericTranslated !== genericKey) return genericTranslated

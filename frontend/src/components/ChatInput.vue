@@ -360,7 +360,7 @@
                 type="file"
                 multiple
                 class="hidden"
-                accept="image/*,.heic,.heif,video/*,audio/*,.pdf,.doc,.docx,.txt,.ocnote,.xlsx,.xls,.pptx,.ppt,.jar"
+                :accept="chatAccept()"
                 data-testid="input-chat-file"
                 @change="handleFileSelect"
               />
@@ -539,6 +539,7 @@ import ToolBadge from './ToolBadge.vue'
 import DesktopJobCard from './DesktopJobCard.vue'
 import ModelDropdown from './ModelDropdown.vue'
 import { toolsSummaryLabel } from '@/utils/toolsSummary'
+import { chatAccept } from '@/utils/uploadAccept'
 import KnowledgeFolderPicker from './KnowledgeFolderPicker.vue'
 import FileSelectionModal from './FileSelectionModal.vue'
 import ComposerAttachmentStrip from './chat/ComposerAttachmentStrip.vue'

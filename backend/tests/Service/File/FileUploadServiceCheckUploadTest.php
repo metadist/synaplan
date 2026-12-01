@@ -35,8 +35,10 @@ class FileUploadServiceCheckUploadTest extends TestCase
         $this->storageQuotaService = $this->createMock(StorageQuotaService::class);
         $this->rateLimitService = $this->createMock(RateLimitService::class);
 
+        $storage = $this->createStub(FileStorageService::class);
+        $storage->method('allowedExtensions')->willReturn(FileStorageService::getAllowedExtensions());
         $this->service = new FileUploadService(
-            $this->createStub(FileStorageService::class),
+            $storage,
             $this->createStub(FileProcessor::class),
             $this->createStub(VectorizationService::class),
             $this->createStub(VectorStorageFacade::class),
@@ -46,7 +48,6 @@ class FileUploadServiceCheckUploadTest extends TestCase
             $this->createStub(FileRepository::class),
             $this->createStub(EntityManagerInterface::class),
             $this->createStub(LoggerInterface::class),
-            '/tmp/uploads',
         );
     }
 

@@ -48,6 +48,8 @@ class File
         'project_file',
         'project_link',
         'project_text',
+        // An attachment of a mail file; BSOURCEID holds the mail's file id.
+        'mail_attachment',
     ];
 
     /**

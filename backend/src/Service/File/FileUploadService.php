@@ -7,6 +7,7 @@ namespace App\Service\File;
 use App\Entity\File;
 use App\Entity\User;
 use App\Repository\FileRepository;
+use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
@@ -28,7 +29,7 @@ final readonly class FileUploadService
         private FileRepository $fileRepository,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
-        private string $uploadDir,
+        private ?MailFileIntake $mailFiles = null,
         private ?DocumentThumbnailDispatcher $documentThumbnailDispatcher = null,
     ) {
     }
@@ -106,7 +107,7 @@ final readonly class FileUploadService
     public function checkUpload(User $user, string $filename, int $fileSize): array
     {
         $maxFileSize = FileStorageService::getMaxFileSize();
-        $allowedExtensions = FileStorageService::getAllowedExtensions();
+        $allowedExtensions = $this->storageService->allowedExtensions();
         $remaining = $this->storageQuotaService->getRemainingStorage($user);
 
         $base = [
@@ -291,7 +292,7 @@ final readonly class FileUploadService
             return array_merge($result, $this->completeStoreOnly($file));
         }
 
-        $result = $this->extractText($file, $storageResult['path'], $fileExtension, $user, $processLevel, $result);
+        $result = $this->extractText($file, $storageResult['path'], $fileExtension, $user, $processLevel, $result, $options);
         if (!$result['success'] || 'extract' === $processLevel) {
             return $result;
         }
@@ -344,15 +345,15 @@ final readonly class FileUploadService
      *
      * @return array{success: false, status: 'error', error: string}
      */
-    private function failEmptyExtract(File $file, string $fileExtension): array
+    private function failEmptyExtract(File $file, string $fileExtension, ?string $reason = null): array
     {
         $file->setStatus('error');
         $file->setVectorState(File::VECTOR_STATE_FAILED);
         $this->em->flush();
 
-        $error = FileProcessor::isTranscribableMediaExtension($fileExtension)
+        $error = $reason ?? (FileProcessor::isTranscribableMediaExtension($fileExtension)
             ? 'Transcription produced no text — the file may be silent or in an unsupported codec.'
-            : self::EMPTY_DOCUMENT_EXTRACT;
+            : self::EMPTY_DOCUMENT_EXTRACT);
 
         return ['success' => false, 'status' => 'error', 'error' => $error];
     }
@@ -495,14 +496,12 @@ final readonly class FileUploadService
         User $user,
         string $processLevel,
         array $result,
+        UploadOptions $options,
     ): array {
         try {
-            [$extractedText, $extractMeta] = $this->fileProcessor->extractText(
-                $relativePath,
-                $fileExtension,
-                $user->getId(),
-            );
-
+            [$extractedText, $extractMeta] = true === $this->mailFiles?->handles($fileExtension)
+                ? $this->mailFiles->extract($file, $user, $processLevel, $options)
+                : $this->fileProcessor->extractText($relativePath, $fileExtension, $user->getId());
             $file->setFileText($extractedText);
 
             // Empty extract is never "ready". Audio/video: STT produced nothing.
@@ -511,7 +510,7 @@ final readonly class FileUploadService
             // the client — desktop can remember the local source and show the
             // failure on the file instead of treating the upload as rejected.
             if ('' === trim($extractedText)) {
-                $failed = $this->failEmptyExtract($file, $fileExtension);
+                $failed = $this->failEmptyExtract($file, $fileExtension, $extractMeta['failure'] ?? null);
 
                 return array_merge($result, $failed, [
                     'success' => true,
@@ -743,7 +742,7 @@ final readonly class FileUploadService
         $markdown = null;
 
         if ('' === trim($extractedText)) {
-            $absolutePath = $this->uploadDir.'/'.ltrim($file->getFilePath(), '/');
+            $absolutePath = $this->storageService->getAbsolutePath($file->getFilePath());
             if (!FileHelper::fileExistsNfs($absolutePath)) {
                 return ['success' => false, 'error' => 'File not found on disk', 'errorType' => 'not_found'];
             }
@@ -814,7 +813,7 @@ final readonly class FileUploadService
             ];
         }
 
-        $absolutePath = $this->uploadDir.'/'.ltrim($file->getFilePath(), '/');
+        $absolutePath = $this->storageService->getAbsolutePath($file->getFilePath());
         if (!FileHelper::fileExistsNfs($absolutePath)) {
             return ['success' => false, 'error' => 'File not found on disk', 'errorType' => 'not_found'];
         }

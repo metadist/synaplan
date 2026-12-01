@@ -26,12 +26,101 @@ to them.
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
-| PJ48 | open | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
-| PJ49–PJ54 (R1) | not started | — | next is PJ49; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
+| PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
+| PJ49 | open | — | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
+| PJ50–PJ54 (R1) | not started | — | next is PJ50 once PJ49 is merged; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-01 — PJ49
+
+`feat(files): mails are files, with their attachments`, Gate G25 and the
+mail case of G30, contract `03` §20.3.
+
+### First hour: Tika against the pinned image
+
+Probed `apache/tika:3.4.0.0` (the digest in `docker-compose.yml`) from the
+backend container, with hand-written `.eml` files and two `.msg` files from
+Apache Tika's test documents.
+
+- **`/rmeta/text`** answers one JSON entry per part, the mail first. The
+  mail's entry has `Message-From`, `Message-To`, `Message-Cc`,
+  `dcterms:created`, `dc:title` (the subject) and the body as text; a
+  part has `X-TIKA:embedded_depth`, `X-TIKA:embedded_resource_path`,
+  `resourceName`, `Content-Type` and `embeddedResourceType`
+  (`ATTACHMENT` / `INLINE`). A mail inside a mail is a part of its own at
+  the next depth, for `.eml` and `.msg` alike. With `text/plain` and
+  `text/html` together Tika gives the plain part. Tika fetches nothing.
+- **`/unpack`** answers a zip of the parts at depth 1, as bytes. Names are
+  mostly the last segment (`../../etc/passwd.txt` arrives as `passwd.txt`),
+  but not always: `/var/www/html/shell.txt` arrives with its slashes, and a
+  repeated name gets a UUID prefix. A part without a name is numbered
+  (`0.eml` is `/embedded-1`). A mail inside an `.eml` comes back as `.eml`
+  bytes. So a zip name is only used to find the entry, never as a path.
+- Tika guesses the charset of a short text part and gets Latin-1 wrong
+  (`läuft` reads `lдuft`), even when the mail declares it. The plain body
+  of an `.eml` is therefore decoded by the reader in the declared charset.
+- **The gap:** a mail inside an Outlook mail is in `/rmeta` (headers and
+  text) but **not** in `/unpack` or `/unpack/all`. Decision: such a mail is
+  stored as a text file of its own (headers and body, from `/rmeta`), and
+  its own attachments are named as left out ("inside an Outlook mail in a
+  mail; Tika does not hand them out"). No config change and no other image
+  is needed, so the step card's stop does not trigger.
+- `resourceName` is the raw name from the mail. It never decides a path:
+  the attachment is stored under a cleaned name through the normal upload
+  path, which builds the path itself.
+- Tika prints an Outlook mail's header table and the subject into the
+  body text; the reader drops both, so `.msg` and `.eml` give the same
+  shape.
+
+### What was built
+
+- **Flag** `FILES.MAIL_ENABLED`, seeded `0` by migration
+  `Version20261201100000` with the limits `PROJECTS.MAIL_MAX_ATTACHMENTS`
+  (25) and `PROJECTS.MAIL_MAX_DEPTH` (2). Off, the upload list, the
+  pre-flight check and both pickers are exactly today's. On, they gain
+  `.eml` and `.msg` and nothing else (`features.mailFilesEnabled`).
+- **No FeatureModule.** A module would touch the module snapshots and
+  tests for one switch; the flag is a BCONFIG setting, and reading a mail
+  needs the existing Tika.
+- **Path:** `FileUploadService::extractText` hands an `.eml` / `.msg` to
+  `MailFileIntake`. `MailFileReader` asks Tika for `/rmeta/text` and
+  `/unpack` (streamed to temporary files, capped at 32 MB and 192 MB);
+  the pure `MailPartPlanner` decides headers, text, parts and left-outs;
+  each part is written to a fresh temporary file (capped at the upload
+  limit) and goes through `uploadBatch` like any upload: same type list,
+  same quota, same rate limit, same extraction. The attachment is
+  `BSOURCE = mail_attachment`, `BSOURCEID` = the mail's id, in the mail's
+  folder. `mail_attachment` is server-only (not in `UPLOAD_SOURCES`).
+- **The mail's text** is the headers (From, To, Cc, Date in UTC,
+  Subject), the body, then "Attachments:" and "Left out:" with the reason
+  for each (a logo under 10 KB, a signature, too deep, more than 25, more
+  than 100 files from one mail, file type not accepted, too large, Tika did
+  not hand it out, inside an Outlook mail in a mail). Repeats are counted
+  (`picture.jpg … ×11`).
+- **Fails with one sentence:** no Tika, encrypted, not a mail.
+- **Gate G25:** 28 mails (26 written for the test, two from Tika's test
+  documents, see `backend/tests/Fixtures/mail/NOTICE`), Tika's answers
+  recorded per SHA-256, one gold file per mail. The tests also check that
+  nothing is written outside the upload root, only Tika is called, no
+  stored text holds an HTML tag, and the temporary parts are gone.
+
+### Known limits
+
+- Re-processing a mail file (`processFile`, describe) still goes through
+  FileProcessor, so it gets Tika's plain text and no attachments.
+- `BORIGIN` / `BPARENTFILEID` do not exist yet; the link is
+  `BSOURCE` + `BSOURCEID` until PJ50 / PJ51.
+- A `.zip` attachment is refused by the list; a `.jar` is stored and never
+  unpacked.
+- Attachments are stored in the upload request. A mail with many large
+  attachments makes that request long.
+- Each attachment counts against the `FILE_ANALYSIS` rate limit; when it
+  runs out, the rest are named as left out with the reason.
+- The 20 MB mail is not in the corpus (a 20 MB fixture in the repository);
+  its bounds are the caps above.
 
 ## 2026-11-30 — PJ48
 
