@@ -8,12 +8,20 @@ const FILES_ACCEPT =
 const CHAT_ACCEPT =
   'image/*,.heic,.heif,video/*,audio/*,.pdf,.doc,.docx,.txt,.ocnote,.xlsx,.xls,.pptx,.ppt,.jar'
 
+/** What the chat's file selection modal offers for a new upload. */
+const PICKER_ACCEPT =
+  'image/*,.heic,.heif,video/*,audio/*,.pdf,.doc,.docx,.rtf,.txt,.md,.ocnote,.csv,.xlsx,.xls,.pptx,.ppt,.odt,.ods,.odp,.pages,.numbers,.key,.ics,.jar'
+
 export function filesAccept(): string {
   return withMailEndings(FILES_ACCEPT)
 }
 
 export function chatAccept(): string {
   return withMailEndings(CHAT_ACCEPT)
+}
+
+export function pickerAccept(): string {
+  return withMailEndings(PICKER_ACCEPT)
 }
 
 /** What the upload answers for each stored file; only the fields read here. */

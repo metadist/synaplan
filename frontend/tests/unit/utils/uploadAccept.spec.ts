@@ -1,9 +1,17 @@
 import { describe, it, expect, vi } from 'vitest'
-import { unreadUploads } from '@/utils/uploadAccept'
+import { chatAccept, pickerAccept, unreadUploads } from '@/utils/uploadAccept'
 
 vi.mock('@/composables/useMailFilesFeature', () => ({
-  withMailEndings: (accept: string) => accept,
+  withMailEndings: (accept: string) => `${accept},.eml,.msg`,
 }))
+
+describe('chat pickers', () => {
+  it('offer a mail in the file selection modal too, keeping its wider list', () => {
+    expect(pickerAccept()).toContain('.eml,.msg')
+    expect(pickerAccept()).toContain('.csv')
+    expect(chatAccept()).toContain('.eml,.msg')
+  })
+})
 
 describe('unreadUploads', () => {
   it('names each stored file that could not be read, with its sentence', () => {
