@@ -15,10 +15,10 @@ interface MailPartsSource
     /**
      * @return list<array<string, mixed>>|null the mail first, then every part; null when unreadable
      */
-    public function readParts(string $absolutePath): ?array;
+    public function readParts(string $absolutePath, string $contentType): ?array;
 
     /**
      * @return string|null path of a temporary zip ('' when there are no parts); null on failure
      */
-    public function unpackToFile(string $absolutePath): ?string;
+    public function unpackToFile(string $absolutePath, string $contentType): ?string;
 }

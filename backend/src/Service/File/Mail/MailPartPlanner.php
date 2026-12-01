@@ -37,6 +37,10 @@ final class MailPartPlanner
             $tree,
             static fn (array $part): bool => '1' === self::str($part['X-TIKA:embedded_depth'] ?? ''),
         ));
+        $headers = self::headers($root, $outlook);
+        if ([] === $headers && [] === $children) {
+            return new MailPlan(ParsedMail::UNREADABLE);
+        }
         $subject = self::str($root['dc:title'] ?? '');
         $body = self::body(self::str($root['X-TIKA:content'] ?? ''), $subject, $outlook, $children);
         if (self::isEncrypted($children, $body)) {
@@ -78,7 +82,7 @@ final class MailPartPlanner
             $body = trim(implode("\n\n", array_map('trim', $htmlBodies)));
         }
 
-        return new MailPlan(null, self::headers($root, $outlook), $body, $parts, $leftOut);
+        return new MailPlan(null, $headers, $body, $parts, $leftOut);
     }
 
     /**

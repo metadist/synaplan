@@ -23,13 +23,13 @@ final readonly class TikaMailParts implements MailPartsSource
         return $this->tikaClient->isEnabled();
     }
 
-    public function readParts(string $absolutePath): ?array
+    public function readParts(string $absolutePath, string $contentType): ?array
     {
-        return $this->tikaClient->readParts($absolutePath);
+        return $this->tikaClient->readParts($absolutePath, $contentType);
     }
 
-    public function unpackToFile(string $absolutePath): ?string
+    public function unpackToFile(string $absolutePath, string $contentType): ?string
     {
-        return $this->tikaClient->unpackToFile($absolutePath);
+        return $this->tikaClient->unpackToFile($absolutePath, $contentType);
     }
 }

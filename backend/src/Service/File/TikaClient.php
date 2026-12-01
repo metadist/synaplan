@@ -128,11 +128,14 @@ class TikaClient
      * Tika's recursive metadata list for a file (`/rmeta/text`): the file
      * first, then every embedded part with its depth and path.
      *
+     * The content type must be sent: without one the HTTP client labels the
+     * body as a form, and Tika reads a mail as plain text with no parts.
+     *
      * @return list<array<string, mixed>>|null null when Tika did not answer with a list
      */
-    public function readParts(string $absoluteFilePath): ?array
+    public function readParts(string $absoluteFilePath, string $contentType): ?array
     {
-        $json = $this->download('/rmeta/text', $absoluteFilePath, 'application/json', self::RMETA_MAX_BYTES);
+        $json = $this->download('/rmeta/text', $absoluteFilePath, $contentType, 'application/json', self::RMETA_MAX_BYTES);
         if (null === $json) {
             return null;
         }
@@ -159,9 +162,9 @@ class TikaClient
      *
      * @return string|null path of a temporary zip the caller deletes; '' when there is nothing to unpack
      */
-    public function unpackToFile(string $absoluteFilePath): ?string
+    public function unpackToFile(string $absoluteFilePath, string $contentType): ?string
     {
-        return $this->download('/unpack', $absoluteFilePath, 'application/zip', self::UNPACK_MAX_BYTES);
+        return $this->download('/unpack', $absoluteFilePath, $contentType, 'application/zip', self::UNPACK_MAX_BYTES);
     }
 
     /**
@@ -170,7 +173,7 @@ class TikaClient
      *
      * @return string|null temporary path, '' for 204 No Content, null on failure
      */
-    private function download(string $path, string $absoluteFilePath, string $accept, int $maxBytes): ?string
+    private function download(string $path, string $absoluteFilePath, string $contentType, string $accept, int $maxBytes): ?string
     {
         if (!$this->isEnabled() || !is_file($absoluteFilePath) || 0 === filesize($absoluteFilePath)) {
             return null;
@@ -190,7 +193,7 @@ class TikaClient
         }
 
         $options = [
-            'headers' => ['Accept' => $accept, 'User-Agent' => 'synaplan-tika-client', 'Expect' => ''],
+            'headers' => ['Content-Type' => $contentType, 'Accept' => $accept, 'User-Agent' => 'synaplan-tika-client', 'Expect' => ''],
             'body' => $input,
             'timeout' => $this->tikaTimeoutMs / 1000,
         ];

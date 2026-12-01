@@ -23,6 +23,17 @@ final class MailPartPlannerTest extends TestCase
         self::assertSame(ParsedMail::UNREADABLE, $plan->failure);
     }
 
+    /**
+     * Sent as message/rfc822, Tika calls any bytes a mail; one without a
+     * single header and without parts is not one.
+     */
+    public function testG25MailWithoutHeadersAndPartsIsUnreadable(): void
+    {
+        $tree = [['Content-Type' => 'message/rfc822', 'X-TIKA:content' => "\n\n--\n\n"]];
+
+        self::assertSame(ParsedMail::UNREADABLE, MailPartPlanner::plan($tree, [], 0, 2, 25)->failure);
+    }
+
     public function testG25OneSealedPartAndNoTextIsEncrypted(): void
     {
         $tree = [

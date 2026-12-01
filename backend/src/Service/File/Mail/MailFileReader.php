@@ -30,12 +30,13 @@ final readonly class MailFileReader
             return ParsedMail::failed(ParsedMail::NO_TIKA);
         }
 
-        $tree = $this->tika->readParts($absolutePath);
+        $contentType = 'msg' === strtolower($extension) ? 'application/vnd.ms-outlook' : 'message/rfc822';
+        $tree = $this->tika->readParts($absolutePath, $contentType);
         if (null === $tree || [] === $tree) {
             return ParsedMail::failed(ParsedMail::UNREADABLE);
         }
 
-        $zipPath = $this->tika->unpackToFile($absolutePath);
+        $zipPath = $this->tika->unpackToFile($absolutePath, $contentType);
         $zip = null;
         try {
             [$zip, $entries, $indexes] = $this->openZip($zipPath);

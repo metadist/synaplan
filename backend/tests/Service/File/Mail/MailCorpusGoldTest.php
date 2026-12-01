@@ -245,6 +245,11 @@ final class MailCorpusGoldTest extends TestCase
     {
         $this->requested[] = $url;
         self::assertSame('PUT', $method);
+        // Without it the HTTP client sends a form type, and Tika reads the mail as plain text.
+        self::assertContains(
+            $options['normalized_headers']['content-type'][0] ?? '',
+            ['Content-Type: message/rfc822', 'Content-Type: application/vnd.ms-outlook'],
+        );
         $hash = hash('sha256', self::bodyOf($options['body'] ?? ''));
         $base = self::FIXTURES.'/tika/'.$hash;
         $status = json_decode((string) file_get_contents($base.'.status.json'), true, 4, \JSON_THROW_ON_ERROR);
