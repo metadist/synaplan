@@ -408,6 +408,7 @@ final readonly class FileUploadService
         $file->setOriginalName($options->originalName ?? (null !== $convertedFrom ? $uploadedFile->getClientOriginalName() : null));
         $file->setSourceId($options->sourceId);
         $file->setSourceEtag($options->sourceEtag);
+        $file->setEphemeral(true === $options->mail?->ephemeral);
 
         $this->em->persist($file);
         $this->em->flush();

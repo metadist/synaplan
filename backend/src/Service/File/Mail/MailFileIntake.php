@@ -6,9 +6,11 @@ namespace App\Service\File\Mail;
 
 use App\Entity\File;
 use App\Entity\User;
+use App\Repository\FileRepository;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileUploadService;
 use App\Service\File\UploadOptions;
+use App\Service\Message\MessagePreProcessor;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -19,12 +21,18 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * extraction), in the mail's folder, pointing back at the mail
  * (`mail_attachment`, BSOURCEID = the mail's id). The mail's text names
  * every attachment and every part left out, with the reason.
+ *
+ * Read in a chat, the first {@see self::CHAT_FILES} of those files join the
+ * message, so the model reads them with the mail; the rest stay findable in
+ * the library. An incognito chat's mail keeps its attachments temporary too.
  */
 final readonly class MailFileIntake
 {
     public const SOURCE = 'mail_attachment';
     private const TYPE_REFUSED_PREFIX = 'File type not allowed';
     private const TOO_LARGE_PREFIX = 'File too large';
+    /** Files of one mail that join a chat message: the text is fitted to the model, images are not. */
+    public const CHAT_FILES = 10;
 
     /**
      * @param \Closure(): FileUploadService $uploader
@@ -36,6 +44,7 @@ final readonly class MailFileIntake
         #[AutowireServiceClosure(FileUploadService::class)]
         private \Closure $uploader,
         private LoggerInterface $logger,
+        private FileRepository $files,
     ) {
     }
 
@@ -45,7 +54,8 @@ final readonly class MailFileIntake
     }
 
     /**
-     * @return array{0: string, 1: array<string, mixed>} text and meta; meta `failure` names why the mail is unreadable
+     * @return array{0: string, 1: array<string, mixed>} text and meta; meta `failure` names why the mail is unreadable,
+     *                                                   `files` the ids of every file the mail added (whole tree, shallow first)
      */
     public function extract(File $mail, User $user, string $processLevel, UploadOptions $options): array
     {
@@ -80,7 +90,39 @@ final readonly class MailFileIntake
 
         $text = MailText::render($parsed->headers, $parsed->body, $stored, $leftOut);
 
-        return [$text, ['strategy' => 'mail', 'attachments' => \count($stored), 'left_out' => \count($leftOut)]];
+        return [$text, ['strategy' => 'mail', 'attachments' => \count($stored), 'left_out' => \count($leftOut), 'files' => $budget->addedFiles()]];
+    }
+
+    /**
+     * The files a read of this mail added that join a chat message: the
+     * owner's own that the chat can read (a text, or an image for the model
+     * to look at), shallow first, at most {@see self::CHAT_FILES}. A file
+     * without text would stop the turn; the mail's text still names it.
+     *
+     * @param array<string, mixed> $meta what {@see self::extract()} returned
+     *
+     * @return list<File>
+     */
+    public function chatFiles(File $mail, array $meta): array
+    {
+        $chat = [];
+        foreach (\is_array($meta['files'] ?? null) ? $meta['files'] : [] as $id) {
+            $file = \is_int($id) ? $this->files->find($id) : null;
+            if (null !== $file && $file->getUserId() === $mail->getUserId() && self::readableInChat($file)) {
+                $chat[] = $file;
+            }
+            if (\count($chat) >= self::CHAT_FILES) {
+                break;
+            }
+        }
+
+        return $chat;
+    }
+
+    private static function readableInChat(File $file): bool
+    {
+        return '' !== trim($file->getFileText())
+            || \in_array(strtolower($file->getFileType()), MessagePreProcessor::IMAGE_EXTENSIONS, true);
     }
 
     /**
@@ -92,7 +134,7 @@ final readonly class MailFileIntake
         $options = new UploadOptions(
             source: self::SOURCE,
             sourceId: (string) $mail->getId(),
-            mail: new MailLineage($depth, $budget),
+            mail: new MailLineage($depth, $budget, $mail->isEphemeral()),
         );
 
         try {
@@ -104,6 +146,8 @@ final readonly class MailFileIntake
         }
 
         if ([] !== $result['files']) {
+            $budget->added((int) ($result['files'][0]['id'] ?? 0), $depth);
+
             return null;
         }
         $error = (string) ($result['errors'][0]['error'] ?? 'unknown');

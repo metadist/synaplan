@@ -140,13 +140,23 @@ five languages (`files.failure.*`). Walking it found two more faults, both
 fixed: an empty "Make searchable" retry left the row "Not searchable"
 instead of failed, and the list was not reloaded after a failed retry.
 
+In a chat the model saw only the mail's text and its attachments' names; an
+attachment's text reached it only through the library search. The stored
+attachments the chat can read (with a text, or an image) now join the
+message, ten at most, the mail's own first; the chat shows them after a
+reload. Walking it found one more fault, fixed: a broken PDF in the mail
+stopped the whole turn ("couldn't read any text"), so a file without text
+does not join and stays named in the mail's text. A mail in an incognito
+chat stored its attachments as permanent library files; they are now as
+temporary as the mail (walked: `BEPHEMERAL = 1`, not on the Files page).
+
 ### Known limits
 
 - Toasts after a failed read still carry the server's English sentence.
 - Deleting a mail does not ask about its attachments; they stay. The
   question belongs to the project page (PJ52).
-- In a chat the model gets the mail's text and its attachments' names; an
-  attachment's own text reaches it through the library search.
+- In a chat, attachments past the tenth, and attachments without text,
+  reach the model only through the library search.
 - `BORIGIN` / `BPARENTFILEID` do not exist yet; the link is
   `BSOURCE` + `BSOURCEID` until PJ50 / PJ51.
 - A `.zip` attachment is refused by the list; a `.jar` is stored and never

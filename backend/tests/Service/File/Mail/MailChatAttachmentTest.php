@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Plug\Extraction\Adapter\TikaMailParts;
 use App\Repository\ConfigRepository;
+use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
 use App\Service\File\FileFailure;
@@ -89,6 +90,7 @@ final class MailChatAttachmentTest extends TestCase
             $storage,
             static fn (): never => throw new \LogicException('no attachment to store'),
             $logger,
+            $this->createStub(FileRepository::class),
         );
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturn($this->createStub(User::class));

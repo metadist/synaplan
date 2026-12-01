@@ -15,12 +15,15 @@ use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileUploadService;
 use App\Service\File\HeicConverter;
+use App\Service\File\Mail\MailBudget;
 use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\Mail\MailFileReader;
 use App\Service\File\Mail\MailFilesConfig;
+use App\Service\File\Mail\MailLineage;
 use App\Service\File\Mail\ParsedMail;
 use App\Service\File\ThumbnailService;
 use App\Service\File\TikaClient;
+use App\Service\File\UploadOptions;
 use App\Service\File\UserUploadPathBuilder;
 use App\Service\File\VectorizationService;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
@@ -135,6 +138,27 @@ final class MailUploadFlagTest extends TestCase
         self::assertSame("From: Anna\n\nDas Angebot.", $mail->getFileText());
     }
 
+    /**
+     * An attachment of an incognito chat's mail is as temporary as the mail:
+     * never a library row of its own.
+     */
+    public function testG25AnAttachmentIsAsTemporaryAsItsMail(): void
+    {
+        $persisted = [];
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('persist')->willReturnCallback(static function (object $file) use (&$persisted): void {
+            $persisted[] = $file;
+        });
+        $service = $this->uploader($this->storage(true), true, true, null, null, $em);
+
+        foreach ([true, false] as $ephemeral) {
+            $options = new UploadOptions(source: MailFileIntake::SOURCE, sourceId: '42', mail: new MailLineage(1, new MailBudget(), $ephemeral));
+            self::assertCount(1, $service->uploadBatch([$this->upload()], $this->user(), null, 'store', $options)['files']);
+        }
+
+        self::assertSame([true, false], array_map(static fn (File $file): bool => $file->isEphemeral(), $persisted));
+    }
+
     private function storage(bool $mailOn): FileStorageService
     {
         $logger = new NullLogger();
@@ -149,7 +173,7 @@ final class MailUploadFlagTest extends TestCase
         );
     }
 
-    private function uploader(FileStorageService $storage, bool $mailOn, bool $tikaOn, ?FileProcessor $processor = null, ?\Closure $tikaAnswer = null): FileUploadService
+    private function uploader(FileStorageService $storage, bool $mailOn, bool $tikaOn, ?FileProcessor $processor = null, ?\Closure $tikaAnswer = null, ?EntityManagerInterface $em = null): FileUploadService
     {
         $logger = new NullLogger();
         $config = $this->config($mailOn);
@@ -170,6 +194,7 @@ final class MailUploadFlagTest extends TestCase
             $storage,
             static fn (): FileUploadService => $box->service ?? throw new \LogicException('uploader not built'),
             $logger,
+            $this->createStub(FileRepository::class),
         );
 
         $box->service = new FileUploadService(
@@ -181,7 +206,7 @@ final class MailUploadFlagTest extends TestCase
             $rateLimit,
             $this->createStub(FileGroupSorter::class),
             $this->createStub(FileRepository::class),
-            $this->createStub(EntityManagerInterface::class),
+            $em ?? $this->createStub(EntityManagerInterface::class),
             $logger,
             $intake,
         );

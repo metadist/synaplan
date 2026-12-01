@@ -122,8 +122,9 @@ final readonly class MessagePreProcessor
             ]);
 
             ProgressCallback::notify($progressCallback, 'preprocessing', "Processing {$messageFiles->count()} file(s)...");
-            $processed = 0;
-            foreach ($messageFiles as $messageFile) {
+            [$processed, $total] = [0, $messageFiles->count()];
+            // A mail adds its attachments to the message; they were read on upload, so the loop runs over the files sent.
+            foreach ($messageFiles->toArray() as $messageFile) {
                 $this->logger->info('PreProcessor: Processing file', [
                     'file_id' => $messageFile->getId(),
                     'filename' => $messageFile->getFileName(),
@@ -133,7 +134,7 @@ final readonly class MessagePreProcessor
                     $this->processMessageFile($messageFile, $message);
                 }
                 ++$processed;
-                ProgressCallback::notify($progressCallback, 'preprocessing', "Processed $processed/{$messageFiles->count()} files");
+                ProgressCallback::notify($progressCallback, 'preprocessing', "Processed $processed/$total files");
             }
             ProgressCallback::notify($progressCallback, 'preprocessing', 'All files processed.');
 
@@ -377,7 +378,8 @@ final readonly class MessagePreProcessor
      */
     /**
      * A mail not read yet is read as on upload: its own text, and each
-     * attachment a file of its own in the user's library. False for every
+     * attachment a file of its own in the user's library, the first of them
+     * attached to the message too. False for every
      * other file, and for a mail read before (reading it again would store
      * its attachments twice).
      */
@@ -395,6 +397,9 @@ final readonly class MessagePreProcessor
             }
         } catch (\Throwable $e) {
             $this->logger->error('PreProcessor: Mail could not be read', ['file_id' => $messageFile->getId(), 'error' => $e->getMessage()]);
+        }
+        foreach ($this->mailFiles->chatFiles($messageFile, $meta) as $attachment) {
+            $message->addFile($attachment);
         }
         $messageFile->setFileText($text);
         $messageFile->setStatus('' === trim($text) ? 'error' : 'processed');

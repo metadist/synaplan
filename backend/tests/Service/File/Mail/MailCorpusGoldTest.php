@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\File\Mail;
 
+use App\AI\Service\AiFacade;
 use App\Entity\File;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Plug\Extraction\Adapter\TikaMailParts;
 use App\Repository\ConfigRepository;
+use App\Repository\FileRepository;
+use App\Repository\MessageRepository;
+use App\Repository\UserRepository;
+use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileUploadService;
 use App\Service\File\HeicConverter;
@@ -18,6 +24,9 @@ use App\Service\File\ThumbnailService;
 use App\Service\File\TikaClient;
 use App\Service\File\UploadOptions;
 use App\Service\File\UserUploadPathBuilder;
+use App\Service\Message\MessagePreProcessor;
+use App\Service\RateLimitService;
+use App\Service\Stt\WhisperService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -45,6 +54,10 @@ final class MailCorpusGoldTest extends TestCase
     /** @var list<array<string, mixed>> */
     private array $stored = [];
     private int $nextId = 100;
+    /** @var array<int, File> */
+    private array $byId = [];
+    /** @var list<bool> */
+    private array $ephemeral = [];
     private FileStorageService $storage;
     private MailFileIntake $intake;
 
@@ -77,6 +90,7 @@ final class MailCorpusGoldTest extends TestCase
             $this->storage,
             static fn (): FileUploadService => $uploader,
             $logger,
+            $this->fileRepository(),
         );
     }
 
@@ -135,21 +149,138 @@ final class MailCorpusGoldTest extends TestCase
     }
 
     /**
+     * A mail in a mail: both join the chat, the mail's own attachment first.
+     */
+    public function testG25AMailBringsEveryFileItAddedShallowFirst(): void
+    {
+        [$mail, $meta] = $this->extracted('13_nested_depth3.eml');
+
+        self::assertSame([101, 102], $meta['files']);
+        self::assertSame(['Fwd level 2.eml', 'Fwd level 3.eml'], $this->names($this->intake->chatFiles($mail, $meta)));
+    }
+
+    public function testG25AChatTakesTenFilesOfAMailAndOnlyTheOwners(): void
+    {
+        [$mail, $meta] = $this->extracted('12_thirty_attachments.eml');
+        self::assertCount(25, $meta['files']);
+
+        $chat = $this->intake->chatFiles($mail, $meta);
+        self::assertCount(MailFileIntake::CHAT_FILES, $chat);
+        self::assertSame('beleg-01.txt', $chat[0]->getFileName());
+
+        $this->byId[101]->setUserId(self::USER_ID + 1);
+        self::assertSame('beleg-02.txt', $this->intake->chatFiles($mail, $meta)[0]->getFileName(), 'another owner\'s file never joins');
+        self::assertSame([], $this->intake->chatFiles($mail, ['files' => ['101', null]]));
+    }
+
+    /**
+     * A file the chat cannot read would stop the whole turn ("couldn't read
+     * any text"); an image without text still goes to the model as an image.
+     */
+    public function testG25OnlyWhatTheChatCanReadJoins(): void
+    {
+        [$mail, $meta] = $this->extracted('04_three_attachments.eml');
+        self::assertCount(3, $meta['files']);
+        self::assertSame(['kosten.csv', 'notiz.txt'], $this->names($this->intake->chatFiles($mail, $meta)));
+
+        [$mail, $meta] = $this->extracted('19_apple_mail.eml');
+        self::assertSame('', $this->byId[$meta['files'][0]]->getFileText());
+        self::assertSame(['IMG_0042.png'], $this->names($this->intake->chatFiles($mail, $meta)));
+    }
+
+    public function testG25AnIncognitoMailKeepsItsAttachmentsTemporary(): void
+    {
+        $this->extracted('13_nested_depth3.eml', true);
+        self::assertSame([true, true], $this->ephemeral, 'the whole tree');
+
+        $this->ephemeral = [];
+        $this->extracted('04_three_attachments.eml');
+        self::assertSame([false, false, false], $this->ephemeral);
+    }
+
+    /**
+     * Read in a chat, the attachments join the message, so the model reads
+     * their text with the mail, not only through a library search.
+     */
+    public function testG25AMailInAChatBringsItsAttachmentsToTheMessage(): void
+    {
+        [$mail] = $this->extracted('04_three_attachments.eml', false, false);
+        $message = new Message();
+        $message->addFile($mail);
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($this->user());
+        $tika = new TikaClient(new MockHttpClient($this->answer(...)), new NullLogger(), self::TIKA, 5000, 0, 0, null, null);
+        $processor = $this->createMock(FileProcessor::class);
+        $processor->expects(self::never())->method('extractText');
+
+        (new MessagePreProcessor(
+            $this->createStub(MessageRepository::class),
+            $tika,
+            $this->createStub(WhisperService::class),
+            $this->createStub(AiFacade::class),
+            new NullLogger(),
+            $this->root,
+            $this->createStub(RateLimitService::class),
+            $users,
+            $processor,
+            $this->intake,
+        ))->process($message);
+
+        self::assertSame(['mail.eml', 'kosten.csv', 'notiz.txt'], $this->names($message->getFiles()->toArray()), 'the unreadable PDF stays in the library');
+        self::assertStringContainsString('fliesen;1200', $message->getAllFilesText());
+        self::assertStringContainsString('grundriss.pdf', $mail->getFileText());
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function readMail(string $name): array
     {
-        $upload = new UploadedFile(self::FIXTURES.'/'.$name, $name, null, null, true);
-        $stored = $this->storage->storeUploadedFile($this->copyOf($upload), self::USER_ID);
-        self::assertTrue($stored['success'], (string) ($stored['error'] ?? ''));
-
-        [$text, $meta] = $this->intake->extract($this->file($stored, null), $this->user(), 'extract', new UploadOptions());
+        [, $meta, $text] = $this->extracted($name);
 
         return [
             'failure' => $meta['failure'] ?? null,
             'text' => $text,
             'files' => array_map(static fn (array $f): array => array_diff_key($f, ['path' => true]), $this->stored),
         ];
+    }
+
+    /**
+     * @return array{0: File, 1: array<string, mixed>, 2: string} the mail, its meta and its text
+     */
+    private function extracted(string $name, bool $ephemeral = false, bool $read = true): array
+    {
+        $upload = new UploadedFile(self::FIXTURES.'/'.$name, $name, null, null, true);
+        $stored = $this->storage->storeUploadedFile($this->copyOf($upload), self::USER_ID);
+        self::assertTrue($stored['success'], (string) ($stored['error'] ?? ''));
+        $mail = $this->file($stored, null)->setEphemeral($ephemeral);
+        if (!$read) {
+            $mail->setFileName('mail.eml');
+
+            return [$mail, [], ''];
+        }
+
+        [$text, $meta] = $this->intake->extract($mail, $this->user(), 'extract', new UploadOptions());
+
+        return [$mail, $meta, $text];
+    }
+
+    /**
+     * @param list<File> $files
+     *
+     * @return list<string>
+     */
+    private function names(array $files): array
+    {
+        return array_map(static fn (File $file): string => $file->getFileName(), $files);
+    }
+
+    private function fileRepository(): FileRepository
+    {
+        $files = $this->createStub(FileRepository::class);
+        $files->method('find')->willReturnCallback(fn (mixed $id): ?File => \is_int($id) ? ($this->byId[$id] ?? null) : null);
+
+        return $files;
     }
 
     /**
@@ -169,6 +300,7 @@ final class MailCorpusGoldTest extends TestCase
             return ['success' => false, 'files' => [], 'errors' => [['filename' => $upload->getClientOriginalName(), 'error' => $result['error']]]];
         }
 
+        $this->ephemeral[] = $options->mail->ephemeral ?? false;
         $index = \count($this->stored);
         $this->stored[] = [
             'name' => $upload->getClientOriginalName(),
@@ -177,11 +309,14 @@ final class MailCorpusGoldTest extends TestCase
             'parent' => $options->sourceId,
             'path' => $result['path'],
         ];
-        $file = $this->file($result, $options->sourceId);
+        $file = $this->file($result, $options->sourceId)->setEphemeral($options->mail->ephemeral ?? false);
         if (MailFilesConfig::isMailExtension((string) $result['extension'])) {
             [$text, $meta] = $this->intake->extract($file, $user, $processLevel, $options);
             $this->stored[$index]['failure'] = $meta['failure'] ?? null;
             $this->stored[$index]['text'] = $text;
+            $file->setFileText($text);
+        } elseif (\in_array($result['extension'], ['txt', 'csv'], true)) {
+            $file->setFileText((string) file_get_contents($this->storage->getAbsolutePath((string) $result['path'])));
         }
 
         return ['success' => true, 'files' => [['id' => $file->getId()]], 'errors' => []];
@@ -200,6 +335,7 @@ final class MailCorpusGoldTest extends TestCase
         $file->setSourceId($parent);
         $id = new \ReflectionProperty(File::class, 'id');
         $id->setValue($file, $this->nextId++);
+        $this->byId[(int) $file->getId()] = $file;
 
         return $file;
     }
