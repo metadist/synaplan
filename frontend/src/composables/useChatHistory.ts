@@ -10,6 +10,7 @@ import { useNotification } from './useNotification'
 import { useDateFormat } from './useDateFormat'
 import { isIamSharingEnabled } from './useIamFeature'
 import { goToFreshChat } from './usePinnedAssistant'
+import { newChatOpening, openNewChat } from './useNewChatOpening'
 import { displaySessionTitle } from '@/utils/displaySessionTitle'
 import { kindOfSharedItem, type ChatKind } from '@/utils/chatKind'
 
@@ -42,7 +43,6 @@ export function splitPinnedChats<T extends { pinned?: boolean; pinnedAt?: string
   return { pinned, unpinned }
 }
 
-const isCreatingChat = ref(false)
 const shareModalOpen = ref(false)
 const shareModalChatId = ref<number | null>(null)
 const shareModalChatTitle = ref('')
@@ -210,17 +210,12 @@ export function useChatHistory() {
     chatsStore.railChats.find((row) => row.id === chatId) ??
     archiveStore.chats.find((row) => row.id === chatId)
 
-  const createChat = async () => {
-    if (isCreatingChat.value) return
-    archiveStore.showOpenChats()
-    isCreatingChat.value = true
-    try {
+  const createChat = () =>
+    openNewChat(async () => {
+      archiveStore.showOpenChats()
       await chatsStore.findOrCreateEmptyChat()
       await goToFreshChat(router, route)
-    } finally {
-      isCreatingChat.value = false
-    }
-  }
+    })
 
   const selectChat = (chatId: number) => {
     const chat = incomingChatList.value.find((row) => row.id === chatId)
@@ -300,7 +295,7 @@ export function useChatHistory() {
   }
 
   return {
-    isCreatingChat,
+    isCreatingChat: newChatOpening,
     iamSharingEnabled,
     shareOwnerName,
     ownChatList: sortedOwnChats,
