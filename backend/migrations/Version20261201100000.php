@@ -33,8 +33,8 @@ final class Version20261201100000 extends AbstractMigration
             $this->addSql(
                 'INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE)
                 SELECT 0, :grp, :setting, :val FROM DUAL
-                WHERE NOT EXISTS (SELECT 1 FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = :grp AND BSETTING = :setting)',
-                ['grp' => $group, 'setting' => $setting, 'val' => $value],
+                WHERE NOT EXISTS (SELECT 1 FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = :grpCheck AND BSETTING = :settingCheck)',
+                ['grp' => $group, 'setting' => $setting, 'val' => $value, 'grpCheck' => $group, 'settingCheck' => $setting],
             );
         }
     }

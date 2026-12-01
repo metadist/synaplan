@@ -46,6 +46,14 @@ final class MailPiecesTest extends TestCase
         self::assertStringEndsWith('.pdf', $name);
     }
 
+    public function testG25LongExtensionStaysWithinTheBound(): void
+    {
+        $name = AttachmentName::clean('a.'.str_repeat('x', 300), 'bin');
+
+        self::assertLessThanOrEqual(120, mb_strlen($name));
+        self::assertStringEndsWith('.bin', $name);
+    }
+
     public function testG25PlainBodyIsReadInItsCharset(): void
     {
         $raw = "Content-Type: text/plain; charset=iso-8859-1\nContent-Transfer-Encoding: quoted-printable\n\nDie Heizung l=E4uft.\n";

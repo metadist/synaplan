@@ -13,6 +13,7 @@ final class AttachmentName
 {
     public const FALLBACK = 'attachment';
     private const MAX_LENGTH = 120;
+    private const MAX_EXTENSION_LENGTH = 16;
 
     public static function clean(string $raw, string $fallbackExtension = ''): string
     {
@@ -27,6 +28,9 @@ final class AttachmentName
         $name = trim($name, " .\t");
 
         $extension = strtolower(pathinfo($name, \PATHINFO_EXTENSION));
+        if (mb_strlen($extension) > self::MAX_EXTENSION_LENGTH) {
+            $extension = '';
+        }
         $base = '' === $extension ? $name : mb_substr($name, 0, mb_strlen($name) - mb_strlen($extension) - 1);
         $base = trim($base, ' .');
         if ('' === $base) {
