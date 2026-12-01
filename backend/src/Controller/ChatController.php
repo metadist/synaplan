@@ -314,7 +314,7 @@ class ChatController extends AbstractController
         ], Response::HTTP_CREATED);
     }
 
-    #[Route('/{id}', name: 'get', methods: ['GET'])]
+    #[Route('/{id}', name: 'get', methods: ['GET'], requirements: ['id' => '\d+'])]
     #[OA\Get(
         path: '/api/v1/chats/{id}',
         summary: 'Get a specific chat by ID',
@@ -502,7 +502,7 @@ class ChatController extends AbstractController
         ]);
     }
 
-    #[Route('/{id}', name: 'update', methods: ['PATCH'])]
+    #[Route('/{id}', name: 'update', methods: ['PATCH'], requirements: ['id' => '\d+'])]
     #[OA\Patch(
         path: '/api/v1/chats/{id}',
         summary: 'Update chat title or pin',
@@ -574,7 +574,7 @@ class ChatController extends AbstractController
         ]);
     }
 
-    #[Route('/{id}', name: 'delete', methods: ['DELETE'])]
+    #[Route('/{id}', name: 'delete', methods: ['DELETE'], requirements: ['id' => '\d+'])]
     #[OA\Delete(
         path: '/api/v1/chats/{id}',
         summary: 'Delete a chat',
