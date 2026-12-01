@@ -36,7 +36,19 @@ final readonly class McpToolRegistry
         private LoggerInterface $logger,
         private NotionToolHints $notionHints = new NotionToolHints(),
         private ?NotionSharing $notionSharing = null,
+        private ?OidcCloudMcpServers $builtIn = null,
+        private ?OidcCloudMcp $oidcCloud = null,
     ) {
+    }
+
+    /**
+     * Gives a person signed in through the shared identity provider their
+     * built-in server of the paired cloud before the servers are read. Does
+     * nothing elsewhere and never throws.
+     */
+    public function ensureBuiltIn(int $userId): void
+    {
+        $this->builtIn?->ensureFor($userId);
     }
 
     /**
@@ -155,8 +167,15 @@ final readonly class McpToolRegistry
      */
     public function catalogForUser(int $userId): array
     {
+        $this->ensureBuiltIn($userId);
+
         $catalog = [];
         foreach ($this->servers->findEnabledByUser($userId) as $server) {
+            // The built-in server exists only with its owner's sign-in in the
+            // running request. A background run does not see it at all.
+            if ($server->isOidc() && true !== $this->oidcCloud?->isUsable($server)) {
+                continue;
+            }
             $catalog[] = ['server' => $server, 'tools' => $this->toolsFor($server)];
         }
 

@@ -23,6 +23,9 @@ use App\Entity\PlatformInstance;
  *   address otherwise
  * - PLATFORM_LINKS_OIDC_CLOUD_USER_CLAIM (optional): the token claim the
  *   cloud knows its people by; `sub` otherwise
+ * - PLATFORM_LINKS_OIDC_CLOUD_MCP_URL (optional): the cloud's MCP server,
+ *   built in for everyone signed in through the identity provider
+ *   ({@see \App\Service\Mcp\OidcCloudMcp})
  *
  * Synaplan notifies the cloud at the app's inbound path, which belongs to
  * the cloud type and changes with the app, not with the configuration.
