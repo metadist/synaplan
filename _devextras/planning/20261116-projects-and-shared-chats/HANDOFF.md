@@ -519,7 +519,7 @@ Phasenbuchstaben bleiben nur Namen für Schrittgruppen. Kurzfassung:
 4. **Schlussblock**: zuerst Erinnern und Schreiben (PJ35, PJ36, PJ63, PJ38, PJ64),
    dann Anbindungen (PJ65–PJ74: CalDAV, OpenProject, Vikunja als Begleiter,
    Cloud-Ordner, Synamail, Kontakte, Fotos nach Ort, Projekt abschließen), danach
-   Gast-Link, Push (PJ23–PJ27), Mail ins Projekt (PJ40, PJ41), Beobachtungen
+   Push (PJ23–PJ27), Mail ins Projekt (PJ40, PJ41), Beobachtungen
    (PJ44–PJ46). Jeder Schritt mit eigenem Flag und eigenem Gate.
 5. **Spur B daneben** (§0 #157): PJ7c (geparkt), PJ8–PJ11. Offen aus PJ7b: der
    Browser-Walk mit echtem Modell (Verdichtung mit kleinem `COMPACT_AT_PERCENT`
@@ -657,9 +657,11 @@ den neuen Lauf aus diesen Notizen.
   geteilten Chat und im geteilten Projekt. Der Projektersteller gibt kein
   Kontingent für andere frei. #39 und #126 gestrichen, #40 entfällt; PJ14, PJ15,
   PJ61, G11, G41, J-PJ-7, `BCHATALLOWANCES` und `BPROJECTBUDGETS` sind aus
-  `00`–`06` entfernt. Offen bleibt nur der Gast-Link (§0 #127, später): ein Gast
-  hat kein Konto, seine Kosten zählen laut `05` §5 beim Ersteller. Wenn das
-  gebaut wird, den Owner dazu fragen.
+  `00`–`06` entfernt.
+- **2026-12-01 (§0 #161, Owner):** kein Gast-Link. Ins Projekt wird nur
+  eingeladen, wer ein Konto hat. Handwerker und andere ohne Konto bleiben
+  Kontakte (PJ72) und werden per Mail erreicht. Keinen Link-Zugang ohne Konto
+  bauen, auch nicht "nur zum Ansehen".
 - Richtung vom 2026-11-29 (§0 #133–#158, "Yes — boss"): offene Standards; drei
   Releases und ein Schlussblock; R1 vor dem Board; zwei Spalten mit Tabs, die die
   Funktionen gruppieren; keine persönlichen Erinnerungen im Projekt, kein Schalter

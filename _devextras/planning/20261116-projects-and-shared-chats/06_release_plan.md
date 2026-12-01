@@ -23,7 +23,7 @@ Four reference projects. Every release is walked on all four (G33):
 | **Flat:** buy and renovate | Mira and her partner | many documents and photos, dates with third persons, costs |
 | **Sales demo** with film clips and generated pages | Tom and two colleagues | large media, files the AI makes, few dates |
 | **Buying a company** | Kim and three advisers | confidential, long PDFs, one local model for everyone, tasks by area |
-| **50th birthday,** 120 guests, a castle | Jo and four helpers | many people without an account, dates around one day, a budget |
+| **50th birthday,** 120 guests, a castle | Jo and four helpers | many contacts without an account (no guest link, #161), dates around one day, a budget |
 
 Five rules:
 
@@ -305,7 +305,7 @@ after its own gate. The order below is the proposal; demand decides.
 | PJ72 | Contacts of a project, with vCard and CSV in and out | ota-candidate | PJ20, #149, #150 | its own gate |
 | PJ73 | Photos by place, from the picture's own position | backend-only | PJ50, #148 | its own gate |
 | PJ74 | Close a project: read-only, a closing summary | ota-candidate | #149 | its own gate |
-| later | Guest link (#127), push (PJ23–PJ27), watches (PJ44–PJ46), apps in shared chats (PJ16, PJ17), more than one AI by name (#142), project tools for other programs (#156), PJ28 docs and archive of this track | | | G13, G19, G8, G9 |
+| later | Push (PJ23–PJ27), watches (PJ44–PJ46), apps in shared chats (PJ16, PJ17), more than one AI by name (#142), project tools for other programs (#156), PJ28 docs and archive of this track | | | G13, G19, G8, G9 |
 
 Not built: PJ14, PJ15 and PJ61 (§0 #160), PJ21 (§0 #122), the memory
 choice of PJ22 (§0 #138), PJ18, PJ19, PJ39 (`00` §9).

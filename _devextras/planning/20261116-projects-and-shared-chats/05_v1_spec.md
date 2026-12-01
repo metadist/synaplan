@@ -18,7 +18,7 @@ answers in a group when asked (§0 #140, #141). §7's order is `06` §2
 
 One question decides everything after v1: **does the AI keep the board
 right enough that people trust it and come back to the project?** Mail,
-calendar, push, watches, guests and sharing all stand on that. v1 answers
+calendar, push, watches and sharing all stand on that. v1 answers
 the question with as little as possible and measures the answer (§6).
 
 ## 2. What v1 is
@@ -59,7 +59,8 @@ blocks change before PJ31 and PJ32 are built.
 | --------- | ---- |
 | Sharing a project | Second step (§5) |
 | Reminders, weekly overview, mail preview, calendar subscription (phase D) | Third step (§7) |
-| Guest link, apps in shared chats, push, forwarded mail, watches | Each decided on the numbers of §6 |
+| Apps in shared chats, push, forwarded mail, watches | Each decided on the numbers of §6 |
+| Guest link without an account | Not built (§0 #161) |
 | "Can write" in plain chats | Later, maybe (§0 #124) |
 | `BPROJECTMEMORIES` | Not built (§4) |
 
@@ -129,8 +130,8 @@ table.
 
 ## 5. After v1: sharing with the partner
 
-The common case is the partner who chats along, not the tradesman who needs
-a date and a file (§0 #127).
+The common case is the partner who chats along (§0 #127). Only a person
+with an account is invited (§0 #161).
 
 - **Writing together happens in projects only** (§0 #124). Plain chats keep
   "Can read" and "Can continue as a copy". "Can write" in a plain chat may
@@ -147,11 +148,9 @@ a date and a file (§0 #127).
   chat of the project. Nobody sets an amount for the others: no project
   budget, no bar. A member whose budget is used up gets today's sentence;
   inside a run the answer wraps up with what it has.
-- **Guest link, later** (§0 #127): a person without an account (measurer,
-  electrician) opens a link and sees only the dates and tasks that name
-  them. They confirm or decline a date, upload a file and tick a task. No
-  chat, no costs, budgets or other items. What their actions cost (reading
-  an uploaded PDF) is counted to the creator.
+- **No guest link** (§0 #161): nobody joins a project through a link
+  without an account. A measurer or electrician stays a contact (PJ72) and
+  is reached by mail.
 
 ## 6. What counts as success
 
@@ -195,7 +194,7 @@ renovation, a client project), then a beta behind the flag.
 2. **Sharing with the partner** (§5).
 3. **Remind and write back** (phase D): reminders and the weekly overview
    by e-mail, the mail preview, the calendar subscription.
-4. **Each decided on the numbers:** guest link, apps in shared chats, push,
+4. **Each decided on the numbers:** apps in shared chats, push,
    forwarded mail, watches.
 
 This refines §0 #107 and #119.

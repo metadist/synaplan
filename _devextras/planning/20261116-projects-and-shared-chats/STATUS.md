@@ -44,8 +44,14 @@ G41, J-PJ-7 (kept as a dropped stub), `BCHATALLOWANCES`, `BPROJECTBUDGETS`,
 the "Who pays" block of the share dialog, the bar, their strings, the
 endpoints `/chats/{id}/allowance` and `/projects/{uuid}/budget`, the event
 `payer.changed` and the audit events `chat.allowance.*`. `03` §5 now says
-the sender pays, always. Untouched: the guest link (§0 #127, later), whose
-guest has no account; `05` §5 still counts a guest's cost to the creator.
+the sender pays, always.
+
+## 2026-12-01 — no guest link
+
+The owner dropped the guest link (§0 #161): only a person with an account is
+invited into a project. Removed from #127, #130, the later list of `00`,
+`05` §5 and its tables, `06` §5 and the handoff. People without an account
+stay contacts (PJ72) and are reached by mail.
 
 ## 2026-12-01 — PJ49
 
