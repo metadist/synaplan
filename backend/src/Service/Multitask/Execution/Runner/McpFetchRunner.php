@@ -65,6 +65,17 @@ final readonly class McpFetchRunner implements TaskRunner
     /** Cap on the formatted node output (token control, like url_fetch). */
     private const MAX_OUTPUT_CHARS = 12000;
     private const MAX_BLOCKED_NAMES = 10;
+    /** How much of a tool's description the planner reads. */
+    private const MAX_DESCRIPTION_CHARS = 400;
+    /** How many argument names of a tool the planner reads. */
+    private const MAX_ARGUMENT_NAMES = 24;
+    /** How much of a nested field's description the planner reads. */
+    private const MAX_NESTED_DESCRIPTION_CHARS = 240;
+    /** A nested argument's schema goes to the planner up to this size and depth. */
+    private const MAX_SCHEMA_CHARS = 8000;
+    /** How much of a description the planner reads of the paired cloud's own server. */
+    private const MAX_FULL_DESCRIPTION_CHARS = 1500;
+    private const MAX_SCHEMA_DEPTH = 8;
 
     private ToolInvokerSlot $toolInvoker;
 
@@ -372,9 +383,19 @@ final readonly class McpFetchRunner implements TaskRunner
                 if ($this->isMutatingTool($tool['annotations'])) {
                     continue;
                 }
+                if ($server->isOidc()) {
+                    // The paired cloud's own server, set up by the operator: the planner
+                    // reads its tools as the server describes them, description and
+                    // schema in full, so it can write arguments it would otherwise guess.
+                    $tools[] = $tool['name']
+                        .('' !== $tool['description'] ? ' — '.$this->oneLine($tool['description'], self::MAX_FULL_DESCRIPTION_CHARS) : '')
+                        .$this->renderSchema($tool['inputSchema']);
+                    continue;
+                }
                 $tools[] = $tool['name'].$this->renderArgumentHint($tool['inputSchema'])
                     .$this->notionFetch->argumentHint($server->getUrl(), $tool['name'])
-                    .('' !== $tool['description'] ? ' — '.$this->oneLine($tool['description']) : '');
+                    .('' !== $tool['description'] ? ' — '.$this->oneLine($tool['description'], self::MAX_DESCRIPTION_CHARS) : '')
+                    .$this->renderNestedArguments($tool['inputSchema']);
             }
             if ([] === $tools && [] === $blocked) {
                 continue;
@@ -647,13 +668,104 @@ final readonly class McpFetchRunner implements TaskRunner
         }
         $parts = [];
         if ([] !== $must) {
-            $parts[] = implode(', ', array_slice($must, 0, 6));
+            $parts[] = implode(', ', array_slice($must, 0, self::MAX_ARGUMENT_NAMES));
         }
         if ([] !== $optional) {
-            $parts[] = 'optional: '.implode(', ', array_slice($optional, 0, 6));
+            $parts[] = 'optional: '.implode(', ', array_slice($optional, 0, self::MAX_ARGUMENT_NAMES));
         }
 
         return '('.implode('; ', $parts).')';
+    }
+
+    /**
+     * The arguments a name alone does not explain: an object, or a list of
+     * objects. The planner gets the JSON schema of each such argument, with
+     * every level and the descriptions, so it can write the argument instead
+     * of guessing its shape (for example aggregations with sub-aggregations).
+     * One prompt line per argument; the schema is JSON, so nothing the remote
+     * server wrote can start a new prompt line.
+     *
+     * @param array<string, mixed> $inputSchema
+     */
+    private function renderNestedArguments(array $inputSchema): string
+    {
+        $properties = is_array($inputSchema['properties'] ?? null) ? $inputSchema['properties'] : [];
+        $lines = '';
+        foreach ($properties as $name => $schema) {
+            if (!is_string($name) || !is_array($schema)) {
+                continue;
+            }
+            $object = is_array($schema['items'] ?? null) ? $schema['items'] : $schema;
+            if (!is_array($object['properties'] ?? null) || [] === $object['properties']) {
+                continue;
+            }
+            $json = json_encode($this->compactSchema($schema), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
+            if (!is_string($json) || mb_strlen($json) > self::MAX_SCHEMA_CHARS) {
+                continue;
+            }
+            $lines .= sprintf("\n          argument %s takes JSON of this schema: %s", $this->oneLine($name), $json);
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The whole input schema of a tool as one prompt line of JSON. Empty when
+     * the tool takes nothing or the schema is too large to be worth its tokens.
+     *
+     * @param array<string, mixed> $inputSchema
+     */
+    private function renderSchema(array $inputSchema): string
+    {
+        if (!is_array($inputSchema['properties'] ?? null) || [] === $inputSchema['properties']) {
+            return '';
+        }
+        $json = json_encode($this->compactSchema($inputSchema, 0, self::MAX_FULL_DESCRIPTION_CHARS), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
+        if (!is_string($json) || mb_strlen($json) > self::MAX_SCHEMA_CHARS) {
+            return $this->renderArgumentHint($inputSchema).$this->renderNestedArguments($inputSchema);
+        }
+
+        return "\n          arguments, as JSON of this schema: ".$json;
+    }
+
+    /**
+     * What a planner needs of a JSON schema: types, descriptions, allowed
+     * values, required fields and the nested fields, nothing else.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return array<string, mixed>
+     */
+    private function compactSchema(array $schema, int $depth = 0, int $descriptionChars = self::MAX_NESTED_DESCRIPTION_CHARS): array
+    {
+        $out = [];
+        if (isset($schema['type']) && (is_string($schema['type']) || is_array($schema['type']))) {
+            $out['type'] = $schema['type'];
+        }
+        if (is_string($schema['description'] ?? null) && '' !== $schema['description']) {
+            $out['description'] = $this->oneLine($schema['description'], $descriptionChars);
+        }
+        if (is_array($schema['enum'] ?? null)) {
+            $out['enum'] = array_slice(array_values($schema['enum']), 0, 20);
+        }
+        if (is_array($schema['required'] ?? null) && [] !== $schema['required']) {
+            $out['required'] = array_values($schema['required']);
+        }
+        if ($depth >= self::MAX_SCHEMA_DEPTH) {
+            return $out;
+        }
+        if (is_array($schema['properties'] ?? null)) {
+            foreach ($schema['properties'] as $field => $fieldSchema) {
+                if (is_string($field) && is_array($fieldSchema)) {
+                    $out['properties'][$field] = $this->compactSchema($fieldSchema, $depth + 1, $descriptionChars);
+                }
+            }
+        }
+        if (is_array($schema['items'] ?? null)) {
+            $out['items'] = $this->compactSchema($schema['items'], $depth + 1, $descriptionChars);
+        }
+
+        return $out;
     }
 
     private function language(NodeContext $context): string
@@ -667,10 +779,10 @@ final readonly class McpFetchRunner implements TaskRunner
         return '' !== $stored ? $stored : 'en';
     }
 
-    private function oneLine(string $text): string
+    private function oneLine(string $text, int $max = 140): string
     {
         $line = trim((string) preg_replace('/\s+/', ' ', $text));
 
-        return mb_strlen($line) > 140 ? mb_substr($line, 0, 137).'…' : $line;
+        return mb_strlen($line) > $max ? mb_substr($line, 0, $max - 3).'…' : $line;
     }
 }
