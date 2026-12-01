@@ -93,11 +93,19 @@
               <label class="block text-sm font-medium txt-primary" for="plug-key-brave">
                 {{ $t('aiInfra.webSearch.apiKey') }}
               </label>
+              <!--
+                Chrome ignores autocomplete="off" on a password input and then
+                treats the settings search above as the username of a sign-in
+                form. new-password is the value it honours.
+              -->
               <input
                 id="plug-key-brave"
                 v-model="braveKey"
                 type="password"
-                autocomplete="off"
+                autocomplete="new-password"
+                data-1p-ignore
+                data-lpignore="true"
+                data-bwignore
                 class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
                 :placeholder="
                   braveKeySet
@@ -133,7 +141,10 @@
                 :id="`plug-key-${provider.key}`"
                 v-model="keyDraft[provider.key]"
                 type="password"
-                autocomplete="off"
+                autocomplete="new-password"
+                data-1p-ignore
+                data-lpignore="true"
+                data-bwignore
                 class="flex-1 min-w-0 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
                 :placeholder="
                   provider.keyStatus.maskedKey || $t('aiInfra.webSearch.apiKeyPlaceholder')

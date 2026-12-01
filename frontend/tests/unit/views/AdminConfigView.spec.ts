@@ -147,6 +147,13 @@ async function mountView(path = '/admin/config') {
   return { wrapper, router }
 }
 
+async function searchFor(wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'], value: string) {
+  const input = wrapper.get('[data-testid="input-admin-config-search"]')
+  await input.trigger('keydown', { key: 'a' })
+  await input.setValue(value)
+  return input
+}
+
 const tabIds = (wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'], group: string) =>
   wrapper
     .get(`[data-testid="config-group-${group}"]`)
@@ -253,7 +260,7 @@ describe('AdminConfigView — topics', () => {
   it('finds a setting by key and opens its section', async () => {
     const { wrapper, router } = await mountView()
 
-    await wrapper.get('[data-testid="input-admin-config-search"]').setValue('mailer_dsn')
+    await searchFor(wrapper, 'mailer_dsn')
     const hits = wrapper.findAll('[data-testid="item-admin-config-hit"]')
     expect(hits).toHaveLength(1)
     await hits[0]!.trigger('click')
@@ -265,7 +272,7 @@ describe('AdminConfigView — topics', () => {
   it('sends a hit that lives on AI infrastructure there', async () => {
     const { wrapper, router } = await mountView()
 
-    await wrapper.get('[data-testid="input-admin-config-search"]').setValue('OLLAMA_BASE_URL')
+    await searchFor(wrapper, 'OLLAMA_BASE_URL')
     await wrapper.get('[data-testid="item-admin-config-hit"]').trigger('click')
     await flushPromises()
 
@@ -275,21 +282,40 @@ describe('AdminConfigView — topics', () => {
   it('keeps the password manager out of the search box', async () => {
     const { wrapper } = await mountView()
 
-    // The secret settings below render as password inputs; without this the
-    // browser treats the search box as the username of a sign-in form and
-    // fills the saved account e-mail on every load.
+    // The secret settings below render as password inputs. Chrome treats every
+    // formless control as one sign-in form and ignores autocomplete="off" on
+    // the username slot, so the search has to be its own form.
     const input = wrapper.get('[data-testid="input-admin-config-search"]')
+    const form = input.element.closest('form')
+    expect(form?.getAttribute('autocomplete')).toBe('off')
+    expect(form?.getAttribute('data-testid')).toBe('form-admin-config-search')
     expect(input.attributes('autocomplete')).toBe('off')
     expect(input.attributes('data-1p-ignore')).toBeDefined()
     expect(input.attributes('data-lpignore')).toBe('true')
     expect(input.attributes('data-bwignore')).toBeDefined()
+    expect(input.attributes('data-form-type')).toBe('other')
+  })
+
+  it('drops an autofilled account so the settings stay on screen', async () => {
+    const { wrapper } = await mountView()
+
+    const input = wrapper.get('[data-testid="input-admin-config-search"]')
+    const element = input.element as HTMLInputElement
+    element.value = 'admin@synaplan.com'
+    element.dispatchEvent(
+      new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' })
+    )
+    await flushPromises()
+
+    expect(element.value).toBe('')
+    expect(wrapper.find('[data-testid="state-admin-config-no-hits"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="config-tab-auth"]').exists()).toBe(true)
   })
 
   it('shows one sentence and a clear action when nothing matches', async () => {
     const { wrapper } = await mountView()
 
-    const input = wrapper.get('[data-testid="input-admin-config-search"]')
-    await input.setValue('zzz-nothing')
+    const input = await searchFor(wrapper, 'zzz-nothing')
     expect(wrapper.find('[data-testid="state-admin-config-no-hits"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="btn-admin-config-clear-search"]').trigger('click')
