@@ -51,6 +51,13 @@ project today. Digest candidates, the "other chat" tail
 digest confirmation query leave project messages out. The feedback
 actions are hidden in a project chat (§0 #159).
 
+**Owner walk, 2026-12-01.** In a project chat the model answered "I will
+remember that you are allergic to nuts" although nothing was stored. The
+system prompt of a project turn now tells the model that personal memory
+is closed there and that lasting facts belong in the project's
+instructions (`ChatPromptBlocks::projectMemoryNote`, asserted in the
+20-turn test of G24).
+
 **Owner, 2026-11-30.** Feedback stops at the wall too (#159). §0 #145,
 #146, #147 and the R1 part of #149 are ticked.
 
