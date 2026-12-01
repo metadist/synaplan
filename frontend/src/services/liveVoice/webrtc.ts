@@ -4,7 +4,7 @@ import {
   type LiveVoiceAudioSession,
   type LiveVoiceSocketHandlers,
 } from './audio'
-import { guardMic, swapMicSource } from './micGuard'
+import { carriesSignal, guardMic, swapMicSource } from './micGuard'
 import { watchHeartbeat, whenSocketOpen } from './socket'
 
 /**
@@ -37,8 +37,20 @@ export async function openDirectVoice(input: {
   let remoteSource: MediaStreamAudioSourceNode | null = null
   let remoteAnalyser: AnalyserNode | null = null
   let lastOutLevelAt = 0
+  const guard = guardMic({
+    context: input.context,
+    mic: input.mic,
+    frames: true,
+    onInterrupted: input.handlers.onMicInterrupted,
+    onMic: (stream) => {
+      source = swapMicSource(input.context, source, stream, analyser)
+      sendMic(peer, stream, !muted)
+    },
+  })
   const pumpLevel = () => {
     input.handlers.onLevel(rmsLevel(analyser, samples))
+    // A muted call sends silence on purpose; a live microphone never does.
+    if (muted || carriesSignal(samples)) guard.frame()
     const now = performance.now()
     if (remoteAnalyser && now - lastOutLevelAt >= 100) {
       lastOutLevelAt = now
@@ -49,16 +61,6 @@ export async function openDirectVoice(input: {
   pumpLevel()
 
   for (const track of input.mic.getTracks()) peer.addTrack(track, input.mic)
-  const guard = guardMic({
-    context: input.context,
-    mic: input.mic,
-    frames: false,
-    onInterrupted: input.handlers.onMicInterrupted,
-    onMic: (stream) => {
-      source = swapMicSource(input.context, source, stream, analyser)
-      sendMic(peer, stream, !muted)
-    },
-  })
   peer.createDataChannel('oai-events')
   peer.onconnectionstatechange = () => {
     if (peer.connectionState === 'failed') input.handlers.onSocketClosed()

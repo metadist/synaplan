@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LiveVoiceSocketHandlers } from '@/services/liveVoice/audio'
 import { whileCurrent } from '@/services/liveVoice/handlers'
-import { guardMic, LIVE_MIC_CONSTRAINTS } from '@/services/liveVoice/micGuard'
+import { carriesSignal, guardMic, LIVE_MIC_CONSTRAINTS } from '@/services/liveVoice/micGuard'
 import { HEARTBEAT_MISSES, watchHeartbeat } from '@/services/liveVoice/socket'
 import { MAX_REDIALS, redialDelay } from '@/services/liveVoice/redial'
 import { liveStatusKeys } from '@/services/liveVoice/status'
@@ -270,6 +270,15 @@ describe('live voice microphone guard', () => {
     expect(onInterrupted).not.toHaveBeenCalled()
     expect(getUserMedia).not.toHaveBeenCalled()
     expect(context.resume).not.toHaveBeenCalled()
+  })
+})
+
+describe('live voice analyser samples', () => {
+  it('tells a capturing microphone from a track that delivers nothing', () => {
+    expect(carriesSignal(new Uint8Array(256).fill(128))).toBe(false)
+    const noisy = new Uint8Array(256).fill(128)
+    noisy[40] = 129
+    expect(carriesSignal(noisy)).toBe(true)
   })
 })
 

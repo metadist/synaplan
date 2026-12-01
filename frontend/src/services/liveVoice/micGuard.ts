@@ -197,3 +197,12 @@ function visible(): boolean {
 export function guardMic(input: MicGuardInput): MicGuard {
   return new Guard(input)
 }
+
+/**
+ * A microphone that still captures always carries some noise. Samples that
+ * all sit exactly on the centre line come from a track that delivers
+ * nothing while it still reports itself live.
+ */
+export function carriesSignal(samples: Uint8Array): boolean {
+  return samples.some((value) => value !== 128)
+}
