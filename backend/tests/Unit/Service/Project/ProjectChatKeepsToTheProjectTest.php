@@ -37,6 +37,7 @@ use App\Service\Message\PerfPipelineFlag;
 use App\Service\Message\Routing\RoutingToolset;
 use App\Service\ModelConfigService;
 use App\Service\Project\ProjectMemoryWall;
+use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\PromptService;
 use App\Service\Prompt\TimeContextBuilder;
 use App\Service\RAG\VectorSearchService;
@@ -99,6 +100,7 @@ final class ProjectChatKeepsToTheProjectTest extends TestCase
         self::assertCount(20, $this->modelRequests);
         foreach ($this->modelRequests as $i => $request) {
             self::assertStringNotContainsString(self::MARKER, json_encode($request, JSON_THROW_ON_ERROR), 'model request '.($i + 1).' carries the marker');
+            self::assertStringContainsString(ChatPromptBlocks::projectMemoryNote(), $this->systemPrompt($request), 'model request '.($i + 1).' does not tell the model that nothing is remembered');
         }
         self::assertSame([], array_values(array_filter($this->queued)), 'a project turn queued a memory extraction');
     }
@@ -119,6 +121,22 @@ final class ProjectChatKeepsToTheProjectTest extends TestCase
         self::assertStringContainsString(self::MARKER.' digest', $request);
         self::assertStringContainsString(self::MARKER.' tail', $request);
         self::assertCount(1, array_filter($this->queued), 'a plain turn queues its memory extraction');
+        self::assertStringNotContainsString(ChatPromptBlocks::projectMemoryNote(), $this->systemPrompt($this->modelRequests[0]));
+    }
+
+    /**
+     * @param array<int, mixed> $request
+     */
+    private function systemPrompt(array $request): string
+    {
+        $system = '';
+        foreach ($request as $entry) {
+            if (is_array($entry) && 'system' === ($entry['role'] ?? null) && is_string($entry['content'] ?? null)) {
+                $system .= $entry['content'];
+            }
+        }
+
+        return $system;
     }
 
     private function prompt(int $turn, string $fileText): Message
