@@ -114,6 +114,39 @@ describe('useAutoPersist — chatId watcher', () => {
     ])
   })
 
+  it('held switch: typed text stays and becomes the draft of the chat on screen', async () => {
+    const chatId = ref<number | null>(1008)
+    const held = ref(true)
+    const input = ref('')
+    writeSlot(1008, 'draft of the previous chat')
+
+    useAutoPersist(input, 'chat', chatId, undefined, held)
+    input.value = 'Who are you?'
+    chatId.value = 1009
+    await nextTick()
+    held.value = false
+    await nextTick()
+
+    expect(input.value).toBe('Who are you?')
+    expect(JSON.parse(localStorage.getItem(slotKey(1009))!).message).toBe('Who are you?')
+    expect(JSON.parse(localStorage.getItem(slotKey(1008))!).message).toBe(
+      'draft of the previous chat'
+    )
+  })
+
+  it('held with nothing typed: release loads the draft of the chat on screen', async () => {
+    const chatId = ref<number | null>(1008)
+    const held = ref(true)
+    const input = ref('')
+    writeSlot(1008, 'kept draft')
+
+    useAutoPersist(input, 'chat', chatId, undefined, held)
+    held.value = false
+    await nextTick()
+
+    expect(input.value).toBe('kept draft')
+  })
+
   it('text from the left chat is flushed to its own storage slot', async () => {
     const chatId = ref<number | null>(7)
     const input = ref('unsaved text in chat 7')
@@ -216,6 +249,24 @@ describe('useAttachmentPersist — chatId watcher', () => {
     expect(stored.files.map((f: ComposerFile) => f.file_id)).toEqual([10])
   })
 
+  it('held switch: attachments stay and move to the chat on screen', async () => {
+    const chatId = ref<number | null>(1008)
+    const held = ref(true)
+    const files = ref<ComposerFile[]>([])
+    writeAttachments(1008, [{ file_id: 30, filename: 'old.txt', file_type: 'txt' }])
+
+    useAttachmentPersist(files, 'chat', chatId, undefined, held)
+    files.value = [ready(10, 'one.txt')]
+    chatId.value = 1009
+    await nextTick()
+    held.value = false
+    await nextTick()
+
+    expect(files.value.map((f) => f.file_id)).toEqual([10])
+    expect(JSON.parse(localStorage.getItem(attachKey(1009))!).files[0].file_id).toBe(10)
+    expect(JSON.parse(localStorage.getItem(attachKey(1008))!).files[0].file_id).toBe(30)
+  })
+
   it('null → realId with saved attachments for that chat: the saved ones win', async () => {
     const chatId = ref<number | null>(null)
     const files = ref<ComposerFile[]>([])
@@ -249,6 +300,23 @@ describe('usePastedBlocksPersist — chatId watcher', () => {
     expect(blocks.value).toEqual([{ id: 'b1', content: 'pasted log' }])
     expect(localStorage.getItem(`${STORAGE_PREFIX}pasted_chat`)).toBeNull()
     expect(localStorage.getItem(`${STORAGE_PREFIX}pasted_chat_42`)).not.toBeNull()
+  })
+
+  it('held switch: pasted blocks stay and move to the chat on screen', async () => {
+    const chatId = ref<number | null>(1008)
+    const held = ref(true)
+    const blocks = ref<Array<{ id: string; content: string }>>([])
+
+    usePastedBlocksPersist(blocks, 'chat', chatId, undefined, held)
+    blocks.value = [{ id: 'b1', content: 'pasted log' }]
+    chatId.value = 1009
+    await nextTick()
+    held.value = false
+    await nextTick()
+
+    expect(blocks.value).toEqual([{ id: 'b1', content: 'pasted log' }])
+    expect(localStorage.getItem(`${STORAGE_PREFIX}pasted_chat_1009`)).not.toBeNull()
+    expect(localStorage.getItem(`${STORAGE_PREFIX}pasted_chat_1008`)).toBeNull()
   })
 
   it('real chat switch: blocks of the left chat do not follow', async () => {

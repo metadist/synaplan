@@ -417,6 +417,7 @@
           ref="chatInputRef"
           :is-streaming="isStreaming"
           :send-locked="!assistantThreadReady || freeApiStore.busy"
+          :chat-handover="!assistantThreadReady"
           :is-guest-mode="isGuestMode"
           :banner-visible="
             showPendingPurchaseBanner ||
