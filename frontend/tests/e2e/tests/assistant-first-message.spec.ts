@@ -8,14 +8,20 @@ import { getApiUrl, TIMEOUTS } from '../config/config'
 import { PROMPTS } from '../config/test-data'
 
 const CHAT = selectors.chat
+const ASSISTANTS = selectors.assistants
+
+function activeChatId(page: Page): Promise<string | null> {
+  return page.evaluate(() => window.localStorage.getItem('synaplan_active_chat_id'))
+}
 
 async function publishedAgent(
   request: APIRequestContext,
-  headers: Record<string, string>
+  headers: Record<string, string>,
+  name = `Pin first message ${Date.now()}`
 ): Promise<number> {
   const created = await request.post(`${getApiUrl()}/api/v1/agents`, {
     headers,
-    data: { name: `Pin first message ${Date.now()}` },
+    data: { name },
   })
   expect(created.ok()).toBeTruthy()
   const agentId = ((await created.json()) as { agent: { id: number } }).agent.id
@@ -63,11 +69,11 @@ test.describe('@ci Agents first chat message', () => {
 
     try {
       await page.goto(`/?agentId=${agentId}`)
-      const providerSetup = page.locator('[data-testid="state-provider-setup"]')
+      const providerSetup = page.locator(ASSISTANTS.providerSetup)
       const textInput = page.locator(CHAT.textInput)
       await expect(providerSetup.or(textInput)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
       test.skip(await providerSetup.isVisible(), 'No AI provider is configured for chat')
-      await expect(page.locator('[data-testid="banner-pinned-assistant"]')).toBeVisible({
+      await expect(page.locator(ASSISTANTS.pinnedBanner)).toBeVisible({
         timeout: TIMEOUTS.STANDARD,
       })
 
@@ -76,17 +82,17 @@ test.describe('@ci Agents first chat message', () => {
       await page.locator(CHAT.sendBtn).click()
       await expect.poll(() => seen.length, { timeout: TIMEOUTS.STANDARD }).toBe(1)
       expect(seen[0]).toBe(String(agentId))
-      await expect(page.locator('[data-testid="banner-pinned-assistant"]')).toBeVisible()
+      await expect(page.locator(ASSISTANTS.pinnedBanner)).toBeVisible()
 
       await page.locator(CHAT.textInput).fill('And now?')
       await expect(page.locator(CHAT.sendBtn)).toBeEnabled({ timeout: TIMEOUTS.STANDARD })
       await page.locator(CHAT.sendBtn).click()
       await expect.poll(() => seen.length, { timeout: TIMEOUTS.STANDARD }).toBe(2)
       expect(seen[1]).toBe(String(agentId))
-      await expect(page.locator('[data-testid="banner-pinned-assistant"]')).toBeVisible()
+      await expect(page.locator(ASSISTANTS.pinnedBanner)).toBeVisible()
 
-      await page.locator('[data-testid="btn-pinned-assistant-stop"]').click()
-      await expect(page.locator('[data-testid="banner-pinned-assistant"]')).toBeHidden({
+      await page.locator(ASSISTANTS.pinnedStop).click()
+      await expect(page.locator(ASSISTANTS.pinnedBanner)).toBeHidden({
         timeout: TIMEOUTS.STANDARD,
       })
       await page.locator(CHAT.textInput).fill('Without the assistant')
@@ -105,11 +111,16 @@ test.describe('@ci Agents first chat message', () => {
     credentials,
   }) => {
     test.skip(!(await isAgentsEnabled(request, credentials)), 'AGENTS.ENABLED is off')
-    test.setTimeout(90_000)
+    test.setTimeout(120_000)
 
+    const name = `Start chat walk ${Date.now()}`
+    const question = `Who are you, ${Date.now()}?`
     const headers = await getAuthHeaders(request, credentials)
-    const agentId = await publishedAgent(request, headers)
+    const agentId = await publishedAgent(request, headers, name)
     const chat = new ChatHelper(page)
+    const textInput = page.locator(CHAT.textInput)
+    const userBubbles = page.locator(CHAT.userMessageBubble)
+    const chatIds: string[] = []
 
     try {
       await test.step('Arrange: the last chat holds a conversation', async () => {
@@ -117,9 +128,10 @@ test.describe('@ci Agents first chat message', () => {
         await chat.startNewChat()
         const before = await chat.sendMessage(PROMPTS.CHAT_SMOKE)
         await chat.waitForAnswer(before, true)
+        const id = await activeChatId(page)
+        if (id) chatIds.push(id)
       })
 
-      const seen = await recordSends(page)
       // A slow server: the chat list and the assistant's new chat arrive well
       // after the composer is usable, whether an empty chat is reused or created.
       await page.route(
@@ -130,18 +142,35 @@ test.describe('@ci Agents first chat message', () => {
         }
       )
 
-      await page.goto(`/?agentId=${agentId}`)
-      const textInput = page.locator(CHAT.textInput)
-      await expect(textInput).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-      await textInput.fill('Who are you?')
+      await test.step('Act: Start chat with the assistant and type at once', async () => {
+        await page.goto(`/?agentId=${agentId}`)
+        await expect(textInput).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+        await textInput.fill(question)
+      })
 
-      await expect(page.locator(CHAT.sendBtn)).toBeEnabled({ timeout: TIMEOUTS.STANDARD })
-      await expect(textInput).toHaveValue('Who are you?')
-      await page.locator(CHAT.sendBtn).click()
-      await expect.poll(() => seen.length, { timeout: TIMEOUTS.STANDARD }).toBe(1)
-      expect(seen[0]).toBe(String(agentId))
-      await expect(page.locator('[data-testid="banner-pinned-assistant"]')).toBeVisible()
+      await test.step('Assert: the question is answered in a chat of its own', async () => {
+        await expect(page.locator(CHAT.sendBtn)).toBeEnabled({ timeout: TIMEOUTS.STANDARD })
+        await expect(textInput).toHaveValue(question)
+        const before = await chat.conversationBubbles().count()
+        await page.locator(CHAT.sendBtn).click()
+        await chat.waitForAnswer(before, true)
+        await expect(userBubbles.filter({ hasText: question })).toBeVisible()
+        await expect(userBubbles.filter({ hasText: PROMPTS.CHAT_SMOKE })).toHaveCount(0)
+        const id = await activeChatId(page)
+        if (id) chatIds.push(id)
+      })
+
+      await test.step('Assert: opened again without the link, the chat still talks to the assistant', async () => {
+        await page.goto('/')
+        await expect(userBubbles.filter({ hasText: question })).toBeVisible({
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(page.locator(ASSISTANTS.pinnedBanner)).toContainText(name)
+      })
     } finally {
+      for (const id of new Set(chatIds)) {
+        await request.delete(`${getApiUrl()}/api/v1/chats/${id}`, { headers })
+      }
       await request.delete(`${getApiUrl()}/api/v1/agents/${agentId}`, { headers })
     }
   })

@@ -119,46 +119,68 @@ test.describe('@ci Memories', () => {
     test.setTimeout(TIMEOUTS.EXTREME + TIMEOUTS.VERY_LONG)
     const key = `forget_me_${Date.now()}`
     const value = `forget value ${Date.now()}`
+    const keeperKey = `keep_me_${Date.now()}`
     const chat = new ChatHelper(page)
     const modal = page.locator(MEM.deleteModal)
     const listed = page.locator(MEM.item).filter({ hasText: key }).filter({ visible: true })
+    const keeper = page.locator(MEM.item).filter({ hasText: keeperKey }).filter({ visible: true })
+    const memoryIds: number[] = []
+    const chatIds: string[] = []
+
+    const saveMemory = async (memoryKey: string, memoryValue: string) => {
+      const created = await page.request.post(`${getApiUrl()}/api/v1/user/memories`, {
+        data: { category: 'preferences', key: memoryKey, value: memoryValue },
+      })
+      expect(created.ok(), `create memory: ${created.status()}`).toBeTruthy()
+      memoryIds.push(((await created.json()) as { memory: { id: number } }).memory.id)
+    }
 
     const askToForget = async () => {
       await chat.startNewChat()
       await chat.waitForAnswer(await chat.sendMessage(`Please forget: ${key}`))
+      const id = await page.evaluate(() => window.localStorage.getItem('synaplan_active_chat_id'))
+      if (id) chatIds.push(id)
       await expect(modal).toBeVisible({ timeout: TIMEOUTS.LONG })
       await expect(modal).toContainText(value)
     }
 
-    await test.step('Arrange: a saved memory, and the chat open', async () => {
-      const created = await page.request.post(`${getApiUrl()}/api/v1/user/memories`, {
-        data: { category: 'preferences', key, value },
+    try {
+      await test.step('Arrange: two saved memories, and the chat open', async () => {
+        await saveMemory(key, value)
+        await saveMemory(keeperKey, `keep value ${Date.now()}`)
+        await openApp(page)
       })
-      expect(created.ok(), `create memory: ${created.status()}`).toBeTruthy()
-      await openApp(page)
-    })
 
-    await test.step('Act: ask to forget it, then Undo', async () => {
-      await askToForget()
-      await page.locator(MEM.btnDeleteUndo).click()
-      await expect(modal).toBeHidden()
-    })
+      await test.step('Act: ask to forget one, then Undo', async () => {
+        await askToForget()
+        await page.locator(MEM.btnDeleteUndo).click()
+        await expect(modal).toBeHidden()
+      })
 
-    await test.step('Assert: the memory is still listed', async () => {
-      await openMemories(page)
-      await expect(listed).toHaveCount(1, { timeout: TIMEOUTS.STANDARD })
-    })
+      await test.step('Assert: the memory is still listed', async () => {
+        await openMemories(page)
+        await expect(listed).toHaveCount(1, { timeout: TIMEOUTS.STANDARD })
+      })
 
-    await test.step('Act: ask again and confirm Delete', async () => {
-      await openApp(page)
-      await askToForget()
-      await page.locator(MEM.btnDeleteConfirm).click()
-      await expect(modal).toBeHidden()
-    })
+      await test.step('Act: ask again and confirm Delete', async () => {
+        await openApp(page)
+        await askToForget()
+        await page.locator(MEM.btnDeleteConfirm).click()
+        await expect(modal).toBeHidden()
+      })
 
-    await test.step('Assert: the memory is gone after a reload', async () => {
-      await openMemories(page)
-      await expect(listed).toHaveCount(0, { timeout: TIMEOUTS.STANDARD })
-    })
+      await test.step('Assert: after a reload only the other memory is listed', async () => {
+        await openMemories(page)
+        await expect(keeper).toHaveCount(1, { timeout: TIMEOUTS.STANDARD })
+        await expect(listed).toHaveCount(0)
+      })
+    } finally {
+      for (const id of memoryIds) {
+        await page.request.delete(`${getApiUrl()}/api/v1/user/memories/${id}`)
+      }
+      for (const id of new Set(chatIds)) {
+        await page.request.delete(`${getApiUrl()}/api/v1/chats/${id}`)
+      }
+    }
   })
 })
