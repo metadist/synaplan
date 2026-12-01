@@ -127,6 +127,13 @@
             >
               {{ $t('mcpServers.signInHost', { host: server.oauth_sign_in_host }) }}
             </p>
+            <p
+              v-if="isBuiltIn(server)"
+              class="txt-secondary text-xs"
+              :data-testid="`mcp-built-in-${server.id}`"
+            >
+              {{ $t('mcpServers.builtInHint') }}
+            </p>
           </div>
           <span
             class="text-xs px-2 py-1 rounded-full"
@@ -200,6 +207,17 @@
               }}
             </button>
             <button
+              v-if="isBuiltIn(server)"
+              type="button"
+              class="text-sm text-[var(--brand)] hover:underline"
+              :disabled="togglingId === server.id"
+              :data-testid="`btn-mcp-toggle-${server.id}`"
+              @click="toggleBuiltIn(server)"
+            >
+              {{ server.enabled ? $t('mcpServers.turnOff') : $t('mcpServers.turnOn') }}
+            </button>
+            <button
+              v-if="!isBuiltIn(server)"
               type="button"
               class="text-sm text-[var(--brand)] hover:underline"
               :data-testid="`btn-mcp-edit-${server.id}`"
@@ -208,6 +226,7 @@
               {{ $t('common.edit') }}
             </button>
             <button
+              v-if="!isBuiltIn(server)"
               type="button"
               class="text-sm text-red-500 hover:underline"
               :data-testid="`btn-mcp-delete-${server.id}`"
@@ -726,6 +745,26 @@ const removeServer = async (server: McpServer) => {
     await load()
   } catch {
     error(t('mcpServers.deleteFailed'))
+  }
+}
+
+/** The paired cloud's server is set up by the installation: no address, no key, no sign-in to edit. */
+const isBuiltIn = (server: McpServer): boolean =>
+  (server.auth_mode as string | undefined) === 'oidc'
+
+const togglingId = ref<number | null>(null)
+
+const toggleBuiltIn = async (server: McpServer) => {
+  if (server.id === undefined) return
+  togglingId.value = server.id
+  try {
+    await mcpServersApi.update(server.id, { enabled: !server.enabled })
+    success(t('mcpServers.saved'))
+    await load()
+  } catch (err) {
+    error(err instanceof Error && err.message ? err.message : t('mcpServers.saveFailed'))
+  } finally {
+    togglingId.value = null
   }
 }
 

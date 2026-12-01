@@ -106,6 +106,10 @@ final readonly class ConnectedSystemsHint
             return [];
         }
 
+        // The sorter is the first reader of a turn: a person's built-in
+        // server of the paired cloud is there from their first message on.
+        $this->toolRegistry->ensureBuiltIn($userId);
+
         $lines = [];
         foreach ($this->servers->findEnabledByUser($userId) as $server) {
             $lines[] = $this->describe($server);

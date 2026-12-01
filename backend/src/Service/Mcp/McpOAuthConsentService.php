@@ -68,6 +68,11 @@ final readonly class McpOAuthConsentService
         if ($server->getUserId() !== $ownerId) {
             throw new McpOAuthException('Server not found');
         }
+        // The built-in server of the paired cloud signs in with the person's
+        // identity provider token. A consent would turn it into another kind of row.
+        if ($server->isOidc()) {
+            throw new McpOAuthException('This connection is set up by your administrator and needs no sign-in');
+        }
         if (!$this->config->isClientEnabled($ownerId)) {
             throw new McpOAuthException('Calls to MCP servers are turned off', McpOAuthFailure::CallsOff);
         }

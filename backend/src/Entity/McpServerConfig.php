@@ -32,6 +32,15 @@ class McpServerConfig
     public const AUTH_MODE_BEARER = 'bearer';
     public const AUTH_MODE_OAUTH = 'oauth';
 
+    /**
+     * The built-in server of the cloud that shares this installation's
+     * identity provider: the bearer is the owner's own identity provider
+     * access token of the running request, nothing is stored. Only the
+     * installation creates such a row, so it is not in {@see AUTH_MODES}.
+     */
+    public const AUTH_MODE_OIDC = 'oidc';
+
+    /** The modes a person may choose for a server they add themselves. */
     public const AUTH_MODES = [self::AUTH_MODE_NONE, self::AUTH_MODE_BEARER, self::AUTH_MODE_OAUTH];
 
     #[ORM\Id]
@@ -72,8 +81,9 @@ class McpServerConfig
     private string $toolPolicy = '{}';
 
     /**
-     * How this server authenticates: `none`, `bearer` (static header, default)
-     * or `oauth` (RFC 9728 discovery + PKCE consent).
+     * How this server authenticates: `none`, `bearer` (static header, default),
+     * `oauth` (RFC 9728 discovery + PKCE consent) or `oidc` (built-in, see
+     * {@see AUTH_MODE_OIDC}).
      */
     #[ORM\Column(name: 'BAUTHMODE', length: 16, options: ['default' => self::AUTH_MODE_BEARER])]
     private string $authMode = self::AUTH_MODE_BEARER;
@@ -259,6 +269,11 @@ class McpServerConfig
     public function isOAuth(): bool
     {
         return self::AUTH_MODE_OAUTH === $this->authMode;
+    }
+
+    public function isOidc(): bool
+    {
+        return self::AUTH_MODE_OIDC === $this->authMode;
     }
 
     public function getDecryptedOAuthState(EncryptionService $encryptionService): McpOAuthState
