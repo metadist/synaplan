@@ -123,7 +123,7 @@ services:
       start_period: 120s
 
   db:
-    image: mariadb:13.0.2
+    image: mariadb:13.1.2
     command: --max-allowed-packet=256M --innodb-buffer-pool-size=512M
     environment:
       MARIADB_DATABASE: synaplan
