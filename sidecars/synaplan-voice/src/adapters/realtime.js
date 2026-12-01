@@ -1,4 +1,5 @@
 import WebSocket from 'ws'
+import { watchProvider } from '../liveness.js'
 import { createTurnAssembler } from '../turns.js'
 
 function listen(map, event, fn) {
@@ -24,6 +25,7 @@ export function createRealtimeAdapter({
   countTextItems = false,
   omitAudioFormat = false,
   headers,
+  pingMs,
 } = {}) {
   const listeners = new Map()
   let ws = null
@@ -80,6 +82,7 @@ export function createRealtimeAdapter({
           if (!opened) reject(error)
           else emit(listeners, 'error', error)
         })
+        watchProvider(ws, (error) => emit(listeners, 'error', error), pingMs)
         ws.on('open', () => send(sessionUpdate(config, { omitAudioFormat })))
         ws.on('message', (raw) => {
           let event

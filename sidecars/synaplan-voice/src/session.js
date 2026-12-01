@@ -1,6 +1,7 @@
 import { createLiveSideband } from './adapters/openai.js'
 import { createOpenAiRealtimeAdapter } from './adapters/realtime.js'
 import { sign } from './hmac.js'
+import { createPonger, PING_INTERVAL_MS, watchSocket } from './liveness.js'
 import { exchangeSdp } from './webrtc.js'
 
 export const AUDIO_BUFFER_LIMIT = 1_000_000
@@ -129,6 +130,22 @@ export function handleConnection(socket, request, deps) {
   const send = (payload) => {
     if (clientSocket && clientSocket.readyState === 1) clientSocket.send(JSON.stringify(payload))
   }
+
+  const pong = createPonger(send)
+  const pingMs = Number(deps.pingMs ?? PING_INTERVAL_MS)
+  // A client that stopped answering is closed here; the close event ends
+  // the call, or parks it for a CarPlay reconnect.
+  const watchClient = (next) => watchSocket(next, {
+    intervalMs: pingMs,
+    onDead: () => log({ event: 'client_unresponsive' }),
+  })
+  // Sent with every ready frame: this gateway answers the client's ping.
+  const readyFrame = (config) => ({
+    type: 'ready',
+    audio: config?.audio,
+    allowedSeconds: config?.allowedSeconds,
+    heartbeat: true,
+  })
 
   const post = async (path, payload, timeoutMs = CALLBACK_TIMEOUT_MS) => {
     const body = JSON.stringify(payload)
@@ -269,15 +286,19 @@ export function handleConnection(socket, request, deps) {
   }
 
   const ask = async (question, reply) => {
+    let text = ''
     try {
       const result = await post(`/internal/voice/sessions/${sessionId}/delegate`, { question }, DELEGATE_TIMEOUT_MS)
       const frame = artifactFrame(result.json)
       if (frame) send(frame)
-      reply(String(result.json.text ?? ''))
+      text = String(result.json.text ?? '')
     } catch {
-      reply('')
       log({ event: 'delegate_failed' })
     }
+    reply(text)
+    // No answer means nothing is spoken, so no audio moves the client on
+    // from "thinking". The call is listening again.
+    if (text.trim() === '' && !ended) send({ type: 'state', state: 'listening' })
   }
 
   void (async () => {
@@ -428,11 +449,7 @@ export function handleConnection(socket, request, deps) {
       await finish('network_lost')
       return
     }
-    send({
-      type: 'ready',
-      audio: config.audio,
-      allowedSeconds: config.allowedSeconds,
-    })
+    send(readyFrame(config))
     log({ event: 'ready' })
     if (tickMs > 0) tickTimer = setInterval(() => { void reportUsage() }, tickMs)
     if (idleMs > 0) {
@@ -453,6 +470,10 @@ export function handleConnection(socket, request, deps) {
       if (wantOffer && early?.type === 'offer') {
         wantOffer = false
         offerResolve(String(early.sdp ?? ''))
+        return
+      }
+      if (early?.type === 'ping') {
+        if (!ended) pong()
         return
       }
     }
@@ -502,11 +523,8 @@ export function handleConnection(socket, request, deps) {
         next.on('message', onMessage)
         next.on('error', () => next.terminate?.())
         next.on('close', () => onClose(next))
-        send({
-          type: 'ready',
-          audio: lastConfig?.audio,
-          allowedSeconds: lastConfig?.allowedSeconds,
-        })
+        watchClient(next)
+        send(readyFrame(lastConfig))
       },
     })
   }
@@ -514,6 +532,7 @@ export function handleConnection(socket, request, deps) {
   // and every conversation on this process dies. The close event follows.
   socket.on('error', () => socket.terminate?.())
   socket.on('close', () => onClose(socket))
+  watchClient(socket)
 }
 
 const NATIVE_ORIGINS = new Set([

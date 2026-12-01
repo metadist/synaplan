@@ -4,6 +4,8 @@ import {
   type LiveVoiceAudioSession,
   type LiveVoiceSocketHandlers,
 } from './audio'
+import { guardMic, swapMicSource } from './micGuard'
+import { watchHeartbeat, whenSocketOpen } from './socket'
 
 /**
  * OpenAI audio goes peer-to-peer. The WebSocket only carries the offer,
@@ -19,6 +21,7 @@ export async function openDirectVoice(input: {
 }): Promise<LiveVoiceAudioSession> {
   throwIfLiveVoiceAborted(input.signal)
   const socket = new WebSocket(input.wsUrl)
+  const stopHeartbeat = watchHeartbeat(socket, () => input.handlers.onSocketClosed())
   const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] })
   const remote = new Audio()
   remote.autoplay = true
@@ -26,7 +29,7 @@ export async function openDirectVoice(input: {
   let muted = false
   let levelTimer = 0
 
-  const source = input.context.createMediaStreamSource(input.mic)
+  let source = input.context.createMediaStreamSource(input.mic)
   const analyser = input.context.createAnalyser()
   analyser.fftSize = 256
   source.connect(analyser)
@@ -46,6 +49,16 @@ export async function openDirectVoice(input: {
   pumpLevel()
 
   for (const track of input.mic.getTracks()) peer.addTrack(track, input.mic)
+  const guard = guardMic({
+    context: input.context,
+    mic: input.mic,
+    frames: false,
+    onInterrupted: input.handlers.onMicInterrupted,
+    onMic: (stream) => {
+      source = swapMicSource(input.context, source, stream, analyser)
+      sendMic(peer, stream, !muted)
+    },
+  })
   peer.createDataChannel('oai-events')
   peer.onconnectionstatechange = () => {
     if (peer.connectionState === 'failed') input.handlers.onSocketClosed()
@@ -67,6 +80,8 @@ export async function openDirectVoice(input: {
     if (stopped) return
     stopped = true
     closed = true
+    stopHeartbeat()
+    guard.stop()
     window.cancelAnimationFrame(levelTimer)
     remoteSource?.disconnect()
     peer.close()
@@ -91,7 +106,7 @@ export async function openDirectVoice(input: {
       return
     }
     if (message.type === 'offer_required') {
-      void sendOffer().catch(() => input.handlers.onSocketClosed())
+      void sendOffer(peer, socket).catch(() => input.handlers.onSocketClosed())
       return
     }
     if (message.type === 'answer' && message.sdp) {
@@ -108,14 +123,7 @@ export async function openDirectVoice(input: {
   }
 
   try {
-    await new Promise<void>((resolve, reject) => {
-      if (input.signal?.aborted) {
-        reject(new DOMException('The operation was aborted.', 'AbortError'))
-        return
-      }
-      socket.onopen = () => resolve()
-      socket.onerror = () => reject(new Error('socket'))
-    })
+    await whenSocketOpen(socket, input.signal)
     throwIfLiveVoiceAborted(input.signal)
   } catch (error) {
     input.signal?.removeEventListener('abort', stop)
@@ -123,19 +131,11 @@ export async function openDirectVoice(input: {
     throw error
   }
 
-  async function sendOffer(): Promise<void> {
-    const offer = await peer.createOffer()
-    await peer.setLocalDescription(offer)
-    await waitForIce(peer)
-    if (socket.readyState !== WebSocket.OPEN || !peer.localDescription) return
-    socket.send(JSON.stringify({ type: 'offer', sdp: peer.localDescription.sdp }))
-  }
-
   return {
     setMuted(next: boolean) {
       muted = next
-      input.mic.getTracks().forEach((track) => {
-        track.enabled = !muted
+      peer.getSenders().forEach((sender) => {
+        if (sender.track) sender.track.enabled = !muted
       })
       if (socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: next ? 'mute' : 'unmute' }))
@@ -149,6 +149,23 @@ export async function openDirectVoice(input: {
       stop()
     },
   }
+}
+
+async function sendOffer(peer: RTCPeerConnection, socket: WebSocket): Promise<void> {
+  const offer = await peer.createOffer()
+  await peer.setLocalDescription(offer)
+  await waitForIce(peer)
+  if (socket.readyState !== WebSocket.OPEN || !peer.localDescription) return
+  socket.send(JSON.stringify({ type: 'offer', sdp: peer.localDescription.sdp }))
+}
+
+/** The peer keeps its sender; only the track under it is the new microphone. */
+function sendMic(peer: RTCPeerConnection, stream: MediaStream, enabled: boolean): void {
+  const track = stream.getAudioTracks()[0]
+  if (!track) return
+  track.enabled = enabled
+  const sender = peer.getSenders().find((item) => item.track?.kind === 'audio')
+  void sender?.replaceTrack(track).catch(() => undefined)
 }
 
 function rmsLevel(analyser: AnalyserNode, samples: Uint8Array<ArrayBuffer>): number {
