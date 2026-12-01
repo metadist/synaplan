@@ -133,10 +133,16 @@ fixed on the branch with a test:
   the pre-processor's lists); the model saw it only through the library.
   The pre-processor now reads a mail not read yet through the mail intake.
 
+A failed row said only "could not be made searchable, try again", even for
+an encrypted mail. `BFILES.BFAILURE` (owner approved, 2026-12-01) now keeps
+a short reason code while the file is failed; the row's tooltip says it in
+five languages (`files.failure.*`). Walking it found two more faults, both
+fixed: an empty "Make searchable" retry left the row "Not searchable"
+instead of failed, and the list was not reloaded after a failed retry.
+
 ### Known limits
 
-- After the upload, a failed mail's row says only "could not be made
-  searchable"; the sentence is not stored (that needs a column).
+- Toasts after a failed read still carry the server's English sentence.
 - Deleting a mail does not ask about its attachments; they stay. The
   question belongs to the project page (PJ52).
 - In a chat the model gets the mail's text and its attachments' names; an
