@@ -55,7 +55,7 @@ Auslieferung) sind gemergt, ebenso **PJ6** (Kostenlimit und Kreiserkennung). PJ7
 geteilt: **PJ7a** (Chat-Suche und Dateien per ID) ist gemergt. Gemergt sind auch die Bildkosten
 im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt-Items
 über die API, #3307) und **PJ48** (Memory-Mauer, #3358). PJ7c ist geparkt (Owner,
-2026-11-27). **PJ49** (Mails sind Dateien) ist offen; danach kommt **PJ50** (Abschnitt 9).
+2026-11-27). **PJ49** (Mails sind Dateien) ist offen als #3371; danach kommt **PJ50** (Abschnitt 9).
 
 | Schritt | Zustand | PR |
 | ------- | ------- | -- |
@@ -86,7 +86,7 @@ im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt
 | PJ30 Projekt-Items über die API (Flag aus) | gemergt | #3307 |
 | Release-Plan (§0 #133–#158, `06_release_plan.md`) | gemergt (Doku) | #3343 |
 | PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | gemergt | #3358 |
-| PJ49 Mails sind Dateien, mit Anhängen (Flag aus) | offen | — |
+| PJ49 Mails sind Dateien, mit Anhängen (Flag aus) | offen | [#3371](https://github.com/metadist/synaplan/pull/3371) |
 | PJ50 Projektdateien sortieren sich in Gruppen | **nächster Schritt** | — |
 | PJ51–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
 
