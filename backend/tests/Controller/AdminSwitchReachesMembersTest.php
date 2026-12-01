@@ -1,0 +1,280 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Entity\Chat;
+use App\Entity\User;
+use App\Service\Admin\SystemConfig\SystemConfigSchema;
+use App\Tests\Trait\AuthenticatedTestTrait;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+/**
+ * A switch an administrator flips under System configuration reaches every
+ * member on their very next request.
+ *
+ * Each case saves the switch through the admin API, then asks as a member (or
+ * a visitor) in the same process, the way a long-running worker serves them:
+ * the feature refuses and the runtime config the web app reads says so.
+ * Switching back restores both. The switches come from the schema, so a new
+ * boolean setting fails here until it has a probe or a reason it has none.
+ */
+final class AdminSwitchReachesMembersTest extends WebTestCase
+{
+    use AuthenticatedTestTrait;
+
+    private const PASSWORD = 'Switch-Probe-Pass-123!';
+
+    /**
+     * field key => what a member sees.
+     *
+     * `request`: [method, path, JSON body]; `{chat}` is a chat of the member,
+     * `{uuid}` a random id, `{email}` the member's address. Without a request
+     * the runtime config is the whole member-facing effect.
+     * `refuse`: the stored value that takes the feature away ('false' unless
+     * the switch is inverted). `off` / `on`: [status, subset of the JSON body;
+     * a nested `[]` means an empty list, a top-level `[]` skips the body].
+     * `runtime`: dotted path in GET /api/v1/config/runtime that carries the
+     * stored value. `needs`: switches that must be on for the probe to matter.
+     *
+     * @var array<string, array{request?: array{string, string, array<string, string>}, caller?: 'visitor', refuse?: string, off?: array{int, array<string, mixed>}, on?: array{int, array<string, mixed>}, runtime?: string, needs?: array<string, string>}>
+     */
+    private const PROBES = [
+        'SAVEDTASKS_ENABLED' => ['request' => ['GET', '/api/v1/saved-tasks', []], 'off' => [404, []], 'on' => [200, ['tasks' => []]], 'runtime' => 'features.savedTasks'],
+        'FEATURE_AGENTS_ENABLED' => ['request' => ['GET', '/api/v1/agents', []], 'off' => [404, []], 'on' => [200, ['success' => true]], 'runtime' => 'features.agentsEnabled'],
+        'FEATURE_BUNDLE_ENABLED' => ['request' => ['GET', '/api/v1/bundle/sections', []], 'off' => [404, []], 'on' => [200, ['success' => true]], 'runtime' => 'features.bundleEnabled'],
+        'FEATURE_IAM_GROUPS_ENABLED' => ['request' => ['GET', '/api/v1/groups/mine', []], 'off' => [404, []], 'on' => [200, ['groups' => []]], 'runtime' => 'features.iamGroups'],
+        'FEATURE_IAM_SHARING_ENABLED' => ['request' => ['GET', '/api/v1/me/shared?kind=conversation', []], 'off' => [404, []], 'on' => [200, ['items' => []]], 'runtime' => 'features.iamSharing', 'needs' => ['FEATURE_IAM_GROUPS_ENABLED' => 'true']],
+        'FEATURE_IAM_USER_SEARCH_ENABLED' => ['request' => ['GET', '/api/v1/iam/subjects?q=ab', []], 'off' => [200, ['personScope' => 'shared-group']], 'on' => [200, ['personScope' => 'everyone']], 'needs' => ['FEATURE_IAM_GROUPS_ENABLED' => 'true', 'FEATURE_IAM_SHARING_ENABLED' => 'true']],
+        'FEATURE_MULTITASK_URL_FETCH_ENABLED' => ['request' => ['GET', '/api/v1/url-watches', []], 'off' => [404, []], 'on' => [200, ['watches' => []]]],
+        'FEATURE_TOOLS_REGISTRY_ENABLED' => ['request' => ['GET', '/api/v1/tools', []], 'off' => [404, ['success' => false]], 'on' => [200, ['success' => true]], 'runtime' => 'features.toolsRegistryEnabled'],
+        'FEATURE_TOOLS_APPROVALS_ENABLED' => ['request' => ['GET', '/api/v1/approvals', []], 'off' => [404, ['success' => false]], 'on' => [200, ['approvals' => []]], 'runtime' => 'features.toolsApprovalsEnabled'],
+        'FEATURE_TOOLS_CUSTOM_HTTP_ENABLED' => ['request' => ['GET', '/api/v1/tools/custom', []], 'off' => [404, ['success' => false]], 'on' => [200, ['tools' => []]], 'runtime' => 'features.toolsCustomHttpEnabled'],
+        'FEATURE_DESKTOP_AGENT_ENABLED' => ['request' => ['GET', '/api/v1/desktop/devices', []], 'off' => [404, []], 'on' => [200, ['devices' => []]], 'runtime' => 'features.desktopAgentEnabled'],
+        'FEATURE_PLATFORM_LINKS_ENABLED' => ['request' => ['GET', '/api/v1/me/platform-links', []], 'off' => [404, []], 'on' => [200, ['links' => []]], 'runtime' => 'features.platformLinksEnabled'],
+        'FEATURE_WORKFLOWS_BUILDER_ENABLED' => ['runtime' => 'features.workflowsBuilderEnabled'],
+        'FEATURE_DOCUMENT_TOOLS_ENABLED' => ['runtime' => 'features.documentToolsEnabled'],
+        'CHAT_EXPORT_ENABLED' => ['request' => ['GET', '/api/v1/chats/{chat}/export?format=json', []], 'off' => [403, []], 'on' => [200, []], 'runtime' => 'chatActions.export'],
+        'CHAT_SHARE_ENABLED' => ['request' => ['POST', '/api/v1/chats/{chat}/share', ['enable' => 'true']], 'off' => [403, []], 'on' => [200, ['success' => true]], 'runtime' => 'chatActions.share'],
+        'MCP_CLIENT_ENABLED' => ['request' => ['GET', '/api/v1/apps/notion', []], 'off' => [404, []], 'on' => [200, ['status' => 'not_connected']], 'needs' => ['MCP_OAUTH_CONNECTORS_ENABLED' => 'true']],
+        'MCP_OAUTH_CONNECTORS_ENABLED' => ['request' => ['GET', '/api/v1/apps/notion', []], 'off' => [404, []], 'on' => [200, ['status' => 'not_connected']], 'needs' => ['MCP_CLIENT_ENABLED' => 'true']],
+        'M365_ENABLED' => ['request' => ['GET', '/api/v1/connections/m365/status', []], 'off' => [200, ['available' => false]], 'on' => [200, ['available' => true]], 'needs' => ['M365_CLIENT_ID' => 'switch-probe-client', 'M365_CLIENT_SECRET' => 'switch-probe-secret']],
+        'DROPBOX_ENABLED' => ['request' => ['GET', '/api/v1/connections/dropbox/status', []], 'off' => [200, ['available' => false]], 'on' => [200, ['available' => true]], 'needs' => ['DROPBOX_APP_KEY' => 'switch-probe-key', 'DROPBOX_APP_SECRET' => 'switch-probe-secret']],
+        'REGISTRATION_ENABLED' => ['caller' => 'visitor', 'request' => ['POST', '/api/v1/auth/register', ['email' => '{email}', 'password' => self::PASSWORD]], 'off' => [403, ['code' => 'SIGNUP_CLOSED']], 'on' => [200, ['success' => true]], 'runtime' => 'auth.registrationEnabled'],
+        'SIGNUP_PAUSED' => ['caller' => 'visitor', 'refuse' => 'true', 'request' => ['POST', '/api/v1/auth/register', ['email' => '{email}', 'password' => self::PASSWORD]], 'off' => [503, ['code' => 'SIGNUP_PAUSED']], 'on' => [200, ['success' => true]], 'runtime' => 'auth.signupPaused'],
+        'GUEST_CHAT_ENABLED' => ['caller' => 'visitor', 'request' => ['GET', '/api/v1/guest/session/{uuid}', []], 'off' => [403, ['code' => 'GUEST_CHAT_DISABLED']], 'on' => [404, []], 'runtime' => 'auth.guestChatEnabled'],
+        'CHAT_WELCOME_SHOW_STORE_CARDS' => ['runtime' => 'chatWelcome.showStoreCards'],
+        'CHAT_WELCOME_SHOW_WIDGET_PROMO' => ['runtime' => 'chatWelcome.showWidgetPromo'],
+        'BRAND_SHOW_POWERED_BY' => ['runtime' => 'branding.showPoweredBy'],
+        'USAGE_TAXIMETER_ENABLED' => ['runtime' => 'usageTaximeter.enabled'],
+        'PROGRESS_SHOW_STEPS' => ['runtime' => 'progressNarration.steps'],
+        'PROGRESS_SHOW_MODELS' => ['runtime' => 'progressNarration.models'],
+        'PROGRESS_SHOW_TIMINGS' => ['runtime' => 'progressNarration.timings'],
+        'MARKETING_NEWS_ENABLED' => ['caller' => 'visitor', 'runtime' => 'marketingNews.enabled'],
+        'CHAT_ARTIFACTS_ENABLED' => ['runtime' => 'modules.chat_artifacts.configured'],
+    ];
+
+    /** Boolean settings without a member-facing effect a request can observe. */
+    private const NO_MEMBER_PROBE = [
+        'FEATURE_IAM_GROUP_POLICIES_ENABLED' => 'Arms the group layer of other switches and the admin group-config routes.',
+        'FEATURE_IAM_DIRECTORY_SYNC_ENABLED' => 'Runs only while an OIDC sign-in maps directory groups.',
+        'FEATURE_AGENTS_ROUTABLE_ENABLED' => 'Changes which assistant the chat router may pick; no route of its own.',
+        'FEATURE_SEARCH_AI_ENABLED' => 'Also needs a tools model, which the test stack does not bind; SearchInterpretControllerTest covers off.',
+        'PLAN_LIMITS_WITHOUT_BILLING' => 'Billing is configured in the test stack, so plan limits apply either way.',
+        'MEDIA_ASYNC_JOBS_ENABLED' => 'Decides whether chat media runs detached; the reply is the same.',
+        'MULTITASK_ROUTING_ENABLED' => 'Chooses the turn dispatcher inside a chat turn.',
+        'CONVERSATION_SUMMARY_ENABLED' => 'Background summary refresh only.',
+        'DIGEST_ENABLED' => 'Background digest run and memory context only.',
+        'COMPUTE_ENABLED' => 'The test stack has no compute sidecar, so turning it on is refused (ComputeSettingGuard).',
+        'COMPUTE_WORKSPACES_ENABLED' => 'Needs compute on, which the test stack refuses; the compute module gate answers first.',
+        'COMPUTE_EGRESS_ENABLED' => 'Takes effect inside a code run only.',
+        'COMPUTE_EGRESS_REQUIRES_APPROVAL' => 'Takes effect inside a code run only.',
+    ];
+
+    /** Module gates hide routes while their module is absent; ModuleRoutesGateContractTest walks every one. */
+    private const MODULE_GATE_PREFIX = 'FEATURE_MODULES_GATE_';
+
+    private KernelBrowser $client;
+
+    private User $admin;
+
+    private User $member;
+
+    protected function setUp(): void
+    {
+        self::ensureKernelShutdown();
+        $this->client = static::createClient();
+        $this->client->disableReboot();
+    }
+
+    public function testEveryBooleanAdminSwitchHasAProbeOrAReasonItHasNone(): void
+    {
+        $unlisted = array_values(array_filter(
+            self::booleanSwitches(),
+            static fn (string $key): bool => !isset(self::PROBES[$key]) && !isset(self::NO_MEMBER_PROBE[$key]) && !str_starts_with($key, self::MODULE_GATE_PREFIX),
+        ));
+
+        self::assertSame([], $unlisted, "Boolean admin switches without a member probe (add one to PROBES, or a reason to NO_MEMBER_PROBE):\n".implode("\n", $unlisted));
+    }
+
+    public function testEveryListedKeyIsStillABooleanAdminSwitch(): void
+    {
+        $listed = [...array_keys(self::PROBES), ...array_keys(self::NO_MEMBER_PROBE)];
+
+        self::assertSame([], array_values(array_diff($listed, self::booleanSwitches())));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function probedSwitches(): iterable
+    {
+        foreach (array_keys(self::PROBES) as $key) {
+            yield $key => [$key];
+        }
+    }
+
+    #[DataProvider('probedSwitches')]
+    public function testSwitchingOffReachesTheNextRequestAndSwitchingOnRestoresIt(string $key): void
+    {
+        $probe = self::PROBES[$key];
+        $refuse = $probe['refuse'] ?? 'false';
+        $allow = 'true' === $refuse ? 'false' : 'true';
+        $this->admin = $this->createUser('ADMIN');
+        $this->member = $this->createUser('PRO');
+        $chatId = $this->createChat($this->member);
+
+        foreach ($probe['needs'] ?? [] as $needed => $value) {
+            $this->save($needed, $value);
+        }
+
+        foreach ([$refuse => $probe['off'] ?? null, $allow => $probe['on'] ?? null] as $stored => $expected) {
+            $stored = (string) $stored;
+            $this->save($key, $stored);
+            $visitor = 'visitor' === ($probe['caller'] ?? null);
+
+            if (isset($probe['request'], $expected)) {
+                [$status, $body] = $this->ask($probe['request'], $visitor, $chatId);
+                self::assertSame($expected[0], $status, sprintf('%s=%s: %s %s answered %d %s', $key, $stored, $probe['request'][0], $probe['request'][1], $status, json_encode($body)));
+                self::assertTrue([] === $expected[1] || self::contains($expected[1], $body), sprintf('%s=%s: body %s does not contain %s', $key, $stored, json_encode($body), json_encode($expected[1])));
+            }
+
+            if (isset($probe['runtime'])) {
+                $runtime = $this->runtimeValue($probe['runtime'], $visitor);
+                self::assertSame('true' === $stored, $runtime, sprintf('%s=%s: runtime config %s is %s', $key, $stored, $probe['runtime'], json_encode($runtime)));
+            }
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function booleanSwitches(): array
+    {
+        $switches = [];
+        foreach (static::getContainer()->get(SystemConfigSchema::class)->fields() as $key => $field) {
+            if ('boolean' === $field->type && $field->isStoredInDatabase()) {
+                $switches[] = $key;
+            }
+        }
+
+        return $switches;
+    }
+
+    private function save(string $key, string $value): void
+    {
+        $this->signIn($this->admin);
+        $this->client->request('PUT', '/api/v1/admin/config/values', [], [], ['CONTENT_TYPE' => 'application/json'], json_encode(['key' => $key, 'value' => $value], \JSON_THROW_ON_ERROR));
+        self::assertResponseIsSuccessful(sprintf('saving %s=%s: %s', $key, $value, $this->client->getResponse()->getContent()));
+    }
+
+    /**
+     * @param array{string, string, array<string, string>} $request
+     *
+     * @return array{int, mixed}
+     */
+    private function ask(array $request, bool $visitor, int $chatId): array
+    {
+        [$method, $path, $body] = $request;
+        $visitor ? $this->client->getCookieJar()->clear() : $this->signIn($this->member);
+        $fill = ['{chat}' => (string) $chatId, '{uuid}' => sprintf('%08x-0000-4000-8000-%012x', random_int(0, 0xFFFFFFF), random_int(0, 0xFFFFFFFFFF)), '{email}' => (string) $this->member->getMail()];
+        $json = array_map(static fn (string $value): string|bool => 'true' === $value ? true : strtr($value, $fill), $body);
+
+        $this->client->request($method, strtr($path, $fill), [], [], ['CONTENT_TYPE' => 'application/json'], [] === $json ? null : json_encode($json, \JSON_THROW_ON_ERROR));
+        $response = $this->client->getResponse();
+
+        return [$response->getStatusCode(), json_decode((string) $response->getContent(), true)];
+    }
+
+    private function runtimeValue(string $path, bool $visitor): mixed
+    {
+        $visitor ? $this->client->getCookieJar()->clear() : $this->signIn($this->member);
+        $this->client->request('GET', '/api/v1/config/runtime');
+        self::assertResponseIsSuccessful();
+        $value = json_decode((string) $this->client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        foreach (explode('.', $path) as $segment) {
+            $value = \is_array($value) ? ($value[$segment] ?? null) : null;
+        }
+
+        return $value;
+    }
+
+    private static function contains(mixed $expected, mixed $actual): bool
+    {
+        if (!\is_array($expected)) {
+            return $expected === $actual;
+        }
+        if (!\is_array($actual)) {
+            return false;
+        }
+        foreach ($expected as $key => $value) {
+            if (!\array_key_exists($key, $actual) || ([] === $value ? [] !== $actual[$key] : !self::contains($value, $actual[$key]))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function signIn(User $user): void
+    {
+        $this->client->getCookieJar()->clear();
+        $this->authenticateClient($this->client, $user);
+    }
+
+    private function createUser(string $level): User
+    {
+        /** @var EntityManagerInterface $em */
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $user = (new User())
+            ->setMail('switch-probe-'.strtolower($level).'-'.uniqid().'@synaplan.internal')
+            ->setType('WEB')
+            ->setProviderId('switch-probe-'.uniqid())
+            ->setUserLevel($level);
+        $user->setCreated(date('YmdHis'));
+        $user->setEmailVerified(true);
+        $em->persist($user);
+        $em->flush();
+
+        return $user;
+    }
+
+    private function createChat(User $owner): int
+    {
+        /** @var EntityManagerInterface $em */
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $chat = new Chat();
+        $chat->setUserId((int) $owner->getId());
+        $chat->setTitle('Switch probe');
+        $chat->setCreatedAt(new \DateTime());
+        $chat->setUpdatedAt(new \DateTime());
+        $em->persist($chat);
+        $em->flush();
+
+        return (int) $chat->getId();
+    }
+}
