@@ -23,6 +23,15 @@ interface PersistedFiles {
 const STORAGE_KEY_PREFIX = 'synaplan_input_'
 const MAX_AGE_MS = 30 * 60 * 1000 // 30 minutes
 
+/** Drops a storage slot; a storage that refuses is treated as already empty. */
+function forgetSlot(key: string): void {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Storage key of one chat's slot, or the bare prefix while no chat is open. */
 function chatSlotKey(
   prefix: string,
@@ -33,8 +42,10 @@ function chatSlotKey(
   return id !== undefined && id !== null ? `${prefix}_${id}` : prefix
 }
 
-interface DraftRelease {
+interface DraftHandover {
   filled: () => boolean
+  /** Store the composer's content as the draft of the chat on screen, then empty it. */
+  leave: () => void
   /** Make the composer's content the draft of the chat now on screen. */
   keep: () => void
   /** Load the draft of the chat now on screen. */
@@ -42,19 +53,22 @@ interface DraftRelease {
 }
 
 /**
- * When `held` turns false, the content kept for the chat being opened becomes
- * that chat's draft; an empty composer gets that chat's own draft instead.
+ * When `held` turns true, what the composer holds stays the draft of the chat
+ * being left, and the composer empties for the chat being opened. When `held`
+ * turns false, what was typed meanwhile becomes the draft of the chat now on
+ * screen; an empty composer gets that chat's own draft instead.
  */
-function onDraftRelease(
+function onDraftHandover(
   held: Ref<boolean> | undefined,
   isDisabled: () => boolean,
-  release: DraftRelease
+  handover: DraftHandover
 ): void {
   if (!held) return
   watch(held, (now, before) => {
-    if (now || !before || isDisabled()) return
-    if (release.filled()) release.keep()
-    else release.restore()
+    if (now === before || isDisabled()) return
+    if (now) handover.leave()
+    else if (handover.filled()) handover.keep()
+    else handover.restore()
   })
 }
 
@@ -222,11 +236,11 @@ export function useFilePersistence(storageKey: string) {
  *                 is written to localStorage — drafts must not survive the
  *                 session. Reads keep working so a pre-existing draft is
  *                 restored once persistence is re-enabled.
- * @param held     when true, the app itself is replacing the chat on screen
- *                 (Start chat opening the assistant's empty chat). The text
- *                 is meant for the chat being opened: it stays in the
- *                 composer, no chat's draft is written or loaded, and on
- *                 release it becomes the draft of the chat then on screen.
+ * @param held     when true, the app is replacing the chat on screen with an
+ *                 empty one (Start chat, New Chat). Text typed meanwhile is
+ *                 meant for the chat being opened: it stays in the composer,
+ *                 no chat's draft is written or loaded, and on release it
+ *                 becomes the draft of the chat then on screen.
  */
 export function useAutoPersist(
   inputRef: Ref<string>,
@@ -290,8 +304,12 @@ export function useAutoPersist(
     { immediate: false }
   )
 
-  onDraftRelease(held, isDisabled, {
+  onDraftHandover(held, isDisabled, {
     filled: () => inputRef.value.trim() !== '',
+    leave: () => {
+      saveInput(inputRef.value)
+      inputRef.value = ''
+    },
     keep: () => saveInput(inputRef.value),
     restore: () => {
       inputRef.value = loadInput() || ''
@@ -369,11 +387,7 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
   function save(files: PersistedChatAttachment[], idOverride?: number | null) {
     const key = storageKey(idOverride)
     if (files.length === 0) {
-      try {
-        localStorage.removeItem(key)
-      } catch {
-        /* ignore */
-      }
+      forgetSlot(key)
       return
     }
     const data: PersistedAttachments = { files, timestamp: Date.now() }
@@ -400,11 +414,7 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
   }
 
   function clear(idOverride?: number | null) {
-    try {
-      localStorage.removeItem(storageKey(idOverride))
-    } catch {
-      /* ignore */
-    }
+    forgetSlot(storageKey(idOverride))
   }
 
   // Restore on mount for the current chat.
@@ -450,8 +460,12 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
     { deep: true }
   )
 
-  onDraftRelease(held, isDisabled, {
+  onDraftHandover(held, isDisabled, {
     filled: () => filesRef.value.length > 0,
+    leave: () => {
+      save(toPersisted(filesRef.value))
+      filesRef.value = []
+    },
     keep: () => save(toPersisted(filesRef.value)),
     restore: () => {
       filesRef.value = fromPersisted<T>(load())
@@ -506,11 +520,7 @@ export function usePastedBlocksPersist(
   function save(blocks: Array<{ id: string; content: string }>, idOverride?: number | null) {
     const key = storageKey(idOverride)
     if (blocks.length === 0 || payloadBytes(blocks) > PASTED_BLOCKS_MAX_BYTES) {
-      try {
-        localStorage.removeItem(key)
-      } catch {
-        /* ignore */
-      }
+      forgetSlot(key)
       return
     }
     const data: PersistedPastedBlocks = { blocks, timestamp: Date.now() }
@@ -518,11 +528,7 @@ export function usePastedBlocksPersist(
       localStorage.setItem(key, JSON.stringify(data))
     } catch (error) {
       if (error instanceof DOMException && error.name === 'QuotaExceededError') {
-        try {
-          localStorage.removeItem(key)
-        } catch {
-          /* ignore */
-        }
+        forgetSlot(key)
         return
       }
       console.error('Failed to save pasted text blocks:', error)
@@ -546,11 +552,7 @@ export function usePastedBlocksPersist(
   }
 
   function clear(idOverride?: number | null) {
-    try {
-      localStorage.removeItem(storageKey(idOverride))
-    } catch {
-      /* ignore */
-    }
+    forgetSlot(storageKey(idOverride))
   }
 
   if (!isDisabled() && !isHeld()) {
@@ -592,8 +594,12 @@ export function usePastedBlocksPersist(
     { deep: true }
   )
 
-  onDraftRelease(held, isDisabled, {
+  onDraftHandover(held, isDisabled, {
     filled: () => blocksRef.value.length > 0,
+    leave: () => {
+      save(blocksRef.value)
+      blocksRef.value = []
+    },
     keep: () => save(blocksRef.value),
     restore: () => {
       blocksRef.value = load()
