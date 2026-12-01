@@ -48,6 +48,11 @@ final readonly class McpServersBundleSection implements BundleSectionInterface
     {
         $items = [];
         foreach ($this->servers->findByUser($userId) as $server) {
+            // The built-in server of the paired cloud belongs to this
+            // installation (its address may be an internal one): it is not exported.
+            if ($server->isOidc()) {
+                continue;
+            }
             $items[] = [
                 'key' => $server->getName(),
                 'name' => $server->getName(),
@@ -95,7 +100,7 @@ final readonly class McpServersBundleSection implements BundleSectionInterface
                     continue;
                 }
                 $existing = $this->findByName($userId, $name);
-                if (null !== $existing && ImportOptions::CONFLICT_SKIP === $options->conflict) {
+                if (null !== $existing && (ImportOptions::CONFLICT_SKIP === $options->conflict || $existing->isOidc())) {
                     $skipped[] = $key;
                     continue;
                 }
