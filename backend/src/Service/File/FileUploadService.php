@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Service\File\Mail\MailFileIntake;
+use App\Service\File\Mail\MailFilesConfig;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
@@ -292,7 +293,7 @@ final readonly class FileUploadService
             return array_merge($result, $this->completeStoreOnly($file));
         }
 
-        $result = $this->extractText($file, $storageResult['path'], $fileExtension, $user, $processLevel, $result, $options);
+        $result = $this->extractText($file, $fileExtension, $user, $processLevel, $result, $options);
         if (!$result['success'] || 'extract' === $processLevel) {
             return $result;
         }
@@ -491,7 +492,6 @@ final readonly class FileUploadService
      */
     private function extractText(
         File $file,
-        string $relativePath,
         string $fileExtension,
         User $user,
         string $processLevel,
@@ -499,9 +499,7 @@ final readonly class FileUploadService
         UploadOptions $options,
     ): array {
         try {
-            [$extractedText, $extractMeta] = true === $this->mailFiles?->handles($fileExtension)
-                ? $this->mailFiles->extract($file, $user, $processLevel, $options)
-                : $this->fileProcessor->extractText($relativePath, $fileExtension, $user->getId());
+            [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, $processLevel, $options);
             $file->setFileText($extractedText);
 
             // Empty extract is never "ready". Audio/video: STT produced nothing.
@@ -542,6 +540,14 @@ final readonly class FileUploadService
         }
 
         return $result;
+    }
+
+    /** @return array{0: string, 1: array<string, mixed>} a mail through the mail intake (it stores the attachments), the rest through the file processor */
+    private function read(File $file, User $user, string $extension, string $processLevel, ?UploadOptions $options = null, bool $describe = false): array
+    {
+        return true === $this->mailFiles?->handles($extension)
+            ? $this->mailFiles->extract($file, $user, $processLevel, $options ?? new UploadOptions())
+            : $this->fileProcessor->extractText($file->getFilePath(), $extension, $user->getId(), $describe);
     }
 
     /**
@@ -622,7 +628,7 @@ final readonly class FileUploadService
             ];
         }
 
-        $asyncMarkdown = null;
+        $extractMeta = [];
 
         // Re-extract when there is no text yet — includes the empty
         // "extracted" rows the old pipeline left behind (image-only PDFs).
@@ -634,12 +640,7 @@ final readonly class FileUploadService
             $this->em->flush();
 
             try {
-                [$extractedText, $extractMeta] = $this->fileProcessor->extractText(
-                    $file->getFilePath(),
-                    $fileExtension,
-                    $user->getId(),
-                );
-                $asyncMarkdown = $this->markdownFromMeta($extractMeta);
+                [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, 'vectorize');
 
                 $file->setFileText($extractedText);
                 $file->setStatus('extracted');
@@ -658,7 +659,7 @@ final readonly class FileUploadService
 
         $extractedText = $file->getFileText();
         if ('' === trim($extractedText)) {
-            return $this->failEmptyExtract($file, $fileExtension);
+            return $this->failEmptyExtract($file, $fileExtension, $extractMeta['failure'] ?? null);
         }
 
         $file->setStatus('vectorizing');
@@ -673,7 +674,7 @@ final readonly class FileUploadService
                 $file->getId(),
                 $groupKey,
                 FileHelper::getFileTypeCode($fileExtension),
-                $asyncMarkdown,
+                $this->markdownFromMeta($extractMeta),
                 $hints?->vectorizeModelId,
             );
 
@@ -739,7 +740,7 @@ final readonly class FileUploadService
             ];
         }
 
-        $markdown = null;
+        $extractMeta = [];
 
         if ('' === trim($extractedText)) {
             $absolutePath = $this->storageService->getAbsolutePath($file->getFilePath());
@@ -748,8 +749,7 @@ final readonly class FileUploadService
             }
 
             try {
-                [$extractedText, $extractMeta] = $this->fileProcessor->extractText($file->getFilePath(), $fileExtension, $user->getId());
-                $markdown = $this->markdownFromMeta($extractMeta);
+                [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, 'vectorize');
                 $file->setFileText($extractedText);
                 $file->setStatus('extracted');
                 $this->em->flush();
@@ -759,7 +759,7 @@ final readonly class FileUploadService
         }
 
         if ('' === trim($extractedText)) {
-            return ['success' => false, 'error' => 'Text extraction produced no content', 'errorType' => 'empty_content'];
+            return ['success' => false, 'error' => $extractMeta['failure'] ?? 'Text extraction produced no content', 'errorType' => 'empty_content'];
         }
 
         try {
@@ -769,7 +769,7 @@ final readonly class FileUploadService
                 $file->getId(),
                 $groupKey,
                 FileHelper::getFileTypeCode($fileExtension),
-                $markdown,
+                $this->markdownFromMeta($extractMeta),
             );
 
             if ($vectorResult['success']) {
@@ -844,22 +844,19 @@ final readonly class FileUploadService
         $file->setStatus('extracting');
         $this->em->flush();
 
-        // Prefer pre-stored source text for generated audio (TTS registers the
-        // synthesized script into BFILETEXT). Re-running Whisper/Tika would
-        // either fail or overwrite that with duration metadata.
+        // Prefer pre-stored text for generated audio (TTS stores the script;
+        // Whisper/Tika would overwrite it with duration metadata) and for a mail
+        // (reading it again would store its attachments twice).
         $existingText = trim($file->getFileText());
         $markdown = null;
-        if ('audio' === $category && '' !== $existingText) {
+        $failure = null;
+        if (('audio' === $category || MailFilesConfig::isMailExtension($fileExtension)) && '' !== $existingText) {
             $extractedText = $file->getFileText();
         } else {
             try {
-                [$extractedText, $extractMeta] = $this->fileProcessor->extractText(
-                    $file->getFilePath(),
-                    $fileExtension,
-                    $user->getId(),
-                    $file->isMedia(),
-                );
+                [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, 'vectorize', null, $file->isMedia());
                 $markdown = $this->markdownFromMeta($extractMeta);
+                $failure = $extractMeta['failure'] ?? null;
             } catch (\Throwable $e) {
                 $file->setStatus('error');
                 $this->em->flush();
@@ -872,7 +869,7 @@ final readonly class FileUploadService
             $file->setStatus('error');
             $this->em->flush();
 
-            return ['success' => false, 'error' => 'Could not derive any searchable content from this file.', 'errorType' => 'empty_content'];
+            return ['success' => false, 'error' => $failure ?? 'Could not derive any searchable content from this file.', 'errorType' => 'empty_content'];
         }
 
         $file->setFileText($extractedText);

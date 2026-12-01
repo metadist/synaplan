@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\File\Mail;
 
+use App\Entity\File;
 use App\Entity\User;
 use App\Plug\Extraction\Adapter\TikaMailParts;
 use App\Repository\ConfigRepository;
@@ -93,6 +94,40 @@ final class MailUploadFlagTest extends TestCase
         self::assertSame(ParsedMail::NO_TIKA, $result['files'][0]['error']);
     }
 
+    /**
+     * "Make searchable" and "Describe, vectorize & sort" read a mail as a
+     * mail too, not as Tika's flat text without its attachments.
+     */
+    public function testG25ReadingAMailAgainGoesThroughTheMailIntake(): void
+    {
+        $storage = $this->storage(true);
+        $processor = $this->createMock(FileProcessor::class);
+        $processor->expects(self::never())->method('extractText');
+        $service = $this->uploader($storage, true, false, $processor);
+
+        self::assertSame(ParsedMail::NO_TIKA, $service->processFile($this->storedMail($storage, 'uploaded', ''), $this->user())['error']);
+        self::assertSame(ParsedMail::NO_TIKA, $service->reVectorize($this->storedMail($storage, 'error', ''), $this->user(), '')['error']);
+        self::assertSame(ParsedMail::NO_TIKA, $service->describeVectorizeAndSort($this->storedMail($storage, 'error', ''), $this->user())['error']);
+    }
+
+    /**
+     * Its text came from the mail itself; reading it again would store every
+     * attachment a second time.
+     */
+    public function testG25DescribingAReadMailKeepsItsTextAndStoresNoAttachmentAgain(): void
+    {
+        $storage = $this->storage(true);
+        $processor = $this->createMock(FileProcessor::class);
+        $processor->expects(self::never())->method('extractText');
+        $service = $this->uploader($storage, true, true, $processor, static fn (): never => throw new \LogicException('Tika was asked again'));
+        $mail = $this->storedMail($storage, 'vectorized', "From: Anna\n\nDas Angebot.");
+
+        $result = $service->describeVectorizeAndSort($mail, $this->user());
+
+        self::assertTrue($result['success'], (string) ($result['error'] ?? ''));
+        self::assertSame("From: Anna\n\nDas Angebot.", $mail->getFileText());
+    }
+
     private function storage(bool $mailOn): FileStorageService
     {
         $logger = new NullLogger();
@@ -107,15 +142,17 @@ final class MailUploadFlagTest extends TestCase
         );
     }
 
-    private function uploader(FileStorageService $storage, bool $mailOn, bool $tikaOn, ?FileProcessor $processor = null): FileUploadService
+    private function uploader(FileStorageService $storage, bool $mailOn, bool $tikaOn, ?FileProcessor $processor = null, ?\Closure $tikaAnswer = null): FileUploadService
     {
         $logger = new NullLogger();
         $config = $this->config($mailOn);
-        $tika = new TikaClient(new MockHttpClient(), $logger, $tikaOn ? 'http://tika.test:9998' : 'disabled', 1000, 0, 0, null, null);
+        $tika = new TikaClient(new MockHttpClient($tikaAnswer), $logger, $tikaOn ? 'http://tika.test:9998' : 'disabled', 1000, 0, 0, null, null);
         $rateLimit = $this->createStub(RateLimitService::class);
         $rateLimit->method('checkLimit')->willReturn(['allowed' => true, 'used' => 0, 'limit' => 100]);
         $quota = $this->createStub(StorageQuotaService::class);
         $quota->method('getRemainingStorage')->willReturn(1_000_000);
+        $vectors = $this->createStub(VectorizationService::class);
+        $vectors->method('vectorizeAndStore')->willReturn(['success' => true, 'chunks_created' => 1]);
 
         $box = new class {
             public ?FileUploadService $service = null;
@@ -131,7 +168,7 @@ final class MailUploadFlagTest extends TestCase
         $box->service = new FileUploadService(
             $storage,
             $processor ?? $this->createStub(FileProcessor::class),
-            $this->createStub(VectorizationService::class),
+            $vectors,
             $this->createStub(VectorStorageFacade::class),
             $quota,
             $rateLimit,
@@ -143,6 +180,22 @@ final class MailUploadFlagTest extends TestCase
         );
 
         return $box->service;
+    }
+
+    private function storedMail(FileStorageService $storage, string $status, string $text): File
+    {
+        $stored = $storage->storeUploadedFile($this->upload(), 1);
+        self::assertTrue($stored['success']);
+        $file = new File();
+        $file->setUserId(1);
+        $file->setFilePath((string) $stored['path']);
+        $file->setFileType('eml');
+        $file->setFileName('mail.eml');
+        $file->setStatus($status);
+        $file->setFileText($text);
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 42);
+
+        return $file;
     }
 
     private function config(bool $mailOn): MailFilesConfig

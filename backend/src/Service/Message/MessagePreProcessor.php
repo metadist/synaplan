@@ -8,7 +8,9 @@ use App\Entity\Message;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
 use App\Service\File\FileProcessor;
+use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\TikaClient;
+use App\Service\File\UploadOptions;
 use App\Service\RateLimitService;
 use App\Service\Stt\SpeechLanguageContext;
 use App\Service\Stt\TranscriptionLanguageDecider;
@@ -84,6 +86,7 @@ final readonly class MessagePreProcessor
         private RateLimitService $rateLimitService,
         private UserRepository $userRepository,
         private FileProcessor $fileProcessor,
+        private ?MailFileIntake $mailFiles = null,
     ) {
     }
 
@@ -125,7 +128,9 @@ final readonly class MessagePreProcessor
                     'filename' => $messageFile->getFileName(),
                 ]);
 
-                $this->processMessageFile($messageFile, $message);
+                if (!$this->readMail($messageFile, $message)) {
+                    $this->processMessageFile($messageFile, $message);
+                }
                 ++$processed;
                 ProgressCallback::notify($progressCallback, 'preprocessing', "Processed $processed/{$messageFiles->count()} files");
             }
@@ -369,6 +374,34 @@ final readonly class MessagePreProcessor
      * recording is best-effort accounting, not a hard prerequisite. We log
      * and swallow.
      */
+    /**
+     * A mail not read yet is read as on upload: its own text, and each
+     * attachment a file of its own in the user's library. False for every
+     * other file, and for a mail read before (reading it again would store
+     * its attachments twice).
+     */
+    private function readMail(File $messageFile, Message $message): bool
+    {
+        if (true !== $this->mailFiles?->handles(strtolower($messageFile->getFileType())) || '' !== trim($messageFile->getFileText())) {
+            return false;
+        }
+
+        $user = $this->userRepository->find((int) $messageFile->getUserId());
+        $text = '';
+        try {
+            if (null !== $user) {
+                [$text] = $this->mailFiles->extract($messageFile, $user, 'vectorize', new UploadOptions());
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('PreProcessor: Mail could not be read', ['file_id' => $messageFile->getId(), 'error' => $e->getMessage()]);
+        }
+        $messageFile->setFileText($text);
+        $messageFile->setStatus('' === trim($text) ? 'error' : 'processed');
+        $this->billFileAnalysis($messageFile, $message, 'document');
+
+        return true;
+    }
+
     private function billFileAnalysis(File $messageFile, Message $message, string $stage): void
     {
         $fileId = $messageFile->getId();
