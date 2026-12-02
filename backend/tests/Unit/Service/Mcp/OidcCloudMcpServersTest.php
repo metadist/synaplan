@@ -26,7 +26,7 @@ final class OidcCloudMcpServersTest extends TestCase
     public function testThePersonGetsTheRowWithTheirFirstSignedInRequest(): void
     {
         $repository = $this->createMock(McpServerConfigRepository::class);
-        $repository->method('findOidcByUser')->with(7)->willReturn([]);
+        $repository->expects(self::once())->method('findOidcByUser')->with(7)->willReturn([]);
         $saved = null;
         $repository->expects(self::once())->method('save')->willReturnCallback(static function (McpServerConfig $server) use (&$saved): void {
             $saved = $server;
@@ -35,12 +35,12 @@ final class OidcCloudMcpServersTest extends TestCase
         $server = $this->servers($repository, 'idp-token')->ensureFor(7);
 
         self::assertSame($saved, $server);
-        self::assertSame(7, $server?->getUserId());
-        self::assertSame('OpenCloud', $server?->getName());
-        self::assertSame(self::URL, $server?->getUrl());
-        self::assertTrue($server?->isOidc());
-        self::assertTrue($server?->isEnabled());
-        self::assertFalse($server?->hasAuthToken());
+        self::assertSame(7, $server->getUserId());
+        self::assertSame('OpenCloud', $server->getName());
+        self::assertSame(self::URL, $server->getUrl());
+        self::assertTrue($server->isOidc());
+        self::assertTrue($server->isEnabled());
+        self::assertFalse($server->hasAuthToken());
     }
 
     public function testARowInLineWithTheConfigurationIsLeftAlone(): void
