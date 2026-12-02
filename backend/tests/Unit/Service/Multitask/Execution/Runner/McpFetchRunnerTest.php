@@ -79,13 +79,14 @@ final class McpFetchRunnerTest extends TestCase
         ?LoggerInterface $logger = null,
         int $httpStatus = 200,
         ?TaskPlanStore $plans = null,
+        ?array $structured = null,
     ): McpFetchRunner {
         $configRepo = $this->createMock(ConfigRepository::class);
         $configRepo->method('getValue')->willReturnCallback(
             static fn (int $owner, string $group, string $setting): ?string => $flags["{$group}.{$setting}"] ?? null,
         );
 
-        $httpFactory = function (string $method, string $url, array $options) use ($callToolResultText, $toolIsError, $httpStatus): MockResponse {
+        $httpFactory = function (string $method, string $url, array $options) use ($callToolResultText, $toolIsError, $httpStatus, $structured): MockResponse {
             if ('GET' === $method) {
                 return new MockResponse("\x89PNG\r\n\x1a\n", [
                     'http_code' => 200,
@@ -107,7 +108,7 @@ final class McpFetchRunnerTest extends TestCase
 
             $result = match ($rpcMethod) {
                 'tools/list' => ['tools' => $this->serverTools],
-                'tools/call' => ['content' => [['type' => 'text', 'text' => $text]], 'isError' => $toolIsError],
+                'tools/call' => ['content' => [['type' => 'text', 'text' => $text]], 'isError' => $toolIsError] + (null === $structured ? [] : ['structuredContent' => $structured]),
                 default => [],
             };
 
@@ -479,6 +480,30 @@ final class McpFetchRunnerTest extends TestCase
         self::assertStringContainsString('returned no content', (string) $result->error);
     }
 
+    public function testTheStructuredResultReachesTheAnswerWhenTheTextIsOnlyASummary(): void
+    {
+        $structured = ['hits' => [['path' => 'Music/Rammstein/RAMMSTEIN/01 - DEUTSCHLAND.mp3', 'audio' => ['artist' => 'Rammstein', 'duration' => 322000]]]];
+
+        $result = $this->runner(callToolResultText: 'Test User: Music/Rammstein/RAMMSTEIN/01 - DEUTSCHLAND.mp3', structured: $structured)
+            ->run($this->node(), $this->context());
+
+        self::assertTrue($result->isSuccessful());
+        self::assertSame(
+            "Test User: Music/Rammstein/RAMMSTEIN/01 - DEUTSCHLAND.mp3\n\nStructured result:\n".json_encode($structured, \JSON_UNESCAPED_SLASHES),
+            $result->text,
+        );
+    }
+
+    public function testAStructuredResultTheTextAlreadyHoldsIsNotRepeated(): void
+    {
+        $structured = ['results' => [['title' => 'Acme GmbH']]];
+
+        $result = $this->runner(callToolResultText: (string) json_encode($structured), structured: $structured)
+            ->run($this->node(), $this->context());
+
+        self::assertSame('{"results":[{"title":"Acme GmbH"}]}', $result->text);
+    }
+
     public function testARefusedCallCarriesWhatTheCorrectionNeeds(): void
     {
         $result = $this->runner(callToolResultText: 'metric aggregation needs a numeric field', toolIsError: true)
@@ -556,8 +581,8 @@ final class McpFetchRunnerTest extends TestCase
         $note = ($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true], 'message_text' => 'And the one before?', 'message' => $message]);
 
         self::assertIsString($note);
-        self::assertStringContainsString('The previous turn of this chat read these, and they answered it.', $note);
-        self::assertStringContainsString('      - server_id 3 tool search_customers with {"arguments":{"query":"Acme GmbH"}}', $note);
+        self::assertStringStartsWith("  Available connections for this user:\n    This message follows a turn that read a connection. These calls answered it:\n      - server_id 3 tool search_customers with {\"arguments\":{\"query\":\"Acme GmbH\"}}\n", $note);
+        self::assertStringContainsString('plan mcp_fetch with one of these calls: keep its arguments and change only what the message asks for.', $note);
         self::assertStringNotContainsString('Old', $note, 'a connection that is no longer offered is left out');
         self::assertStringContainsString('search_customers — Find CRM customers', $note, 'the connection of the previous turn comes with its schemas');
     }

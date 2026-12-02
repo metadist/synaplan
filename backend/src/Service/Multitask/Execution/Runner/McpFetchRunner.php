@@ -250,7 +250,7 @@ final readonly class McpFetchRunner implements TaskRunner
 
         /** @var list<array<string, mixed>> $content */
         $content = is_array($outcome->details['content'] ?? null) ? $outcome->details['content'] : [];
-        $text = $this->formatContent($content);
+        $text = $this->formatContent($content, is_array($outcome->details['structured'] ?? null) ? $outcome->details['structured'] : null);
         if (true === ($outcome->details['toolError'] ?? false)) {
             $failure = $this->reportedError($serverId, $server->getName(), $tool, $text);
 
@@ -439,10 +439,12 @@ final readonly class McpFetchRunner implements TaskRunner
             return null;
         }
         if ([] !== $earlier) {
-            $lines[] = '    The previous turn of this chat read these, and they answered it. For a follow-up about the same data, change one of them instead of starting over:';
+            $before = ['    This message follows a turn that read a connection. These calls answered it:'];
             foreach ($earlier as $read) {
-                $lines[] = sprintf('      - server_id %d tool %s with %s', $read['serverId'], $read['tool'], $read['input']);
+                $before[] = sprintf('      - server_id %d tool %s with %s', $read['serverId'], $read['tool'], $read['input']);
             }
+            $before[] = '    When the message asks about the same data (another order, filter, field or measure), plan mcp_fetch with one of these calls: keep its arguments and change only what the message asks for.';
+            $lines = [...$before, ...$lines];
         }
 
         return "  Available connections for this user:\n".implode("\n", $lines);
@@ -697,19 +699,31 @@ final readonly class McpFetchRunner implements TaskRunner
 
     /**
      * Flatten the tool result's content blocks into one citable text block
-     * for downstream `$nX.text` consumers (plan 09 §2.7 uniform shape).
+     * for downstream `$nX.text` consumers (plan 09 §2.7 uniform shape). The
+     * structured result follows as JSON unless a text block already is it:
+     * a server may give only a summary as text ("the paths of the files")
+     * and the data in it (each file's artist, album and duration).
      *
      * @param list<array<string, mixed>> $content
+     * @param array<mixed>|null          $structured
      */
-    private function formatContent(array $content): string
+    private function formatContent(array $content, ?array $structured = null): string
     {
         $parts = [];
+        $repeated = false;
         foreach ($content as $block) {
             $type = $block['type'] ?? null;
             if ('text' === $type && is_string($block['text'] ?? null)) {
                 $parts[] = $block['text'];
+                $repeated = $repeated || (null !== $structured && json_decode($block['text'], true) == $structured);
             } elseif (is_array($block['resource'] ?? null) && is_string($block['resource']['text'] ?? null)) {
                 $parts[] = $block['resource']['text'];
+            }
+        }
+        if (null !== $structured && [] !== $structured && !$repeated) {
+            $json = json_encode($structured, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE);
+            if (is_string($json)) {
+                $parts[] = "Structured result:\n".$json;
             }
         }
 
