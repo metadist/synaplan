@@ -111,7 +111,8 @@ passthrough), organisation-shared tools, Synaplan's own skills.
 ## Approvals without a chat
 
 A hub call to a tool set to *Approve* creates an approval whose requester is
-`hub:<sha256 of tool and arguments>`. The client gets `202` with the approval
+`hub:<HMAC-SHA256 of tool and arguments, keyed with kernel.secret>`, so the
+row gives nothing away about an argument such as a password. The client gets `202` with the approval
 id (MCP: a tool error that says to wait). The person approves in Synaplan
 (**Approvals**). The resume handler does **not** run hub approvals: approval
 rows store redacted arguments, and only the client holds the real ones. The
