@@ -3,6 +3,17 @@
 
 # Meeting subtitles in Jitsi
 
+Synaplan writes subtitles for **Jitsi** and **OpenTalk** today. **Nextcloud Talk** and **BigBlueButton** follow. Each meeting app needs its own small service. Speech is set once.
+
+| Meeting app | Now |
+| --- | --- |
+| Jitsi | This page |
+| OpenTalk | [Meeting subtitles in OpenTalk](OPENTALK_MEETING_NOTES.md) |
+| Nextcloud Talk | Follows |
+| BigBlueButton | Follows |
+
+In Synaplan, open **Admin → Meeting notes**. The page is four parts: **Speech**, **Jitsi**, **OpenTalk**, **Next**.
+
 Synaplan writes what people say in a Jitsi meeting. People see the lines in the meeting. When the notes stop, each signed-in person gets a text file in Synaplan under **Sources → Generated**.
 
 You already have Jitsi. You start Synaplan's subtitles service and you tell Jitsi where it is. OpenTalk is a different install: [OpenTalk subtitles](OPENTALK_MEETING_NOTES.md). Do not point both at the same service.
@@ -52,21 +63,28 @@ docker run -d --name synaplan-jitsi \
   ghcr.io/metadist/synaplan-transcriber:latest
 ```
 
-**2. In Synaplan**, as an administrator. If Meeting notes is not in the sidebar:
+**2. In Synaplan**, as an administrator. If **Admin → Meeting notes** is missing:
 
 ```bash
 php bin/console app:plugin:install-verified-users synascriber
 ```
 
-On the plugin page:
+Open **Admin → Meeting notes**.
+
+Under **Speech**:
 
 | Field | What to put |
 | --- | --- |
-| Speech server | The address of Whisper, or of your speech service |
+| Speech-to-text server | The address of Whisper, or of your speech service |
+| Shared secret with the transcriber | `password-one`. The field starts empty. Type it once. Leave it blank on a later save, and the stored password stays. |
+
+Under **Jitsi**, turn on **Show the Meeting notes button in Jitsi**, then:
+
+| Field | What to put |
+| --- | --- |
 | Jitsi address | The address people use to join, such as `https://meet.example` |
-| Prosody address | Jitsi's Prosody inside your network. In Docker this is often `http://prosody:5280` |
-| Shared secret with Jitsi | A third password. Prosody needs the same one below |
-| Transcriber secret | `password-one`. The field starts empty. Type it once. Leave it blank on a later save, and the stored password stays. |
+| Jitsi connection (Prosody) | Jitsi's Prosody inside your network. In Docker this is often `http://prosody:5280` |
+| Shared secret with Jitsi | A third password. Prosody needs the same one below. The field starts empty. Leave it blank on a later save, and the stored password stays. |
 
 **3. In Jitsi.** Then restart Prosody and Jicofo.
 

@@ -177,6 +177,7 @@
     "adminFeatureStatus": "System-Status",
     "adminCapacity": "Serverauslastung",
     "adminSystemConfig": "Systemkonfiguration",
+    "adminMeetingNotes": "Mitschrift",
     "adminProviderSetup": "KI-Infrastruktur",
     "adminPeople": "Benutzer",
     "adminPartners": "Partner",
