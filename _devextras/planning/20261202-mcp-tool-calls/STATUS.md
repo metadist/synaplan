@@ -1,0 +1,58 @@
+# Status — MCP tool calls and views from MCP
+
+S1 is logged in [`00_sprint.md`](./00_sprint.md) (its table and
+measurements). This file logs S3 on.
+
+| Step | State | Pull request | Journey walked |
+| ---- | ----- | ------------ | -------------- |
+| S3 | planned | | |
+| S4 decisions | open: #1–#7 unticked | – | – |
+| S4.1 | planned | | – |
+| S4.2 | planned, ask first (#3) | | – |
+| S4.3 | planned, after the connection hub merged | | – |
+| S4.4 | planned, ask first (#2) | | – |
+| S4.5 | planned, ask first (#1) | | |
+| S4.6 | planned, after the connection hub's approvals | | |
+| S4.7 | planned, ask first (#3) | | |
+| S4.8 | planned (`synaplan-charts` and `synaplan`) | | – |
+| S4.9 | proposed upstream (opencloud-mcp) | | |
+| S4.10 | planned, ask first (compose profile) | | |
+| S6 | planned (second proof: OpenProject, J-S6-2) | | |
+| S7 | planned | | |
+| S8 | waiting for decision #7 | | |
+
+## Log
+
+- **2026-12-02** — S3 extended (sound and pictures), S4 rewritten as the
+  views sprint, S6–S8 added. Research: MCP Apps is stable since 2026-01-26;
+  the draft of 2026-11-04 (ext-apps #717, released in 2.1.0) drops the
+  double frame but keeps the second origin and the CSP header, so OP-S1
+  needs no spike. mcpui.dev now points to MCP Apps.
+  `@modelcontextprotocol/ext-apps` 2.1.0 is on npm; its peers need `zod`
+  4.2, which the frontend has. opencloud-mcp `feat/mcp-apps` (Florian
+  Schade) already serves three views, demoed in LibreChat 0.8.9; it has no
+  player. Its stateless HTTP treats a request without capabilities as from
+  a host that shows views (confirmed in the Go SDK: old-protocol requests
+  get synthesized initialize parameters without capabilities), hence the
+  per-request capabilities in S4.1. Synaplan has no MCP Apps code yet. No
+  code written.
+- **2026-12-02 (generic pass)** — S4 restructured as a generic host with a
+  conformance matrix (contracts §9) at the owner's request: no server by
+  name in any code path. Fixtures checked the same day: Grafana's
+  `mcp-grafana` already ships MCP Apps views (charts, trace waterfall,
+  app-only tool, `resources/read`, model-context updates, 1 MiB results)
+  and becomes the second real fixture with the ext-apps map/pdf examples
+  (S4.10, journeys J-S4-5/J-S4-6). OpenProject's official MCP server has
+  tools and no views and is an Enterprise add-on, so it is the tools-only
+  regression and S6's form proof (J-S6-2), not a view fixture. Entire's
+  `entire mcp` is stdio only with two read tools, so Synaplan cannot
+  connect at all today; it is named as a later playground behind a
+  stdio→HTTP bridge, not a fixture. `MCP_APPS_MAX_RESULT_KB` raised to
+  1024 for Grafana's viewer data. No code written.
+
+## Open housekeeping
+
+- `ROADMAP.md` and the planning `README.md`: register this folder (row 50,
+  §3 line, a decision-log entry).
+- `20261016-out-of-process-plugins/STATUS.md`: OP-S1 and OP13 "moved to
+  `20261202-mcp-tool-calls/` S4".
