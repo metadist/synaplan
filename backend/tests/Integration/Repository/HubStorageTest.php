@@ -46,12 +46,13 @@ final class HubStorageTest extends KernelTestCase
     {
         $now = time();
         $stale = $this->approval('hub:'.str_repeat('a', 64), $now - 10, Approval::STATUS_APPROVED);
-        $taken = $this->approval('hub:'.str_repeat('b', 64), $now + 60, Approval::STATUS_APPROVED);
+        // Past its deadline at the sweep, but redeemed while it was still alive: only its status keeps it.
+        $taken = $this->approval('hub:'.str_repeat('b', 64), $now - 5, Approval::STATUS_APPROVED);
         $fresh = $this->approval('hub:'.str_repeat('c', 64), $now + 60, Approval::STATUS_APPROVED);
         $pending = $this->approval('hub:'.str_repeat('d', 64), $now - 10, Approval::STATUS_PENDING);
         $chat = $this->approval('chat:11', $now - 10, Approval::STATUS_APPROVED);
 
-        self::assertTrue($this->approvals->claimApproved((int) $taken->getId(), $now));
+        self::assertTrue($this->approvals->claimApproved((int) $taken->getId(), $now - 30));
         self::assertSame(1, $this->approvals->expireApproved('hub:', $now));
 
         self::assertSame(
