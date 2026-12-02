@@ -74,10 +74,13 @@ Every layer must agree before a call leaves Synaplan:
    switch (admin features page, group policies, `FEATURE_TOOLS_HUB_ENABLED`).
    Nothing is shared until a person shares it, so on by default exposes nothing.
 2. **The person shared the service.** Per connection or custom tool: *off*
-   (default), *read only*, or *read and write*. Stored per person in BCONFIG
-   (group `HUB`, setting `SHARING`, JSON), changed in the browser session
-   only. Shared organisation tools and the shared Notion are never relayed:
-   the person did not connect them.
+   (default), *read only*, or *read and write*. One BCONFIG row per person
+   and service (group `HUB`, setting `mcp:<id>` / `custom:<id>`), written in
+   one statement, so two changes at once cannot restore a level the person
+   took away. Changed only in Synaplan's own session (web cookie, or the
+   native app's session token); no key, access token or query token.
+   Shared organisation tools and the shared Notion are never relayed: the
+   person did not connect them.
 3. **The client holds the right grant.**
    - API key: an explicit `hub:read` or `hub:write` scope (or `*`). Legacy
      full-access keys (empty or webhook-only scopes) do **not** inherit the
@@ -87,14 +90,17 @@ Every layer must agree before a call leaves Synaplan:
      never reaches the hub today.
    - OIDC bearer (a token issued for Synaplan) and the browser session: the
      person themselves, read and write.
-   A key that only holds hub scopes sees only the hub on `/mcp`, none of
-   Synaplan's own tools.
+   A key whose hub scope is its only way to `/mcp` sees only the hub there,
+   whatever else it holds; Synaplan's own tools need `desktop:mcp`,
+   `desktop:*` or full access.
 4. **The tool's permission allows it.** The call goes through `ToolInvoker`
    and `ToolExecutionGate` exactly like chat: Block refuses, Approve asks the
    person in Synaplan, Auto runs. Read-only sharing or a `hub:read` client
    only ever reaches tools the service declares read-only.
-5. **Limits.** `hub_calls` rate limiter per person (120 per minute), 64 KiB
-   of arguments, the clamps of the executors (MCP responses 512 KiB).
+5. **Limits.** `hub_calls` rate limiter per person (120 per minute), counted
+   before the catalog asks any service; 64 KiB of arguments; the clamps of
+   the executors (MCP responses 512 KiB). The catalog asks only the shared
+   connections for their tools.
 
 Not relayed on purpose: the paired cloud's built-in server (it needs the
 person's browser sign-in; relaying a client's token would be token
@@ -109,7 +115,9 @@ id (MCP: a tool error that says to wait). The person approves in Synaplan
 rows store redacted arguments, and only the client holds the real ones. The
 client calls again with the same tool and arguments; the hub finds the
 approved row by the hash, runs it once with `alreadyApproved`, and marks it
-executed. Pending: the same approval again, no second request. Rejected: `403`
+executed. Identical calls take turns (a lock per person, tool and argument
+hash), so two at once cannot each ask the person. Pending: the same approval
+again, no second request. Rejected: `403`
 until the row's lifetime ends. Approved rows nobody redeems expire with the
 sweep.
 
