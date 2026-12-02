@@ -293,6 +293,9 @@ you made; tools you had left untouched on such a server now ask.
   **Auto** runs.
 - Arguments that delete page content escalate to **Approve** for that call,
   whatever the tool is set to.
+- An approval does not outlast a **Block**: if the tool is blocked (on the
+  connection, by a group policy or by the instance default) by the time the
+  approved call runs, it does not run.
 - A **Save to Notion** step follows the permission of Notion's `create-pages`
   tool: Block refuses it before any file is uploaded, Approve makes a saved
   task wait for approval (even when the step allows unattended runs) and
