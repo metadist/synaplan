@@ -19,8 +19,8 @@ use Psr\Log\LoggerInterface;
  * One short JSON answer from a model, for the steps that rescue a read.
  *
  * The instructions are an internal prompt: the database row of the topic, or
- * the built-in text when an install has no row yet. The model is the first
- * default of the given purposes that is configured. The usage is booked as
+ * the built-in text when an install has no row yet. The model is the default
+ * of the first given purpose that has a usable one. The usage is booked as
  * planning. Pressing Stop ends the turn; any other failure is an empty answer.
  */
 final readonly class RecoveryModelCall
@@ -77,18 +77,22 @@ final readonly class RecoveryModelCall
     }
 
     /**
+     * The first purpose with a usable model of its own. getDefaultModel()
+     * picks an emergency model when a purpose has none, which would hide the
+     * model of every later purpose, so it only decides when none has one.
+     *
      * @param list<string> $purposes
      */
     private function model(array $purposes, ?int $userId): ?int
     {
         foreach ($purposes as $purpose) {
-            $modelId = $this->models->getDefaultModel($purpose, $userId);
-            if (null !== $modelId) {
-                return $modelId;
+            $bound = $this->models->getConfiguredDefaultModel($purpose, $userId);
+            if (null !== $bound && $this->models->isConfiguredModelUsable($bound)) {
+                return $bound;
             }
         }
 
-        return null;
+        return [] === $purposes ? null : $this->models->getDefaultModel($purposes[0], $userId);
     }
 
     /**
