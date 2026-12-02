@@ -15,7 +15,8 @@
 //
 // MCP_AUTH is the whole Authorization header: "Basic ..." with an app token of
 // OpenCloud, or "Bearer ..." with an access token issued for the server.
-// MCP_INSECURE_TLS=1 skips certificate checks, for a local cluster only.
+// A local cluster with a self-signed certificate: start Node with
+// NODE_EXTRA_CA_CERTS=<the certificate in PEM>, so it is trusted and checked.
 // ALL_TOOLS=1 offers the tools that change something as well (default: only
 // the ones the server marks readOnlyHint, like the planner's mcp_fetch).
 
@@ -27,9 +28,6 @@ const contextSize = Number(process.env.NUM_CTX ?? 32768);
 if (!question || !MCP_URL || !MCP_AUTH) {
   console.error('usage: MCP_URL=... MCP_AUTH="Basic ..." [OLLAMA_URL=...] [MODELS=a,b] node mcp-tool-loop-probe.mjs "<question>"');
   process.exit(2);
-}
-if (process.env.MCP_INSECURE_TLS === '1') {
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 }
 
 /** One MCP request; the answer comes as JSON or as the last event of a stream. */
