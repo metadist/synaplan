@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service\Message;
 
 use App\Entity\McpServerConfig;
-use App\Repository\McpServerConfigRepository;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Multitask\MultitaskRoutingConfig;
@@ -48,7 +47,6 @@ final readonly class ConnectedSystemsHint
     private const TOOL_NAME_PATTERN = '/^[A-Za-z0-9_.:-]{1,64}$/';
 
     public function __construct(
-        private McpServerConfigRepository $servers,
         private McpClientConfig $clientConfig,
         private MultitaskRoutingConfig $routingConfig,
         private McpToolRegistry $toolRegistry,
@@ -106,12 +104,10 @@ final readonly class ConnectedSystemsHint
             return [];
         }
 
-        // The sorter is the first reader of a turn: a person's built-in
-        // server of the paired cloud is there from their first message on.
-        $this->toolRegistry->ensureBuiltIn($userId);
-
+        // The connections the planner can use in this request, and no other:
+        // the built-in server of the paired cloud only with its owner's sign-in.
         $lines = [];
-        foreach ($this->servers->findEnabledByUser($userId) as $server) {
+        foreach ($this->toolRegistry->availableServersFor($userId) as $server) {
             $lines[] = $this->describe($server);
         }
 

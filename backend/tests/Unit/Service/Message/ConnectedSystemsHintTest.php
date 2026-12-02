@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Message;
 
 use App\Entity\McpServerConfig;
-use App\Repository\McpServerConfigRepository;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Message\ConnectedSystemsHint;
@@ -41,21 +40,21 @@ final class ConnectedSystemsHintTest extends TestCase
      */
     private function hint(array|\Throwable $servers, bool $clientOn = true, bool $fetchOn = true, ?array $cachedTools = null, ?LoggerInterface $logger = null): ConnectedSystemsHint
     {
-        $repo = $this->createMock(McpServerConfigRepository::class);
-        if ($servers instanceof \Throwable) {
-            $repo->method('findEnabledByUser')->willThrowException($servers);
-        } else {
-            $repo->method('findEnabledByUser')->willReturn($servers);
-        }
         $client = $this->createMock(McpClientConfig::class);
         $client->method('isClientEnabled')->willReturn($clientOn);
         $routing = $this->createMock(MultitaskRoutingConfig::class);
         $routing->method('isFeatureEnabled')->willReturn($fetchOn);
         $registry = $this->createMock(McpToolRegistry::class);
         $registry->expects(self::never())->method('toolsFor'); // never a network round-trip
+        $registry->expects(self::never())->method('catalogForUser');
+        if ($servers instanceof \Throwable) {
+            $registry->method('availableServersFor')->willThrowException($servers);
+        } else {
+            $registry->method('availableServersFor')->willReturn($servers);
+        }
         $registry->method('cachedToolsFor')->willReturn($cachedTools);
 
-        return new ConnectedSystemsHint($repo, $client, $routing, $registry, $logger ?? new NullLogger());
+        return new ConnectedSystemsHint($client, $routing, $registry, $logger ?? new NullLogger());
     }
 
     public function testNamesTheConnectionAndItsCachedTools(): void
