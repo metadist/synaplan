@@ -1,12 +1,27 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMediaSrc } from '@/services/api/mediaAuth'
 import type { LiveStageMediaItem } from '@/utils/liveStageMedia'
 
 const props = defineProps<{ items: LiveStageMediaItem[] }>()
 
 const { t } = useI18n()
 const strip = ref<HTMLElement | null>(null)
+
+/*
+ * In the app the page origin is capacitor://localhost, so a backend path needs
+ * the server in front and a media credential, the same as in the chat.
+ */
+const { mediaSrc, reloadMedia } = useMediaSrc()
+const retried = new Set<string>()
+
+/** A rejected URL is most often an aged-out credential: renew it once. */
+const onMediaError = async (id: string) => {
+  if (retried.has(id)) return
+  retried.add(id)
+  await reloadMedia()
+}
 
 /** New pictures replace the old ones, so the view starts at the first again. */
 watch(
@@ -32,18 +47,20 @@ watch(
       <video
         v-if="item.type === 'video'"
         class="live-voice-media__content"
-        :src="item.url"
-        :poster="item.poster"
+        :src="mediaSrc(item.url)"
+        :poster="item.poster ? mediaSrc(item.poster) : undefined"
         controls
         playsinline
         preload="metadata"
+        @error="onMediaError(item.id)"
         data-testid="video-live-voice-media"
       />
       <img
         v-else
         class="live-voice-media__content"
-        :src="item.url"
+        :src="mediaSrc(item.url)"
         :alt="item.alt || t('message.imageGenerated')"
+        @error="onMediaError(item.id)"
         data-testid="img-live-voice-media"
       />
     </li>
