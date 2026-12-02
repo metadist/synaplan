@@ -96,6 +96,21 @@ final class ToolExecutionGateTest extends TestCase
         self::assertSame(PolicyOutcome::Auto, $decision['outcome']);
     }
 
+    public function testAnApprovedCallRunsWithoutAskingAgainButNotPastABlockThatHoldsNow(): void
+    {
+        $approvals = $this->createMock(ApprovalService::class);
+        $approvals->expects(self::never())->method('request');
+
+        $asks = $this->gate(PolicyOutcome::Approve, $approvals)
+            ->inspect(7, 'code_run', [], $this->createStub(User::class), PolicyContext::Interactive, 'hub:x', alreadyApproved: true);
+        $blocked = $this->gate(PolicyOutcome::Block, $approvals)
+            ->inspect(7, 'code_run', [], $this->createStub(User::class), PolicyContext::Interactive, 'hub:x', alreadyApproved: true);
+
+        self::assertSame(PolicyOutcome::Auto, $asks['outcome'], 'the approval stands for the ask');
+        self::assertSame(PolicyOutcome::Block, $blocked['outcome'], 'a block added after the approval holds');
+        self::assertSame('I cannot do that. An administrator has turned this off.', $blocked['refusal']);
+    }
+
     public function testApprovalsEnabledMirrorsToolsConfig(): void
     {
         $config = $this->createStub(ToolsConfig::class);

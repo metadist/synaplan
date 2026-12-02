@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Hub;
 
 use App\Entity\User;
+use App\Service\Tool\Exception\DuplicateToolNameException;
 use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\PolicyContext;
 use App\Service\Tool\Policy\PolicyOutcome;
@@ -15,6 +16,7 @@ use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use Mcp\Schema\Tool;
+use Psr\Log\LoggerInterface;
 
 /**
  * The tools a hub client may call: those of the services the person shared,
@@ -35,6 +37,7 @@ final readonly class HubCatalog
         private HubSharing $sharing,
         private ToolsConfig $toolsConfig,
         private ApprovalPolicy $policy,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -53,10 +56,8 @@ final readonly class HubCatalog
         }
 
         $approvals = $this->toolsConfig->isApprovalsEnabled($userId);
-        // Only the shared connections are asked for their tools, not every one the person has.
-        $context = [McpClientToolSource::CONTEXT_SERVER_IDS => self::sharedIds($levels, HubSharing::KIND_MCP)];
         $tools = [];
-        foreach ($this->registry->forUser($userId, $context) as $descriptor) {
+        foreach ($this->sharedDescriptors($userId, self::sharedIds($levels, HubSharing::KIND_MCP)) as $descriptor) {
             $service = self::serviceOf($descriptor, $userId);
             if (null === $service) {
                 continue;
@@ -85,6 +86,38 @@ final readonly class HubCatalog
         }
 
         return null;
+    }
+
+    /**
+     * The registry entries of the shared services. Only the shared
+     * connections are asked for their tools, each on its own: a connection
+     * whose tools collide by name leaves out itself, not the others. Every
+     * pass also brings the services that are not connections (custom tools);
+     * a pass without connections runs only when no other pass did.
+     *
+     * @param list<int> $connectionIds
+     *
+     * @return list<ToolDescriptor>
+     */
+    private function sharedDescriptors(int $userId, array $connectionIds): array
+    {
+        $descriptors = [];
+        $passed = false;
+        foreach ([...array_map(static fn (int $id): array => [$id], $connectionIds), []] as $ids) {
+            if ([] === $ids && $passed) {
+                break;
+            }
+            try {
+                foreach ($this->registry->forUser($userId, [McpClientToolSource::CONTEXT_SERVER_IDS => $ids]) as $descriptor) {
+                    $descriptors[$descriptor->name] ??= $descriptor;
+                }
+                $passed = true;
+            } catch (DuplicateToolNameException $e) {
+                $this->logger->warning('HubCatalog: a shared connection is left out, two of its tools have the same name', ['user_id' => $userId, 'connections' => $ids, 'name' => $e->getMessage()]);
+            }
+        }
+
+        return array_values($descriptors);
     }
 
     /**

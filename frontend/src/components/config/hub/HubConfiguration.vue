@@ -22,14 +22,19 @@ const loadFailed = ref(false)
 const toolsLoading = ref(false)
 const savingKeys = ref<string[]>([])
 
+let toolsRequest = 0
+
+/** Saves of several services each reload the preview; only the latest answer counts. */
 const loadTools = async (): Promise<void> => {
+  const request = ++toolsRequest
   toolsLoading.value = true
   try {
-    tools.value = await hubApi.tools()
+    const loaded = await hubApi.tools()
+    if (request === toolsRequest) tools.value = loaded
   } catch {
-    showError(t('hub.preview.loadFailed'))
+    if (request === toolsRequest) showError(t('hub.preview.loadFailed'))
   } finally {
-    toolsLoading.value = false
+    if (request === toolsRequest) toolsLoading.value = false
   }
 }
 
