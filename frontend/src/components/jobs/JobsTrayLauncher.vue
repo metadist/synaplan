@@ -3,18 +3,21 @@ import { ref, computed, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import JobsTray from '@/components/jobs/JobsTray.vue'
 import { useMediaJobsStore } from '@/stores/mediaJobs'
+import { liveCallActive } from '@/services/liveVoice/callState'
 
 /**
  * Floating launcher for the global Jobs tray (Release 4.0, Sprint D). It only
  * appears while there are active background renders — a non-intrusive "N
  * running" pill the user can click to open the tray and keep working. Mounted
  * once in the app shell; it is self-contained and never touches the sidebar.
+ * A live conversation hides it: the call screen already shows what is being
+ * made, and the voice says when it is done.
  */
 const mediaJobsStore = useMediaJobsStore()
 const isOpen = ref(false)
 
 const activeCount = computed(() => mediaJobsStore.activeCount)
-const visible = computed(() => activeCount.value > 0 || isOpen.value)
+const visible = computed(() => (activeCount.value > 0 && !liveCallActive.value) || isOpen.value)
 
 function toggle(): void {
   isOpen.value = !isOpen.value
