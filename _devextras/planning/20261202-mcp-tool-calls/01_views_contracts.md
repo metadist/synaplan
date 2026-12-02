@@ -72,7 +72,8 @@ field key is the variable name. Admin page: System configuration → Channels
 | `MCP_APPS_MESSAGES` | `MESSAGES` | `confirm` | what `ui/message` does: `confirm`, `allow`, `off` |
 | `MCP_APPS_WRITTEN` | `WRITTEN` | on | views Synaplan writes (S6) use the frame and the kit; also needs `CHAT_ARTIFACTS_ENABLED` |
 | `MCP_APPS_WRITTEN_TOOLS` | `WRITTEN_TOOLS` | `read` | `none`, `read`, `read_write` (a write still asks) |
-| `MCP_APPS_MAX_HTML_KB` | `MAX_HTML_KB` | 1024 | 64–4096 |
+| `MCP_APPS_MAX_HTML_KB` | `MAX_HTML_KB` | 2048 | 64–8192 (Grafana's view alone is about 1.3 MB) |
+| `MCP_APPS_MAX_RESOURCE_KB` | `MAX_RESOURCE_KB` | 8192 | 256–16384: a resource a view reads through the host (Grafana's renderer script is about 3.7 MB) |
 | `MCP_APPS_MAX_RESULT_KB` | `MAX_RESULT_KB` | 1024 | the tool result kept for the view, 64–2048 (Grafana's viewer data alone can be 1 MiB; the text a model reads stays clamped far below this) |
 | `MCP_APPS_CALLS_PER_MINUTE` | `CALLS_PER_MINUTE` | 60 | per person, 10–600 |
 | `MCP_APPS_MAX_DOWNLOAD_MB` | `MAX_DOWNLOAD_MB` | 25 | `ui/download-file`, 1–100 |
@@ -132,7 +133,8 @@ one host per connection; `mobileClass` is `OtaCandidate`.
   `resources/list` entry (paginated, read only when needed). The same
   method serves a view's own reads of *any* resource of its connection
   (Grafana's view reads a script resource this way): passed through
-  unchanged, at most 2048 KB, never a resource of another connection.
+  unchanged, at most `MAX_RESOURCE_KB`, never a resource of another
+  connection.
 - Value objects in `App\Model\Mcp`: `McpToolUi` (resourceUri, visibility)
   and `McpUiResource` (uri, html, sha256, csp with the four lists,
   permissions, domain, prefersBorder).
@@ -141,13 +143,20 @@ one host per connection; `mobileClass` is `OtaCandidate`.
 - **Response size follows the operation, not one constant.** Today
   `McpClient::MAX_RESPONSE_BYTES` (512 KiB) rejects a response before
   anything can process it, which would break both S3's media and a 1 MiB
-  view result. One helper (`McpResponseCap`) computes the cap:
-  `tools/call` gets `(MAX_RESULT_KB + MCP_MAX_MEDIA_MB × 1024) × 4/3 +
-  64 KiB` (JSON and base64 overhead included), `resources/read` gets
-  2048 KB × 4/3, everything else keeps 512 KiB. What a model reads stays
-  clamped as today (`formatContent`); the larger caps only feed files
-  (S3) and views (S4). Whoever lands first of S3 and S4.1 adds the helper;
-  the other reuses it.
+  view result. One helper (`McpResponseCap`) computes the cap, always with
+  the 4/3 JSON/base64 factor and 64 KiB of envelope: `tools/call` gets
+  `MAX_RESULT_KB + MCP_MAX_MEDIA_MB × 1024`; `resources/read` gets the
+  largest of `MAX_HTML_KB`, `MAX_RESOURCE_KB` and `MCP_MAX_MEDIA_MB ×
+  1024`; everything else keeps 512 KiB. What a model reads stays clamped
+  as today (`formatContent`); the larger caps only feed files (S3) and
+  views (S4). Whoever lands first of S3 and S4.1 adds the helper; the
+  other reuses it. The budgets are consistent by construction: no setting
+  may permit a payload the transport then refuses.
+- **The result's `_meta` survives the tool path.** `McpToolExecutor`
+  rebuilds its result today without `_meta`, so keeping it in `McpClient`
+  is not enough: it goes into `ToolExecution`'s details as `meta`, and
+  `ToolInvoker` forwards it untouched. It never enters model-facing text,
+  which an end-to-end test asserts (S4.1).
 - A tool whose visibility lacks `model` is in no model-facing list: the
   planner prompt (`McpToolPrompt`), the chat loop (`ConnectedToolCatalog`),
   the Messages and OpenAI gateways (`McpToolCatalogAdapter`,
@@ -227,7 +236,7 @@ default-src 'none';
 script-src 'self' 'unsafe-inline' R;  style-src 'self' 'unsafe-inline' R;
 img-src 'self' data: blob: R;  font-src 'self' data: R;  media-src 'self' data: blob: R;
 connect-src C or 'none';  frame-src F or 'none';  base-uri B or 'self';
-object-src 'none';  form-action 'none';
+worker-src 'self' blob: R;  object-src 'none';  form-action 'none';
 frame-ancestors A
 ```
 
@@ -239,8 +248,10 @@ frame-ancestors A
   declares OpenCloud's origin in `resourceDomains`, which is what lets its
   view load previews and play a file from OpenCloud.
 - `blob:` for pictures and sound lets a view play what a tool returned.
-  `form-action 'none'` keeps a form from posting data away. A is
-  `MCP_APPS_FRAME_ANCESTORS`.
+  `worker-src 'self' blob:` is there because workers otherwise fall back
+  to `script-src` and the map's Cesium workers (built from `blob:`) would
+  never start; the reference host allows the same. `form-action 'none'`
+  keeps a form from posting data away. A is `MCP_APPS_FRAME_ANCESTORS`.
 
 **View document headers** on the view host: `Content-Type: text/html;
 charset=utf-8`, the CSP, `Cache-Control: no-store`, `Referrer-Policy:
@@ -266,7 +277,7 @@ among them) is added. A request listener does the same in PHP, and answers
 
 | The view sends | Synaplan does |
 | --- | --- |
-| `ui/initialize` | `hostInfo {name: "synaplan", version}`; capabilities `openLinks`, `serverTools`, `serverResources`, `logging`, `downloadFile`, and `sandbox` with the permissions and CSP actually applied; the host context below |
+| `ui/initialize` | `hostInfo {name: "synaplan", version}`; capabilities `openLinks`, `serverTools`, `serverResources`, `logging`, `downloadFile`, `updateModelContext` (only once S4.6 implements its handler — Grafana sends no context without it) and `sandbox` with the permissions and CSP actually applied; the host context below |
 | `tools/call` | `POST …/call` → `ToolInvoker` on channel `view`. A connection's view: same connection, visibility includes `app`. A written view: declared and allowed tools only. `202`: the approval card shows above the frame; once approved, the call runs once (the hub's redeem-by-hash) |
 | `resources/read` | `POST …/read`, same connection only |
 | `ui/message` | `confirm`: a dialog with the text, then it is sent as the person with a chip "from {view}"; `allow`: sent with the chip; `off`: error |

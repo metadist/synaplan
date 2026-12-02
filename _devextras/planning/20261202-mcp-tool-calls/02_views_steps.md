@@ -140,6 +140,9 @@ result's `_meta` for it, and never offers a view-only tool to a model.
   that server; callers that cannot render send `{}`. `McpToolRegistry`'s
   cache key gains the availability, and `McpResponseCap` is reused or
   added (contracts §2).
+- The result's `_meta` through the tool path: `McpToolExecutor` puts it in
+  `ToolExecution`'s details as `meta`, `ToolInvoker` forwards it (contracts
+  §2). It reaches `McpViewService` and never a model.
 
 **Rules.** No route, no UI. A server without `_meta.ui` behaves exactly as
 today. Check the size before decoding; a bad `blob` is an
@@ -152,8 +155,11 @@ text and with blob; size cap; list fallback. `McpUiResourceParserTest`.
 `ViewOnlyToolsHiddenTest`: every catalog of contracts §2 drops a tool with
 `visibility: ["app"]`. `McpToolRegistryCacheTest`: switching views off for
 a connection re-reads its tools instead of serving the view-shaped list.
-A `tools/list` fixture recorded from opencloud-mcp `feat/mcp-apps` and one
-from Grafana (its app-only renderer tool).
+An executor test: `_meta` arrives in the outcome's details and is absent
+from the model-facing text. `McpResponseCapTest` at the boundaries: a
+4096 KiB view, a 3 MiB base64 audio block and a 3.7 MB resource pass; one
+byte more is refused. A `tools/list` fixture recorded from opencloud-mcp
+`feat/mcp-apps` and one from Grafana (its app-only renderer tool).
 
 **Done when** `make ci-local` is green and, against opencloud-mcp
 `feat/mcp-apps` on the local stack, the planner prompt shows OpenCloud's
@@ -257,7 +263,7 @@ unchanged.
 
 **Tests.** `McpViewServiceTest`. `McpViewCspTest`: the defaults equal the
 spec's, declared domains meet the policy, invalid entries are dropped,
-`none` empties all four lists. `CardTraceTest` (the view field).
+`none` empties all four lists, `worker-src` carries `blob:`. `CardTraceTest` (the view field).
 `McpViewControllerTest`: owner only, 404 while off.
 
 **Ask first.** S4 decision #2 (schema).
@@ -355,7 +361,8 @@ carries "from {view}". Context shows as a removable chip.
 
 **Tests.** `McpViewCallsTest`: wrong owner, other connection, model-only
 tool, Block, Approve, Auto, limit. The audit test. Vitest for every bridge
-handler. Playwright J-S4-2 (stub's ticket form) and J-S4-3 against the
+handler, including that `updateModelContext` is advertised only from this
+step and Grafana's state then reaches the next turn. Playwright J-S4-2 (stub's ticket form) and J-S4-3 against the
 stub.
 
 **Exit (UX contract §6).**
