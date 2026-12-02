@@ -487,23 +487,32 @@ export function timelineFromStoredCards(
   now: number = Date.now()
 ): TimelineStep[] {
   if (!cards || cards.length === 0) return []
+  const settled = cards.filter(
+    (card) => card.state === 'done' || card.state === 'failed' || card.state === 'skipped'
+  )
+  // Lay the steps end to end. Sharing one end time made the summary count
+  // only the first step, while a longer later step showed its own duration.
+  let cursor = now
   const steps: TimelineStep[] = []
-  for (const card of cards) {
-    if (card.state !== 'done' && card.state !== 'failed' && card.state !== 'skipped') continue
+  for (let index = settled.length - 1; index >= 0; index -= 1) {
+    const card = settled[index]
     const duration =
       typeof card.durationMs === 'number' && card.durationMs > 0 ? card.durationMs : 0
+    const endedAt = cursor
+    const startedAt = cursor - duration
+    cursor = startedAt
     steps.push({
-      id: steps.length + 1,
+      id: index + 1,
       key: STEP_BY_CAPABILITY[card.capability] ?? 'generate',
       status: card.state === 'done' ? 'complete' : 'error',
       metadata: cardMetadata(card),
-      startedAt: now - duration,
-      endedAt: now,
+      startedAt,
+      endedAt,
       state: 'done',
       afterAnswer: false,
     })
   }
-  return steps
+  return steps.reverse()
 }
 
 /**
