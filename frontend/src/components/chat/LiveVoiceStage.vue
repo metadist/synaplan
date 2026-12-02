@@ -13,15 +13,21 @@ const props = defineProps<{
   outLevel: number
   muted: boolean
   media?: LiveStageMediaItem[]
+  /** On a phone the chat is shown under the circle, which moves up for it. */
+  chat?: boolean
 }>()
 
 const media = computed(() => props.media ?? [])
+const raised = computed(() => media.value.length > 0 || props.chat === true)
 </script>
 
 <template>
   <section
-    class="live-voice-stage flex flex-col items-center bg-chat px-4 md:shrink-0 md:gap-1 md:pb-3 md:pt-6 max-md:relative max-md:min-h-0 max-md:flex-1"
-    :class="{ 'live-voice-stage--media': media.length > 0 }"
+    class="live-voice-stage flex flex-col items-center bg-chat px-4 md:shrink-0 md:gap-1 md:pb-3 md:pt-6 max-md:relative"
+    :class="[
+      chat ? 'live-voice-stage--chat max-md:shrink-0' : 'max-md:min-h-0 max-md:flex-1',
+      { 'live-voice-stage--raised': raised },
+    ]"
     data-testid="section-live-voice-stage"
   >
     <div class="live-voice-stage__orb">
@@ -30,7 +36,7 @@ const media = computed(() => props.media ?? [])
         :mic-level="micLevel"
         :out-level="outLevel"
         :muted="muted"
-        :compact="media.length > 0"
+        :compact="raised"
       />
     </div>
     <div class="live-voice-stage__copy flex flex-col items-center gap-1">
@@ -87,8 +93,9 @@ const media = computed(() => props.media ?? [])
     }
   }
 
-  /* A picture or video was made: the circle moves up and gets small, the
-     media takes the middle. The conversation goes on. */
+  /* A picture or video was made, or the first answer came: the circle moves
+     up and gets small. The media or the chat takes the space under it. The
+     conversation goes on. */
   .live-voice-stage__orb,
   .live-voice-stage__copy {
     transition:
@@ -96,17 +103,23 @@ const media = computed(() => props.media ?? [])
       transform 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
-  .live-voice-stage--media .live-voice-stage__orb {
+  .live-voice-stage--raised .live-voice-stage__orb {
     top: var(--live-orb-raised-top);
     transform: translate(-50%, -50%) scale(0.4);
   }
 
-  .live-voice-stage--media .live-voice-stage__copy {
+  .live-voice-stage--raised .live-voice-stage__copy {
     top: calc(var(--live-orb-raised-top) + 2.75rem);
   }
 
-  .live-voice-stage--media {
+  .live-voice-stage--raised {
     --live-orb-raised-top: calc(env(safe-area-inset-top, 0px) + 6.5rem);
+  }
+
+  /* With the chat under it, the stage is only the strip the circle and its
+     status sit in. */
+  .live-voice-stage--chat {
+    height: calc(var(--live-orb-raised-top) + 5rem);
   }
 
   .live-voice-stage__media {

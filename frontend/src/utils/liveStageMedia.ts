@@ -28,9 +28,10 @@ function pendingType(message: Message): StageType | null {
  * The pictures and videos a live conversation shows on the phone: those of
  * the latest question that has any ready or in the making. A render that is
  * still running shows as a placeholder, which the result replaces. Older
- * media stays until a newer question has something to show, then it gives
- * way. Messages that were in the chat before the conversation started are
- * left out.
+ * media stays while the user asks the next question and gives way once
+ * that question is answered: to the new media, or to the chat when the
+ * answer is spoken only. Messages that were in the chat before the
+ * conversation started are left out.
  */
 export function liveStageMedia(
   messages: readonly Message[],
@@ -38,9 +39,12 @@ export function liveStageMedia(
 ): LiveStageMediaItem[] {
   let latest: LiveStageMediaItem[] = []
   let turn: LiveStageMediaItem[] = []
+  let answered = false
   const close = () => {
     if (turn.length > 0) latest = turn
+    else if (answered) latest = []
     turn = []
+    answered = false
   }
   for (const message of messages) {
     if (message.role === 'user') {
@@ -48,6 +52,7 @@ export function liveStageMedia(
       continue
     }
     if (before.has(message.id)) continue
+    answered = true
     const ready = turn.length
     message.parts.forEach((part, index) => {
       if (!isStageType(part.type) || !part.url) return

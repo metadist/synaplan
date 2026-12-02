@@ -29,7 +29,18 @@ describe('liveStageMedia', () => {
     expect(new Set(shown.map((item) => item.id)).size).toBe(3)
   })
 
-  it('keeps the old pictures while the user talks on', () => {
+  it('keeps the old pictures while the user asks the next question', () => {
+    const messages = [
+      question('u1'),
+      message('a1', 'assistant', [image('/one.png')]),
+      message('a2', 'assistant', [{ type: 'text', content: 'It is ready.' }]),
+      question('u2'),
+    ]
+
+    expect(liveStageMedia(messages, new Set()).map((item) => item.url)).toEqual(['/one.png'])
+  })
+
+  it('gives the stage back once a later question is answered without media', () => {
     const messages = [
       question('u1'),
       message('a1', 'assistant', [image('/one.png')]),
@@ -37,18 +48,7 @@ describe('liveStageMedia', () => {
       message('a2', 'assistant', [{ type: 'text', content: 'Sure.' }]),
     ]
 
-    expect(liveStageMedia(messages, new Set()).map((item) => item.url)).toEqual(['/one.png'])
-  })
-
-  it('keeps the old pictures until the new one is ready', () => {
-    const messages = [
-      question('u1'),
-      message('a1', 'assistant', [image('/one.png')]),
-      question('u2'),
-      message('a2', 'assistant', [{ type: 'text', content: 'Working on it' }]),
-    ]
-
-    expect(liveStageMedia(messages, new Set()).map((item) => item.url)).toEqual(['/one.png'])
+    expect(liveStageMedia(messages, new Set())).toEqual([])
   })
 
   it('replaces the old pictures once new ones are ready', () => {

@@ -49,6 +49,7 @@
         v-if="liveStage && !needsProviderSetup"
         v-bind="liveStage"
         :media="liveStageMedia"
+        :chat="liveStageChat"
       />
 
       <!-- First-run: no usable AI provider — replace the chat, do not let
@@ -68,7 +69,7 @@
         class="flex-1 min-w-0 overflow-y-auto overflow-x-hidden bg-chat overscroll-contain"
         :class="{
           'flex flex-col items-center': isEmptyLanding,
-          'max-md:hidden': liveStage,
+          'max-md:hidden': liveStage && !liveStageChat,
         }"
         data-testid="section-messages"
         @scroll="handleScroll"
@@ -712,6 +713,7 @@ import {
 } from '@/composables/useScrollToMessage'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
 import LimitReachedModal from '@/components/common/LimitReachedModal.vue'
+import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
 import { useHistoryStore, type MediaJobInfo, type Message, type Part } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
@@ -1312,6 +1314,11 @@ const isEmptyLanding = computed(
 // welcome cards step aside until the first words arrive.
 const liveStage = computed(() => chatInputRef.value?.liveStage ?? null)
 const liveStageMedia = useLiveStageMedia(() => liveStage.value !== null)
+const liveStageChat = useLiveStageChat(
+  () => liveStage.value !== null,
+  liveStageMedia,
+  () => scrollToBottom(true)
+)
 
 // Runtime-config first-run signal: the default chat model has no usable
 // provider. Replace the composer with a tombstone so a fresh install cannot

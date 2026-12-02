@@ -54,16 +54,16 @@ watch(
         controls
         playsinline
         preload="metadata"
-        @error="onMediaError(item.id)"
         data-testid="video-live-voice-media"
+        @error="onMediaError(item.id)"
       />
       <img
         v-else
         class="live-voice-media__content"
         :src="mediaSrc(item.url)"
         :alt="item.alt || t('message.imageGenerated')"
-        @error="onMediaError(item.id)"
         data-testid="img-live-voice-media"
+        @error="onMediaError(item.id)"
       />
     </li>
   </ul>

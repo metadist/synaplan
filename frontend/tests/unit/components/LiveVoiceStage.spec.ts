@@ -6,7 +6,7 @@ import type { LiveStageMediaItem } from '@/utils/liveStageMedia'
 
 const i18n = createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false })
 
-const mountStage = (media?: LiveStageMediaItem[]) =>
+const mountStage = (media?: LiveStageMediaItem[], chat = false) =>
   mount(LiveVoiceStage, {
     props: {
       phase: 'listening',
@@ -16,6 +16,7 @@ const mountStage = (media?: LiveStageMediaItem[]) =>
       outLevel: 0,
       muted: false,
       media,
+      chat,
     },
     global: { plugins: [i18n], stubs: { LiveVoiceOrb: true } },
   })
@@ -25,13 +26,13 @@ describe('LiveVoiceStage media', () => {
     const wrapper = mountStage()
 
     expect(wrapper.find('[data-testid="list-live-voice-media"]').exists()).toBe(false)
-    expect(wrapper.classes()).not.toContain('live-voice-stage--media')
+    expect(wrapper.classes()).not.toContain('live-voice-stage--raised')
   })
 
   it('raises the circle and shows a made picture', () => {
     const wrapper = mountStage([{ id: 'a', type: 'image', url: '/fox.png', alt: 'A fox' }])
 
-    expect(wrapper.classes()).toContain('live-voice-stage--media')
+    expect(wrapper.classes()).toContain('live-voice-stage--raised')
     const picture = wrapper.get('[data-testid="img-live-voice-media"]')
     expect(picture.attributes('src')).toBe('/fox.png')
     expect(picture.attributes('alt')).toBe('A fox')
@@ -50,5 +51,13 @@ describe('LiveVoiceStage media', () => {
     expect(wrapper.get('[data-testid="list-live-voice-media"]').classes()).not.toContain(
       'live-voice-media--single'
     )
+  })
+
+  it('raises the circle and leaves the space under it to the chat', () => {
+    const wrapper = mountStage(undefined, true)
+
+    expect(wrapper.classes()).toContain('live-voice-stage--raised')
+    expect(wrapper.classes()).toContain('live-voice-stage--chat')
+    expect(wrapper.find('[data-testid="list-live-voice-media"]').exists()).toBe(false)
   })
 })
