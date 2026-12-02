@@ -120,7 +120,7 @@ def read(events: list[dict]) -> tuple[str, list[str]]:
             chunks.setdefault(str(meta.get("node_id")), []).append(str(meta.get("chunk") or ""))
             last = str(meta.get("node_id"))
         elif status == "data":
-            plain.append(str(event.get("message") or ""))
+            plain.append(str(event.get("chunk") or event.get("message") or ""))
         elif status == "task_update" and meta.get("state") == "running" and meta.get("retrying") is True:
             steps.append(f"{meta.get('node_id')} {meta.get('capability')} asked again")
         elif status == "task_update" and meta.get("state") in ("done", "failed", "skipped", "waiting_approval"):
