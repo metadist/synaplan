@@ -20,7 +20,7 @@ const tools = ref<HubTool[]>([])
 const loading = ref(true)
 const loadFailed = ref(false)
 const toolsLoading = ref(false)
-const savingKey = ref<string | null>(null)
+const savingKeys = ref<string[]>([])
 
 const loadTools = async (): Promise<void> => {
   toolsLoading.value = true
@@ -46,11 +46,12 @@ const load = async (): Promise<void> => {
   if (!loadFailed.value) await loadTools()
 }
 
-/** Saves at once; Undo puts the earlier level back. */
+/** Saves at once; Undo puts the earlier level back. One write per service at a time. */
 const setLevel = async (service: HubService, level: HubLevel, offerUndo = true): Promise<void> => {
   const key = `${service.kind}-${service.id}`
+  if (savingKeys.value.includes(key)) return
   const previous = service.level
-  savingKey.value = key
+  savingKeys.value = [...savingKeys.value, key]
   try {
     const saved = await hubApi.share(service.kind, service.id, level)
     services.value = services.value.map((row) => (`${row.kind}-${row.id}` === key ? saved : row))
@@ -60,7 +61,7 @@ const setLevel = async (service: HubService, level: HubLevel, offerUndo = true):
     )
     return
   } finally {
-    savingKey.value = null
+    savingKeys.value = savingKeys.value.filter((saving) => saving !== key)
   }
   const message = t('hub.sharing.saved', {
     name: service.name,
@@ -124,7 +125,7 @@ onMounted(() => {
         v-else
         class="mt-4"
         :services="services"
-        :saving-key="savingKey"
+        :saving-keys="savingKeys"
         @change="setLevel"
       />
     </section>

@@ -26,6 +26,7 @@ use App\Service\Tool\Policy\DefinitionAssistantPolicyProvider;
 use App\Service\Tool\Policy\McpToolMeta;
 use App\Service\Tool\Policy\NullGroupPolicyProvider;
 use App\Service\Tool\SideEffect;
+use App\Service\Tool\Source\McpClientToolSource;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
@@ -90,6 +91,7 @@ final class HubCallServiceTest extends TestCase
         self::assertSame('mcp:95:search', $run->toolName);
         self::assertSame(self::ARGUMENTS, $run->arguments, 'the client\'s own arguments');
         self::assertSame(ToolChannel::HUB, $run->caller->channel);
+        self::assertSame([McpClientToolSource::CONTEXT_SERVER_IDS => [95]], $run->registryContext, 'the gate looks the tool up among its own connection\'s tools');
         self::assertTrue($run->recordUsage);
         self::assertNotNull($run->decision);
         self::assertFalse($run->decision->alreadyApproved);

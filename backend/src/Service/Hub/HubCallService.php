@@ -13,6 +13,7 @@ use App\Service\Tool\Execution\ToolChannel;
 use App\Service\Tool\Execution\ToolInvocation;
 use App\Service\Tool\Execution\ToolInvoker;
 use App\Service\Tool\Policy\PolicyContext;
+use App\Service\Tool\Source\McpClientToolSource;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -130,6 +131,8 @@ final readonly class HubCallService
             recordUsage: true,
             decision: new GateRequest($user, PolicyContext::Interactive, $requestedBy, alreadyApproved: null !== $approved),
             user: $user,
+            // The gate looks the tool up again: among its own connection's tools only.
+            registryContext: [McpClientToolSource::CONTEXT_SERVER_IDS => HubSharing::KIND_MCP === $tool->service->kind ? [$tool->service->id] : []],
         ));
         if (null !== $approved) {
             $this->approvals->settle($approved, $outcome);

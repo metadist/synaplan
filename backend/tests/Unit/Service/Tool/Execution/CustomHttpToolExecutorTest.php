@@ -7,11 +7,13 @@ namespace App\Tests\Unit\Service\Tool\Execution;
 use App\Entity\CustomTool;
 use App\Repository\CustomToolRepository;
 use App\Service\Tool\Custom\HttpToolExecutor;
+use App\Service\Tool\Custom\InvalidToolTemplateException;
 use App\Service\Tool\Execution\CustomHttpToolExecutor;
 use App\Service\Tool\Execution\ToolChannel;
 use App\Service\Tool\ToolSource;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\HttpClient\Exception\TimeoutException;
 
 final class CustomHttpToolExecutorTest extends TestCase
 {
@@ -87,5 +89,26 @@ final class CustomHttpToolExecutorTest extends TestCase
         self::assertFalse($result->isError);
         self::assertSame('Ticket SYN-1 created', $result->text);
         self::assertSame('custom:9:201', $result->details['ref']);
+    }
+
+    public function testAServiceThatDidNotAnswerInTimeIsMarkedAsATimeout(): void
+    {
+        $row = $this->createStub(CustomTool::class);
+        $row->method('getId')->willReturn(9);
+        $row->method('isEnabled')->willReturn(true);
+        $tools = $this->createStub(CustomToolRepository::class);
+        $tools->method('find')->willReturn($row);
+        $http = $this->createStub(HttpToolExecutor::class);
+        $http->method('execute')->willReturnOnConsecutiveCalls(
+            self::throwException(new InvalidToolTemplateException('The service did not answer: Idle timeout reached', 0, new TimeoutException('Idle timeout reached'))),
+            self::throwException(new InvalidToolTemplateException('This URL is not allowed')),
+        );
+        $executor = new CustomHttpToolExecutor(new NullLogger(), $tools, $http);
+
+        $slow = $executor->execute($this->descriptor(ToolSource::Custom, 'create_ticket', ['toolId' => 9]), $this->invocation(ToolChannel::HUB, 'create_ticket'));
+        $refused = $executor->execute($this->descriptor(ToolSource::Custom, 'create_ticket', ['toolId' => 9]), $this->invocation(ToolChannel::HUB, 'create_ticket'));
+
+        self::assertSame([true, ['timedOut' => true]], [$slow->isError, $slow->details]);
+        self::assertSame([true, []], [$refused->isError, $refused->details]);
     }
 }

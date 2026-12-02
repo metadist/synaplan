@@ -45,6 +45,18 @@ final class HubCallResultTest extends TestCase
         self::assertSame(HubCallResult::FAILED, $gone->status);
     }
 
+    public function testACallWithoutAnAnswerFailsAndATimeoutSaysSo(): void
+    {
+        $custom = $this->tool(HubSharing::KIND_CUSTOM);
+        $unreached = HubCallResult::fromOutcome(new ToolOutcome(ToolOutcomeKind::Failed, 'The service did not answer: connection refused'), $custom);
+        $customSlow = HubCallResult::fromOutcome(new ToolOutcome(ToolOutcomeKind::Failed, 'The service did not answer: timeout', details: ['timedOut' => true]), $custom);
+        $mcpSlow = HubCallResult::fromOutcome(new ToolOutcome(ToolOutcomeKind::Failed, 'MCP request failed: timeout', details: ['transport' => true, 'timedOut' => true]), $this->tool());
+
+        self::assertSame([HubCallResult::FAILED, 502, false], [$unreached->status, $unreached->httpStatus(), $unreached->toArray()['success']], 'no HTTP answer is no success');
+        self::assertSame([HubCallResult::TIMED_OUT, 504], [$customSlow->status, $customSlow->httpStatus()]);
+        self::assertSame([HubCallResult::TIMED_OUT, 504], [$mcpSlow->status, $mcpSlow->httpStatus()]);
+    }
+
     public function testAnswerTextStandsInForMissingContentAndTheWireShapeIsComplete(): void
     {
         $result = HubCallResult::fromOutcome(new ToolOutcome(ToolOutcomeKind::Done, 'plain answer', details: ['content' => [], 'toolError' => false]), $this->tool());
