@@ -128,7 +128,7 @@
               {{ $t('mcpServers.signInHost', { host: server.oauth_sign_in_host }) }}
             </p>
             <p
-              v-if="isBuiltIn(server)"
+              v-if="isBuiltInMcpServer(server)"
               class="txt-secondary text-xs"
               :data-testid="`mcp-built-in-${server.id}`"
             >
@@ -153,88 +153,22 @@
           >
             {{ oauthStatusLabel(server.oauth_status) }}
           </span>
-          <div class="flex items-center gap-2">
-            <button
-              v-if="server.auth_mode === 'oauth' && oauthConnectorsEnabled"
-              type="button"
-              class="text-sm text-[var(--brand)] hover:underline"
-              :disabled="connectingId === server.id"
-              :data-testid="`btn-mcp-oauth-${server.id}`"
-              @click="startOAuth(server)"
-            >
-              {{
-                connectingId === server.id
-                  ? $t('mcpServers.connecting')
-                  : server.oauth_status === 'not_connected' || !server.oauth_status
-                    ? $t('mcpServers.connect')
-                    : $t('mcpServers.reconnect')
-              }}
-            </button>
-            <button
-              v-if="server.auth_mode === 'oauth' && hasOAuthTokens(server)"
-              type="button"
-              class="text-sm text-[var(--brand)] hover:underline"
-              :disabled="disconnectingId === server.id"
-              :data-testid="`btn-mcp-oauth-disconnect-${server.id}`"
-              @click="disconnectOAuth(server)"
-            >
-              {{
-                disconnectingId === server.id
-                  ? $t('mcpServers.disconnecting')
-                  : $t('mcpServers.disconnect')
-              }}
-            </button>
-            <button
-              type="button"
-              class="text-sm text-[var(--brand)] hover:underline"
-              :disabled="testingId === server.id"
-              :data-testid="`btn-mcp-test-${server.id}`"
-              @click="testServer(server)"
-            >
-              {{ testingId === server.id ? $t('mcpServers.testing') : $t('mcpServers.test') }}
-            </button>
-            <button
-              type="button"
-              class="text-sm text-[var(--brand)] hover:underline"
-              :aria-expanded="permissionsId === server.id"
-              :data-testid="`btn-mcp-permissions-${server.id}`"
-              @click="togglePermissions(server.id ?? null)"
-            >
-              {{
-                permissionsId === server.id
-                  ? $t('mcpServers.permissions.hide')
-                  : $t('mcpServers.permissions.open')
-              }}
-            </button>
-            <button
-              v-if="isBuiltIn(server)"
-              type="button"
-              class="text-sm text-[var(--brand)] hover:underline"
-              :disabled="togglingId === server.id"
-              :data-testid="`btn-mcp-toggle-${server.id}`"
-              @click="toggleBuiltIn(server)"
-            >
-              {{ server.enabled ? $t('mcpServers.turnOff') : $t('mcpServers.turnOn') }}
-            </button>
-            <button
-              v-if="!isBuiltIn(server)"
-              type="button"
-              class="text-sm text-[var(--brand)] hover:underline"
-              :data-testid="`btn-mcp-edit-${server.id}`"
-              @click="startEdit(server)"
-            >
-              {{ $t('common.edit') }}
-            </button>
-            <button
-              v-if="!isBuiltIn(server)"
-              type="button"
-              class="text-sm text-red-500 hover:underline"
-              :data-testid="`btn-mcp-delete-${server.id}`"
-              @click="removeServer(server)"
-            >
-              {{ $t('common.delete') }}
-            </button>
-          </div>
+          <McpServerRowActions
+            :server="server"
+            :oauth-enabled="oauthConnectorsEnabled"
+            :connecting="connectingId === server.id"
+            :disconnecting="disconnectingId === server.id"
+            :testing="testingId === server.id"
+            :toggling="togglingId === server.id"
+            :permissions-open="permissionsId === server.id"
+            @connect="startOAuth(server)"
+            @disconnect="disconnectOAuth(server)"
+            @test="testServer(server)"
+            @permissions="togglePermissions(server.id ?? null)"
+            @toggle="toggleBuiltIn(server)"
+            @edit="startEdit(server)"
+            @remove="removeServer(server)"
+          />
           <div v-if="permissionsId === server.id" class="w-full pl-1">
             <McpToolPermissions :server-id="server.id" :server-name="server.name ?? ''" />
           </div>
@@ -424,6 +358,8 @@ import McpTemplatePicker from '@/components/config/McpTemplatePicker.vue'
 import McpServerUrlField from '@/components/config/McpServerUrlField.vue'
 import McpServerAuthFields from '@/components/config/McpServerAuthFields.vue'
 import McpToolPermissions from '@/components/config/mcp/McpToolPermissions.vue'
+import McpServerRowActions from '@/components/config/mcp/McpServerRowActions.vue'
+import { isBuiltInMcpServer } from '@/components/config/mcp/mcpServerKind'
 import {
   MCP_CUSTOM_TEMPLATE,
   findMcpServerTemplate,
@@ -748,10 +684,6 @@ const removeServer = async (server: McpServer) => {
   }
 }
 
-/** The paired cloud's server is set up by the installation: no address, no key, no sign-in to edit. */
-const isBuiltIn = (server: McpServer): boolean =>
-  (server.auth_mode as string | undefined) === 'oidc'
-
 const togglingId = ref<number | null>(null)
 
 const toggleBuiltIn = async (server: McpServer) => {
@@ -797,9 +729,6 @@ const oauthStatusClass = (status: string | null | undefined): string => {
   if (status === 'reauth_required') return 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
   return 'bg-gray-500/10 txt-secondary'
 }
-
-const hasOAuthTokens = (server: McpServer): boolean =>
-  server.oauth_status === 'connected' || server.oauth_status === 'reauth_required'
 
 // Deliberately NOT gated on oauthConnectorsEnabled: clearing stored tokens
 // must stay possible even after an admin turns the feature off.
