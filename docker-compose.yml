@@ -1423,6 +1423,8 @@ services:
     depends_on:
       tika:
         condition: service_healthy
+      backend:
+        condition: service_healthy
     profiles: [opencloud]
     restart: "no"
     networks:
@@ -1468,6 +1470,8 @@ services:
     # setup is not made to run twice against one Keycloak.)
     depends_on:
       keycloak:
+        condition: service_healthy
+      backend:
         condition: service_healthy
     profiles: [opencloud]
     restart: on-failure:30

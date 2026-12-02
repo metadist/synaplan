@@ -15,10 +15,15 @@ const read = (...parts) => readFileSync(join(ROOT, ...parts), 'utf8')
 const FILES = ['docker-compose.yml', 'docker-compose-minimal.yml', 'docker-compose.test.yml']
 
 const LOOPBACK = ['${SYNAPLAN_BIND:-127.0.0.1}:', '127.0.0.1:']
-// The backend reaches Keycloak through the host gateway, and on Linux a
-// loopback-only port is not reachable from there.
-const HOST_GATEWAY = '${SYNAPLAN_KEYCLOAK_BIND:-0.0.0.0}:'
-const HOST_GATEWAY_SERVICES = new Set(['keycloak', 'keycloak_test'])
+// Services other containers reach through the host gateway, because their
+// tokens and links carry that address (backend → Keycloak, OpenCloud's MCP
+// server → OpenCloud). On Linux a loopback-only port is not reachable from
+// there. Each has its own bind variable and stays behind its profile.
+const HOST_GATEWAY_SERVICES = new Map([
+  ['keycloak', { prefix: '${SYNAPLAN_KEYCLOAK_BIND:-0.0.0.0}:', profile: 'oidc' }],
+  ['keycloak_test', { prefix: '${SYNAPLAN_KEYCLOAK_BIND:-0.0.0.0}:', profile: 'oidc' }],
+  ['opencloud', { prefix: '${SYNAPLAN_OPENCLOUD_BIND:-0.0.0.0}:', profile: 'opencloud' }],
+])
 
 /** [{ service, mapping }] for every entry of a `ports:` list under `services:`. */
 const publishedPorts = (text) => {
@@ -63,10 +68,11 @@ for (const file of FILES) {
     assert.deepEqual(open, [], 'prefix the mapping with ${SYNAPLAN_BIND:-127.0.0.1}:')
   })
 
-  test(`${file} keeps the Keycloak exception explicit`, () => {
-    const keycloak = publishedPorts(read(file)).filter(({ service }) => HOST_GATEWAY_SERVICES.has(service))
-    for (const { service, mapping } of keycloak) {
-      assert.ok(mapping.startsWith(HOST_GATEWAY), `${service}: ${mapping} must use SYNAPLAN_KEYCLOAK_BIND`)
+  test(`${file} keeps the host gateway exceptions explicit`, () => {
+    const exceptions = publishedPorts(read(file)).filter(({ service }) => HOST_GATEWAY_SERVICES.has(service))
+    for (const { service, mapping } of exceptions) {
+      const { prefix } = HOST_GATEWAY_SERVICES.get(service)
+      assert.ok(mapping.startsWith(prefix), `${service}: ${mapping} must start with ${prefix}`)
     }
   })
 
@@ -75,13 +81,13 @@ for (const file of FILES) {
   })
 }
 
-test('Keycloak is opt-in wherever it is published beyond loopback', () => {
+test('a service published beyond loopback is opt-in', () => {
   for (const file of FILES) {
     const text = read(file)
-    for (const service of HOST_GATEWAY_SERVICES) {
+    for (const [service, { profile }] of HOST_GATEWAY_SERVICES) {
       const block = new RegExp(`^  ${service}:\\n((?:    .*\\n|\\n)+)`, 'm').exec(text)
       if (!block) continue
-      assert.match(block[1], /^ {4}profiles: \[oidc\]/m, `${file}: ${service} must stay behind the oidc profile`)
+      assert.match(block[1], new RegExp(`^ {4}profiles: \\[${profile}\\]`, 'm'), `${file}: ${service} must stay behind the ${profile} profile`)
     }
   }
 })
