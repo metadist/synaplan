@@ -145,6 +145,32 @@ describe('HubConfiguration', () => {
     expect(jira().attributes('disabled')).toBeUndefined()
   })
 
+  it('shows the preview of the latest change when an earlier one answers later', async () => {
+    sharing.mockResolvedValue([service(), service({ id: 97, name: 'Wiki' })])
+    share.mockImplementation(async (_kind, id: number, level) =>
+      service({ id, name: 97 === id ? 'Wiki' : 'Jira', level })
+    )
+    const answers: Array<(tools: HubTool[]) => void> = []
+    listTools
+      .mockResolvedValueOnce([])
+      .mockImplementation(() => new Promise<HubTool[]>((resolve) => answers.push(resolve)))
+    const wrapper = await mountIt()
+
+    await wrapper.get('[data-testid="hub-level-mcp-96"]').setValue('all')
+    await flushPromises()
+    await wrapper.get('[data-testid="hub-level-mcp-97"]').setValue('all')
+    await flushPromises()
+    answers[1]([
+      hubTool({ name: 'mcp__97__search', service: { kind: 'mcp', id: 97, name: 'Wiki' } }),
+    ])
+    await flushPromises()
+    answers[0]([hubTool()])
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="hub-preview-tool-mcp__97__search"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="hub-preview-tool-mcp__96__search"]').exists()).toBe(false)
+  })
+
   it('names what did not happen when a change fails', async () => {
     sharing.mockResolvedValue([service({ level: 'read' })])
     share.mockRejectedValue(new Error('down'))

@@ -9,6 +9,7 @@ use App\Service\Hub\HubAccess;
 use App\Service\Hub\HubCatalog;
 use App\Service\Hub\HubSharing;
 use App\Service\Hub\HubTool;
+use App\Service\Tool\Exception\DuplicateToolNameException;
 use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\DefinitionAssistantPolicyProvider;
 use App\Service\Tool\Policy\McpToolMeta;
@@ -21,6 +22,7 @@ use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use App\Service\Tool\ToolSourceInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 final class HubCatalogTest extends TestCase
 {
@@ -30,6 +32,8 @@ final class HubCatalogTest extends TestCase
 
     /** @var list<array<string, mixed>> */
     private array $contexts = [];
+
+    private ?int $collidesIn = null;
 
     protected function setUp(): void
     {
@@ -97,9 +101,17 @@ final class HubCatalogTest extends TestCase
         $this->catalog()->toolsFor($this->user(), $this->access(write: true));
 
         self::assertSame([
-            [McpClientToolSource::CONTEXT_SERVER_IDS => [95, 50]],
+            [McpClientToolSource::CONTEXT_SERVER_IDS => [95]],
+            [McpClientToolSource::CONTEXT_SERVER_IDS => [50]],
             [McpClientToolSource::CONTEXT_SERVER_IDS => []],
-        ], $this->contexts, 'with only a custom tool shared, no connection is asked');
+        ], $this->contexts, 'each shared connection on its own; with only a custom tool shared, none');
+    }
+
+    public function testAConnectionWhoseToolsCollideLeavesOutOnlyItself(): void
+    {
+        $this->collidesIn = 95;
+
+        self::assertSame(['custom__3__weather', 'custom__4__post_note'], array_keys(self::permissions($this->catalog()->toolsFor($this->user(), $this->access(write: true)))));
     }
 
     public function testATooLongCustomNameIsCutAndFindNamesOnlyCatalogTools(): void
@@ -133,6 +145,9 @@ final class HubCatalogTest extends TestCase
         $tools = new ToolsConfig($config);
         $seen = function (array $context): void {
             $this->contexts[] = $context;
+            if (null !== $this->collidesIn && [$this->collidesIn] === ($context[McpClientToolSource::CONTEXT_SERVER_IDS] ?? null)) {
+                throw new DuplicateToolNameException(sprintf('mcp__%d__search', $this->collidesIn));
+            }
         };
 
         return new HubCatalog(
@@ -140,6 +155,7 @@ final class HubCatalogTest extends TestCase
             new HubSharing($config),
             $tools,
             new ApprovalPolicy($tools, new NullGroupPolicyProvider(), new DefinitionAssistantPolicyProvider()),
+            new NullLogger(),
         );
     }
 
@@ -166,8 +182,12 @@ final class HubCatalogTest extends TestCase
                 if (null !== $this->seen) {
                     ($this->seen)($context);
                 }
+                $ids = $context[McpClientToolSource::CONTEXT_SERVER_IDS] ?? null;
+                if (ToolSource::Mcp !== $this->kind || !is_array($ids)) {
+                    return $this->descriptors;
+                }
 
-                return $this->descriptors;
+                return array_values(array_filter($this->descriptors, static fn (ToolDescriptor $tool): bool => in_array($tool->meta['serverId'] ?? null, $ids, true)));
             }
         };
     }

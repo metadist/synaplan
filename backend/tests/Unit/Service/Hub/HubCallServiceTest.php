@@ -209,12 +209,13 @@ final class HubCallServiceTest extends TestCase
     {
         $service = $this->service(limit: 1);
         $service->call($this->user(), $this->access(), 'mcp__95__no_such_tool', []);
-        self::assertSame(1, $this->described);
+        $described = $this->described;
+        self::assertGreaterThan(0, $described);
 
         $limited = $service->call($this->user(), $this->access(), 'mcp__95__search', self::ARGUMENTS);
 
         self::assertSame(HubCallResult::RATE_LIMITED, $limited->status);
-        self::assertSame(1, $this->described, 'the catalog was not built again');
+        self::assertSame($described, $this->described, 'the catalog was not built again');
         self::assertSame([], $this->runs);
     }
 
@@ -223,7 +224,7 @@ final class HubCallServiceTest extends TestCase
         $this->configRows = ['0|TOOLS|APPROVALS_ENABLED' => '1', '7|HUB|mcp:95' => 'all'];
         $config = $this->configOverRows();
         $tools = new ToolsConfig($config);
-        $catalog = new HubCatalog(new ToolRegistry([$this->source()]), new HubSharing($config), $tools, new ApprovalPolicy($tools, new NullGroupPolicyProvider(), new DefinitionAssistantPolicyProvider()));
+        $catalog = new HubCatalog(new ToolRegistry([$this->source()]), new HubSharing($config), $tools, new ApprovalPolicy($tools, new NullGroupPolicyProvider(), new DefinitionAssistantPolicyProvider()), new NullLogger());
 
         $approvals = $this->createStub(ApprovalRepository::class);
         $approvals->method('findLatestForOwnerRequest')->willReturnCallback(fn (): ?Approval => $this->latest);
