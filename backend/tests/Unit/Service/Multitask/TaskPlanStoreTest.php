@@ -28,13 +28,14 @@ final class TaskPlanStoreTest extends TestCase
         $this->store = new TaskPlanStore($this->connection, $this->createMock(LoggerInterface::class));
     }
 
-    public function testThePreviousTurnsReadsComeWithTheirLabelAndArguments(): void
+    public function testThePreviousTurnsReadsComeWithTheirConnectionToolAndArguments(): void
     {
         $bound = [];
         $result = $this->createMock(Result::class);
         $result->method('fetchFirstColumn')->willReturn([
-            '{"query":"OpenCloud · search","step_input":"{\"arguments\":{\"type\":\"audio\"}}","text":"16 matches"}',
-            '{"query":"OpenCloud · list_spaces"}',
+            '{"query":"OpenCloud · search","connection":{"server_id":95,"tool":"search"},"step_input":"{\"arguments\":{\"type\":\"audio\"}}","text":"16 matches"}',
+            '{"query":"OpenCloud · list_spaces","connection":{"server_id":95,"tool":"list_spaces"}}',
+            '{"query":"OpenCloud · search","step_input":"{\"arguments\":{\"type\":\"video\"}}"}',
             'not json',
         ]);
         $statement = $this->createMock(Statement::class);
@@ -45,8 +46,9 @@ final class TaskPlanStoreTest extends TestCase
         $this->connection->expects(self::once())->method('prepare')->with(self::stringContains('BMESSAGE_TASKS'))->willReturn($statement);
 
         self::assertSame(
-            [['query' => 'OpenCloud · search', 'input' => '{"arguments":{"type":"audio"}}']],
+            [['serverId' => 95, 'tool' => 'search', 'input' => '{"arguments":{"type":"audio"}}']],
             $this->store->previousConnectionReads(31, 512),
+            'a card label names no connection for certain: two can share a name',
         );
         self::assertSame(['chat' => 31, 'message' => 512, 'in' => 'IN', 'fetch' => 'mcp_fetch', 'done' => 'done'], $bound);
     }

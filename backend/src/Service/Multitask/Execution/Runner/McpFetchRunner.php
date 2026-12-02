@@ -467,22 +467,14 @@ final readonly class McpFetchRunner implements TaskRunner
         if (null === $this->plans || null === $chatId || null === $messageId) {
             return [];
         }
-        $byName = [];
-        foreach ($servers as $serverId => $server) {
-            $byName[$server->getName()] = $serverId;
-        }
-
         $reads = [];
         foreach ($this->plans->previousConnectionReads($chatId, $messageId) as $read) {
-            // The card label is "<connection> · <tool>"; a tool name has no " · ".
-            $split = mb_strrpos($read['query'], ' · ');
-            $serverId = false === $split ? null : ($byName[mb_substr($read['query'], 0, $split)] ?? null);
-            if (false === $split || null === $serverId) {
+            if (!isset($servers[$read['serverId']])) {
                 continue;
             }
             $reads[] = [
-                'serverId' => $serverId,
-                'tool' => McpToolPrompt::oneLine(mb_substr($read['query'], $split + 3), 140),
+                'serverId' => $read['serverId'],
+                'tool' => McpToolPrompt::oneLine($read['tool'], 140),
                 'input' => McpToolPrompt::oneLine($read['input'], self::MAX_EARLIER_INPUT_CHARS),
             ];
         }

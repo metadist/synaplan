@@ -6,14 +6,14 @@ namespace App\Service\Multitask\Execution;
 
 /**
  * The card fields a step reports besides its text, file and error: the trace
- * under Details, the ask-user question and the folder-read summary. One list,
- * so the live `task_update` event, the reload state and a task run's snapshot
- * carry the same fields.
+ * under Details, the ask-user question, the folder-read summary and the
+ * connection and tool it called. One list, so the live `task_update` event,
+ * the reload state and a task run's snapshot carry the same fields.
  */
 final class CardTrace
 {
     /**
-     * @return array{step_input?: string, step_output?: string, step_output_truncated?: true, duration_ms?: int, folder_read?: array<string, mixed>, recovery?: array{attempts: list<array{query: string, hits: int}>, matched_query?: string, empty?: true}}
+     * @return array{step_input?: string, step_output?: string, step_output_truncated?: true, duration_ms?: int, folder_read?: array<string, mixed>, recovery?: array{attempts: list<array{query: string, hits: int}>, matched_query?: string, empty?: true}, connection?: array{server_id: int, tool: string}}
      */
     public static function fromResult(NodeResult $result): array
     {
@@ -26,7 +26,7 @@ final class CardTrace
     /**
      * @param array<string, mixed> $source a `task_update` event's metadata or an assembled card
      *
-     * @return array{step_input?: string, step_output?: string, step_output_truncated?: true, duration_ms?: int, ask_user?: array<string, mixed>, folder_read?: array<string, mixed>, recovery?: array{attempts: list<array{query: string, hits: int}>, matched_query?: string, empty?: true}}
+     * @return array{step_input?: string, step_output?: string, step_output_truncated?: true, duration_ms?: int, ask_user?: array<string, mixed>, folder_read?: array<string, mixed>, recovery?: array{attempts: list<array{query: string, hits: int}>, matched_query?: string, empty?: true}, connection?: array{server_id: int, tool: string}}
      */
     public static function fromArray(array $source): array
     {
@@ -54,8 +54,32 @@ final class CardTrace
         if (null !== $recovery) {
             $fields['recovery'] = $recovery;
         }
+        $connection = self::connection($source['connection'] ?? $source['mcp'] ?? null);
+        if (null !== $connection) {
+            $fields['connection'] = $connection;
+        }
 
         return $fields;
+    }
+
+    /**
+     * The connection a step called, by id: its name is a label two
+     * connections can share.
+     *
+     * @return array{server_id: int, tool: string}|null
+     */
+    private static function connection(mixed $value): ?array
+    {
+        if (!is_array($value)) {
+            return null;
+        }
+        $serverId = $value['server_id'] ?? null;
+        $tool = $value['tool'] ?? null;
+        if (!is_int($serverId) || $serverId <= 0 || !is_string($tool) || '' === trim($tool)) {
+            return null;
+        }
+
+        return ['server_id' => $serverId, 'tool' => mb_substr(trim($tool), 0, 160)];
     }
 
     /**

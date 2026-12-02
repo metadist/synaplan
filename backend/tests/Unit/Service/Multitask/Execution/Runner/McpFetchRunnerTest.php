@@ -590,8 +590,8 @@ final class McpFetchRunnerTest extends TestCase
     {
         $plans = $this->createMock(TaskPlanStore::class);
         $plans->expects(self::once())->method('previousConnectionReads')->with(31, 512)->willReturn([
-            ['query' => 'Company CRM · search_customers', 'input' => '{"arguments":{"query":"Acme GmbH"}}'],
-            ['query' => 'Removed CRM · search_customers', 'input' => '{"arguments":{"query":"Old"}}'],
+            ['serverId' => 3, 'tool' => 'search_customers', 'input' => '{"arguments":{"query":"Acme GmbH"}}'],
+            ['serverId' => 44, 'tool' => 'search_customers', 'input' => '{"arguments":{"query":"Old"}}'],
         ]);
         $message = $this->createMock(Message::class);
         $message->method('getChatId')->willReturn(31);

@@ -66,4 +66,16 @@ final class CardTraceTest extends TestCase
         ], $fields['recovery']);
         self::assertSame([], CardTrace::fromArray(['recovery' => ['attempts' => []]]));
     }
+
+    public function testAConnectedStepNamesItsConnectionByIdOnEveryWay(): void
+    {
+        $fields = CardTrace::fromResult(NodeResult::ok('16 matches', [], [
+            'mcp' => ['server_id' => 95, 'server' => 'OpenCloud', 'tool' => 'search'],
+        ]));
+
+        self::assertSame(['connection' => ['server_id' => 95, 'tool' => 'search']], $fields);
+        self::assertSame($fields, CardTrace::fromArray($fields), 'the event and the card carry it on');
+        self::assertSame([], CardTrace::fromArray(['mcp' => ['server_id' => '95', 'tool' => 'search']]));
+        self::assertSame([], CardTrace::fromArray(['connection' => ['server_id' => 95, 'tool' => ' ']]));
+    }
 }
