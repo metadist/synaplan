@@ -22,12 +22,12 @@ describe('useLiveStageChat', () => {
     const live = ref(false)
     const media = ref<LiveStageMediaItem[]>([])
     const onShown = vi.fn()
-    const chat = useLiveStageChat(
+    const { shown: chat, answerId } = useLiveStageChat(
       () => live.value,
       computed(() => media.value),
       onShown
     )
-    return { store, live, media, onShown, chat }
+    return { store, live, media, onShown, chat, answerId }
   }
 
   it('keeps the chat away until this conversation has its first answer', async () => {
@@ -73,5 +73,29 @@ describe('useLiveStageChat', () => {
     await nextTick()
 
     expect(chat.value).toBe(false)
+  })
+
+  it('names only the latest answer of this conversation', async () => {
+    const { store, live, media, answerId } = setup()
+    expect(answerId.value).toBeNull()
+
+    live.value = true
+    await nextTick()
+    store.addMessage('user', [{ type: 'text', content: 'Hello' }])
+    expect(answerId.value).toBeNull()
+
+    store.addMessage('assistant', [{ type: 'text', content: 'Hi there' }])
+    const first = store.messages.at(-1)?.id
+    expect(answerId.value).toBe(first)
+
+    store.addMessage('user', [{ type: 'text', content: 'And tomorrow?' }])
+    expect(answerId.value).toBe(first)
+
+    store.addMessage('assistant', [{ type: 'text', content: 'Sunny.' }])
+    expect(answerId.value).toBe(store.messages.at(-1)?.id)
+    expect(answerId.value).not.toBe(first)
+
+    media.value = [{ id: 'm1', type: 'image', url: '/up/a.png' }]
+    expect(answerId.value).toBeNull()
   })
 })

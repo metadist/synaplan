@@ -215,107 +215,117 @@
           </div>
 
           <template v-for="(group, groupIndex) in groupedMessages" :key="groupIndex">
-            <div class="flex items-center justify-center my-4" data-testid="item-message-group">
+            <div
+              class="flex items-center justify-center my-4"
+              :class="{ 'max-md:hidden': liveStageAnswer }"
+              data-testid="item-message-group"
+            >
               <div class="px-4 py-1.5 surface-chip text-xs font-medium txt-secondary">
                 {{ group.label }}
               </div>
             </div>
-            <ChatMessage
+            <div
               v-for="message in group.messages"
               :key="message.id"
-              :role="message.role"
-              :parts="message.parts"
-              :timestamp="message.timestamp"
-              :is-superseded="message.isSuperseded"
-              :is-streaming="message.isStreaming"
-              :provider="message.provider"
-              :model-label="message.modelLabel"
-              :topic="message.topic"
-              :original-topic="message.originalTopic"
-              :original-media-type="message.originalMediaType"
-              :error-reason="message.errorReason"
-              :error-message="message.errorMessage"
-              :can-retry-model="message.canRetryModel"
-              :error-debug="message.errorDebug"
-              :again-data="message.againData"
-              :backend-message-id="message.backendMessageId"
-              :quoted-text="message.quotedText"
-              :quoted-message-id="message.quotedMessageId"
-              :processing-status="message.isStreaming ? processingStatus : undefined"
-              :processing-metadata="message.isStreaming ? processingMetadata : undefined"
-              :processing-steps="
-                message.isStreaming ? processingTimeline.steps : message.processingSteps
+              :class="
+                liveStageAnswer && message.id !== liveStageAnswer ? 'max-md:hidden' : 'contents'
               "
-              :processing-model="
-                message.isStreaming ? processingTimeline.model : message.processingModel
-              "
-              :files="message.files"
-              :document-changes="message.documentChanges"
-              :document-fidelity-lossy="message.documentFidelityLossy"
-              :voice-reply-failed="message.voiceReplyFailed"
-              :effort="message.effort"
-              :effort-notice="message.effortNotice"
-              :research-run-id="message.researchRunId"
-              :read-aloud-failed="message.readAloudFailed"
-              :search-results="message.searchResults"
-              :rag-sources="message.ragSources"
-              :provider-messages="message.providerMessages"
-              :provider-messages-truncated="message.providerMessagesTruncated"
-              :ai-models="message.aiModels"
-              :web-search="message.webSearch"
-              :memory-ids="message.memoryIds"
-              :feedback-ids="message.feedbackIds"
-              :docs="message.docs"
-              :status="message.status"
-              :error-type="message.errorType"
-              :error-data="message.errorData"
-              :truncated="message.truncated"
-              :task-plan="message.taskPlan"
-              :schedule-source="userTextBefore(historyStore.messages, message.id)"
-              :media-job="message.mediaJob"
-              :was-multitask="message.wasMultitask"
-              :usage="message.usage"
-              :usage-extra="message.usageExtra"
-              :versions="message.versions"
-              :edits="message.edits"
-              :usage-taximeter-active="usageTaximeterStore.active"
-              :is-guest-mode="isGuestMode"
-              :can-rewrite="canRewriteConversation"
-              :foreign-memory="sharedConversationLocked"
-              @regenerate="handleRegenerate(message, $event)"
-              @again="handleAgain"
-              @select-version="selectMessageVersion"
-              @edit-message="editUserMessage(message, $event)"
-              @reattach-file="reattachMessageFile"
-              @retry="handleRetryMessage(message, $event)"
-              @retry-task="handleTaskRetry"
-              @followup-task="handleTaskFollowup"
-              @ask-user="answerAskUser(message, $event)"
-              @cancel-task="handleTaskCancel"
-              @false-positive="openFalsePositiveModal"
-              @report="openReportModal"
-              @click-memory="handleClickMemory"
-              @continue="handleContinueResponse(message)"
-              @look-deeper="handleLookDeeper(message)"
-              @media-job-update="onMediaJobUpdate(message, $event)"
-              @media-job-completed="handleMediaJobCompleted(message, $event)"
-              @media-job-cancel="mediaJobsStore.cancel($event)"
             >
-              <template
-                v-if="isApprovalsEnabled() && approvalsByMessage.has(message.id)"
-                #approvals
+              <ChatMessage
+                :role="message.role"
+                :parts="message.parts"
+                :timestamp="message.timestamp"
+                :is-superseded="message.isSuperseded"
+                :is-streaming="message.isStreaming"
+                :provider="message.provider"
+                :model-label="message.modelLabel"
+                :topic="message.topic"
+                :original-topic="message.originalTopic"
+                :original-media-type="message.originalMediaType"
+                :error-reason="message.errorReason"
+                :error-message="message.errorMessage"
+                :can-retry-model="message.canRetryModel"
+                :error-debug="message.errorDebug"
+                :again-data="message.againData"
+                :backend-message-id="message.backendMessageId"
+                :quoted-text="message.quotedText"
+                :quoted-message-id="message.quotedMessageId"
+                :processing-status="message.isStreaming ? processingStatus : undefined"
+                :processing-metadata="message.isStreaming ? processingMetadata : undefined"
+                :processing-steps="
+                  message.isStreaming ? processingTimeline.steps : message.processingSteps
+                "
+                :processing-model="
+                  message.isStreaming ? processingTimeline.model : message.processingModel
+                "
+                :files="message.files"
+                :document-changes="message.documentChanges"
+                :document-fidelity-lossy="message.documentFidelityLossy"
+                :voice-reply-failed="message.voiceReplyFailed"
+                :effort="message.effort"
+                :effort-notice="message.effortNotice"
+                :research-run-id="message.researchRunId"
+                :read-aloud-failed="message.readAloudFailed"
+                :search-results="message.searchResults"
+                :rag-sources="message.ragSources"
+                :provider-messages="message.providerMessages"
+                :provider-messages-truncated="message.providerMessagesTruncated"
+                :ai-models="message.aiModels"
+                :web-search="message.webSearch"
+                :memory-ids="message.memoryIds"
+                :feedback-ids="message.feedbackIds"
+                :docs="message.docs"
+                :status="message.status"
+                :error-type="message.errorType"
+                :error-data="message.errorData"
+                :truncated="message.truncated"
+                :task-plan="message.taskPlan"
+                :schedule-source="userTextBefore(historyStore.messages, message.id)"
+                :media-job="message.mediaJob"
+                :was-multitask="message.wasMultitask"
+                :usage="message.usage"
+                :usage-extra="message.usageExtra"
+                :versions="message.versions"
+                :edits="message.edits"
+                :usage-taximeter-active="usageTaximeterStore.active"
+                :is-guest-mode="isGuestMode"
+                :can-rewrite="canRewriteConversation"
+                :foreign-memory="sharedConversationLocked"
+                @regenerate="handleRegenerate(message, $event)"
+                @again="handleAgain"
+                @select-version="selectMessageVersion"
+                @edit-message="editUserMessage(message, $event)"
+                @reattach-file="reattachMessageFile"
+                @retry="handleRetryMessage(message, $event)"
+                @retry-task="handleTaskRetry"
+                @followup-task="handleTaskFollowup"
+                @ask-user="answerAskUser(message, $event)"
+                @cancel-task="handleTaskCancel"
+                @false-positive="openFalsePositiveModal"
+                @report="openReportModal"
+                @click-memory="handleClickMemory"
+                @continue="handleContinueResponse(message)"
+                @look-deeper="handleLookDeeper(message)"
+                @media-job-update="onMediaJobUpdate(message, $event)"
+                @media-job-completed="handleMediaJobCompleted(message, $event)"
+                @media-job-cancel="mediaJobsStore.cancel($event)"
               >
-                <ApprovalCard
-                  v-for="row in approvalsByMessage.get(message.id)"
-                  :key="row.id"
-                  :approval="row"
-                  :can-always-allow="row.canAlwaysAllow"
-                  @approved="onChatApprovalApproved"
-                  @rejected="onChatApprovalRejected"
-                  @always-allow="onChatApprovalAlwaysAllow"
-                />
-              </template>
-            </ChatMessage>
+                <template
+                  v-if="isApprovalsEnabled() && approvalsByMessage.has(message.id)"
+                  #approvals
+                >
+                  <ApprovalCard
+                    v-for="row in approvalsByMessage.get(message.id)"
+                    :key="row.id"
+                    :approval="row"
+                    :can-always-allow="row.canAlwaysAllow"
+                    @approved="onChatApprovalApproved"
+                    @rejected="onChatApprovalRejected"
+                    @always-allow="onChatApprovalAlwaysAllow"
+                  />
+                </template>
+              </ChatMessage>
+            </div>
           </template>
         </div>
       </div>
@@ -1314,7 +1324,7 @@ const isEmptyLanding = computed(
 // welcome cards step aside until the first words arrive.
 const liveStage = computed(() => chatInputRef.value?.liveStage ?? null)
 const liveStageMedia = useLiveStageMedia(() => liveStage.value !== null)
-const liveStageChat = useLiveStageChat(
+const { shown: liveStageChat, answerId: liveStageAnswer } = useLiveStageChat(
   () => liveStage.value !== null,
   liveStageMedia,
   () => scrollToBottom(true)
