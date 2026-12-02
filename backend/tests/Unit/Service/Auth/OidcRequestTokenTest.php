@@ -48,8 +48,10 @@ final class OidcRequestTokenTest extends TestCase
         $oidc->expects(self::never())->method('refreshOidcTokens');
         $tokens = $this->tokens($oidc, ['oidc_access_token' => $token, 'oidc_provider' => 'keycloak']);
 
-        self::assertSame($token, $tokens->accessTokenFor(self::USER_ID));
-        self::assertSame($token, $tokens->accessTokenFor(self::USER_ID));
+        $first = $tokens->accessTokenFor(self::USER_ID);
+        $second = $tokens->accessTokenFor(self::USER_ID);
+
+        self::assertSame([$token, $token], [$first, $second]);
     }
 
     public function testATokenOfSomeoneElseIsNeverHandedOut(): void
@@ -83,8 +85,10 @@ final class OidcRequestTokenTest extends TestCase
         $stack = $this->stack(['oidc_access_token' => self::jwt(time() - 5), 'oidc_refresh_token' => 'refresh-1']);
         $tokens = new OidcRequestToken($stack, $oidc);
 
-        self::assertSame($renewed, $tokens->accessTokenFor(self::USER_ID));
-        self::assertSame($renewed, $tokens->accessTokenFor(self::USER_ID));
+        $first = $tokens->accessTokenFor(self::USER_ID);
+        $second = $tokens->accessTokenFor(self::USER_ID);
+
+        self::assertSame([$renewed, $renewed], [$first, $second]);
         self::assertSame(
             ['access_token' => $renewed, 'refresh_token' => 'refresh-2', 'expires_in' => 300, 'id_token' => 'id-2', 'provider' => 'keycloak'],
             $stack->getMainRequest()?->attributes->get(OidcRequestToken::RENEWED),
