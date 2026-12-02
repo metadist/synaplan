@@ -268,17 +268,23 @@ index. The stack of the `synaplan-opencloud`
 repository uses the same port, so run one of the two.
 
 Use a hosted model (a key in `backend/.env`: `ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY`, `GOOGLE_GEMINI_API_KEY`, `GROQ_API_KEY`; the chat then
-offers that provider's model mix) or qwen3.8:27b on Ollama. gpt-oss:120b
-fails at nested tool arguments even with the tools in full and a tool loop.
+`OPENAI_API_KEY`, `GOOGLE_GEMINI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`;
+the chat then offers that provider's model mix) or qwen3.8:27b on Ollama. The
+planner (default model PLAN) writes the tool arguments: Qwen 3.8 27B gets the
+nested aggregations right, gpt-oss-120b often plans a word search instead.
 
-Name "OpenCloud" in every question, or the turn runs without tools:
+Name "OpenCloud" in the first question of a chat. A follow-up in the same chat
+does not need to: a turn after one that used a connection is planned with it,
+and the planner reads the calls that answered the turn before.
 
 - "Which artists do I have in OpenCloud, and how many songs of each?" is one
   `search` call with an aggregation on `audio.artist`.
 - "Which artist has the longest playing time in OpenCloud? Which has the most
-  albums?" needs a nested aggregation. The planner gets it slightly wrong and
-  has no second try after a tool error, so this one fails today.
+  albums?" needs a nested aggregation. When the planner gets an argument
+  wrong, OpenCloud names the mistake; the model for tool work (default model
+  TOOLS, else PLAN) corrects the arguments once and the call runs again. The
+  card shows "Searching again…", its details show the call that ran.
+- "And sorted by playing time?" in the same chat lists every artist.
 
 The same question without Synaplan in between, with the tools in full and a
 tool loop (an app token: `POST /auth-app/tokens?expiry=2h` at OpenCloud,
@@ -293,15 +299,19 @@ node _devextras/mcp-tool-loop-probe.mjs "Which artist has the longest playing ti
 
 When it does not work:
 
-- Synaplan keeps a server's tool list for five minutes. After changing the MCP
-  server: `docker compose exec backend php bin/console cache:pool:clear cache.app`.
+- Synaplan plans with a server's tool list of the last five minutes; a refused
+  call or a tool the list does not have reads it again. To plan with changed
+  descriptions at once: `docker compose exec backend php bin/console cache:pool:clear cache.app`.
+- `opencloud-mcp` does not start, "port is already allocated": another stack
+  uses 8090 on this machine. Set `SYNAPLAN_OPENCLOUD_MCP_PORT=8091` in the root
+  `.env`; Synaplan still reaches it as `http://opencloud-mcp:8090/mcp`.
 - 401 from the MCP server: decode the `oidc_access_token` cookie. Its `aud` has
   to hold `https://host.docker.internal:9200/mcp` and `opencloud-mcp`.
 - "OpenCloud refused the sign-in": the exchanged token lacks `openid`
   (`OPENCLOUD_MCP_OIDC_EXCHANGE_SCOPE`).
-- The connection is there, a chat does not use it: **Manage → Connections →
-  MCP Servers** lists "OpenCloud" for everyone signed in through Keycloak, and
-  its test lists the server's tools. If that works, the rest is the planner.
+- The connection is there, a chat does not use it: **Apps → MCP Servers**
+  lists "OpenCloud" for everyone signed in through Keycloak, and its test
+  lists the server's tools. If that works, the rest is the planner.
 - A search finds nothing: `docker compose exec opencloud opencloud search index --all-spaces`.
 
 ### Redis (cache, sessions, locks, messenger, realtime)
