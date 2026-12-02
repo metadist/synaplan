@@ -100,7 +100,7 @@ fixtures) is fixed instead.
 ## 0. Tags & CI Matrix
 
 **`@ci` is the only authoritative tag.** The CI workflow runs `--grep "@ci"`
-(chromium 3 shards, one firefox cross-browser smoke, chromium-mobile,
+(chromium 5 shards, one firefox cross-browser smoke, chromium-mobile,
 chromium-ollama, chromium-minimal) — a test
 without `@ci` in its title chain does not run in CI, period. Other tags:
 
