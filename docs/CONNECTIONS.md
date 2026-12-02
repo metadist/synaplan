@@ -13,6 +13,9 @@ chat plans, saved tasks, and file delivery then use it.
 Credentials are stored in Synaplan's encrypted credential vault (`BCREDENTIALS`) and are never
 returned by the API. Deleting a connection also deletes its credential.
 
+Your MCP connections and custom tools can also be reached from your own apps
+and AI clients, through Synaplan and as you: see [Hub](HUB.md).
+
 | Connection | Auth Mechanism | Channel Word / Tool | Direction |
 | ---------- | -------------- | ------------------- | --------- |
 | **[Nextcloud / ownCloud / WebDAV](#nextcloud--owncloud--generic-webdav-folder-delivery)** | App password | `nextcloud` / `folder` | Write (deliver generated files) |
@@ -304,6 +307,17 @@ you made; tools you had left untouched on such a server now ask.
 the instance default for its tools. A group policy and an agent policy can
 only tighten it: a tool a group blocks shows as locked in the list and cannot
 be raised there.
+
+## Use a connection from other apps (Hub)
+
+Your own MCP connections and custom tools can also be used from your scripts
+and AI clients, through Synaplan: open **Apps → Hub**, choose **Read only** or
+**Read and write** for a service, and create a key with a hub choice under
+**Apps → API & developers**. Synaplan then calls the service as you, with the
+permissions above: Block never runs, Approve waits for you under
+**Approvals**. Connections someone shares with you and the paired cloud are
+not shared this way. The whole flow, the REST and MCP addresses and the
+limits are in [Hub](HUB.md).
 
 ## Status of a connection
 

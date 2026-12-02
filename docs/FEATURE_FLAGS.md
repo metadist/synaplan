@@ -103,7 +103,7 @@ Two related switches keep their previous defaults on purpose:
 | Users & sharing | `FEATURE_IAM_GROUPS_ENABLED`, `FEATURE_IAM_SHARING_ENABLED`, `FEATURE_IAM_USER_SEARCH_ENABLED`, `FEATURE_IAM_GROUP_POLICIES_ENABLED`, `FEATURE_IAM_DIRECTORY_SYNC_ENABLED` |
 | Agents | `FEATURE_AGENTS_ENABLED`, `FEATURE_AGENTS_ROUTABLE_ENABLED`, `FEATURE_BUNDLE_ENABLED` |
 | Saved tasks & watched pages | `FEATURE_WORKFLOWS_BUILDER_ENABLED`, `FEATURE_MULTITASK_URL_FETCH_ENABLED` |
-| Tools & approvals | `FEATURE_TOOLS_REGISTRY_ENABLED`, `FEATURE_TOOLS_APPROVALS_ENABLED`, `FEATURE_TOOLS_CUSTOM_HTTP_ENABLED` |
+| Tools & approvals | `FEATURE_TOOLS_REGISTRY_ENABLED`, `FEATURE_TOOLS_APPROVALS_ENABLED`, `FEATURE_TOOLS_CUSTOM_HTTP_ENABLED`, `FEATURE_TOOLS_HUB_ENABLED` |
 | Office documents | `FEATURE_DOCUMENT_TOOLS_ENABLED` |
 | Search | `FEATURE_SEARCH_AI_ENABLED` |
 | Desktop & partner platforms | `FEATURE_DESKTOP_AGENT_ENABLED`, `FEATURE_PLATFORM_LINKS_ENABLED` |
@@ -140,6 +140,17 @@ is a different thing: it decides whether the chat starts a research on its own,
 not whether research exists. It has no environment pin and needs Research on.
 
 See `docs/RESEARCH.md`.
+
+## Hub
+
+The hub is **on** (`TOOLS.HUB_ENABLED`, `FEATURE_TOOLS_HUB_ENABLED`). A new
+install seeds the row as `1`; an existing install has no row and reads the code
+fallback, which is on too, so no migration is involved. It is a kill switch:
+off hides **Apps → Hub** and the hub choice on the API key form,
+`/api/v1/hub/*` answers 404, and the MCP server lists no hub tools. Turning it
+on shares nothing by itself: each person still chooses what their apps may
+use, and every key needs a `hub:read` or `hub:write` scope. A group policy can
+switch it off for a group. See [HUB.md](HUB.md).
 
 ## For developers
 

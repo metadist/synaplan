@@ -112,6 +112,10 @@ else — so a stolen laptop is a *revoke*, not an account takeover. Enforcement 
 central (`App\Security\ApiKeyScopeSubscriber`); the vocabulary and prefix map
 live in `App\Security\ApiKeyScope`.
 
+`/mcp` also admits a key with `hub:read` or `hub:write` (made on the key form,
+never by pairing). Such a key sees the services its owner shared under **Apps →
+Hub**; a paired desktop key does not. See [Hub](HUB.md).
+
 When a message pins a knowledge folder, a paired desktop key can ask Synaplan to search that folder again (`knowledge_search`) and to read one file in it (`read_document`). Synaplan runs both inside the gateway. Desktop does not answer them. Other coding-client keys do not get the tools until an admin sets `KNOWLEDGE_TOOLS` to `all`. See [Knowledge tools](ANTHROPIC_COMPATIBLE_API.md#knowledge-tools).
 
 The **Outlook add-in (Synamail)** is the other integration that mints restricted
@@ -144,6 +148,9 @@ when its scope list is:
 - **only legacy webhook scopes** (`webhooks:email`, `webhooks:whatsapp`,
   `webhooks:*`); or
 - an explicit **`*`**.
+
+Full access in the first two cases does **not** include the [hub](HUB.md): a
+key reaches it only with `hub:read`, `hub:write` or `*`.
 
 A key is **restricted** only when it opts into a non-empty, non-legacy scope
 list without `*` — which today happens via desktop pairing and the Outlook
