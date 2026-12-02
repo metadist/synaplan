@@ -12,6 +12,7 @@ use App\Repository\ApprovalRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
+use App\Service\Hub\HubApprovals;
 use Psr\Log\LoggerInterface;
 
 final readonly class ApprovalExpiryService
@@ -36,6 +37,12 @@ final readonly class ApprovalExpiryService
             }
             $approval->markExpired();
             $this->failLinkedRun($approval);
+            ++$count;
+        }
+        // An approved hub call runs when its client asks again; one nobody
+        // asked for again within the approval's lifetime must not stay approved.
+        foreach ($this->approvalRepository->findExpiredApproved(HubApprovals::REQUESTER_PREFIX, $now->getTimestamp()) as $approval) {
+            $approval->markExpired();
             ++$count;
         }
         $this->approvalRepository->flush();

@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Hub;
+
+use App\Entity\Approval;
+use App\Entity\User;
+use App\Service\Iam\AuditLogWriter;
+use App\Service\Tool\Execution\GateRequest;
+use App\Service\Tool\Execution\ToolCaller;
+use App\Service\Tool\Execution\ToolChannel;
+use App\Service\Tool\Execution\ToolInvocation;
+use App\Service\Tool\Execution\ToolInvoker;
+use App\Service\Tool\Policy\PolicyContext;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
+
+/**
+ * Relays one call of a hub client to a service the person shared.
+ *
+ * Only a tool of the catalog runs ({@see HubCatalog}): a name outside it is
+ * not found, never looked up elsewhere. The call goes through the tool
+ * invoker and its gate like a call from chat, as the person, with their
+ * permissions; usage is booked and writes are audited there. Every call
+ * that reached a tool also leaves a `hub.tool_called` row with the client
+ * that made it.
+ */
+final readonly class HubCallService
+{
+    public const AUDIT_ACTION = 'hub.tool_called';
+
+    private const MAX_ARGUMENT_BYTES = 65536;
+
+    public function __construct(
+        private HubCatalog $catalog,
+        private HubApprovals $approvals,
+        private ToolInvoker $tools,
+        private RateLimiterFactoryInterface $hubCallsLimiter,
+        private AuditLogWriter $audit,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    public function call(User $user, HubAccess $access, string $name, array $arguments): HubCallResult
+    {
+        $tool = $this->catalog->find($user, $access, $name);
+        if (null === $tool) {
+            return new HubCallResult(HubCallResult::NOT_FOUND, $name, sprintf('There is no tool "%s" this client may call through the hub.', $name));
+        }
+        $limit = $this->hubCallsLimiter->create('user:'.(int) $user->getId())->consume();
+        if (!$limit->isAccepted()) {
+            $this->logger->warning('Hub call rate limited', ['user_id' => $user->getId(), 'tool' => $tool->name, 'client' => $access->client]);
+
+            return new HubCallResult(HubCallResult::RATE_LIMITED, $tool->name, 'Too many calls through the hub. Try again shortly.', retryAfter: max(1, $limit->getRetryAfter()->getTimestamp() - time()));
+        }
+        $encoded = json_encode($arguments);
+        if (!is_string($encoded) || strlen($encoded) > self::MAX_ARGUMENT_BYTES) {
+            return new HubCallResult(HubCallResult::INVALID, $tool->name, sprintf('The arguments must be a JSON object of at most %d bytes.', self::MAX_ARGUMENT_BYTES));
+        }
+
+        $result = $this->run($user, $tool, $arguments);
+        $this->audit->record((int) $user->getId(), self::AUDIT_ACTION, 'tool', $tool->name, [
+            'service' => $tool->service->key(),
+            'via' => $access->via,
+            'client' => $access->client,
+            'status' => $result->status,
+            'isError' => $result->isError,
+            'approvalId' => $result->approval?->getId(),
+        ]);
+        $this->logger->info('Hub call', ['user_id' => $user->getId(), 'tool' => $tool->name, 'via' => $access->via, 'status' => $result->status]);
+
+        return $result;
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    private function run(User $user, HubTool $tool, array $arguments): HubCallResult
+    {
+        $userId = (int) $user->getId();
+        $now = time();
+        $requestedBy = HubApprovals::requesterFor($tool->descriptor->name, $arguments);
+        $earlier = $this->approvals->latest($userId, $tool->descriptor->name, $requestedBy);
+        // Asking again while the person has not decided yet does not ask them twice.
+        if (null !== $earlier && HubApprovals::isOpen($earlier, $now)) {
+            if (Approval::STATUS_PENDING === $earlier->getStatus()) {
+                return HubCallResult::waiting($tool, $earlier);
+            }
+            if (Approval::STATUS_REJECTED === $earlier->getStatus()) {
+                return HubCallResult::rejected($tool, $earlier);
+            }
+        }
+        $approved = null !== $earlier && $this->approvals->claim($earlier, $now) ? $earlier : null;
+
+        $outcome = $this->tools->invoke($tool->descriptor, new ToolInvocation(
+            $tool->descriptor->name,
+            $arguments,
+            new ToolCaller($userId, ToolChannel::HUB, requestId: $requestedBy, approvalId: $approved?->getId()),
+            recordUsage: true,
+            decision: new GateRequest($user, PolicyContext::Interactive, $requestedBy, alreadyApproved: null !== $approved),
+            user: $user,
+        ));
+        if (null !== $approved) {
+            $this->approvals->settle($approved, $outcome);
+        }
+        $result = HubCallResult::fromOutcome($outcome, $tool);
+
+        return HubCallResult::APPROVAL_REQUIRED === $result->status && null !== $result->approval
+            ? HubCallResult::waiting($tool, $result->approval)
+            : $result;
+    }
+}

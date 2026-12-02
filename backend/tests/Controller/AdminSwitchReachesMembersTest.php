@@ -54,6 +54,7 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
         'FEATURE_TOOLS_REGISTRY_ENABLED' => ['request' => ['GET', '/api/v1/tools', []], 'off' => [404, ['success' => false]], 'on' => [200, ['success' => true]], 'runtime' => 'features.toolsRegistryEnabled'],
         'FEATURE_TOOLS_APPROVALS_ENABLED' => ['request' => ['GET', '/api/v1/approvals', []], 'off' => [404, ['success' => false]], 'on' => [200, ['approvals' => []]], 'runtime' => 'features.toolsApprovalsEnabled'],
         'FEATURE_TOOLS_CUSTOM_HTTP_ENABLED' => ['request' => ['GET', '/api/v1/tools/custom', []], 'off' => [404, ['success' => false]], 'on' => [200, ['tools' => []]], 'runtime' => 'features.toolsCustomHttpEnabled'],
+        'FEATURE_TOOLS_HUB_ENABLED' => ['request' => ['GET', '/api/v1/hub/tools', []], 'off' => [404, ['success' => false]], 'on' => [200, ['tools' => []]], 'runtime' => 'features.toolsHubEnabled'],
         'FEATURE_DESKTOP_AGENT_ENABLED' => ['request' => ['GET', '/api/v1/desktop/devices', []], 'off' => [404, []], 'on' => [200, ['devices' => []]], 'runtime' => 'features.desktopAgentEnabled'],
         'FEATURE_PLATFORM_LINKS_ENABLED' => ['request' => ['GET', '/api/v1/me/platform-links', []], 'off' => [404, []], 'on' => [200, ['links' => []]], 'runtime' => 'features.platformLinksEnabled'],
         'FEATURE_WORKFLOWS_BUILDER_ENABLED' => ['runtime' => 'features.workflowsBuilderEnabled'],

@@ -129,6 +129,20 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
         $handler->__invoke(new ResumeApprovalCommand(42));
     }
 
+    public function testAHubApprovalWaitsForItsClientAndIsNotExecutedHere(): void
+    {
+        [$handler, $mocks] = $this->handler();
+        $approval = $this->approval('hub:'.str_repeat('a', 64));
+        $mocks['approvals']->expects(self::any())->method('find')->with(42)->willReturn($approval);
+        $mocks['registry']->expects(self::never())->method('get');
+        $mocks['httpExecutor']->expects(self::never())->method('execute');
+        $mocks['notifier']->expects(self::never())->method('executed');
+        $approval->expects(self::never())->method('markExecuted');
+        $approval->expects(self::never())->method('markFailed');
+
+        $handler->__invoke(new ResumeApprovalCommand(42));
+    }
+
     /**
      * @return Approval&MockObject
      */

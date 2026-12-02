@@ -1105,6 +1105,17 @@
                 "tab": "features",
                 "type": "boolean"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "dbGroup": "TOOLS",
+                "dbKey": "HUB_ENABLED",
+                "default": "true",
+                "description": "Hub: let people reach the services they connected (MCP connections, custom tools) through Synaplan's API and MCP server, with their own tool permissions and approvals. Nothing is relayed until a person shares a service under Apps → Hub and uses a key with a hub scope.",
+                "section": "tools",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "dbGroup": "TOOLS",
                 "dbKey": "REGISTRY_ENABLED",
@@ -2661,7 +2672,8 @@
                         "fields": [
                             "FEATURE_TOOLS_REGISTRY_ENABLED",
                             "FEATURE_TOOLS_APPROVALS_ENABLED",
-                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED"
+                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED",
+                            "FEATURE_TOOLS_HUB_ENABLED"
                         ],
                         "id": "tools",
                         "label": "Tools & approvals"
@@ -3457,6 +3469,12 @@
                 "value": "true"
             },
             "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
+            "FEATURE_TOOLS_HUB_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4779,6 +4797,12 @@
                 "value": "true"
             },
             "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
+            "FEATURE_TOOLS_HUB_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -6681,6 +6705,17 @@
                 "tab": "features",
                 "type": "boolean"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "dbGroup": "TOOLS",
+                "dbKey": "HUB_ENABLED",
+                "default": "true",
+                "description": "Hub: let people reach the services they connected (MCP connections, custom tools) through Synaplan's API and MCP server, with their own tool permissions and approvals. Nothing is relayed until a person shares a service under Apps → Hub and uses a key with a hub scope.",
+                "section": "tools",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "dbGroup": "TOOLS",
                 "dbKey": "REGISTRY_ENABLED",
@@ -8237,7 +8272,8 @@
                         "fields": [
                             "FEATURE_TOOLS_REGISTRY_ENABLED",
                             "FEATURE_TOOLS_APPROVALS_ENABLED",
-                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED"
+                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED",
+                            "FEATURE_TOOLS_HUB_ENABLED"
                         ],
                         "id": "tools",
                         "label": "Tools & approvals"
@@ -9137,6 +9173,12 @@
                 "value": "true"
             },
             "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
+            "FEATURE_TOOLS_HUB_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -10371,6 +10413,12 @@
                 "value": "true"
             },
             "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
+            "FEATURE_TOOLS_HUB_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -11623,6 +11671,12 @@
                 "value": "true"
             },
             "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
+            "FEATURE_TOOLS_HUB_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -12946,6 +13000,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -14259,6 +14319,12 @@
                 "value": "true"
             },
             "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
+            "FEATURE_TOOLS_HUB_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
