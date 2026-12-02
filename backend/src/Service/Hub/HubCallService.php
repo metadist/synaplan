@@ -89,7 +89,7 @@ final readonly class HubCallService
     private function run(User $user, HubTool $tool, array $arguments): HubCallResult
     {
         $userId = (int) $user->getId();
-        $requestedBy = HubApprovals::requesterFor($tool->descriptor->name, $arguments);
+        $requestedBy = $this->approvals->requesterFor($tool->descriptor->name, $arguments);
         // Identical calls at once would each find no approval and each ask the
         // person; one at a time, the second finds the first one's request.
         $lock = $this->locks->createLock('hub-call:'.$userId.':'.$requestedBy, self::LOCK_SECONDS);

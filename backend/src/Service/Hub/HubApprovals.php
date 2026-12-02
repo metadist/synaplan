@@ -8,12 +8,15 @@ use App\Entity\Approval;
 use App\Repository\ApprovalRepository;
 use App\Service\Tool\Execution\ToolOutcome;
 use App\Service\Tool\Execution\ToolOutcomeKind;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Approvals of hub calls, which nobody runs but the client that asked.
  *
- * A hub call that needs an approval names itself as `hub:<hash>`: the
- * SHA-256 of the tool and its arguments. The stored row keeps the arguments
+ * A hub call that needs an approval names itself as `hub:<hash>`: an HMAC
+ * (SHA-256, keyed with the installation's secret) of the tool and its
+ * arguments, so the row holds nothing a guess at an argument such as a
+ * password could be checked against. The stored row keeps the arguments
  * redacted, so the resume handler leaves it alone. Once the person approved,
  * the client asks again with the same tool and arguments; the hash finds the
  * row, which is claimed once and runs with the client's own arguments.
@@ -24,17 +27,19 @@ final readonly class HubApprovals
 
     public function __construct(
         private ApprovalRepository $approvals,
+        #[Autowire('%kernel.secret%')]
+        private string $secret,
     ) {
     }
 
     /**
      * @param array<string, mixed> $arguments
      */
-    public static function requesterFor(string $tool, array $arguments): string
+    public function requesterFor(string $tool, array $arguments): string
     {
         $canonical = json_encode(self::canonical($arguments), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_PRESERVE_ZERO_FRACTION);
 
-        return self::REQUESTER_PREFIX.hash('sha256', $tool."\n".(is_string($canonical) ? $canonical : ''));
+        return self::REQUESTER_PREFIX.hash_hmac('sha256', $tool."\n".(is_string($canonical) ? $canonical : ''), $this->secret);
     }
 
     public static function isHubRequester(string $requestedBy): bool

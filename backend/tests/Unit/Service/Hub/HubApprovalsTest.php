@@ -14,16 +14,28 @@ use PHPUnit\Framework\TestCase;
 
 final class HubApprovalsTest extends TestCase
 {
+    private const SECRET = 'test-secret';
+
     public function testTheSameCallInAnyKeyOrderNamesTheSameRequester(): void
     {
-        $one = HubApprovals::requesterFor('mcp:95:search', ['query' => 'a', 'filters' => ['year' => 2026, 'type' => 'pdf'], 'ids' => [3, 1]]);
-        $two = HubApprovals::requesterFor('mcp:95:search', ['filters' => ['type' => 'pdf', 'year' => 2026], 'ids' => [3, 1], 'query' => 'a']);
+        $approvals = $this->approvals();
+        $one = $approvals->requesterFor('mcp:95:search', ['query' => 'a', 'filters' => ['year' => 2026, 'type' => 'pdf'], 'ids' => [3, 1]]);
+        $two = $approvals->requesterFor('mcp:95:search', ['filters' => ['type' => 'pdf', 'year' => 2026], 'ids' => [3, 1], 'query' => 'a']);
 
         self::assertSame($one, $two);
         self::assertSame(68, strlen($one), 'fits BREQUESTEDBY');
-        self::assertNotSame($one, HubApprovals::requesterFor('mcp:95:search', ['query' => 'a', 'filters' => ['year' => 2026, 'type' => 'pdf'], 'ids' => [1, 3]]), 'a list keeps its order');
-        self::assertNotSame($one, HubApprovals::requesterFor('mcp:95:delete', ['query' => 'a', 'filters' => ['year' => 2026, 'type' => 'pdf'], 'ids' => [3, 1]]));
+        self::assertNotSame($one, $approvals->requesterFor('mcp:95:search', ['query' => 'a', 'filters' => ['year' => 2026, 'type' => 'pdf'], 'ids' => [1, 3]]), 'a list keeps its order');
+        self::assertNotSame($one, $approvals->requesterFor('mcp:95:delete', ['query' => 'a', 'filters' => ['year' => 2026, 'type' => 'pdf'], 'ids' => [3, 1]]));
         self::assertSame(ApprovalReference::KIND_HUB, ApprovalReference::parse($one)->kind);
+    }
+
+    public function testTheNameIsKeyedSoTheArgumentsCannotBeGuessedFromIt(): void
+    {
+        $arguments = ['user' => 'ada', 'password' => 'hunter2'];
+        $named = $this->approvals()->requesterFor('custom:login', $arguments);
+
+        self::assertNotSame('hub:'.hash('sha256', "custom:login\n".json_encode($arguments)), $named, 'not a plain hash of what the client sent');
+        self::assertNotSame($named, (new HubApprovals($this->createStub(ApprovalRepository::class), 'another-install'))->requesterFor('custom:login', $arguments));
     }
 
     public function testAnOpenApprovalIsUndecidedOrDecidedAndStillAlive(): void
@@ -44,7 +56,7 @@ final class HubApprovalsTest extends TestCase
         $repository = $this->createMock(ApprovalRepository::class);
         $repository->expects(self::once())->method('claimApproved')->with(41, 5)->willReturn(true);
         $repository->expects(self::exactly(2))->method('save');
-        $approvals = new HubApprovals($repository);
+        $approvals = new HubApprovals($repository, self::SECRET);
         $pending = $this->approval();
 
         self::assertFalse($approvals->claim($pending, 5), 'a pending row is never claimed');
@@ -67,11 +79,16 @@ final class HubApprovalsTest extends TestCase
             [42, 7] => new Approval(7, 'chat:9', 'mcp:95:search', 'read', time() + 60),
             default => null,
         });
-        $approvals = new HubApprovals($repository);
+        $approvals = new HubApprovals($repository, self::SECRET);
 
         self::assertNotNull($approvals->forOwner(7, 41));
         self::assertNull($approvals->forOwner(8, 41));
         self::assertNull($approvals->forOwner(7, 42), 'a chat approval is not the hub\'s to report');
+    }
+
+    private function approvals(): HubApprovals
+    {
+        return new HubApprovals($this->createStub(ApprovalRepository::class), self::SECRET);
     }
 
     private function approval(): Approval

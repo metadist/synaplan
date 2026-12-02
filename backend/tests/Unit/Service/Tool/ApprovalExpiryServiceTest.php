@@ -87,12 +87,10 @@ final class ApprovalExpiryServiceTest extends TestCase
 
     public function testAnApprovedHubCallNobodyAskedForAgainExpires(): void
     {
-        $approved = new Approval(7, 'hub:'.str_repeat('b', 64), 'mcp:1:create', 'write', time() - 10);
-        $approved->markApproved(7);
-
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $approvals = $this->createMock(ApprovalRepository::class);
         $approvals->method('findExpiredPending')->willReturn([]);
-        $approvals->expects($this->once())->method('findExpiredApproved')->with('hub:', self::anything())->willReturn([$approved]);
+        $approvals->expects($this->once())->method('expireApproved')->with('hub:', $now->getTimestamp())->willReturn(2);
         $approvals->expects($this->once())->method('flush');
 
         $service = new ApprovalExpiryService(
@@ -103,8 +101,7 @@ final class ApprovalExpiryServiceTest extends TestCase
             new NullLogger(),
         );
 
-        $this->assertSame(1, $service->sweep(new \DateTimeImmutable('now', new \DateTimeZone('UTC'))));
-        $this->assertSame(Approval::STATUS_EXPIRED, $approved->getStatus());
+        $this->assertSame(2, $service->sweep($now));
     }
 
     private function approvalWithId(int $id): Approval
