@@ -1,0 +1,165 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+use App\Repository\ProjectFileRepository;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * A file of a project, beside its `BFILES` row (`03` §20.1). It says which
+ * group the file is shown under and who set that group: a group a person set
+ * (`person`) is never changed by the sorter.
+ */
+#[ORM\Entity(repositoryClass: ProjectFileRepository::class)]
+#[ORM\Table(name: 'BPROJECTFILES')]
+#[ORM\Index(columns: ['BPROJECTID'], name: 'idx_project_file_project')]
+#[ORM\Index(columns: ['BPROJECTID', 'BGROUP'], name: 'idx_project_file_group')]
+#[ORM\Index(columns: ['BPARENTFILEID'], name: 'idx_project_file_parent')]
+#[ORM\Index(columns: ['BCHATID'], name: 'idx_project_file_chat')]
+class ProjectFile
+{
+    public const BY_AI = 'ai';
+    public const BY_PERSON = 'person';
+
+    public const ORIGIN_UPLOAD = 'upload';
+    public const ORIGIN_LINK = 'link';
+    public const ORIGIN_TEXT = 'text';
+    public const ORIGIN_CHAT = 'chat';
+    public const ORIGIN_MADE = 'made';
+    public const ORIGIN_MAIL = 'mail';
+
+    public const VISIBILITY_PROJECT = 'project';
+
+    #[ORM\Id]
+    #[ORM\Column(name: 'BFILEID', type: 'bigint')]
+    private int $fileId;
+
+    #[ORM\Column(name: 'BPROJECTID', type: 'bigint')]
+    private int $projectId;
+
+    #[ORM\Column(name: 'BGROUP', type: 'string', length: 64, nullable: true)]
+    private ?string $group = null;
+
+    #[ORM\Column(name: 'BGROUPBY', type: 'string', length: 8, options: ['default' => 'ai'])]
+    private string $groupBy = self::BY_AI;
+
+    #[ORM\Column(name: 'BSUMMARY', type: 'string', length: 300, nullable: true)]
+    private ?string $summary = null;
+
+    #[ORM\Column(name: 'BORIGIN', type: 'string', length: 8)]
+    private string $origin;
+
+    #[ORM\Column(name: 'BPARENTFILEID', type: 'bigint', nullable: true)]
+    private ?int $parentFileId;
+
+    #[ORM\Column(name: 'BCHATID', type: 'bigint', nullable: true)]
+    private ?int $chatId = null;
+
+    #[ORM\Column(name: 'BTAKENAT', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $takenAt = null;
+
+    /** @var array<string, mixed>|null */
+    #[ORM\Column(name: 'BMETA', type: 'json', nullable: true)]
+    private ?array $meta = null;
+
+    #[ORM\Column(name: 'BVISIBILITY', type: 'string', length: 8, options: ['default' => 'project'])]
+    private string $visibility = self::VISIBILITY_PROJECT;
+
+    #[ORM\Column(name: 'BADDEDBY', type: 'bigint')]
+    private int $addedBy;
+
+    #[ORM\Column(name: 'BCREATED', type: 'datetime_immutable')]
+    private \DateTimeImmutable $created;
+
+    public function __construct(int $fileId, int $projectId, string $origin, int $addedBy, ?int $parentFileId = null)
+    {
+        $this->fileId = $fileId;
+        $this->projectId = $projectId;
+        $this->origin = $origin;
+        $this->addedBy = $addedBy;
+        $this->parentFileId = $parentFileId;
+        $this->created = new \DateTimeImmutable();
+    }
+
+    public function getFileId(): int
+    {
+        return $this->fileId;
+    }
+
+    public function getProjectId(): int
+    {
+        return $this->projectId;
+    }
+
+    public function getGroup(): ?string
+    {
+        return $this->group;
+    }
+
+    public function getGroupBy(): string
+    {
+        return $this->groupBy;
+    }
+
+    /**
+     * A person put the file into this group (or took it out of every group):
+     * from now on the sorter leaves the row alone.
+     */
+    public function placeByPerson(?string $group): self
+    {
+        $this->group = $group;
+        $this->groupBy = self::BY_PERSON;
+
+        return $this;
+    }
+
+    public function getSummary(): ?string
+    {
+        return $this->summary;
+    }
+
+    public function getOrigin(): string
+    {
+        return $this->origin;
+    }
+
+    public function getParentFileId(): ?int
+    {
+        return $this->parentFileId;
+    }
+
+    public function getChatId(): ?int
+    {
+        return $this->chatId;
+    }
+
+    public function getTakenAt(): ?\DateTimeImmutable
+    {
+        return $this->takenAt;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function getMeta(): ?array
+    {
+        return $this->meta;
+    }
+
+    public function getVisibility(): string
+    {
+        return $this->visibility;
+    }
+
+    public function getAddedBy(): int
+    {
+        return $this->addedBy;
+    }
+
+    public function getCreated(): \DateTimeImmutable
+    {
+        return $this->created;
+    }
+}

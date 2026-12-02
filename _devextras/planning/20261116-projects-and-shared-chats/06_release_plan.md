@@ -181,10 +181,10 @@ Calendar) → work together (the chat, People) → finish (Export, Close).
 
 ```
  People                                                      AI
- [ Search a person or group … ] [ Can write ▾ ] [ Invite ]   (Memory) (Instructions) (Model)
+ [ Search a person or group … ]               [ Invite ]   (Memory) (Instructions) (Model)
   (A) Ana (you)      Owner                                   Which model answers in this project
-  (B) Ben            Can write ▾   Remove                     (•) Each person's own model
-  (C) Carla          Can view ▾    Remove                     ( ) One model for everyone  [ … ▾ ]
+  (B) Ben            Member        Remove                     (•) Each person's own model
+  (C) Carla          Member        Remove                     ( ) One model for everyone  [ … ▾ ]
                                                              Budget for members per month [ 20.00 ]  41 %
 ```
 
@@ -202,7 +202,9 @@ Calendar) → work together (the chat, People) → finish (Export, Close).
  └───────────────────────────────────────────────┘
 ```
 
-- "Invite" is the share row of `ShareDialog` with kind `project` (U12).
+- "Invite" is the share row of `ShareDialog` with kind `project` (U12),
+  without a level: an invited person is a member (§0 #162). A member sees
+  "Leave project" in place of "Remove" on their own row.
 - `@` in the composer lists people, the AI and files in one popup.
 - With a pinned model the composer's model control shows that model and is
   locked: "Set by Ana for this project".
@@ -370,7 +372,7 @@ are read while PJ55 has the board on for part of the people.
 
 | # | Gate | How | Bar |
 | - | ---- | --- | --- |
-| G38 | **Roles, fail closed** | G28 grows: every project route × owner, member who can write, member who can view, removed member, stranger, signed out. A second test walks every way out of a project — board, status, overview mail, calendar feed, search, export, "Since you were here", realtime events, files list, the model's context — with one private chat, one private item and one private file of another member | Every cell answers as written; nothing private appears in any way out; a new route or way out without a row fails the build |
+| G38 | **Roles, fail closed** | G28 grows: every project route × owner, member, removed member, stranger, signed out; a member on another member's source gets 403. A second test walks every way out of a project — board, status, overview mail, calendar feed, search, export, "Since you were here", realtime events, files list, the model's context — with one private chat, one private item and one private file of another member | Every cell answers as written; nothing private appears in any way out; a new route or way out without a row fails the build |
 | G39 | **Addressing** | 60 messages of a group chat in five locales: with a handle, as a reply to an answer, to a person, without address, a handle inside a quote or code, alone in the project | An answer starts exactly where the rule says; an unaddressed message makes no call to the chat model and still reaches the extraction |
 | G40 | **Model pin** | A pinned model with three members whose own models differ: plain turn, "Again", a `chat` run, a turn that sends its own model ID | Every answer comes from the pinned model; the request cannot override it; a member whose group may not use it gets one sentence and no call; side calls stay on the member's small model |
 | G42 | **Two browsers** | Playwright with two seeded accounts: invite, both write in the same second, names and "Reply to", removal while an answer runs | All green |

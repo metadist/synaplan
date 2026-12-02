@@ -1247,7 +1247,9 @@
       "reading": "Okunuyor…",
       "ready": "Hazır",
       "failed": "Okunamadı",
+      "unread": "Henüz okunmadı",
       "retry": "Tekrar dene",
+      "readNow": "Şimdi oku",
       "remove": "Kaynağı kaldır"
     },
     "sources": {
@@ -1256,8 +1258,10 @@
       "empty": "Henüz kaynak yok. Bir dosya, bağlantı veya not ekle.",
       "loadFailed": "Kaynaklar yüklenemedi.",
       "retryFailed": "Kaynak yeniden okunamadı.",
+      "readLimited": "Kısa sürede çok sayıda dosya okuttun. Daha sonra tekrar dene.",
       "removeTitle": "Kaynak kaldırılsın mı?",
       "removeMessage": "“{name}” artık bu projedeki sohbetler için kullanılamayacak.",
+      "remove": "Kaldır",
       "removeFailed": "Kaynak kaldırılamadı.",
       "added": "Bir kaynak eklendi | {n} kaynak eklendi"
     },

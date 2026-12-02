@@ -27,12 +27,62 @@ to them.
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
-| PJ49 | open | [#3371](https://github.com/metadist/synaplan/pull/3371) | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
-| PJ50–PJ54 (R1) | not started | — | next is PJ50 once PJ49 is merged; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
+| PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
+| PJ50a | open | — | Project files in groups, the table and the API: `BPROJECTFILES`, the list fields of `03` §20.5, moving a file, renaming a group. Gates G28, G29, G31. Behind `PROJECTS.ENABLED`. See "2026-12-02 — PJ50a" below. |
+| PJ50b | not started | — | The sorter (group and "Read:" line on `async_ai_low`), media read in the background with the budget as the brake (§0 #146, 2026-12-02), `…/sources/read`, the capture time, G27 with its corpus and live numbers |
+| PJ51–PJ54 (R1) | not started | — | after PJ50b; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-02 — PJ50a
+
+**Split.** PJ50 would have been about 1,000 lines of product code, past the
+600 of `06` §7. It is split along its natural seam: **PJ50a** is the store
+and what a person does (this pull request); **PJ50b** is what the AI does
+(the sorter, the unread media, G27). Both are behind `PROJECTS.ENABLED`.
+
+**What PJ50a builds**
+
+- `BPROJECTFILES` (`Version20261202100000`, raw idempotent SQL, no foreign
+  keys) exactly as `03` §20.1. The migration gives every existing source
+  its row: origin from `BFILES.BSOURCE` (`project_link` → link,
+  `project_text` → text, `mail_attachment` → mail with its mail in
+  `BPARENTFILEID`, else upload). The join is on owner and folder, so a
+  file of another account never joins. Running it twice changes nothing.
+- `Entity/ProjectFile`, `Repository/ProjectFileRepository` (every query
+  names the project).
+- `Service/Project/File/`: `ProjectFileRows` (the row of a source added
+  through the project), `ProjectFileGroups` (move, undo, rename),
+  `ProjectGroupName` (one line, 64 characters, no control or format
+  characters; the sorter of PJ50b uses the same rule),
+  `ProjectSourcePresenter` (the list in two queries), `MailHead` (sender,
+  date and subject from the head of the text PJ49 stores),
+  `ProjectFileRowRemoval` (a Doctrine listener: the row goes with its file
+  wherever the file is deleted).
+- Routes: `PATCH …/sources/{fileId}` `{group}` (null takes the file out
+  of every group, the Undo of a sort; the row becomes `person`),
+  `POST …/groups/rename` `{from, to}` (onto an existing name the two
+  merge; an unknown group is 404). `GET …/sources` gains `group`,
+  `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`,
+  `thumbUrl`. A picture, film or recording is not read on upload; its
+  row is `unread` ("Not read yet" + "Read now") instead of "Reading…"
+  forever, and `POST …/sources/{fileId}/refresh` reads it (§0 #146 as
+  changed 2026-12-02). A failed file gets "Try again" the same way.
+- `PROJECTS.MAX_SOURCES` defaults to 500. A stored value can lower it,
+  never raise it above 500 (the number G31 is measured for). The room
+  check counts in the database instead of loading every file.
+- A file that reached the folder without a row (a mail's attachment,
+  unpacked after the upload) shows its origin and its mail from the file
+  itself; its row is made when a person moves it. PJ51 adds the chat path.
+
+**Gates.** G28 `ProjectAccessMatrixTest` (19 routes × owner, stranger,
+signed out, feature off; a route without a row fails). G29
+`ProjectErasureCoverageTest` (every `BPROJECT…` table named by the eraser;
+a full project with files on disk, index entries, a mail with attachments
+and items leaves nothing, deleted alone or with the account). G31
+`ProjectFilesLoadShapeTest` (500 files, at most 6 queries).
 
 ## 2026-12-01 — everyone pays for their own use
 

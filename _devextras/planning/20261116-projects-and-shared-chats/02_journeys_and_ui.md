@@ -168,7 +168,7 @@ sentence; inside a run the answer wraps up with what it has.
 
 ### J-PJ-9 — A shared project remembers who wants what
 
-1. Ana shares the project with Ben ("Can write").
+1. Ana invites Ben into the project. He is a member at once.
 2. In a chat shared with the project, Ben once wrote: "I really don't like
    green in a kitchen."
 3. Days later Ana asks in another shared chat: "Suggest fronts in sage
@@ -180,8 +180,8 @@ sentence; inside a run the answer wraps up with what it has.
 - **Found:** project page, tab "Memory".
 - **Undo:** delete the entry.
 - **Must survive:** Ben changes his mind ("green is fine now" replaces the
-  entry); Ben leaves the project (his entries go with him, after a
-  confirmation that says so).
+  entry); Ben leaves the project (his entries and his sources go with him,
+  after a confirmation that says so, §0 #162).
 
 ### J-PJ-10 — Memory choice in a private project chat
 
@@ -405,8 +405,9 @@ sentence; inside a run the answer wraps up with what it has.
 
 - **Found:** Chats panel, "Projects"; the Files tab.
 - **Undo:** "Undo" in the toast; "Move to …"; delete a file (confirm).
-- **Must survive:** 150 photos in one drop (stored; one line "150 pictures
-  and films added. Read them now"); a file of 128 MB; a kind of file that
+- **Must survive:** 150 photos in one drop (each row says "Reading…"
+  until it is read, one after another; when the budget runs out the rest
+  say "Not read yet" with "Read now"); a file of 128 MB; a kind of file that
   is not accepted (one sentence, the others go on); a reload while
   reading; no sort model (everything under "Other", nothing fails); phone
   width; the keyboard only ("New → Upload files").
@@ -529,7 +530,7 @@ sentence; inside a run the answer wraps up with what it has.
 - **Undo:** "Undo" under a message; delete an answer like any message.
 - **Must survive:** `@AI` inside a quote (no answer); a member alone in a
   private chat of the project (always an answer); two messages in the
-  same second; a member who can only view (cannot write).
+  same second.
 
 ### J-PJ-29 — Write to everyone (Final)
 
@@ -864,8 +865,9 @@ are identical in every locale.
 | made in the chat | im Chat erstellt | creado en el chat | créé dans le chat | sohbette oluşturuldu |
 | {count} attachments | {count} Anhänge | {count} adjuntos | {count} pièces jointes | {count} ek |
 | Not added: {name} ({reason}) | Nicht übernommen: {name} ({reason}) | No añadido: {name} ({reason}) | Non ajouté : {name} ({reason}) | Eklenmedi: {name} ({reason}) |
-| {count} pictures and films added. | {count} Bilder und Filme hinzugefügt. | Se han añadido {count} imágenes y vídeos. | {count} images et vidéos ajoutées. | {count} resim ve video eklendi. |
-| Read them now | Jetzt lesen | Leerlos ahora | Les lire maintenant | Şimdi oku |
+| Not read yet | Noch nicht gelesen | Aún no leído | Pas encore lu | Henüz okunmadı |
+| Read now | Jetzt lesen | Leer ahora | Lire maintenant | Şimdi oku |
+| You had many files read in a short time. Try again later. | Du hast in kurzer Zeit viele Dateien lesen lassen. Versuch es später noch einmal. | Has hecho leer muchos archivos en poco tiempo. Inténtalo más tarde. | Vous avez fait lire beaucoup de fichiers en peu de temps. Réessayez plus tard. | Kısa sürede çok sayıda dosya okuttun. Daha sonra tekrar dene. |
 | Your mail program did not hand over the mail. Drag it to the desktop first, then drop the file here. | Dein Mail-Programm hat die Mail nicht übergeben. Zieh sie zuerst auf den Schreibtisch und dann die Datei hierher. | Tu programa de correo no ha entregado el mensaje. Arrástralo primero al escritorio y suelta aquí el archivo. | Votre logiciel de messagerie n'a pas transmis l'e-mail. Faites-le d'abord glisser sur le bureau, puis déposez le fichier ici. | E-posta programın iletiyi aktarmadı. Önce masaüstüne sürükle, sonra dosyayı buraya bırak. |
 | This project uses only what is in it. Your personal memories stay out. | Dieses Projekt nutzt nur, was in ihm liegt. Deine persönlichen Erinnerungen bleiben draußen. | Este proyecto solo usa lo que hay en él. Tus recuerdos personales se quedan fuera. | Ce projet n'utilise que ce qu'il contient. Vos mémoires personnelles restent en dehors. | Bu proje yalnızca içindekileri kullanır. Kişisel anıların dışarıda kalır. |
 | How the AI should answer in this project | So soll die KI in diesem Projekt antworten | Cómo debe responder la IA en este proyecto | Comment l'IA doit répondre dans ce projet | Yapay zekâ bu projede nasıl yanıt vermeli |
@@ -930,7 +932,7 @@ files, groups, read, keep in step, one model for everyone.
 | Notifications (settings) | — | — | "Notifications are off for Synaplan on this phone" + how to turn on | section absent; in the browser always absent |
 | Files tab | "Drop files anywhere on this page, or press New. Every chat in this project can use them." + "New" | row "Reading…" | row "Could not be read" + reason + "Try again" | the page is absent |
 | A drop that brings no file | — | — | the sentence about the mail program (§4) | — |
-| Many pictures at once | — | "{count} pictures and films added." + "Read them now" | "Could not be read" on the rows that failed | — |
+| Pictures, films, recordings | — | row "Reading…" until its turn in the queue is done | "Could not be read" + reason + "Try again"; over the budget "Not read yet" + "Read now" | — |
 | Group of a file | the file stands under "Other" | — | "Could not be moved" + retry; the file stays where it was | — |
 | AI tab | the instructions field with its hint | — | "Could not be saved" + retry; the text stays in the field | — |
 | AI → Memory | "Nothing noted yet. Say it in the chat, or add a note here." | skeleton | retry | segment absent |
