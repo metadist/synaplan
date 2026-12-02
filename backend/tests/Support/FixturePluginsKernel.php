@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\Kernel;
-use Symfony\Bundle\FrameworkBundle\DependencyInjection\Compiler\PhpConfigReferenceDumpPass;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+use Symfony\Component\DependencyInjection\Compiler\JsonSchemaConfigDumpPass;
+use Symfony\Component\DependencyInjection\Compiler\PhpConfigReferenceDumpPass;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 /**
@@ -45,11 +46,11 @@ final class FixturePluginsKernel extends Kernel
     }
 
     /**
-     * A debug kernel writes config/reference.php when it compiles. This kernel
-     * shares the project's config directory but loads other plugins, so its
-     * copy differs from the application's. Writing it would mark every other
-     * compiled container as stale, and each test process would rebuild its
-     * container while the suite runs.
+     * A debug kernel writes config/reference.php and config/schema.json when it
+     * compiles. This kernel shares the project's config directory but loads
+     * other plugins, so its copies differ from the application's. Writing them
+     * would mark every other compiled container as stale, and each test process
+     * would rebuild its container while the suite runs.
      */
     protected function build(ContainerBuilder $container): void
     {
@@ -58,8 +59,14 @@ final class FixturePluginsKernel extends Kernel
         $passes = $container->getCompilerPassConfig();
         $passes->setBeforeOptimizationPasses(array_values(array_filter(
             $passes->getBeforeOptimizationPasses(),
-            static fn (CompilerPassInterface $pass): bool => !$pass instanceof PhpConfigReferenceDumpPass,
+            self::keepsProjectConfig(...),
         )));
+    }
+
+    private static function keepsProjectConfig(CompilerPassInterface $pass): bool
+    {
+        return !$pass instanceof PhpConfigReferenceDumpPass
+            && !$pass instanceof JsonSchemaConfigDumpPass;
     }
 
     public function shutdown(): void
