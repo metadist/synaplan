@@ -1,0 +1,11 @@
+From: Bank <service@example.com>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Verschlüsselte Nachricht
+MIME-Version: 1.0
+Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="smime.p7m"
+
+MIAGCSqGSIb3DQEHA6CAAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygp
+KissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==

@@ -215,6 +215,7 @@ import { isAgentsEnabled } from '@/composables/useAgentsFeature'
 import { useAgentsStore } from '@/stores/agents'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore } from '@/stores/history'
+import { openNewChat } from '@/composables/useNewChatOpening'
 
 const props = withDefaults(
   defineProps<{
@@ -267,12 +268,14 @@ watch(isOpen, (open) => {
   }
 })
 
-async function chooseAssistant(id: number): Promise<void> {
+function chooseAssistant(id: number): Promise<void> {
   isOpen.value = false
-  if (historyStore.messages.length > 0) {
-    await chatsStore.findOrCreateEmptyChat()
-  }
-  await router.push({ name: 'chat', query: { agentId: String(id) } })
+  return openNewChat(async () => {
+    if (historyStore.messages.length > 0) {
+      await chatsStore.findOrCreateEmptyChat()
+    }
+    await router.push({ name: 'chat', query: { agentId: String(id) } })
+  })
 }
 const filterQuery = ref('')
 const filterRef = ref<HTMLInputElement | null>(null)

@@ -360,7 +360,7 @@
                 type="file"
                 multiple
                 class="hidden"
-                accept="image/*,.heic,.heif,video/*,audio/*,.pdf,.doc,.docx,.txt,.ocnote,.xlsx,.xls,.pptx,.ppt,.jar"
+                :accept="chatAccept()"
                 data-testid="input-chat-file"
                 @change="handleFileSelect"
               />
@@ -483,7 +483,6 @@
           :status-hint="liveStatusHint"
           :muted="liveMuted"
           :model-label="liveModelLabel"
-          :budget-label="liveBudgetLabel"
           :mute-label="
             liveMuted ? $t('chatInput.liveVoice.unmute') : $t('chatInput.liveVoice.mute')
           "
@@ -539,6 +538,7 @@ import ToolBadge from './ToolBadge.vue'
 import DesktopJobCard from './DesktopJobCard.vue'
 import ModelDropdown from './ModelDropdown.vue'
 import { toolsSummaryLabel } from '@/utils/toolsSummary'
+import { chatAccept } from '@/utils/uploadAccept'
 import KnowledgeFolderPicker from './KnowledgeFolderPicker.vue'
 import FileSelectionModal from './FileSelectionModal.vue'
 import ComposerAttachmentStrip from './chat/ComposerAttachmentStrip.vue'
@@ -561,22 +561,20 @@ import type { FileItem } from '@/services/filesService'
 import { deleteFile, getFileGroups } from '@/services/filesService'
 import { AudioRecorder } from '@/services/audioRecorder'
 import { useLiveVoice } from '@/composables/useLiveVoice'
+import { reportLiveCall } from '@/services/liveVoice/nativeCall'
 import { useComposerStop } from '@/composables/useComposerStop'
 import { liveCostBudget, type LiveVoiceCostBudget } from '@/services/api/liveVoiceApi'
 import type { LimitCheckResult } from '@/composables/useLimitCheck'
 import LiveVoicePanel from '@/components/chat/LiveVoicePanel.vue'
 import type { LiveVoiceStageState } from '@/services/liveVoice/orb'
+import { liveStatusKeys } from '@/services/liveVoice/status'
 import LiveVoiceConsentDialog from '@/components/chat/LiveVoiceConsentDialog.vue'
 import { speechFailureMessageKey } from '@/utils/speechFailure'
 import { WebSpeechService, isWebSpeechSupported } from '@/services/webSpeechService'
 import { useConfigStore } from '@/stores/config'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  useAutoPersist,
-  useAttachmentPersist,
-  usePastedBlocksPersist,
-} from '@/composables/useInputPersistence'
+import { useComposerDrafts } from '@/composables/useComposerDrafts'
 import { bindComposerTyping } from '@/composables/useComposerTyping'
 import { useChatsStore } from '@/stores/chats'
 import { useAuthStore } from '@/stores/auth'
@@ -627,6 +625,8 @@ interface Props {
    * until that finishes so the message is not written into the previous chat.
    */
   sendLocked?: boolean
+  /** The app is replacing the chat on screen with the one this message is for. */
+  chatHandover?: boolean
   beforeSend?: (text: string) => boolean | Promise<boolean>
 }
 
@@ -1181,28 +1181,13 @@ const voiceActivityLabel = computed(() =>
     : t('chatInput.voiceStatus.recording')
 )
 
-// Input persistence - auto-save with proper debouncing. Disabled during an
-// incognito session: drafts must never survive in localStorage.
-const { clearInput: clearPersistedInput } = useAutoPersist(
-  message,
-  'chat',
-  computed(() => chatsStore.activeChatId),
-  computed(() => incognitoStore.active)
-)
-
-// #1345: also persist already-uploaded attachments per chat (file_id + meta).
-const { clearAttachments: clearPersistedAttachments } = useAttachmentPersist(
-  uploadedFiles,
-  'chat',
-  computed(() => chatsStore.activeChatId),
-  computed(() => incognitoStore.active)
-)
-
-const { clearPastedBlocks: clearPersistedBlocks } = usePastedBlocksPersist(
-  pastedBlocks,
-  'chat',
-  computed(() => chatsStore.activeChatId),
-  computed(() => incognitoStore.active)
+const { clearDrafts: clearPersistedDrafts } = useComposerDrafts(
+  { text: message, files: uploadedFiles, pastedBlocks },
+  {
+    chatId: computed(() => chatsStore.activeChatId),
+    disabled: computed(() => incognitoStore.active),
+    held: computed(() => props.chatHandover === true),
+  }
 )
 
 const editingPastedBlock = computed(
@@ -1487,9 +1472,7 @@ const sendMessage = async () => {
   originalMessage.value = ''
   enhancedMessage.value = ''
   // Clear persisted input after successful send
-  clearPersistedInput()
-  clearPersistedAttachments()
-  clearPersistedBlocks()
+  clearPersistedDrafts()
 
   // Sending via the button moves focus onto that button, so the next message
   // would need a click back into the composer. Refocus synchronously — inside
@@ -2118,6 +2101,8 @@ const {
   active: liveActive,
   consentOpen: liveConsentOpen,
   muted: liveMuted,
+  micInterrupted: liveMicInterrupted,
+  redialing: liveRedialing,
   level: liveLevel,
   outLevel: liveOutLevel,
   secondsLeft: liveSecondsLeft,
@@ -2136,6 +2121,7 @@ const {
   toggleMute: liveToggleMute,
   dismiss: liveDismiss,
 } = useLiveVoice((budget) => emit('budgetBlocked', liveBudgetResult(budget)))
+reportLiveCall(livePhase)
 
 const {
   composerStopping,
@@ -2152,23 +2138,17 @@ const {
   livePress,
 })
 
-const liveStatusHint = computed(() =>
-  livePhase.value === 'connecting' ? t('chatInput.liveVoice.connectingHint') : ''
+const liveCopy = computed(() =>
+  liveStatusKeys({
+    phase: livePhase.value,
+    wrappingUp: liveBudgetWrap.value,
+    micInterrupted: liveMicInterrupted.value,
+    redialing: liveRedialing.value,
+    terminalKey: liveTerminalMessageKey.value,
+  })
 )
-
-const liveStatus = computed(() => {
-  const phase = livePhase.value
-  if (phase === 'thinking') return t('chatInput.liveVoice.thinking')
-  if (phase === 'speaking') return t('chatInput.liveVoice.speaking')
-  if (phase === 'ending') {
-    return liveBudgetWrap.value
-      ? t('chatInput.liveVoice.wrappingUp')
-      : t('chatInput.liveVoice.ending')
-  }
-  if (phase === 'connecting') return t('chatInput.liveVoice.connecting')
-  if (phase === 'ended') return t(liveTerminalMessageKey.value)
-  return t('chatInput.liveVoice.listening')
-})
+const liveStatus = computed(() => t(liveCopy.value.status))
+const liveStatusHint = computed(() => (liveCopy.value.hint ? t(liveCopy.value.hint) : ''))
 
 /** The orb and status the chat shows above the messages while a conversation runs. */
 const liveStage = computed<LiveVoiceStageState | null>(() => {
@@ -2179,18 +2159,11 @@ const liveStage = computed<LiveVoiceStageState | null>(() => {
     statusHint: liveStatusHint.value,
     micLevel: liveLevel.value,
     outLevel: liveOutLevel.value,
-    muted: liveMuted.value,
+    muted: liveMuted.value || liveMicInterrupted.value,
   }
 })
 
 const liveModelLabel = computed(() => liveModel.value?.name ?? '')
-
-const liveBudgetLabel = computed(() => {
-  const left = liveSecondsLeft.value
-  if (left === null) return ''
-  if (left < 90) return t('chatInput.liveVoice.budgetSeconds', { seconds: left })
-  return t('chatInput.liveVoice.budgetMinutes', { minutes: Math.max(1, Math.round(left / 60)) })
-})
 
 /** A private conversation stores nothing, so its copy must not claim a saved transcript. */
 function liveLine(key: string): string {

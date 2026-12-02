@@ -32,6 +32,12 @@ use App\AI\Catalog\ProviderCatalog;
  */
 final class ToolCallingCapability
 {
+    /**
+     * Providers whose stream hands its tool calls back folded but which are
+     * not on the chat loop.
+     */
+    private const HAND_OFF_ONLY = ['openai', 'google'];
+
     private readonly ProviderCatalog $catalog;
 
     public function __construct(?ProviderCatalog $catalog = null)
@@ -49,6 +55,17 @@ final class ToolCallingCapability
     public function supports(string $providerName, ?string $model, bool $streaming): bool
     {
         return true === $this->catalog->find($providerName)?->dialects->nativeToolRouting;
+    }
+
+    /**
+     * Whether the answering call may carry the routing hand-off tools. One
+     * call, no tool result goes back to the provider, so this is wider than
+     * {@see self::supports()}, which also puts a provider on the chat loop.
+     */
+    public function handsOff(string $providerName): bool
+    {
+        return \in_array(strtolower($providerName), self::HAND_OFF_ONLY, true)
+            || true === $this->catalog->find($providerName)?->dialects->nativeToolRouting;
     }
 
     public function conflictsWithStructuredOutput(string $providerName): bool

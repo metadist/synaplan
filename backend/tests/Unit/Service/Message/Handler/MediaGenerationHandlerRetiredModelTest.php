@@ -135,6 +135,7 @@ final class MediaGenerationHandlerRetiredModelTest extends TestCase
                 new MemoryExtractionDispatcher($messageBus, new NullLogger()),
                 $this->createMock(PerfPipelineFlag::class),
                 new NullLogger(),
+                \App\Tests\Support\ProjectWallStub::open(),
             ),
             'cancellation' => $this->createMock(MediaCancellationStore::class),
             'jobConfig' => $mediaJobConfig,

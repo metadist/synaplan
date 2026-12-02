@@ -1,0 +1,19 @@
+From: Fiona <fiona@example.com>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Umzugskartons
+MIME-Version: 1.0
+X-Google-Smtp-Source: example
+Content-Type: multipart/alternative; boundary="000000000000a1b2c3"
+
+--000000000000a1b2c3
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Ich bringe am Samstag 20 Kartons vorbei.
+--000000000000a1b2c3
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<div dir="ltr"><div style="font-family:arial">Ich bringe am Samstag <span style="color:#000">20 Kartons</span> vorbei.</div><img width="1" height="1" src="https://mail.example.invalid/open?id=1"></div>
+--000000000000a1b2c3--

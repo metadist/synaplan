@@ -11,6 +11,9 @@ use App\Service\Chat\Loop\ChatRunCostGuard;
 use App\Service\Chat\Loop\ChatRunRates;
 use App\Service\Chat\Loop\ChatRunState;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Clock\NativeClock;
 
 /**
  * The cost estimate behind the wrap-up reserve (03 §1.3): from what the
@@ -75,6 +78,30 @@ final class ChatRunCostEstimateTest extends TestCase
         self::assertNotNull($perThousand);
         self::assertSame($perMillion->answerMicro, $perThousand->answerMicro);
         self::assertEqualsWithDelta($perMillion->inMicroPerChar, $perThousand->inMicroPerChar, 1e-9);
+    }
+
+    public function testTheRatesFollowADatedPriceStepLikeBilling(): void
+    {
+        // The row still holds Gemini 4 Argon's intro price ($2 / $10), as it
+        // does until the first seed after 2026-12-01.
+        $argon = (new Model())->setService('Google')->setProviderId('gemini-4-argon')
+            ->setPriceIn(2.0)->setInUnit('per1M')->setPriceOut(10.0)->setOutUnit('per1M');
+
+        try {
+            Clock::set(new MockClock(new \DateTimeImmutable('2026-11-30 23:59:59', new \DateTimeZone('UTC'))));
+            $before = ChatRunRates::of($argon, 0.0);
+            Clock::set(new MockClock(new \DateTimeImmutable('2026-12-01 00:00:00', new \DateTimeZone('UTC'))));
+            $after = ChatRunRates::of($argon, 0.0);
+        } finally {
+            Clock::set(new NativeClock());
+        }
+
+        self::assertNotNull($before);
+        self::assertNotNull($after);
+        // 2,000 answer tokens at $10 and at $20 per 1M.
+        self::assertSame(20_000, $before->answerMicro);
+        self::assertSame(40_000, $after->answerMicro);
+        self::assertEqualsWithDelta(2 * $before->inMicroPerChar, $after->inMicroPerChar, 1e-9);
     }
 
     public function testTheRunMaySpendTheSmallerOfItsShareAndWhatIsLeft(): void

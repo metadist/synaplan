@@ -378,7 +378,7 @@ final class MessagesGateway
                 $wantSessionBlock ? $contextOverride : 'off',
                 $desktop,
                 $profile,
-                $injectContext,
+                $injectContext && !$desktop->memoriesOff,
             );
             $requestBody = $injected['body'];
             if ($injected['injected']) {

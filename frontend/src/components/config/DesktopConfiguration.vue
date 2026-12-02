@@ -107,7 +107,7 @@
                 {{ step }}
               </span>
               <span class="txt-secondary leading-snug">
-                {{ $t(`config.desktop.get.step${step}`) }}
+                {{ $t(`config.desktop.get.step${step}`, { address: webAddress }) }}
               </span>
             </li>
           </ol>
@@ -405,6 +405,7 @@ import { RouterLink } from 'vue-router'
 import { getMessagesGatewayStatus } from '@/services/api/messagesGatewayApi'
 import { getErrorMessage } from '@/utils/errorMessage'
 import { desktopPairingAddress } from '@/utils/desktopPairingAddress'
+import { useConfigStore } from '@/stores/config'
 import {
   DESKTOP_CHECK_IN_MINUTES,
   desktopPresence,
@@ -421,6 +422,8 @@ const { devices, reload } = useDesktopDevices()
 
 /** Public source repository. There is no signed installer; the page links here so people can build the app. */
 const DESKTOP_REPO_URL = 'https://github.com/metadist/synaplan-desktop'
+/** The address the app opens for “Connect this computer”: this web app's own. */
+const webAddress = useConfigStore().appBaseUrl
 
 // Operating-system names are brand names and stay untranslated.
 const platforms = [

@@ -1,0 +1,9 @@
+From: Shop <shop@example.com>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Ihre Bestellung 4711
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<html><head><style>p{color:red}</style><script>alert(1)</script></head><body><p>Ihre <b>Bestellung 4711</b> ist unterwegs.</p><img src="https://tracker.example.invalid/pixel.gif" onerror="alert(2)"><p>Lieferung: <a href="https://example.com/track">verfolgen</a></p></body></html>

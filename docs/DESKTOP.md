@@ -181,6 +181,40 @@ Flow:
    stores the key in the OS secret store.
 4. The client polls with the key from then on.
 
+### Connect from the app (`/connect/desktop`)
+
+A client that offers *Connect this computer* spares the person steps 1 and 2.
+It needs no endpoint of its own: the page mints a code with the same
+`POST /pairing-codes` and the client calls the same `POST /pair`.
+
+1. The client waits on a loopback port and opens
+   `/connect/desktop?port=<port>&state=<state>&name=<computer>` in the browser.
+   `state` is a value the client made up for this attempt.
+2. The page (`DesktopConnectView.vue`) asks the person to sign in, or to create
+   an account first. On an install that sells plans it names what is missing
+   — a paid plan (the plans open in a new tab) or a confirmed address — and
+   continues by itself when the person comes back to the tab.
+3. The person presses *Connect this computer*. The page mints a code and sends
+   the browser to `http://127.0.0.1:<port>/callback?code=<code>&state=<state>`.
+4. The client checks the `state`, exchanges the code with `POST /pair` and
+   keeps the key. The key never reaches the browser.
+
+What the page guarantees (`frontend/src/desktop-connect/handoff.ts`):
+
+- The target is always `127.0.0.1`. `port` must be a number from 1024 to
+  65535 and `state` 32 to 128 URL-safe characters, each sent once. Anything
+  else is "not opened by the app" and gets no code.
+- A code is minted only on the person's click, never on page load, and the
+  page says which account and which computer it is for.
+- A link sent by somebody else cannot do more than hand a code to a program
+  already listening on the person's own computer; the page tells them to
+  continue only if they started this in the app themselves.
+
+A new person confirms their address from a mail, and that link opens another
+tab. The first sign-in there leads back to the connect page once
+(`desktop-connect/resume.ts`, a note in `localStorage` that lasts half an hour
+and only ever points at `/connect/desktop`).
+
 ## The job contract
 
 Frozen at **`protocol: 1`** (Sprint A3 / DS18). Every enum is closed; the wire
@@ -258,7 +292,7 @@ These routes are for Synaplan Desktop. They are not a public Agents CRUD.
 | `GET` | `/v1/models/catalog` | Selectable models in eight groups (`CHAT`, `SOUND2TEXT`, `TEXT2SOUND`, `PIC2TEXT`, `TEXT2PIC`, `TEXT2VID`, `VECTORIZE`, `ANALYZE`). `id` is the catalog key `service:providerId:tag`. Unavailable rows stay listed with `available` / `unavailableReason`. `maxOutput` is the provider output ceiling when the model row has one, and is omitted when unknown. `defaults` is the workspace DEFAULTMODEL key per group; `VECTORIZE` is the platform index model (Ollama `bge-m3` unless the operator changed it). Desktop shows that key on the Embed slot (locked) and never sends `vectorize_model` — `DESKTOP:` folders always index with VECTORIZE so search and index stay in one space. |
 | `GET` | `/v1/assistants` | Reader `publicView` list, including `models.chat` / `vision` / `vectorize`. `AGENTS.ENABLED` off → **404** with code `assistants_disabled` (not an empty list). |
 | `GET` | `/v1/assistants/{id}` | One runnable Agent. Same 404 when the flag is off. |
-| `POST` | `/v1/messages` | Existing Anthropic SSE. Optional headers `x-synaplan-agent-id` and `x-synaplan-rag-group-key` (`DESKTOP:{projectId}`). The JSON `model` (provider id or catalog key) **always wins** over the Agent recipe. Any catalog **chat** model on Anthropic, Gemini, or an OpenAI-compatible host (Groq, Mistral, Ollama, …) is translated; `MODEL_ALIASES` is not required. |
+| `POST` | `/v1/messages` | Existing Anthropic SSE. Optional headers `x-synaplan-agent-id` and `x-synaplan-rag-group-key` (`DESKTOP:{projectId}`), and `x-synaplan-memories: off`, with which a client declines the account's memories for the turn while keeping the folder search. The JSON `model` (provider id or catalog key) **always wins** over the Agent recipe. Any catalog **chat** model on Anthropic, Gemini, or an OpenAI-compatible host (Groq, Mistral, Ollama, …) is translated; `MODEL_ALIASES` is not required. |
 | `POST` | `/v1/media/generate` | Image or video from the project IMAGE / VIDEO catalog key (`model` required — no account-default fallback). Returns a stored `/api/v1/files/uploads/…` URL. Desktop saves the bytes in the project `out/` folder and uploads a searchable copy into `DESKTOP:{projectId}`. |
 | `POST` | `/v1/audio/speech` | Speech from the project SPEAK catalog key (`model` required). Same save-local-and-add-to-project path as generated images. |
 | `POST` | `/api/v1/files/upload` and `/api/v1/files/{id}/process` | Existing `desktop:files` surface plus optional `vectorize_model` / `analyze_model` catalog keys. Unknown or wrong-capability keys are **400**. Omitted `vectorize_model` uses `DEFAULTMODEL.VECTORIZE` (the same model chat search uses). A `vectorize_model` on a `DESKTOP:` folder is **ignored** so an older Desktop build cannot index into a different space. `process_level=vectorize` only indexes — `analyze_model` is fail-closed validated so a bad DOCS binding is rejected, but it is **not** applied because that path does not run document analysis. |

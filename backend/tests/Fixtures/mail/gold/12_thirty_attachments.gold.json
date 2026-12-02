@@ -1,0 +1,156 @@
+{
+    "failure": null,
+    "text": "From: Scanner <scan@example.org>\nTo: ben@example.net\nDate: 2026-11-30 09:15 UTC\nSubject: Scan Belege\n\n30 Belege.\n\nAttachments:\n- beleg-01.txt\n- beleg-02.txt\n- beleg-03.txt\n- beleg-04.txt\n- beleg-05.txt\n- beleg-06.txt\n- beleg-07.txt\n- beleg-08.txt\n- beleg-09.txt\n- beleg-10.txt\n- beleg-11.txt\n- beleg-12.txt\n- beleg-13.txt\n- beleg-14.txt\n- beleg-15.txt\n- beleg-16.txt\n- beleg-17.txt\n- beleg-18.txt\n- beleg-19.txt\n- beleg-20.txt\n- beleg-21.txt\n- beleg-22.txt\n- beleg-23.txt\n- beleg-24.txt\n- beleg-25.txt\n\nLeft out:\n- beleg-26.txt (more than 25 attachments)\n- beleg-27.txt (more than 25 attachments)\n- beleg-28.txt (more than 25 attachments)\n- beleg-29.txt (more than 25 attachments)\n- beleg-30.txt (more than 25 attachments)",
+    "files": [
+        {
+            "name": "beleg-01.txt",
+            "size": 8,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-02.txt",
+            "size": 8,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-03.txt",
+            "size": 8,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-04.txt",
+            "size": 8,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-05.txt",
+            "size": 8,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-06.txt",
+            "size": 8,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-07.txt",
+            "size": 8,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-08.txt",
+            "size": 8,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-09.txt",
+            "size": 8,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-10.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-11.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-12.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-13.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-14.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-15.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-16.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-17.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-18.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-19.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-20.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-21.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-22.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-23.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-24.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "beleg-25.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        }
+    ]
+}

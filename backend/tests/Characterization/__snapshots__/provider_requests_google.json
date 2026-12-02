@@ -1823,6 +1823,16 @@
             }
         ],
         "result": {
+            "tool_calls": [
+                {
+                    "function": {
+                        "arguments": "{\"city\":\"Paris\"}",
+                        "name": "get_weather"
+                    },
+                    "id": "call_<random>",
+                    "type": "function"
+                }
+            ],
             "usage": {
                 "cache_creation_tokens": 0,
                 "cached_tokens": 4,

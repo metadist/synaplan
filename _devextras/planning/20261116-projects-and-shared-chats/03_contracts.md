@@ -279,20 +279,8 @@ Vectors: one Qdrant collection `project_memories`, payload `project_id`,
 
 ### 2.4 `BCHATALLOWANCES`
 
-Not built (§0 #126): the amount is per project, `BPROJECTBUDGETS` in
-§24.3. The columns below are its model.
-
-| Column | Type | Meaning |
-| ------ | ---- | ------- |
-| `BCHATID` | bigint, unique | |
-| `BOWNERID` | bigint | who pays |
-| `BAMOUNTMICRO` | bigint | the amount, same unit as `BRUNS.BCOSTMICRO` |
-| `BSPENTMICRO` | bigint | settled usage of the others |
-| `BRESERVEDMICRO` | bigint | reserved for calls that are running |
-| `BEXHAUSTEDAT` | datetime null | set once, when the notice was posted |
-| `BCREATED`, `BUPDATED` | datetime | |
-
-No row means "everyone pays for their own messages".
+Not built (§0 #160): everyone pays for their own use, so nobody holds an
+amount for others.
 
 ### 2.5 `BCHATAPPGRANTS`
 
@@ -535,30 +523,19 @@ Rule 8 has no keyword list behind it. Gate G12 measures it.
 
 ## 5. Who pays
 
-```
-PayerResolver::resolve(chat, sender)
-    chat has no "Can write" share, or sender is the owner  ──► sender
-    allowance row, and amount − spent − reserved ≥ estimate,
-        and the owner's own monthly budget has room         ──► owner, through the allowance
-    otherwise                                               ──► sender
-```
+The sender, always (§0 #160). In a shared chat and in a shared project each
+member's turns, runs and watches are recorded and checked against that
+member's own budget; nobody pays for someone else.
 
-- Resolved **before every model call** of a run, not once per turn.
-- Reserve: one atomic `UPDATE … SET BRESERVEDMICRO = BRESERVEDMICRO + :e
-  WHERE BCHATID = :c AND BAMOUNTMICRO − BSPENTMICRO − BRESERVEDMICRO ≥ :e`.
-  Zero rows changed means the sender pays this call. After the call the
-  reservation becomes `BSPENTMICRO` with the real cost.
-- The number is the one `RateLimitService::checkCostBudget()` uses (cost
-  with markup).
-- `recordUsage()` gets the payer as user and metadata `chat_id`, `run`,
-  `sender_id`, `paid_by` (`own` \| `allowance`).
-- The owner's own messages never touch the allowance.
-- Message-count rate limits are always the sender's.
-- First call that falls back to the sender: set `BEXHAUSTEDAT`, post the
-  notice line once, send `payer.changed`.
-- A sender with no budget and no allowance: the turn is refused as today
-  (`COST_BUDGET_EXCEEDED`); inside a run it is the wrap-up `payer_empty`, or `budget_used` without a call once nothing is left.
-- The Chat model is the sender's, also when the owner pays (§0 #67).
+- Checked **before every model call** of a run (§0 #70), with the number
+  `RateLimitService::checkCostBudget()` uses (cost with markup).
+- `recordUsage()` gets the sender as user and metadata `chat_id`, `run`.
+- Message-count rate limits are the sender's too.
+- A sender with no budget left: the turn is refused as today
+  (`COST_BUDGET_EXCEEDED`); inside a run it is the wrap-up `payer_empty`,
+  or `budget_used` without a call once nothing is left.
+- The Chat model is the sender's (§0 #67), unless the owner pinned one
+  (§0 #140); its cost is still the sender's.
 
 ## 6. Shared chats
 
@@ -643,7 +620,7 @@ card read-only.
 ### 6.5 What an answer records
 
 `BMESSAGEMETA` on the answer: `reply_to` is the `authorId` of the incoming
-message it answers; `apps_used` = `[{userId, app}]`; `paid_by`. The chip
+message it answers; `apps_used` = `[{userId, app}]`. The chip
 reads `apps_used`.
 
 ### 6.6 Leaving and deleting
@@ -775,7 +752,6 @@ Added to the run events of the agent-handling contract.
 | `notes.compacted` | `{at}` | "Conversation summarized" |
 | `question` | `questions[…]`, `expiresAt` | question card |
 | `run.wrapup` | `{reason}` | step "Writing the result" |
-| `payer.changed` | `{paidBy}` | header mode; notice line |
 | `app.used` | `{userId, app}` | chip on the answer |
 | `app.denied` | `{app}` | nothing; audit only |
 
@@ -806,7 +782,6 @@ regenerated in the same PR.
 | `POST /runs/{uuid}/seen` | PJ27 | |
 | `POST /shares` (exists) | PJ12, PJ20 | kind `conversation` with `edit`; kind `project` |
 | `GET /chats/{id}/members` | PJ12 | `{userId, name, initials, colorIndex, role}` |
-| `GET` · `PUT` · `DELETE /chats/{id}/allowance` | PJ14 | `PUT {amount}`; `GET` → `{mode, percentUsed}` and, for the owner, `amount`, `spent` |
 | `GET` · `PUT /chats/{id}/my-apps` | PJ16 | the caller's apps with `enabled`, `scope` |
 | `GET /projects/{uuid}/memories` · `DELETE …/{id}` | PJ21 | |
 | `GET /push/config` | PJ24 | `{enabled, relayUrl, keyId, publicKey}` |
@@ -837,7 +812,6 @@ regenerated in the same PR.
 | `GET /projects/{uuid}/items/{itemUuid}.ics` | PJ56 | one date as a calendar file (§21) |
 | `GET /projects/{uuid}/export` | PJ57 | the ZIP of §22; `?group=` for one group |
 | `GET` · `PUT` · `DELETE /projects/{uuid}/model` | PJ60 | the pinned model (§24.2); the owner only |
-| `GET` · `PUT` · `DELETE /projects/{uuid}/budget` | PJ61 | the amount per month (§24.3); takes the place of `/chats/{id}/allowance` |
 
 The message list and the stream gain `authorId` (`int | null`, `null` on
 answers) on every message and `replyTo`, `appsUsed`, `paidBy` on answers.
@@ -855,7 +829,7 @@ existing installs ships as a migration `UPDATE`.
 | `LOOP` | `STALL_REPEAT` / `STALL_NO_NEW` / `STALL_ERRORS` | 3 / 6 / 5 | §1.4 |
 | `LOOP` | `COMPACT_AT_PERCENT` / `COMPACT_KEEP_STEPS` | 70 / 4 | §1.5 |
 | `LOOP` | `QUESTION_WAIT_HOURS` | 24 | |
-| `SHARED_CHATS` | `ENABLED` | 0 | "Can write", allowance, app switches |
+| `SHARED_CHATS` | `ENABLED` | 0 | "Can write", app switches |
 | `SHARED_CHATS` | `MAX_MEMBERS` | 20 | per chat |
 | `PROJECTS` | `ENABLED` | 0 | |
 | `PROJECTS` | `MAX_SOURCES` | 50 | per project (`ProjectsConfig`, as built in PJ3) |
@@ -899,8 +873,7 @@ if one turns out to be, it is an ask-first item.
 
 ## 12. Audit events
 
-`chat.write_shared`, `chat.allowance.set`, `chat.allowance.used_up`,
-`chat.app.on`, `chat.app.off`, `chat.app.denied`, `project.created`,
+`chat.write_shared`, `chat.app.on`, `chat.app.off`, `chat.app.denied`, `project.created`,
 `project.shared`, `project.deleted`, `project.memory.deleted`,
 `push.device.added`, `push.device.removed`, `project.item.undone`,
 `project.mail.sent`, `project.mail.failed`, `project.inbox.accepted`,
@@ -1114,8 +1087,9 @@ owner.
 | Reading memories into a turn | `Service/Memory/ChatMemoryContextLoader` | nothing is loaded; the reason is logged as `project` |
 | Queuing the extraction after a turn | `PendingMemoryExtraction` (from `ChatHandler` and `MediaTurnMemory`), `MemoryExtractionDispatcher` (from `StreamTurnFinisher`) | nothing is queued |
 | The memory block of a `chat` run | `Service/Chat/Loop/*` | absent |
-| The "other chat" tail | `Service/Digest/DigestSearchService`, `MessageRepository::findRecentOtherChatTail` | a project chat is never the source and never gets one |
+| The "other chat" tail | `Service/Digest/DigestSearchService`, `OtherChatTailRepository::findRecentOtherChatTail` | a project chat is never the source and never gets one |
 | Digests and long-term memory | `Service/Digest/*` | messages of project chats are left out |
+| Feedback ("that was wrong", "remember this") | `ChatMemoryContextLoader::loadFeedback`, `Service/Feedback/FeedbackMessageGate` | none is loaded; a message of a project chat takes none (409); the buttons are hidden (§0 #159) |
 
 - **Also after the chat has left.** A message written while its chat was
   in a project is marked (the per-message meta, key `project`). A marked
@@ -1124,6 +1098,9 @@ owner.
 - **The other direction.** A project chat gets the project's instructions,
   its files and, from R2 on, its notes (§13, `05` §4). It gets nothing the
   person said elsewhere.
+- **Not behind the flag.** The wall reads the data, `BCHATS.BPROJECTID`
+  and the mark. `PROJECTS.ENABLED` off does not open what was written
+  while it was on.
 - **Fail closed.** `ProjectMemoryReadersTest` lists every class under
   `backend/src` that touches `UserMemoryService`,
   `MemoryExtractionService`, the `user_memories` collection, the digests
@@ -1431,13 +1408,10 @@ otherwise:
 - Where a group is "local only" (roadmap row 41) and the pinned model is
   not local, the stricter rule wins: no call.
 
-### 24.3 Who pays (§0 #126)
+### 24.3 Who pays
 
-§5 with the project as the key instead of the chat. `BPROJECTBUDGETS`
-(Ask — §0 #149): `BPROJECTID`, `BPERIOD` (`YYYY-MM`), `BOWNERID`,
-`BAMOUNTMICRO`, `BSPENTMICRO`, `BRESERVEDMICRO`, `BEXHAUSTEDAT`; unique on
-(`BPROJECTID`, `BPERIOD`). The owner's own use never counts. A new month
-is a new row. Reserving stays one atomic statement per model call.
+Not built (§0 #160): every member pays for their own use, as in §5. There
+is no budget for the members of a project and no `BPROJECTBUDGETS`.
 
 ## 25. Connectors (Final)
 
@@ -1487,7 +1461,7 @@ may pick a better one of the same kind.
 | G35 | corpus with gold files | `backend/tests/Fixtures/calendar/` |
 | G36 | integration | `backend/tests/Integration/Service/Project/` |
 | G39 | corpus without a model | `backend/tests/Unit/Service/Project/` |
-| G40, G41, G43 | integration | `backend/tests/Integration/Service/Project/` |
+| G40, G43 | integration | `backend/tests/Integration/Service/Project/` |
 | G14–G17, G20, G23 | live corpus | `backend/tests/Eval/ProjectBoard/` |
 | G44, G45 | against containers and recorded answers | decided by the spikes PJ65 and PJ67 |
 

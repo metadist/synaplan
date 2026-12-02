@@ -158,6 +158,16 @@ describe('DesktopConfiguration', () => {
     expect(wrapper.find('[data-testid="note-not-available"]').exists()).toBe(false)
   })
 
+  it('sends the person to the button in the app and names the address the app has to show', async () => {
+    const wrapper = await mountPage()
+    const steps = wrapper.get('[data-testid="section-desktop-steps"]').text()
+    expect(steps).toContain('Connect this computer')
+    expect(steps).toContain(`The server it shows should be ${window.location.origin}.`)
+    // The code is the way for a computer whose browser cannot reach the app;
+    // the steps no longer start there.
+    expect(steps).not.toContain('copy the address and the code')
+  })
+
   it('tells how many waiting tasks disconnect will cancel', async () => {
     devicesRef.value = [
       {

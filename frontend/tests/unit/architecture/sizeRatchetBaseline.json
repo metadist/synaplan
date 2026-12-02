@@ -32,7 +32,7 @@
     "src/stores/history.ts": 1041,
     "src/utils/messageMapper.ts": 829,
     "src/views/ChatView.vue": 4462,
-    "src/views/FilesView.vue": 2789,
+    "src/views/FilesView.vue": 2782,
     "src/views/NeuroExplorerView.vue": 1434,
     "src/views/WidgetDetailView.vue": 2091,
     "src/views/WidgetSessionsView.vue": 2391,

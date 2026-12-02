@@ -7,6 +7,7 @@ use App\AI\Exception\ProviderFailureFactory;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
 use App\AI\Tool\OpenAiToolShapes;
+use App\AI\Tool\ToolCallAccumulator;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -91,12 +92,17 @@ final class OpenAIChat
 
             $stream = $this->responses->createStreamed($requestOptions);
 
-            [$usage, $responseId] = $this->readStream($stream, $callback);
-
-            return [
+            // The routing hand-off reads the completed calls off this
+            // method's return value, so the deltas are folded here as well
+            // as forwarded.
+            $toolCalls = new ToolCallAccumulator();
+            [$usage, $responseId] = $this->readStream($stream, $toolCalls->foldAndForward($callback));
+            $result = [
                 'usage' => $usage,
                 'response_id' => $this->storeResponses ? $responseId : null,
             ];
+
+            return $toolCalls->isEmpty() ? $result : $result + ['tool_calls' => $toolCalls->complete()];
         } catch (ProviderException $e) {
             throw $e;
         } catch (\Exception $e) {

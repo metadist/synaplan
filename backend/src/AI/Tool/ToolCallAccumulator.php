@@ -77,6 +77,22 @@ final class ToolCallAccumulator
         return $out;
     }
 
+    /**
+     * A stream callback that keeps every tool-call delta and passes each
+     * chunk on unchanged.
+     *
+     * @return \Closure(string|array<string, mixed>): void
+     */
+    public function foldAndForward(callable $callback): \Closure
+    {
+        return function (string|array $chunk) use ($callback): void {
+            if (\is_array($chunk)) {
+                $this->addDelta($chunk);
+            }
+            $callback($chunk);
+        };
+    }
+
     public function isEmpty(): bool
     {
         return [] === $this->byIndex;

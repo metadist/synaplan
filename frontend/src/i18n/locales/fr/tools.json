@@ -1163,7 +1163,7 @@
       "desktop": {
         "name": "Synaplan Desktop",
         "tagline": "Laissez votre agent travailler avec les fichiers de votre ordinateur.",
-        "about": "Associez l'application de bureau avec un code. Elle exécute sur votre machine les tâches lancées depuis le chat.",
+        "about": "Associez l'application de bureau depuis son premier écran ou avec un code. Elle exécute sur votre machine les tâches lancées depuis le chat.",
         "stop": "Supprimez l'appareil ci-dessous. Les tâches en cours sont annulées."
       },
       "api": {

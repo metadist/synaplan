@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 use App\Entity\Model;
+use App\Model\ScheduledPriceSteps;
 use App\Service\Usage\CostCalculationService;
+use Symfony\Component\Clock\Clock;
 
 /**
  * The price of the run's model in what the person is billed, markup
  * included: micro-dollars per character sent, and for an answer of
  * {@see ANSWER_TOKENS}. Fixed when the run starts, so an estimate never
- * needs the catalog.
+ * needs the catalog. A price the provider announced for a fixed date counts
+ * from that date on, as in billing, even before the stored row follows.
  */
 final readonly class ChatRunRates
 {
@@ -33,9 +36,18 @@ final readonly class ChatRunRates
         if (null === $model || !$model->isPriceKnown() || ($model->getPriceIn() <= 0.0 && $model->getPriceOut() <= 0.0)) {
             return null;
         }
+        $inForce = ScheduledPriceSteps::priceAt($model->getService(), $model->getProviderId(), [
+            'priceIn' => $model->getPriceIn(),
+            'priceOut' => $model->getPriceOut(),
+            'cacheRead' => null,
+            'inUnit' => $model->getInUnit(),
+            'outUnit' => $model->getOutUnit(),
+        ], Clock::get()->now());
+        $priceIn = $inForce['priceIn'] ?? $model->getPriceIn();
+        $priceOut = $inForce['priceOut'] ?? $model->getPriceOut();
         $markup = 1 + max(0.0, $markupPercent) / 100;
-        $in = CostCalculationService::normaliseToPerUnit($model->getPriceIn(), $model->getInUnit()) * $markup * self::MICRO / self::CHARS_PER_TOKEN;
-        $answer = CostCalculationService::normaliseToPerUnit($model->getPriceOut(), $model->getOutUnit()) * $markup * self::MICRO * self::ANSWER_TOKENS;
+        $in = CostCalculationService::normaliseToPerUnit($priceIn, $model->getInUnit()) * $markup * self::MICRO / self::CHARS_PER_TOKEN;
+        $answer = CostCalculationService::normaliseToPerUnit($priceOut, $model->getOutUnit()) * $markup * self::MICRO * self::ANSWER_TOKENS;
 
         return new self(max(0.0, $in), (int) ceil(round(max(0.0, $answer), 3)));
     }

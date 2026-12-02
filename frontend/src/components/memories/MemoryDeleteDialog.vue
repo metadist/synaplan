@@ -8,6 +8,7 @@
       >
         <div
           class="modal-panel surface-card rounded-2xl shadow-2xl max-w-md w-full overflow-y-auto scroll-thin"
+          data-testid="modal-memory-delete"
           @click.stop
         >
           <div
@@ -47,6 +48,7 @@
               <button
                 type="button"
                 class="flex-1 btn-secondary px-4 py-2.5 rounded-xl font-medium transition-all"
+                data-testid="btn-memory-delete-undo"
                 @click="close"
               >
                 {{ t('memories.deleteDialog.undo') }}
@@ -54,6 +56,7 @@
               <button
                 type="button"
                 class="flex-1 btn-danger px-4 py-2.5 rounded-xl font-medium transition-all"
+                data-testid="btn-memory-delete-confirm"
                 @click="confirm"
               >
                 {{ t('memories.deleteDialog.confirm') }}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 use Doctrine\DBAL\Connection;
+use Symfony\Component\Clock\Clock;
 
 /**
  * Built-in catalog of AI models.
@@ -743,11 +744,12 @@ class ModelCatalog
     ];
 
     /**
-     * Memoised {@see rows()} result — MODELS with RETIREMENTS applied.
+     * Memoised {@see rows()} results — MODELS with RETIREMENTS and the price
+     * steps in force applied, keyed by {@see ScheduledPriceSteps::signature()}.
      *
-     * @var array[]|null
+     * @var array<string, array[]>
      */
-    private static ?array $rows = null;
+    private static array $rows = [];
 
     /**
      * Number of decimals used to normalise float fields before fingerprinting.
@@ -1192,7 +1194,8 @@ class ModelCatalog
     }
 
     /**
-     * The catalog rows with {@see RETIREMENTS} applied.
+     * The catalog rows with {@see RETIREMENTS} and the dated price steps of
+     * {@see ScheduledPriceSteps} applied.
      *
      * A retired model cannot serve a request, so `active` and `selectable` are
      * derived from the registry instead of being repeated on the row. Recording
@@ -1200,14 +1203,24 @@ class ModelCatalog
      * ship a fresh install a row it would offer, select and bill for a model the
      * provider had switched off.
      *
-     * The values are memoised because both inputs are compile-time constants,
-     * so the derivation can never go stale within a process.
+     * A price a provider announced for a fixed date is derived the same way:
+     * the row authors the earlier price and the step supplies the later one
+     * from its date on, so the seeder writes the price in force.
+     *
+     * The values are memoised per set of steps in force. The other inputs are
+     * compile-time constants, so a long-running process still picks up a step
+     * when its date arrives and never serves a stale derivation.
      *
      * @return array[]
      */
     private static function rows(): array
     {
-        return self::$rows ??= self::withRetirementsApplied(self::MODELS);
+        $now = Clock::get()->now();
+
+        return self::$rows[ScheduledPriceSteps::signature($now)] ??= ScheduledPriceSteps::applyToCatalogRows(
+            self::withRetirementsApplied(self::MODELS),
+            $now,
+        );
     }
 
     /**
@@ -3754,8 +3767,8 @@ class ModelCatalog
         // Gemini 4 Argon. Developer guide 2026-10-13, model id gemini-4-argon.
         // Intro through 2026-11-30: $2 input / $10 output per 1M, cached input
         // 95% off ($0.10). From 2026-12-01: $4 / $20, cache $0.20. One rate for
-        // the whole 1M window. The catalog stores the price in force today;
-        // there is no automatic date switch.
+        // the whole 1M window. The row authors the intro price;
+        // ScheduledPriceSteps switches it on the date.
         // ----------------------------------------------------------------
         [
             'id' => 400,
@@ -3808,8 +3821,8 @@ class ModelCatalog
         // Same introductory price as Argon (ai.google.dev/gemini-api/docs/pricing):
         // through 2026-11-30 $2 input / $10 output per 1M, cached input $0.10.
         // From 2026-12-01: $4 / $20, cache $0.20. One rate for the whole 1M
-        // window. The catalog stores the price in force today; there is no
-        // automatic date switch. Paid tier only. The public id is the only
+        // window. The row authors the intro price; ScheduledPriceSteps
+        // switches it on the date. Paid tier only. The public id is the only
         // one offered — permissive cyber variants are not catalogued.
         // ----------------------------------------------------------------
         [
@@ -3981,7 +3994,8 @@ class ModelCatalog
         // POST /v1beta/interactions. Prices from
         // https://ai.google.dev/gemini-api/docs/pricing (2026-09-11):
         // 3.6/3.7/3.8 Flash are promotional $0.75/$3.75 (cache $0.075)
-        // through 2026-12-31, then $1.50/$7.50.
+        // through 2026-12-31, then $1.50/$7.50. The 3.6 and 3.8 rows author
+        // the promotional price; ScheduledPriceSteps switches it on the date.
         // ----------------------------------------------------------------
         [
             'id' => 350,

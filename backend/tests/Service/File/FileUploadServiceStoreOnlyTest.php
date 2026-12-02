@@ -52,7 +52,6 @@ final class FileUploadServiceStoreOnlyTest extends TestCase
             $this->createStub(FileRepository::class),
             $this->em,
             new NullLogger(),
-            '/tmp/uploads',
         );
     }
 

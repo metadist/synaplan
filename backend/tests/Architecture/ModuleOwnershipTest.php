@@ -129,6 +129,7 @@ final class ModuleOwnershipTest extends TestCase
             'JINA_API_KEY',
             'COHERE_API_KEY',
             'VOYAGE_API_KEY',
+            'YDC_API_KEY',
             'BRAVE_SEARCH_ENABLED',
             'BRAVE_SEARCH_API_KEY',
             'BRAVE_SEARCH_API_URL',

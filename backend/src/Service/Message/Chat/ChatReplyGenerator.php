@@ -32,6 +32,13 @@ final readonly class ChatReplyGenerator
      */
     private const ECHOED_HISTORY_STAMP = '/^\[\d{14}\]:\s*/';
 
+    /**
+     * Turn option: a callable that receives the visible answer text piece by
+     * piece while a buffered turn is still being written. Live voice speaks
+     * the first sentence before the last one exists.
+     */
+    public const ANSWER_LISTENER = 'answer_listener';
+
     public function __construct(
         private AiFacade $aiFacade,
         private ChatDocumentOutput $documents,
@@ -44,7 +51,7 @@ final readonly class ChatReplyGenerator
     /**
      * @param list<array<string, mixed>> $messages
      * @param array<string, mixed>       $aiOptions
-     * @param array<string, mixed>       $options   the turn options (`heartbeat`, `incognito`)
+     * @param array<string, mixed>       $options   the turn options (`heartbeat`, `answer_listener`, `incognito`)
      */
     public function complete(ChatTurn $turn, ChatModelChoice $model, array $messages, array $aiOptions, array $options, ?callable $progressCallback): ChatReply
     {
@@ -72,9 +79,10 @@ final readonly class ChatReplyGenerator
             $this->transcripts->record($messages);
         }
 
-        $heartbeat = $options['heartbeat'] ?? null;
-        if (is_callable($heartbeat)) {
-            $reply = $this->collectWithHeartbeat($messages, $userId, $aiOptions, $heartbeat, $model);
+        $heartbeat = is_callable($options['heartbeat'] ?? null) ? $options['heartbeat'] : null;
+        $listener = self::answerListener($turn, $aiOptions, $options);
+        if (null !== $heartbeat || null !== $listener) {
+            $reply = $this->collectFromStream($messages, $userId, $aiOptions, $heartbeat, $listener, $model);
             $this->transcripts->seal();
 
             return $reply;
@@ -218,25 +226,50 @@ final readonly class ChatReplyGenerator
     }
 
     /**
-     * Channels without a stream (Telegram) still need a live signal while
-     * the model works: the answer is streamed, every chunk beats the
-     * heartbeat, and the same text chat() would return is collected.
+     * The listener hears prose only. A reply that is a document as JSON, or
+     * that may be the model's request for a web search, is read in full
+     * before anything is done with it.
+     *
+     * @param array<string, mixed> $aiOptions
+     * @param array<string, mixed> $options
+     */
+    private static function answerListener(ChatTurn $turn, array $aiOptions, array $options): ?callable
+    {
+        $listener = $options[self::ANSWER_LISTENER] ?? null;
+        if (!is_callable($listener) || !empty($options[FreshInfoRequest::OPTION])) {
+            return null;
+        }
+
+        return 'officemaker' === $turn->topic() || isset($aiOptions['structured_output']) ? null : $listener;
+    }
+
+    /**
+     * A buffered channel still needs a signal while the model works: Telegram
+     * a heartbeat, live voice the text itself. The answer is streamed, every
+     * chunk beats the heartbeat, the listener gets the visible text, and the
+     * same text chat() would return is collected.
      *
      * @param list<array<string, mixed>> $messages
      * @param array<string, mixed>       $aiOptions
      */
-    private function collectWithHeartbeat(array $messages, int $userId, array $aiOptions, callable $heartbeat, ChatModelChoice $model): ChatReply
+    private function collectFromStream(array $messages, int $userId, array $aiOptions, ?callable $heartbeat, ?callable $listener, ChatModelChoice $model): ChatReply
     {
         $collected = '';
         $streamFinishReason = null;
         $streamMeta = $this->aiFacade->chatStream(
             $messages,
-            function (string|array $chunk) use (&$collected, &$streamFinishReason, $heartbeat): void {
+            function (string|array $chunk) use (&$collected, &$streamFinishReason, $heartbeat, $listener): void {
                 if (is_array($chunk) && 'finish' === ($chunk['type'] ?? null) && is_string($chunk['finish_reason'] ?? null)) {
                     $streamFinishReason = $chunk['finish_reason'];
                 }
-                $collected .= StreamChunk::visibleText($chunk);
-                $heartbeat();
+                $visible = StreamChunk::visibleText($chunk);
+                $collected .= $visible;
+                if (null !== $heartbeat) {
+                    $heartbeat();
+                }
+                if (null !== $listener && '' !== $visible) {
+                    $listener($visible);
+                }
             },
             $userId,
             $aiOptions,

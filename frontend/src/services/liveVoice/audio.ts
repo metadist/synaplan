@@ -1,5 +1,7 @@
 import { liveVoiceControls } from './control'
 import type { ApiLoadedMessageRow } from '@/utils/messageMapper'
+import { guardMic, swapMicSource } from './micGuard'
+import { watchHeartbeat, whenSocketOpen } from './socket'
 
 /**
  * A picture, video, audio or document Synaplan made during the call. A
@@ -56,6 +58,8 @@ export interface LiveVoiceSocketHandlers {
   onLevel: (level: number) => void
   onOutLevel: (level: number) => void
   onAudioOut: () => void
+  /** The microphone stopped delivering sound, or delivers it again. */
+  onMicInterrupted: (interrupted: boolean) => void
   onSocketClosed: () => void
 }
 
@@ -127,6 +131,23 @@ async function addPlaybackWorklet(context: AudioContext): Promise<void> {
   }
 }
 
+function createPlayback(
+  context: AudioContext,
+  outRate: number,
+  handlers: LiveVoiceSocketHandlers
+): AudioWorkletNode {
+  const playback = new AudioWorkletNode(context, 'pcm-playback')
+  playback.port.postMessage({ type: 'config', sourceRate: outRate })
+  playback.port.onmessage = (event: MessageEvent<{ type?: string; level?: number }>) => {
+    if (event.data?.type === 'idle') handlers.onPlaybackIdle()
+    if (event.data?.type === 'level' && typeof event.data.level === 'number') {
+      handlers.onOutLevel(event.data.level)
+    }
+  }
+  playback.connect(context.destination)
+  return playback
+}
+
 /**
  * Microphone to PCM16, and provider PCM16 back to the speakers.
  * The AudioContext and getUserMedia call must be created in the click turn.
@@ -145,7 +166,7 @@ export async function openLiveVoiceAudio(input: {
   await addPlaybackWorklet(input.context)
   throwIfLiveVoiceAborted(input.signal)
 
-  const source = input.context.createMediaStreamSource(input.mic)
+  let source = input.context.createMediaStreamSource(input.mic)
   const capture = new AudioWorkletNode(input.context, 'pcm-capture')
   capture.port.postMessage({ type: 'config', targetRate: input.inRate })
   const silent = input.context.createGain()
@@ -154,18 +175,20 @@ export async function openLiveVoiceAudio(input: {
   capture.connect(silent)
   silent.connect(input.context.destination)
 
-  const playback = new AudioWorkletNode(input.context, 'pcm-playback')
-  playback.port.postMessage({ type: 'config', sourceRate: input.outRate })
-  playback.port.onmessage = (event: MessageEvent<{ type?: string; level?: number }>) => {
-    if (event.data?.type === 'idle') input.handlers.onPlaybackIdle()
-    if (event.data?.type === 'level' && typeof event.data.level === 'number') {
-      input.handlers.onOutLevel(event.data.level)
-    }
-  }
-  playback.connect(input.context.destination)
+  const playback = createPlayback(input.context, input.outRate, input.handlers)
+  const guard = guardMic({
+    context: input.context,
+    mic: input.mic,
+    frames: true,
+    onInterrupted: input.handlers.onMicInterrupted,
+    onMic: (stream) => {
+      source = swapMicSource(input.context, source, stream, capture)
+    },
+  })
 
   const socket = new WebSocket(input.wsUrl)
   socket.binaryType = 'arraybuffer'
+  const stopHeartbeat = watchHeartbeat(socket, () => input.handlers.onSocketClosed())
   const frames = new PcmFrameAssembler()
   let muted = false
   let closed = false
@@ -175,6 +198,8 @@ export async function openLiveVoiceAudio(input: {
     if (stopped) return
     stopped = true
     closed = true
+    stopHeartbeat()
+    guard.stop()
     if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
       socket.close()
     }
@@ -191,6 +216,7 @@ export async function openLiveVoiceAudio(input: {
     event: MessageEvent<{ type: string; pcm?: Int16Array; level?: number }>
   ) => {
     if (event.data.type !== 'pcm' || !event.data.pcm) return
+    guard.frame()
     if (typeof event.data.level === 'number') input.handlers.onLevel(event.data.level)
     if (muted || socket.readyState !== WebSocket.OPEN) return
     socket.send(pcm16Frame(event.data.pcm))
@@ -198,7 +224,7 @@ export async function openLiveVoiceAudio(input: {
 
   socket.onmessage = (event) => {
     if (typeof event.data !== 'string') {
-      if (input.context.state === 'suspended') void input.context.resume()
+      if (input.context.state !== 'running') guard.wake()
       const pcm = frames.push(event.data as ArrayBuffer)
       if (!pcm) return
       playback.port.postMessage({ type: 'pcm', pcm }, [pcm.buffer])
@@ -216,14 +242,7 @@ export async function openLiveVoiceAudio(input: {
   }
 
   try {
-    await new Promise<void>((resolve, reject) => {
-      if (input.signal?.aborted) {
-        reject(new DOMException('The operation was aborted.', 'AbortError'))
-        return
-      }
-      socket.onopen = () => resolve()
-      socket.onerror = () => reject(new Error('socket'))
-    })
+    await whenSocketOpen(socket, input.signal)
     throwIfLiveVoiceAborted(input.signal)
   } catch (error) {
     input.signal?.removeEventListener('abort', stopTracks)

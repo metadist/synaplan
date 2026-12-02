@@ -1,0 +1,34 @@
+From: Bauleitung <bau@example.org>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Einladung: Baubesprechung
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-08"
+
+--mix-08
+Content-Type: multipart/alternative; boundary="alt-08"
+
+--alt-08
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Einladung zur Baubesprechung am 10. Dezember.
+--alt-08
+Content-Type: text/calendar; charset="utf-8"; method=REQUEST
+Content-Transfer-Encoding: 8bit
+
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Example//Corpus//DE
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:corpus-08@example.org
+DTSTAMP:20261130T091500Z
+DTSTART:20261210T170000Z
+DTEND:20261210T180000Z
+SUMMARY:Baubesprechung
+END:VEVENT
+END:VCALENDAR
+
+--alt-08--
+--mix-08--

@@ -1,0 +1,12 @@
+{
+    "failure": null,
+    "text": "From: Ida <ida@example.org>\nTo: ben@example.net\nDate: 2026-11-30 09:15 UTC\nSubject: Langer Name\n\nDatei mit langem Namen.\n\nAttachments:\n- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.txt",
+    "files": [
+        {
+            "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.txt",
+            "size": 5,
+            "depth": 1,
+            "parent": "100"
+        }
+    ]
+}

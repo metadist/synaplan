@@ -45,7 +45,7 @@
             ref="fileInputRef"
             type="file"
             multiple
-            accept=".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.txt,.md,.ocnote,.csv,.odt,.ods,.odp,.odg,.odf,.rtf,.pages,.numbers,.key,.ics,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.mp3,.mp4,.wav,.ogg,.m4a,.webm,.mov,.avi,.mkv,.jar"
+            :accept="filesAccept()"
             class="hidden"
             data-testid="input-files"
             @change="handleFileSelect"
@@ -902,11 +902,7 @@
                         {{ displayName(file) }}
                       </p>
                       <div class="flex items-center gap-1.5 mt-1 min-w-0 flex-wrap overflow-hidden">
-                        <FileVectorPill
-                          :state="vectorStateOf(file)"
-                          :chunk-count="file.chunk_count ?? file.chunks ?? 0"
-                          :group-key="file.group_key"
-                        />
+                        <FileVectorPill v-bind="vectorPillOf(file)" />
                         <span class="text-[10px] txt-secondary shrink-0">{{
                           formatFileSize(file.file_size)
                         }}</span>
@@ -1177,11 +1173,7 @@
                       {{ displayName(file) }}
                     </p>
                     <div class="flex items-center gap-1.5 mt-1 min-w-0 flex-wrap overflow-hidden">
-                      <FileVectorPill
-                        :state="vectorStateOf(file)"
-                        :chunk-count="file.chunk_count ?? file.chunks ?? 0"
-                        :group-key="file.group_key"
-                      />
+                      <FileVectorPill v-bind="vectorPillOf(file)" />
                       <span class="text-[10px] txt-secondary shrink-0">{{
                         formatFileSize(file.file_size)
                       }}</span>
@@ -1381,7 +1373,7 @@
 
 <script setup lang="ts">
 import { getErrorMessage } from '@/utils/errorMessage'
-import { fileDisplayName, vectorStateOf } from '@/utils/fileDisplayName'
+import { fileDisplayName, vectorPillOf } from '@/utils/fileDisplayName'
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import MainLayout from '@/components/MainLayout.vue'
@@ -1424,6 +1416,7 @@ import {
   previewIconForName,
 } from '@/services/filePreview'
 import { isDocumentToolsEnabled } from '@/composables/useDocumentToolsFeature'
+import { filesAccept, unreadUploads } from '@/utils/uploadAccept'
 import { isModuleConfigured } from '@/composables/useModuleFeature'
 import { useNotification } from '@/composables/useNotification'
 import { useNotionFilePush } from '@/composables/useNotionFilePush'
@@ -1912,7 +1905,6 @@ const describeAndSort = async (file: FileItem) => {
         showSuccess(t('files.describeSortDone'))
       }
       await loadFileGroups()
-      await loadFiles()
     } else {
       showError(res.error || t('files.describeSortFailed'))
     }
@@ -1920,6 +1912,8 @@ const describeAndSort = async (file: FileItem) => {
     showError(getErrorMessage(err) || t('files.describeSortFailed'))
   } finally {
     describingIds.value = describingIds.value.filter((x) => x !== file.id)
+    // Success or not, the row shows what the server now holds (a failure keeps its reason).
+    await loadFiles()
   }
 }
 
@@ -2021,8 +2015,8 @@ const onFolderDrop = async (event: DragEvent, folderName: string) => {
 
     if (result.success) {
       showSuccess(t('files.droppedToFolder', { count: result.files.length, folder: folderName }))
-      await loadFileGroups()
-      await loadFiles()
+      unreadUploads(result).forEach((line) => showError(line))
+      await Promise.all([loadFileGroups(), loadFiles()])
       if (storageWidget.value) await storageWidget.value.refresh()
     } else {
       result.errors.forEach((err) => showError(`${err.filename}: ${err.error}`))
@@ -2129,7 +2123,7 @@ const uploadFiles = async () => {
 
     if (result.success) {
       showSuccess(`Successfully uploaded ${result.files.length} file(s)`)
-
+      unreadUploads(result).forEach((line) => showError(line))
       selectedFiles.value = []
       if (!openFolder.value) {
         groupKeyword.value = ''
@@ -2179,8 +2173,7 @@ const translateUploadBlocked = (err: UploadBlockedError): string => {
   const reasonTranslated = t(reasonKey, params)
   if (reasonTranslated !== reasonKey) return reasonTranslated
 
-  // Reason-specific copy missing in the active locale → try the generic
-  // localized template.
+  // Reason-specific copy missing in the active locale → try the generic localized template.
   const genericKey = 'files.uploadBlocked.generic'
   const genericTranslated = t(genericKey, params)
   if (genericTranslated !== genericKey) return genericTranslated

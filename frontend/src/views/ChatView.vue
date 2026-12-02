@@ -420,7 +420,8 @@
         <ChatInput
           ref="chatInputRef"
           :is-streaming="isStreaming"
-          :send-locked="!assistantThreadReady || freeApiStore.busy"
+          :send-locked="!assistantThreadReady || newChatOpening || freeApiStore.busy"
+          :chat-handover="!assistantThreadReady || newChatOpening"
           :is-guest-mode="isGuestMode"
           :banner-visible="
             showPendingPurchaseBanner ||
@@ -752,6 +753,7 @@ import {
   shouldOpenFreshAssistantChat,
   usePinnedAssistant,
 } from '@/composables/usePinnedAssistant'
+import { newChatOpening, openNewChat } from '@/composables/useNewChatOpening'
 import IncognitoToggle from '@/components/IncognitoToggle.vue'
 import ModelMixControl from '@/components/chat/ModelMixControl.vue'
 import ModelMixPanel from '@/components/chat/ModelMixPanel.vue'
@@ -1135,12 +1137,14 @@ const {
   starterPrompts: pinnedStarterPrompts,
 } = usePinnedAssistant()
 
-async function stopPinnedAssistant(): Promise<void> {
+function stopPinnedAssistant(): Promise<void> {
   // A thread that already names the assistant keeps that pin on its messages.
   // Leave it for an empty chat first, then drop the address pin, so the next
   // message goes to the default model.
-  await chatsStore.findOrCreateEmptyChat()
-  await goToFreshChat(router, route)
+  return openNewChat(async () => {
+    await chatsStore.findOrCreateEmptyChat()
+    await goToFreshChat(router, route)
+  })
 }
 
 // Start chat (?agentId=) may still be leaving the previous thread. Send stays
@@ -1623,14 +1627,16 @@ const ingestTimeline = (data: StreamUpdatePayload) => {
   message.processingModel = cloneTimelineModel(processingTimeline.value.model)
 }
 
-// Phase 3e: non-blocking pill that surfaces when backgrounded memory
-// extraction (Phase 2) completes after the assistant message has already
-// landed. Lives outside the bubble so it can never push content around.
-const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } = useExtractedMemoryPoll()
-
 // Memory suggestion toasts
 const activeMemoryToasts = ref<Array<UserMemory & { toastId: number }>>([])
 let memoryToastIdCounter = 0
+
+// Phase 3e: non-blocking pill that surfaces when backgrounded memory
+// extraction (Phase 2) completes after the assistant message has already
+// landed. Lives outside the bubble so it can never push content around.
+const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } = useExtractedMemoryPoll(
+  (memory) => openMemoryDeleteDialog({ ...memory, toastId: memoryToastIdCounter++ })
+)
 
 // Content report modal (Apple Guideline 1.2)
 const reportModalOpen = ref(false)
@@ -2085,16 +2091,23 @@ const handleOpenMessageReferenceEvent = (event: Event) => {
   void enqueueMessageFocus({ chatId, messageId })
 }
 
+// The view stays mounted when only the query changes, so a `?chat=` link
+// opened from the chat itself (Smart Search, a project's New chat) lands here.
 watch(
   () => [route.query.chat, route.query.message] as const,
   () => {
     if (!assistantChatBootstrapped) return
     const target = parseOpenMessageQuery(route.query)
-    if (!target) return
+    const chatId = target?.chatId ?? parsePositiveQueryId(route.query.chat)
+    if (chatId === null) return
     void router.replace({
-      query: { ...route.query, chat: undefined, message: undefined },
+      query: { ...route.query, chat: undefined, ...(target ? { message: undefined } : {}) },
     })
-    void enqueueMessageFocus(target)
+    if (target) {
+      void enqueueMessageFocus(target)
+    } else {
+      chatsStore.setActiveChat(chatId)
+    }
   }
 )
 

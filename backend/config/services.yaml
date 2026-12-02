@@ -122,6 +122,7 @@ parameters:
     env(JINA_API_KEY): ''
     env(COHERE_API_KEY): ''
     env(VOYAGE_API_KEY): ''
+    env(YDC_API_KEY): ''
     env(BRAVE_SEARCH_API_KEY): ''
     env(DISCORD_WEBHOOK_URL): ''
     # Ops-only new-model detection (app:models:discover). Default off so
@@ -482,6 +483,7 @@ services:
                 jina: '%env(JINA_API_KEY)%'
                 cohere: '%env(COHERE_API_KEY)%'
                 voyage: '%env(VOYAGE_API_KEY)%'
+                you: '%env(YDC_API_KEY)%'
             # Keys plugins declare in provides.plugs (set by App\Kernel).
             $pluginProviders: '%plug.plugin_keys%'
 
@@ -1647,10 +1649,6 @@ services:
             $officeCombineMaxFiles: '%env(int:OFFICE_COMBINE_MAX_FILES)%'
 
     App\Service\File\FileStorageService:
-        arguments:
-            $uploadDir: '%kernel.project_dir%/var/uploads'
-
-    App\Service\File\FileUploadService:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'
 

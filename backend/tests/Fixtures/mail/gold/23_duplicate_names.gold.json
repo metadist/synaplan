@@ -1,0 +1,18 @@
+{
+    "failure": null,
+    "text": "From: Hanna <hanna@example.org>\nTo: ben@example.net\nDate: 2026-11-30 09:15 UTC\nSubject: Zwei Mal Plan\n\nAlter und neuer Plan.\n\nAttachments:\n- plan.txt\n- plan.txt",
+    "files": [
+        {
+            "name": "plan.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "plan.txt",
+            "size": 9,
+            "depth": 1,
+            "parent": "100"
+        }
+    ]
+}

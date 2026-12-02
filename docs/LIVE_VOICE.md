@@ -41,33 +41,51 @@ The sidecar holds one provider socket per session. A second socket for a session
 
 Connect to `wsUrl`. Send PCM16 mono as binary frames at `audio.inRate`. Send text frames for control:
 
-| Client                                      | Meaning                                                                |
-| ------------------------------------------- | ---------------------------------------------------------------------- |
-| `{ "type": "mute" }`                        | Stop sending audio to the provider                                     |
-| `{ "type": "unmute" }`                      | Send audio again                                                       |
-| `{ "type": "interrupt" }`                   | Barge in                                                               |
+| Client | Meaning |
+| --- | --- |
+| `{ "type": "mute" }` | Stop listening. What was said before it is still answered: the provider gets two seconds of silence first, so the open turn closes |
+| `{ "type": "unmute" }` | Send audio again |
+| `{ "type": "interrupt" }` | Barge in |
 | `{ "type": "artifact_shown", "messageId" }` | The result of a render is on the screen; the voice may say it is ready |
-| `{ "type": "end" }`                         | The person hung up                                                     |
+| `{ "type": "end" }` | The person hung up |
+| `{ "type": "ping" }` | Asks whether the sidecar is still there. Sent only after `ready` carried `heartbeat: true` |
 
 The server sends:
 
-| Server                                                                 | Meaning                                                                                                                       |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `{ "type": "ready", "audio", "allowedSeconds" }`                       | The provider session is up                                                                                                    |
-| `{ "type": "transcript", "role", "text", "final" }`                    | What was said; it becomes the chat messages, the call screen shows no caption line                                            |
-| binary                                                                 | PCM16 from the provider at `audio.outRate`                                                                                    |
-| `{ "type": "interrupted" }`                                            | The model stopped speaking                                                                                                    |
-| `{ "type": "usage", "seconds", "secondsLeft" }`                        | Cumulative time                                                                                                               |
-| `{ "type": "warn", "secondsLeft" }`                                    | About a minute of budget left                                                                                                 |
-| `{ "type": "wrap_up" }`                                                | One goodbye sentence, then the socket closes                                                                                  |
+| Server | Meaning |
+| --- | --- |
+| `{ "type": "ready", "audio", "allowedSeconds", "heartbeat" }` | The provider session is up. `heartbeat: true` means the sidecar answers `ping` |
+| `{ "type": "pong" }` | The answer to `ping`, at most one per 500 ms |
+| `{ "type": "transcript", "role", "text", "final" }` | What was said. It becomes the chat messages; the call screen shows no caption line. Everything the caller says is one message until the assistant answers: pauses do not split it, and `final` comes when the reply starts, ends, or Synaplan is asked |
+| binary | PCM16 from the provider at `audio.outRate` |
+| `{ "type": "interrupted" }` | The model stopped speaking |
+| `{ "type": "usage", "seconds", "secondsLeft" }` | Cumulative time |
+| `{ "type": "warn", "secondsLeft" }` | About a minute of budget left |
+| `{ "type": "wrap_up" }` | One goodbye sentence, then the socket closes |
 | `{ "type": "artifact", "artifact": { "type", "state", "messageId" } }` | Synaplan made a picture, video, audio or document. `messageId` is the chat row to show; an incognito call sends `row` instead |
 | `{ "type": "ended", "reason" }`                                        | The conversation is over. A dropped tab may close before this frame arrives                                                   |
 
 Closing the socket without `end` is a dropped tab. The sidecar closes the provider and posts `network_lost`. A CarPlay client is the exception: the sidecar keeps the provider session for 20 seconds and the app reconnects with a fresh ticket for the same session. After 20 seconds it posts `network_lost`. A web or phone tab still ends immediately. Reasons are `user_end`, `idle`, `max_duration`, `limit_budget`, `provider_error`, `network_lost`, `capacity`, `admin_disabled`.
 
+A socket can stay open on both ends after the network under it is gone, for example after a switch from Wi-Fi to mobile data. Three checks end such a call instead of leaving it listening to nobody. The browser sends `ping` every 5 seconds and treats three unanswered pings in a row as a dropped connection (`network_lost`); any frame from the sidecar counts as an answer. The sidecar sends a protocol ping to the browser and to the provider every 15 seconds. A peer that answered once and then misses a whole interval is closed: the browser side ends as `network_lost`, the provider side as `provider_error`. A peer that never answers a protocol ping is left alone.
+
+The page also watches its own microphone. A phone call, Siri, a headset that disconnects or a trip to another app can stop the audio context or the microphone track while the socket stays up. The page then shows "Microphone interrupted" and recovers without a click: it resumes the context when the page is visible again and takes the microphone again when its track has ended or stays silent. A failed attempt is repeated with a pause that doubles up to 30 seconds, and only while the page is visible. Every stream the page took is stopped when the call ends. It holds a screen wake lock for the length of the call where the browser offers one.
+
+A call that was up and then loses its socket is dialed again by the page, also without a click. The page shows "Reconnecting…", ends the old session, and starts a new one in the same chat after 0.5, 2 and 5 seconds. Three attempts in a row without a turn in between end the call as `network_lost`. A call that never reached `ready` is not dialed again.
+
+Inside the mobile app the page also tells the shell when a call runs: `window.SynaplanLiveVoice.setCallActive(true)` once the call is up and `false` when it has ended. A redial in between sends nothing. The shell uses it to keep the call alive while the app is not in front. A browser, or a shell without the hook, ignores it.
+
 GPT-Live uses client delegation. Gemini Live uses the tool `consult_synaplan`. Both come back through `POST /internal/voice/sessions/{id}/delegate`. The answer is spoken. It is not a separate `MESSAGES` usage row. Its cost is added to the one `VOICE_LIVE` row.
 
-The delegated question runs through the same sorter as a typed one, so "draw a fox" reaches the media generator and "write a report" reaches the document writer. That result cannot be spoken. Synaplan stores it as the same reply the typed chat shows (file, background-job banner, prompt, models and cost) and returns a short English sentence instead of the storage marker, for example "I am creating the image now. It will appear in the chat in a moment." The voice model says it in the language being spoken. The delegate response carries `artifact` (`type`, `state`, `messageId`); the sidecar forwards it as the `artifact` frame and the browser inserts that row after the question. A background render is moved to that row, so its banner resolves and the jobs tray shows it. The render is billed like a typed one (`IMAGES`, `VIDEOS`, `AUDIOS`), not on the `VOICE_LIVE` row. An incognito call stores nothing and sends the row itself. While a render started in the call is still running, the sidecar asks `POST /internal/voice/sessions/{id}/artifacts/{messageId}` every three seconds (at most four renders per call, at most 15 minutes each). The answer is `running`, `completed`, `failed`, or `unknown` for a row the session did not make. The browser reports `artifact_shown` once the result is on its screen (a picture after it has loaded), and the sidecar then asks at once instead of at the next poll. On `failed` the voice says so on its own. On `completed` it says so when the browser has reported the result, or after four seconds for a client that never reports: GPT-Live gets `session.commentary.append` with `delegation_id: null`, GPT-Realtime gets a system item and `response.create` once no reply is in progress and the person is not speaking. A provider that refuses the announcement loses only that sentence, not the call. Gemini Live, xAI and compatible endpoints do not announce yet. The browser cannot trigger an announcement. With background jobs turned off, a render can outlast Gemini's 20-second tool timeout; the message still appears, only the spoken sentence may be generic.
+The delegated question takes the same routes as a typed one, so "draw a fox" reaches the media generator and "write a report" reaches the document writer. The caller waits in silence, so a voice turn skips the separate sorting call where it can: the answering model gets the hand-off tools of native tool routing and either answers at once or hands the turn to the media or document handler. This needs a chat model whose provider hands its tool calls back (Anthropic, Groq, OpenAI, Google); any other model, a question that may need the web (a year, "today", "weather", "price") and a request to make something (it names a picture, a video, audio or a file type, or asks to write a document) keep the sorter, so making something never depends on the answering model choosing to hand off.
+
+No sorter means nobody picks the document route, so a voice turn searches the user's own library on every real question (not on a greeting), the way an assistant with knowledge does. Source markers such as `[1]` are part of the written answer and are not spoken. A call that skips saved context searches nothing.
+
+A plain answer is spoken while it is written. The sidecar posts `stream: true` for a provider that takes a reply in parts (GPT-Live). The response is then `application/x-ndjson`: one `{"type":"say","text":"…"}` line per finished sentence, then one `{"type":"done","text":"…","facts":[],"artifact":null}` line whose `text` is only what is left to say. Without `stream` the response is the single JSON body, which is what the tool providers (GPT-Realtime, xAI, Gemini Live) get, because a tool call takes one output. Their tool description asks the model to say one short sentence before it calls Synaplan; GPT-Live gets "One moment." from the sidecar.
+
+The chat title is written by the transcript callback, not while the caller waits for the answer.
+
+A picture, video or document cannot be spoken. Synaplan stores it as the same reply the typed chat shows (file, background-job banner, prompt, models and cost) and returns a short English sentence instead of the storage marker, for example "I am creating the image now. It will appear in the chat in a moment." The voice model says it in the language being spoken. The delegate response carries `artifact` (`type`, `state`, `messageId`); the sidecar forwards it as the `artifact` frame and the browser inserts that row after the question. A background render is moved to that row, so its banner resolves and the jobs tray shows it. The render is billed like a typed one (`IMAGES`, `VIDEOS`, `AUDIOS`), not on the `VOICE_LIVE` row. An incognito call stores nothing and sends the row itself. While a render started in the call is still running, the sidecar asks `POST /internal/voice/sessions/{id}/artifacts/{messageId}` every three seconds (at most four renders per call, at most 15 minutes each). The answer is `running`, `completed`, `failed`, or `unknown` for a row the session did not make. The browser reports `artifact_shown` once the result is on its screen (a picture after it has loaded), and the sidecar then asks at once instead of at the next poll. On `failed` the voice says so on its own. On `completed` it says so when the browser has reported the result, or after four seconds for a client that never reports: GPT-Live gets `session.commentary.append` with `delegation_id: null`, GPT-Realtime gets a system item and `response.create` once no reply is in progress and the person is not speaking. A provider that refuses the announcement loses only that sentence, not the call. Gemini Live, xAI and compatible endpoints do not announce yet. The browser cannot trigger an announcement. With background jobs turned off, a render can outlast Gemini's 20-second tool timeout; the message still appears, only the spoken sentence may be generic.
 
 ## Direct connection
 

@@ -15,7 +15,8 @@ const MEM = selectors.memories
  * test env (messenger.yaml `when@test` routes ExtractMemoriesCommand to the
  * sync transport) with a deterministic TestProvider contract: a chat message
  * containing `memorize: some_key = some value` yields exactly one `create`
- * action; everything else extracts nothing.
+ * action, `forget: some_key` one `delete` suggestion for that memory;
+ * everything else extracts nothing.
  */
 test.describe('@ci Memories', () => {
   test('user can create a memory manually and delete it', async ({ page }) => {
@@ -110,5 +111,76 @@ test.describe('@ci Memories', () => {
         page.locator(MEM.item).filter({ hasText: value }).filter({ visible: true })
       ).toHaveCount(1, { timeout: TIMEOUTS.STANDARD })
     })
+  })
+
+  test('asking to forget a memory asks first: Undo keeps it, Delete removes it', async ({
+    page,
+  }) => {
+    test.setTimeout(TIMEOUTS.EXTREME + TIMEOUTS.VERY_LONG)
+    const key = `forget_me_${Date.now()}`
+    const value = `forget value ${Date.now()}`
+    const keeperKey = `keep_me_${Date.now()}`
+    const chat = new ChatHelper(page)
+    const modal = page.locator(MEM.deleteModal)
+    const listed = page.locator(MEM.item).filter({ hasText: key }).filter({ visible: true })
+    const keeper = page.locator(MEM.item).filter({ hasText: keeperKey }).filter({ visible: true })
+    const memoryIds: number[] = []
+    const chatIds: string[] = []
+
+    const saveMemory = async (memoryKey: string, memoryValue: string) => {
+      const created = await page.request.post(`${getApiUrl()}/api/v1/user/memories`, {
+        data: { category: 'preferences', key: memoryKey, value: memoryValue },
+      })
+      expect(created.ok(), `create memory: ${created.status()}`).toBeTruthy()
+      memoryIds.push(((await created.json()) as { memory: { id: number } }).memory.id)
+    }
+
+    const askToForget = async () => {
+      await chat.startNewChat()
+      await chat.waitForAnswer(await chat.sendMessage(`Please forget: ${key}`))
+      const id = await page.evaluate(() => window.localStorage.getItem('synaplan_active_chat_id'))
+      if (id) chatIds.push(id)
+      await expect(modal).toBeVisible({ timeout: TIMEOUTS.LONG })
+      await expect(modal).toContainText(value)
+    }
+
+    try {
+      await test.step('Arrange: two saved memories, and the chat open', async () => {
+        await saveMemory(key, value)
+        await saveMemory(keeperKey, `keep value ${Date.now()}`)
+        await openApp(page)
+      })
+
+      await test.step('Act: ask to forget one, then Undo', async () => {
+        await askToForget()
+        await page.locator(MEM.btnDeleteUndo).click()
+        await expect(modal).toBeHidden()
+      })
+
+      await test.step('Assert: the memory is still listed', async () => {
+        await openMemories(page)
+        await expect(listed).toHaveCount(1, { timeout: TIMEOUTS.STANDARD })
+      })
+
+      await test.step('Act: ask again and confirm Delete', async () => {
+        await openApp(page)
+        await askToForget()
+        await page.locator(MEM.btnDeleteConfirm).click()
+        await expect(modal).toBeHidden()
+      })
+
+      await test.step('Assert: after a reload only the other memory is listed', async () => {
+        await openMemories(page)
+        await expect(keeper).toHaveCount(1, { timeout: TIMEOUTS.STANDARD })
+        await expect(listed).toHaveCount(0)
+      })
+    } finally {
+      for (const id of memoryIds) {
+        await page.request.delete(`${getApiUrl()}/api/v1/user/memories/${id}`)
+      }
+      for (const id of new Set(chatIds)) {
+        await page.request.delete(`${getApiUrl()}/api/v1/chats/${id}`)
+      }
+    }
   })
 })

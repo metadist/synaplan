@@ -78,11 +78,7 @@
           <div class="flex items-center gap-2 mt-1 min-w-0 flex-wrap overflow-hidden">
             <FileSourceBadge v-if="file.source" :source="file.source" />
             <span class="text-[11px] txt-secondary truncate">{{ provenance(file) }}</span>
-            <FileVectorPill
-              :state="vectorStateOf(file)"
-              :chunk-count="file.chunk_count ?? file.chunks ?? 0"
-              :group-key="file.group_key"
-            />
+            <FileVectorPill v-bind="vectorPillOf(file)" />
           </div>
         </div>
         <div class="flex items-center gap-1 shrink-0">
@@ -141,7 +137,7 @@ import { useDateFormat } from '@/composables/useDateFormat'
 import { refreshIncomingCount } from '@/composables/useLibraryLinks'
 import { InboxArrowDownIcon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { fileDisplayName, vectorStateOf } from '@/utils/fileDisplayName'
+import { fileDisplayName, vectorPillOf } from '@/utils/fileDisplayName'
 import FileVectorPill from './FileVectorPill.vue'
 import FileSourceBadge from './FileSourceBadge.vue'
 

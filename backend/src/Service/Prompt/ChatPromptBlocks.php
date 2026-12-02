@@ -208,4 +208,16 @@ final class ChatPromptBlocks
 
         return "\n\nInstructions from the owner of {$label}. Follow them in every answer in this chat:\n".trim($instructions)."\n";
     }
+
+    /**
+     * A project chat keeps to its project (`03` §19): the model must not
+     * promise to remember something for the person's other chats.
+     */
+    public static function projectMemoryNote(): string
+    {
+        return "\n\nThis chat belongs to a project. The person's personal memory is closed here: you see none of it, and nothing said in this chat is saved to it. "
+            .'Never say that you will remember something for later or for other chats. '
+            .'When the person asks you to remember something, say that it stays in this project chat and is not saved to their personal memory, '
+            ."and that the owner can put it into the project's instructions so every chat of the project knows it.\n";
+    }
 }

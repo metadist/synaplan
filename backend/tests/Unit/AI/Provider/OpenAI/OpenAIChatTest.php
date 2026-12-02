@@ -53,6 +53,31 @@ final class OpenAIChatTest extends TestCase
         self::assertSame(['effort' => 'high', 'summary' => 'auto'], $this->sdk->requests()[1]['body']['reasoning']);
     }
 
+    /**
+     * The routing hand-off reads the calls off the stream's result, not off
+     * the chunks the caller was sent.
+     */
+    public function testTheStreamHandsItsToolCallsBackFolded(): void
+    {
+        $chat = $this->chat($this->api([
+            OpenAIFixtures::model('gpt-5.5'),
+            OpenAIFixtures::sse(
+                ['type' => 'response.output_item.added', 'output_index' => 0, 'item' => ['type' => 'function_call', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'handoff_mediamaker', 'arguments' => '', 'status' => 'in_progress']],
+                ['type' => 'response.function_call_arguments.delta', 'item_id' => 'fc_1', 'output_index' => 0, 'delta' => '{"reason":'],
+                ['type' => 'response.function_call_arguments.delta', 'item_id' => 'fc_1', 'output_index' => 0, 'delta' => '"a picture"}'],
+                ['type' => 'response.completed', 'response' => OpenAIFixtures::responseArray([], ['status' => 'completed'])],
+            ),
+        ]));
+
+        $result = $chat->chatStream([['role' => 'user', 'content' => 'Draw a fox']], static function (array $event): void {
+        }, ['model' => 'gpt-5.5']);
+
+        self::assertSame(
+            [['id' => 'call_1', 'name' => 'handoff_mediamaker', 'arguments' => '{"reason":"a picture"}']],
+            array_map(static fn (array $call): array => ['id' => $call['id'], 'name' => $call['function']['name'], 'arguments' => $call['function']['arguments']], $result['tool_calls']),
+        );
+    }
+
     private function chat(OpenAIApiClient $api): OpenAIChat
     {
         return new OpenAIChat($api, new OpenAIResponses($api, new NullLogger()), new NullLogger(), new StructuredOutputTranslator(new StructuredOutputCapability()), false);

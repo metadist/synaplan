@@ -51,12 +51,12 @@ export function watchArtifactShown(
 }
 
 /**
- * Follows every running render of one call and reports each result once it
- * is on the screen. `stop` ends all of them when the call ends.
+ * Follows every running render of one call and reports each result to the
+ * call's session once it is on the screen. `stop` ends all of them when the call ends.
  */
 export function createArtifactShownTracker(
-  messages: () => readonly Message[],
-  report: (messageId: number) => void
+  history: { readonly messages: readonly Message[] },
+  session: () => { sendArtifactShown: (messageId: number) => void } | null
 ): { track: (artifact: { state: string; messageId?: number }) => void; stop: () => void } {
   const stops: Array<() => void> = []
   return {
@@ -65,8 +65,8 @@ export function createArtifactShownTracker(
       if (artifact.state !== 'running' || messageId === undefined) return
       stops.push(
         watchArtifactShown(
-          () => messages().find((item) => item.backendMessageId === messageId),
-          () => report(messageId)
+          () => history.messages.find((item) => item.backendMessageId === messageId),
+          () => session()?.sendArtifactShown(messageId)
         )
       )
     },

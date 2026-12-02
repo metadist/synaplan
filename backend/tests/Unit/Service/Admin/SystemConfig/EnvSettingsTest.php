@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Admin\SystemConfig;
 
 use App\Service\Admin\SystemConfig\EnvSettings;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Dotenv\Dotenv;
 
 final class EnvSettingsTest extends TestCase
 {
@@ -100,6 +102,63 @@ final class EnvSettingsTest extends TestCase
         self::assertSame(['success' => false, 'message' => 'Backup not found'], $env->restore('20190101_000000'));
     }
 
+    /**
+     * Saving two settings in a row (the web search key and its result count)
+     * takes two backups within the same second; the first one holds the file
+     * as it was before the save and must survive the second.
+     */
+    public function testTwoEditsInTheSameSecondKeepTwoBackups(): void
+    {
+        $env = $this->settings();
+        $env->write('OLLAMA_BASE_URL', 'http://gpu:11434');
+        $env->write('APP_ENV', 'dev');
+
+        $backups = $env->backups();
+        self::assertCount(2, $backups);
+        self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $backups[0]['timestamp']);
+        self::assertSame(['success' => true, 'message' => 'Backup restored successfully'], $env->restore($backups[1]['id']));
+        self::assertSame("APP_ENV=prod\nOLLAMA_BASE_URL=http://ollama:11434\n", $this->envFile());
+    }
+
+    public function testRestoringTheOldestKeptBackupRestoresIt(): void
+    {
+        mkdir($this->projectDir.'/var/env-backups', 0o755, true);
+        foreach (range(1, 5) as $day) {
+            file_put_contents(sprintf('%s/var/env-backups/.env.backup.2020010%d_120000', $this->projectDir, $day), "APP_ENV=day{$day}\n");
+        }
+
+        self::assertSame(['success' => true, 'message' => 'Backup restored successfully'], $this->settings()->restore('20200101_120000'));
+        self::assertSame("APP_ENV=day1\n", $this->envFile());
+    }
+
+    public function testABackupRestoresAMissingEnvFile(): void
+    {
+        mkdir($this->projectDir.'/var/env-backups', 0o755, true);
+        file_put_contents($this->projectDir.'/var/env-backups/.env.backup.20200101_120000', "APP_ENV=prod\n");
+        unlink($this->projectDir.'/.env');
+
+        self::assertSame(['success' => true, 'message' => 'Backup restored successfully'], $this->settings()->restore('20200101_120000'));
+        self::assertSame("APP_ENV=prod\n", $this->envFile());
+    }
+
+    public function testNothingIsRestoredWhenTheCurrentFileCannotBeBackedUp(): void
+    {
+        mkdir($this->projectDir.'/var/env-backups', 0o755, true);
+        file_put_contents($this->projectDir.'/var/env-backups/.env.backup.20200101_120000', "APP_ENV=old\n");
+        unlink($this->projectDir.'/.env');
+        mkdir($this->projectDir.'/.env');
+
+        try {
+            self::assertSame(
+                ['success' => false, 'message' => 'Failed to back up the current .env, nothing was restored'],
+                $this->settings()->restore('20200101_120000'),
+            );
+            self::assertDirectoryExists($this->projectDir.'/.env');
+        } finally {
+            rmdir($this->projectDir.'/.env');
+        }
+    }
+
     public function testTheRunningValueComesFromTheProcessEnvironment(): void
     {
         $_ENV['ENV_SETTINGS_TEST_KEY'] = 'from-env-array';
@@ -121,11 +180,41 @@ final class EnvSettingsTest extends TestCase
      * Pins a carried finding: the new line is a preg_replace() replacement,
      * so a "$1" in a value that replaces an existing line is dropped.
      */
-    public function testADollarGroupInAValueIsLostWhenItReplacesALine(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function valuesThatMustSurviveTheFile(): iterable
     {
-        $this->settings()->write('OLLAMA_BASE_URL', 'pa$1word');
+        yield 'a regex group reference' => ['pa$1word'];
+        yield 'a backslash group reference' => ['pa\1word'];
+        yield 'a variable reference' => ['pa$word'];
+        yield 'a braced variable reference' => ['pa${HOME}word'];
+        yield 'a dollar at the end' => ['secret$'];
+        yield 'a backslash' => ['C:\new'];
+        yield 'two backslashes' => ['\\\\server\share'];
+        yield 'a backslash with a space' => ['C:\new folder'];
+        yield 'quotes and a hash' => ['say "hi" # not a comment'];
+        yield 'an apostrophe' => ["it's"];
+        yield 'an apostrophe and a dollar' => ["it's \$5"];
+        yield 'an apostrophe and a backslash' => ["it's C:\\temp"];
+        yield 'an equals sign' => ['a=b'];
+    }
 
-        self::assertSame("APP_ENV=prod\nOLLAMA_BASE_URL=paword\n", $this->envFile());
+    /**
+     * Docker Compose reads the same file through `env_file` and agrees with
+     * Symfony Dotenv on plain and double-quoted escaped values.
+     */
+    #[DataProvider('valuesThatMustSurviveTheFile')]
+    public function testAValueReadsBackAsItWasSaved(string $value): void
+    {
+        $env = $this->settings();
+        $env->write('OLLAMA_BASE_URL', $value);
+        $env->write('NEW_KEY', $value);
+
+        $parsed = (new Dotenv())->parse($this->envFile());
+        self::assertSame($value, $parsed['OLLAMA_BASE_URL']);
+        self::assertSame($value, $parsed['NEW_KEY']);
+        self::assertSame('prod', $parsed['APP_ENV']);
     }
 
     private function settings(): EnvSettings

@@ -121,6 +121,7 @@ describe('live voice socket', () => {
       onLevel: () => undefined,
       onOutLevel: () => undefined,
       onAudioOut: () => undefined,
+      onMicInterrupted: () => undefined,
       onSocketClosed: () => undefined,
     }
     applyControlMessage(
@@ -150,6 +151,7 @@ describe('live voice socket', () => {
       onLevel: () => undefined,
       onOutLevel: () => undefined,
       onAudioOut: () => undefined,
+      onMicInterrupted: () => undefined,
       onSocketClosed: () => undefined,
     }
     const row = { id: 0, direction: 'OUT', text: '__IMAGE_GENERATED__', timestamp: 1 }

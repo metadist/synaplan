@@ -9,6 +9,7 @@ use App\Service\Message\Classification\AttachmentIntent;
 use App\Service\Message\Classification\ConfidentLanguage;
 use App\Service\Message\Classification\EmbeddingRoute;
 use App\Service\Message\Classification\FastPathClassifier;
+use App\Service\Message\Classification\MadeThingRequest;
 use App\Service\Message\Classification\RoutingDeferral;
 use App\Service\Message\Classification\SlashCommandRoute;
 use App\Service\Message\Classification\SorterVerdict;
@@ -25,7 +26,8 @@ use Psr\Log\LoggerInterface;
  * 5. Again — a prompt or a model the user picked (BMESSAGEMETA);
  * 6. document, audio and video attachments — file analysis (#595, #722);
  * 7. the embedding router (Phase 8, off by default);
- * 8. the deferral to the answering call (Phase 9, off by default);
+ * 8. the deferral to the answering call (Phase 9, off by default; a live
+ *    voice turn asks for it, unless the question may need the web);
  * 9. the AI sorter (DEFAULTMODEL.SORT), then the overlays on its verdict:
  *    media type, the describe reroute, code execution, spoken output, forced
  *    web search, duration, resolution, input mode.
@@ -73,7 +75,8 @@ final readonly class MessageClassifier
      *                                      false by {@see InferenceRouter} when a deferral came
      *                                      back unhonoured, so the second pass takes the AI
      *                                      sorter instead of deferring again
-     * @param array   $options              Optional pin (`agentId`) and other classifier hints
+     * @param array   $options              Optional pin (`agentId`) and other classifier hints; `defer_routing` asks for
+     *                                      the Phase 9 deferral on this turn
      *
      * @return array ['topic' => string, 'language' => string, 'source' => string, 'skip_sorting' => bool]
      */
@@ -124,10 +127,17 @@ final readonly class MessageClassifier
         }
 
         $mayDefer = $allowRoutingDeferral && !$produceFileWork && !$spokenOutput && !$embedding->declinedForLanguage;
+        // A deferred turn carries no web-search vote, so a question about
+        // today's weather or a price keeps the sorter. So does a request to
+        // make a picture, a video, audio or a file: the sorter routes it the
+        // way it routes a typed one.
+        $deferralRequested = !empty($options['defer_routing'])
+            && !WebSearchTopicPolicy::mentionsLiveData($text)
+            && !MadeThingRequest::matches($text);
 
         return $this->answerInTheMessagesLanguage(
             $message,
-            $this->deferral->defer($message, $text, $overrideModelId, $mayDefer, $slash->forceWebSearch)
+            $this->deferral->defer($message, $text, $overrideModelId, $mayDefer, $slash->forceWebSearch, $deferralRequested)
                 ?? $this->sorter->classify($message, $text, $conversationHistory, $overrideModelId, $slash->forceWebSearch, $spokenOutput),
         );
     }

@@ -23,7 +23,7 @@ Four reference projects. Every release is walked on all four (G33):
 | **Flat:** buy and renovate | Mira and her partner | many documents and photos, dates with third persons, costs |
 | **Sales demo** with film clips and generated pages | Tom and two colleagues | large media, files the AI makes, few dates |
 | **Buying a company** | Kim and three advisers | confidential, long PDFs, one local model for everyone, tasks by area |
-| **50th birthday,** 120 guests, a castle | Jo and four helpers | many people without an account, dates around one day, a budget |
+| **50th birthday,** 120 guests, a castle | Jo and four helpers | many contacts without an account (no guest link, #161), dates around one day, a budget |
 
 Five rules:
 
@@ -47,7 +47,7 @@ Five rules:
 | **In** (open formats) | PDF, Office, Markdown, pictures, films, mails (`.eml`, `.msg`), links, text | `.ics` files and invitations inside mails | — | CalDAV, WebDAV folders, forwarded mail, vCard and CSV for contacts |
 | **Out** | every file as it is; chats as Markdown or JSON (exists) | `.ics` feed and file; one ZIP with the files, `tasks.csv`, `dates.ics`, `notes.md`, `project.json` | — | CalDAV, OpenProject REST |
 | **Flags on** | `PROJECTS.ENABLED`, `FILES.MAIL_ENABLED` | `PROJECTS.BOARD_ENABLED`, then `PROJECTS.CALENDAR_FEED_ENABLED` and `PROJECTS.EXPORT_ENABLED` | `PROJECTS.SHARING_ENABLED` | one per step |
-| **Gate** | G24–G33 | G14–G17, G20, G22, G23, G34–G37, the numbers of §0 #129 | G12, G21, G38–G42 | G18, G43 and one gate per connector |
+| **Gate** | G24–G33 | G14–G17, G20, G22, G23, G34–G37, the numbers of §0 #129 | G12, G21, G38–G40, G42 | G18, G43 and one gate per connector |
 
 Beside the releases runs lane B, the chat that works as long as it needs
 (PJ7c, PJ8–PJ11, gates G1–G7). No release waits for it and it waits for no
@@ -67,7 +67,7 @@ release (§0 #157).
 | 50 sources through one dialog | 500 files; drop anywhere; mails; groups; what a chat drops or makes belongs to the project | #145–#147 |
 | A calendar subscription | Plus `.ics` in and out in R2; CalDAV both ways in Final | #151 |
 | Reminders and mail as phase D | The first block of Final, after sharing | #135 |
-| An amount per chat (PJ14, PJ15) | A budget per project (PJ61) | #126 |
+| An amount per chat (PJ14, PJ15) | Everyone pays for their own use; no budget for others (PJ61 not built) | #126, #160 |
 | Jira and Asana through MCP, later | CalDAV first, OpenProject second, Vikunja as an optional companion | #143 |
 
 ## 4. The page
@@ -103,7 +103,7 @@ Calendar) → work together (the chat, People) → finish (Export, Close).
 | Calendar | — | "Add a date …"; pills Upcoming · Past; "Add to my calendar"; drop an `.ics` | — | in step with a CalDAV calendar |
 | Files | search; "New"; groups; drop anywhere; preview | proposals from a file show under "To confirm" | who added it; "Only you see this" | a linked cloud folder; photos by place |
 | People | — | — | members; one row to invite | my reminders; contacts; "Write to everyone" |
-| AI | Instructions; one sentence on memory | pills Memory · Instructions | pills Memory · Instructions · Model; budget for members | — |
+| AI | Instructions; one sentence on memory | pills Memory · Instructions | pills Memory · Instructions · Model | — |
 
 **R1 — one column, today's page with new tabs**
 
@@ -279,9 +279,8 @@ A step never ships by being merged: its flag turns on in PJ55 or PJ58.
 | PJ20 🔒 | `feat(projects): share a project — the People tab` | ota-candidate | PJ12, PJ13, #149 | G21, G38 |
 | PJ59 | `feat(projects): the AI answers when it is asked` | ota-candidate | PJ12, PJ31, #141 | G39 |
 | PJ60 🔒 | `feat(projects): one model for a project` | ota-candidate | PJ20, #140, #149 | G40 |
-| PJ61 🔒 | `feat(projects): a budget for the members of a project` | ota-candidate | PJ20, #126, #149 | G41 |
 | PJ47 | `feat(projects): members on the board and "Since you were here"` | ota-candidate | PJ20 | G38 |
-| PJ62 | `feat(projects): shared projects are on` | backend-only | G12, G21, G38–G42 green | — |
+| PJ62 | `feat(projects): shared projects are on` | backend-only | G12, G21, G38–G40, G42 green | — |
 
 Every step of R3 is behind `PROJECTS.SHARING_ENABLED`, which turns on in
 PJ62.
@@ -306,9 +305,9 @@ after its own gate. The order below is the proposal; demand decides.
 | PJ72 | Contacts of a project, with vCard and CSV in and out | ota-candidate | PJ20, #149, #150 | its own gate |
 | PJ73 | Photos by place, from the picture's own position | backend-only | PJ50, #148 | its own gate |
 | PJ74 | Close a project: read-only, a closing summary | ota-candidate | #149 | its own gate |
-| later | Guest link (#127), push (PJ23–PJ27), watches (PJ44–PJ46), apps in shared chats (PJ16, PJ17), more than one AI by name (#142), project tools for other programs (#156), PJ28 docs and archive of this track | | | G13, G19, G8, G9 |
+| later | Push (PJ23–PJ27), watches (PJ44–PJ46), apps in shared chats (PJ16, PJ17), more than one AI by name (#142), project tools for other programs (#156), PJ28 docs and archive of this track | | | G13, G19, G8, G9 |
 
-Not built: PJ14, PJ15 (replaced by PJ61), PJ21 (§0 #122), the memory
+Not built: PJ14, PJ15 and PJ61 (§0 #160), PJ21 (§0 #122), the memory
 choice of PJ22 (§0 #138), PJ18, PJ19, PJ39 (`00` §9).
 
 ## 6. Gates
@@ -374,7 +373,6 @@ are read while PJ55 has the board on for part of the people.
 | G38 | **Roles, fail closed** | G28 grows: every project route × owner, member who can write, member who can view, removed member, stranger, signed out. A second test walks every way out of a project — board, status, overview mail, calendar feed, search, export, "Since you were here", realtime events, files list, the model's context — with one private chat, one private item and one private file of another member | Every cell answers as written; nothing private appears in any way out; a new route or way out without a row fails the build |
 | G39 | **Addressing** | 60 messages of a group chat in five locales: with a handle, as a reply to an answer, to a person, without address, a handle inside a quote or code, alone in the project | An answer starts exactly where the rule says; an unaddressed message makes no call to the chat model and still reaches the extraction |
 | G40 | **Model pin** | A pinned model with three members whose own models differ: plain turn, "Again", a `chat` run, a turn that sends its own model ID | Every answer comes from the pinned model; the request cannot override it; a member whose group may not use it gets one sentence and no call; side calls stay on the member's small model |
-| G41 | **Budget** | Fifty reservations at once against one budget; the owner's own turns; the turn that uses it up; a new month | Never over by more than one call; the owner's use is never counted; the switch to the member's own budget happens at that call; the month starts at zero |
 | G42 | **Two browsers** | Playwright with two seeded accounts: invite, both write in the same second, names and "Reply to", removal while an answer runs | All green |
 
 **Final**
@@ -386,8 +384,8 @@ are read while PJ55 has the board on for part of the people.
 | G45 | **OpenProject** | The link against an OpenProject container and recorded answers: tasks to work packages and back, people matched by e-mail, a member without rights there | Same bars as G44 |
 
 G18 (mail), G13 (push), G19 (watches), G8 and G9 (apps in shared chats)
-stay as `00` §6 has them. G10 is part of G24 and G38. G11 is replaced by
-G41.
+stay as `00` §6 has them. G10 is part of G24 and G38. G11 and G41 fall away
+(§0 #160).
 
 ## 7. Built by coding agents
 
@@ -449,7 +447,7 @@ step's row in `STATUS.md` and the "next step" of `HANDOFF.md`.
 | --- | ---- | ------ |
 | #137 | The six tabs and what moved into them. The walk of PJ54 is what ticks it | PJ52 (three of the tabs), PJ32 |
 | #145–#147 | Mails as files; groups; what a chat drops or makes | PJ49–PJ51 |
-| #149 | Schema: `BPROJECTFILES` now; `BPROJECTITEMS.BSOURCEUID` and `BSOURCEOCCURRENCE` in R2; `BPROJECTS.BMODELID` and `BPROJECTBUDGETS` in R3 | PJ50; PJ56; PJ60, PJ61 |
+| #149 | Schema: `BPROJECTFILES` now; `BPROJECTITEMS.BSOURCEUID` and `BSOURCEOCCURRENCE` in R2; `BPROJECTS.BMODELID` in R3 | PJ50; PJ56; PJ60 |
 | #150 | Dependency: `sabre/vobject` | PJ56 |
 | #151, #152 | Calendar files; the export ZIP | PJ56, PJ57 |
 | #139, #142, #144, #148, #155–#158 | Notes under AI; one AI; own group chat; photos and people; mutation tests; project tools for other programs; lane B; the board corpus | their steps |

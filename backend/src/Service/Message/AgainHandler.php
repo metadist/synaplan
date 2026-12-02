@@ -6,6 +6,7 @@ use App\AI\Stream\StreamChunk;
 use App\Entity\Message;
 use App\Entity\MessageMeta;
 use App\Entity\User;
+use App\Service\Project\ProjectMemoryWall;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -144,6 +145,7 @@ final readonly class AgainHandler
         $message->setText($originalMessage->getText());
         $message->setDirection('IN');
         $message->setStatus('processing');
+        ProjectMemoryWall::carry($originalMessage, $message);
 
         if ($mediaPrompt && 'audio' === $mediaType) {
             $message->setText($mediaPrompt);

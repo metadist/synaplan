@@ -92,6 +92,7 @@ final class MediaGenerationHandlerPickedModelTest extends TestCase
                 new MemoryExtractionDispatcher($this->createStub(MessageBusInterface::class), new NullLogger()),
                 $this->createStub(PerfPipelineFlag::class),
                 new NullLogger(),
+                \App\Tests\Support\ProjectWallStub::open(),
             ),
             'cancellation' => $this->createStub(MediaCancellationStore::class),
             'jobConfig' => $jobs,

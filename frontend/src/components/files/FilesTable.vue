@@ -9,7 +9,7 @@ import FileSourceBadge from '@/components/files/FileSourceBadge.vue'
 import FileVectorPill from '@/components/files/FileVectorPill.vue'
 import { previewBadgeClass, previewIconForName } from '@/services/filePreview'
 import type { FileItem } from '@/services/filesService'
-import { fileDisplayName, vectorStateOf } from '@/utils/fileDisplayName'
+import { fileDisplayName, vectorPillOf } from '@/utils/fileDisplayName'
 
 withDefaults(
   defineProps<{
@@ -128,11 +128,7 @@ function sizeOf(bytes: number): string {
                   <FileSourceBadge :source="file.source" />
                 </button>
                 <FileSourceBadge v-else-if="file.source" :source="file.source" />
-                <FileVectorPill
-                  :state="vectorStateOf(file)"
-                  :chunk-count="file.chunk_count ?? file.chunks ?? 0"
-                  :group-key="file.group_key"
-                />
+                <FileVectorPill v-bind="vectorPillOf(file)" />
                 <button
                   v-if="showFolderLink && file.group_key"
                   class="inline-flex items-center gap-1 text-[10px] text-[var(--brand)]/70 transition-colors hover:text-[var(--brand)]"

@@ -12,6 +12,8 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Exception\JsonException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -21,6 +23,8 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/internal/voice', name: 'internal_voice_')]
 final class InternalVoiceController extends AbstractController
 {
+    private const NDJSON = 'application/x-ndjson';
+
     public function __construct(
         private readonly VoiceLiveInternalAuth $auth,
         private readonly VoiceLiveSessionService $sessions,
@@ -44,14 +48,33 @@ final class InternalVoiceController extends AbstractController
         return $this->run($request, fn (array $body): array => $this->sessions->applyUsage($id, $body));
     }
 
+    /**
+     * With `stream: true` the answer comes as one JSON object per line:
+     * `{"type":"say","text":…}` for each finished sentence, then
+     * `{"type":"done",…}` with what is left to say. Without it, one JSON body.
+     */
     #[Route('/sessions/{id}/delegate', name: 'delegate', methods: ['POST'])]
-    public function delegate(int $id, Request $request): JsonResponse
+    public function delegate(int $id, Request $request): Response
     {
-        return $this->run($request, function (array $body) use ($id): array {
-            $question = $body['question'] ?? '';
+        try {
+            $this->auth->assertValid($request);
+            $body = $this->body($request);
+            $question = is_string($body['question'] ?? null) ? $body['question'] : '';
+            if (true !== ($body['stream'] ?? false)) {
+                return $this->json($this->sessions->delegate($id, $question));
+            }
+            $answer = $this->sessions->delegateInSentences($id, $question);
+        } catch (VoiceLiveRejectedException $e) {
+            return $this->json($e->payload(), $e->statusCode());
+        }
 
-            return $this->sessions->delegate($id, is_string($question) ? $question : '');
-        });
+        return new StreamedResponse(static function () use ($answer): void {
+            self::line(['type' => 'done'] + $answer(static fn (string $text) => self::line(['type' => 'say', 'text' => $text])));
+        }, Response::HTTP_OK, [
+            'Content-Type' => self::NDJSON,
+            'Cache-Control' => 'no-cache',
+            'X-Accel-Buffering' => 'no',
+        ]);
     }
 
     #[Route('/sessions/{id}/artifacts/{messageId}', name: 'artifact', methods: ['POST'])]
@@ -90,6 +113,18 @@ final class InternalVoiceController extends AbstractController
         } catch (VoiceLiveRejectedException $e) {
             return $this->json($e->payload(), $e->statusCode());
         }
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private static function line(array $payload): void
+    {
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)."\n";
+        if (ob_get_level() > 0) {
+            ob_flush();
+        }
+        flush();
     }
 
     /**
