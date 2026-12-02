@@ -283,7 +283,7 @@ among them) is added. A request listener does the same in PHP, and answers
 | `ui/message` | `confirm`: a dialog with the text, then it is sent as the person with a chip "from {view}"; `allow`: sent with the chip; `off`: error |
 | `ui/update-model-context` | `PUT …/context`; the next turn adds it as data, not instructions, at most 8 KB; a removable chip shows it |
 | `ui/open-link` | `https` only (`http` in dev), checked against the blocklist; a dialog with the full address; `window.open(url, '_blank', 'noopener,noreferrer')` |
-| `ui/download-file` | a dialog with name and size, at most `MAX_DOWNLOAD_MB`. An embedded resource becomes a Blob; a `resource_link` opens as a link and is never fetched with the session |
+| `ui/download-file` | a dialog with name and size, at most `MAX_DOWNLOAD_MB`. An embedded resource becomes a Blob; a `resource_link` is never fetched with the session and opens only through the `ui/open-link` flow above (scheme, blocklist, confirmation with the full address) — a download is not a second, unchecked way to open an address |
 | `ui/request-display-mode` | `inline` and `fullscreen` |
 | `ui/notifications/size-changed` | the frame height, at most 70 vh inline |
 | `ui/notifications/request-teardown` | the card closes the frame; the text result stays |

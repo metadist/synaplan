@@ -95,6 +95,12 @@ view.
   (contracts §2): today the 512 KiB transport cap rejects a large response
   before media processing can see it. S4.1 reuses this helper for view
   results.
+- **Every file on the card, live and after reload.** Today the live stream
+  keeps one `card.url` (`tasks.ts` overwrites it per file) and `TaskCard`
+  renders that one, so a tool returning an image plus audio would show
+  only the last. The stream handler collects `card.files`, `TaskCard`
+  renders each through `TaskCardMedia.vue`, and the reload state carries
+  the same list.
 - The units an output schema states, next to the numbers in the text.
 
 **Rules.** A link is never fetched with the person's session. The MIME type
@@ -104,7 +110,9 @@ SVG, `video/mp4`, `application/pdf`.
 **Tests.** `McpMediaBlocksTest`. `McpResponseCapTest`: a 2 MiB tool
 response is accepted, an oversized one refused with a sentence, the
 model-facing text still clamped. Playwright: with views off, the stub's
-`play_tone` (S4.2) shows the native player.
+`play_tone` (S4.2) shows the native player, and its `media_mix` (an image,
+an audio block and a second image) shows all three, live and after a
+reload.
 
 **Exit (UX contract §6).**
 1. J-S3-1 walked.
@@ -185,6 +193,7 @@ identity provider and Tika.
 | `ticket_create` | app | "Ticket 42 created", annotated as a write | – |
 | `shop_search` | model, app | products as `structuredContent` | `ui://stub/shop`: Add calls `basket_add`, Check out sends `ui/open-link` |
 | `basket_add` | app | the basket | – |
+| `media_mix` | model, app | an image, an `audio` block and a second image (S3's mixed-media fixture) | – |
 
 Service `mcp-apps-stub` in `docker-compose.test.yml` (pinned
 `node:22-alpine`, bind mount, as `ollama-stub`). `SsrfGuard` refuses private
