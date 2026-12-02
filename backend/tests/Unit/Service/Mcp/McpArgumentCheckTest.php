@@ -87,6 +87,13 @@ final class McpArgumentCheckTest extends TestCase
         self::assertSame([], McpArgumentCheck::problems(['query' => 'x', 'artist' => 'Seeed'], $schema), 'a pattern PHP cannot read may allow it');
     }
 
+    public function testAFieldWithABooleanSchemaIsAField(): void
+    {
+        $schema = ['type' => 'object', 'properties' => ['query' => ['type' => 'string'], 'filter' => true], 'additionalProperties' => false];
+
+        self::assertSame([], McpArgumentCheck::problems(['query' => 'x', 'filter' => ['artist' => 'Seeed']], $schema));
+    }
+
     public function testAWholeNumberWrittenAsFloatIsAnInteger(): void
     {
         self::assertSame([], McpArgumentCheck::problems(['limit' => 20.0], self::SCHEMA));

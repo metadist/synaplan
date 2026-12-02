@@ -114,9 +114,12 @@ final class McpArgumentCheck
         }
         foreach ($value as $field => $child) {
             $field = (string) $field;
-            $fieldSchema = $properties[$field] ?? null;
-            if (is_array($fieldSchema)) {
-                self::check($child, $fieldSchema, self::join($path, $field), $depth + 1, $problems);
+            if (array_key_exists($field, $properties)) {
+                // A field whose schema is true or false is the schema's own;
+                // there is nothing in it to check against.
+                if (is_array($properties[$field])) {
+                    self::check($child, $properties[$field], self::join($path, $field), $depth + 1, $problems);
+                }
                 continue;
             }
             $patterns = is_array($schema['patternProperties'] ?? null) ? array_map('strval', array_keys($schema['patternProperties'])) : [];
