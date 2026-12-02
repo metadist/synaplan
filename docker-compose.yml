@@ -1408,6 +1408,8 @@ services:
       SEARCH_EXTRACTOR_TYPE: tika
       SEARCH_EXTRACTOR_TIKA_TIKA_URL: http://tika:9998
       PROXY_CSP_CONFIG_FILE_LOCATION: /etc/opencloud-dev/csp.yaml
+      # The Keycloak of OC_OIDC_ISSUER, for csp.yaml.
+      SYNAPLAN_KEYCLOAK_ORIGIN: ${KC_HOSTNAME:-https://host.docker.internal:${SYNAPLAN_KEYCLOAK_HTTPS_PORT:-8443}}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # Published beyond loopback like Keycloak: the MCP server reaches OpenCloud

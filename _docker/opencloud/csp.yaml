@@ -1,13 +1,14 @@
 # OpenCloud's default content security policy, plus the Keycloak of the oidc
 # profile: the web UI signs in there and renews its sign-in in a frame.
-# The address is Keycloak's default one (SYNAPLAN_KEYCLOAK_HTTPS_PORT 8443).
+# OpenCloud fills in SYNAPLAN_KEYCLOAK_ORIGIN from its environment, the
+# origin of OC_OIDC_ISSUER in docker-compose.yml.
 directives:
   child-src:
     - '''self'''
   connect-src:
     - '''self'''
     - 'blob:'
-    - 'https://host.docker.internal:8443/'
+    - '${SYNAPLAN_KEYCLOAK_ORIGIN|https://host.docker.internal:8443}/'
   default-src:
     - '''none'''
   font-src:
@@ -17,7 +18,7 @@ directives:
   frame-src:
     - '''self'''
     - 'blob:'
-    - 'https://host.docker.internal:8443/'
+    - '${SYNAPLAN_KEYCLOAK_ORIGIN|https://host.docker.internal:8443}/'
   img-src:
     - '''self'''
     - 'data:'
