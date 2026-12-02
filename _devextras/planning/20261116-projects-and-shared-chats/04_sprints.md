@@ -909,6 +909,10 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
 
 ### PJ50 — project files sort themselves into groups
 
+- **Split (2026-12-02):** PJ50a is the table, the list fields, moving and
+  renaming, tests 2 (the person half), 5, 6, 7, 8. PJ50b is the sorter,
+  the unread media and `…/sources/read`, the capture time, tests 1, 2
+  (the sorter half), 3, 4, 9. See `STATUS.md`.
 - **Release, class:** R1 · backend-only. Needs §0 #146 and #149 (schema).
 - **Goal:** G27, G28, G29, G31; `03` §20.1, §20.4, §20.5.
 - **Reads:** `Service/File/FileGroupSorter.php`,

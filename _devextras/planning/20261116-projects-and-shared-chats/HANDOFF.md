@@ -58,8 +58,9 @@ Auslieferung) sind gemergt, ebenso **PJ6** (Kostenlimit und Kreiserkennung). PJ7
 geteilt: **PJ7a** (Chat-Suche und Dateien per ID) ist gemergt. Gemergt sind auch die Bildkosten
 im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt-Items
 über die API, #3307) und **PJ48** (Memory-Mauer, #3358). PJ7c ist geparkt (Owner,
-2026-11-27). **PJ49** (Mails sind Dateien) ist offen als #3371 und bereit; der
-Owner mergt. Danach kommt **PJ50** (Abschnitt 9).
+2026-11-27). **PJ49** (Mails sind Dateien, #3371) ist gemergt. PJ50 ist
+geteilt: **PJ50a** (Tabelle, Listenfelder, Verschieben, Umbenennen) ist offen;
+danach kommt **PJ50b** (Abschnitt 9).
 
 | Schritt | Zustand | PR |
 | ------- | ------- | -- |
@@ -90,9 +91,10 @@ Owner mergt. Danach kommt **PJ50** (Abschnitt 9).
 | PJ30 Projekt-Items über die API (Flag aus) | gemergt | #3307 |
 | Release-Plan (§0 #133–#158, `06_release_plan.md`) | gemergt (Doku) | #3343 |
 | PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | gemergt | #3358 |
-| PJ49 Mails sind Dateien, mit Anhängen (Flag aus) | offen, bereit zum Merge | [#3371](https://github.com/metadist/synaplan/pull/3371) |
-| Jede Person zahlt selbst (§0 #160; PJ14, PJ15, PJ61 gestrichen) | im PR von PJ49 (Doku) | [#3371](https://github.com/metadist/synaplan/pull/3371) |
-| PJ50 Projektdateien sortieren sich in Gruppen | **nächster Schritt** | — |
+| PJ49 Mails sind Dateien, mit Anhängen (Flag aus) | gemergt | #3371 |
+| Jede Person zahlt selbst (§0 #160; PJ14, PJ15, PJ61 gestrichen) | gemergt (Doku) | #3371 |
+| PJ50a Projektdateien: Tabelle, Listenfelder, Verschieben, Umbenennen (G28, G29, G31) | offen | — |
+| PJ50b Sortierer, ungelesene Medien, `…/sources/read`, G27 | **nächster Schritt** | — |
 | PJ51–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
 
 ## 2. Bisherige Implementierungen
@@ -535,27 +537,31 @@ Offene Zeilen in §0 **nicht** selbst entscheiden. Vor PJ49–PJ51: #145–#147 
 #149 (alle vier getickt, Owner, 2026-11-30; #149 nur der R1-Teil). Vor PJ52: die Tabs aus #137, freigegeben durch den Durchgang des Mockups
 (PJ54). Vor PJ56: #149 (`BPROJECTITEMS.BSOURCEUID`) und #150 (`sabre/vobject`).
 
-## 9. Exakt nächster Schritt: PJ50
+## 9. Exakt nächster Schritt: PJ50b
 
-`feat(projects): project files sort themselves into groups`. Schrittkarte in
-`04_sprints.md` ("Release 1 — Collect"), Vertrag `03_contracts.md` §20.1, §20.4,
-§20.5, Gates G27, G28, G29, G31 (`06` §6). §0 #146 und der R1-Teil von #149
-(`BPROJECTFILES`) sind getickt (Owner, 2026-11-30). Hinter `PROJECTS.ENABLED`.
+PJ50 ist geteilt (2026-12-02, Grund in `STATUS.md`). PJ50a legt `BPROJECTFILES`
+an (Migration `Version20261202100000`, Entity `ProjectFile`), liefert die
+Listenfelder aus `03` §20.5 (ohne `unread`), `PATCH …/sources/{fileId}` und
+`POST …/groups/rename`, dazu G28 (`ProjectAccessMatrixTest`), G29
+(`ProjectErasureCoverageTest`) und G31 (`ProjectFilesLoadShapeTest`).
 
-1. Erst prüfen, ob #3371 (PJ49) gemergt ist (`gh pr view 3371 --json state`).
-   Dann `git checkout main && git pull --ff-only`, neuer Branch. Nie auf
-   `feat/mail-files` weiterbauen.
-2. **Tests zuerst, erster Commit rot** (`06` §6, G0): die neun Tests der
-   Schrittkarte, darunter `ProjectAccessMatrixTest` (G28),
-   `ProjectErasureCoverageTest` (G29) und die Abfragezahl der Dateiliste (G31).
-3. Migration für `BPROJECTFILES` (roh, idempotent), Entity, Repository,
-   `Service/Project/File/ProjectFileSorter`, die Felder aus `03` §20.5 und die
-   drei Routen mit OpenAPI und Zod.
-4. Gate wie immer; alle Flags bleiben aus.
+PJ50b: `feat(projects): a sorter puts project files into groups`.
+
+1. Erst prüfen, ob der PR von PJ50a gemergt ist (`gh pr view <n> --json state`).
+   Dann `git checkout main && git pull --ff-only`, neuer Branch.
+2. **Tests zuerst** (G0): Korpus G27 unter `backend/tests/Eval/ProjectFiles/`,
+   Sortierer lässt `BGROUPBY = person` unberührt, Anhänge folgen ihrer Mail,
+   `MEDIA_READ_AT_ONCE` (20) und `selection`/`selectionMedia`, `unread`.
+3. `Service/Project/File/ProjectFileSorter` auf `async_ai_low` mit dem
+   SORT-Modell der Person (Antwort `{group, summary}`, Gruppe durch
+   `ProjectGroupName::clean()`), `POST …/sources/read`, `BTAKENAT` (EXIF).
+4. Neue Zeilen für Dateien, die später in den Ordner kommen (Mail-Anhänge,
+   Chat-Dateien in PJ51), legt `ProjectFileRows::record()` an. Bis dahin leitet
+   die Liste Herkunft und Mail aus `BFILES` ab.
 
 **Aus PJ49 mitnehmen:** Ein Mail-Anhang ist eine Datei mit
 `BSOURCE = mail_attachment` und `BSOURCEID` = Datei-ID der Mail, im Ordner der
-Mail. `BORIGIN` / `BPARENTFILEID` gibt es noch nicht; wer in PJ50/PJ51 die Herkunft
+Mail. Seit PJ50a stehen `BORIGIN` / `BPARENTFILEID` in `BPROJECTFILES`; wer in PJ50b/PJ51 die Herkunft
 einer Datei braucht, liest diese beiden Felder (Abfrage immer mit `BUSERID`, wie
 `MailFileIntake::chatFiles()`). Sortiert PJ50 Dateien in Gruppen, gehören die
 Anhänge einer Mail in dieselbe Gruppe wie die Mail. `FILES.MAIL_ENABLED` bleibt 0
@@ -569,6 +575,12 @@ hängt an den Daten (`BCHATS.BPROJECTID`, Meta `project` an der Nachricht), nich
 `PROJECTS.ENABLED`.
 
 Danach: PJ51 (Chat-Dateien gehören zum Projekt), PJ54 (Mockup).
+
+**Aus PJ50a mitnehmen:** Eine Zeile in `BPROJECTFILES` geht mit ihrer Datei
+(`ProjectFileRowRemoval`, `preRemove`), mit dem Projekt (`ProjectService::delete`)
+und mit dem Konto (`ProjectEraser`). Jede Abfrage nennt das Projekt. Wer eine
+neue `BPROJECT*`-Tabelle anlegt, trägt sie in `ProjectEraser::covers()` ein, sonst
+schlägt G29 fehl. Die Dateiliste bleibt bei zwei Abfragen (G31).
 PJ7c (Bild bearbeiten per file_id im Lauf) ist geparkt und gehört zu Spur B.
 
 **Notizen (PJ7b) für spätere Schritte:** `TranscriptCompactor` hängt an
