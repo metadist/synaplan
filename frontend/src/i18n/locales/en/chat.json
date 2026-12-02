@@ -799,6 +799,8 @@
       "fileDone": "File created",
       "sentTo": "Request sent to {model}",
       "sentGeneric": "Request sent to the model",
+      "askedServer": "Asked {server}",
+      "askedConnection": "Asked a connected service",
       "sendingTo": "Sending your request to {model}…",
       "waitingFor": "Waiting for {model} to respond",
       "generatingMediaWith": "Creating your {type} with {model}…",

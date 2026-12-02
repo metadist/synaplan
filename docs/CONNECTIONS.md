@@ -234,7 +234,11 @@ sign-in, so you see exactly what you may see in the cloud.
   call is carried out outside your browser session. Set a tool you trust to
   **Auto**, or leave it blocked.
 
-Operators: `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`, see
+Operators set the address with `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`, or,
+when that variable is empty, on **Manage → Connections → MCP Servers** (and
+under Admin → System settings → Inbound Channels → MCP servers). A saved
+address is used on the next call, with no restart. When the variable is set,
+the page shows that address and does not offer another. See
 [Administration](ADMIN.md) ("A cloud that shares Synaplan's identity
 provider").
 

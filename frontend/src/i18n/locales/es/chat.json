@@ -813,6 +813,8 @@
       "fileDone": "Archivo creado",
       "sentTo": "Solicitud enviada a {model}",
       "sentGeneric": "Solicitud enviada al modelo",
+      "askedServer": "Consulta a {server}",
+      "askedConnection": "Consulta a un servicio conectado",
       "sendingTo": "Enviando tu solicitud a {model}…",
       "waitingFor": "Esperando la respuesta de {model}",
       "generatingMediaWith": "Creando tu {type} con {model}…",

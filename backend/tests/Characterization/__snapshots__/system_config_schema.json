@@ -1740,6 +1740,18 @@
                 "tab": "auth",
                 "type": "boolean"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "dbGroup": "MCP",
+                "dbKey": "OIDC_CLOUD_MCP_URL",
+                "default": "",
+                "description": "MCP address of the cloud that shares this installation's sign-in (OpenCloud, Nextcloud). Used on the next call, with no restart. When PLATFORM_LINKS_OIDC_CLOUD_MCP_URL is set in the environment, that address is shown here and this field cannot change it. Leave empty to turn the paired cloud off. It only counts while the cloud itself is configured.",
+                "placeholder": "http://opencloud-mcp:8090/mcp",
+                "section": "mcp",
+                "sensitive": false,
+                "source": "database",
+                "tab": "channels",
+                "type": "text"
+            },
             "PROGRESS_SHOW_MODELS": {
                 "dbGroup": "PROGRESS_NARRATION",
                 "dbKey": "SHOW_MODELS",
@@ -2549,7 +2561,8 @@
                     {
                         "fields": [
                             "MCP_CLIENT_ENABLED",
-                            "MCP_OAUTH_CONNECTORS_ENABLED"
+                            "MCP_OAUTH_CONNECTORS_ENABLED",
+                            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL"
                         ],
                         "id": "mcp",
                         "label": "MCP servers"
@@ -3842,6 +3855,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
             },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
@@ -5174,6 +5193,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
             },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
@@ -7340,6 +7365,18 @@
                 "tab": "auth",
                 "type": "boolean"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "dbGroup": "MCP",
+                "dbKey": "OIDC_CLOUD_MCP_URL",
+                "default": "",
+                "description": "MCP address of the cloud that shares this installation's sign-in (OpenCloud, Nextcloud). Used on the next call, with no restart. When PLATFORM_LINKS_OIDC_CLOUD_MCP_URL is set in the environment, that address is shown here and this field cannot change it. Leave empty to turn the paired cloud off. It only counts while the cloud itself is configured.",
+                "placeholder": "http://opencloud-mcp:8090/mcp",
+                "section": "mcp",
+                "sensitive": false,
+                "source": "database",
+                "tab": "channels",
+                "type": "text"
+            },
             "PROGRESS_SHOW_MODELS": {
                 "dbGroup": "PROGRESS_NARRATION",
                 "dbKey": "SHOW_MODELS",
@@ -8149,7 +8186,8 @@
                     {
                         "fields": [
                             "MCP_CLIENT_ENABLED",
-                            "MCP_OAUTH_CONNECTORS_ENABLED"
+                            "MCP_OAUTH_CONNECTORS_ENABLED",
+                            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL"
                         ],
                         "id": "mcp",
                         "label": "MCP servers"
@@ -9547,6 +9585,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
+            },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
                 "isSet": false,
@@ -10786,6 +10830,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
             },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
@@ -12044,6 +12094,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
             },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
@@ -13369,6 +13425,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
+            },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
                 "isSet": false,
@@ -14692,6 +14754,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
             },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
