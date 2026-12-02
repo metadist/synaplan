@@ -167,19 +167,30 @@ final readonly class McpToolRegistry
      */
     public function catalogForUser(int $userId): array
     {
+        return array_map(fn (McpServerConfig $server): array => ['server' => $server, 'tools' => $this->toolsFor($server)], $this->availableServersFor($userId));
+    }
+
+    /**
+     * Every enabled server of a user that can be called in the running
+     * request, without asking any of them for its tools.
+     *
+     * @return list<McpServerConfig>
+     */
+    public function availableServersFor(int $userId): array
+    {
         $this->ensureBuiltIn($userId);
 
-        $catalog = [];
+        $available = [];
         foreach ($this->servers->findEnabledByUser($userId) as $server) {
             // The built-in server exists only with its owner's sign-in in the
             // running request. A background run does not see it at all.
             if ($server->isOidc() && true !== $this->oidcCloud?->isUsable($server)) {
                 continue;
             }
-            $catalog[] = ['server' => $server, 'tools' => $this->toolsFor($server)];
+            $available[] = $server;
         }
 
-        return $catalog;
+        return $available;
     }
 
     /**

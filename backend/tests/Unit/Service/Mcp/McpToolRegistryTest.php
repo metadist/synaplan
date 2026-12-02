@@ -189,7 +189,7 @@ final class McpToolRegistryTest extends TestCase
         $servers = $this->createStub(McpServerConfigRepository::class);
         $servers->method('findEnabledByUser')->willReturn([$builtIn]);
 
-        $catalogWith = function (?string $token) use ($servers, $url): array {
+        $registryWith = function (?string $token) use ($servers, $url): McpToolRegistry {
             $tokens = $this->createStub(OidcRequestToken::class);
             $tokens->method('accessTokenFor')->willReturn($token);
             $cloudMcp = new OidcCloudMcp(
@@ -207,14 +207,18 @@ final class McpToolRegistryTest extends TestCase
             });
             $client = new McpClient($http, new SsrfGuard(), new EncryptionService('test-secret', new NullLogger()), new McpClientConfig($configRepo), new NullLogger(), null, null, $cloudMcp, $http);
 
-            return (new McpToolRegistry($client, $servers, new ArrayAdapter(), new NullLogger(), oidcCloud: $cloudMcp))->catalogForUser(7);
+            return new McpToolRegistry($client, $servers, new ArrayAdapter(), new NullLogger(), oidcCloud: $cloudMcp);
         };
 
-        // A background run: the server is not in the catalog and nothing is sent.
-        self::assertSame([], $catalogWith(null));
+        // A background run: the server is not in the catalog, the sorter is
+        // not told about it, and nothing is sent.
+        self::assertSame([], $registryWith(null)->catalogForUser(7));
+        self::assertSame([], $registryWith(null)->availableServersFor(7));
         self::assertSame(0, $this->httpCalls);
 
-        $catalog = $catalogWith('idp-token');
+        self::assertSame([$builtIn], $registryWith('idp-token')->availableServersFor(7));
+        self::assertSame(0, $this->httpCalls, 'the servers that can be used are known without asking one');
+        $catalog = $registryWith('idp-token')->catalogForUser(7);
         self::assertCount(1, $catalog);
         self::assertSame($builtIn, $catalog[0]['server']);
         self::assertSame('lookup', $catalog[0]['tools'][0]['name']);
