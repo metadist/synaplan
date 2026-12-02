@@ -45,6 +45,8 @@ final readonly class McpClient
     /** Atlassian returns tools in pages of 50; the page reader is not on page one. */
     private const MAX_TOOL_LIST_PAGES = 20;
 
+    private const MAX_ERROR_DETAIL_CHARS = 500;
+
     public function __construct(
         private HttpClientInterface $httpClient,
         private SsrfGuard $ssrfGuard,
@@ -419,9 +421,18 @@ final readonly class McpClient
         }
 
         if (isset($decoded['error']) && is_array($decoded['error'])) {
-            $message = is_string($decoded['error']['message'] ?? null) ? $decoded['error']['message'] : 'unknown error';
-            $this->logger->info('McpClient: JSON-RPC error from server', ['error' => $decoded['error']]);
-            throw new McpClientException('MCP server error: '.$message);
+            $error = $decoded['error'];
+            $message = is_string($error['message'] ?? null) ? $error['message'] : 'unknown error';
+            // A server that refuses arguments often names the field in `data`.
+            $data = $error['data'] ?? null;
+            $detail = is_string($data) ? trim($data) : (is_array($data) && [] !== $data ? (string) json_encode($data, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE) : '');
+            if ('' !== $detail && !str_contains($message, $detail)) {
+                $message .= ': '.mb_substr($detail, 0, self::MAX_ERROR_DETAIL_CHARS);
+            }
+            $this->logger->info('McpClient: JSON-RPC error from server', ['error' => $error]);
+            $code = is_int($error['code'] ?? null) ? $error['code'] : null;
+            // Refused arguments reach the model as the server worded them.
+            throw new McpClientException(McpClientException::INVALID_PARAMS === $code ? $message : 'MCP server error: '.$message, rpcCode: $code);
         }
 
         $result = $decoded['result'] ?? [];

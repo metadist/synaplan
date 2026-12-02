@@ -85,6 +85,22 @@ final class McpToolExecutorTest extends TestCase
         self::assertTrue($result->details['transport']);
     }
 
+    public function testArgumentsTheServerRefusedAreTheToolsErrorNotTheConnections(): void
+    {
+        $client = $this->createStub(McpClient::class);
+        $client->method('callTool')->willThrowException(new McpClientException('Invalid params: limit must be at most 100', rpcCode: McpClientException::INVALID_PARAMS));
+        $executor = new McpToolExecutor($client, $this->servers($this->server()));
+        $result = $executor->execute(
+            $this->descriptor(ToolSource::Mcp, 'search', ['serverId' => 1, 'tool' => 'search']),
+            $this->invocation(ToolChannel::MCP_FETCH, 'search'),
+        );
+
+        self::assertTrue($result->isError);
+        self::assertSame('Invalid params: limit must be at most 100', $result->text);
+        self::assertTrue($result->details['toolError']);
+        self::assertArrayNotHasKey('transport', $result->details);
+    }
+
     public function testResumeTurnsAToolErrorIntoTheOldSentence(): void
     {
         $client = $this->createStub(McpClient::class);
