@@ -127,6 +127,15 @@ final class ApiKeyScope
     public const AUDIO_TRANSCRIBE = 'audio:transcribe';
 
     /**
+     * The hub: the services a person shared, relayed through `/api/v1/hub`
+     * and the MCP server. Read reaches the tools a service declares
+     * read-only; write implies read. Like {@see COMPUTE_RUN}, legacy empty
+     * and webhook-only keys do not inherit them ({@see grantsTool()}).
+     */
+    public const HUB_READ = 'hub:read';
+    public const HUB_WRITE = 'hub:write';
+
+    /**
      * Synaplan Demo key, minted by the private `synafreeapi_server` plugin with
      * exactly this one scope. It reaches the four gateway routes in
      * {@see FREEAPI_GATEWAY_PATHS} and `/v1/free/*`, nothing else, and only
@@ -158,7 +167,7 @@ final class ApiKeyScope
      *
      * @var list<string>
      */
-    private const SESSION_ONLY_PREFIXES = ['/api/v1/cloud/watches/from-message', '/api/v1/oauth/consent'];
+    private const SESSION_ONLY_PREFIXES = ['/api/v1/cloud/watches/from-message', '/api/v1/oauth/consent', '/api/v1/hub/sharing'];
 
     /**
      * Legacy webhook scopes. A key whose list contains ONLY these keeps full
@@ -261,11 +270,12 @@ final class ApiKeyScope
 
     /**
      * Actions of the signed-in person in Synaplan itself: pinning a chat
-     * turn into a watch, and allowing a cloud to act for them (OAuth
-     * consent; a key that could consent would turn itself into a grant that
-     * outlives it). Every API key is refused, including a legacy or `*`
-     * key. Every method is refused: `$method` is part of the call shape and
-     * is not a filter.
+     * turn into a watch, allowing a cloud to act for them (OAuth consent; a
+     * key that could consent would turn itself into a grant that outlives
+     * it), and choosing what the hub shares (a key could widen its own
+     * reach). Every API key is refused, including a legacy or `*` key.
+     * Every method is refused: `$method` is part of the call shape and is
+     * not a filter.
      */
     public static function isSessionOnly(string $method, string $path): bool
     {
@@ -356,7 +366,8 @@ final class ApiKeyScope
      *   /v1/chat/completions, /v1/embeddings, /v1/images/generations,
      *   /v1/models               → freeapi OR desktop:messages
      *   /v1/                     → desktop:messages
-     *   /mcp                     → desktop:mcp
+     *   /mcp                     → desktop:mcp OR hub:read OR hub:write
+     *   /api/v1/hub              → hub:read OR hub:write (not /sharing: session only)
      *   /api/v1/desktop/         → desktop:jobs
      *   /api/v1/files            → desktop:files OR files:* OR files
      *                              (platform-link keys mint the bare name)
@@ -469,7 +480,11 @@ final class ApiKeyScope
         }
 
         if ('/mcp' === $path || str_starts_with($path, '/mcp')) {
-            return [self::DESKTOP_MCP];
+            return [self::DESKTOP_MCP, self::HUB_READ, self::HUB_WRITE];
+        }
+
+        if (self::matchesPrefix($path, '/api/v1/hub') && !self::isSessionOnly($method, $path)) {
+            return [self::HUB_READ, self::HUB_WRITE];
         }
 
         if (self::matchesPrefix($path, '/api/v1/desktop')) {
@@ -605,6 +620,34 @@ final class ApiKeyScope
     }
 
     /**
+     * The hub grant of $scopes: `write`, `read` or null. Explicit only, like
+     * {@see grantsTool()}; `hub:write` implies read.
+     *
+     * @param list<string>|array<int|string, mixed> $scopes
+     */
+    public static function hubGrant(array $scopes): ?string
+    {
+        if (self::grantsTool($scopes, self::HUB_WRITE)) {
+            return 'write';
+        }
+
+        return self::grantsTool($scopes, self::HUB_READ) ? 'read' : null;
+    }
+
+    /**
+     * A key that holds hub scopes and nothing else. On `/mcp` it sees the
+     * hub and none of Synaplan's own tools.
+     *
+     * @param list<string>|array<int|string, mixed> $scopes
+     */
+    public static function isHubOnly(array $scopes): bool
+    {
+        $normalized = self::normalize($scopes);
+
+        return self::isRestricted($normalized) && [] === array_diff($normalized, [self::HUB_READ, self::HUB_WRITE]);
+    }
+
+    /**
      * Does $scopes grant $required, honouring the `desktop:*` umbrella?
      *
      * @param list<string> $scopes
@@ -620,6 +663,10 @@ final class ApiKeyScope
         }
 
         if (self::IAM_READ === $required && \in_array(self::IAM_MANAGE, $scopes, true)) {
+            return true;
+        }
+
+        if (self::HUB_READ === $required && \in_array(self::HUB_WRITE, $scopes, true)) {
             return true;
         }
 

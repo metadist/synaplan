@@ -87,6 +87,7 @@
                 "smartSearchAi": "bool",
                 "toolsApprovalsEnabled": "bool",
                 "toolsCustomHttpEnabled": "bool",
+                "toolsHubEnabled": "bool",
                 "toolsRegistryEnabled": "bool",
                 "workflowsBuilderEnabled": "bool"
             },
@@ -336,6 +337,7 @@
                 "smartSearchAi": "bool",
                 "toolsApprovalsEnabled": "bool",
                 "toolsCustomHttpEnabled": "bool",
+                "toolsHubEnabled": "bool",
                 "toolsRegistryEnabled": "bool",
                 "workflowsBuilderEnabled": "bool"
             },
@@ -585,6 +587,7 @@
                 "smartSearchAi": "bool",
                 "toolsApprovalsEnabled": "bool",
                 "toolsCustomHttpEnabled": "bool",
+                "toolsHubEnabled": "bool",
                 "toolsRegistryEnabled": "bool",
                 "workflowsBuilderEnabled": "bool"
             },

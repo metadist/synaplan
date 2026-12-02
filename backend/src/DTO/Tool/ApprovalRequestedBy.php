@@ -10,7 +10,7 @@ use OpenApi\Attributes as OA;
     schema: 'ApprovalRequestedBy',
     required: ['kind'],
     properties: [
-        new OA\Property(property: 'kind', type: 'string', example: 'chat'),
+        new OA\Property(property: 'kind', type: 'string', example: 'chat', description: 'chat, task_run, agent_publish, hub (an app asked through the hub and runs the call when it asks again), or unknown.'),
         new OA\Property(property: 'chatId', type: 'integer', nullable: true),
         new OA\Property(property: 'messageId', type: 'integer', nullable: true),
         new OA\Property(property: 'taskId', type: 'integer', nullable: true),

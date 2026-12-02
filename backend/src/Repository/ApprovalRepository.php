@@ -150,6 +150,65 @@ class ApprovalRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    /**
+     * The newest approval of an owner that one requester asked for with one tool.
+     */
+    public function findLatestForOwnerRequest(int $ownerId, string $tool, string $requestedBy): ?Approval
+    {
+        $row = $this->createQueryBuilder('a')
+            ->where('a.ownerId = :ownerId')
+            ->andWhere('a.tool = :tool')
+            ->andWhere('a.requestedBy = :requestedBy')
+            ->setParameter('ownerId', $ownerId)
+            ->setParameter('tool', $tool)
+            ->setParameter('requestedBy', $requestedBy)
+            ->orderBy('a.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $row instanceof Approval ? $row : null;
+    }
+
+    /**
+     * Compare-and-set: of several callers that redeem one approved row at the
+     * same moment, exactly one gets it, and never after the row expired.
+     */
+    public function claimApproved(int $id, int $now): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BAPPROVALS SET BSTATUS = :executed WHERE BID = :id AND BSTATUS = :approved AND BEXPIRESAT >= :now',
+        );
+        $statement->bindValue('executed', Approval::STATUS_EXECUTED);
+        $statement->bindValue('id', $id);
+        $statement->bindValue('approved', Approval::STATUS_APPROVED);
+        $statement->bindValue('now', $now);
+
+        return $statement->executeStatement() > 0;
+    }
+
+    /**
+     * Approved rows of one kind of requester that nobody redeemed before they expired.
+     *
+     * @return list<Approval>
+     */
+    public function findExpiredApproved(string $requesterPrefix, int $now, int $limit = 100): array
+    {
+        /** @var list<Approval> $rows */
+        $rows = $this->createQueryBuilder('a')
+            ->where('a.status = :status')
+            ->andWhere('a.expiresAt < :now')
+            ->andWhere('a.requestedBy LIKE :prefix')
+            ->setParameter('status', Approval::STATUS_APPROVED)
+            ->setParameter('now', $now)
+            ->setParameter('prefix', addcslashes($requesterPrefix, '%_\\').'%')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
     public function findLatestForRequestedBy(string $requestedBy): ?Approval
     {
         /** @var Approval|null $row */
