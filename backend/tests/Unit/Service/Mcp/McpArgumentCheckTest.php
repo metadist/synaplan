@@ -69,6 +69,24 @@ final class McpArgumentCheckTest extends TestCase
         self::assertSame([], McpArgumentCheck::problems(['query' => 'x', 'page_size' => 5], $open));
     }
 
+    public function testAFieldTheSchemaAllowsByItsNameIsNotUnknown(): void
+    {
+        $schema = [
+            'type' => 'object',
+            'properties' => ['query' => ['type' => 'string']],
+            'patternProperties' => ['^filter_[a-z]+$' => ['type' => 'string'], '(?<!unreadable' => ['type' => 'string']],
+            'additionalProperties' => false,
+        ];
+        $strict = ['patternProperties' => ['^filter_[a-z]+$' => ['type' => 'string']]] + $schema;
+
+        self::assertSame([], McpArgumentCheck::problems(['query' => 'x', 'filter_artist' => 'Seeed'], $strict));
+        self::assertSame([[
+            'kind' => McpArgumentCheck::UNKNOWN_FIELD,
+            'text' => 'artist is not a field of the arguments, its fields are query, and names matching ^filter_[a-z]+$',
+        ]], McpArgumentCheck::problems(['query' => 'x', 'artist' => 'Seeed'], $strict));
+        self::assertSame([], McpArgumentCheck::problems(['query' => 'x', 'artist' => 'Seeed'], $schema), 'a pattern PHP cannot read may allow it');
+    }
+
     public function testAWholeNumberWrittenAsFloatIsAnInteger(): void
     {
         self::assertSame([], McpArgumentCheck::problems(['limit' => 20.0], self::SCHEMA));
