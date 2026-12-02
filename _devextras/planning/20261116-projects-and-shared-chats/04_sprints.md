@@ -913,6 +913,12 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
 
 ### PJ50 — project files sort themselves into groups
 
+- **Split (2026-12-02):** PJ50a is the table, the list fields, moving and
+  renaming, tests 2 (the person half), 5, 6, 7, 8, and the `unread`
+  state with "Read now" for one row (§0 #146 as changed 2026-12-02).
+  PJ50b is the sorter, the background reading of media and
+  `…/sources/read`, the capture time, tests 1, 2 (the sorter half), 3, 4,
+  9. See `STATUS.md`.
 - **Release, class:** R1 · backend-only. Needs §0 #146 and #149 (schema).
 - **Goal:** G27, G28, G29, G31; `03` §20.1, §20.4, §20.5.
 - **Reads:** `Service/File/FileGroupSorter.php`,
@@ -930,11 +936,12 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
      marked `person`.
   3. No sort model, no text, no budget: the file keeps an empty group,
      nothing fails.
-  4. A selection of 150 photos, sent in requests of 20 with the same
-     `selection` and `selectionMedia`, leaves all 150 unread until
-     `…/sources/read`. A client that sends no such number gets 20 of
-     them read and the rest stored unread. A selection of 12 is read at
-     once.
+  4. 150 photos in one drop become 150 units on `async_ai_low`, read
+     one after another on the person's budget. When the rate limit
+     stops a unit, that file and the rest stay `unread`; `…/sources/read`
+     and "Read now" over the budget answer 429 and change nothing. A
+     picture that gives no text is `failed` with the reason (PJ50a ships
+     the state and "Read now" for one row).
   5. `ProjectAccessMatrixTest` (G28): every route under
      `/api/v1/projects` has a row. The routes that exist today get theirs
      in this step.
@@ -1021,9 +1028,8 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
   `docs/FRONTEND_CONVENTIONS.md`.
 - **Tests first:** Vitest: the group sections, each state of a row, the
   move menu for one file and for several picked files, the empty state,
-  the sentence for a drop without a file, the "Read them now" line; a
-  drop of 150 photos goes out in requests of 20 that all carry the same
-  selection ID and the number 150. Playwright `@ci`: J-PJ-21 through the file chooser and through a made
+  the sentence for a drop without a file, a row "Not read yet" with
+  "Read now"; a drop of 150 photos goes out in requests of 20. Playwright `@ci`: J-PJ-21 through the file chooser and through a made
   drop event; the groups appear; move; Undo; a mail's row with its
   attachments; a web page the AI made and an SVG the test seeds as a
   project file open in the closed frame and cannot touch the page, and

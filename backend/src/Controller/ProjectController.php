@@ -9,6 +9,7 @@ use App\Entity\Project;
 use App\Entity\User;
 use App\Module\Http\ModuleGateListener;
 use App\Repository\ChatRepository;
+use App\Service\Project\File\ProjectFileGroups;
 use App\Service\Project\ProjectChatMembership;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectPresenter;
@@ -40,6 +41,7 @@ final class ProjectController extends AbstractController
         private readonly ProjectPresenter $presenter,
         private readonly ChatRepository $chats,
         private readonly ProjectsConfig $config,
+        private readonly ProjectFileGroups $groups,
     ) {
     }
 
@@ -300,14 +302,14 @@ final class ProjectController extends AbstractController
     #[Route('/{uuid}/sources/{fileId}/refresh', name: 'sources_refresh', methods: ['POST'], requirements: ['uuid' => '[0-9a-fA-F-]{36}', 'fileId' => '\d+'])]
     #[OA\Post(
         path: '/api/v1/projects/{uuid}/sources/{fileId}/refresh',
-        summary: 'Fetch a link source again into the same row',
+        summary: 'Read a source again: fetch a link again, or read a file that is unread or could not be read',
         tags: ['Projects'],
         parameters: [
             new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
             new OA\Parameter(name: 'fileId', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'The source after the refresh', content: new OA\JsonContent(
+            new OA\Response(response: 200, description: 'The source after reading; a file that still could not be read is failed with its reason', content: new OA\JsonContent(
                 required: ['success', 'source'],
                 properties: [
                     new OA\Property(property: 'success', type: 'boolean', example: true),
@@ -317,8 +319,8 @@ final class ProjectController extends AbstractController
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project or source, or the feature is off'),
             new OA\Response(response: 409, description: 'The storage limit was reached; the earlier snapshot stays'),
-            new OA\Response(response: 422, description: 'The source is not a link'),
-            new OA\Response(response: 429, description: 'Too many sources read in a short time'),
+            new OA\Response(response: 422, description: 'Pasted text, or a file that is already read or being read'),
+            new OA\Response(response: 429, description: 'Too many sources read in a short time; the file stays unread'),
             new OA\Response(response: 502, description: 'The page could not be read; the earlier snapshot stays'),
         ]
     )]
@@ -361,6 +363,87 @@ final class ProjectController extends AbstractController
             $this->sources->remove($this->owned($uuid, $user), $fileId);
 
             return $this->json(['success' => true]);
+        });
+    }
+
+    #[Route('/{uuid}/sources/{fileId}', name: 'sources_move', methods: ['PATCH'], requirements: ['uuid' => '[0-9a-fA-F-]{36}', 'fileId' => '\d+'])]
+    #[OA\Patch(
+        path: '/api/v1/projects/{uuid}/sources/{fileId}',
+        summary: 'Move a file into a group, or out of every group with `null`; the sorter never changes it again',
+        tags: ['Projects'],
+        parameters: [
+            new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+            new OA\Parameter(name: 'fileId', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
+            required: ['group'],
+            properties: [new OA\Property(property: 'group', type: 'string', maxLength: 64, nullable: true, example: 'Offers')]
+        )),
+        responses: [
+            new OA\Response(response: 200, description: 'The file after the move', content: new OA\JsonContent(
+                required: ['success', 'source'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'source', ref: '#/components/schemas/ProjectSource'),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project or file, or the feature is off'),
+            new OA\Response(response: 422, description: 'The group is not one line of 1 to 64 characters'),
+        ]
+    )]
+    public function sourcesMove(string $uuid, int $fileId, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+
+        return $this->respond(function () use ($uuid, $fileId, $request, $user): JsonResponse {
+            $project = $this->owned($uuid, $user);
+            $source = $this->groups->move($project, $this->sources->find($project, $fileId), $this->body($request), (int) $user->getId());
+
+            return $this->json(['success' => true, 'source' => $source->toArray()]);
+        });
+    }
+
+    #[Route('/{uuid}/groups/rename', name: 'groups_rename', methods: ['POST'], requirements: ['uuid' => '[0-9a-fA-F-]{36}'])]
+    #[OA\Post(
+        path: '/api/v1/projects/{uuid}/groups/rename',
+        summary: 'Rename a group of files; onto an existing name the two groups merge',
+        tags: ['Projects'],
+        parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
+            required: ['from', 'to'],
+            properties: [
+                new OA\Property(property: 'from', type: 'string', maxLength: 64, example: 'Offers'),
+                new OA\Property(property: 'to', type: 'string', maxLength: 64, example: 'Quotes'),
+            ]
+        )),
+        responses: [
+            new OA\Response(response: 200, description: 'How many files moved', content: new OA\JsonContent(
+                required: ['success', 'moved'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'moved', type: 'integer', example: 4),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project or group, or the feature is off'),
+            new OA\Response(response: 422, description: 'A name is not one line of 1 to 64 characters'),
+        ]
+    )]
+    public function groupsRename(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+
+        return $this->respond(function () use ($uuid, $request, $user): JsonResponse {
+            $body = $this->body($request);
+
+            return $this->json(['success' => true, 'moved' => $this->groups->rename($this->owned($uuid, $user), $body['from'] ?? null, $body['to'] ?? null)]);
         });
     }
 
