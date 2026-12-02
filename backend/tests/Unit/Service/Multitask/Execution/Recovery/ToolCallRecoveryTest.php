@@ -98,6 +98,22 @@ final class ToolCallRecoveryTest extends TestCase
         self::assertArrayNotHasKey(ToolCallRecovery::META, $result->metadata);
     }
 
+    public function testAFieldTheSystemHasAddedSinceIsNotCorrectedAway(): void
+    {
+        $answered = NodeResult::ok('Seeed: 3 albums', [], [ToolCallRecovery::META => [
+            'arguments' => ['aggregations' => [], 'artist' => 'Seeed'],
+            'problems' => [['kind' => McpArgumentCheck::UNKNOWN_FIELD, 'text' => 'artist is not a field of the arguments, its fields are aggregations']],
+        ]]);
+        $repair = $this->createMock(ToolArgumentRepair::class);
+        $repair->expects(self::never())->method('correct');
+        $live = ['type' => 'object', 'properties' => ['aggregations' => ['type' => 'array'], 'artist' => ['type' => 'string']], 'additionalProperties' => false];
+
+        $result = $this->recovery($repair, $this->registry(liveSchema: $live))->recover($this->runner(NodeResult::ok('again')), $this->node(), $this->context(), $answered);
+
+        self::assertSame($answered, $result);
+        self::assertSame([], $this->calls);
+    }
+
     public function testACallAPersonApprovedIsNotRunWithOtherArguments(): void
     {
         $repair = $this->createMock(ToolArgumentRepair::class);
@@ -217,16 +233,20 @@ final class ToolCallRecoveryTest extends TestCase
         return new ToolCallRecovery($repair, $servers, $registry ?? $this->registry(), new NullLogger());
     }
 
-    private function registry(bool $refreshFails = false): McpToolRegistry
+    /**
+     * @param array<string, mixed>|null $liveSchema the input schema the system lists now
+     */
+    private function registry(bool $refreshFails = false, ?array $liveSchema = null): McpToolRegistry
     {
-        $tool = static fn (string $description): array => ['name' => 'search', 'description' => $description, 'inputSchema' => ['type' => 'object'], 'annotations' => []];
-        $registry = $this->createMock(McpToolRegistry::class);
+        $kept = ['type' => 'object', 'properties' => ['aggregations' => ['type' => 'array']], 'additionalProperties' => false];
+        $tool = static fn (string $description, array $schema): array => ['name' => 'search', 'description' => $description, 'inputSchema' => $schema, 'annotations' => []];
+        $registry = $this->createStub(McpToolRegistry::class);
         if ($refreshFails) {
             $registry->method('refresh')->willThrowException(new McpClientException('unreachable'));
         } else {
-            $registry->method('refresh')->willReturn([$tool('the live schema')]);
+            $registry->method('refresh')->willReturn([$tool('the live schema', $liveSchema ?? $kept)]);
         }
-        $registry->method('toolsFor')->willReturn([$tool('the kept schema')]);
+        $registry->method('toolsFor')->willReturn([$tool('the kept schema', $kept)]);
 
         return $registry;
     }
