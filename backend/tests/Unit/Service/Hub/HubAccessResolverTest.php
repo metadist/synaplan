@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Hub;
 
 use App\Entity\ApiKey;
+use App\Security\CookieTokenAuthenticator;
 use App\Security\OAuthBearerAuthenticator;
 use App\Security\OidcBearerAuthenticator;
+use App\Security\QueryTokenAuthenticator;
 use App\Service\Hub\HubAccess;
 use App\Service\Hub\HubAccessResolver;
 use App\Service\Tool\SideEffect;
@@ -26,7 +28,9 @@ final class HubAccessResolverTest extends TestCase
         yield 'a desktop key' => [['desktop:*'], false, false, false];
         yield 'hub read only' => [['hub:read'], true, false, true];
         yield 'hub write implies read' => [['hub:write'], true, true, true];
-        yield 'hub with another scope' => [['hub:read', 'desktop:mcp'], true, false, false];
+        yield 'hub with Synaplan\'s own tools' => [['hub:read', 'desktop:mcp'], true, false, false];
+        yield 'hub with the desktop umbrella' => [['hub:write', 'desktop:*'], true, true, false];
+        yield 'hub with an unrelated scope still sees only the hub' => [['hub:read', 'iam:read'], true, false, true];
         yield 'everything' => [['*'], true, true, false];
     }
 
@@ -64,17 +68,39 @@ final class HubAccessResolverTest extends TestCase
         self::assertTrue((new HubAccessResolver())->resolve($request, HubAccess::VIA_API)->read);
     }
 
-    public function testATokenIssuedForSynaplanAndTheBrowserSessionAreThePerson(): void
+    public function testATokenIssuedForSynaplanAndSynaplansOwnSessionAreThePerson(): void
     {
         $bearer = new Request();
         $bearer->attributes->set(OidcBearerAuthenticator::CLAIMS_ATTRIBUTE, ['sub' => 'a', 'azp' => 'synaplan-app']);
         $oidc = (new HubAccessResolver())->resolve($bearer, HubAccess::VIA_MCP);
-        $session = (new HubAccessResolver())->resolve(new Request(), HubAccess::VIA_API);
+        $cookie = $this->session('cookie');
+        $session = (new HubAccessResolver())->resolve($cookie, HubAccess::VIA_API);
 
         self::assertSame([true, true, 'oidc:synaplan-app'], [$oidc->read, $oidc->write, $oidc->client]);
         self::assertSame([true, true, 'session'], [$session->read, $session->write, $session->client]);
         self::assertFalse((new HubAccessResolver())->isBrowserSession($bearer));
-        self::assertTrue((new HubAccessResolver())->isBrowserSession(new Request()));
+        self::assertTrue((new HubAccessResolver())->isBrowserSession($cookie));
+        self::assertTrue((new HubAccessResolver())->isBrowserSession($this->session('bearer')), 'the native app sends its session token as a header');
+    }
+
+    public function testAQueryTokenOrAnUnknownWayInReachesNothing(): void
+    {
+        $query = new Request(['token' => 'x']);
+        $query->attributes->set(QueryTokenAuthenticator::USER_ID_ATTRIBUTE, 7);
+
+        foreach ([$query, new Request()] as $request) {
+            $access = (new HubAccessResolver())->resolve($request, HubAccess::VIA_API);
+            self::assertFalse($access->any());
+            self::assertFalse((new HubAccessResolver())->isBrowserSession($request));
+        }
+    }
+
+    private function session(string $via): Request
+    {
+        $request = new Request();
+        $request->attributes->set(CookieTokenAuthenticator::SESSION_ATTRIBUTE, $via);
+
+        return $request;
     }
 
     public function testReadReachesOnlyReads(): void

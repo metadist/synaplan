@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Hub;
 
 use App\Entity\User;
-use App\Repository\ConfigRepository;
 use App\Service\Hub\HubAccess;
 use App\Service\Hub\HubCatalog;
 use App\Service\Hub\HubSharing;
@@ -15,6 +14,7 @@ use App\Service\Tool\Policy\DefinitionAssistantPolicyProvider;
 use App\Service\Tool\Policy\McpToolMeta;
 use App\Service\Tool\Policy\NullGroupPolicyProvider;
 use App\Service\Tool\SideEffect;
+use App\Service\Tool\Source\McpClientToolSource;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
@@ -24,17 +24,17 @@ use PHPUnit\Framework\TestCase;
 
 final class HubCatalogTest extends TestCase
 {
+    use ConfigRowsTrait;
+
     private const USER_ID = 7;
 
-    /** @var array<string, string> */
-    private array $config = [];
+    /** @var list<array<string, mixed>> */
+    private array $contexts = [];
 
     protected function setUp(): void
     {
-        $this->config = [
-            '0|TOOLS|APPROVALS_ENABLED' => '1',
-            '7|HUB|SHARING' => '{"mcp:95":"all","mcp:50":"all","custom:3":"read","custom:4":"all","custom:9":"all"}',
-        ];
+        $this->configRows = ['0|TOOLS|APPROVALS_ENABLED' => '1'];
+        $this->shareRows(self::USER_ID, ['mcp:95' => 'all', 'mcp:50' => 'all', 'custom:3' => 'read', 'custom:4' => 'all', 'custom:9' => 'all']);
     }
 
     public function testAClientThatMayWriteSeesEverySharedToolItIsAllowed(): void
@@ -59,13 +59,13 @@ final class HubCatalogTest extends TestCase
     {
         self::assertSame(['mcp__95__search', 'custom__3__weather'], array_keys(self::permissions($this->catalog()->toolsFor($this->user(), $this->access(write: false)))));
 
-        $this->config['7|HUB|SHARING'] = '{"mcp:95":"read","custom:4":"read"}';
+        $this->shareRows(self::USER_ID, ['mcp:95' => 'read', 'custom:4' => 'read']);
         self::assertSame(['mcp__95__search'], array_keys(self::permissions($this->catalog()->toolsFor($this->user(), $this->access(write: true)))), 'read sharing keeps writes out for every client');
     }
 
     public function testWithoutApprovalsNothingThatWouldAskIsOffered(): void
     {
-        unset($this->config['0|TOOLS|APPROVALS_ENABLED']);
+        unset($this->configRows['0|TOOLS|APPROVALS_ENABLED']);
 
         self::assertSame(['mcp__95__search', 'mcp__95__create_issue', 'custom__3__weather'], array_keys(self::permissions($this->catalog()->toolsFor($this->user(), $this->access(write: true)))));
     }
@@ -77,16 +77,29 @@ final class HubCatalogTest extends TestCase
 
     public function testNothingWhileTheHubIsSwitchedOff(): void
     {
-        $this->config['0|TOOLS|HUB_ENABLED'] = '0';
+        $this->configRows['0|TOOLS|HUB_ENABLED'] = '0';
 
         self::assertSame([], $this->catalog()->toolsFor($this->user(), $this->access(write: true)));
     }
 
     public function testNothingUntilThePersonSharesAService(): void
     {
-        unset($this->config['7|HUB|SHARING']);
+        $this->shareRows(self::USER_ID, []);
 
         self::assertSame([], $this->catalog()->toolsFor($this->user(), $this->access(write: true)));
+        self::assertSame([], $this->contexts, 'no service is asked for its tools');
+    }
+
+    public function testOnlyTheSharedConnectionsAreAskedForTheirTools(): void
+    {
+        $this->catalog()->toolsFor($this->user(), $this->access(write: true));
+        $this->shareRows(self::USER_ID, ['custom:3' => 'read']);
+        $this->catalog()->toolsFor($this->user(), $this->access(write: true));
+
+        self::assertSame([
+            [McpClientToolSource::CONTEXT_SERVER_IDS => [95, 50]],
+            [McpClientToolSource::CONTEXT_SERVER_IDS => []],
+        ], $this->contexts, 'with only a custom tool shared, no connection is asked');
     }
 
     public function testATooLongCustomNameIsCutAndFindNamesOnlyCatalogTools(): void
@@ -116,12 +129,14 @@ final class HubCatalogTest extends TestCase
 
     private function catalog(): HubCatalog
     {
-        $config = $this->createStub(ConfigRepository::class);
-        $config->method('getValue')->willReturnCallback(fn (int $owner, string $group, string $setting): ?string => $this->config["$owner|$group|$setting"] ?? null);
+        $config = $this->configOverRows();
         $tools = new ToolsConfig($config);
+        $seen = function (array $context): void {
+            $this->contexts[] = $context;
+        };
 
         return new HubCatalog(
-            new ToolRegistry([self::source(ToolSource::Mcp, self::mcpTools()), self::source(ToolSource::Custom, self::customTools())]),
+            new ToolRegistry([self::source(ToolSource::Mcp, self::mcpTools(), $seen), self::source(ToolSource::Custom, self::customTools())]),
             new HubSharing($config),
             $tools,
             new ApprovalPolicy($tools, new NullGroupPolicyProvider(), new DefinitionAssistantPolicyProvider()),
@@ -131,13 +146,13 @@ final class HubCatalogTest extends TestCase
     /**
      * @param list<ToolDescriptor> $descriptors
      */
-    private static function source(ToolSource $kind, array $descriptors): ToolSourceInterface
+    private static function source(ToolSource $kind, array $descriptors, ?\Closure $seen = null): ToolSourceInterface
     {
-        return new readonly class($kind, $descriptors) implements ToolSourceInterface {
+        return new readonly class($kind, $descriptors, $seen) implements ToolSourceInterface {
             /**
              * @param list<ToolDescriptor> $descriptors
              */
-            public function __construct(private ToolSource $kind, private array $descriptors)
+            public function __construct(private ToolSource $kind, private array $descriptors, private ?\Closure $seen)
             {
             }
 
@@ -148,6 +163,10 @@ final class HubCatalogTest extends TestCase
 
             public function describe(int $userId, array $context = []): array
             {
+                if (null !== $this->seen) {
+                    ($this->seen)($context);
+                }
+
                 return $this->descriptors;
             }
         };

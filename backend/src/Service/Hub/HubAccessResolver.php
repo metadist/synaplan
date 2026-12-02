@@ -6,6 +6,7 @@ namespace App\Service\Hub;
 
 use App\Entity\ApiKey;
 use App\Security\ApiKeyScope;
+use App\Security\CookieTokenAuthenticator;
 use App\Security\OAuthBearerAuthenticator;
 use App\Security\OidcBearerAuthenticator;
 use Symfony\Component\HttpFoundation\Request;
@@ -15,8 +16,9 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * An API key and a Synaplan access token reach the hub only with an explicit
  * `hub:read` or `hub:write` scope (or `*`): legacy full-access keys do not
- * inherit it. A token the identity provider issued for Synaplan and the
- * browser session are the person themselves.
+ * inherit it. A token the identity provider issued for Synaplan and
+ * Synaplan's own session are the person themselves. Any other way in, such
+ * as a query token meant for an event stream, reaches nothing.
  */
 final readonly class HubAccessResolver
 {
@@ -42,18 +44,20 @@ final readonly class HubAccessResolver
             return new HubAccess(true, true, $via, 'oidc:'.(is_string($party) && '' !== $party ? $party : 'unknown'));
         }
 
-        return new HubAccess(true, true, $via, 'session');
+        return $this->isBrowserSession($request)
+            ? new HubAccess(true, true, $via, 'session')
+            : new HubAccess(false, false, $via, 'unknown');
     }
 
     /**
-     * Signed in to Synaplan in the browser: no key, no access token, no
-     * bearer of the identity provider. Choosing what the hub shares needs it.
+     * Signed in to Synaplan itself: the session cookie of the web app, or the
+     * same session token the native app sends as a Bearer header. Choosing
+     * what the hub shares needs it.
      */
     public function isBrowserSession(Request $request): bool
     {
-        return !$request->attributes->get('api_key') instanceof ApiKey
-            && !is_array($request->attributes->get(OAuthBearerAuthenticator::SCOPES_ATTRIBUTE))
-            && !is_array($request->attributes->get(OidcBearerAuthenticator::CLAIMS_ATTRIBUTE));
+        return is_string($request->attributes->get(CookieTokenAuthenticator::SESSION_ATTRIBUTE))
+            && !$request->attributes->get('api_key') instanceof ApiKey;
     }
 
     /**

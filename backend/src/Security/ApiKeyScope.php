@@ -635,16 +635,28 @@ final class ApiKeyScope
     }
 
     /**
-     * A key that holds hub scopes and nothing else. On `/mcp` it sees the
-     * hub and none of Synaplan's own tools.
+     * Whether a key may use Synaplan's own tools on `/mcp` (chat, knowledge,
+     * memories): full access, `desktop:mcp` or `desktop:*`. Any other scope
+     * a key holds besides its hub scope does not open them.
+     *
+     * @param list<string>|array<int|string, mixed> $scopes
+     */
+    public static function grantsMcpServer(array $scopes): bool
+    {
+        $normalized = self::normalize($scopes);
+
+        return !self::isRestricted($normalized) || self::grants($normalized, self::DESKTOP_MCP);
+    }
+
+    /**
+     * A key that reaches `/mcp` through its hub scope alone: it sees the hub
+     * and none of Synaplan's own tools.
      *
      * @param list<string>|array<int|string, mixed> $scopes
      */
     public static function isHubOnly(array $scopes): bool
     {
-        $normalized = self::normalize($scopes);
-
-        return self::isRestricted($normalized) && [] === array_diff($normalized, [self::HUB_READ, self::HUB_WRITE]);
+        return null !== self::hubGrant($scopes) && !self::grantsMcpServer($scopes);
     }
 
     /**

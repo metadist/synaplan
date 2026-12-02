@@ -14,6 +14,7 @@ use App\Service\Tool\Execution\ToolInvocation;
 use App\Service\Tool\Execution\ToolInvoker;
 use App\Service\Tool\Policy\PolicyContext;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
@@ -32,11 +33,15 @@ final readonly class HubCallService
 
     private const MAX_ARGUMENT_BYTES = 65536;
 
+    /** Long enough for a tool call; a lock that outlives a crashed request frees itself. */
+    private const LOCK_SECONDS = 300.0;
+
     public function __construct(
         private HubCatalog $catalog,
         private HubApprovals $approvals,
         private ToolInvoker $tools,
         private RateLimiterFactoryInterface $hubCallsLimiter,
+        private LockFactory $locks,
         private AuditLogWriter $audit,
         private LoggerInterface $logger,
     ) {
@@ -47,19 +52,20 @@ final readonly class HubCallService
      */
     public function call(User $user, HubAccess $access, string $name, array $arguments): HubCallResult
     {
-        $tool = $this->catalog->find($user, $access, $name);
-        if (null === $tool) {
-            return new HubCallResult(HubCallResult::NOT_FOUND, $name, sprintf('There is no tool "%s" this client may call through the hub.', $name));
-        }
+        // Before any catalog work: listing the tools can ask the services.
         $limit = $this->hubCallsLimiter->create('user:'.(int) $user->getId())->consume();
         if (!$limit->isAccepted()) {
-            $this->logger->warning('Hub call rate limited', ['user_id' => $user->getId(), 'tool' => $tool->name, 'client' => $access->client]);
+            $this->logger->warning('Hub call rate limited', ['user_id' => $user->getId(), 'tool' => $name, 'client' => $access->client]);
 
-            return new HubCallResult(HubCallResult::RATE_LIMITED, $tool->name, 'Too many calls through the hub. Try again shortly.', retryAfter: max(1, $limit->getRetryAfter()->getTimestamp() - time()));
+            return new HubCallResult(HubCallResult::RATE_LIMITED, $name, 'Too many calls through the hub. Try again shortly.', retryAfter: max(1, $limit->getRetryAfter()->getTimestamp() - time()));
         }
         $encoded = json_encode($arguments);
         if (!is_string($encoded) || strlen($encoded) > self::MAX_ARGUMENT_BYTES) {
-            return new HubCallResult(HubCallResult::INVALID, $tool->name, sprintf('The arguments must be a JSON object of at most %d bytes.', self::MAX_ARGUMENT_BYTES));
+            return new HubCallResult(HubCallResult::INVALID, $name, sprintf('The arguments must be a JSON object of at most %d bytes.', self::MAX_ARGUMENT_BYTES));
+        }
+        $tool = $this->catalog->find($user, $access, $name);
+        if (null === $tool) {
+            return new HubCallResult(HubCallResult::NOT_FOUND, $name, sprintf('There is no tool "%s" this client may call through the hub.', $name));
         }
 
         $result = $this->run($user, $tool, $arguments);
@@ -82,20 +88,41 @@ final readonly class HubCallService
     private function run(User $user, HubTool $tool, array $arguments): HubCallResult
     {
         $userId = (int) $user->getId();
-        $now = time();
         $requestedBy = HubApprovals::requesterFor($tool->descriptor->name, $arguments);
-        $earlier = $this->approvals->latest($userId, $tool->descriptor->name, $requestedBy);
-        // Asking again while the person has not decided yet does not ask them twice.
-        if (null !== $earlier && HubApprovals::isOpen($earlier, $now)) {
-            if (Approval::STATUS_PENDING === $earlier->getStatus()) {
-                return HubCallResult::waiting($tool, $earlier);
+        // Identical calls at once would each find no approval and each ask the
+        // person; one at a time, the second finds the first one's request.
+        $lock = $this->locks->createLock('hub-call:'.$userId.':'.$requestedBy, self::LOCK_SECONDS);
+        $lock->acquire(true);
+        try {
+            $now = time();
+            $earlier = $this->approvals->latest($userId, $tool->descriptor->name, $requestedBy);
+            // Asking again while the person has not decided yet does not ask them twice.
+            if (null !== $earlier && HubApprovals::isOpen($earlier, $now)) {
+                if (Approval::STATUS_PENDING === $earlier->getStatus()) {
+                    return HubCallResult::waiting($tool, $earlier);
+                }
+                if (Approval::STATUS_REJECTED === $earlier->getStatus()) {
+                    return HubCallResult::rejected($tool, $earlier);
+                }
             }
-            if (Approval::STATUS_REJECTED === $earlier->getStatus()) {
-                return HubCallResult::rejected($tool, $earlier);
+            $approved = null !== $earlier && $this->approvals->claim($earlier, $now) ? $earlier : null;
+            if (null === $approved) {
+                return $this->invoke($user, $tool, $arguments, $requestedBy, null);
             }
+        } finally {
+            $lock->release();
         }
-        $approved = null !== $earlier && $this->approvals->claim($earlier, $now) ? $earlier : null;
 
+        // Claimed atomically, so it runs once; the others need not wait for it.
+        return $this->invoke($user, $tool, $arguments, $requestedBy, $approved);
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    private function invoke(User $user, HubTool $tool, array $arguments, string $requestedBy, ?Approval $approved): HubCallResult
+    {
+        $userId = (int) $user->getId();
         $outcome = $this->tools->invoke($tool->descriptor, new ToolInvocation(
             $tool->descriptor->name,
             $arguments,

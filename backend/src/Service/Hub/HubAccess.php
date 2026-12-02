@@ -18,7 +18,7 @@ final readonly class HubAccess
     /**
      * @param string $via     the way in: {@see self::VIA_API} or {@see self::VIA_MCP}
      * @param string $client  who called, for the audit log: `api_key:12`, `oauth:<client>`, `oidc:<azp>`, `session`
-     * @param bool   $onlyHub the key holds hub scopes and nothing else, so it sees nothing but the hub
+     * @param bool   $onlyHub the key reaches `/mcp` through its hub scope alone (no `desktop:mcp`, no full access), so it sees nothing but the hub
      */
     public function __construct(
         public bool $read,

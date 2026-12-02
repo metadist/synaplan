@@ -9,6 +9,7 @@ use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\PolicyContext;
 use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\SideEffect;
+use App\Service\Tool\Source\McpClientToolSource;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
@@ -52,8 +53,10 @@ final readonly class HubCatalog
         }
 
         $approvals = $this->toolsConfig->isApprovalsEnabled($userId);
+        // Only the shared connections are asked for their tools, not every one the person has.
+        $context = [McpClientToolSource::CONTEXT_SERVER_IDS => self::sharedIds($levels, HubSharing::KIND_MCP)];
         $tools = [];
-        foreach ($this->registry->forUser($userId) as $descriptor) {
+        foreach ($this->registry->forUser($userId, $context) as $descriptor) {
             $service = self::serviceOf($descriptor, $userId);
             if (null === $service) {
                 continue;
@@ -82,6 +85,24 @@ final readonly class HubCatalog
         }
 
         return null;
+    }
+
+    /**
+     * @param array<string, HubLevel> $levels
+     *
+     * @return list<int>
+     */
+    private static function sharedIds(array $levels, string $kind): array
+    {
+        $ids = [];
+        foreach (array_keys($levels) as $key) {
+            [$keyKind, $id] = explode(':', $key, 2);
+            if ($keyKind === $kind) {
+                $ids[] = (int) $id;
+            }
+        }
+
+        return $ids;
     }
 
     /** The person's own service a registry entry belongs to, or null. */

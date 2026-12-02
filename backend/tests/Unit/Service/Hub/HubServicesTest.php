@@ -7,7 +7,6 @@ namespace App\Tests\Unit\Service\Hub;
 use App\Entity\CustomTool;
 use App\Entity\McpServerConfig;
 use App\Entity\User;
-use App\Repository\ConfigRepository;
 use App\Repository\CustomToolRepository;
 use App\Repository\McpServerConfigRepository;
 use App\Service\Hub\HubLevel;
@@ -21,12 +20,16 @@ use PHPUnit\Framework\TestCase;
 
 final class HubServicesTest extends TestCase
 {
-    /** @var array<string, string> */
-    private array $rows = [];
+    use ConfigRowsTrait;
+
+    protected function setUp(): void
+    {
+        $this->configRows = ['0|TOOLS|CUSTOM_HTTP_ENABLED' => '1'];
+    }
 
     public function testThePersonSeesTheirOwnServicesWithWhatTheyShare(): void
     {
-        $this->rows['7|HUB|SHARING'] = '{"mcp:96":"read","mcp:95":"all"}';
+        $this->shareRows(7, ['mcp:96' => 'read', 'mcp:95' => 'all']);
 
         self::assertSame([
             ['kind' => 'mcp', 'id' => 95, 'name' => 'OpenCloud', 'enabled' => true, 'shareable' => false, 'level' => 'off', 'tools' => null, 'note' => HubServices::NOTE_BROWSER_ONLY],
@@ -40,7 +43,7 @@ final class HubServicesTest extends TestCase
         $services = $this->services();
 
         self::assertSame('all', $services->share($this->user(), HubSharing::KIND_MCP, 96, HubLevel::All)['level']);
-        self::assertSame('{"mcp:96":"all"}', $this->rows['7|HUB|SHARING']);
+        self::assertSame('all', $this->configRows['7|HUB|mcp:96']);
         self::assertSame('off', $services->share($this->user(), HubSharing::KIND_MCP, 95, HubLevel::Off)['level'], 'switching it off is always allowed');
 
         $this->expectException(HubServiceNotShareableException::class);
@@ -77,13 +80,7 @@ final class HubServicesTest extends TestCase
             ['name' => 'search', 'description' => '', 'inputSchema' => [], 'annotations' => []],
             ['name' => 'create', 'description' => '', 'inputSchema' => [], 'annotations' => []],
         ] : null);
-        $config = $this->createStub(ConfigRepository::class);
-        $config->method('getValue')->willReturnCallback(fn (int $owner, string $group, string $setting): ?string => '0|TOOLS|CUSTOM_HTTP_ENABLED' === "$owner|$group|$setting" ? '1' : ($this->rows["$owner|$group|$setting"] ?? null));
-        $config->method('setValue')->willReturnCallback(function (int $owner, string $group, string $setting, string $value) {
-            $this->rows["$owner|$group|$setting"] = $value;
-
-            return new \App\Entity\Config();
-        });
+        $config = $this->configOverRows();
 
         return new HubServices($servers, $custom, $registry, new HubSharing($config), new ToolsConfig($config));
     }
