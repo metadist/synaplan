@@ -100,6 +100,14 @@ final readonly class DocumentGenerationRunner implements TaskRunner
             return $copied;
         }
 
+        return $this->fromModel($node, $context, $prompt, $documentBody, $language, $inputs);
+    }
+
+    /**
+     * @param array<string, mixed> $inputs
+     */
+    private function fromModel(TaskNode $node, NodeContext $context, string $prompt, string $documentBody, string $language, array $inputs): NodeResult
+    {
         $synthetic = $this->syntheticMessage($context, $prompt, $language);
         $unread = $this->attachStepFiles($synthetic, $node, $context, $inputs);
         if ([] !== $unread && '' === trim($synthetic->getAllFilesText())) {
