@@ -51,11 +51,29 @@ final readonly class ProjectSourcePresenter
      */
     public function presentInProject(Project $project, File $file, ?ProjectFile $row = null): ProjectSource
     {
-        $id = (int) $file->getId();
-        $rows = $this->rows->byFileInProject((int) $project->getId());
-        $files = $this->files->findByUserAndGroupKey($project->getUserId(), $project->getGroupKey());
+        return $this->presentAll($project, [[$file, $row]])[0];
+    }
 
-        return $this->present($file, $row ?? $rows[$id] ?? null, self::attachments($files, $rows)[$id] ?? 0);
+    /**
+     * Files just added or changed, each as the list shows it. Two queries for
+     * all of them, so an uploaded mail answers with the attachments that came
+     * in with it.
+     *
+     * @param non-empty-list<array{0: File, 1: ?ProjectFile}> $changed
+     *
+     * @return non-empty-list<ProjectSource>
+     */
+    public function presentAll(Project $project, array $changed): array
+    {
+        $rows = $this->rows->byFileInProject((int) $project->getId());
+        $attachments = self::attachments($this->files->findByUserAndGroupKey($project->getUserId(), $project->getGroupKey()), $rows);
+
+        return array_map(function (array $pair) use ($rows, $attachments): ProjectSource {
+            [$file, $row] = $pair;
+            $id = (int) $file->getId();
+
+            return $this->present($file, $row ?? $rows[$id] ?? null, $attachments[$id] ?? 0);
+        }, $changed);
     }
 
     public function present(File $file, ?ProjectFile $row = null, int $attachments = 0): ProjectSource

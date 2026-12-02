@@ -11,6 +11,7 @@ use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileUploadService;
+use App\Service\File\Mail\MailFileIntake;
 use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\File\ProjectSourcePresenter;
 use App\Service\Project\ProjectException;
@@ -22,6 +23,7 @@ use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class ProjectSourceServiceTest extends TestCase
 {
@@ -188,6 +190,31 @@ final class ProjectSourceServiceTest extends TestCase
         $this->expectExceptionCode(ProjectException::INVALID);
         $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($text), $uploads)
             ->refresh($this->project(), new User(), 1);
+    }
+
+    public function testAnUploadedMailAnswersWithTheAttachmentsThatCameInWithIt(): void
+    {
+        $mail = $this->withId((new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('eml')->setFileName('offer.eml'), 41);
+        $attachment = $this->withId((new File())->setUserId(7)->setGroupKey('project:u-1')->setFileName('plan.pdf')
+            ->setSource(MailFileIntake::SOURCE)->setSourceId('41'), 42);
+        $files = $this->createStub(FileRepository::class);
+        $files->method('find')->willReturn($mail);
+        $files->method('findByUserAndGroupKey')->willReturn([$mail, $attachment]);
+        $uploads = $this->createStub(FileUploadService::class);
+        $uploads->method('uploadBatch')->willReturn(['files' => [['id' => 41]], 'errors' => []]);
+
+        $result = $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), files: $files, uploads: $uploads)
+            ->addFiles($this->project(), new User(), [$this->createStub(UploadedFile::class)]);
+
+        self::assertCount(1, $result['added']);
+        self::assertSame(1, $result['added'][0]->toArray()['attachments']);
+    }
+
+    private function withId(File $file, int $id): File
+    {
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, $id);
+
+        return $file;
     }
 
     private function picture(): File

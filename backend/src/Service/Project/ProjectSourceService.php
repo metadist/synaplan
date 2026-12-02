@@ -71,16 +71,17 @@ final readonly class ProjectSourceService
         $this->assertRoom($project, \count($uploaded));
         $result = $this->uploads->uploadBatch($uploaded, $user, $project->getGroupKey(), 'full');
 
-        $added = [];
+        $changed = [];
         foreach ($result['files'] as $row) {
             $id = \is_array($row) ? ($row['id'] ?? $row['file_id'] ?? null) : null;
             $file = \is_int($id) ? $this->files->find($id) : null;
             if ($file instanceof File && $file->getUserId() === $project->getUserId()) {
                 $file->setSource(self::SOURCE_FILE);
-                $added[] = $this->presenter->present($file, $this->rows->record($project, $file, (int) $user->getId()));
+                $changed[] = [$file, $this->rows->record($project, $file, (int) $user->getId())];
             }
         }
         $this->em->flush();
+        $added = [] === $changed ? [] : $this->presenter->presentAll($project, $changed);
 
         $errors = [];
         foreach ($result['errors'] as $error) {
