@@ -1308,7 +1308,9 @@
       "reading": "Lecture en cours…",
       "ready": "Prête",
       "failed": "Lecture impossible",
+      "unread": "Pas encore lu",
       "retry": "Réessayer",
+      "readNow": "Lire maintenant",
       "remove": "Retirer la source"
     },
     "sources": {
@@ -1317,8 +1319,10 @@
       "empty": "Aucune source pour l’instant. Ajoutez un fichier, un lien ou une note.",
       "loadFailed": "Les sources n’ont pas pu être chargées.",
       "retryFailed": "La source n’a pas pu être relue.",
+      "readLimited": "Vous avez fait lire beaucoup de fichiers en peu de temps. Réessayez plus tard.",
       "removeTitle": "Retirer la source ?",
       "removeMessage": "« {name} » ne sera plus disponible pour les conversations de ce projet.",
+      "remove": "Retirer",
       "removeFailed": "La source n’a pas pu être retirée.",
       "added": "Une source ajoutée | {n} sources ajoutées"
     },

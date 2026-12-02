@@ -30,17 +30,33 @@ nelmio_api_doc:
                         updatedAt: {type: string, format: date-time}
                 ProjectSource:
                     type: object
-                    required: [id, name, kind, state, reason, sourceUrl, fetchedAt, size, createdAt]
+                    required: [id, name, kind, state, reason, sourceUrl, fetchedAt, size, createdAt, group, summary, origin, parentId, attachments, mail, takenAt, thumbUrl]
                     properties:
                         id: {type: integer, example: 42}
                         name: {type: string, example: offer.pdf}
                         kind: {type: string, enum: [file, link, text]}
-                        state: {type: string, enum: [reading, ready, failed]}
+                        state: {type: string, enum: [reading, ready, failed, unread], description: "unread: a picture, film or recording that is stored but not read yet"}
                         reason: {type: string, nullable: true, description: Why a source is failed}
                         sourceUrl: {type: string, nullable: true}
                         fetchedAt: {type: integer, nullable: true, description: Unix time of the last fetch of a link}
                         size: {type: integer}
                         createdAt: {type: integer, description: Unix time}
+                        group: {type: string, nullable: true, maxLength: 64, example: Offers, description: "The group the file is shown under; null shows under Other"}
+                        summary: {type: string, nullable: true, description: "One line of what was read"}
+                        origin: {type: string, enum: [upload, link, text, chat, made, mail], description: "Where the file came from; mail is an attachment of a mail"}
+                        parentId: {type: integer, nullable: true, description: "The mail this file was attached to"}
+                        attachments: {type: integer, example: 0, description: "For a mail, how many of its attachments are files of the project"}
+                        mail:
+                            type: object
+                            nullable: true
+                            description: "Sender, date and subject of a read mail"
+                            required: [from, date, subject]
+                            properties:
+                                from: {type: string, nullable: true, example: "Anna Vogt <anna@example.com>"}
+                                date: {type: string, nullable: true, example: "2026-11-30 10:12"}
+                                subject: {type: string, nullable: true, example: "Your offer"}
+                        takenAt: {type: string, format: date-time, nullable: true, description: "When a picture or film was taken"}
+                        thumbUrl: {type: string, nullable: true, example: "/api/v1/files/42/thumb"}
                 ProjectBoardItem:
                     type: object
                     description: "One item of a project's board. An all-day time is a calendar day (2026-11-30), any other time ISO 8601 in UTC."

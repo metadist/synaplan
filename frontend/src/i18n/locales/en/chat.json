@@ -1308,7 +1308,9 @@
       "reading": "Reading…",
       "ready": "Ready",
       "failed": "Could not be read",
+      "unread": "Not read yet",
       "retry": "Try again",
+      "readNow": "Read now",
       "remove": "Remove source"
     },
     "sources": {
@@ -1317,8 +1319,10 @@
       "empty": "No sources yet. Add a file, a link or a note.",
       "loadFailed": "The sources could not be loaded.",
       "retryFailed": "The source could not be read again.",
+      "readLimited": "You had many files read in a short time. Try again later.",
       "removeTitle": "Remove source?",
       "removeMessage": "\"{name}\" will no longer be available to the chats in this project.",
+      "remove": "Remove",
       "removeFailed": "The source could not be removed.",
       "added": "One source added | {n} sources added"
     },
