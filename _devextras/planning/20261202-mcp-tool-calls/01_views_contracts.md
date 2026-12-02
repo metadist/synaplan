@@ -105,6 +105,19 @@ one host per connection; `mobileClass` is `OtaCandidate`.
   from a host that shows views, and then describes its tools as shown in a
   view. The Go SDK reads this key on old-protocol requests too; other
   servers ignore an unknown `_meta` key.
+- **Availability is per connection and per caller**, not global: views are
+  advertised to a server only when the module is on, the person's switch
+  for that connection is on, and the caller can render (the web and native
+  chat). Everywhere else — the Messages and OpenAI gateways, Saved Tasks,
+  workers, the hub — the capabilities are `{}` and no view is opened, so
+  those callers keep the text behaviour (a server like Grafana then
+  directs the model to its source query, as it is designed to). One
+  resolver (`McpAppsConfig::viewsShownFor(user, server, channel)`) answers
+  for `McpClient`, the registry and `McpViewService`; no caller decides
+  alone. `McpToolRegistry`'s cache key gains this availability next to the
+  URL/auth revision, because a server's `tools/list` answer (view links,
+  even descriptions) depends on it — a server-only key would serve
+  view-shaped tools for 300 s after views were switched off.
 - `tools/list`: keep `_meta.ui.resourceUri` (starts with `ui://`, at most
   512 characters) and `_meta.ui.visibility` (a subset of `model`, `app`;
   both when absent). Read the deprecated `_meta["ui/resourceUri"]` as well.
@@ -125,6 +138,16 @@ one host per connection; `mobileClass` is `OtaCandidate`.
   permissions, domain, prefersBorder).
 - Cache pool `cache.mcp_views` (Redis, 600 s), keyed by person, connection
   and uri.
+- **Response size follows the operation, not one constant.** Today
+  `McpClient::MAX_RESPONSE_BYTES` (512 KiB) rejects a response before
+  anything can process it, which would break both S3's media and a 1 MiB
+  view result. One helper (`McpResponseCap`) computes the cap:
+  `tools/call` gets `(MAX_RESULT_KB + MCP_MAX_MEDIA_MB × 1024) × 4/3 +
+  64 KiB` (JSON and base64 overhead included), `resources/read` gets
+  2048 KB × 4/3, everything else keeps 512 KiB. What a model reads stays
+  clamped as today (`formatContent`); the larger caps only feed files
+  (S3) and views (S4). Whoever lands first of S3 and S4.1 adds the helper;
+  the other reuses it.
 - A tool whose visibility lacks `model` is in no model-facing list: the
   planner prompt (`McpToolPrompt`), the chat loop (`ConnectedToolCatalog`),
   the Messages and OpenAI gateways (`McpToolCatalogAdapter`,
@@ -175,10 +198,11 @@ schemas.
 | GET | `{view host}/_view/{token}` | the view document | S4.7 |
 | GET | `{view host}/_view/health` | `204` | S4.7 |
 
-Limits: arguments at most 64 KB; results clamped at 512 KiB as
-`McpToolExecutor` does, except an `audio` or `image` block a view asked for,
-which may reach `MCP_MAX_MEDIA_MB`; rate limiter `mcp_view_calls` at
-`CALLS_PER_MINUTE` per person.
+Limits: arguments at most 64 KB; a view call's result is clamped by
+`MAX_RESULT_KB`, except an `audio` or `image` block a view asked for, which
+may reach `MCP_MAX_MEDIA_MB` — the transport cap of §2 is sized to carry
+both, so nothing is rejected before the clamp. Rate limiter
+`mcp_view_calls` at `CALLS_PER_MINUTE` per person.
 
 ## 5. The frame and the view document
 
@@ -328,7 +352,7 @@ its own commit with the matrix re-walked.
 | ------- | ----------------- | ----------------- | ----- |
 | `mcp-apps-stub` (S4.2) | in-repo, `docker-compose.test.yml` | handshake order, tool-input/result, app-only tools hidden, approval 202 flow, download, link dialog, limits, flag off = text | CI (Playwright) |
 | opencloud-mcp | image/ref in `docker-compose.yml` (`feat/mcp-apps` + #20, S4.9) | a real React view navigates by calling tools (`list_folder`), several views in one chat, `prefersBorder: false`, clipboard permission, locale de/en, result `_meta` passed unchanged, player (S4.9) | dev walk (J-S4-1, J-S4-2) |
-| Grafana `mcp-grafana` | official image, `--transport streamable-http --enabled-tools=tempo,prometheus,rendering`, Grafana + Prometheus in a compose profile, service-account token | app-only tool hidden (`grafana_app_viz_renderer`), view reads a script resource (`serverResources`), refresh by calling `query_prometheus` again, follow-up via `ui/message`, state via `ui/update-model-context`, 1 MiB `structuredContent` kept, CSP with no outside domains | dev walk (J-S4-5, S4.10) |
+| Grafana `mcp-grafana` | official image, `--transport streamable-http --enabled-tools=tempo,prometheus,rendering,dsquery` (`dsquery` is what registers the renderer tool and its script resource), Grafana + Prometheus in a compose profile; `GRAFANA_SERVICE_ACCOUNT_TOKEN` in the fixture server's environment (its credential to Grafana), a Synaplan connection bearer only if `--server-auth-token` is set | app-only tool hidden (`grafana_app_viz_renderer`), view reads a script resource (`serverResources`), refresh by calling `query_prometheus` again, a `query_datasource` chart drawn by that renderer, follow-up via `ui/message`, state via `ui/update-model-context`, 1 MiB `structuredContent` kept, CSP with no outside domains | dev walk (J-S4-5, S4.10) |
 | ext-apps map server | `@modelcontextprotocol/server-map` (pinned), HTTP mode | outside domains in CSP (`resourceDomains`/`connectDomains` for tiles), WebGL, fullscreen, large HTML | dev walk (J-S4-6, S4.10) |
 | ext-apps pdf server | `@modelcontextprotocol/server-pdf` (pinned), HTTP mode | `ui/download-file`, view-called tools with own results, `resources/read` | dev walk (S4.10) |
 | OpenProject | official `/mcp` where an Enterprise token exists, else a pinned community server; compose profile, off by default | no views: tools, resources and approvals behave exactly as before S4 (regression), then the S6 written form creates a work package through the approval (J-S6-2) | dev walk (S6) |
