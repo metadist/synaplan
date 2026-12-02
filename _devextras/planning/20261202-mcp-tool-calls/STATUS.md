@@ -50,6 +50,18 @@ measurements). This file logs S3 on.
   stdio→HTTP bridge, not a fixture. `MCP_APPS_MAX_RESULT_KB` raised to
   1024 for Grafana's viewer data. No code written.
 
+- **2026-12-02** — Plan committed as PR
+  [#3394](https://github.com/metadist/synaplan/pull/3394). Three Copilot
+  rounds fixed in the plan: rollout inserts the row where missing (never
+  overwrites an explicit off); view availability per connection and
+  caller, registry cache keyed by it; one size budget for transport, view,
+  resource and media (`McpResponseCap`, `MCP_APPS_MAX_RESOURCE_KB`, HTML
+  default 2048); `_meta` kept through `McpToolExecutor`; `worker-src
+  blob:` in the CSP; `updateModelContext` advertised only with its
+  handler; Grafana fixture with `dsquery` and its token in the server's
+  environment; download links through the link check; S3 shows every
+  media file on the card, live and after reload.
+
 ## Open housekeeping
 
 - `ROADMAP.md` and the planning `README.md`: register this folder (row 50,
