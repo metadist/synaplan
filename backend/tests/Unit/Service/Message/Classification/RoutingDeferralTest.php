@@ -6,10 +6,12 @@ namespace App\Tests\Unit\Service\Message\Classification;
 
 use App\AI\ToolCalling\ToolCallingCapability;
 use App\Entity\Message;
+use App\Repository\ConfigRepository;
 use App\Service\Message\Classification\RoutingDeferral;
 use App\Service\Message\Classification\SelfAwareQuestion;
 use App\Service\Message\Routing\NativeToolRoutingConfig;
 use App\Service\ModelConfigService;
+use App\Service\SelfAware\SelfAwareConfig;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -56,14 +58,28 @@ final class RoutingDeferralTest extends TestCase
         self::assertNull($this->deferral(enabled: false)->defer($message, 'Explain photosynthesis to me', null, false, false, true), 'not allowed');
     }
 
-    private function deferral(bool $enabled = true, string $provider = 'anthropic'): RoutingDeferral
+    public function testAQuestionAboutWhatTheAssistantCanDoKeepsTheSorterUnlessTheCallerAskedForTheDeferral(): void
+    {
+        $text = 'Kannst du in meinem Änderungsauftrag nachsehen, was drin steht?';
+        $deferral = $this->deferral(selfAware: true);
+
+        self::assertNull($deferral->defer($this->message($text, 'de'), $text, null, true, false), 'typed: the sorter decides');
+
+        $route = $deferral->defer($this->message($text, 'de'), $text, null, true, false, true);
+        self::assertTrue($route['defer_routing_to_chat'] ?? null, 'spoken: answered at once');
+    }
+
+    private function deferral(bool $enabled = true, string $provider = 'anthropic', bool $selfAware = false): RoutingDeferral
     {
         $config = $this->createStub(NativeToolRoutingConfig::class);
         $config->method('isEnabled')->willReturn($enabled);
         $models = $this->createStub(ModelConfigService::class);
         $models->method('getDefaultProvider')->willReturn($provider);
 
-        return new RoutingDeferral($config, $models, new ToolCallingCapability(), new SelfAwareQuestion(), new NullLogger());
+        $settings = $this->createStub(ConfigRepository::class);
+        $settings->method('getValue')->willReturn($selfAware ? '1' : '0');
+
+        return new RoutingDeferral($config, $models, new ToolCallingCapability(), new SelfAwareQuestion(new SelfAwareConfig($settings)), new NullLogger());
     }
 
     private function message(string $text, string $language = 'en'): Message

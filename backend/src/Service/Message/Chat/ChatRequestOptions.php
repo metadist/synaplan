@@ -22,6 +22,7 @@ use App\Service\Usage\AiChatUsageMeter;
 final readonly class ChatRequestOptions
 {
     private const DEFAULT_TEMPERATURE = 0.7;
+    private const LIVE_VOICE_REASONING_LEVEL = 'low';
 
     public function __construct(
         private StructuredOutputConfig $structuredOutputConfig,
@@ -150,7 +151,7 @@ final readonly class ChatRequestOptions
     private function tuned(array $aiOptions, ChatTurn $turn, ChatModelChoice $model, array $options): array
     {
         $aiOptions = $this->applyProfileGenerationOptions($aiOptions, $turn->profile, $turn->message->getUserId());
-        $aiOptions = $this->applyReasoningLevel($aiOptions, $model->model, $options);
+        $aiOptions = $this->applyReasoningLevel($aiOptions, $model->model, $this->withSpokenReasoningLevel($turn, $options));
         $aiOptions = $this->applyLocalThinkingBudget($aiOptions);
         // Live voice folds this answer into its own session row. Metering it
         // again in the facade would bill the same tokens twice.
@@ -235,6 +236,24 @@ final readonly class ChatRequestOptions
         }
 
         return $aiOptions;
+    }
+
+    /**
+     * A caller on the phone waits in silence while the model thinks, and the
+     * answer is three spoken sentences. Unless a level was sent, the turn
+     * asks for the lowest real one instead of the model's default.
+     *
+     * @param array<string, mixed> $requestOptions
+     *
+     * @return array<string, mixed>
+     */
+    private function withSpokenReasoningLevel(ChatTurn $turn, array $requestOptions): array
+    {
+        if ($turn->isLiveVoice() && !isset($requestOptions['reasoning_effort'])) {
+            $requestOptions['reasoning_effort'] = self::LIVE_VOICE_REASONING_LEVEL;
+        }
+
+        return $requestOptions;
     }
 
     /**

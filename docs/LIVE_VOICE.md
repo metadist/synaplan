@@ -79,6 +79,14 @@ GPT-Live uses client delegation. Gemini Live uses the tool `consult_synaplan`. B
 
 The delegated question takes the same routes as a typed one, so "draw a fox" reaches the media generator and "write a report" reaches the document writer. The caller waits in silence, so a voice turn skips the separate sorting call where it can: the answering model gets the hand-off tools of native tool routing and either answers at once or hands the turn to the media or document handler. This needs a chat model whose provider hands its tool calls back (Anthropic, Groq, OpenAI, Google); any other model, a question that may need the web (a year, "today", "weather", "price") and a request to make something (it names a picture, a video, audio or a file type, or asks to write a document) keep the sorter, so making something never depends on the answering model choosing to hand off.
 
+Three things keep the wait short, because every second of it is silence on the phone:
+
+- "Can you …" opens most spoken questions. In typed chat those words send the turn to the sorter, which decides whether the person asks about Synaplan itself. A voice turn is not sent there for those words.
+- A thinking model answers a voice turn at its lowest real reasoning level (`low`), not at its catalog default. The answer is three spoken sentences; with Gemini 4 Neon the first sentence arrived after about 7 s instead of 10–12 s.
+- When the sorter did run and the planner returns a single `rag_query` step, the chat turn answers it. That turn already searches the person's own knowledge on every voice question, and it carries the spoken-reply rule and the reasoning level; the graph step has neither and wrote a long markdown answer in 30–40 s.
+
+What remains is the answering model's own time to the first word. A faster default chat model shortens every voice answer.
+
 No sorter means nobody picks the document route, so a voice turn searches the user's own library on every real question (not on a greeting), the way an assistant with knowledge does. Source markers such as `[1]` are part of the written answer and are not spoken. A call that skips saved context searches nothing.
 
 A plain answer is spoken while it is written. The sidecar posts `stream: true` for a provider that takes a reply in parts (GPT-Live). The response is then `application/x-ndjson`: one `{"type":"say","text":"…"}` line per finished sentence, then one `{"type":"done","text":"…","facts":[],"artifact":null}` line whose `text` is only what is left to say. Without `stream` the response is the single JSON body, which is what the tool providers (GPT-Realtime, xAI, Gemini Live) get, because a tool call takes one output. Their tool description asks the model to say one short sentence before it calls Synaplan; GPT-Live gets "One moment." from the sidecar.

@@ -60,7 +60,9 @@ final readonly class RoutingDeferral
             && null === $overrideModelId
             && !empty($text)
             && ($requested || $this->nativeToolRoutingConfig->isEnabled($userId))
-            && !$this->selfAware->matches($text, $userId)
+            // "Can you …" opens most spoken questions. A turn that asked for
+            // the deferral is not sent to the sorter for those words.
+            && ($requested || !$this->selfAware->matches($text, $userId))
             && $this->accountChatModelCanRouteNatively($userId)
         ) {
             $deferredLanguage = ConfidentLanguage::of($message, $text) ?? 'en';

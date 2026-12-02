@@ -782,7 +782,7 @@ class ChatHandlerTest extends TestCase
         $this->assertStringNotContainsString('spoken aloud', (string) json_encode($seen['messages']));
     }
 
-    public function testASpokenQuestionToAThinkingModelKeepsTheFullOutputLimitAndItsOwnLevel(): void
+    public function testASpokenQuestionToAThinkingModelKeepsTheFullOutputLimitAndThinksBriefly(): void
     {
         $this->promptRepository->method('findOneBy')->willReturn(null);
         $this->modelConfigService->method('getDefaultModel')->willReturn(40);
@@ -811,9 +811,10 @@ class ChatHandlerTest extends TestCase
 
         $this->assertIsArray($seen);
         // Thinking counts against the output limit, so a spoken answer gets the
-        // model's full limit, and the level is the one typed chat would use.
+        // model's full limit. The caller waits in silence while the model
+        // thinks, so the turn asks for the lowest real level.
         $this->assertSame(65536, $seen['max_tokens'] ?? null);
-        $this->assertArrayNotHasKey('reasoning_effort', $seen);
+        $this->assertSame('low', $seen['reasoning_effort'] ?? null);
     }
 
     public function testHandleStripsALeadingEchoedTimestamp(): void
