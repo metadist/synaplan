@@ -529,6 +529,22 @@ describe('timelineFromStoredCards', () => {
     expect(steps[0]?.endedAt).toBe(10_000)
   })
 
+  it('places saved steps end to end so the summary is their combined duration', () => {
+    const steps = timelineFromStoredCards(
+      [
+        { capability: 'mcp_fetch', state: 'done', durationMs: 700 },
+        { capability: 'chat', state: 'done', durationMs: 2000 },
+      ],
+      10_000
+    )
+    expect(steps[0]?.startedAt).toBe(7_300)
+    expect(steps[0]?.endedAt).toBe(8_000)
+    expect(steps[1]?.startedAt).toBe(8_000)
+    expect(steps[1]?.endedAt).toBe(10_000)
+    const span = (steps[1]?.endedAt ?? 0) - (steps[0]?.startedAt ?? 0)
+    expect(span).toBe(2_700)
+  })
+
   it('keeps the request that was sent to a connected server', () => {
     const steps = timelineFromStoredCards([
       {
