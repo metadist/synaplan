@@ -64,7 +64,7 @@ final readonly class ProjectSourcePresenter
             $id,
             $file->getFileName(),
             $isLink ? ProjectSource::KIND_LINK : (ProjectSourceService::SOURCE_TEXT === $source ? ProjectSource::KIND_TEXT : ProjectSource::KIND_FILE),
-            $failed ? ProjectSource::STATE_FAILED : ($ready ? ProjectSource::STATE_READY : ProjectSource::STATE_READING),
+            $failed ? ProjectSource::STATE_FAILED : ($ready ? ProjectSource::STATE_READY : self::waiting($file)),
             $failed ? ('' !== $file->getFileText() ? $file->getFileText() : null) : null,
             $isLink ? $file->getSourceId() : null,
             $isLink && $ready ? $file->getUpdatedAt() : null,
@@ -81,5 +81,16 @@ final readonly class ProjectSourcePresenter
                 null !== $file->getThumbPath() ? '/api/v1/files/'.$id.'/thumb' : null,
             ),
         );
+    }
+
+    /**
+     * A picture, film or recording is not read on upload: until someone reads
+     * it, it waits as `unread`, so the row never spins on "Reading…" forever.
+     */
+    private static function waiting(File $file): string
+    {
+        return $file->isMedia() && 'uploaded' === $file->getStatus()
+            ? ProjectSource::STATE_UNREAD
+            : ProjectSource::STATE_READING;
     }
 }

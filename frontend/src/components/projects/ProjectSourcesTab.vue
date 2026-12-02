@@ -54,6 +54,7 @@ import {
 } from '@/services/api/projectsApi'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
+import { ApiError } from '@/services/api/httpClient'
 
 const POLL_FAST_MS = 2000
 const POLL_SLOW_MS = 6000
@@ -127,8 +128,9 @@ async function retry(fileId: number): Promise<void> {
   withBusy(fileId, true)
   try {
     replace(await projectsApi.refreshSource(props.projectId, fileId))
-  } catch {
-    showError(t('projects.sources.retryFailed'))
+  } catch (err) {
+    const limited = err instanceof ApiError && err.status === 429
+    showError(t(limited ? 'projects.sources.readLimited' : 'projects.sources.retryFailed'))
   } finally {
     withBusy(fileId, false)
   }

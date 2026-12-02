@@ -1247,7 +1247,9 @@
       "reading": "Leyendo…",
       "ready": "Listo",
       "failed": "No se pudo leer",
+      "unread": "Aún no leído",
       "retry": "Reintentar",
+      "readNow": "Leer ahora",
       "remove": "Quitar fuente"
     },
     "sources": {
@@ -1256,6 +1258,7 @@
       "empty": "Aún no hay fuentes. Añade un archivo, un enlace o una nota.",
       "loadFailed": "No se pudieron cargar las fuentes.",
       "retryFailed": "No se pudo volver a leer la fuente.",
+      "readLimited": "Has hecho leer muchos archivos en poco tiempo. Inténtalo más tarde.",
       "removeTitle": "¿Quitar la fuente?",
       "removeMessage": "«{name}» dejará de estar disponible para los chats de este proyecto.",
       "remove": "Quitar",

@@ -26,6 +26,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * A link is a snapshot of the page when it was added. `refresh` fetches it
  * again into the same row. A link that cannot be read is kept as a `failed`
  * row with the reason, so the person sees it and can remove or retry it.
+ * A picture, film or recording is stored unread; `refresh` reads it.
  * Pages are read hop by hop, and every redirect target passes the SSRF guard.
  */
 final readonly class ProjectSourceService
@@ -138,15 +139,36 @@ final readonly class ProjectSourceService
         return $this->present($project, $file);
     }
 
+    /**
+     * Reads a source again: a link is fetched again; a file that was never
+     * read (a picture, film or recording) or could not be read is read now.
+     * Over the person's budget the file stays as it was (429).
+     */
     public function refresh(Project $project, User $user, int $fileId): ProjectSource
     {
         $file = $this->find($project, $fileId);
-        if (self::SOURCE_LINK !== $file->getSource()) {
-            throw ProjectException::invalid('Only a link can be refreshed');
-        }
-        $this->indexer->assertRate($user);
+        if (self::SOURCE_LINK === $file->getSource()) {
+            $this->indexer->assertRate($user);
 
-        return $this->fillLink($file, $user, $project);
+            return $this->fillLink($file, $user, $project);
+        }
+
+        $state = $this->present($project, $file)->state;
+        if (self::SOURCE_TEXT === $file->getSource()
+            || !\in_array($state, [ProjectSource::STATE_UNREAD, ProjectSource::STATE_FAILED], true)
+        ) {
+            throw ProjectException::invalid('Only a link, or a file that is unread or could not be read, can be read again');
+        }
+
+        $result = $this->uploads->describeVectorizeAndSort($file, $user);
+        if (!$result['success']) {
+            if ('rate_limited' === ($result['errorType'] ?? null)) {
+                throw ProjectException::rateLimited('Rate limit exceeded for file analysis');
+            }
+            $this->indexer->fail($file, $result['error'] ?? 'The file could not be read');
+        }
+
+        return $this->present($project, $file);
     }
 
     public function remove(Project $project, int $fileId): void

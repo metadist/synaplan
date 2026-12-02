@@ -551,10 +551,15 @@ PJ50b: `feat(projects): a sorter puts project files into groups`.
    Dann `git checkout main && git pull --ff-only`, neuer Branch.
 2. **Tests zuerst** (G0): Korpus G27 unter `backend/tests/Eval/ProjectFiles/`,
    Sortierer lässt `BGROUPBY = person` unberührt, Anhänge folgen ihrer Mail,
-   `MEDIA_READ_AT_ONCE` (20) und `selection`/`selectionMedia`, `unread`.
+   Medien werden immer gelesen, eins nach dem anderen im Hintergrund, mit
+   dem Budget als Bremse (§0 #146, geändert 2026-12-02): kein
+   `MEDIA_READ_AT_ONCE`, kein `selection`/`selectionMedia`. Der Zustand
+   `unread` und "Read now" für eine Zeile kommen schon aus PJ50a.
 3. `Service/Project/File/ProjectFileSorter` auf `async_ai_low` mit dem
    SORT-Modell der Person (Antwort `{group, summary}`, Gruppe durch
-   `ProjectGroupName::clean()`), `POST …/sources/read`, `BTAKENAT` (EXIF).
+   `ProjectGroupName::clean()`), eine Einheit je Bild/Film/Aufnahme auf
+   `async_ai_low` (`describeVectorizeAndSort`), `POST …/sources/read`,
+   `BTAKENAT` (EXIF).
 4. Neue Zeilen für Dateien, die später in den Ordner kommen (Mail-Anhänge,
    Chat-Dateien in PJ51), legt `ProjectFileRows::record()` an. Bis dahin leitet
    die Liste Herkunft und Mail aus `BFILES` ab.

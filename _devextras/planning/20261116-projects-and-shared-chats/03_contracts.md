@@ -804,11 +804,11 @@ regenerated in the same PR.
 | `GET /projects/{uuid}/search?q=` | PJ34 | hits in all chats of the project the caller can see |
 | `GET` · `POST /projects/{uuid}/watches` · `PATCH` · `DELETE …/{watchUuid}` | PJ44 | |
 | `GET /projects/{uuid}/since` | PJ47 | changes since the caller's last visit |
-| `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `unread` per row (§20.5) |
-| `POST /projects/{uuid}/sources` (exists) | PJ50 | a file upload may carry `selection` and `selectionMedia` (§20.4) |
+| `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `thumbUrl` per row and the state `unread` (§20.5) |
+| `POST /projects/{uuid}/sources/{fileId}/refresh` (exists) | PJ50a | also reads a file that is `unread` or `failed`; over the budget 429 and the file stays `unread` (§20.4) |
 | `PATCH /projects/{uuid}/sources/{fileId}` | PJ50 | `{group}`; the file counts as moved by a person |
 | `POST /projects/{uuid}/groups/rename` | PJ50 | `{from, to}`; onto an existing name the two merge |
-| `POST /projects/{uuid}/sources/read` | PJ50 | reads the pictures, films and sound files that were stored unread (§20.4) |
+| `POST /projects/{uuid}/sources/read` | PJ50b | queues every file of the project that waits `unread` (§20.4) |
 | `GET /projects/{uuid}/items/{itemUuid}.ics` | PJ56 | one date as a calendar file (§21) |
 | `GET /projects/{uuid}/export` | PJ57 | the ZIP of §22; `?group=` for one group |
 | `GET` · `PUT` · `DELETE /projects/{uuid}/model` | PJ60 | the pinned model (§24.2); the owner only |
@@ -854,7 +854,6 @@ existing installs ships as a migration `UPDATE`.
 | `PUSH` | `DELAY_SECONDS` | 20 | §8.4 |
 | `FILES` | `MAIL_ENABLED` | 0 | `.eml` and `.msg` are accepted as files and read (§20.3). Off: refused as today |
 | `PROJECTS` | `MAX_SOURCES` | 500 | per project, from PJ50 on (50 until then; a code default, no row is seeded) |
-| `PROJECTS` | `MEDIA_READ_AT_ONCE` | 20 | more pictures, films or sound files in one selection, or within one minute, are stored unread (§20.4) |
 | `PROJECTS` | `MAIL_MAX_ATTACHMENTS` / `MAIL_MAX_DEPTH` | 25 / 2 | §20.3 |
 | `PROJECTS` | `CALENDAR_FILE_MAX_EVENTS` | 500 | §21 |
 | `PROJECTS` | `EXPORT_MAX_MB` | 2048 | §22 |
@@ -1220,21 +1219,21 @@ file, with the project and with the account (`ProjectEraser`, G29).
 - A row with `BGROUPBY = person` is never changed by this unit.
 - No sort model, no text, or no room in the person's budget: the file
   keeps an empty group and no line. Nothing fails.
-- **Many at once.** What counts is the selection, not the request. The
-  browser sends one drop or one pick in requests of at most
-  `max_files_per_request` files (20 as a rule,
-  `services/filesService.ts`), so a drop of 150 photos is eight requests.
-  Every request of a selection carries the same `selection` ID and
-  `selectionMedia`, the number of pictures, films and sound files in the
-  whole selection. When that number is above
-  `PROJECTS.MEDIA_READ_AT_ONCE` (20), all of them are stored unread,
-  across every request of the selection. The page shows one line with
-  the count and "Read them now"; `POST …/sources/read` starts the
-  reading.
-- **The server's own line.** For a client that sends no such number, and
-  for files that arrive through a project chat, the server counts per
-  person and project: of the media files that arrive within one minute it
-  reads `MEDIA_READ_AT_ONCE`, and stores the further ones unread.
+- **Pictures, films and recordings** (§0 #146, changed 2026-12-02). An
+  upload stores them; they are not read in the request. Each one is read
+  by its own unit on `async_ai_low`, one after another, with the
+  describe path of the library (`FileUploadService::describeVectorizeAndSort`),
+  on the budget of the person who added it. The row says "Reading…"
+  while it waits in the queue and while it is read. There is no count
+  per drop: 150 photos are 150 units.
+- **The brake is the budget.** When the person's rate limit or budget
+  stops a unit, the file stays stored and the row shows `unread`: "Not
+  read yet" + "Read now". "Read now" is `POST …/sources/{fileId}/refresh`
+  for one row and `POST …/sources/read` for all of them; over the budget
+  both answer 429 and nothing changes. A file that is read and gives no
+  text is `failed` with the reason and "Try again".
+- **Until PJ50b** there is no queue: an uploaded picture, film or
+  recording waits `unread` until someone presses "Read now" (PJ50a).
 - A picture's capture time goes into `BTAKENAT` when the server can read
   it. Position and place names are PJ73.
 - A person moves a file with `PATCH …/sources/{fileId}` `{group}`
@@ -1249,9 +1248,9 @@ file, with the project and with the account (`ProjectEraser`, G29).
 
 `GET /projects/{uuid}/sources` gains per row: `group`, `summary`,
 `origin`, `parentId`, `attachments` (a count, for a mail), `mail`
-(`from`, `date`, `subject`), `takenAt`, `thumbUrl` and `unread` (stored,
-not read yet). The number of database queries does not grow with the
-number of files (G31).
+(`from`, `date`, `subject`), `takenAt` and `thumbUrl`. A row's `state` is
+`reading`, `ready`, `failed` or `unread` (stored, not read yet). The
+number of database queries does not grow with the number of files (G31).
 
 ## 21. Calendar files (R2)
 

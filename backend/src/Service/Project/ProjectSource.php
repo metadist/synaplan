@@ -18,6 +18,8 @@ final readonly class ProjectSource
     public const STATE_READING = 'reading';
     public const STATE_READY = 'ready';
     public const STATE_FAILED = 'failed';
+    /** A picture, film or recording that is stored but not read yet. */
+    public const STATE_UNREAD = 'unread';
 
     public function __construct(
         public int $id,

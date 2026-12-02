@@ -1304,7 +1304,9 @@
       "reading": "Wird gelesen…",
       "ready": "Bereit",
       "failed": "Konnte nicht gelesen werden",
+      "unread": "Noch nicht gelesen",
       "retry": "Erneut versuchen",
+      "readNow": "Jetzt lesen",
       "remove": "Quelle entfernen"
     },
     "sources": {
@@ -1313,6 +1315,7 @@
       "empty": "Noch keine Quellen. Füge eine Datei, einen Link oder eine Notiz hinzu.",
       "loadFailed": "Die Quellen konnten nicht geladen werden.",
       "retryFailed": "Die Quelle konnte nicht erneut gelesen werden.",
+      "readLimited": "Du hast in kurzer Zeit viele Dateien lesen lassen. Versuch es später noch einmal.",
       "removeTitle": "Quelle entfernen?",
       "removeMessage": "„{name}“ steht den Chats in diesem Projekt dann nicht mehr zur Verfügung.",
       "remove": "Entfernen",

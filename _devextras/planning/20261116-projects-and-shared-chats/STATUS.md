@@ -29,7 +29,7 @@ to them.
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
 | PJ50a | open | — | Project files in groups, the table and the API: `BPROJECTFILES`, the list fields of `03` §20.5, moving a file, renaming a group. Gates G28, G29, G31. Behind `PROJECTS.ENABLED`. See "2026-12-02 — PJ50a" below. |
-| PJ50b | not started | — | The sorter (group and "Read:" line on `async_ai_low`), media stored unread above 20, `…/sources/read`, the capture time, the `unread` field, G27 with its corpus and live numbers |
+| PJ50b | not started | — | The sorter (group and "Read:" line on `async_ai_low`), media read in the background with the budget as the brake (§0 #146, 2026-12-02), `…/sources/read`, the capture time, G27 with its corpus and live numbers |
 | PJ51–PJ54 (R1) | not started | — | after PJ50b; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
@@ -66,7 +66,10 @@ and what a person does (this pull request); **PJ50b** is what the AI does
   `POST …/groups/rename` `{from, to}` (onto an existing name the two
   merge; an unknown group is 404). `GET …/sources` gains `group`,
   `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`,
-  `thumbUrl`. `unread` comes with PJ50b, where it means something.
+  `thumbUrl`. A picture, film or recording is not read on upload; its
+  row is `unread` ("Not read yet" + "Read now") instead of "Reading…"
+  forever, and `POST …/sources/{fileId}/refresh` reads it (§0 #146 as
+  changed 2026-12-02). A failed file gets "Try again" the same way.
 - `PROJECTS.MAX_SOURCES` defaults to 500. A stored value can lower it,
   never raise it above 500 (the number G31 is measured for). The room
   check counts in the database instead of loading every file.

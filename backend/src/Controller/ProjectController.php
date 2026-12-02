@@ -302,14 +302,14 @@ final class ProjectController extends AbstractController
     #[Route('/{uuid}/sources/{fileId}/refresh', name: 'sources_refresh', methods: ['POST'], requirements: ['uuid' => '[0-9a-fA-F-]{36}', 'fileId' => '\d+'])]
     #[OA\Post(
         path: '/api/v1/projects/{uuid}/sources/{fileId}/refresh',
-        summary: 'Fetch a link source again into the same row',
+        summary: 'Read a source again: fetch a link again, or read a file that is unread or could not be read',
         tags: ['Projects'],
         parameters: [
             new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
             new OA\Parameter(name: 'fileId', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'The source after the refresh', content: new OA\JsonContent(
+            new OA\Response(response: 200, description: 'The source after reading; a file that still could not be read is failed with its reason', content: new OA\JsonContent(
                 required: ['success', 'source'],
                 properties: [
                     new OA\Property(property: 'success', type: 'boolean', example: true),
@@ -319,8 +319,8 @@ final class ProjectController extends AbstractController
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project or source, or the feature is off'),
             new OA\Response(response: 409, description: 'The storage limit was reached; the earlier snapshot stays'),
-            new OA\Response(response: 422, description: 'The source is not a link'),
-            new OA\Response(response: 429, description: 'Too many sources read in a short time'),
+            new OA\Response(response: 422, description: 'Pasted text, or a file that is already read or being read'),
+            new OA\Response(response: 429, description: 'Too many sources read in a short time; the file stays unread'),
             new OA\Response(response: 502, description: 'The page could not be read; the earlier snapshot stays'),
         ]
     )]

@@ -89,6 +89,134 @@ final class ProjectSourceServiceTest extends TestCase
         self::assertSame('old', $file->getFileText());
     }
 
+    public function testAPictureNobodyHasReadYetIsUnreadNotReading(): void
+    {
+        $source = $this->presenter()->present($this->picture(), null);
+
+        self::assertSame(ProjectSource::STATE_UNREAD, $source->state);
+    }
+
+    public function testAPictureBeingReadStillShowsReading(): void
+    {
+        $source = $this->presenter()->present($this->picture()->setStatus('extracting'), null);
+
+        self::assertSame(ProjectSource::STATE_READING, $source->state);
+    }
+
+    public function testReadNowDescribesAnUnreadPictureInItsProject(): void
+    {
+        $picture = $this->picture();
+        $uploads = $this->createMock(FileUploadService::class);
+        $uploads->expects(self::once())->method('describeVectorizeAndSort')
+            ->willReturnCallback(static function (File $file): array {
+                $file->setFileText('A floor plan of a flat with three rooms.');
+                $file->markVectorized();
+
+                return ['success' => true, 'groupKey' => 'project:u-1'];
+            });
+
+        $source = $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($picture), $uploads)
+            ->refresh($this->project(), new User(), 1);
+
+        self::assertSame(ProjectSource::STATE_READY, $source->state);
+        self::assertSame('project:u-1', $picture->getGroupKey());
+    }
+
+    public function testReadNowTriesAFailedFileAgain(): void
+    {
+        $picture = $this->picture()->setStatus('error');
+        $uploads = $this->createMock(FileUploadService::class);
+        $uploads->expects(self::once())->method('describeVectorizeAndSort')->willReturn(['success' => true]);
+
+        $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($picture), $uploads)
+            ->refresh($this->project(), new User(), 1);
+    }
+
+    public function testReadNowOverTheBudgetLeavesThePictureUnread(): void
+    {
+        $picture = $this->picture();
+        $uploads = $this->createStub(FileUploadService::class);
+        $uploads->method('describeVectorizeAndSort')->willReturn(['success' => false, 'error' => 'Rate limit exceeded', 'errorType' => 'rate_limited']);
+
+        try {
+            $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($picture), $uploads)
+                ->refresh($this->project(), new User(), 1);
+            self::fail('Reading over the budget must answer 429');
+        } catch (ProjectException $e) {
+            self::assertSame(ProjectException::RATE_LIMITED, $e->getCode());
+        }
+        self::assertSame(ProjectSource::STATE_UNREAD, $this->presenter()->present($picture, null)->state);
+    }
+
+    public function testReadNowThatFindsNothingKeepsTheRowFailedWithTheReason(): void
+    {
+        $picture = $this->picture();
+        $uploads = $this->createStub(FileUploadService::class);
+        $uploads->method('describeVectorizeAndSort')->willReturn(['success' => false, 'error' => 'Could not derive any searchable content from this file.', 'errorType' => 'empty_content']);
+        $indexer = $this->createMock(ProjectSourceIndexer::class);
+        $indexer->expects(self::once())->method('fail')->willReturnCallback(static function (File $file, string $reason): void {
+            $file->setStatus('failed')->setVectorState(File::VECTOR_STATE_FAILED);
+            $file->setFileText($reason);
+        });
+
+        $source = $this->service($this->urlsNeverCalled(), $indexer, null, $this->filesFinding($picture), $uploads)
+            ->refresh($this->project(), new User(), 1);
+
+        self::assertSame(ProjectSource::STATE_FAILED, $source->state);
+        self::assertSame('Could not derive any searchable content from this file.', $source->reason);
+    }
+
+    public function testAFileThatIsAlreadyReadIsNotReadAgain(): void
+    {
+        $picture = $this->picture();
+        $picture->markVectorized();
+        $uploads = $this->createMock(FileUploadService::class);
+        $uploads->expects(self::never())->method('describeVectorizeAndSort');
+
+        $this->expectExceptionCode(ProjectException::INVALID);
+        $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($picture), $uploads)
+            ->refresh($this->project(), new User(), 1);
+    }
+
+    public function testPastedTextIsNotReadAgain(): void
+    {
+        $text = (new File())->setUserId(7)->setGroupKey('project:u-1')->setSource(ProjectSourceService::SOURCE_TEXT)
+            ->setFileType('txt')->setStatus('error');
+        $uploads = $this->createMock(FileUploadService::class);
+        $uploads->expects(self::never())->method('describeVectorizeAndSort');
+
+        $this->expectExceptionCode(ProjectException::INVALID);
+        $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($text), $uploads)
+            ->refresh($this->project(), new User(), 1);
+    }
+
+    private function picture(): File
+    {
+        return (new File())->setUserId(7)->setGroupKey('project:u-1')->setSource(ProjectSourceService::SOURCE_FILE)
+            ->setFileType('png')->setFileName('plan.png')->setFilePath('2026/12/plan.png')->setStatus('uploaded');
+    }
+
+    private function presenter(): ProjectSourcePresenter
+    {
+        return new ProjectSourcePresenter($this->createStub(FileRepository::class), $this->createStub(ProjectFileRepository::class));
+    }
+
+    private function filesFinding(File $file): FileRepository
+    {
+        $files = $this->createStub(FileRepository::class);
+        $files->method('find')->willReturn($file);
+
+        return $files;
+    }
+
+    private function urlsNeverCalled(): UrlContentService
+    {
+        $urls = $this->createMock(UrlContentService::class);
+        $urls->expects(self::never())->method('fetchForReading');
+
+        return $urls;
+    }
+
     private function project(): Project
     {
         return new Project(7, 'Kitchen', 'u-1', 'project:u-1');
@@ -99,6 +227,7 @@ final class ProjectSourceServiceTest extends TestCase
         ProjectSourceIndexer $indexer,
         ?EntityManagerInterface $em = null,
         ?FileRepository $files = null,
+        ?FileUploadService $uploads = null,
     ): ProjectSourceService {
         if (null === $files) {
             $files = $this->createStub(FileRepository::class);
@@ -111,7 +240,7 @@ final class ProjectSourceServiceTest extends TestCase
 
         return new ProjectSourceService(
             $files,
-            $this->createStub(FileUploadService::class),
+            $uploads ?? $this->createStub(FileUploadService::class),
             $urls,
             $indexer,
             $this->createStub(FileGroupDeletionService::class),

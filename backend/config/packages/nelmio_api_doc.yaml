@@ -35,7 +35,7 @@ nelmio_api_doc:
                         id: {type: integer, example: 42}
                         name: {type: string, example: offer.pdf}
                         kind: {type: string, enum: [file, link, text]}
-                        state: {type: string, enum: [reading, ready, failed]}
+                        state: {type: string, enum: [reading, ready, failed, unread], description: "unread: a picture, film or recording that is stored but not read yet"}
                         reason: {type: string, nullable: true, description: Why a source is failed}
                         sourceUrl: {type: string, nullable: true}
                         fetchedAt: {type: integer, nullable: true, description: Unix time of the last fetch of a link}
