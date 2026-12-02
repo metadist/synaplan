@@ -94,51 +94,81 @@ function sessionsCard(list, flags) {
   return card
 }
 
+function checkLine(ok, label) {
+  return h('p', {
+    class: ok ? 'txt-primary text-sm' : 'text-sm text-red-600 dark:text-red-400',
+    text: `${ok ? '✓' : '✗'} ${label}: ${ok ? t('ok') : t('not_ok')}`,
+  })
+}
+
+function secretLine(set, label) {
+  return h('p', {
+    class: set ? 'txt-secondary text-sm' : 'text-sm text-red-600 dark:text-red-400',
+    text: `${label}: ${set ? t('secret_set') : t('secret_missing')}`,
+  })
+}
+
+function passwordField(id, label) {
+  const input = h('input', {
+    class: FIELD,
+    id,
+    type: 'password',
+    autocomplete: 'new-password',
+    value: '',
+  })
+  return {
+    input,
+    node: h('div', {}, [
+      h('label', { class: 'txt-secondary text-sm', for: id, text: label }),
+      input,
+      h('p', { class: 'txt-secondary text-sm', text: t('secret_keep') }),
+    ]),
+  }
+}
+
+function textField(id, label, value, placeholder) {
+  const input = h('input', { class: FIELD, id, value, placeholder: placeholder || '' })
+  return {
+    input,
+    node: h('div', {}, [h('label', { class: 'txt-secondary text-sm', for: id, text: label }), input]),
+  }
+}
+
+function checkBox(id, label, checked) {
+  const input = h('input', { type: 'checkbox', id })
+  input.checked = checked
+  return {
+    input,
+    node: h('label', { class: 'inline-flex items-center gap-2 txt-primary text-sm', for: id }, [
+      input,
+      h('span', { text: label }),
+    ]),
+  }
+}
+
+function anchor(id, label) {
+  return h('a', { href: `#${id}`, class: 'txt-primary text-sm underline', text: label })
+}
+
 function adminCard(base, status, onSaved) {
   const s = status.settings
-  const card = h('section', { class: 'surface-card rounded-lg p-4' }, [
+  const card = h('section', { class: 'surface-card rounded-lg p-4 grid gap-4' }, [
     h('h2', { class: 'txt-primary text-base font-semibold', text: t('admin') }),
+    h('p', { class: 'txt-secondary text-sm', text: t('offer') }),
+    h('nav', { class: 'flex flex-wrap gap-x-3 gap-y-1', 'aria-label': t('admin') }, [
+      anchor('syn-speech', t('nav_speech')),
+      anchor('syn-jitsi', t('nav_jitsi')),
+      anchor('syn-opentalk', t('nav_opentalk')),
+      anchor('syn-next', t('nav_next')),
+    ]),
   ])
 
-  const checks = h('ul', { class: 'mt-2 text-sm' })
-  const lines = [
-    ['jitsi', 'check_jitsi', !!s.enabled],
-    ['speech', 'check_speech', true],
-  ]
-  for (const [key, label, show] of lines) {
-    if (!show) continue
-    checks.appendChild(
-      h('li', {
-        class: status.checks[key] ? 'txt-primary' : 'text-red-600 dark:text-red-400',
-        text: `${status.checks[key] ? '✓' : '✗'} ${t(label)}: ${status.checks[key] ? t('ok') : t('not_ok')}`,
-      })
-    )
-  }
-  if (s.opentalk_enabled) {
-    const missing = []
-    if (!status.checks.speech) missing.push(t('opentalk_missing_speech'))
-    if (!status.checks.transcriber) missing.push(t('opentalk_missing_secret'))
-    const ready = missing.length === 0
-    checks.appendChild(
-      h('li', {
-        class: ready ? 'txt-primary' : 'text-red-600 dark:text-red-400',
-        text: ready
-          ? `✓ ${t('check_opentalk')}: ${t('ok')}`
-          : `✗ ${t('check_opentalk')}: ${t('opentalk_missing', { what: missing.join('; ') })}`,
-      })
-    )
-  }
-  card.appendChild(h('h3', { class: 'txt-primary text-sm font-semibold mt-3', text: t('checks') }))
-  card.appendChild(checks)
-
-  const enabled = h('input', { type: 'checkbox', id: 'syn-enabled' })
-  enabled.checked = !!s.enabled
-  const share = h('input', { type: 'checkbox', id: 'syn-share' })
-  share.checked = !!s.share_with_participants
-  const captions = h('input', { type: 'checkbox', id: 'syn-captions' })
-  captions.checked = s.captions !== false
-  const opentalk = h('input', { type: 'checkbox', id: 'syn-opentalk' })
-  opentalk.checked = !!s.opentalk_enabled
+  const speech = checkLine(!!status.checks.speech, t('check_speech'))
+  const stt = textField('syn-stt', t('stt_url'), s.stt_url, 'http://stt.example:8080')
+  const sttModel = textField('syn-stt-model', t('stt_model'), s.stt_model, 'whisper')
+  const transcriberSecret = passwordField('syn-transcriber-secret', t('transcriber_secret'))
+  const share = checkBox('syn-share', t('share'), !!s.share_with_participants)
+  const captions = checkBox('syn-captions', t('captions'), s.captions !== false)
   const langs = Object.keys(LANGUAGES).map((code) => {
     const box = h('input', { type: 'checkbox', value: code, id: `syn-lang-${code}` })
     box.checked = s.languages.includes(code)
@@ -157,111 +187,83 @@ function adminCard(base, status, onSaved) {
       return option
     })
   )
-  const folder = h('input', {
-    class: FIELD,
-    id: 'syn-folder',
-    value: s.default_folder,
-    maxlength: '64',
-  })
-  const jitsi = h('input', {
-    class: FIELD,
-    id: 'syn-jitsi',
-    value: s.jitsi_url,
-    placeholder: 'https://meet.example.org',
-  })
-  const stt = h('input', {
-    class: FIELD,
-    id: 'syn-stt',
-    value: s.stt_url,
-    placeholder: 'http://stt.example.svc.cluster.local:8080',
-  })
-  const sttModel = h('input', {
-    class: FIELD,
-    id: 'syn-stt-model',
-    value: s.stt_model,
-    placeholder: 'whisper',
-  })
-  const prosody = h('input', {
-    class: FIELD,
-    id: 'syn-prosody',
-    value: s.prosody_url,
-    placeholder: 'http://jitsi-prosody.example.svc.cluster.local:5280',
-  })
-  const transcriberSecret = h('input', {
-    class: FIELD,
-    id: 'syn-transcriber-secret',
-    type: 'password',
-    autocomplete: 'new-password',
-    value: '',
-  })
-  const message = h('p', { class: 'text-sm mt-2', role: 'status' })
+  const folder = textField('syn-folder', t('default_folder'), s.default_folder, '')
+  folder.input.maxLength = 64
 
-  const form = h('form', { class: 'mt-4 grid gap-3' }, [
-    h(
-      'label',
-      { class: 'inline-flex items-center gap-2 txt-primary text-sm', for: 'syn-enabled' },
-      [enabled, h('span', { text: t('enabled') })]
-    ),
-    h('label', { class: 'inline-flex items-center gap-2 txt-primary text-sm', for: 'syn-share' }, [
-      share,
-      h('span', { text: t('share') }),
+  const enabled = checkBox('syn-enabled', t('enabled'), !!s.enabled)
+  const jitsi = textField('syn-jitsi-url', t('jitsi_url'), s.jitsi_url, 'https://meet.example.org')
+  const prosody = textField(
+    'syn-prosody',
+    t('prosody_url'),
+    s.prosody_url,
+    'http://prosody:5280'
+  )
+  const prosodySecret = passwordField('syn-prosody-secret', t('secret'))
+
+  const opentalk = checkBox('syn-opentalk-on', t('opentalk'), !!s.opentalk_enabled)
+  const opentalkMissing = []
+  if (!status.checks.speech) opentalkMissing.push(t('opentalk_missing_speech'))
+  if (!status.checks.transcriber) opentalkMissing.push(t('opentalk_missing_secret'))
+  const opentalkReady = opentalkMissing.length === 0
+  const opentalkStatus = s.opentalk_enabled
+    ? h('p', {
+        class: opentalkReady ? 'txt-primary text-sm' : 'text-sm text-red-600 dark:text-red-400',
+        text: opentalkReady
+          ? `✓ ${t('check_opentalk')}: ${t('ok')}`
+          : `✗ ${t('check_opentalk')}: ${t('opentalk_missing', { what: opentalkMissing.join('; ') })}`,
+      })
+    : h('p', { class: 'txt-secondary text-sm', text: t('off') })
+
+  const message = h('p', { class: 'text-sm', role: 'status' })
+  const form = h('form', { class: 'grid gap-6' }, [
+    h('section', { id: 'syn-speech', class: 'grid gap-3' }, [
+      h('h3', { class: 'txt-primary text-sm font-semibold', text: t('section_speech') }),
+      h('p', { class: 'txt-secondary text-sm', text: t('section_speech_help') }),
+      speech,
+      stt.node,
+      sttModel.node,
+      h('p', {
+        class: 'txt-secondary text-sm',
+        text: `${t('stt_api_key')}: ${s.stt_api_key ? t('secret_set') : t('secret_none')}`,
+      }),
+      secretLine(!!s.transcriber_secret, t('transcriber_secret')),
+      transcriberSecret.node,
+      h('div', {}, [
+        h('div', { class: 'txt-secondary text-sm', text: t('languages') }),
+        h('div', { class: 'mt-1' }, langs),
+      ]),
+      h('label', { class: 'txt-secondary text-sm', for: 'syn-def-lang', text: t('default_language') }),
+      defLang,
+      folder.node,
+      share.node,
+      captions.node,
     ]),
-    h(
-      'label',
-      { class: 'inline-flex items-center gap-2 txt-primary text-sm', for: 'syn-captions' },
-      [captions, h('span', { text: t('captions') })]
-    ),
-    h(
-      'label',
-      { class: 'inline-flex items-center gap-2 txt-primary text-sm', for: 'syn-opentalk' },
-      [opentalk, h('span', { text: t('opentalk') })]
-    ),
-    h('p', { class: 'txt-secondary text-sm', text: t('opentalk_hint') }),
-    h('div', {}, [
-      h('div', { class: 'txt-secondary text-sm', text: t('languages') }),
-      h('div', { class: 'mt-1' }, langs),
+    h('section', { id: 'syn-jitsi', class: 'grid gap-3 border-t border-light-border/30 dark:border-dark-border/20 pt-4' }, [
+      h('h3', { class: 'txt-primary text-sm font-semibold', text: t('section_jitsi') }),
+      h('p', { class: 'txt-secondary text-sm', text: t('section_jitsi_help') }),
+      enabled.node,
+      s.enabled ? checkLine(!!status.checks.jitsi, t('check_jitsi')) : h('p', { class: 'txt-secondary text-sm', text: t('off') }),
+      jitsi.node,
+      prosody.node,
+      secretLine(!!s.prosody_secret, t('secret')),
+      prosodySecret.node,
     ]),
-    h('label', {
-      class: 'txt-secondary text-sm',
-      for: 'syn-def-lang',
-      text: t('default_language'),
-    }),
-    defLang,
-    h('label', { class: 'txt-secondary text-sm', for: 'syn-folder', text: t('default_folder') }),
-    folder,
-    h('label', { class: 'txt-secondary text-sm', for: 'syn-jitsi', text: t('jitsi_url') }),
-    jitsi,
-    h('label', { class: 'txt-secondary text-sm', for: 'syn-stt', text: t('stt_url') }),
-    stt,
-    h('label', { class: 'txt-secondary text-sm', for: 'syn-stt-model', text: t('stt_model') }),
-    sttModel,
-    h('p', {
-      class: 'txt-secondary text-sm',
-      text: `${t('stt_api_key')}: ${s.stt_api_key ? t('secret_set') : t('secret_none')}`,
-    }),
-    h('label', { class: 'txt-secondary text-sm', for: 'syn-prosody', text: t('prosody_url') }),
-    prosody,
-    h('p', {
-      class: 'txt-secondary text-sm',
-      text: `${t('secret')}: ${s.prosody_secret ? t('secret_set') : t('secret_missing')}`,
-    }),
-    h('p', {
-      class: s.transcriber_secret
-        ? 'txt-secondary text-sm'
-        : 'text-sm text-red-600 dark:text-red-400',
-      text: `${t('transcriber_secret')}: ${s.transcriber_secret ? t('secret_set') : t('secret_missing')}`,
-    }),
-    h('label', {
-      class: 'txt-secondary text-sm',
-      for: 'syn-transcriber-secret',
-      text: t('transcriber_secret'),
-    }),
-    transcriberSecret,
-    h('p', { class: 'txt-secondary text-sm', text: t('secret_keep') }),
+    h('section', { id: 'syn-opentalk', class: 'grid gap-3 border-t border-light-border/30 dark:border-dark-border/20 pt-4' }, [
+      h('h3', { class: 'txt-primary text-sm font-semibold', text: t('section_opentalk') }),
+      h('p', { class: 'txt-secondary text-sm', text: t('opentalk_hint') }),
+      opentalk.node,
+      opentalkStatus,
+    ]),
+    h('section', { id: 'syn-next', class: 'grid gap-2 border-t border-light-border/30 dark:border-dark-border/20 pt-4' }, [
+      h('h3', { class: 'txt-primary text-sm font-semibold', text: t('section_next') }),
+      h('p', { class: 'txt-secondary text-sm', text: t('section_next_help') }),
+      h('p', { class: 'txt-secondary text-sm', text: `${t('next_talk')}: ${t('next_later')}` }),
+      h('p', { class: 'txt-secondary text-sm', text: `${t('next_bbb')}: ${t('next_later')}` }),
+    ]),
     h('div', {}, [
       h('button', {
         type: 'submit',
-        class: 'btn-primary px-4 py-2.5 rounded-lg text-sm font-medium',
+        class: 'btn-primary px-4 py-2.5 text-sm font-medium',
         text: t('save'),
       }),
     ]),
@@ -270,26 +272,27 @@ function adminCard(base, status, onSaved) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault()
     const body = {
-      enabled: enabled.checked,
-      share_with_participants: share.checked,
-      captions: captions.checked,
-      opentalk_enabled: opentalk.checked,
+      enabled: enabled.input.checked,
+      share_with_participants: share.input.checked,
+      captions: captions.input.checked,
+      opentalk_enabled: opentalk.input.checked,
       languages: langs
         .map((l) => l.querySelector('input'))
         .filter((b) => b.checked)
         .map((b) => b.value),
       default_language: defLang.value,
-      default_folder: folder.value,
-      jitsi_url: jitsi.value,
-      stt_url: stt.value,
-      stt_model: sttModel.value,
-      prosody_url: prosody.value,
+      default_folder: folder.input.value,
+      jitsi_url: jitsi.input.value,
+      stt_url: stt.input.value,
+      stt_model: sttModel.input.value,
+      prosody_url: prosody.input.value,
     }
-    if (transcriberSecret.value !== '') body.transcriber_secret = transcriberSecret.value
+    if (transcriberSecret.input.value !== '') body.transcriber_secret = transcriberSecret.input.value
+    if (prosodySecret.input.value !== '') body.prosody_secret = prosodySecret.input.value
     const res = await call(base, 'PUT', '/admin/settings', body)
     message.className = res.ok
-      ? 'txt-primary text-sm mt-2'
-      : 'text-sm mt-2 text-red-600 dark:text-red-400'
+      ? 'txt-primary text-sm'
+      : 'text-sm text-red-600 dark:text-red-400'
     message.textContent = res.ok ? t('saved') : res.data.message || t('error')
     if (res.ok) onSaved(res.data)
   })

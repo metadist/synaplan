@@ -11,6 +11,7 @@ import {
   CpuChipIcon,
   FolderIcon,
   IdentificationIcon,
+  LanguageIcon,
   PuzzlePieceIcon,
   ShieldCheckIcon,
   Squares2X2Icon,
@@ -381,6 +382,12 @@ export function useNavItems() {
           path: '/admin/config',
           label: t('nav.adminSystemConfig'),
           icon: Cog6ToothIcon,
+        },
+        {
+          key: 'admin-meeting-notes',
+          path: '/plugins/synascriber',
+          label: t('nav.adminMeetingNotes'),
+          icon: LanguageIcon,
         },
       ]
 

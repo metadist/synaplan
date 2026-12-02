@@ -1,6 +1,6 @@
 # Meeting subtitles
 
-This plugin is Synaplan's side of subtitles for **Jitsi** and for **OpenTalk**.
+This plugin is Synaplan's side of subtitles for **Jitsi** and for **OpenTalk**. **Nextcloud Talk** and **BigBlueButton** follow. An administrator opens **Admin → Meeting notes**. The page is **Speech**, then **Jitsi**, then **OpenTalk**, then **Next**.
 
 An administrator installs it by starting one small program and telling the meeting app where that program is. Jitsi and OpenTalk each need their own program.
 
