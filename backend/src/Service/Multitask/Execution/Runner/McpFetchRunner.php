@@ -13,6 +13,7 @@ use App\Service\Mcp\McpArgumentSchema;
 use App\Service\Mcp\McpClient;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpFetchArguments;
+use App\Service\Mcp\McpToolAnnotations;
 use App\Service\Mcp\McpToolPrompt;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Notion\NotionImageAttach;
@@ -646,19 +647,16 @@ final readonly class McpFetchRunner implements TaskRunner
 
     /**
      * Pull-only v1: refuse tools that DECLARE themselves mutating via the
-     * spec's tool annotations. Tools without annotations are allowed — most
-     * read tools don't carry them, and the planner catalog only offered
-     * read-safe entries in the first place.
+     * spec's tool annotations, an additive write (`destructiveHint: false`
+     * without `readOnlyHint: true`) too. Tools without annotations are
+     * allowed — most read tools don't carry them, and the planner catalog
+     * only offered read-safe entries in the first place.
      *
      * @param array<string, mixed> $annotations
      */
     private function isMutatingTool(array $annotations): bool
     {
-        if (false === ($annotations['readOnlyHint'] ?? null)) {
-            return true;
-        }
-
-        return true === ($annotations['destructiveHint'] ?? null);
+        return McpToolAnnotations::changesSomething($annotations);
     }
 
     /**

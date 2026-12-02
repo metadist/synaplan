@@ -1102,7 +1102,7 @@ final class DagExecutorTest extends TestCase
         $servers = $this->createMock(McpServerConfigRepository::class);
         $servers->method('findByIdAndUser')->willReturn($server);
         $registry = $this->createMock(McpToolRegistry::class);
-        $registry->method('refresh')->willReturn([['name' => 'search', 'description' => 'Search', 'inputSchema' => ['type' => 'object'], 'annotations' => []]]);
+        $registry->method('refresh')->willReturn([['name' => 'search', 'description' => 'Search', 'inputSchema' => ['type' => 'object'], 'annotations' => ['readOnlyHint' => true]]]);
         $executor = new DagExecutor(
             new RunnerRegistry([$runner]),
             new ResultAssembler(),
