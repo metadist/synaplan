@@ -12,7 +12,6 @@ const props = defineProps<{
   micLevel: number
   outLevel: number
   muted: boolean
-  captionText: string
   media?: LiveStageMediaItem[]
 }>()
 
@@ -45,16 +44,6 @@ const media = computed(() => props.media ?? [])
       >
         {{ statusHint }}
       </p>
-      <!-- The spoken line always shows while there is one. -->
-      <Transition name="live-caption">
-        <p
-          v-if="captionText"
-          class="max-w-md text-center text-sm txt-secondary line-clamp-2"
-          data-testid="live-voice-caption"
-        >
-          {{ captionText }}
-        </p>
-      </Transition>
     </div>
     <Transition name="live-media">
       <div v-if="media.length > 0" class="live-voice-stage__media md:hidden">
@@ -66,7 +55,7 @@ const media = computed(() => props.media ?? [])
 
 <style scoped>
 /* On a phone the circle is the middle of the screen, not of the space
-   left above the controls. The status and the spoken preview sit under
+   left above the controls. The status sits under
    it. Wider windows keep the circle at the top, above the conversation. */
 @media (max-width: 767px) {
   .live-voice-stage__orb {
@@ -135,16 +124,6 @@ const media = computed(() => props.media ?? [])
 
 .live-media-enter-from,
 .live-media-leave-to {
-  opacity: 0;
-}
-
-.live-caption-enter-active,
-.live-caption-leave-active {
-  transition: opacity 200ms ease;
-}
-
-.live-caption-enter-from,
-.live-caption-leave-to {
   opacity: 0;
 }
 </style>

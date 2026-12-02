@@ -1,3 +1,4 @@
+import { liveVoiceControls } from './control'
 import {
   applyControlMessage,
   throwIfLiveVoiceAborted,
@@ -141,9 +142,7 @@ export async function openDirectVoice(input: {
         socket.send(JSON.stringify({ type: next ? 'mute' : 'unmute' }))
       }
     },
-    sendEnd() {
-      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'end' }))
-    },
+    ...liveVoiceControls(socket),
     close() {
       input.signal?.removeEventListener('abort', stop)
       stop()

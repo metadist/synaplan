@@ -1,3 +1,4 @@
+import { liveVoiceControls } from './control'
 import type { ApiLoadedMessageRow } from '@/utils/messageMapper'
 
 /**
@@ -61,6 +62,8 @@ export interface LiveVoiceSocketHandlers {
 export interface LiveVoiceAudioSession {
   setMuted: (muted: boolean) => void
   sendEnd: () => void
+  /** What a render made is on the screen now; the voice may say so. */
+  sendArtifactShown: (messageId: number) => void
   close: () => void
 }
 
@@ -235,9 +238,7 @@ export async function openLiveVoiceAudio(input: {
         socket.send(JSON.stringify({ type: next ? 'mute' : 'unmute' }))
       }
     },
-    sendEnd() {
-      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'end' }))
-    },
+    ...liveVoiceControls(socket),
     close() {
       input.signal?.removeEventListener('abort', stopTracks)
       stopTracks()

@@ -14,6 +14,7 @@ export function createServer(options = {}) {
     idleSeconds: options.idleSeconds ?? process.env.IDLE_SECONDS ?? 120,
     reconnectGraceMs: options.reconnectGraceMs,
     artifactPollMs: options.artifactPollMs,
+    artifactShownWaitMs: options.artifactShownWaitMs,
     finalUsageMs: options.finalUsageMs,
     fetch: options.fetch ?? globalThis.fetch,
     adapterFor: options.adapterFor ?? ((provider, model) => adapterFor(provider, process.env, model)),

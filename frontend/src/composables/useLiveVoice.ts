@@ -19,6 +19,8 @@ import {
   type LiveVoiceAudioSession,
   type LiveVoiceSocketHandlers,
 } from '@/services/liveVoice/audio'
+import { createArtifactShownTracker } from '@/services/liveVoice/artifactShown'
+import { followLiveCall } from '@/services/liveVoice/callState'
 import { liveVoiceSocketUrl } from '@/services/liveVoice/socket-url'
 import { openDirectVoice } from '@/services/liveVoice/webrtc'
 import { voiceCompany } from '@/services/liveVoice/company'
@@ -63,11 +65,14 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   const level = ref(0)
   const outLevel = ref(0)
   const secondsLeft = ref<number | null>(null)
-  const captionText = ref('')
   const activeModel = ref<LiveVoiceModel | null>(null)
   const budgetWarn = ref(false)
   const budgetWrap = ref(false)
   let audio: LiveVoiceAudioSession | null = null
+  const shownArtifacts = createArtifactShownTracker(
+    () => history.messages,
+    (id) => audio?.sendArtifactShown(id)
+  )
   let mic: MediaStream | null = null
   let audioContext: AudioContext | null = null
   let captureAbort: AbortController | null = null
@@ -84,6 +89,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   let spokenLocalIds = new Set<string>()
 
   const active = computed(() => phase.value !== 'idle')
+  followLiveCall(phase)
   const company = computed(() =>
     voiceCompany(activeModel.value?.provider ?? defaultModel()?.provider ?? '')
   )
@@ -135,7 +141,6 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   }
 
   function showTurn(role: 'user' | 'assistant', text: string, final: boolean) {
-    captionText.value = text
     if (incognito.active || text.trim() === '') return
     const existing = liveTurns[role]
     if (existing) {
@@ -163,6 +168,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   async function showArtifact(artifact: LiveVoiceArtifact): Promise<void> {
     if (artifact.messageId !== undefined && chats.activeChatId !== sessionChatId) return
     await history.insertSpokenArtifact(artifact)
+    shownArtifacts.track(artifact)
     if (artifact.state === 'running' && !incognito.active) void mediaJobs.loadActive()
   }
 
@@ -223,6 +229,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
 
   function teardown() {
     clearTimeout(connectTimer)
+    shownArtifacts.stop()
     closeLiveTurns()
     const current = audio
     audio = null
@@ -286,7 +293,6 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     muted.value = false
     budgetWarn.value = false
     budgetWrap.value = false
-    captionText.value = ''
     const run = ++liveRun
     spokenLocalIds = new Set()
     captureAbort?.abort()
@@ -548,7 +554,6 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     level,
     outLevel,
     secondsLeft,
-    captionText,
     activeModel,
     budgetWarn,
     budgetWrap,

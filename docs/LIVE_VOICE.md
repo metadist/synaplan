@@ -41,32 +41,33 @@ The sidecar holds one provider socket per session. A second socket for a session
 
 Connect to `wsUrl`. Send PCM16 mono as binary frames at `audio.inRate`. Send text frames for control:
 
-| Client | Meaning |
-| --- | --- |
-| `{ "type": "mute" }` | Stop sending audio to the provider |
-| `{ "type": "unmute" }` | Send audio again |
-| `{ "type": "interrupt" }` | Barge in |
-| `{ "type": "end" }` | The person hung up |
+| Client                                      | Meaning                                                                |
+| ------------------------------------------- | ---------------------------------------------------------------------- |
+| `{ "type": "mute" }`                        | Stop sending audio to the provider                                     |
+| `{ "type": "unmute" }`                      | Send audio again                                                       |
+| `{ "type": "interrupt" }`                   | Barge in                                                               |
+| `{ "type": "artifact_shown", "messageId" }` | The result of a render is on the screen; the voice may say it is ready |
+| `{ "type": "end" }`                         | The person hung up                                                     |
 
 The server sends:
 
-| Server | Meaning |
-| --- | --- |
-| `{ "type": "ready", "audio", "allowedSeconds" }` | The provider session is up |
-| `{ "type": "transcript", "role", "text", "final" }` | A closed caption |
-| binary | PCM16 from the provider at `audio.outRate` |
-| `{ "type": "interrupted" }` | The model stopped speaking |
-| `{ "type": "usage", "seconds", "secondsLeft" }` | Cumulative time |
-| `{ "type": "warn", "secondsLeft" }` | About a minute of budget left |
-| `{ "type": "wrap_up" }` | One goodbye sentence, then the socket closes |
+| Server                                                                 | Meaning                                                                                                                       |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `{ "type": "ready", "audio", "allowedSeconds" }`                       | The provider session is up                                                                                                    |
+| `{ "type": "transcript", "role", "text", "final" }`                    | What was said; it becomes the chat messages, the call screen shows no caption line                                            |
+| binary                                                                 | PCM16 from the provider at `audio.outRate`                                                                                    |
+| `{ "type": "interrupted" }`                                            | The model stopped speaking                                                                                                    |
+| `{ "type": "usage", "seconds", "secondsLeft" }`                        | Cumulative time                                                                                                               |
+| `{ "type": "warn", "secondsLeft" }`                                    | About a minute of budget left                                                                                                 |
+| `{ "type": "wrap_up" }`                                                | One goodbye sentence, then the socket closes                                                                                  |
 | `{ "type": "artifact", "artifact": { "type", "state", "messageId" } }` | Synaplan made a picture, video, audio or document. `messageId` is the chat row to show; an incognito call sends `row` instead |
-| `{ "type": "ended", "reason" }` | The conversation is over. A dropped tab may close before this frame arrives |
+| `{ "type": "ended", "reason" }`                                        | The conversation is over. A dropped tab may close before this frame arrives                                                   |
 
 Closing the socket without `end` is a dropped tab. The sidecar closes the provider and posts `network_lost`. A CarPlay client is the exception: the sidecar keeps the provider session for 20 seconds and the app reconnects with a fresh ticket for the same session. After 20 seconds it posts `network_lost`. A web or phone tab still ends immediately. Reasons are `user_end`, `idle`, `max_duration`, `limit_budget`, `provider_error`, `network_lost`, `capacity`, `admin_disabled`.
 
 GPT-Live uses client delegation. Gemini Live uses the tool `consult_synaplan`. Both come back through `POST /internal/voice/sessions/{id}/delegate`. The answer is spoken. It is not a separate `MESSAGES` usage row. Its cost is added to the one `VOICE_LIVE` row.
 
-The delegated question runs through the same sorter as a typed one, so "draw a fox" reaches the media generator and "write a report" reaches the document writer. That result cannot be spoken. Synaplan stores it as the same reply the typed chat shows (file, background-job banner, prompt, models and cost) and returns a short English sentence instead of the storage marker, for example "I am creating the image now. It will appear in the chat in a moment." The voice model says it in the language being spoken. The delegate response carries `artifact` (`type`, `state`, `messageId`); the sidecar forwards it as the `artifact` frame and the browser inserts that row after the question. A background render is moved to that row, so its banner resolves and the jobs tray shows it. The render is billed like a typed one (`IMAGES`, `VIDEOS`, `AUDIOS`), not on the `VOICE_LIVE` row. An incognito call stores nothing and sends the row itself. While a render started in the call is still running, the sidecar asks `POST /internal/voice/sessions/{id}/artifacts/{messageId}` every three seconds (at most four renders per call, at most 15 minutes each). The answer is `running`, `completed`, `failed`, or `unknown` for a row the session did not make. On `completed` or `failed` the voice says so on its own: GPT-Live gets `session.commentary.append` with `delegation_id: null`, GPT-Realtime gets a system item and `response.create` once no reply is in progress and the person is not speaking. A provider that refuses the announcement loses only that sentence, not the call. Gemini Live, xAI and compatible endpoints do not announce yet. The browser cannot trigger an announcement. With background jobs turned off, a render can outlast Gemini's 20-second tool timeout; the message still appears, only the spoken sentence may be generic.
+The delegated question runs through the same sorter as a typed one, so "draw a fox" reaches the media generator and "write a report" reaches the document writer. That result cannot be spoken. Synaplan stores it as the same reply the typed chat shows (file, background-job banner, prompt, models and cost) and returns a short English sentence instead of the storage marker, for example "I am creating the image now. It will appear in the chat in a moment." The voice model says it in the language being spoken. The delegate response carries `artifact` (`type`, `state`, `messageId`); the sidecar forwards it as the `artifact` frame and the browser inserts that row after the question. A background render is moved to that row, so its banner resolves and the jobs tray shows it. The render is billed like a typed one (`IMAGES`, `VIDEOS`, `AUDIOS`), not on the `VOICE_LIVE` row. An incognito call stores nothing and sends the row itself. While a render started in the call is still running, the sidecar asks `POST /internal/voice/sessions/{id}/artifacts/{messageId}` every three seconds (at most four renders per call, at most 15 minutes each). The answer is `running`, `completed`, `failed`, or `unknown` for a row the session did not make. The browser reports `artifact_shown` once the result is on its screen (a picture after it has loaded), and the sidecar then asks at once instead of at the next poll. On `failed` the voice says so on its own. On `completed` it says so when the browser has reported the result, or after four seconds for a client that never reports: GPT-Live gets `session.commentary.append` with `delegation_id: null`, GPT-Realtime gets a system item and `response.create` once no reply is in progress and the person is not speaking. A provider that refuses the announcement loses only that sentence, not the call. Gemini Live, xAI and compatible endpoints do not announce yet. The browser cannot trigger an announcement. With background jobs turned off, a render can outlast Gemini's 20-second tool timeout; the message still appears, only the spoken sentence may be generic.
 
 ## Direct connection
 

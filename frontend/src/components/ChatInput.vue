@@ -2121,7 +2121,6 @@ const {
   level: liveLevel,
   outLevel: liveOutLevel,
   secondsLeft: liveSecondsLeft,
-  captionText: liveCaptionText,
   activeModel: liveModel,
   budgetWarn: liveBudgetWarn,
   budgetWrap: liveBudgetWrap,
@@ -2171,7 +2170,7 @@ const liveStatus = computed(() => {
   return t('chatInput.liveVoice.listening')
 })
 
-/** The orb, status and caption line the chat shows above the messages while a conversation runs. */
+/** The orb and status the chat shows above the messages while a conversation runs. */
 const liveStage = computed<LiveVoiceStageState | null>(() => {
   if (!liveActive.value || livePhase.value === 'ended') return null
   return {
@@ -2181,7 +2180,6 @@ const liveStage = computed<LiveVoiceStageState | null>(() => {
     micLevel: liveLevel.value,
     outLevel: liveOutLevel.value,
     muted: liveMuted.value,
-    captionText: liveCaptionText.value,
   }
 })
 

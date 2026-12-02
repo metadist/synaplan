@@ -24,6 +24,7 @@ test('a finished render is announced once, after it was still running', async ()
     announce: (text) => said.push(text),
     isOver: () => false,
     pollMs: 1,
+    shownWaitMs: 1,
   })
 
   watch(running(55))
@@ -32,6 +33,66 @@ test('a finished render is announced once, after it was still running', async ()
   await new Promise((resolve) => setTimeout(resolve, 20))
 
   assert.deepEqual(said, ['The video you asked for is ready now. It is on the screen.'])
+})
+
+test('a finished picture is announced when the client shows it, not before', async () => {
+  const said = []
+  let asked = 0
+  const watch = createArtifactWatch({
+    check: async () => {
+      asked += 1
+      return { type: 'image', state: 'completed' }
+    },
+    announce: (text) => said.push(text),
+    isOver: () => false,
+    pollMs: 1,
+    shownWaitMs: 60_000,
+  })
+
+  watch(running(8, 'image'))
+  await waitFor(() => asked === 1)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.deepEqual(said, [])
+
+  watch.shown(8)
+  watch.shown(8)
+  assert.deepEqual(said, ['The image you asked for is ready now. It is on the screen.'])
+})
+
+test('a client that shows the picture before the next poll is asked about at once', async () => {
+  const said = []
+  let state = 'running'
+  const watch = createArtifactWatch({
+    check: async () => ({ type: 'image', state }),
+    announce: (text) => said.push(text),
+    isOver: () => false,
+    pollMs: 60_000,
+    shownWaitMs: 60_000,
+  })
+
+  watch(running(9, 'image'))
+  state = 'completed'
+  watch.shown(9)
+  await waitFor(() => said.length > 0)
+
+  assert.deepEqual(said, ['The image you asked for is ready now. It is on the screen.'])
+})
+
+test('a client that never reports is not waited for longer than the limit', async () => {
+  const said = []
+  const watch = createArtifactWatch({
+    check: async () => ({ type: 'video', state: 'completed' }),
+    announce: (text) => said.push(text),
+    isOver: () => false,
+    pollMs: 1,
+    shownWaitMs: 5,
+  })
+
+  watch(running(10))
+  watch.shown(999)
+  await waitFor(() => said.length > 0)
+
+  assert.equal(said.length, 1)
 })
 
 test('a failed render is said as failed', async () => {

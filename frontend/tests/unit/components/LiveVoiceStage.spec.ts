@@ -15,7 +15,6 @@ const mountStage = (media?: LiveStageMediaItem[]) =>
       micLevel: 0,
       outLevel: 0,
       muted: false,
-      captionText: '',
       media,
     },
     global: { plugins: [i18n], stubs: { LiveVoiceOrb: true } },

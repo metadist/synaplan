@@ -278,6 +278,7 @@ export function handleConnection(socket, request, deps) {
     },
     isOver: () => ended,
     pollMs: deps.artifactPollMs,
+    shownWaitMs: deps.artifactShownWaitMs,
   })
 
   const ask = async (question, reply) => {
@@ -491,6 +492,7 @@ export function handleConnection(socket, request, deps) {
       adapter.unmute?.()
     }
     if (message.type === 'interrupt') adapter.interrupt()
+    if (message.type === 'artifact_shown') watchArtifact.shown(message.messageId)
     if (message.type === 'end') void finish('user_end')
   }
   socket.on('message', onMessage)
