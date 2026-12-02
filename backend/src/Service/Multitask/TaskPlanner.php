@@ -337,7 +337,8 @@ final readonly class TaskPlanner
         // Dynamic blocks (mcp_fetch) additionally receive the resolved routing
         // topic + its metadata so per-prompt gates (`tool_mcp`) decide whether
         // their sub-catalog is injected at all (plan 09 §3.2).
-        $capabilityList = $this->skillCatalog->renderCapabilityList($userId, $this->catalogContext($userId, $options));
+        $turn = null === $message ? [] : ['message_text' => (string) $message->getText(), 'message' => $message];
+        $capabilityList = $this->skillCatalog->renderCapabilityList($userId, $this->catalogContext($userId, $options) + $turn);
 
         if (null !== $this->officePdfRouting) {
             $topicsWithDesc = $this->officePdfRouting->decorateTopics($topicsWithDesc);

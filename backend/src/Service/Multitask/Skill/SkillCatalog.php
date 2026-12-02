@@ -72,8 +72,10 @@ final class SkillCatalog
      *
      * @param array<string, mixed> $context per-turn render context for dynamic
      *                                      blocks: `topic` (resolved routing
-     *                                      topic) and `topic_metadata` (its
-     *                                      BPROMPTMETA key/value map)
+     *                                      topic), `topic_metadata` (its
+     *                                      BPROMPTMETA key/value map),
+     *                                      `message_text` and `message` (the
+     *                                      turn's message and its entity)
      */
     public function renderCapabilityList(?int $userId = null, array $context = []): string
     {

@@ -249,7 +249,7 @@ final class McpActionRunnerTest extends TestCase
         $note = ($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true]]);
         self::assertIsString($note);
         self::assertStringContainsString('server_id 5 "Confluence"', $note);
-        self::assertStringContainsString('create_page(title, content)', $note);
+        self::assertStringContainsString('create_page(optional: title: string, content: string)', $note);
         self::assertStringNotContainsString('search_pages', $note, 'read tools belong to mcp_fetch, not mcp_action');
         self::assertStringContainsString('delete_page', $note, 'destructive tools are offered; the gate asks before they run');
 

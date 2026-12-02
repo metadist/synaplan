@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Multitask\Execution\Recovery;
+
+use App\Entity\McpServerConfig;
+use App\Repository\McpServerConfigRepository;
+use App\Service\Mcp\McpArgumentCheck;
+use App\Service\Mcp\McpToolRegistry;
+use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\TaskRunner;
+use App\Service\Multitask\Plan\Capability;
+use App\Service\Multitask\Plan\TaskNode;
+use Psr\Log\LoggerInterface;
+
+/**
+ * A second try for a connected system's read that went wrong because of its
+ * arguments.
+ *
+ * Two cases: the system refused the call with an error (it writes those for
+ * models: "metric aggregation needs a numeric field"), or it answered but
+ * the arguments held fields the tool's schema does not have, which a system
+ * drops without a word. A model reads the tool as the system describes it
+ * now, the arguments and the problem, and corrects the arguments; the call
+ * runs once more through the same runner, so every gate runs again.
+ *
+ * One try per step, paid from the turn's recovery budget it shares with
+ * {@see SearchRecovery}. Only reads: a write that failed may have changed
+ * something. A corrected call asks for what the plan asked for, so a write
+ * step that uses the result keeps its target.
+ */
+final readonly class ToolCallRecovery
+{
+    /** Result metadata a runner sets on a call this class may correct. */
+    public const META = 'tool_call';
+
+    /** Result metadata of a call that ran with corrected arguments. */
+    public const META_CORRECTED = 'arguments_corrected';
+
+    public function __construct(
+        private ToolArgumentRepair $repair,
+        private McpServerConfigRepository $servers,
+        private McpToolRegistry $toolRegistry,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /**
+     * @param (callable(): void)|null $onRetry fired before the corrected call
+     */
+    public function recover(TaskRunner $runner, TaskNode $node, NodeContext $context, NodeResult $result, ?callable $onRetry = null): NodeResult
+    {
+        $call = $result->metadata[self::META] ?? null;
+        if (Capability::McpFetch !== $node->capability || !is_array($call)) {
+            return $result;
+        }
+        $problem = $this->problem($result, $call);
+        if (null === $problem || !$context->canSpendRecovery()) {
+            return $result;
+        }
+
+        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $serverId = is_numeric($node->params['server_id'] ?? null) ? (int) $node->params['server_id'] : 0;
+        $toolName = is_string($node->params['tool'] ?? null) ? trim($node->params['tool']) : '';
+        $tool = $this->currentTool($serverId, $userId, $toolName);
+        $sent = is_array($call['arguments'] ?? null) ? self::stringKeys($call['arguments']) : [];
+        if (null === $tool) {
+            return $result;
+        }
+
+        $corrected = $this->repair->correct((string) $context->message->getText(), $tool, $sent, $problem, $userId);
+        if (null === $corrected) {
+            $this->logger->info('ToolCallRecovery: no correction', ['node' => $node->id, 'tool' => $toolName]);
+
+            return $result;
+        }
+        $context->spendRecovery();
+        $this->logger->info('ToolCallRecovery: calling again with corrected arguments', [
+            'node' => $node->id,
+            'server_id' => $serverId,
+            'tool' => $toolName,
+        ]);
+        if (null !== $onRetry) {
+            $onRetry();
+        }
+
+        $retried = $runner->run(new TaskNode($node->id, $node->capability, $node->dependsOn, ['arguments' => $corrected] + $node->inputs, $node->params), $context);
+        if (!$retried->isSuccessful() && $result->isSuccessful()) {
+            return $result;
+        }
+        $metadata = $retried->metadata;
+        unset($metadata[self::META]);
+        $metadata['trace_input'] = ['arguments' => $corrected];
+        $metadata[self::META_CORRECTED] = true;
+
+        return new NodeResult($retried->status, $retried->text, $retried->files, $metadata, $retried->error);
+    }
+
+    /**
+     * What the model gets to read, or null when there is nothing to correct.
+     *
+     * @param array<mixed> $call
+     */
+    private function problem(NodeResult $result, array $call): ?string
+    {
+        $problems = is_array($call['problems'] ?? null) ? $call['problems'] : [];
+        $listed = McpArgumentCheck::describe(array_values(array_filter($problems, static fn (mixed $problem): bool => is_array($problem)
+            && is_string($problem['kind'] ?? null) && is_string($problem['text'] ?? null))));
+        $error = is_string($call['error'] ?? null) ? trim($call['error']) : '';
+
+        if ($result->isReportableFailure() && '' !== $error) {
+            return '' === $listed ? $error : $error."\n\nFields that do not match the schema:\n".$listed;
+        }
+        if ($result->isSuccessful() && '' !== $listed) {
+            return "The system answered, but ignored fields it does not have:\n".$listed;
+        }
+
+        return null;
+    }
+
+    /**
+     * The tool as the system describes it now: read again, because a tool
+     * list kept from before an update would correct the call against an old
+     * schema. The kept list when the system cannot be asked.
+     *
+     * @return array{name: string, description: string, inputSchema: array<string, mixed>}|null
+     */
+    private function currentTool(int $serverId, int $userId, string $toolName): ?array
+    {
+        $server = $this->server($serverId, $userId);
+        if (null === $server || '' === $toolName) {
+            return null;
+        }
+        try {
+            $tools = $this->toolRegistry->refresh($server);
+        } catch (\Throwable $e) {
+            $this->logger->info('ToolCallRecovery: tool list not refreshed', ['server_id' => $serverId, 'error' => $e->getMessage()]);
+            $tools = $this->toolRegistry->toolsFor($server);
+        }
+        foreach ($tools as $tool) {
+            if ($tool['name'] === $toolName) {
+                return ['name' => $tool['name'], 'description' => $tool['description'], 'inputSchema' => $tool['inputSchema']];
+            }
+        }
+
+        return null;
+    }
+
+    private function server(int $serverId, int $userId): ?McpServerConfig
+    {
+        if ($serverId <= 0 || $userId <= 0) {
+            return null;
+        }
+        $server = $this->servers->findByIdAndUser($serverId, $userId) ?? $this->toolRegistry->sharedServer($serverId, $userId);
+
+        return null !== $server && $server->isEnabled() ? $server : null;
+    }
+
+    /**
+     * @param array<mixed> $arguments
+     *
+     * @return array<string, mixed>
+     */
+    private static function stringKeys(array $arguments): array
+    {
+        $out = [];
+        foreach ($arguments as $key => $value) {
+            $out[(string) $key] = $value;
+        }
+
+        return $out;
+    }
+}
