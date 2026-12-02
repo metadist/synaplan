@@ -2079,10 +2079,12 @@ The user message is a JSON object:
 
 Return {"arguments": { ... }}: the arguments again, corrected so that the call answers the question.
 - Fix exactly what "problem" names, and keep what was right.
+- A name, id, value or filter the system does not know (a space, a folder, a sort field) is an argument problem: leave an optional one out, or take one the schema describes.
+- An error that names no argument ("Not Implemented", "bad request"): leave out the optional argument the question needs least, such as a sort order, and keep the rest.
 - Use only fields the schema has, with the types and values its descriptions allow. Never invent a field.
 - Read the descriptions in the schema: they say which field takes which kind of value.
 
-Return {"give_up": true} when the problem is not about the arguments (no permission, sign-in, the system is down, nothing exists to find), or when you cannot name a call that would work. Never return "sent" unchanged.
+Return {"give_up": true} only when the problem is access (no permission, sign in again) or the system cannot be reached. Never return "sent" unchanged.
 PROMPT;
     }
 

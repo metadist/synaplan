@@ -21,6 +21,7 @@ Environment (defaults are the dev stack and its test realm):
   KC_CLIENT_ID / KC_CLIENT_SECRET / KC_USER / KC_PASSWORD
   QUESTION, EXPECT             the question and the words a right answer names, in order
   FOLLOW_UP, FOLLOW_UP_EXPECT  the same for the follow-up
+  PROBE_MEMORIES=1             let the turns read the person's memories (off by default)
 """
 
 import argparse
@@ -83,6 +84,10 @@ class Chat:
 
     def ask(self, chat_id: int, text: str) -> list[dict]:
         body = {"message": text, "userId": str(self.user_id), "chatId": str(chat_id), "language": "en"}
+        # Earlier runs leave their answers in the person's memories and digests;
+        # a run that recalls them measures the memory, not the connection.
+        if os.environ.get("PROBE_MEMORIES") != "1":
+            body["disableMemories"] = "1"
         request = urllib.request.Request(
             API + "/api/v1/messages/stream",
             data=json.dumps(body).encode(),
