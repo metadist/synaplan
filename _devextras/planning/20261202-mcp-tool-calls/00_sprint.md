@@ -19,17 +19,22 @@ MCP server; OpenCloud is the first one we measure.
   web chat's own path (Keycloak session cookie, `POST /api/v1/messages/stream`)
   and counts the answers that name the expected artists.
 - Five runs per row are a sample, not a statistic. Answer model: Claude
-  Sonnet 5 (default CHAT); model for corrections: default TOOLS.
+  Sonnet 5 (default CHAT); model for corrections: default TOOLS (Claude
+  Sonnet 5). The probe leaves the person's memories out: batches with them
+  scored higher, because the memories held the answers of earlier runs.
 
-| Planner (PLAN) | Before (PoC, main) | After this PR |
-| -------------- | ------------------ | ------------- |
-| Qwen 3.8 27B (Cerebras) | 3/5, follow-up 3/5 — every miss a refused call | 5/5, follow-up 4/5 — the miss: the answer model compared wrongly |
-| gpt-oss-120b (Groq, the local default) | 0/5, follow-up 0/5 | 5/5 and 3/5 in two batches, the correction ran 11 times; follow-up 1/5 and 1/5 |
+| Planner (PLAN) | Before (PoC on main) | After this PR, memories off |
+| -------------- | -------------------- | --------------------------- |
+| Qwen 3.8 27B (Cerebras) | 3/5, follow-up 3/5; every miss a refused call | 5/5, follow-up "sorted by playing time" 5/5; the correction ran 3 times, each retried call answered |
+| gpt-oss-120b (Groq, the local default) | 0/5, follow-up 0/5 | 2/5 in two batches, follow-up 1/5 in both |
 
-gpt-oss-120b's remaining misses are not errors: it plans a word search
-("artist shortest playing time") that comes back empty, or keeps a guessed
-space name. Neither a schema nor a correction of a refused call reaches
-those; a tool loop does (S2).
+gpt-oss-120b's remaining misses are not refused arguments: it plans a word
+search ("artist longest playing time") that comes back empty, guesses a
+space name, or sorts by a field the server does not implement, which
+OpenCloud answers with "501 Not Implemented" and no hint (the correction
+then guessed a space). A schema and one correction do not reach those; a
+tool loop that sees the results does (S2). Planning MCP turns with the
+model for tool work instead of PLAN is the cheaper experiment.
 
 ## S1 — This PR: correct, schema, follow-up
 
@@ -42,6 +47,7 @@ Builds on #3385 (Dominik's four commits, unchanged) on current `main`.
 | One correction | `ToolCallRecovery` + `ToolArgumentRepair`: after a refused read, or an answer that ignored invented fields, the model for tool work (TOOLS → PLAN → SORT) reads question, live tool schema, arguments and error, corrects once; the call runs again through the same runner and gates. Shares the turn's recovery budget with `SearchRecovery`. Writes are never repeated. | done |
 | Follow-ups | A turn after one that used a connection is planned even on a single-step sorter vote; the planner reads the calls that answered the turn before (`TaskPlanStore::previousConnectionReads`). | done |
 | Fresh tool list | A refused call and a tool missing from the kept list read the server's list again; planning still uses the five-minute cache. | done |
+| Structured results | A read passes `structuredContent` on as JSON after the text unless a text block already is it. OpenCloud's search lists only paths as text; durations and artists are in the structured result. | done |
 | PoC to review state | PHPStan on Dominik's tests, generated schemas checked (`auth_mode: oidc` already present), Keycloak setup run end to end, MCP servers page walked. | done |
 
 ## S2 — Steps that build on each other: a bounded MCP tool loop (recommendation)
@@ -61,9 +67,9 @@ the demo question there in three rounds.
 
 ## S3 — Richer results
 
-`McpFetchRunner::formatContent` keeps text only. Planned: `structuredContent`
-when the tool declares an `outputSchema` (opencloud-mcp does), images as
-files on the card, `resource_link` blocks as links to the file in the cloud.
+S1 passes `structuredContent` on. Still planned: images as files on the
+card, `resource_link` blocks as links to the file in the cloud, and the
+units an output schema states next to the numbers.
 
 ## S4 — Custom UI from MCP ("MCP Apps")
 
@@ -90,9 +96,14 @@ its own work). Decide with the cloud teams first.
 
 - An aggregation refusal appends unrelated `name:` query examples ("Queries
   of these fields that work: …"); a correction model reads them as hints.
-- `sum of audio.duration: 1403840` carries no unit; answer models took it for
-  seconds. "23:23 (1,403,840 ms)" would remove that.
-- A top-level `sortBy: audio.duration` answers "501 Not Implemented".
+- `sum of audio.duration: 1403840` carries no unit, neither does the output
+  schema; answer models took it for seconds ("about 390 hours"). "23:23
+  (1,403,840 ms)" would remove that.
+- A top-level `sortBy: audio.duration` answers "searching every space: 501
+  Not Implemented"; a model reads that as "name a space". Naming the field
+  that cannot be sorted by would let the correction fix it.
+- A plain search lists only paths as text; the audio facets are in
+  `structuredContent` only.
 
 ## synaplan-opencloud
 
