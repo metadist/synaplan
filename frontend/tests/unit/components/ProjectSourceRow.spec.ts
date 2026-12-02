@@ -29,6 +29,14 @@ function source(overrides: Partial<ProjectSourceItem> = {}): ProjectSourceItem {
     fetchedAt: null,
     size: 2048,
     createdAt: 1,
+    group: null,
+    summary: null,
+    origin: 'upload',
+    parentId: null,
+    attachments: 0,
+    mail: null,
+    takenAt: null,
+    thumbUrl: null,
     ...overrides,
   }
 }

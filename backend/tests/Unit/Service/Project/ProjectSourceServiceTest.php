@@ -8,8 +8,11 @@ use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\FileRepository;
+use App\Repository\ProjectFileRepository;
 use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileUploadService;
+use App\Service\Project\File\ProjectFileRows;
+use App\Service\Project\File\ProjectSourcePresenter;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectSource;
@@ -103,6 +106,8 @@ final class ProjectSourceServiceTest extends TestCase
         }
         $config = $this->createStub(ProjectsConfig::class);
         $config->method('maxSources')->willReturn(50);
+        $projectFiles = $this->createStub(ProjectFileRepository::class);
+        $projectFiles->method('countFilesInFolder')->willReturn(0);
 
         return new ProjectSourceService(
             $files,
@@ -112,6 +117,9 @@ final class ProjectSourceServiceTest extends TestCase
             $this->createStub(FileGroupDeletionService::class),
             $config,
             $em ?? $this->createStub(EntityManagerInterface::class),
+            $this->createStub(ProjectFileRows::class),
+            $projectFiles,
+            new ProjectSourcePresenter($files, $projectFiles),
         );
     }
 }

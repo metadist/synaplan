@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Project\File;
+
+use App\Entity\File;
+use App\Entity\Project;
+use App\Entity\ProjectFile;
+use App\Repository\FileRepository;
+use App\Repository\ProjectFileRepository;
+use App\Service\Project\ProjectSource;
+use App\Service\Project\ProjectSourcePlace;
+use App\Service\Project\ProjectSourceService;
+
+/**
+ * The files list of a project. Two queries whatever the number of files
+ * (G31): the files of the project's folder and their project rows. A mail's
+ * attachments are counted from the same list.
+ */
+final readonly class ProjectSourcePresenter
+{
+    public function __construct(
+        private FileRepository $files,
+        private ProjectFileRepository $rows,
+    ) {
+    }
+
+    /**
+     * @return list<ProjectSource>
+     */
+    public function list(Project $project): array
+    {
+        $files = $this->files->findByUserAndGroupKey($project->getUserId(), $project->getGroupKey());
+        $rows = $this->rows->byFileInProject((int) $project->getId());
+
+        $attachments = [];
+        foreach ($files as $file) {
+            $parent = ($rows[(int) $file->getId()] ?? null)?->getParentFileId() ?? ProjectFileRows::parentOf($file);
+            if (null !== $parent) {
+                $attachments[$parent] = ($attachments[$parent] ?? 0) + 1;
+            }
+        }
+
+        $out = [];
+        foreach ($files as $file) {
+            $id = (int) $file->getId();
+            $out[] = $this->present($file, $rows[$id] ?? null, $attachments[$id] ?? 0);
+        }
+        usort($out, static fn (ProjectSource $a, ProjectSource $b): int => [$b->createdAt, $b->id] <=> [$a->createdAt, $a->id]);
+
+        return $out;
+    }
+
+    public function present(File $file, ?ProjectFile $row = null, int $attachments = 0): ProjectSource
+    {
+        $failed = File::VECTOR_STATE_FAILED === $file->getVectorState() || 'failed' === $file->getStatus() || 'error' === $file->getStatus();
+        $ready = !$failed && File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
+        $source = $file->getSource();
+        $isLink = ProjectSourceService::SOURCE_LINK === $source;
+        $id = (int) $file->getId();
+
+        return new ProjectSource(
+            $id,
+            $file->getFileName(),
+            $isLink ? ProjectSource::KIND_LINK : (ProjectSourceService::SOURCE_TEXT === $source ? ProjectSource::KIND_TEXT : ProjectSource::KIND_FILE),
+            $failed ? ProjectSource::STATE_FAILED : ($ready ? ProjectSource::STATE_READY : ProjectSource::STATE_READING),
+            $failed ? ('' !== $file->getFileText() ? $file->getFileText() : null) : null,
+            $isLink ? $file->getSourceId() : null,
+            $isLink && $ready ? $file->getUpdatedAt() : null,
+            $file->getFileSize(),
+            $file->getCreatedAt(),
+            new ProjectSourcePlace(
+                $row?->getGroup(),
+                $row?->getSummary(),
+                $row?->getOrigin() ?? ProjectFileRows::originOf($file),
+                $row?->getParentFileId() ?? ProjectFileRows::parentOf($file),
+                $attachments,
+                $failed ? null : MailHead::of($file->getFileType(), $file->getFileText()),
+                $row?->getTakenAt()?->format(\DATE_ATOM),
+                null !== $file->getThumbPath() ? '/api/v1/files/'.$id.'/thumb' : null,
+            ),
+        );
+    }
+}

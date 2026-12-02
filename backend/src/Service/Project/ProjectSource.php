@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Project;
 
 /**
- * One source of a project as the API shows it.
+ * One source of a project as the API shows it, with where it is shown
+ * (`group`), where it came from (`origin`) and, for a mail, its head and the
+ * number of its attachments in the project (`03` §20.5).
  */
 final readonly class ProjectSource
 {
@@ -27,6 +29,7 @@ final readonly class ProjectSource
         public ?int $fetchedAt,
         public int $size,
         public int $createdAt,
+        public ProjectSourcePlace $place = new ProjectSourcePlace(),
     ) {
     }
 
@@ -45,6 +48,7 @@ final readonly class ProjectSource
             'fetchedAt' => $this->fetchedAt,
             'size' => $this->size,
             'createdAt' => $this->createdAt,
+            ...$this->place->toArray(),
         ];
     }
 }
