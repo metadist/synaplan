@@ -1317,6 +1317,7 @@
       "retryFailed": "The source could not be read again.",
       "removeTitle": "Remove source?",
       "removeMessage": "\"{name}\" will no longer be available to the chats in this project.",
+      "remove": "Remove",
       "removeFailed": "The source could not be removed.",
       "added": "One source added | {n} sources added"
     },

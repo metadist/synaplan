@@ -1258,6 +1258,7 @@
       "retryFailed": "No se pudo volver a leer la fuente.",
       "removeTitle": "¿Quitar la fuente?",
       "removeMessage": "«{name}» dejará de estar disponible para los chats de este proyecto.",
+      "remove": "Quitar",
       "removeFailed": "No se pudo quitar la fuente.",
       "added": "Se añadió una fuente | Se añadieron {n} fuentes"
     },

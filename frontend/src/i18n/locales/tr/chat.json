@@ -1258,6 +1258,7 @@
       "retryFailed": "Kaynak yeniden okunamadı.",
       "removeTitle": "Kaynak kaldırılsın mı?",
       "removeMessage": "“{name}” artık bu projedeki sohbetler için kullanılamayacak.",
+      "remove": "Kaldır",
       "removeFailed": "Kaynak kaldırılamadı.",
       "added": "Bir kaynak eklendi | {n} kaynak eklendi"
     },

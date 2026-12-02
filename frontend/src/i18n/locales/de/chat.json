@@ -1315,6 +1315,7 @@
       "retryFailed": "Die Quelle konnte nicht erneut gelesen werden.",
       "removeTitle": "Quelle entfernen?",
       "removeMessage": "„{name}“ steht den Chats in diesem Projekt dann nicht mehr zur Verfügung.",
+      "remove": "Entfernen",
       "removeFailed": "Die Quelle konnte nicht entfernt werden.",
       "added": "Eine Quelle hinzugefügt | {n} Quellen hinzugefügt"
     },
