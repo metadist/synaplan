@@ -17,6 +17,7 @@ use App\Service\Multitask\Execution\Recovery\ToolCallRecovery;
 use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
+use App\Service\Multitask\Plan\TaskPlan;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -91,7 +92,42 @@ final class ToolCallRecoveryTest extends TestCase
 
         $result = $this->recovery($repair)->recover($this->runner(NodeResult::reportableFailure('down')), $this->node(), $this->context(), $answered);
 
-        self::assertSame($answered, $result);
+        self::assertTrue($result->isSuccessful());
+        self::assertSame('16 matches', $result->text);
+        self::assertTrue($result->metadata[ToolCallRecovery::META_CORRECTED], 'a wider search must not follow a correction that was tried');
+        self::assertArrayNotHasKey(ToolCallRecovery::META, $result->metadata);
+    }
+
+    public function testACallAPersonApprovedIsNotRunWithOtherArguments(): void
+    {
+        $repair = $this->createMock(ToolArgumentRepair::class);
+        $repair->expects(self::never())->method('correct');
+        $context = $this->context();
+        $context->grantApproval('n1', 41);
+
+        self::assertSame($this->refused(), $this->recovery($repair)->recover($this->runner(NodeResult::ok('again')), $this->node(), $context, $this->refused()));
+        self::assertSame([], $this->calls);
+    }
+
+    public function testAReadAWriteUsesKeepsItsArguments(): void
+    {
+        $repair = $this->createMock(ToolArgumentRepair::class);
+        $repair->expects(self::never())->method('correct');
+        $plan = TaskPlan::fromArray([
+            'version' => 1,
+            'language' => 'en',
+            'reply_node' => 'n3',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'mcp_fetch', 'depends_on' => [], 'inputs' => ['arguments' => self::SENT], 'params' => ['server_id' => 95, 'tool' => 'search']],
+                ['id' => 'n2', 'capability' => 'chat', 'depends_on' => ['n1'], 'inputs' => [], 'params' => []],
+                ['id' => 'n3', 'capability' => 'mcp_action', 'depends_on' => ['n2'], 'inputs' => ['arguments' => ['path' => '$n2.text']], 'params' => ['server_id' => 95, 'tool' => 'move']],
+            ],
+        ]);
+
+        $result = $this->recovery($repair)->recover($this->runner(NodeResult::ok('again')), $this->node(), $this->context(), $this->refused(), null, $plan);
+
+        self::assertSame($this->refused(), $result);
+        self::assertSame([], $this->calls);
     }
 
     public function testNothingToCorrectNoBudgetOrNoCorrectionLeavesTheResult(): void

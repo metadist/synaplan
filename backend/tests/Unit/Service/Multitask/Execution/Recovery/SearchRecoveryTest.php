@@ -71,6 +71,25 @@ final class SearchRecoveryTest extends TestCase
         self::assertSame($corrected, $result);
     }
 
+    public function testAnApprovedReadIsNotWidened(): void
+    {
+        $relaxer = $this->createMock(QueryRelaxer::class);
+        $relaxer->expects(self::never())->method('suggest');
+        $relaxer->expects(self::never())->method('broaden');
+        $context = $this->context('Find Metadsit');
+        $context->grantApproval('n1', 41);
+        $empty = NodeResult::ok('{"results":[]}');
+
+        $result = $this->recovery($relaxer)->recover(
+            $this->runner(static fn (): NodeResult => NodeResult::ok('{"results":[{"title":"x"}]}')),
+            $this->mcpNode('Metadsit'),
+            $context,
+            $empty,
+        );
+
+        self::assertSame($empty, $result);
+    }
+
     public function testTwoEmptyTriesThenStopAndATurnBudgetIsShared(): void
     {
         $calls = 0;

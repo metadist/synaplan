@@ -13,6 +13,7 @@ use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
+use App\Service\Multitask\Plan\TaskPlan;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -28,15 +29,16 @@ use Psr\Log\LoggerInterface;
  *
  * One try per step, paid from the turn's recovery budget it shares with
  * {@see SearchRecovery}. Only reads: a write that failed may have changed
- * something. A corrected call asks for what the plan asked for, so a write
- * step that uses the result keeps its target.
+ * something. Not a read whose result a write uses: corrected arguments can
+ * find a different item, and the write would change that one. Not a call a
+ * person approved: they approved the arguments they saw.
  */
 final readonly class ToolCallRecovery
 {
     /** Result metadata a runner sets on a call this class may correct. */
     public const META = 'tool_call';
 
-    /** Result metadata of a call that ran with corrected arguments. */
+    /** Result metadata of a step that was tried with corrected arguments once already. */
     public const META_CORRECTED = 'arguments_corrected';
 
     public function __construct(
@@ -50,10 +52,13 @@ final readonly class ToolCallRecovery
     /**
      * @param (callable(): void)|null $onRetry fired before the corrected call
      */
-    public function recover(TaskRunner $runner, TaskNode $node, NodeContext $context, NodeResult $result, ?callable $onRetry = null): NodeResult
+    public function recover(TaskRunner $runner, TaskNode $node, NodeContext $context, NodeResult $result, ?callable $onRetry = null, ?TaskPlan $plan = null): NodeResult
     {
         $call = $result->metadata[self::META] ?? null;
-        if (Capability::McpFetch !== $node->capability || !is_array($call)) {
+        if (Capability::McpFetch !== $node->capability || !is_array($call) || $context->isApproved($node->id)) {
+            return $result;
+        }
+        if (null !== $plan && WriteDependency::feedsWrite($plan, $node->id)) {
             return $result;
         }
         $problem = $this->problem($result, $call);
@@ -88,7 +93,11 @@ final readonly class ToolCallRecovery
 
         $retried = $runner->run(new TaskNode($node->id, $node->capability, $node->dependsOn, ['arguments' => $corrected] + $node->inputs, $node->params), $context);
         if (!$retried->isSuccessful() && $result->isSuccessful()) {
-            return $result;
+            $metadata = $result->metadata;
+            unset($metadata[self::META]);
+            $metadata[self::META_CORRECTED] = true;
+
+            return new NodeResult($result->status, $result->text, $result->files, $metadata, $result->error);
         }
         $metadata = $retried->metadata;
         unset($metadata[self::META]);

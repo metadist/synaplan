@@ -249,6 +249,7 @@ final readonly class DagExecutor
                 $context,
                 $result,
                 fn () => $this->emitState($progressCallback, $node, 'running', ['retrying' => true]),
+                $plan,
             ) ?? $result;
             $result = $this->searchRecovery->recover(
                 $runner,
