@@ -12,6 +12,7 @@ import {
   stepDurationMs,
   timelineFromStatus,
   timelineFromStoredCards,
+  withMcpSteps,
   type TimelineState,
 } from '@/utils/processingTimeline'
 import { describeStep, intentSentence, type Translate } from '@/utils/processingStepCopy'
@@ -547,5 +548,36 @@ describe('timelineFromStoredCards', () => {
     expect(copy.title).toBe('processing.timeline.askedServer:{"server":"OpenCloud"}')
     expect(copy.chip).toBe('search')
     expect(copy.detail).toContain('"query": "songs"')
+  })
+})
+
+describe('withMcpSteps', () => {
+  it('ends the call when the live timeline ended and keeps ids unique', () => {
+    const steps = withMcpSteps(
+      [
+        {
+          id: 1,
+          key: 'generate',
+          status: 'complete',
+          metadata: {},
+          startedAt: 1_000,
+          endedAt: 4_000,
+          state: 'done',
+          afterAnswer: false,
+        },
+      ],
+      [
+        {
+          capability: 'mcp_fetch',
+          state: 'done',
+          durationMs: 800,
+          query: 'OpenCloud · search',
+          stepInput: '{}',
+        },
+      ]
+    )
+    expect(steps.map((step) => step.id)).toEqual([1, 2])
+    expect(steps[1]?.endedAt).toBe(4_000)
+    expect(steps[1]?.startedAt).toBe(3_200)
   })
 })

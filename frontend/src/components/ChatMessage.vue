@@ -1169,9 +1169,8 @@ import TaskPlanBubble from '@/components/multitask/TaskPlanBubble.vue'
 import MediaJobStatus from '@/components/MediaJobStatus.vue'
 import ProcessingTimeline from '@/components/chat/ProcessingTimeline.vue'
 import {
-  mcpStepsFromCards,
   timelineFromStatus,
-  timelineFromStoredCards,
+  withMcpSteps,
   type TimelineModel,
   type TimelineStep,
 } from '@/utils/processingTimeline'
@@ -1677,9 +1676,7 @@ const visibleTimelineSteps = computed<TimelineStep[]>(() => {
 const collapsedTimelineSteps = computed<TimelineStep[]>(() => {
   if (!progressNarrationSwitches().steps) return []
   const live = allTimelineSteps.value.filter((step) => !step.afterAnswer && step.state === 'done')
-  const mcp = mcpStepsFromCards(props.taskPlan?.cards)
-  if (live.length > 0) return [...live, ...mcp]
-  return timelineFromStoredCards(props.taskPlan?.cards)
+  return withMcpSteps(live, props.taskPlan?.cards)
 })
 
 // Multitask routing, #1229 smart collapse: mark a task card's prose redundant
