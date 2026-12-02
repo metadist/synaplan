@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "01005b2820ca448d7bf346339f7be183",
+    "content-hash": "41b60bec8a8192132a91fe7386e70354",
     "packages": [
         {
             "name": "api-platform/doctrine-common",
@@ -8401,22 +8401,28 @@
         },
         {
             "name": "symfony/asset",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/asset.git",
-                "reference": "228659a392b1922a428a7fa45233b0a1ae81d4ea"
+                "reference": "e0d70806c99139c9931b2c2741cf13d494c81e0c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/asset/zipball/228659a392b1922a428a7fa45233b0a1ae81d4ea",
-                "reference": "228659a392b1922a428a7fa45233b0a1ae81d4ea",
+                "url": "https://api.github.com/repos/symfony/asset/zipball/e0d70806c99139c9931b2c2741cf13d494c81e0c",
+                "reference": "e0d70806c99139c9931b2c2741cf13d494c81e0c",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1"
             },
+            "conflict": {
+                "symfony/config": "<8.2",
+                "symfony/dependency-injection": "<8.2"
+            },
             "require-dev": {
+                "symfony/config": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/http-client": "^7.4|^8.0",
                 "symfony/http-foundation": "^7.4|^8.0",
                 "symfony/http-kernel": "^7.4|^8.0"
@@ -8447,7 +8453,7 @@
             "description": "Manages URL generation and versioning of web assets such as CSS stylesheets, JavaScript files and image files",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/asset/tree/v8.1.12"
+                "source": "https://github.com/symfony/asset/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -8467,34 +8473,38 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T16:43:41+00:00",
-            "published-time": "2026-11-25T09:30:35+00:00"
+            "time": "2026-11-24T16:45:40+00:00",
+            "published-time": "2026-11-28T12:13:04+00:00"
         },
         {
             "name": "symfony/cache",
-            "version": "v8.1.13",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/cache.git",
-                "reference": "2e75efef2d6219f77fb3424e566cb36c40eec83c"
+                "reference": "b11f6d367bf69cd717f7a9ad276ce732820d24a6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/cache/zipball/2e75efef2d6219f77fb3424e566cb36c40eec83c",
-                "reference": "2e75efef2d6219f77fb3424e566cb36c40eec83c",
+                "url": "https://api.github.com/repos/symfony/cache/zipball/b11f6d367bf69cd717f7a9ad276ce732820d24a6",
+                "reference": "b11f6d367bf69cd717f7a9ad276ce732820d24a6",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1",
                 "psr/cache": "^2.0|^3.0",
                 "psr/log": "^1.1|^2|^3",
-                "symfony/cache-contracts": "^3.6",
+                "symfony/cache-contracts": "^3.8.1",
                 "symfony/service-contracts": "^2.5|^3",
                 "symfony/var-exporter": "^8.1.1"
             },
             "conflict": {
                 "ext-redis": "<6.1",
-                "ext-relay": "<0.12.1"
+                "ext-relay": "<0.12.1",
+                "symfony/config": "<8.2",
+                "symfony/console": "<8.2",
+                "symfony/dependency-injection": "<8.2",
+                "symfony/framework-bundle": "<8.2"
             },
             "provide": {
                 "psr/cache-implementation": "2.0|3.0",
@@ -8502,13 +8512,15 @@
                 "symfony/cache-implementation": "1.1|2.0|3.0"
             },
             "require-dev": {
-                "cache/integration-tests": "^1.0.3",
+                "cache/integration-tests": "^1.0.5",
                 "doctrine/dbal": "^4.3",
                 "predis/predis": "^1.1|^2.0",
+                "psr/clock": "^1.0",
                 "psr/simple-cache": "^1.0|^2.0|^3.0",
                 "symfony/clock": "^7.4|^8.0",
-                "symfony/config": "^7.4|^8.0",
-                "symfony/dependency-injection": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/console": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/filesystem": "^7.4|^8.0",
                 "symfony/http-kernel": "^7.4|^8.0",
                 "symfony/messenger": "^7.4|^8.0",
@@ -8547,7 +8559,7 @@
                 "psr6"
             ],
             "support": {
-                "source": "https://github.com/symfony/cache/tree/v8.1.13"
+                "source": "https://github.com/symfony/cache/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -8567,8 +8579,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:07:58+00:00",
-            "published-time": "2026-11-27T14:50:44+00:00"
+            "time": "2026-11-27T14:09:33+00:00",
+            "published-time": "2026-11-28T12:11:56+00:00"
         },
         {
             "name": "symfony/cache-contracts",
@@ -8810,16 +8822,16 @@
         },
         {
             "name": "symfony/console",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/console.git",
-                "reference": "20d14376137e111569de1f62ba4274731a9c9345"
+                "reference": "ea1860277087a43c75a02591d71a5a217682f494"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/console/zipball/20d14376137e111569de1f62ba4274731a9c9345",
-                "reference": "20d14376137e111569de1f62ba4274731a9c9345",
+                "url": "https://api.github.com/repos/symfony/console/zipball/ea1860277087a43c75a02591d71a5a217682f494",
+                "reference": "ea1860277087a43c75a02591d71a5a217682f494",
                 "shasum": ""
             },
             "require": {
@@ -8831,7 +8843,7 @@
                 "symfony/string": "^7.4.6|^8.0.6"
             },
             "conflict": {
-                "symfony/dependency-injection": "<8.1",
+                "symfony/dependency-injection": "<8.2",
                 "symfony/event-dispatcher": "<8.1"
             },
             "provide": {
@@ -8840,7 +8852,7 @@
             "require-dev": {
                 "psr/log": "^1|^2|^3",
                 "symfony/config": "^7.4|^8.0",
-                "symfony/dependency-injection": "^8.1",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/event-dispatcher": "^8.1",
                 "symfony/filesystem": "^7.4|^8.0",
                 "symfony/http-foundation": "^7.4|^8.0",
@@ -8886,7 +8898,7 @@
                 "terminal"
             ],
             "support": {
-                "source": "https://github.com/symfony/console/tree/v8.1.12"
+                "source": "https://github.com/symfony/console/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -8906,33 +8918,34 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T15:59:55+00:00",
-            "published-time": "2026-11-25T09:31:15+00:00"
+            "time": "2026-11-24T16:01:15+00:00",
+            "published-time": "2026-11-28T12:13:07+00:00"
         },
         {
             "name": "symfony/dependency-injection",
-            "version": "v8.1.13",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/dependency-injection.git",
-                "reference": "a82fe1e5123f92c0708e4bc7d2055865e534c964"
+                "reference": "52cd089850293e423f640a79a2dea81405ecc710"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/dependency-injection/zipball/a82fe1e5123f92c0708e4bc7d2055865e534c964",
-                "reference": "a82fe1e5123f92c0708e4bc7d2055865e534c964",
+                "url": "https://api.github.com/repos/symfony/dependency-injection/zipball/52cd089850293e423f640a79a2dea81405ecc710",
+                "reference": "52cd089850293e423f640a79a2dea81405ecc710",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1",
                 "psr/container": "^1.1|^2.0",
                 "symfony/deprecation-contracts": "^2.5|^3",
-                "symfony/service-contracts": "^3.6",
+                "symfony/service-contracts": "^3.8.1",
                 "symfony/var-exporter": "^8.1"
             },
             "conflict": {
                 "ext-psr": "<1.1|>=2",
-                "symfony/http-kernel": "<8.1.12"
+                "symfony/config": "<8.2",
+                "symfony/http-kernel": "<8.2"
             },
             "provide": {
                 "psr/container-implementation": "1.1|2.0",
@@ -8941,6 +8954,7 @@
             "require-dev": {
                 "symfony/config": "^7.4|^8.0",
                 "symfony/expression-language": "^7.4|^8.0",
+                "symfony/routing": "^8.2",
                 "symfony/yaml": "^7.4|^8.0"
             },
             "type": "library",
@@ -8969,7 +8983,7 @@
             "description": "Allows you to standardize and centralize the way objects are constructed in your application",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/dependency-injection/tree/v8.1.13"
+                "source": "https://github.com/symfony/dependency-injection/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -8989,8 +9003,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-25T12:51:26+00:00",
-            "published-time": "2026-11-27T14:50:54+00:00"
+            "time": "2026-11-26T07:29:52+00:00",
+            "published-time": "2026-11-28T12:12:17+00:00"
         },
         {
             "name": "symfony/deprecation-contracts",
@@ -9066,16 +9080,16 @@
         },
         {
             "name": "symfony/doctrine-bridge",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/doctrine-bridge.git",
-                "reference": "00988ef7b0efd7dae2cddddb0f83daa3e7f4c1e1"
+                "reference": "c4808d89f43a9bc8df468f12a267580e7378c89b"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/doctrine-bridge/zipball/00988ef7b0efd7dae2cddddb0f83daa3e7f4c1e1",
-                "reference": "00988ef7b0efd7dae2cddddb0f83daa3e7f4c1e1",
+                "url": "https://api.github.com/repos/symfony/doctrine-bridge/zipball/c4808d89f43a9bc8df468f12a267580e7378c89b",
+                "reference": "c4808d89f43a9bc8df468f12a267580e7378c89b",
                 "shasum": ""
             },
             "require": {
@@ -9092,6 +9106,8 @@
                 "doctrine/dbal": "<4.3",
                 "doctrine/lexer": "<1.1",
                 "doctrine/orm": "<3.4",
+                "symfony/dependency-injection": "<8.2",
+                "symfony/event-dispatcher": "<8.2",
                 "symfony/property-info": "<8.0",
                 "symfony/validator": "<7.4.17|>=8.0,<8.1.5"
             },
@@ -9100,12 +9116,14 @@
                 "doctrine/data-fixtures": "^1.1|^2",
                 "doctrine/dbal": "^4.3",
                 "doctrine/orm": "^3.4",
+                "phpdocumentor/reflection-docblock": "^5.2|^6.0",
+                "phpstan/phpdoc-parser": "^1.0|^2.0",
                 "psr/log": "^1|^2|^3",
                 "symfony/cache": "^7.4|^8.0",
                 "symfony/config": "^7.4|^8.0",
                 "symfony/console": "^8.1",
-                "symfony/dependency-injection": "^7.4|^8.0",
-                "symfony/doctrine-messenger": "^7.4|^8.0",
+                "symfony/dependency-injection": "^8.2",
+                "symfony/doctrine-messenger": "^8.2",
                 "symfony/expression-language": "^7.4|^8.0",
                 "symfony/form": "^7.4|^8.0",
                 "symfony/http-kernel": "^7.4|^8.0",
@@ -9114,6 +9132,7 @@
                 "symfony/property-access": "^7.4|^8.0",
                 "symfony/property-info": "^8.0",
                 "symfony/security-core": "^7.4|^8.0",
+                "symfony/serializer": "^8.2",
                 "symfony/stopwatch": "^7.4|^8.0",
                 "symfony/translation": "^7.4|^8.0",
                 "symfony/type-info": "^7.4|^8.0",
@@ -9147,7 +9166,7 @@
             "description": "Provides integration for Doctrine with various Symfony components",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/doctrine-bridge/tree/v8.1.12"
+                "source": "https://github.com/symfony/doctrine-bridge/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -9168,35 +9187,32 @@
                 }
             ],
             "time": "2026-11-24T18:01:43+00:00",
-            "published-time": "2026-11-25T09:30:31+00:00"
+            "published-time": "2026-11-28T12:11:56+00:00"
         },
         {
             "name": "symfony/doctrine-messenger",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/doctrine-messenger.git",
-                "reference": "dc97dfd8e200764cd94798cd39990e17bb8fd979"
+                "reference": "12a91336d45a355375f79637998cfe64592fd279"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/doctrine-messenger/zipball/dc97dfd8e200764cd94798cd39990e17bb8fd979",
-                "reference": "dc97dfd8e200764cd94798cd39990e17bb8fd979",
+                "url": "https://api.github.com/repos/symfony/doctrine-messenger/zipball/12a91336d45a355375f79637998cfe64592fd279",
+                "reference": "12a91336d45a355375f79637998cfe64592fd279",
                 "shasum": ""
             },
             "require": {
                 "doctrine/dbal": "^4.3",
+                "doctrine/persistence": "^1.3|^2|^3|^4",
                 "php": ">=8.4.1",
                 "symfony/deprecation-contracts": "^2.5|^3",
                 "symfony/event-dispatcher": "^7.4|^8.0",
-                "symfony/messenger": "^8.1",
+                "symfony/messenger": "^8.2",
                 "symfony/service-contracts": "^2.5|^3"
             },
-            "conflict": {
-                "doctrine/persistence": "<1.3"
-            },
             "require-dev": {
-                "doctrine/persistence": "^1.3|^2|^3|^4",
                 "symfony/property-access": "^7.4|^8.0",
                 "symfony/serializer": "^7.4|^8.0"
             },
@@ -9226,7 +9242,7 @@
             "description": "Symfony Doctrine Messenger Bridge",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/doctrine-messenger/tree/v8.1.12"
+                "source": "https://github.com/symfony/doctrine-messenger/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -9246,28 +9262,31 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-10T01:08:32+00:00",
-            "published-time": "2026-11-25T09:28:38+00:00"
+            "time": "2026-11-10T01:09:09+00:00",
+            "published-time": "2026-11-28T12:13:15+00:00"
         },
         {
             "name": "symfony/dotenv",
-            "version": "v8.1.6",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/dotenv.git",
-                "reference": "4ea87b35c75f7052309ec9735c0eb5c1fd7d2182"
+                "reference": "1da3ae3c05f4ea227986ad01dcb8d9190b7bafaa"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/dotenv/zipball/4ea87b35c75f7052309ec9735c0eb5c1fd7d2182",
-                "reference": "4ea87b35c75f7052309ec9735c0eb5c1fd7d2182",
+                "url": "https://api.github.com/repos/symfony/dotenv/zipball/1da3ae3c05f4ea227986ad01dcb8d9190b7bafaa",
+                "reference": "1da3ae3c05f4ea227986ad01dcb8d9190b7bafaa",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1"
             },
+            "conflict": {
+                "symfony/console": "<8.2"
+            },
             "require-dev": {
-                "symfony/console": "^7.4|^8.0",
+                "symfony/console": "^8.2",
                 "symfony/process": "^7.4|^8.0"
             },
             "type": "library",
@@ -9301,7 +9320,7 @@
                 "environment"
             ],
             "support": {
-                "source": "https://github.com/symfony/dotenv/tree/v8.1.6"
+                "source": "https://github.com/symfony/dotenv/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -9321,8 +9340,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-07-26T10:31:34+00:00",
-            "published-time": "2026-08-30T21:43:37+00:00"
+            "time": "2026-10-22T16:53:57+00:00",
+            "published-time": "2026-11-28T12:12:28+00:00"
         },
         {
             "name": "symfony/error-handler",
@@ -9408,24 +9427,25 @@
         },
         {
             "name": "symfony/event-dispatcher",
-            "version": "v8.1.5",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/event-dispatcher.git",
-                "reference": "7458da64220376b2e0dc2d8451bf43382c1ad297"
+                "reference": "b18c4241475a44e262ceee9066eac8927324a64c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/event-dispatcher/zipball/7458da64220376b2e0dc2d8451bf43382c1ad297",
-                "reference": "7458da64220376b2e0dc2d8451bf43382c1ad297",
+                "url": "https://api.github.com/repos/symfony/event-dispatcher/zipball/b18c4241475a44e262ceee9066eac8927324a64c",
+                "reference": "b18c4241475a44e262ceee9066eac8927324a64c",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1",
                 "symfony/deprecation-contracts": "^2.5|^3",
-                "symfony/event-dispatcher-contracts": "^2.5|^3"
+                "symfony/event-dispatcher-contracts": "^3.8.1"
             },
             "conflict": {
+                "symfony/dependency-injection": "<8.2",
                 "symfony/security-http": "<7.4",
                 "symfony/service-contracts": "<2.5"
             },
@@ -9436,13 +9456,14 @@
             "require-dev": {
                 "psr/log": "^1|^2|^3",
                 "symfony/config": "^7.4|^8.0",
-                "symfony/dependency-injection": "^7.4|^8.0",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/error-handler": "^7.4|^8.0",
                 "symfony/expression-language": "^7.4|^8.0",
                 "symfony/framework-bundle": "^7.4|^8.0",
                 "symfony/http-foundation": "^7.4|^8.0",
                 "symfony/service-contracts": "^2.5|^3",
-                "symfony/stopwatch": "^7.4|^8.0"
+                "symfony/stopwatch": "^7.4|^8.0",
+                "symfony/var-dumper": "^7.4|^8.0"
             },
             "type": "library",
             "autoload": {
@@ -9470,7 +9491,7 @@
             "description": "Provides tools that allow your application components to communicate with each other by dispatching events and listening to them",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/event-dispatcher/tree/v8.1.5"
+                "source": "https://github.com/symfony/event-dispatcher/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -9490,8 +9511,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-08-21T17:47:34+00:00",
-            "published-time": "2026-08-22T13:46:58+00:00"
+            "time": "2026-11-04T11:35:44+00:00",
+            "published-time": "2026-11-28T12:11:10+00:00"
         },
         {
             "name": "symfony/event-dispatcher-contracts",
@@ -9576,21 +9597,22 @@
         },
         {
             "name": "symfony/expression-language",
-            "version": "v8.1.13",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/expression-language.git",
-                "reference": "a0de446b024696ddb9d34f0dd8612ccfb76f2855"
+                "reference": "a73323f448dea72e8793362bcb253c312a5fc552"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/expression-language/zipball/a0de446b024696ddb9d34f0dd8612ccfb76f2855",
-                "reference": "a0de446b024696ddb9d34f0dd8612ccfb76f2855",
+                "url": "https://api.github.com/repos/symfony/expression-language/zipball/a73323f448dea72e8793362bcb253c312a5fc552",
+                "reference": "a73323f448dea72e8793362bcb253c312a5fc552",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1",
                 "symfony/cache": "^7.4|^8.0",
+                "symfony/deprecation-contracts": "^2.5|^3",
                 "symfony/service-contracts": "^2.5|^3"
             },
             "type": "library",
@@ -9619,7 +9641,7 @@
             "description": "Provides an engine that can compile and evaluate expressions",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/expression-language/tree/v8.1.13"
+                "source": "https://github.com/symfony/expression-language/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -9639,8 +9661,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:07:58+00:00",
-            "published-time": "2026-11-27T14:50:32+00:00"
+            "time": "2026-11-27T14:09:33+00:00",
+            "published-time": "2026-11-28T12:13:40+00:00"
         },
         {
             "name": "symfony/filesystem",
@@ -9859,35 +9881,35 @@
         },
         {
             "name": "symfony/framework-bundle",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/framework-bundle.git",
-                "reference": "463fe04b05841bbd22af636bf968df16fd2835ec"
+                "reference": "44303ae3c7d1938e7de77bd92bf1235e9986f80e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/framework-bundle/zipball/463fe04b05841bbd22af636bf968df16fd2835ec",
-                "reference": "463fe04b05841bbd22af636bf968df16fd2835ec",
+                "url": "https://api.github.com/repos/symfony/framework-bundle/zipball/44303ae3c7d1938e7de77bd92bf1235e9986f80e",
+                "reference": "44303ae3c7d1938e7de77bd92bf1235e9986f80e",
                 "shasum": ""
             },
             "require": {
                 "composer-runtime-api": ">=2.1",
                 "ext-xml": "*",
                 "php": ">=8.4.1",
-                "symfony/cache": "^7.4|^8.0",
-                "symfony/config": "^7.4.4|^8.0.4",
-                "symfony/dependency-injection": "^8.1.8",
+                "symfony/cache": "^8.2",
+                "symfony/config": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/deprecation-contracts": "^2.5|^3",
                 "symfony/error-handler": "^7.4|^8.0",
-                "symfony/event-dispatcher": "^8.1",
+                "symfony/event-dispatcher": "^8.2",
                 "symfony/filesystem": "^7.4|^8.0",
                 "symfony/finder": "^7.4|^8.0",
-                "symfony/http-foundation": "^7.4.23|^8.1.11",
-                "symfony/http-kernel": "^8.1",
+                "symfony/http-foundation": "^8.2",
+                "symfony/http-kernel": "^8.2",
                 "symfony/polyfill-mbstring": "^1.0",
                 "symfony/polyfill-php85": "^1.33",
-                "symfony/routing": "^7.4|^8.0",
+                "symfony/routing": "^8.2",
                 "symfony/service-contracts": "^3.7.1",
                 "symfony/var-exporter": "^8.1.1"
             },
@@ -9895,61 +9917,85 @@
                 "doctrine/persistence": "<1.3",
                 "phpdocumentor/reflection-docblock": "<5.2|>=7",
                 "phpdocumentor/type-resolver": "<1.5.1",
-                "symfony/console": "<8.1.2",
-                "symfony/form": "<7.4",
-                "symfony/json-streamer": "<7.4",
-                "symfony/mailer": "<7.4.17|>=8.0,<8.1.5",
-                "symfony/messenger": "<7.4.10|>=8.0,<8.0.10",
-                "symfony/mime": "<7.4.9|>=8.0,<8.0.9",
+                "symfony/asset": "<8.2",
+                "symfony/asset-mapper": "<8.2",
+                "symfony/console": "<8.2",
+                "symfony/form": "<8.2",
+                "symfony/html-sanitizer": "<8.2",
+                "symfony/http-client": "<8.2",
+                "symfony/json-path": "<8.2",
+                "symfony/json-streamer": "<8.2",
+                "symfony/key-management": "<8.2",
+                "symfony/lock": "<8.2",
+                "symfony/mailer": "<8.2",
+                "symfony/messenger": "<8.2",
+                "symfony/mime": "<8.2",
+                "symfony/notifier": "<8.2",
+                "symfony/object-mapper": "<8.2",
+                "symfony/process": "<8.2",
+                "symfony/property-access": "<8.2",
+                "symfony/property-info": "<8.2",
+                "symfony/rate-limiter": "<8.2",
+                "symfony/remote-event": "<8.2",
+                "symfony/scheduler": "<8.2",
                 "symfony/security-csrf": "<7.4",
-                "symfony/serializer": "<7.4",
-                "symfony/translation": "<7.4",
-                "symfony/webhook": "<7.4",
-                "symfony/workflow": "<7.4"
+                "symfony/semaphore": "<8.2",
+                "symfony/serializer": "<8.2",
+                "symfony/translation": "<8.2",
+                "symfony/type-info": "<8.2",
+                "symfony/uid": "<8.2",
+                "symfony/validator": "<8.2",
+                "symfony/web-link": "<8.2",
+                "symfony/webhook": "<8.2",
+                "symfony/workflow": "<8.2"
             },
             "require-dev": {
                 "dragonmantank/cron-expression": "^3.1",
+                "opis/json-schema": "^2.6",
                 "phpdocumentor/reflection-docblock": "^5.2|^6.0",
                 "phpstan/phpdoc-parser": "^1.0|^2.0",
                 "seld/jsonlint": "^1.10",
-                "symfony/asset": "^7.4|^8.0",
-                "symfony/asset-mapper": "^7.4|^8.0",
+                "symfony/asset": "^8.2",
+                "symfony/asset-mapper": "^8.2",
                 "symfony/browser-kit": "^7.4|^8.0",
                 "symfony/clock": "^7.4|^8.0",
-                "symfony/console": "^8.1.2",
+                "symfony/console": "^8.2",
                 "symfony/css-selector": "^7.4|^8.0",
                 "symfony/dom-crawler": "^7.4|^8.0",
                 "symfony/dotenv": "^7.4|^8.0",
-                "symfony/expression-language": "^7.4|^8.0",
+                "symfony/expression-language": "^8.2",
                 "symfony/form": "^7.4|^8.0",
-                "symfony/html-sanitizer": "^7.4|^8.0",
-                "symfony/http-client": "^7.4.23|^8.1.11",
-                "symfony/json-streamer": "^7.4|^8.0",
-                "symfony/lock": "^7.4|^8.0",
-                "symfony/mailer": "^7.4|^8.0",
-                "symfony/messenger": "^7.4.10|^8.0.10",
-                "symfony/mime": "^7.4.9|^8.0.9",
-                "symfony/notifier": "^7.4|^8.0",
-                "symfony/object-mapper": "^7.4.9|^8.0.9",
+                "symfony/html-sanitizer": "^8.2",
+                "symfony/http-client": "^8.2",
+                "symfony/json-streamer": "^8.2",
+                "symfony/key-management": "^8.2",
+                "symfony/lock": "^8.2",
+                "symfony/mailer": "^8.2",
+                "symfony/messenger": "^8.2",
+                "symfony/mime": "^8.2",
+                "symfony/notifier": "^8.2",
+                "symfony/object-mapper": "^8.2",
                 "symfony/polyfill-intl-icu": "^1.0",
-                "symfony/process": "^7.4|^8.0",
-                "symfony/property-info": "^7.4|^8.0",
-                "symfony/rate-limiter": "^7.4|^8.0",
+                "symfony/process": "^8.2",
+                "symfony/property-access": "^8.2",
+                "symfony/property-info": "^8.2",
+                "symfony/rate-limiter": "^8.2",
+                "symfony/remote-event": "^8.2",
                 "symfony/runtime": "^7.4|^8.0",
-                "symfony/scheduler": "^7.4|^8.0",
+                "symfony/scheduler": "^8.2",
                 "symfony/security-bundle": "^7.4|^8.0",
-                "symfony/semaphore": "^7.4|^8.0",
-                "symfony/serializer": "^7.4|^8.0",
+                "symfony/semaphore": "^8.2",
+                "symfony/serializer": "^8.2",
                 "symfony/stopwatch": "^7.4|^8.0",
                 "symfony/string": "^7.4|^8.0",
-                "symfony/translation": "^7.4|^8.0",
+                "symfony/translation": "^8.2",
                 "symfony/twig-bundle": "^7.4|^8.0",
-                "symfony/type-info": "^7.4.1|^8.0.1",
-                "symfony/uid": "^7.4|^8.0",
-                "symfony/validator": "^7.4|^8.0",
-                "symfony/web-link": "^7.4|^8.0",
-                "symfony/webhook": "^7.4|^8.0",
-                "symfony/workflow": "^7.4|^8.0",
+                "symfony/type-info": "^8.2",
+                "symfony/uid": "^8.2",
+                "symfony/validator": "^8.2",
+                "symfony/web-link": "^8.2",
+                "symfony/webhook": "^8.2",
+                "symfony/workflow": "^8.2",
                 "symfony/yaml": "^7.4|^8.0"
             },
             "type": "symfony-bundle",
@@ -9978,7 +10024,7 @@
             "description": "Provides a tight integration between Symfony components and the Symfony full-stack framework",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/framework-bundle/tree/v8.1.12"
+                "source": "https://github.com/symfony/framework-bundle/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -9998,21 +10044,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-25T08:05:05+00:00",
-            "published-time": "2026-11-25T09:29:33+00:00"
+            "time": "2026-11-27T13:35:08+00:00",
+            "published-time": "2026-11-28T12:12:39+00:00"
         },
         {
             "name": "symfony/http-client",
-            "version": "v8.1.13",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/http-client.git",
-                "reference": "8ca86a4c1ccc90e077706ce99fd447dcbe7a13b9"
+                "reference": "88dbd3f478bd5ceca3d177e53a428eb80f3f612f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/http-client/zipball/8ca86a4c1ccc90e077706ce99fd447dcbe7a13b9",
-                "reference": "8ca86a4c1ccc90e077706ce99fd447dcbe7a13b9",
+                "url": "https://api.github.com/repos/symfony/http-client/zipball/88dbd3f478bd5ceca3d177e53a428eb80f3f612f",
+                "reference": "88dbd3f478bd5ceca3d177e53a428eb80f3f612f",
                 "shasum": ""
             },
             "require": {
@@ -10020,11 +10066,13 @@
                 "psr/log": "^1|^2|^3",
                 "symfony/deprecation-contracts": "^2.5|^3.0",
                 "symfony/http-client-contracts": "^3.7",
-                "symfony/service-contracts": "^2.5|^3"
+                "symfony/service-contracts": "^3.8.1"
             },
             "conflict": {
                 "amphp/amp": "<3.0.1",
-                "php-http/discovery": "<1.15"
+                "php-http/discovery": "<1.15",
+                "symfony/config": "<8.2",
+                "symfony/dependency-injection": "<8.2"
             },
             "provide": {
                 "php-http/async-client-implementation": "*",
@@ -10033,14 +10081,18 @@
                 "symfony/http-client-implementation": "3.0"
             },
             "require-dev": {
+                "amphp/dns": "^2.1.2",
                 "amphp/http-client": "^5.3.2",
                 "amphp/http-tunnel": "^2.0",
+                "amphp/socket": "^2.3.1",
                 "guzzlehttp/guzzle": "^7.10|^8.0",
                 "nyholm/psr7": "^1.0",
                 "php-http/httplug": "^1.0|^2.0",
                 "psr/http-client": "^1.0",
                 "symfony/cache": "^7.4|^8.0",
-                "symfony/dependency-injection": "^7.4|^8.0",
+                "symfony/clock": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/http-foundation": "^7.4.23|^8.1.11",
                 "symfony/http-kernel": "^7.4|^8.0",
                 "symfony/messenger": "^7.4|^8.0",
@@ -10077,7 +10129,7 @@
                 "http"
             ],
             "support": {
-                "source": "https://github.com/symfony/http-client/tree/v8.1.13"
+                "source": "https://github.com/symfony/http-client/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -10097,8 +10149,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T13:27:33+00:00",
-            "published-time": "2026-11-27T14:51:22+00:00"
+            "time": "2026-11-28T11:47:39+00:00",
+            "published-time": "2026-11-28T12:12:56+00:00"
         },
         {
             "name": "symfony/http-client-contracts",
@@ -10268,16 +10320,16 @@
         },
         {
             "name": "symfony/http-kernel",
-            "version": "v8.1.13",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/http-kernel.git",
-                "reference": "0a15946e4a9f4670e32f3913b181b6acff02e9c4"
+                "reference": "76872b19c99773485622d973cfa3c0a9bdf5f847"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/http-kernel/zipball/0a15946e4a9f4670e32f3913b181b6acff02e9c4",
-                "reference": "0a15946e4a9f4670e32f3913b181b6acff02e9c4",
+                "url": "https://api.github.com/repos/symfony/http-kernel/zipball/76872b19c99773485622d973cfa3c0a9bdf5f847",
+                "reference": "76872b19c99773485622d973cfa3c0a9bdf5f847",
                 "shasum": ""
             },
             "require": {
@@ -10285,17 +10337,20 @@
                 "psr/log": "^1|^2|^3",
                 "symfony/deprecation-contracts": "^2.5|^3",
                 "symfony/error-handler": "^7.4|^8.0",
-                "symfony/event-dispatcher": "^7.4|^8.0",
-                "symfony/http-foundation": "^7.4.24|^8.1.12",
+                "symfony/event-dispatcher": "^8.2",
+                "symfony/http-foundation": "^8.2",
                 "symfony/polyfill-ctype": "^1.8"
             },
             "conflict": {
-                "symfony/dependency-injection": "<8.1.12",
+                "symfony/console": "<8.2",
+                "symfony/dependency-injection": "<8.2",
                 "symfony/flex": "<2.10",
                 "symfony/http-client-contracts": "<2.5",
+                "symfony/rate-limiter": "<8.2",
+                "symfony/routing": "<8.2",
                 "symfony/serializer": "<7.4.15|>=8.0,<8.0.15|>=8.1,<8.1.2",
                 "symfony/translation-contracts": "<2.5",
-                "symfony/var-dumper": "<8.1",
+                "symfony/var-dumper": "<8.2",
                 "symfony/web-profiler-bundle": "<8.1",
                 "twig/twig": "<3.21"
             },
@@ -10303,28 +10358,35 @@
                 "psr/log-implementation": "1.0|2.0|3.0"
             },
             "require-dev": {
+                "phpstan/phpdoc-parser": "^1.0|^2.0",
                 "psr/cache": "^1.0|^2.0|^3.0",
                 "symfony/browser-kit": "^7.4|^8.0",
+                "symfony/cache": "^8.2",
                 "symfony/clock": "^7.4|^8.0",
                 "symfony/config": "^7.4|^8.0",
-                "symfony/console": "^7.4|^8.0",
+                "symfony/console": "^8.2",
                 "symfony/css-selector": "^7.4|^8.0",
-                "symfony/dependency-injection": "^8.1",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/dom-crawler": "^7.4|^8.0",
-                "symfony/expression-language": "^7.4|^8.0",
+                "symfony/expression-language": "^8.2",
                 "symfony/finder": "^7.4|^8.0",
+                "symfony/http-client": "^7.4|^8.0",
                 "symfony/http-client-contracts": "^2.5|^3",
+                "symfony/json-streamer": "^7.4|^8.0",
+                "symfony/lock": "^7.4|^8.0",
+                "symfony/object-mapper": "^7.4|^8.0",
                 "symfony/process": "^7.4|^8.0",
                 "symfony/property-access": "^7.4|^8.0",
                 "symfony/rate-limiter": "^7.4|^8.0",
-                "symfony/routing": "^7.4|^8.0",
+                "symfony/routing": "^8.2",
                 "symfony/serializer": "^7.4|^8.0",
                 "symfony/stopwatch": "^7.4|^8.0",
                 "symfony/translation": "^7.4|^8.0",
                 "symfony/translation-contracts": "^2.5|^3",
+                "symfony/type-info": "^7.4|^8.0",
                 "symfony/uid": "^7.4|^8.0",
                 "symfony/validator": "^7.4|^8.0",
-                "symfony/var-dumper": "^8.1",
+                "symfony/var-dumper": "^8.2",
                 "symfony/var-exporter": "^7.4|^8.0",
                 "twig/twig": "^3.21|^4.0"
             },
@@ -10354,7 +10416,7 @@
             "description": "Provides a structured process for converting a Request into a Response",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/http-kernel/tree/v8.1.13"
+                "source": "https://github.com/symfony/http-kernel/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -10374,21 +10436,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:48:33+00:00",
-            "published-time": "2026-11-27T14:51:04+00:00"
+            "time": "2026-11-28T12:09:59+00:00",
+            "published-time": "2026-11-28T12:13:18+00:00"
         },
         {
             "name": "symfony/lock",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/lock.git",
-                "reference": "2af660644c6a52d5fbb65b459b55f63c13c37066"
+                "reference": "39862b1c3fe5d874ba4f6979ace2f06791df0524"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/lock/zipball/2af660644c6a52d5fbb65b459b55f63c13c37066",
-                "reference": "2af660644c6a52d5fbb65b459b55f63c13c37066",
+                "url": "https://api.github.com/repos/symfony/lock/zipball/39862b1c3fe5d874ba4f6979ace2f06791df0524",
+                "reference": "39862b1c3fe5d874ba4f6979ace2f06791df0524",
                 "shasum": ""
             },
             "require": {
@@ -10396,11 +10458,15 @@
                 "psr/log": "^1|^2|^3"
             },
             "conflict": {
-                "doctrine/dbal": "<4.3"
+                "doctrine/dbal": "<4.3",
+                "symfony/config": "<8.2",
+                "symfony/dependency-injection": "<8.2"
             },
             "require-dev": {
                 "doctrine/dbal": "^4.3",
                 "predis/predis": "^1.1|^2.0",
+                "symfony/config": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/serializer": "^6.4|^7.0"
             },
             "type": "library",
@@ -10437,7 +10503,7 @@
                 "semaphore"
             ],
             "support": {
-                "source": "https://github.com/symfony/lock/tree/v8.1.12"
+                "source": "https://github.com/symfony/lock/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -10457,21 +10523,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-23T14:59:55+00:00",
-            "published-time": "2026-11-25T09:29:09+00:00"
+            "time": "2026-11-23T15:03:02+00:00",
+            "published-time": "2026-11-28T12:12:44+00:00"
         },
         {
             "name": "symfony/mailer",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/mailer.git",
-                "reference": "535515ab0bdc7efbfb7161fe23c6bf7434e26b93"
+                "reference": "b328a1749e4842ff2ded121aee5dcc45e5df80b7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/mailer/zipball/535515ab0bdc7efbfb7161fe23c6bf7434e26b93",
-                "reference": "535515ab0bdc7efbfb7161fe23c6bf7434e26b93",
+                "url": "https://api.github.com/repos/symfony/mailer/zipball/b328a1749e4842ff2ded121aee5dcc45e5df80b7",
+                "reference": "b328a1749e4842ff2ded121aee5dcc45e5df80b7",
                 "shasum": ""
             },
             "require": {
@@ -10479,18 +10545,28 @@
                 "php": ">=8.4.1",
                 "psr/event-dispatcher": "^1",
                 "psr/log": "^1|^2|^3",
+                "symfony/deprecation-contracts": "^2.5|^3",
                 "symfony/event-dispatcher": "^7.4|^8.0",
-                "symfony/mime": "^7.4|^8.0",
+                "symfony/mime": "^8.2",
                 "symfony/service-contracts": "^2.5|^3"
             },
             "conflict": {
+                "symfony/config": "<8.2",
+                "symfony/console": "<8.2",
+                "symfony/dependency-injection": "<8.2",
                 "symfony/http-client-contracts": "<2.5"
             },
             "require-dev": {
-                "symfony/console": "^7.4|^8.0",
+                "symfony/clock": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/console": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/http-client": "^7.4|^8.0",
                 "symfony/messenger": "^7.4|^8.0",
-                "symfony/twig-bridge": "^7.4|^8.0"
+                "symfony/process": "^7.4|^8.0",
+                "symfony/rate-limiter": "^7.4|^8.0",
+                "symfony/twig-bridge": "^7.4|^8.0",
+                "symfony/webhook": "^8.2"
             },
             "type": "library",
             "autoload": {
@@ -10518,7 +10594,7 @@
             "description": "Helps sending emails",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/mailer/tree/v8.1.12"
+                "source": "https://github.com/symfony/mailer/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -10538,21 +10614,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T18:01:43+00:00",
-            "published-time": "2026-11-25T09:30:34+00:00"
+            "time": "2026-11-27T14:25:25+00:00",
+            "published-time": "2026-11-28T12:13:46+00:00"
         },
         {
             "name": "symfony/messenger",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/messenger.git",
-                "reference": "68de0f2959fbdd2d4318f5523db073651a3075d9"
+                "reference": "720594254031c34331aa66f8575d1396249eeff9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/messenger/zipball/68de0f2959fbdd2d4318f5523db073651a3075d9",
-                "reference": "68de0f2959fbdd2d4318f5523db073651a3075d9",
+                "url": "https://api.github.com/repos/symfony/messenger/zipball/720594254031c34331aa66f8575d1396249eeff9",
+                "reference": "720594254031c34331aa66f8575d1396249eeff9",
                 "shasum": ""
             },
             "require": {
@@ -10562,26 +10638,35 @@
                 "symfony/deprecation-contracts": "^2.5|^3"
             },
             "conflict": {
-                "symfony/console": "<7.4",
-                "symfony/dependency-injection": "<8.1",
+                "symfony/config": "<8.2",
+                "symfony/console": "<8.2",
+                "symfony/dependency-injection": "<8.2",
+                "symfony/event-dispatcher": "<8.2",
                 "symfony/event-dispatcher-contracts": "<2.5",
                 "symfony/lock": "<7.4",
-                "symfony/serializer": "<7.4.4|>=8.0,<8.0.4"
+                "symfony/routing": "<8.2",
+                "symfony/serializer": "<7.4.4|>=8.0,<8.0.4",
+                "symfony/service-contracts": "<3.7.1"
             },
             "require-dev": {
+                "amphp/dns": "^2.1.2",
+                "amphp/parallel": "^2.0",
+                "amphp/socket": "^2.3.1",
                 "psr/cache": "^1.0|^2.0|^3.0",
-                "symfony/console": "^7.4|^8.0",
-                "symfony/dependency-injection": "^8.1",
-                "symfony/event-dispatcher": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/console": "^8.2",
+                "symfony/dependency-injection": "^8.2",
+                "symfony/event-dispatcher": "^8.2",
                 "symfony/http-kernel": "^7.4|^8.0",
                 "symfony/lock": "^7.4|^8.0",
                 "symfony/process": "^7.4|^8.0",
                 "symfony/property-access": "^7.4|^8.0",
                 "symfony/rate-limiter": "^7.4|^8.0",
-                "symfony/routing": "^7.4|^8.0",
+                "symfony/routing": "^8.2",
                 "symfony/serializer": "^7.4.4|^8.0.4",
-                "symfony/service-contracts": "^2.5|^3",
+                "symfony/service-contracts": "^3.7.1",
                 "symfony/stopwatch": "^7.4|^8.0",
+                "symfony/uid": "^7.4|^8.0",
                 "symfony/validator": "^7.4|^8.0",
                 "symfony/var-dumper": "^7.4|^8.0"
             },
@@ -10611,7 +10696,7 @@
             "description": "Helps applications send and receive messages to/from other applications or via message queues",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/messenger/tree/v8.1.12"
+                "source": "https://github.com/symfony/messenger/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -10631,8 +10716,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T15:59:55+00:00",
-            "published-time": "2026-11-25T09:28:56+00:00"
+            "time": "2026-11-27T14:02:36+00:00",
+            "published-time": "2026-11-28T12:11:36+00:00"
         },
         {
             "name": "symfony/mime",
@@ -10730,31 +10815,36 @@
         },
         {
             "name": "symfony/monolog-bridge",
-            "version": "v8.1.10",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/monolog-bridge.git",
-                "reference": "7f40b6a81d8d6bcbe150074e996f56149ab716c3"
+                "reference": "fdf96800133eb901d760532cee80ca7a5f45d71a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/monolog-bridge/zipball/7f40b6a81d8d6bcbe150074e996f56149ab716c3",
-                "reference": "7f40b6a81d8d6bcbe150074e996f56149ab716c3",
+                "url": "https://api.github.com/repos/symfony/monolog-bridge/zipball/fdf96800133eb901d760532cee80ca7a5f45d71a",
+                "reference": "fdf96800133eb901d760532cee80ca7a5f45d71a",
                 "shasum": ""
             },
             "require": {
                 "monolog/monolog": "^3",
                 "php": ">=8.4.1",
+                "symfony/deprecation-contracts": "^2.5|^3",
                 "symfony/http-kernel": "^7.4|^8.0",
                 "symfony/service-contracts": "^2.5|^3"
             },
+            "conflict": {
+                "symfony/console": "<8.2",
+                "symfony/event-dispatcher": "<8.2"
+            },
             "require-dev": {
-                "symfony/console": "^7.4|^8.0",
+                "symfony/console": "^8.2",
                 "symfony/http-client": "^7.4|^8.0",
                 "symfony/mailer": "^7.4|^8.0",
                 "symfony/messenger": "^7.4|^8.0",
                 "symfony/mime": "^7.4|^8.0",
-                "symfony/notifier": "^7.4|^8.0",
+                "symfony/notifier": "^8.2",
                 "symfony/security-core": "^7.4|^8.0",
                 "symfony/var-dumper": "^7.4|^8.0"
             },
@@ -10784,7 +10874,7 @@
             "description": "Provides integration for Monolog with various Symfony components",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/monolog-bridge/tree/v8.1.10"
+                "source": "https://github.com/symfony/monolog-bridge/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -10804,8 +10894,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-21T21:11:00+00:00",
-            "published-time": "2026-10-28T18:25:25+00:00"
+            "time": "2026-10-22T16:53:57+00:00",
+            "published-time": "2026-11-28T12:12:33+00:00"
         },
         {
             "name": "symfony/monolog-bundle",
@@ -10961,23 +11051,27 @@
         },
         {
             "name": "symfony/password-hasher",
-            "version": "v8.1.0",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/password-hasher.git",
-                "reference": "6934d16beaa4677f2c4584229fff1b51099dd7af"
+                "reference": "464fff1b1e3d2c7e0af29392a55e6abc0928ec5d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/password-hasher/zipball/6934d16beaa4677f2c4584229fff1b51099dd7af",
-                "reference": "6934d16beaa4677f2c4584229fff1b51099dd7af",
+                "url": "https://api.github.com/repos/symfony/password-hasher/zipball/464fff1b1e3d2c7e0af29392a55e6abc0928ec5d",
+                "reference": "464fff1b1e3d2c7e0af29392a55e6abc0928ec5d",
                 "shasum": ""
             },
             "require": {
-                "php": ">=8.4.1"
+                "php": ">=8.4.1",
+                "symfony/deprecation-contracts": "^2.5|^3"
+            },
+            "conflict": {
+                "symfony/console": "<8.2"
             },
             "require-dev": {
-                "symfony/console": "^7.4|^8.0",
+                "symfony/console": "^8.2",
                 "symfony/security-core": "^7.4|^8.0"
             },
             "type": "library",
@@ -11010,7 +11104,7 @@
                 "password"
             ],
             "support": {
-                "source": "https://github.com/symfony/password-hasher/tree/v8.1.0"
+                "source": "https://github.com/symfony/password-hasher/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -11030,8 +11124,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-05-29T05:06:50+00:00",
-            "published-time": "2026-05-29T08:49:53+00:00"
+            "time": "2026-10-22T16:53:57+00:00",
+            "published-time": "2026-11-28T12:12:28+00:00"
         },
         {
             "name": "symfony/polyfill-deepclone",
@@ -11792,105 +11886,28 @@
             "published-time": "2026-08-24T11:45:15+00:00"
         },
         {
-            "name": "symfony/polyfill-uuid",
-            "version": "v1.43.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/symfony/polyfill-uuid.git",
-                "reference": "b23ff8245cc5c4479ea2be3d0132d2e6dd433993"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/symfony/polyfill-uuid/zipball/b23ff8245cc5c4479ea2be3d0132d2e6dd433993",
-                "reference": "b23ff8245cc5c4479ea2be3d0132d2e6dd433993",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=7.2"
-            },
-            "provide": {
-                "ext-uuid": "*"
-            },
-            "suggest": {
-                "ext-uuid": "For best performance"
-            },
-            "type": "library",
-            "extra": {
-                "thanks": {
-                    "url": "https://github.com/symfony/polyfill",
-                    "name": "symfony/polyfill"
-                }
-            },
-            "autoload": {
-                "files": [
-                    "bootstrap.php"
-                ],
-                "psr-4": {
-                    "Symfony\\Polyfill\\Uuid\\": ""
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Grégoire Pineau",
-                    "email": "lyrixx@lyrixx.info"
-                },
-                {
-                    "name": "Symfony Community",
-                    "homepage": "https://symfony.com/contributors"
-                }
-            ],
-            "description": "Symfony polyfill for uuid functions",
-            "homepage": "https://symfony.com",
-            "keywords": [
-                "compatibility",
-                "polyfill",
-                "portable",
-                "uuid"
-            ],
-            "support": {
-                "source": "https://github.com/symfony/polyfill-uuid/tree/v1.43.0"
-            },
-            "funding": [
-                {
-                    "url": "https://symfony.com/sponsor",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/fabpot",
-                    "type": "github"
-                },
-                {
-                    "url": "https://github.com/nicolas-grekas",
-                    "type": "github"
-                },
-                {
-                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
-                    "type": "tidelift"
-                }
-            ],
-            "time": "2026-09-24T05:20:52+00:00",
-            "published-time": "2026-09-30T10:23:49+00:00"
-        },
-        {
             "name": "symfony/process",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/process.git",
-                "reference": "4969fe2cf92f0075b070ab2bc0faef2734114bae"
+                "reference": "2c176461fd9614ffa1bb292ca7c95205d0e928c9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/process/zipball/4969fe2cf92f0075b070ab2bc0faef2734114bae",
-                "reference": "4969fe2cf92f0075b070ab2bc0faef2734114bae",
+                "url": "https://api.github.com/repos/symfony/process/zipball/2c176461fd9614ffa1bb292ca7c95205d0e928c9",
+                "reference": "2c176461fd9614ffa1bb292ca7c95205d0e928c9",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1"
+            },
+            "conflict": {
+                "symfony/dependency-injection": "<8.1"
+            },
+            "require-dev": {
+                "symfony/config": "^7.4|^8.0",
+                "symfony/dependency-injection": "^8.1"
             },
             "type": "library",
             "autoload": {
@@ -11918,7 +11935,7 @@
             "description": "Executes commands in sub-processes",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/process/tree/v8.1.12"
+                "source": "https://github.com/symfony/process/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -11938,29 +11955,35 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-23T09:20:57+00:00",
-            "published-time": "2026-11-25T09:29:08+00:00"
+            "time": "2026-11-23T09:50:06+00:00",
+            "published-time": "2026-11-28T12:12:23+00:00"
         },
         {
             "name": "symfony/property-access",
-            "version": "v8.1.13",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/property-access.git",
-                "reference": "feb1be8b51598b548cb18abe7f473980a3dbf80b"
+                "reference": "ef39edef17b04c451ef16d3c384b055a540c544d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/property-access/zipball/feb1be8b51598b548cb18abe7f473980a3dbf80b",
-                "reference": "feb1be8b51598b548cb18abe7f473980a3dbf80b",
+                "url": "https://api.github.com/repos/symfony/property-access/zipball/ef39edef17b04c451ef16d3c384b055a540c544d",
+                "reference": "ef39edef17b04c451ef16d3c384b055a540c544d",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1",
                 "symfony/property-info": "^7.4.4|^8.0.4"
             },
+            "conflict": {
+                "symfony/config": "<8.2",
+                "symfony/dependency-injection": "<8.2"
+            },
             "require-dev": {
                 "symfony/cache": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/var-exporter": "^7.4|^8.0"
             },
             "type": "library",
@@ -12000,7 +12023,7 @@
                 "reflection"
             ],
             "support": {
-                "source": "https://github.com/symfony/property-access/tree/v8.1.13"
+                "source": "https://github.com/symfony/property-access/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -12020,21 +12043,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T13:27:33+00:00",
-            "published-time": "2026-11-27T14:50:15+00:00"
+            "time": "2026-11-27T13:28:56+00:00",
+            "published-time": "2026-11-28T12:11:09+00:00"
         },
         {
             "name": "symfony/property-info",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/property-info.git",
-                "reference": "db26e0db6bb2b548c25b48e3a407c43aaa0fcb1e"
+                "reference": "b9383c59655b11ce74c656580470a386ffb36a8f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/property-info/zipball/db26e0db6bb2b548c25b48e3a407c43aaa0fcb1e",
-                "reference": "db26e0db6bb2b548c25b48e3a407c43aaa0fcb1e",
+                "url": "https://api.github.com/repos/symfony/property-info/zipball/b9383c59655b11ce74c656580470a386ffb36a8f",
+                "reference": "b9383c59655b11ce74c656580470a386ffb36a8f",
                 "shasum": ""
             },
             "require": {
@@ -12044,13 +12067,18 @@
             },
             "conflict": {
                 "phpdocumentor/reflection-docblock": "<5.2|>=7",
-                "phpdocumentor/type-resolver": "<1.5.1"
+                "phpdocumentor/type-resolver": "<1.5.1",
+                "symfony/cache": "<8.2",
+                "symfony/config": "<8.2",
+                "symfony/dependency-injection": "<8.2"
             },
             "require-dev": {
                 "phpdocumentor/reflection-docblock": "^5.2|^6.0",
                 "phpstan/phpdoc-parser": "^1.0|^2.0",
                 "symfony/cache": "^7.4|^8.0",
-                "symfony/dependency-injection": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/dependency-injection": "^8.2",
+                "symfony/http-kernel": "^7.4|^8.0",
                 "symfony/serializer": "^7.4|^8.0"
             },
             "type": "library",
@@ -12087,7 +12115,7 @@
                 "validator"
             ],
             "support": {
-                "source": "https://github.com/symfony/property-info/tree/v8.1.12"
+                "source": "https://github.com/symfony/property-info/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -12107,29 +12135,36 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-23T20:28:13+00:00",
-            "published-time": "2026-11-25T09:30:57+00:00"
+            "time": "2026-11-23T20:28:37+00:00",
+            "published-time": "2026-11-28T12:13:06+00:00"
         },
         {
             "name": "symfony/rate-limiter",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/rate-limiter.git",
-                "reference": "737874c97a621c546661f060357b96a33d2bf367"
+                "reference": "6209db3276e7ddd64ad6715dbb83eaa3792ce021"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/rate-limiter/zipball/737874c97a621c546661f060357b96a33d2bf367",
-                "reference": "737874c97a621c546661f060357b96a33d2bf367",
+                "url": "https://api.github.com/repos/symfony/rate-limiter/zipball/6209db3276e7ddd64ad6715dbb83eaa3792ce021",
+                "reference": "6209db3276e7ddd64ad6715dbb83eaa3792ce021",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1",
                 "symfony/options-resolver": "^7.4|^8.0"
             },
+            "conflict": {
+                "symfony/config": "<8.2",
+                "symfony/dependency-injection": "<8.2"
+            },
             "require-dev": {
                 "psr/cache": "^1.0|^2.0|^3.0",
+                "symfony/cache": "^7.4.8|^8.0.8",
+                "symfony/config": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/lock": "^7.4|^8.0"
             },
             "type": "library",
@@ -12162,7 +12197,7 @@
                 "rate-limiter"
             ],
             "support": {
-                "source": "https://github.com/symfony/rate-limiter/tree/v8.1.12"
+                "source": "https://github.com/symfony/rate-limiter/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -12182,26 +12217,26 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-10T01:08:32+00:00",
-            "published-time": "2026-11-25T09:29:00+00:00"
+            "time": "2026-11-27T13:35:16+00:00",
+            "published-time": "2026-11-28T12:11:26+00:00"
         },
         {
             "name": "symfony/redis-messenger",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/redis-messenger.git",
-                "reference": "8d74676dcc8971b453eb9c39c00e512159f39953"
+                "reference": "7cfe461fdac9bed380e1e0abba88e094216b9781"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/redis-messenger/zipball/8d74676dcc8971b453eb9c39c00e512159f39953",
-                "reference": "8d74676dcc8971b453eb9c39c00e512159f39953",
+                "url": "https://api.github.com/repos/symfony/redis-messenger/zipball/7cfe461fdac9bed380e1e0abba88e094216b9781",
+                "reference": "7cfe461fdac9bed380e1e0abba88e094216b9781",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1",
-                "symfony/messenger": "^8.1"
+                "symfony/messenger": "^8.2"
             },
             "conflict": {
                 "ext-redis": "<6.1",
@@ -12238,7 +12273,7 @@
             "description": "Symfony Redis extension Messenger Bridge",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/redis-messenger/tree/v8.1.12"
+                "source": "https://github.com/symfony/redis-messenger/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -12258,33 +12293,43 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-17T10:52:42+00:00",
-            "published-time": "2026-11-25T09:30:49+00:00"
+            "time": "2026-11-17T10:53:38+00:00",
+            "published-time": "2026-11-28T12:13:28+00:00"
         },
         {
             "name": "symfony/routing",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/routing.git",
-                "reference": "55df7515cdd7769113e46dbeba7942c1ccab8590"
+                "reference": "8011ee5bd1b7a9236b9f2292ca8e674ab2c8ca0a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/routing/zipball/55df7515cdd7769113e46dbeba7942c1ccab8590",
-                "reference": "55df7515cdd7769113e46dbeba7942c1ccab8590",
+                "url": "https://api.github.com/repos/symfony/routing/zipball/8011ee5bd1b7a9236b9f2292ca8e674ab2c8ca0a",
+                "reference": "8011ee5bd1b7a9236b9f2292ca8e674ab2c8ca0a",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1",
                 "symfony/deprecation-contracts": "^2.5|^3"
             },
+            "conflict": {
+                "symfony/config": "<8.2",
+                "symfony/console": "<8.2",
+                "symfony/dependency-injection": "<8.2",
+                "symfony/framework-bundle": "<8.2"
+            },
             "require-dev": {
+                "psr/container": "^1.1|^2.0",
                 "psr/log": "^1|^2|^3",
-                "symfony/config": "^7.4|^8.0",
-                "symfony/dependency-injection": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/console": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/expression-language": "^7.4|^8.0",
                 "symfony/http-foundation": "^7.4|^8.0",
+                "symfony/http-kernel": "^7.4|^8.0",
+                "symfony/service-contracts": "^2.5|^3",
                 "symfony/yaml": "^7.4|^8.0"
             },
             "type": "library",
@@ -12319,7 +12364,7 @@
                 "url"
             ],
             "support": {
-                "source": "https://github.com/symfony/routing/tree/v8.1.12"
+                "source": "https://github.com/symfony/routing/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -12340,20 +12385,20 @@
                 }
             ],
             "time": "2026-11-24T18:01:43+00:00",
-            "published-time": "2026-11-25T09:30:48+00:00"
+            "published-time": "2026-11-28T12:12:00+00:00"
         },
         {
             "name": "symfony/runtime",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/runtime.git",
-                "reference": "d91e13b35ffa982155e2b4a19208588a86bf00c4"
+                "reference": "c4ed440d11fe370e421549e6bd3eb4e96fcad8d5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/runtime/zipball/d91e13b35ffa982155e2b4a19208588a86bf00c4",
-                "reference": "d91e13b35ffa982155e2b4a19208588a86bf00c4",
+                "url": "https://api.github.com/repos/symfony/runtime/zipball/c4ed440d11fe370e421549e6bd3eb4e96fcad8d5",
+                "reference": "c4ed440d11fe370e421549e6bd3eb4e96fcad8d5",
                 "shasum": ""
             },
             "require": {
@@ -12404,7 +12449,7 @@
                 "runtime"
             ],
             "support": {
-                "source": "https://github.com/symfony/runtime/tree/v8.1.12"
+                "source": "https://github.com/symfony/runtime/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -12424,21 +12469,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-12T16:06:25+00:00",
-            "published-time": "2026-11-25T09:30:53+00:00"
+            "time": "2026-11-12T16:19:10+00:00",
+            "published-time": "2026-11-28T12:13:26+00:00"
         },
         {
             "name": "symfony/security-bundle",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/security-bundle.git",
-                "reference": "ded4613322c86aac9bea2e01f889bced3e52ae7d"
+                "reference": "69f1e1b4217ca063147b4e5c4d3744b2aaa9a349"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/security-bundle/zipball/ded4613322c86aac9bea2e01f889bced3e52ae7d",
-                "reference": "ded4613322c86aac9bea2e01f889bced3e52ae7d",
+                "url": "https://api.github.com/repos/symfony/security-bundle/zipball/69f1e1b4217ca063147b4e5c4d3744b2aaa9a349",
+                "reference": "69f1e1b4217ca063147b4e5c4d3744b2aaa9a349",
                 "shasum": ""
             },
             "require": {
@@ -12446,26 +12491,31 @@
                 "ext-xml": "*",
                 "php": ">=8.4.1",
                 "symfony/clock": "^7.4|^8.0",
-                "symfony/config": "^7.4|^8.0",
-                "symfony/dependency-injection": "^7.4|^8.0",
-                "symfony/event-dispatcher": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/dependency-injection": "^8.2",
+                "symfony/deprecation-contracts": "^2.5|^3",
+                "symfony/event-dispatcher": "^8.2",
                 "symfony/http-foundation": "^7.4.23|^8.1.11",
                 "symfony/http-kernel": "^7.4|^8.0",
                 "symfony/password-hasher": "^7.4|^8.0",
-                "symfony/security-core": "^8.1.10",
-                "symfony/security-csrf": "^7.4|^8.0",
-                "symfony/security-http": "^8.1.12",
+                "symfony/security-core": "^8.2",
+                "symfony/security-csrf": "^8.2",
+                "symfony/security-http": "^8.2",
                 "symfony/service-contracts": "^2.5|^3"
+            },
+            "conflict": {
+                "symfony/console": "<8.2",
+                "symfony/framework-bundle": "<8.2"
             },
             "require-dev": {
                 "symfony/asset": "^7.4|^8.0",
                 "symfony/browser-kit": "^7.4|^8.0",
-                "symfony/console": "^7.4|^8.0",
+                "symfony/console": "^8.2",
                 "symfony/css-selector": "^7.4|^8.0",
                 "symfony/dom-crawler": "^7.4|^8.0",
                 "symfony/expression-language": "^7.4|^8.0",
                 "symfony/form": "^7.4|^8.0",
-                "symfony/framework-bundle": "^7.4|^8.0",
+                "symfony/framework-bundle": "^8.2",
                 "symfony/http-client": "^7.4|^8.0",
                 "symfony/ldap": "^7.4|^8.0",
                 "symfony/lock": "^7.4|^8.0",
@@ -12475,7 +12525,7 @@
                 "symfony/runtime": "^7.4|^8.0",
                 "symfony/serializer": "^7.4|^8.0",
                 "symfony/translation": "^7.4|^8.0",
-                "symfony/twig-bridge": "^7.4|^8.0",
+                "symfony/twig-bridge": "^8.2",
                 "symfony/twig-bundle": "^7.4|^8.0",
                 "symfony/validator": "^7.4|^8.0",
                 "symfony/yaml": "^7.4|^8.0",
@@ -12507,7 +12557,7 @@
             "description": "Provides a tight integration of the Security component into the Symfony full-stack framework",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/security-bundle/tree/v8.1.12"
+                "source": "https://github.com/symfony/security-bundle/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -12527,8 +12577,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-25T08:05:05+00:00",
-            "published-time": "2026-11-25T09:29:35+00:00"
+            "time": "2026-11-27T23:16:02+00:00",
+            "published-time": "2026-11-28T12:11:27+00:00"
         },
         {
             "name": "symfony/security-core",
@@ -12692,40 +12742,43 @@
         },
         {
             "name": "symfony/security-http",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/security-http.git",
-                "reference": "f1f4429017bb2379a6a282cbb90fb52634550908"
+                "reference": "5117d74eb5c2996168b6ca2ab9487a881f00c085"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/security-http/zipball/f1f4429017bb2379a6a282cbb90fb52634550908",
-                "reference": "f1f4429017bb2379a6a282cbb90fb52634550908",
+                "url": "https://api.github.com/repos/symfony/security-http/zipball/5117d74eb5c2996168b6ca2ab9487a881f00c085",
+                "reference": "5117d74eb5c2996168b6ca2ab9487a881f00c085",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1",
                 "symfony/deprecation-contracts": "^2.5|^3",
                 "symfony/http-foundation": "^7.4|^8.0",
-                "symfony/http-kernel": "^8.1",
+                "symfony/http-kernel": "^8.2",
                 "symfony/polyfill-mbstring": "^1.0",
                 "symfony/property-access": "^7.4|^8.0",
-                "symfony/security-core": "^7.4|^8.0",
+                "symfony/security-core": "^8.2",
                 "symfony/service-contracts": "^2.5|^3"
             },
             "conflict": {
+                "symfony/event-dispatcher": "<8.2",
                 "symfony/http-client-contracts": "<3.0",
-                "symfony/rate-limiter": "<7.4.5|>=8,<8.0.5"
+                "symfony/rate-limiter": "<7.4.5|>=8,<8.0.5",
+                "symfony/security-bundle": "<8.2"
             },
             "require-dev": {
                 "psr/log": "^1|^2|^3",
-                "symfony/cache": "^7.4|^8.0",
+                "symfony/cache": "^7.4.8|^8.0.8",
                 "symfony/clock": "^7.4|^8.0",
                 "symfony/console": "^7.4|^8.0",
                 "symfony/expression-language": "^7.4|^8.0",
                 "symfony/http-client": "^7.4|^8.0",
                 "symfony/http-client-contracts": "^3.0",
+                "symfony/notifier": "^7.4|^8.0",
                 "symfony/rate-limiter": "^7.4|^8.0",
                 "symfony/routing": "^7.4|^8.0",
                 "symfony/security-csrf": "^7.4|^8.0",
@@ -12758,7 +12811,7 @@
             "description": "Symfony Security Component - HTTP Integration",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/security-http/tree/v8.1.12"
+                "source": "https://github.com/symfony/security-http/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -12778,21 +12831,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T18:01:43+00:00",
-            "published-time": "2026-11-25T09:31:16+00:00"
+            "time": "2026-11-27T23:16:02+00:00",
+            "published-time": "2026-11-28T12:11:48+00:00"
         },
         {
             "name": "symfony/serializer",
-            "version": "v8.1.13",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/serializer.git",
-                "reference": "64876a1e359955e31b7de07d795249e49bc4e7d0"
+                "reference": "1f4e3b5cde126e0c542bbead01fcfe4611a693cb"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/serializer/zipball/64876a1e359955e31b7de07d795249e49bc4e7d0",
-                "reference": "64876a1e359955e31b7de07d795249e49bc4e7d0",
+                "url": "https://api.github.com/repos/symfony/serializer/zipball/1f4e3b5cde126e0c542bbead01fcfe4611a693cb",
+                "reference": "1f4e3b5cde126e0c542bbead01fcfe4611a693cb",
                 "shasum": ""
             },
             "require": {
@@ -12803,20 +12856,26 @@
             "conflict": {
                 "phpdocumentor/reflection-docblock": "<5.2|>=7",
                 "phpdocumentor/type-resolver": "<1.5.1",
+                "symfony/cache": "<8.2",
+                "symfony/config": "<8.2",
+                "symfony/console": "<8.2",
+                "symfony/dependency-injection": "<8.2",
+                "symfony/framework-bundle": "<8.2",
                 "symfony/property-access": "<8.1",
                 "symfony/property-info": "<7.4.15",
-                "symfony/type-info": "<7.4"
+                "symfony/type-info": "<8.2"
             },
             "require-dev": {
                 "phpdocumentor/reflection-docblock": "^5.2|^6.0",
                 "phpstan/phpdoc-parser": "^1.0|^2.0",
                 "seld/jsonlint": "^1.10",
                 "symfony/cache": "^7.4|^8.0",
-                "symfony/config": "^7.4|^8.0",
-                "symfony/console": "^7.4|^8.0",
-                "symfony/dependency-injection": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/console": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/error-handler": "^7.4|^8.0",
                 "symfony/filesystem": "^7.4|^8.0",
+                "symfony/finder": "^7.4|^8.0",
                 "symfony/form": "^7.4|^8.0",
                 "symfony/http-foundation": "^7.4|^8.0",
                 "symfony/http-kernel": "^7.4|^8.0",
@@ -12825,7 +12884,7 @@
                 "symfony/property-access": "^8.1",
                 "symfony/property-info": "^7.4.15|~8.0.15|^8.1.2",
                 "symfony/translation-contracts": "^2.5|^3",
-                "symfony/type-info": "^7.4|^8.0",
+                "symfony/type-info": "^8.2",
                 "symfony/uid": "^7.4|^8.0",
                 "symfony/validator": "^7.4|^8.0",
                 "symfony/var-dumper": "^7.4|^8.0",
@@ -12858,7 +12917,7 @@
             "description": "Handles serializing and deserializing data structures, including object graphs, into array structures or other formats like XML and JSON.",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/serializer/tree/v8.1.13"
+                "source": "https://github.com/symfony/serializer/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -12878,8 +12937,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:07:58+00:00",
-            "published-time": "2026-11-27T14:50:29+00:00"
+            "time": "2026-11-27T14:09:33+00:00",
+            "published-time": "2026-11-28T12:12:51+00:00"
         },
         {
             "name": "symfony/service-contracts",
@@ -13129,16 +13188,16 @@
         },
         {
             "name": "symfony/translation",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/translation.git",
-                "reference": "413000a518ef8c989696b7c9b0f75cb2c29779af"
+                "reference": "264c617ec5632d333b0802fa17c3736ecce72125"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/translation/zipball/413000a518ef8c989696b7c9b0f75cb2c29779af",
-                "reference": "413000a518ef8c989696b7c9b0f75cb2c29779af",
+                "url": "https://api.github.com/repos/symfony/translation/zipball/264c617ec5632d333b0802fa17c3736ecce72125",
+                "reference": "264c617ec5632d333b0802fa17c3736ecce72125",
                 "shasum": ""
             },
             "require": {
@@ -13148,6 +13207,10 @@
             },
             "conflict": {
                 "nikic/php-parser": "<5.0",
+                "symfony/config": "<8.2",
+                "symfony/console": "<8.2",
+                "symfony/dependency-injection": "<8.2",
+                "symfony/framework-bundle": "<8.2",
                 "symfony/http-client-contracts": "<2.5",
                 "symfony/service-contracts": "<2.5"
             },
@@ -13156,11 +13219,13 @@
             },
             "require-dev": {
                 "nikic/php-parser": "^5.0",
+                "psr/container": "^1.1|^2.0",
                 "psr/log": "^1|^2|^3",
-                "symfony/config": "^7.4|^8.0",
-                "symfony/console": "^7.4|^8.0",
-                "symfony/dependency-injection": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/console": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/finder": "^7.4|^8.0",
+                "symfony/framework-bundle": "^8.2",
                 "symfony/http-client-contracts": "^2.5|^3.0",
                 "symfony/http-kernel": "^7.4|^8.0",
                 "symfony/intl": "^7.4|^8.0",
@@ -13198,7 +13263,7 @@
             "description": "Provides tools to internationalize your application",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/translation/tree/v8.1.12"
+                "source": "https://github.com/symfony/translation/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -13218,8 +13283,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T16:43:41+00:00",
-            "published-time": "2026-11-25T09:29:38+00:00"
+            "time": "2026-11-26T07:35:06+00:00",
+            "published-time": "2026-11-28T12:11:43+00:00"
         },
         {
             "name": "symfony/translation-contracts",
@@ -13306,28 +13371,30 @@
         },
         {
             "name": "symfony/twig-bridge",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/twig-bridge.git",
-                "reference": "bf57afd37ccb7ae8ee630e2f6a6f2507b14ef21a"
+                "reference": "6b5759b35cfc009854c049b19d8b58e04cc86f51"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/twig-bridge/zipball/bf57afd37ccb7ae8ee630e2f6a6f2507b14ef21a",
-                "reference": "bf57afd37ccb7ae8ee630e2f6a6f2507b14ef21a",
+                "url": "https://api.github.com/repos/symfony/twig-bridge/zipball/6b5759b35cfc009854c049b19d8b58e04cc86f51",
+                "reference": "6b5759b35cfc009854c049b19d8b58e04cc86f51",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4.1",
                 "symfony/translation-contracts": "^2.5|^3",
-                "twig/twig": "^3.25|^4.0"
+                "twig/twig": "^3.29|^4.0"
             },
             "conflict": {
                 "phpdocumentor/reflection-docblock": "<5.2|>=7",
                 "phpdocumentor/type-resolver": "<1.5.1",
+                "symfony/console": "<8.2",
                 "symfony/form": "<7.4.4|>8.0,<8.0.4",
-                "symfony/mime": "<7.4.9|>8.0,<8.0.9"
+                "symfony/mime": "<7.4.9|>8.0,<8.0.9",
+                "symfony/security-http": "<8.2"
             },
             "require-dev": {
                 "egulias/email-validator": "^2.1.10|^3|^4",
@@ -13335,7 +13402,7 @@
                 "phpdocumentor/reflection-docblock": "^5.2|^6.0",
                 "symfony/asset": "^7.4|^8.0",
                 "symfony/asset-mapper": "^7.4|^8.0",
-                "symfony/console": "^7.4|^8.0",
+                "symfony/console": "^8.2",
                 "symfony/dependency-injection": "^7.4|^8.0",
                 "symfony/emoji": "^7.4|^8.0",
                 "symfony/expression-language": "^7.4|^8.0",
@@ -13352,10 +13419,10 @@
                 "symfony/security-acl": "^2.8|^3.0",
                 "symfony/security-core": "^7.4|^8.0",
                 "symfony/security-csrf": "^7.4|^8.0",
-                "symfony/security-http": "^7.4|^8.0",
+                "symfony/security-http": "^8.2",
                 "symfony/serializer": "^7.4.17|^8.1.5",
                 "symfony/stopwatch": "^7.4|^8.0",
-                "symfony/translation": "^7.4|^8.0",
+                "symfony/translation": "^8.2",
                 "symfony/validator": "^7.4|^8.0",
                 "symfony/web-link": "^7.4|^8.0",
                 "symfony/workflow": "^7.4|^8.0",
@@ -13390,7 +13457,7 @@
             "description": "Provides integration for Twig with various Symfony components",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/twig-bridge/tree/v8.1.12"
+                "source": "https://github.com/symfony/twig-bridge/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -13410,38 +13477,44 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-17T17:40:59+00:00",
-            "published-time": "2026-11-25T09:28:59+00:00"
+            "time": "2026-11-17T17:46:43+00:00",
+            "published-time": "2026-11-28T12:12:05+00:00"
         },
         {
             "name": "symfony/twig-bundle",
-            "version": "v8.1.9",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/twig-bundle.git",
-                "reference": "127b678d3c8afc3639eea44a212d7db565a45509"
+                "reference": "fb44499b77f1fe030d9a77e5c08c52acb60aa21a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/twig-bundle/zipball/127b678d3c8afc3639eea44a212d7db565a45509",
-                "reference": "127b678d3c8afc3639eea44a212d7db565a45509",
+                "url": "https://api.github.com/repos/symfony/twig-bundle/zipball/fb44499b77f1fe030d9a77e5c08c52acb60aa21a",
+                "reference": "fb44499b77f1fe030d9a77e5c08c52acb60aa21a",
                 "shasum": ""
             },
             "require": {
                 "composer-runtime-api": ">=2.1",
                 "php": ">=8.4.1",
-                "symfony/config": "^7.4|^8.0",
-                "symfony/dependency-injection": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/http-foundation": "^7.4|^8.0",
                 "symfony/http-kernel": "^7.4|^8.0",
                 "symfony/twig-bridge": "^7.4|^8.0"
             },
+            "conflict": {
+                "symfony/console": "<8.2",
+                "symfony/framework-bundle": "<8.2"
+            },
             "require-dev": {
                 "symfony/asset": "^7.4|^8.0",
+                "symfony/console": "^8.2",
                 "symfony/expression-language": "^7.4|^8.0",
                 "symfony/finder": "^7.4|^8.0",
                 "symfony/form": "^7.4|^8.0",
-                "symfony/framework-bundle": "^7.4|^8.0",
+                "symfony/framework-bundle": "^8.2",
+                "symfony/property-info": "^7.4|^8.0",
                 "symfony/routing": "^7.4|^8.0",
                 "symfony/runtime": "^7.4|^8.0",
                 "symfony/stopwatch": "^7.4|^8.0",
@@ -13475,7 +13548,7 @@
             "description": "Provides a tight integration of Twig into the Symfony full-stack framework",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/twig-bundle/tree/v8.1.9"
+                "source": "https://github.com/symfony/twig-bundle/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -13495,8 +13568,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-09T16:13:24+00:00",
-            "published-time": "2026-10-14T06:48:49+00:00"
+            "time": "2026-11-16T22:50:59+00:00",
+            "published-time": "2026-11-28T12:12:00+00:00"
         },
         {
             "name": "symfony/type-info",
@@ -13586,24 +13659,30 @@
         },
         {
             "name": "symfony/uid",
-            "version": "v8.1.9",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/uid.git",
-                "reference": "cb487cf30380f0b0b090973bb9c0588193c06685"
+                "reference": "99e23541e3c9f3ef266be02ff7556671bbdd4544"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/uid/zipball/cb487cf30380f0b0b090973bb9c0588193c06685",
-                "reference": "cb487cf30380f0b0b090973bb9c0588193c06685",
+                "url": "https://api.github.com/repos/symfony/uid/zipball/99e23541e3c9f3ef266be02ff7556671bbdd4544",
+                "reference": "99e23541e3c9f3ef266be02ff7556671bbdd4544",
                 "shasum": ""
             },
             "require": {
-                "php": ">=8.4.1",
-                "symfony/polyfill-uuid": "^1.15"
+                "php": ">=8.4.1"
+            },
+            "conflict": {
+                "symfony/console": "<8.2",
+                "symfony/dependency-injection": "<8.1"
             },
             "require-dev": {
-                "symfony/console": "^7.4|^8.0"
+                "symfony/config": "^7.4|^8.0",
+                "symfony/console": "^8.2",
+                "symfony/dependency-injection": "^8.1",
+                "symfony/http-kernel": "^7.4|^8.0"
             },
             "type": "library",
             "autoload": {
@@ -13640,7 +13719,7 @@
                 "uuid"
             ],
             "support": {
-                "source": "https://github.com/symfony/uid/tree/v8.1.9"
+                "source": "https://github.com/symfony/uid/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -13660,21 +13739,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-12T14:32:04+00:00",
-            "published-time": "2026-10-14T06:48:53+00:00"
+            "time": "2026-10-22T16:53:57+00:00",
+            "published-time": "2026-11-28T12:13:01+00:00"
         },
         {
             "name": "symfony/validator",
-            "version": "v8.1.13",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/validator.git",
-                "reference": "97b6f185ada4de7f8da1e03b9bb2a3aa69e2dedf"
+                "reference": "e2c2d28e2c1376f5b13489f9b99251c8823f744e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/validator/zipball/97b6f185ada4de7f8da1e03b9bb2a3aa69e2dedf",
-                "reference": "97b6f185ada4de7f8da1e03b9bb2a3aa69e2dedf",
+                "url": "https://api.github.com/repos/symfony/validator/zipball/e2c2d28e2c1376f5b13489f9b99251c8823f744e",
+                "reference": "e2c2d28e2c1376f5b13489f9b99251c8823f744e",
                 "shasum": ""
             },
             "require": {
@@ -13686,16 +13765,22 @@
             },
             "conflict": {
                 "doctrine/lexer": "<1.1",
+                "symfony/cache": "<8.2",
+                "symfony/config": "<8.2",
+                "symfony/console": "<8.2",
+                "symfony/dependency-injection": "<8.2",
                 "symfony/doctrine-bridge": "<7.4",
-                "symfony/expression-language": "<7.4"
+                "symfony/expression-language": "<7.4",
+                "symfony/framework-bundle": "<8.2"
             },
             "require-dev": {
+                "dragonmantank/cron-expression": "^3.1",
                 "egulias/email-validator": "^2.1.10|^3|^4",
                 "symfony/cache": "^7.4|^8.0",
                 "symfony/clock": "^7.4|^8.0",
-                "symfony/config": "^7.4|^8.0",
-                "symfony/console": "^7.4|^8.0",
-                "symfony/dependency-injection": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/console": "^8.2",
+                "symfony/dependency-injection": "^8.2",
                 "symfony/expression-language": "^7.4|^8.0",
                 "symfony/finder": "^7.4|^8.0",
                 "symfony/http-client": "^7.4|^8.0",
@@ -13738,7 +13823,7 @@
             "description": "Provides tools to validate values",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/validator/tree/v8.1.13"
+                "source": "https://github.com/symfony/validator/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -13758,21 +13843,21 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-25T12:51:26+00:00",
-            "published-time": "2026-11-27T14:50:56+00:00"
+            "time": "2026-11-28T11:47:39+00:00",
+            "published-time": "2026-11-28T12:11:33+00:00"
         },
         {
             "name": "symfony/var-dumper",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/var-dumper.git",
-                "reference": "f681b9e07afd027556e5b1eda96fcad5a27a2b98"
+                "reference": "459bfdcf52cdea470ff75ce9a81b91acf6b90964"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/var-dumper/zipball/f681b9e07afd027556e5b1eda96fcad5a27a2b98",
-                "reference": "f681b9e07afd027556e5b1eda96fcad5a27a2b98",
+                "url": "https://api.github.com/repos/symfony/var-dumper/zipball/459bfdcf52cdea470ff75ce9a81b91acf6b90964",
+                "reference": "459bfdcf52cdea470ff75ce9a81b91acf6b90964",
                 "shasum": ""
             },
             "require": {
@@ -13780,12 +13865,13 @@
                 "symfony/polyfill-mbstring": "^1.0"
             },
             "conflict": {
-                "symfony/console": "<7.4",
+                "symfony/console": "<8.2",
                 "symfony/error-handler": "<7.4"
             },
             "require-dev": {
-                "symfony/console": "^7.4|^8.0",
+                "symfony/console": "^8.2",
                 "symfony/http-kernel": "^7.4|^8.0",
+                "symfony/messenger": "^7.4|^8.0",
                 "symfony/process": "^7.4|^8.0",
                 "symfony/uid": "^7.4|^8.0",
                 "twig/twig": "^3.12|^4.0"
@@ -13826,7 +13912,7 @@
                 "dump"
             ],
             "support": {
-                "source": "https://github.com/symfony/var-dumper/tree/v8.1.12"
+                "source": "https://github.com/symfony/var-dumper/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -13846,8 +13932,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-12T10:29:11+00:00",
-            "published-time": "2026-11-25T09:30:09+00:00"
+            "time": "2026-11-12T10:33:36+00:00",
+            "published-time": "2026-11-28T12:12:43+00:00"
         },
         {
             "name": "symfony/var-exporter",
@@ -14026,16 +14112,16 @@
         },
         {
             "name": "symfony/yaml",
-            "version": "v8.1.13",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/yaml.git",
-                "reference": "644371830ee15c591d6ee184738723cc58ca3de6"
+                "reference": "f73c6c770da98c69037cccfebc314cead3333599"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/yaml/zipball/644371830ee15c591d6ee184738723cc58ca3de6",
-                "reference": "644371830ee15c591d6ee184738723cc58ca3de6",
+                "url": "https://api.github.com/repos/symfony/yaml/zipball/f73c6c770da98c69037cccfebc314cead3333599",
+                "reference": "f73c6c770da98c69037cccfebc314cead3333599",
                 "shasum": ""
             },
             "require": {
@@ -14043,10 +14129,11 @@
                 "symfony/polyfill-ctype": "^1.8"
             },
             "conflict": {
-                "symfony/console": "<7.4"
+                "symfony/console": "<8.2"
             },
             "require-dev": {
-                "symfony/console": "^7.4|^8.0",
+                "opis/json-schema": "^2.6",
+                "symfony/console": "^8.2",
                 "yaml/yaml-test-suite": "*"
             },
             "bin": [
@@ -14078,7 +14165,7 @@
             "description": "Loads and dumps YAML files",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/yaml/tree/v8.1.13"
+                "source": "https://github.com/symfony/yaml/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -14098,8 +14185,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T13:27:33+00:00",
-            "published-time": "2026-11-27T14:50:18+00:00"
+            "time": "2026-11-27T13:28:56+00:00",
+            "published-time": "2026-11-28T12:11:52+00:00"
         },
         {
             "name": "twig/twig",
@@ -18181,16 +18268,16 @@
         },
         {
             "name": "symfony/browser-kit",
-            "version": "v8.1.13",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/browser-kit.git",
-                "reference": "78aed113b669d931a521af20b749d91367246bbc"
+                "reference": "8f252d66dca1bb90f70fe6aef05b1eaae81630bc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/browser-kit/zipball/78aed113b669d931a521af20b749d91367246bbc",
-                "reference": "78aed113b669d931a521af20b749d91367246bbc",
+                "url": "https://api.github.com/repos/symfony/browser-kit/zipball/8f252d66dca1bb90f70fe6aef05b1eaae81630bc",
+                "reference": "8f252d66dca1bb90f70fe6aef05b1eaae81630bc",
                 "shasum": ""
             },
             "require": {
@@ -18230,7 +18317,7 @@
             "description": "Simulates the behavior of a web browser, allowing you to make requests, click on links and submit forms programmatically",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/browser-kit/tree/v8.1.13"
+                "source": "https://github.com/symfony/browser-kit/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -18250,12 +18337,12 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:07:58+00:00",
-            "published-time": "2026-11-27T14:50:01+00:00"
+            "time": "2026-11-27T14:09:33+00:00",
+            "published-time": "2026-11-28T12:11:47+00:00"
         },
         {
             "name": "symfony/css-selector",
-            "version": "v8.1.10",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/css-selector.git",
@@ -18300,7 +18387,7 @@
             "description": "Converts CSS selectors to XPath expressions",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/css-selector/tree/v8.1.10"
+                "source": "https://github.com/symfony/css-selector/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -18321,7 +18408,7 @@
                 }
             ],
             "time": "2026-10-18T14:56:39+00:00",
-            "published-time": "2026-10-28T18:24:46+00:00"
+            "published-time": "2026-11-28T12:11:16+00:00"
         },
         {
             "name": "symfony/dom-crawler",
