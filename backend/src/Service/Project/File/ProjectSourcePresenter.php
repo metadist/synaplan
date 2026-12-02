@@ -33,14 +33,7 @@ final readonly class ProjectSourcePresenter
     {
         $files = $this->files->findByUserAndGroupKey($project->getUserId(), $project->getGroupKey());
         $rows = $this->rows->byFileInProject((int) $project->getId());
-
-        $attachments = [];
-        foreach ($files as $file) {
-            $parent = ($rows[(int) $file->getId()] ?? null)?->getParentFileId() ?? ProjectFileRows::parentOf($file);
-            if (null !== $parent) {
-                $attachments[$parent] = ($attachments[$parent] ?? 0) + 1;
-            }
-        }
+        $attachments = self::attachments($files, $rows);
 
         $out = [];
         foreach ($files as $file) {
@@ -50,6 +43,19 @@ final readonly class ProjectSourcePresenter
         usort($out, static fn (ProjectSource $a, ProjectSource $b): int => [$b->createdAt, $b->id] <=> [$a->createdAt, $a->id]);
 
         return $out;
+    }
+
+    /**
+     * One file as the list shows it, with the number of its attachments in
+     * the project, so a moved mail does not answer with none.
+     */
+    public function presentInProject(Project $project, File $file, ?ProjectFile $row = null): ProjectSource
+    {
+        $id = (int) $file->getId();
+        $rows = $this->rows->byFileInProject((int) $project->getId());
+        $files = $this->files->findByUserAndGroupKey($project->getUserId(), $project->getGroupKey());
+
+        return $this->present($file, $row ?? $rows[$id] ?? null, self::attachments($files, $rows)[$id] ?? 0);
     }
 
     public function present(File $file, ?ProjectFile $row = null, int $attachments = 0): ProjectSource
@@ -81,6 +87,25 @@ final readonly class ProjectSourcePresenter
                 null !== $file->getThumbPath() ? '/api/v1/files/'.$id.'/thumb' : null,
             ),
         );
+    }
+
+    /**
+     * @param iterable<File>          $files
+     * @param array<int, ProjectFile> $rows
+     *
+     * @return array<int, int> the number of attachments by the ID of their mail
+     */
+    private static function attachments(iterable $files, array $rows): array
+    {
+        $out = [];
+        foreach ($files as $file) {
+            $parent = ($rows[(int) $file->getId()] ?? null)?->getParentFileId() ?? ProjectFileRows::parentOf($file);
+            if (null !== $parent) {
+                $out[$parent] = ($out[$parent] ?? 0) + 1;
+            }
+        }
+
+        return $out;
     }
 
     /**

@@ -42,7 +42,7 @@ final readonly class ProjectFileGroups
         $row->placeByPerson($name);
         $this->em->flush();
 
-        return $this->presenter->present($file, $row);
+        return $this->presenter->presentInProject($project, $file, $row);
     }
 
     /**

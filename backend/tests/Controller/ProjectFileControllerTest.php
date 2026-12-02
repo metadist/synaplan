@@ -97,6 +97,32 @@ final class ProjectFileControllerTest extends WebTestCase
         self::assertSame($mail->getId(), $row->getParentFileId());
     }
 
+    public function testMovingAMailAnswersWithTheCountOfItsAttachments(): void
+    {
+        $project = $this->signedInProject();
+        $mail = $this->newProjectFile($project, 'a.eml', type: 'eml');
+        $this->newProjectFile($project, 'plan.pdf', MailFileIntake::SOURCE, (string) $mail->getId());
+        $this->newProjectFile($project, 'photo.jpg', MailFileIntake::SOURCE, (string) $mail->getId(), withRow: false);
+
+        $this->send('PATCH', $project, '/sources/'.$mail->getId(), ['group' => 'Mails']);
+
+        self::assertSame(Response::HTTP_OK, $this->httpStatus(), $this->body());
+        self::assertSame(2, $this->json()['source']['attachments']);
+    }
+
+    public function testAFileTheFilesPageMovesOutOfTheFolderLeavesItsRowBehind(): void
+    {
+        $project = $this->signedInProject();
+        $file = $this->newProjectFile($project, 'offer.pdf');
+        $fileId = (int) $file->getId();
+
+        $this->client->request('PUT', '/api/v1/files/'.$fileId.'/group-key', server: ['CONTENT_TYPE' => 'application/json'], content: '{"groupKey":"elsewhere"}');
+
+        self::assertSame(Response::HTTP_OK, $this->httpStatus(), $this->body());
+        $this->em->clear();
+        self::assertNull(static::getContainer()->get(ProjectFileRepository::class)->findInProject((int) $project->getId(), $fileId));
+    }
+
     public function testABadGroupNameIsRefusedAndNothingChanges(): void
     {
         $project = $this->signedInProject();
