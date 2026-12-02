@@ -490,6 +490,77 @@
       "undone": "Cambio deshecho."
     }
   },
+  "hub": {
+    "title": "Hub",
+    "subtitle": "Accede a los servicios que conectaste desde otras apps y clientes de IA, a través de Synaplan y en tu nombre.",
+    "loadFailed": "No se pudo cargar el hub. No se cambió nada.",
+    "retry": "Reintentar",
+    "sharing": {
+      "title": "Lo que las apps pueden usar",
+      "intro": "Solo tú decides, servicio por servicio. No se comparte nada hasta que lo elijas, y una app necesita además una clave con permiso de hub.",
+      "loading": "Cargando tus servicios…",
+      "empty": "Todavía no has conectado ningún servicio.",
+      "emptyHint": "Añade un servidor de herramientas (MCP) o una herramienta propia y compártela aquí.",
+      "addConnection": "Añadir servidor de herramientas",
+      "kindConnection": "Servidor de herramientas (MCP)",
+      "kindCustomTool": "Herramienta propia",
+      "tools": "{count} herramienta | {count} herramientas",
+      "toolsUnknown": "Herramientas aún no leídas",
+      "note": {
+        "browser_only": "Solo en el navegador: inicia sesión con tu sesión de aquí, que las apps no tienen",
+        "disabled": "Desactivado: las apps no pueden usarlo hasta que lo actives"
+      },
+      "levelLabel": "Qué pueden hacer las apps con {name}",
+      "level": {
+        "off": "Desactivado",
+        "read": "Solo lectura",
+        "all": "Lectura y escritura"
+      },
+      "consequence": {
+        "off": "Las apps no pueden usarlo.",
+        "read": "Las apps pueden consultar. Las herramientas que cambian algo quedan cerradas.",
+        "all": "Las apps también pueden cambiar cosas. Cada herramienta conserva su permiso: Aprobar te pregunta antes, Bloquear nunca se ejecuta."
+      },
+      "saved": "{name}: {level}",
+      "undo": "Deshacer",
+      "saveFailed": "El cambio no se guardó. {name} sigue en {level}. Inténtalo de nuevo."
+    },
+    "connect": {
+      "title": "Conectar una app",
+      "step1": "Crea una clave en {link} y elige Hub: solo lectura, o lectura y escritura.",
+      "step1Link": "API y desarrolladores",
+      "step2": "Dale a la app una de estas direcciones. La clave va en la cabecera X-API-Key.",
+      "tools": "Listar las herramientas",
+      "call": "Llamar a una herramienta",
+      "mcp": "Servidor MCP (Claude, Cursor y otros clientes MCP)",
+      "example": "Ejemplo",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo tú.",
+      "rules": {
+        "asYou": "Cada llamada se ejecuta en tu nombre, con el permiso que elegiste para la herramienta, y queda en el registro de auditoría.",
+        "approvals": "Una herramienta en Aprobar espera por ti en Aprobaciones. La app recibe la respuesta cuando vuelve a llamar después de tu aprobación.",
+        "stop": "Para detener una app, pon el servicio en Desactivado aquí o revoca su clave."
+      }
+    },
+    "preview": {
+      "title": "Lo que ve una app con lectura y escritura",
+      "intro": "Las herramientas que alcanza ahora una clave con Hub: lectura y escritura. Una clave de solo lectura ve solo las marcadas como Lectura.",
+      "refresh": "Actualizar",
+      "loading": "Cargando las herramientas…",
+      "empty": "Ninguna app alcanza todavía una herramienta. Solo lectura alcanza solo las herramientas que un servicio marca como de lectura; Lectura y escritura alcanza también las demás.",
+      "loadFailed": "No se pudieron cargar las herramientas. Prueba Actualizar.",
+      "class": {
+        "read": "Lectura",
+        "write": "Escritura",
+        "destructive": "Destructiva"
+      },
+      "permission": {
+        "auto": "Se ejecuta sin preguntar",
+        "approve": "Te pregunta antes"
+      }
+    }
+  },
   "messagesGateway": {
     "title": "Conecta tu herramienta de programación",
     "description": "Conecte Claude Code y otras herramientas de agente compatibles con Anthropic a su espacio Synaplan. Las solicitudes van a POST /v1/messages y se contabilizan en su presupuesto de Synaplan.",
@@ -1088,6 +1159,12 @@
         "tagline": "Conecta cualquier API web como herramienta.",
         "about": "Describe una llamada HTTP una vez (o importa un archivo OpenAPI). La IA podrá usarla en el chat.",
         "stop": "Elimina la herramienta en la lista de abajo."
+      },
+      "hub": {
+        "name": "Hub",
+        "tagline": "Usa los servicios que conectaste desde otras apps, a través de Synaplan.",
+        "about": "Comparte un servidor de herramientas o una herramienta propia y accede a ella desde scripts y clientes MCP con una clave de API. Cada llamada se ejecuta en tu nombre, con el permiso de cada herramienta.",
+        "stop": "Pon el servicio en Desactivado abajo o revoca la clave en API y desarrolladores."
       },
       "desktop": {
         "name": "Synaplan Desktop",

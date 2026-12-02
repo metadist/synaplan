@@ -978,10 +978,18 @@
       "planRequired": "API keys are part of a paid plan.",
       "seePlans": "See plans",
       "scopes": {
-        "hint": "Leave unchecked for full access. Checking Users limits this key to Users. File work adds chat and file scopes so the key can run scripts — it does not grant admin access.",
+        "hint": "Leave unchecked for full access. Checking Users limits this key to Users. File work adds chat and file scopes so the key can run scripts — it does not grant admin access. The hub is never part of full access: choose it below.",
         "iamRead": "Users — view groups",
         "iamManage": "Users — manage groups",
-        "computeRun": "File work — run short scripts on copies of your files"
+        "computeRun": "File work — run short scripts on copies of your files",
+        "mcpServer": "MCP server — Synaplan's chat, knowledge and memories",
+        "hub": "Hub — the services you share under Apps → Hub",
+        "hubGrant": {
+          "none": "No access",
+          "read": "Read only",
+          "write": "Read and write"
+        },
+        "hubHint": "With only a hub choice, the key reaches the hub and nothing else. Add MCP server to use Synaplan's own tools in the same MCP connection."
       }
     },
     "desktop": {

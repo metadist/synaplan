@@ -487,6 +487,77 @@
       "undone": "Änderung rückgängig gemacht."
     }
   },
+  "hub": {
+    "title": "Hub",
+    "subtitle": "Erreiche deine verbundenen Dienste aus anderen Apps und KI-Clients – über Synaplan, in deinem Namen.",
+    "loadFailed": "Der Hub konnte nicht geladen werden. Es wurde nichts geändert.",
+    "retry": "Erneut versuchen",
+    "sharing": {
+      "title": "Was Apps nutzen dürfen",
+      "intro": "Nur du entscheidest, Dienst für Dienst. Geteilt ist nichts, bis du es wählst – und eine App braucht zusätzlich einen Schlüssel mit Hub-Berechtigung.",
+      "loading": "Deine Dienste werden geladen …",
+      "empty": "Du hast noch keinen Dienst verbunden.",
+      "emptyHint": "Füge einen Tool-Server (MCP) oder ein eigenes Tool hinzu und teile es dann hier.",
+      "addConnection": "Tool-Server hinzufügen",
+      "kindConnection": "Tool-Server (MCP)",
+      "kindCustomTool": "Eigenes Tool",
+      "tools": "{count} Tool | {count} Tools",
+      "toolsUnknown": "Tools noch nicht gelesen",
+      "note": {
+        "browser_only": "Nur im Browser: Er meldet sich mit deiner Anmeldung hier an, die Apps nicht haben",
+        "disabled": "Ausgeschaltet: Apps können ihn erst nutzen, wenn du ihn einschaltest"
+      },
+      "levelLabel": "Was Apps mit {name} tun dürfen",
+      "level": {
+        "off": "Aus",
+        "read": "Nur lesen",
+        "all": "Lesen und schreiben"
+      },
+      "consequence": {
+        "off": "Apps können ihn nicht nutzen.",
+        "read": "Apps können Dinge nachschlagen. Tools, die etwas ändern, bleiben geschlossen.",
+        "all": "Apps können auch etwas ändern. Jedes Tool behält seine Berechtigung: Freigabe fragt dich zuerst, Blockiert läuft nie."
+      },
+      "saved": "{name}: {level}",
+      "undo": "Rückgängig",
+      "saveFailed": "Die Änderung wurde nicht gespeichert. {name} bleibt bei {level}. Versuche es erneut."
+    },
+    "connect": {
+      "title": "App verbinden",
+      "step1": "Erstelle unter {link} einen Schlüssel und wähle Hub: Nur lesen oder Lesen und schreiben.",
+      "step1Link": "API & Entwickler",
+      "step2": "Gib der App eine dieser Adressen. Der Schlüssel gehört in den Header X-API-Key.",
+      "tools": "Tools auflisten",
+      "call": "Tool aufrufen",
+      "mcp": "MCP-Server (Claude, Cursor und andere MCP-Clients)",
+      "example": "Beispiel",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "copyFailed": "Kopieren hat nicht geklappt. Markiere den Text und kopiere ihn selbst.",
+      "rules": {
+        "asYou": "Jeder Aufruf läuft in deinem Namen, mit der Berechtigung, die du für das Tool gewählt hast, und steht im Audit-Log.",
+        "approvals": "Ein Tool auf Freigabe wartet unter Freigaben auf dich. Die App bekommt die Antwort, wenn sie nach deiner Freigabe erneut aufruft.",
+        "stop": "Um eine App zu stoppen, stelle den Dienst hier auf Aus oder widerrufe ihren Schlüssel."
+      }
+    },
+    "preview": {
+      "title": "Was eine App mit Lesen und Schreiben sieht",
+      "intro": "Die Tools, die ein Schlüssel mit Hub: Lesen und schreiben gerade erreicht. Ein Schlüssel mit Nur lesen sieht nur die Tools mit Lesen.",
+      "refresh": "Aktualisieren",
+      "loading": "Tools werden geladen …",
+      "empty": "Noch erreicht keine App ein Tool. Nur lesen erreicht nur die Tools, die ein Dienst als lesend kennzeichnet; Lesen und schreiben erreicht auch die anderen.",
+      "loadFailed": "Die Tools konnten nicht geladen werden. Versuche Aktualisieren.",
+      "class": {
+        "read": "Lesen",
+        "write": "Schreiben",
+        "destructive": "Destruktiv"
+      },
+      "permission": {
+        "auto": "Läuft ohne Nachfrage",
+        "approve": "Fragt dich zuerst"
+      }
+    }
+  },
   "messagesGateway": {
     "title": "Coding-Tool verbinden",
     "description": "Verbinden Sie Claude Code und andere Anthropic-kompatible Agenten-Tools mit Ihrem Synaplan-Arbeitsbereich. Anfragen gehen an POST /v1/messages und werden gegen Ihr Synaplan-Budget erfasst.",
@@ -1085,6 +1156,12 @@
         "tagline": "Binde jede Web-API als Werkzeug ein.",
         "about": "Beschreibe einen HTTP-Aufruf einmal (oder importiere eine OpenAPI-Datei). Die KI kann ihn dann im Chat nutzen.",
         "stop": "Lösche das Werkzeug in der Liste unten."
+      },
+      "hub": {
+        "name": "Hub",
+        "tagline": "Nutze deine verbundenen Dienste aus anderen Apps – über Synaplan.",
+        "about": "Teile einen Tool-Server oder ein eigenes Tool und erreiche es mit einem API-Schlüssel aus Skripten und MCP-Clients. Jeder Aufruf läuft in deinem Namen, mit der Berechtigung des jeweiligen Tools.",
+        "stop": "Stelle den Dienst unten auf Aus oder widerrufe den Schlüssel unter API & Entwickler."
       },
       "desktop": {
         "name": "Synaplan Desktop",
