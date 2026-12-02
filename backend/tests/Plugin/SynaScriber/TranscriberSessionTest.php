@@ -275,6 +275,24 @@ final class TranscriberSessionTest extends PluginTestCase
         self::assertSame('saved', $saved['state'] ?? null);
         self::assertSame(40, $saved['fileId'] ?? null);
         self::assertSame([], $this->store->segments($session['ref']));
+        self::assertSame('opentalk', $sessions->view($saved, null)['source']);
+    }
+
+    public function testASessionWithoutASourceIsListedAsJitsi(): void
+    {
+        $sessions = $this->service();
+        $view = $sessions->view([
+            'ref' => self::REF,
+            'room' => 'room-1',
+            'state' => 'saved',
+            'language' => 'de',
+            'folder' => 'Meetings',
+            'starterId' => 2,
+            'startedAt' => 1,
+            'files' => [],
+        ], null);
+
+        self::assertSame('jitsi', $view['source']);
     }
 
     public function testOpenTalkGivesTheTranscriptToAnAdministratorWhenNobodyMatches(): void

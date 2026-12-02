@@ -66,7 +66,7 @@ On the plugin page:
 | Jitsi address | The address people use to join, such as `https://meet.example` |
 | Prosody address | Jitsi's Prosody inside your network. In Docker this is often `http://prosody:5280` |
 | Shared secret with Jitsi | A third password. Prosody needs the same one below |
-| Transcriber secret | `password-one` |
+| Transcriber secret | `password-one`. The field starts empty. Type it once. Leave it blank on a later save, and the stored password stays. |
 
 **3. In Jitsi.** Then restart Prosody and Jicofo.
 

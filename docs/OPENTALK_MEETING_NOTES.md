@@ -15,7 +15,9 @@ The same steps are on [docs.synaplan.com/meeting-notes](https://docs.synaplan.co
 php bin/console app:plugin:install-verified-users synascriber
 ```
 
-Open the plugin page. Turn on **OpenTalk meetings**. Set the speech server. Invent a password and put it in **Transcriber secret**.
+Open **Meeting notes**. Turn on **OpenTalk meetings: Synaplan writes the subtitles**. Set **Speech-to-text server**. Type a password into **Shared secret with the transcriber**. The field starts empty: type the password once to store it, and leave it blank on a later save so the stored password stays. Save.
+
+The status line **OpenTalk subtitles** says OK when the speech server answers and the secret is set. That line does not contact OpenTalk. OpenTalk calls the service you start next. The Jitsi line stays hidden while the Jitsi button is off.
 
 **2. Start the service** on a machine that can reach OpenTalk's LiveKit. Inside Docker that address is often `http://livekit:7880`.
 
@@ -49,6 +51,8 @@ api_key = { id = "transcription", secret = "password-you-invent" }
 **4. In a meeting.** A moderator opens **More options → Enable subtitles**, turns the switch on, picks a language, and saves. Everyone else presses **Show**. Turning the switch off stops the lines.
 
 When the lines stop, Synaplan saves the transcript. Each person in the meeting who has a Synaplan account gets a copy under **Sources → Generated**. When nobody in the meeting matches an account, every administrator gets the copy, so the meeting is not lost. Audio is not kept. OpenTalk itself only says that subtitles are on, so tell people that a transcript is kept.
+
+On **Meeting notes**, the introduction names OpenTalk, and each saved row says OpenTalk. **Open file** opens that copy. The same file is under **Sources → Generated**.
 
 Open `http://the-service:8095/health`. The page says `"ok": true`.
 

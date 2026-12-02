@@ -11,6 +11,16 @@ function lang() {
 function t(key, params = {}) {
   return translate(key, params)
 }
+
+/** Which introduction and empty state the switches that are on call for. */
+function copyKey(flags, which) {
+  const jitsi = !!flags.enabled
+  const opentalk = !!flags.opentalk
+  if (jitsi && opentalk) return which === 'intro' ? 'intro_both' : 'empty_both'
+  if (opentalk) return which === 'intro' ? 'intro_opentalk' : 'empty_opentalk'
+  if (jitsi) return which === 'intro' ? 'intro' : 'empty'
+  return which === 'intro' ? 'intro_off' : 'empty_off'
+}
 const LANGUAGES = { de: 'Deutsch', en: 'English', es: 'Español', fr: 'Français', tr: 'Türkçe' }
 const FIELD =
   'mt-1 w-full px-3 py-2 rounded-lg surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]'
@@ -37,12 +47,12 @@ async function call(base, method, path, body) {
   return { ok: response.ok, status: response.status, data }
 }
 
-function sessionsCard(list) {
+function sessionsCard(list, flags) {
   const card = h('section', { class: 'surface-card rounded-lg p-4' }, [
     h('h2', { class: 'txt-primary text-base font-semibold', text: t('mine') }),
   ])
   if (!list.length) {
-    card.appendChild(h('p', { class: 'txt-secondary text-sm mt-2', text: t('empty') }))
+    card.appendChild(h('p', { class: 'txt-secondary text-sm mt-2', text: t(copyKey(flags, 'empty')) }))
     return card
   }
   const ul = h('ul', { class: 'mt-2 divide-y divide-light-border/30 dark:divide-dark-border/20' })
@@ -50,6 +60,10 @@ function sessionsCard(list) {
     const when = s.startedAt ? new Date(s.startedAt).toLocaleString(lang()) : ''
     const row = h('li', { class: 'py-2 flex flex-wrap items-center gap-3' }, [
       h('span', { class: 'txt-primary text-sm font-medium', text: s.room }),
+      h('span', {
+        class: 'txt-secondary text-sm',
+        text: t(s.source === 'opentalk' ? 'source_opentalk' : 'source_jitsi'),
+      }),
       h('span', {
         class: 'txt-secondary text-sm',
         text: `${when} · ${LANGUAGES[s.language] || s.language} · ${s.folder}`,
@@ -87,14 +101,30 @@ function adminCard(base, status, onSaved) {
   ])
 
   const checks = h('ul', { class: 'mt-2 text-sm' })
-  for (const [key, label] of [
-    ['jitsi', 'check_jitsi'],
-    ['speech', 'check_speech'],
-  ]) {
+  const lines = [
+    ['jitsi', 'check_jitsi', !!s.enabled],
+    ['speech', 'check_speech', true],
+  ]
+  for (const [key, label, show] of lines) {
+    if (!show) continue
     checks.appendChild(
       h('li', {
         class: status.checks[key] ? 'txt-primary' : 'text-red-600 dark:text-red-400',
         text: `${status.checks[key] ? '✓' : '✗'} ${t(label)}: ${status.checks[key] ? t('ok') : t('not_ok')}`,
+      })
+    )
+  }
+  if (s.opentalk_enabled) {
+    const missing = []
+    if (!status.checks.speech) missing.push(t('opentalk_missing_speech'))
+    if (!status.checks.transcriber) missing.push(t('opentalk_missing_secret'))
+    const ready = missing.length === 0
+    checks.appendChild(
+      h('li', {
+        class: ready ? 'txt-primary' : 'text-red-600 dark:text-red-400',
+        text: ready
+          ? `✓ ${t('check_opentalk')}: ${t('ok')}`
+          : `✗ ${t('check_opentalk')}: ${t('opentalk_missing', { what: missing.join('; ') })}`,
       })
     )
   }
@@ -157,6 +187,13 @@ function adminCard(base, status, onSaved) {
     value: s.prosody_url,
     placeholder: 'http://jitsi-prosody.example.svc.cluster.local:5280',
   })
+  const transcriberSecret = h('input', {
+    class: FIELD,
+    id: 'syn-transcriber-secret',
+    type: 'password',
+    autocomplete: 'new-password',
+    value: '',
+  })
   const message = h('p', { class: 'text-sm mt-2', role: 'status' })
 
   const form = h('form', { class: 'mt-4 grid gap-3' }, [
@@ -179,6 +216,7 @@ function adminCard(base, status, onSaved) {
       { class: 'inline-flex items-center gap-2 txt-primary text-sm', for: 'syn-opentalk' },
       [opentalk, h('span', { text: t('opentalk') })]
     ),
+    h('p', { class: 'txt-secondary text-sm', text: t('opentalk_hint') }),
     h('div', {}, [
       h('div', { class: 'txt-secondary text-sm', text: t('languages') }),
       h('div', { class: 'mt-1' }, langs),
@@ -213,6 +251,13 @@ function adminCard(base, status, onSaved) {
         : 'text-sm text-red-600 dark:text-red-400',
       text: `${t('transcriber_secret')}: ${s.transcriber_secret ? t('secret_set') : t('secret_missing')}`,
     }),
+    h('label', {
+      class: 'txt-secondary text-sm',
+      for: 'syn-transcriber-secret',
+      text: t('transcriber_secret'),
+    }),
+    transcriberSecret,
+    h('p', { class: 'txt-secondary text-sm', text: t('secret_keep') }),
     h('div', {}, [
       h('button', {
         type: 'submit',
@@ -240,6 +285,7 @@ function adminCard(base, status, onSaved) {
       stt_model: sttModel.value,
       prosody_url: prosody.value,
     }
+    if (transcriberSecret.value !== '') body.transcriber_secret = transcriberSecret.value
     const res = await call(base, 'PUT', '/admin/settings', body)
     message.className = res.ok
       ? 'txt-primary text-sm mt-2'
@@ -257,9 +303,10 @@ export default {
     translate = (key, params = {}) =>
       typeof ctx.t === 'function' ? ctx.t('page.' + key, params) : key
     const base = ctx.apiBaseUrl || ''
+    const intro = h('p', { class: 'txt-secondary text-sm', text: t('intro') })
     const root = h('div', { class: 'max-w-3xl mx-auto p-4 grid gap-4' }, [
       h('h1', { class: 'txt-primary text-xl font-semibold', text: t('title') }),
-      h('p', { class: 'txt-secondary text-sm', text: t('intro') }),
+      intro,
     ])
     el.innerHTML = ''
     el.appendChild(root)
@@ -271,8 +318,10 @@ export default {
       )
       return
     }
+    const flags = { enabled: !!mine.data.enabled, opentalk: !!mine.data.opentalk }
+    intro.textContent = t(copyKey(flags, 'intro'))
     const list = h('div')
-    list.appendChild(sessionsCard(mine.data.sessions || []))
+    list.appendChild(sessionsCard(mine.data.sessions || [], flags))
     root.appendChild(list)
 
     if (mine.data.admin) {

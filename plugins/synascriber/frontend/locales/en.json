@@ -2,8 +2,14 @@
   "page": {
     "title": "Meeting notes",
     "intro": "Written notes of your Jitsi meetings: the ones you started and the ones from meetings you took part in. Every copy is also in Sources › Generated.",
+    "intro_opentalk": "Written notes of your OpenTalk meetings, including meetings you took part in. Every copy is also in Sources › Generated. A moderator turns subtitles on in the meeting.",
+    "intro_both": "Written notes of your Jitsi and OpenTalk meetings: the ones you started and the ones from meetings you took part in. Every copy is also in Sources › Generated. In Jitsi, use the Meeting notes button. In OpenTalk, a moderator turns subtitles on.",
+    "intro_off": "Meeting notes for Jitsi and OpenTalk. An administrator turns them on.",
     "mine": "Your meeting notes",
     "empty": "No meeting notes yet. Start them in a Jitsi meeting with the Meeting notes button.",
+    "empty_opentalk": "No meeting notes yet. In an OpenTalk meeting, a moderator opens More options, then Enable subtitles.",
+    "empty_both": "No meeting notes yet. Start them with the Meeting notes button in Jitsi, or, in OpenTalk, open More options and then Enable subtitles.",
+    "empty_off": "No meeting notes yet. An administrator turns on Jitsi, OpenTalk, or both.",
     "open": "Open file",
     "state_saved": "Saved",
     "state_nothing_to_save": "Nobody spoke",
@@ -39,7 +45,15 @@
     "from": "started by {name}",
     "all_generated": "Show in Sources › Generated",
     "share": "Give every signed-in participant a copy in their Sources › Generated (off: only the person who started gets it)",
-    "opentalk": "OpenTalk meetings: Synaplan writes the subtitles"
+    "opentalk": "OpenTalk meetings: Synaplan writes the subtitles",
+    "opentalk_hint": "Synaplan does not call OpenTalk. A moderator turns subtitles on in the meeting.",
+    "source_jitsi": "Jitsi",
+    "source_opentalk": "OpenTalk",
+    "check_opentalk": "OpenTalk subtitles",
+    "opentalk_missing": "Not ready: {what}",
+    "opentalk_missing_speech": "the speech-to-text server does not answer",
+    "opentalk_missing_secret": "the transcriber secret is not set",
+    "secret_keep": "Leave this blank to keep the current secret."
   },
   "jitsi": {
     "button": "Meeting notes",

@@ -1618,7 +1618,8 @@ services:
   # jitsi plus SYNAPLAN_TRANSCRIBER_SECRET is the plugin. The default mode
   # opendesk is the older path and also needs OPENDESK_STT_URL plus
   # SYNAPLAN_API_KEY. OpenTalk is TRANSCRIBER_MODE=opentalk on this service
-  # or on a second one. See docs/OPENDESK_MEETING_NOTES.md.
+  # or on a second one. See docs/OPENDESK_MEETING_NOTES.md and
+  # docs/OPENTALK_MEETING_NOTES.md. One process cannot do both.
   transcriber:
     profiles: [transcriber]
     pull_policy: build

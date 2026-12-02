@@ -2,8 +2,14 @@
   "page": {
     "title": "Notes de réunion",
     "intro": "Notes écrites de vos réunions Jitsi : celles que vous avez lancées et celles des réunions auxquelles vous avez participé. Chaque copie se trouve aussi dans Sources › Générés.",
+    "intro_opentalk": "Notes écrites de vos réunions OpenTalk, y compris celles auxquelles vous avez participé. Chaque copie se trouve aussi dans Sources › Générés. Une personne modératrice active les sous-titres dans la réunion.",
+    "intro_both": "Notes écrites de vos réunions Jitsi et OpenTalk : celles que vous avez lancées et celles des réunions auxquelles vous avez participé. Chaque copie se trouve aussi dans Sources › Générés. Dans Jitsi, utilisez le bouton Notes de réunion. Dans OpenTalk, une personne modératrice active les sous-titres.",
+    "intro_off": "Notes de réunion pour Jitsi et OpenTalk. Une personne administratrice les active.",
     "mine": "Vos notes de réunion",
     "empty": "Pas encore de notes. Lancez-les dans une réunion Jitsi avec le bouton Notes de réunion.",
+    "empty_opentalk": "Pas encore de notes. Dans une réunion OpenTalk, une personne modératrice ouvre Plus d'options, puis Activer les sous-titres.",
+    "empty_both": "Pas encore de notes. Lancez-les avec le bouton Notes de réunion dans Jitsi, ou, dans OpenTalk, ouvrez Plus d'options puis Activer les sous-titres.",
+    "empty_off": "Pas encore de notes. Une personne administratrice active Jitsi, OpenTalk, ou les deux.",
     "open": "Ouvrir le fichier",
     "state_saved": "Enregistrées",
     "state_nothing_to_save": "Personne n'a parlé",
@@ -39,7 +45,15 @@
     "from": "lancées par {name}",
     "all_generated": "Afficher dans Sources › Générés",
     "share": "Chaque participant connecté reçoit une copie dans Sources › Générés (désactivé : seule la personne qui a lancé les notes)",
-    "opentalk": "Réunions OpenTalk : Synaplan écrit les sous-titres"
+    "opentalk": "Réunions OpenTalk : Synaplan écrit les sous-titres",
+    "opentalk_hint": "Synaplan n'appelle pas OpenTalk. Une personne modératrice active les sous-titres dans la réunion.",
+    "source_jitsi": "Jitsi",
+    "source_opentalk": "OpenTalk",
+    "check_opentalk": "Sous-titres OpenTalk",
+    "opentalk_missing": "Pas prêt : {what}",
+    "opentalk_missing_speech": "le serveur de reconnaissance vocale ne répond pas",
+    "opentalk_missing_secret": "le secret du transcripteur n'est pas défini",
+    "secret_keep": "Laissez ce champ vide pour conserver le secret actuel."
   },
   "jitsi": {
     "button": "Notes de réunion",
