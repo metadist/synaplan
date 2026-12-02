@@ -198,7 +198,9 @@ final class EmailChangeControllerTest extends WebTestCase
 
     private function secretFromMail(): string
     {
-        $mail = self::getMailerMessage();
+        // Symfony 8.2 keeps every mail of the test. The link just sent is the latest.
+        $sent = self::getMailerMessages();
+        $mail = $sent[count($sent) - 1] ?? null;
         self::assertInstanceOf(Email::class, $mail);
         self::assertSame(1, preg_match('#/email-change\?token=([0-9a-f]{64})#', (string) $mail->getHtmlBody(), $m));
 
