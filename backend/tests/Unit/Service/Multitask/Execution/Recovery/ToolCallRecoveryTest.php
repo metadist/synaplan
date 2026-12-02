@@ -114,6 +114,18 @@ final class ToolCallRecoveryTest extends TestCase
         self::assertSame([], $this->calls);
     }
 
+    public function testOnlyAToolTheSystemDeclaresReadOnlyIsCalledAgain(): void
+    {
+        $repair = $this->createMock(ToolArgumentRepair::class);
+        $repair->expects(self::never())->method('correct');
+        $runner = $this->runner(NodeResult::ok('again'));
+
+        foreach ([[], ['destructiveHint' => false], ['readOnlyHint' => false]] as $annotations) {
+            self::assertSame($this->refused(), $this->recovery($repair, $this->registry(annotations: $annotations))->recover($runner, $this->node(), $this->context(), $this->refused()));
+        }
+        self::assertSame([], $this->calls);
+    }
+
     public function testACallAPersonApprovedIsNotRunWithOtherArguments(): void
     {
         $repair = $this->createMock(ToolArgumentRepair::class);
@@ -234,12 +246,13 @@ final class ToolCallRecoveryTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed>|null $liveSchema the input schema the system lists now
+     * @param array<string, mixed>|null $liveSchema  the input schema the system lists now
+     * @param array<string, mixed>      $annotations the tool's hints
      */
-    private function registry(bool $refreshFails = false, ?array $liveSchema = null): McpToolRegistry
+    private function registry(bool $refreshFails = false, ?array $liveSchema = null, array $annotations = ['readOnlyHint' => true]): McpToolRegistry
     {
         $kept = ['type' => 'object', 'properties' => ['aggregations' => ['type' => 'array']], 'additionalProperties' => false];
-        $tool = static fn (string $description, array $schema): array => ['name' => 'search', 'description' => $description, 'inputSchema' => $schema, 'annotations' => []];
+        $tool = static fn (string $description, array $schema): array => ['name' => 'search', 'description' => $description, 'inputSchema' => $schema, 'annotations' => $annotations];
         $registry = $this->createStub(McpToolRegistry::class);
         if ($refreshFails) {
             $registry->method('refresh')->willThrowException(new McpClientException('unreachable'));

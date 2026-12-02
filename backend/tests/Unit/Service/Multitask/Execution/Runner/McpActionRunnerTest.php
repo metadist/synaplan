@@ -253,6 +253,11 @@ final class McpActionRunnerTest extends TestCase
         self::assertStringNotContainsString('search_pages', $note, 'read tools belong to mcp_fetch, not mcp_action');
         self::assertStringContainsString('delete_page', $note, 'destructive tools are offered; the gate asks before they run');
 
+        $this->serverTools[] = ['name' => 'label_page', 'description' => 'Add a label', 'inputSchema' => ['properties' => ['label' => ['type' => 'string']]], 'annotations' => ['destructiveHint' => false]];
+        $additive = ($this->runner()->describe()[0]->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true]]);
+        self::assertIsString($additive);
+        self::assertStringContainsString('label_page', $additive, 'a tool that only adds is a write all the same');
+
         // Topic without tool_mcp → invisible.
         self::assertNull(($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => []]));
     }

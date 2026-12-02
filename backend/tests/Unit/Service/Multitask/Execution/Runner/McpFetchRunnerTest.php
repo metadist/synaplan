@@ -301,6 +301,19 @@ final class McpFetchRunnerTest extends TestCase
         self::assertStringContainsString('read-only', (string) $result->error);
     }
 
+    public function testAnAdditiveWriteIsNoRead(): void
+    {
+        $this->serverTools[] = ['name' => 'tag_customer', 'description' => 'Add a tag to a customer', 'inputSchema' => ['type' => 'object', 'properties' => ['tag' => ['type' => 'string']]], 'annotations' => ['destructiveHint' => false]];
+
+        $result = $this->runner()->run($this->node(tool: 'tag_customer'), $this->context());
+        $note = ($this->runner()->describe()[0]->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true]]);
+
+        self::assertFalse($result->isSuccessful());
+        self::assertStringContainsString('read-only', (string) $result->error);
+        self::assertIsString($note);
+        self::assertStringNotContainsString('tag_customer', $note, 'a tool that writes, if only by adding, is offered to the write step');
+    }
+
     public function testForeignOrUnknownServerIsInvisible(): void
     {
         $result = $this->runner()->run($this->node(serverId: 999), $this->context());

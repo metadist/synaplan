@@ -7,6 +7,7 @@ namespace App\Service\Multitask\Execution\Recovery;
 use App\Entity\McpServerConfig;
 use App\Repository\McpServerConfigRepository;
 use App\Service\Mcp\McpArgumentCheck;
+use App\Service\Mcp\McpToolAnnotations;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
@@ -28,10 +29,11 @@ use Psr\Log\LoggerInterface;
  * runs once more through the same runner, so every gate runs again.
  *
  * One try per step, paid from the turn's recovery budget it shares with
- * {@see SearchRecovery}. Only reads: a write that failed may have changed
- * something. Not a read whose result a write uses: corrected arguments can
- * find a different item, and the write would change that one. Not a call a
- * person approved: they approved the arguments they saw.
+ * {@see SearchRecovery}. Only a tool the system declares read-only: a write
+ * that failed may have changed something. Not a read whose result a write
+ * uses: corrected arguments can find a different item, and the write would
+ * change that one. Not a call a person approved: they approved the arguments
+ * they saw.
  */
 final readonly class ToolCallRecovery
 {
@@ -153,7 +155,9 @@ final readonly class ToolCallRecovery
             $tools = $this->toolRegistry->toolsFor($server);
         }
         foreach ($tools as $tool) {
-            if ($tool['name'] === $toolName) {
+            // A call that failed half way may have written something already;
+            // only a tool the system says only reads is called again.
+            if ($tool['name'] === $toolName && McpToolAnnotations::onlyReads($tool['annotations'])) {
                 return ['name' => $tool['name'], 'description' => $tool['description'], 'inputSchema' => $tool['inputSchema']];
             }
         }

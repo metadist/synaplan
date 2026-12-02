@@ -13,6 +13,7 @@ use App\Service\Mcp\AtlassianToolArguments;
 use App\Service\Mcp\McpArgumentSchema;
 use App\Service\Mcp\McpClient;
 use App\Service\Mcp\McpClientConfig;
+use App\Service\Mcp\McpToolAnnotations;
 use App\Service\Mcp\McpToolPrompt;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Notion\NotionFetchArguments;
@@ -526,16 +527,15 @@ final readonly class McpActionRunner implements TaskRunner
     }
 
     /**
-     * Mutating = the tool declares `readOnlyHint: false` (same reading as
-     * {@see McpFetchRunner::isMutatingTool()}). Tools WITHOUT annotations stay
-     * in the `mcp_fetch` catalog — this runner only advertises declared writes.
+     * Mutating = the tool's annotations declare a write (the reading of
+     * {@see McpFetchRunner} too). Tools WITHOUT annotations stay in the
+     * `mcp_fetch` catalog — this runner only advertises declared writes.
      *
      * @param array<string, mixed> $annotations
      */
     private function isMutatingTool(array $annotations): bool
     {
-        return false === ($annotations['readOnlyHint'] ?? null)
-            || true === ($annotations['destructiveHint'] ?? null);
+        return McpToolAnnotations::changesSomething($annotations);
     }
 
     /**
