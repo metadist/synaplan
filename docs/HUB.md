@@ -36,18 +36,21 @@ call from running.
    people only (Users → Policies → feature switches).
 2. **The person shared the service.** Under **Apps → Hub** every service has a
    level: **Off** (the default), **Read only**, or **Read and write**. Nothing
-   is reachable until the person picks a level. The choice is stored per
-   person (`BCONFIG` group `HUB`, setting `SHARING`) and can only be changed
-   in the browser: no API key or access token reaches `/api/v1/hub/sharing`.
+   is reachable until the person picks a level. Each choice is one `BCONFIG`
+   row of the person (group `HUB`, setting `mcp:<id>` or `custom:<id>`), so
+   changing one service never touches another. It can only be changed while
+   signed in to Synaplan itself (the web app's session, or the mobile app):
+   no API key, access token or token in the address reaches
+   `/api/v1/hub/sharing`.
 3. **The client has a hub grant.** An API key reaches the hub only with the
    scope `hub:read` or `hub:write`, chosen when the key is created
    (**Apps → API & developers → Hub**). `hub:write` includes `hub:read`.
    Keys with full access from before (no scopes, or only `webhooks:*`) do
    **not** include the hub; an explicit `*` does. A token the identity
-   provider issued for Synaplan and the browser session are the person
+   provider issued for Synaplan and Synaplan's own session are the person
    themselves and reach read and write. A linked cloud (Nextcloud, ownCloud,
    OpenCloud) signs in with Synaplan's OAuth and never reaches the hub: its
-   scopes do not include it.
+   scopes do not include it. Any other way in reaches nothing.
 4. **The tool's permission allows it.** The same gate as chat applies
    (`ToolExecutionGate`): **Auto** runs, **Approve** waits for the person (see
    [Approvals without a chat](#approvals-without-a-chat)), **Block** never runs
@@ -55,7 +58,9 @@ call from running.
    (`TOOLS.APPROVALS_ENABLED`), tools set to Approve are left out of the hub,
    because there would be nobody to ask.
 5. **The limits hold.** 120 calls per minute per person (rate limiter
-   `hub_calls`), arguments up to 64 KiB of JSON, and the tool's own timeout.
+   `hub_calls`, counted before any service is asked), arguments up to 64 KiB
+   of JSON, and the tool's own timeout. Only the connections the person
+   shared are asked for their tools.
 
 ### What Read only reaches
 
@@ -206,7 +211,8 @@ A tool set to **Approve** does not run on the first call. The client gets
    then `executed`.
 
 A repeat before the decision answers `202` with the same approval; no second
-request reaches the person. A rejected call answers `403` until its approval
+request reaches the person, even when identical calls arrive at the same
+moment (they are taken one at a time). A rejected call answers `403` until its approval
 expires. Different arguments are a different call and ask again. An approved
 call that nobody sends again expires at `expiresAt`, so an old approval never
 lets a later call through.
@@ -239,9 +245,10 @@ claude mcp add --transport http synaplan https://your-synaplan-host/mcp \
 }
 ```
 
-- A key with **only** hub scopes sees only the hub tools, and the server's
-  instructions describe just those. A key that also has `desktop:mcp` (the
-  **MCP server** box on the key form) sees Synaplan's own tools as well.
+- A key whose hub scope is its only way to `/mcp` sees only the hub tools,
+  and the server's instructions describe just those; other scopes the key
+  holds do not change that. Synaplan's own tools need `desktop:mcp` (the
+  **MCP server** box on the key form), `desktop:*` or full access.
 - Names are the REST names. Each description starts with
   `[Service through Synaplan]`, and the service's hints (`readOnlyHint`,
   `destructiveHint`, `idempotentHint`, `openWorldHint`) are passed on.
@@ -284,10 +291,11 @@ call from chat.
 
 | Piece | Where |
 | ----- | ----- |
-| Sharing levels, storage | `App\Service\Hub\HubSharing`, `HubLevel`, `HubServices` |
-| Who is calling (key scope, token, session) | `App\Service\Hub\HubAccessResolver`, `App\Security\ApiKeyScope::hubGrant()` |
+| Sharing levels, storage | `App\Service\Hub\HubSharing`, `HubLevel`, `HubServices`, `ConfigRepository::upsertValue()` / `ownValues()` |
+| Who is calling (key scope, token, session) | `App\Service\Hub\HubAccessResolver`, `App\Security\ApiKeyScope::hubGrant()` / `grantsMcpServer()`, `CookieTokenAuthenticator::SESSION_ATTRIBUTE` |
 | Which tools a client sees | `App\Service\Hub\HubCatalog` (over `ToolRegistry::forUser()` and `ApprovalPolicy`) |
-| One call: limits, approval, gate, audit | `App\Service\Hub\HubCallService`, `HubApprovals`, `HubCallResult` |
+| One call: limits, approval (one at a time per person, tool and arguments), gate, audit | `App\Service\Hub\HubCallService`, `HubApprovals`, `HubCallResult` |
+| Which connections are asked for their tools | `McpClientToolSource::CONTEXT_SERVER_IDS`, `McpToolRegistry::catalogForUser()` |
 | REST | `App\Controller\HubController` (OpenAPI tag `Hub`) |
 | MCP | `App\Mcp\McpHubTools`, registered by `McpServerFactory::build()` |
 | Approvals | `ApprovalReference::KIND_HUB`; `ResumeApprovalCommandHandler` leaves hub approvals to the client; `ApprovalExpiryService` expires approved ones nobody redeemed |
