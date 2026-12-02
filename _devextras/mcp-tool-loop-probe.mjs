@@ -60,6 +60,7 @@ const oneLine = (text, max) => text.replace(/\s+/g, ' ').slice(0, max);
 
 const listed = (await mcp('tools/list', {})).tools;
 const tools = process.env.ALL_TOOLS === '1' ? listed : listed.filter((tool) => tool.annotations?.readOnlyHint === true);
+const offered = new Set(tools.map((tool) => tool.name));
 const definitions = tools.map((tool) => ({
   type: 'function',
   function: { name: tool.name, description: tool.description ?? '', parameters: tool.inputSchema ?? { type: 'object' } },
@@ -101,8 +102,11 @@ for (const model of MODELS.split(',').map((name) => name.trim()).filter(Boolean)
     }
     for (const call of toolCalls) {
       calls++;
-      const result = await mcp('tools/call', { name: call.function.name, arguments: call.function.arguments })
-        .catch((error) => ({ isError: true, content: [{ text: String(error.message ?? error) }] }));
+      // A model may name a tool it was not offered; that call never leaves.
+      const result = offered.has(call.function.name)
+        ? await mcp('tools/call', { name: call.function.name, arguments: call.function.arguments })
+          .catch((error) => ({ isError: true, content: [{ text: String(error.message ?? error) }] }))
+        : { isError: true, content: [{ text: `The tool ${call.function.name} is not offered here. Use one of the tools you were given.` }] };
       const text = (result.content ?? []).map((part) => part.text ?? '').join('\n');
       if (result.isError) {
         failed++;
