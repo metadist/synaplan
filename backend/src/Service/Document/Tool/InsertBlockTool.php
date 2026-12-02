@@ -54,6 +54,6 @@ final class InsertBlockTool extends AbstractDocumentTool
             array_splice($word->blocks, $idx + 1, 0, [$block]);
         }
 
-        return DocumentToolResult::ok('Inserted '.$block->id, 'processing.documentStepInsertBlock', ['type' => $type]);
+        return DocumentToolResult::ok('Block added', 'processing.documentStepInsertBlock', ['type' => $type]);
     }
 }

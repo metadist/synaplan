@@ -8,7 +8,10 @@ use App\Entity\Message;
 use App\Service\Agent\Policy\AssistantPlanLimits;
 use App\Service\File\DocumentImageCatalog;
 use App\Service\File\FileGenerationEnvelope;
+use App\Service\File\GeneratedDocumentBundle;
+use App\Service\File\GeneratedDocumentStore;
 use App\Service\File\UnreadSourceGuard;
+use App\Service\Message\Classification\AttachedDocumentRequest;
 use App\Service\Message\Handler\ChatHandler;
 use App\Service\Multitask\Execution\InputFileText;
 use App\Service\Multitask\Execution\NodeContext;
@@ -45,6 +48,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner
         private LoggerInterface $logger,
         private UnreadSourceGuard $unreadSourceGuard,
         private ?InputFileText $fileText = null,
+        private ?GeneratedDocumentStore $documents = null,
     ) {
     }
 
@@ -91,6 +95,19 @@ final readonly class DocumentGenerationRunner implements TaskRunner
             ]);
         }
 
+        $copied = $this->copyAttachedText($context);
+        if (null !== $copied) {
+            return $copied;
+        }
+
+        return $this->fromModel($node, $context, $prompt, $documentBody, $language, $inputs);
+    }
+
+    /**
+     * @param array<string, mixed> $inputs
+     */
+    private function fromModel(TaskNode $node, NodeContext $context, string $prompt, string $documentBody, string $language, array $inputs): NodeResult
+    {
         $synthetic = $this->syntheticMessage($context, $prompt, $language);
         $unread = $this->attachStepFiles($synthetic, $node, $context, $inputs);
         if ([] !== $unread && '' === trim($synthetic->getAllFilesText())) {
@@ -127,13 +144,16 @@ final readonly class DocumentGenerationRunner implements TaskRunner
                 'error' => $e->getMessage(),
             ]);
 
-            return NodeResult::failed('document_generation failed: '.$e->getMessage());
+            return NodeResult::failed($this->failureText($e));
         }
 
         if (!($result['success'] ?? true)) {
-            $error = is_string($result['error'] ?? null) ? $result['error'] : 'unknown handler error';
+            $error = is_string($result['error'] ?? null) ? $result['error'] : '';
+            $this->logger->warning('DocumentGenerationRunner: handler failed', [
+                'error' => $error,
+            ]);
 
-            return NodeResult::failed('document_generation failed: '.$error);
+            return NodeResult::failed($this->failureTextFromMessage($error));
         }
 
         $metadata = is_array($result['metadata'] ?? null) ? $result['metadata'] : [];
@@ -357,5 +377,102 @@ final readonly class DocumentGenerationRunner implements TaskRunner
         }
 
         return null;
+    }
+
+    /**
+     * A long attached document is already the file. Retyping it in the model
+     * times out or keeps a fragment, so the extracted text is written directly.
+     */
+    private function copyAttachedText(NodeContext $context): ?NodeResult
+    {
+        if (null === $this->documents) {
+            return null;
+        }
+        $message = $context->message;
+        $this->ensureDocumentText($message);
+        $action = AttachedDocumentRequest::copyAction($message);
+        if ('skip' === $action) {
+            return null;
+        }
+        if ('empty' === $action) {
+            return NodeResult::failed('The attached document has no readable text, so no new file was created.');
+        }
+
+        $body = AttachedDocumentRequest::sourceText($message);
+        $base = $this->sourceBaseName($message);
+        $fileData = [
+            'filename' => $base.'.docx',
+            'content' => $body,
+            'extension' => 'docx',
+        ];
+        if (AttachedDocumentRequest::wantsPdf((string) $message->getText())) {
+            $fileData['export'] = 'pdf';
+        }
+        $this->logger->info('DocumentGenerationRunner: writing the attached document text without retyping it', [
+            'chars' => mb_strlen($body),
+        ]);
+        $bundle = $this->documents->store($fileData, $message);
+        if (null === $bundle) {
+            return NodeResult::failed('document_generation produced no file');
+        }
+
+        return $this->resultFromBundle($bundle);
+    }
+
+    private function ensureDocumentText(Message $message): void
+    {
+        if (null === $this->fileText) {
+            return;
+        }
+        foreach ($message->getFiles() as $file) {
+            $this->fileText->ensure($file);
+        }
+    }
+
+    private function sourceBaseName(Message $message): string
+    {
+        foreach ($message->getFiles() as $file) {
+            $name = pathinfo($file->getFileName(), PATHINFO_FILENAME);
+            if ('' !== $name) {
+                $safe = preg_replace('/[^a-zA-Z0-9._-]+/', '_', $name) ?? '';
+
+                return '' !== $safe ? $safe : 'document';
+            }
+        }
+
+        return 'document';
+    }
+
+    private function resultFromBundle(GeneratedDocumentBundle $bundle): NodeResult
+    {
+        $primary = $bundle->primary();
+        $relative = ltrim($primary->getFilePath(), '/');
+
+        return NodeResult::ok('Document created: '.$primary->getFileName(), [[
+            'path' => '/api/v1/files/uploads/'.$relative,
+            'type' => 'document',
+            'local_path' => $relative,
+        ]], [
+            'generated_file' => [
+                'filename' => $primary->getFileName(),
+                'path' => $primary->getFilePath(),
+                'type' => $primary->getFileType(),
+            ],
+            'document_generation' => ['created' => true, 'source' => 'attached_text'],
+        ]);
+    }
+
+    private function failureText(\Throwable $e): string
+    {
+        return $this->failureTextFromMessage($e->getMessage());
+    }
+
+    private function failureTextFromMessage(string $error): string
+    {
+        if (1 === preg_match('/timeout/i', $error)) {
+            return 'document_generation failed: it took too long';
+        }
+
+        return 'document_generation failed';
     }
 }

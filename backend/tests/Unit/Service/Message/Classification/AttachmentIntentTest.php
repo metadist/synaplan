@@ -42,6 +42,28 @@ final class AttachmentIntentTest extends TestCase
         self::assertSame(['analyzefile', 'file_analysis', true], $this->routeOf('merge both and read it aloud', ['a.pdf', 'b.pdf'], multitask: true), 'A competing intent leaves it to the planner.');
     }
 
+    public function testASpreadsheetExportStaysAPlainPdfConversion(): void
+    {
+        self::assertSame(
+            ['officemaker', 'document_export', true],
+            $this->routeOf('export this spreadsheet as pdf', ['sales.xlsx'], multitask: true),
+        );
+    }
+
+    public function testAScanRebuildIsNotAnImageOrAPlainExport(): void
+    {
+        $text = 'Kannst du mir daraus eine neue pdf Datei machen, Unreinheiten vom Scan beseitigen, die Zeilen und Wörter begradigen, den Hintergrund sauber weiß machen. Der Original Bogen sollte erhalten bleiben';
+
+        self::assertNull($this->intent(multitask: true)->route($this->message($text, ['bogen.pdf']), $text));
+    }
+
+    public function testALayoutChangeIsNotSwallowedByPdfExport(): void
+    {
+        $text = 'bitte die Antworten in einer rechtsbündigen Spalte untereinander anordnen und das ganze als pdf datei';
+
+        self::assertNull($this->intent(multitask: true)->route($this->message($text, ['document.docx']), $text));
+    }
+
     public function testADemandToProduceAFileReachesTheSorter(): void
     {
         $text = 'Make a bar chart from this table, grouped by region.';
