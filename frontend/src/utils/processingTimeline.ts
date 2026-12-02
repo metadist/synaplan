@@ -506,6 +506,26 @@ export function timelineFromStoredCards(
   return steps
 }
 
+/**
+ * Live steps plus the MCP calls from the task plan.
+ *
+ * The calls end when the live timeline ended, so opening the list later does
+ * not count the idle time since. Their ids continue after the live steps.
+ */
+export function withMcpSteps(
+  live: TimelineStep[],
+  cards: StoredTimelineCard[] | null | undefined
+): TimelineStep[] {
+  if (live.length === 0) return timelineFromStoredCards(cards)
+  const anchor = live[live.length - 1]?.endedAt ?? live[live.length - 1]?.startedAt ?? Date.now()
+  const nextId = live.reduce((max, step) => Math.max(max, step.id), 0)
+  const mcp = mcpStepsFromCards(cards, anchor).map((step, index) => ({
+    ...step,
+    id: nextId + index + 1,
+  }))
+  return [...live, ...mcp]
+}
+
 /** MCP calls from a task plan, for a timeline that already has live steps. */
 export function mcpStepsFromCards(
   cards: StoredTimelineCard[] | null | undefined,
