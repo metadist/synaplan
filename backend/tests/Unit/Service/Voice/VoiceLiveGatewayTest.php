@@ -172,7 +172,9 @@ final class VoiceLiveGatewayTest extends TestCase
         $processor = $this->createMock(MessageProcessor::class);
         $processor->expects($this->once())->method('process')->with(
             $this->isInstanceOf(Message::class),
-            self::callback(static fn (array $options): bool => true === ($options['incognito'] ?? false) && 'live_voice' === ($options['source'] ?? '')),
+            self::callback(static fn (array $options): bool => true === ($options['incognito'] ?? false)
+                && 'live_voice' === ($options['source'] ?? '')
+                && true === ($options['defer_routing'] ?? false)),
         )->willReturn([
             'success' => true,
             'response' => [
@@ -212,6 +214,55 @@ final class VoiceLiveGatewayTest extends TestCase
 
         self::assertSame('It is four.', $answer['text']);
         self::assertSame([], $answer['facts']);
+    }
+
+    public function testASentenceSpokenWhileTheAnswerIsWrittenIsNotReturnedAgain(): void
+    {
+        $processor = $this->createStub(MessageProcessor::class);
+        $processor->method('process')->willReturnCallback(static function (Message $message, array $options): array {
+            $listener = $options['answer_listener'] ?? null;
+            self::assertIsCallable($listener);
+            $listener('The shops in the old town close ');
+            $listener('at six. On Sunday they stay closed');
+
+            return [
+                'success' => true,
+                'response' => [
+                    'content' => 'The shops in the old town close at six. On Sunday they stay closed.',
+                    'usage' => [],
+                    'metadata' => ['model_id' => 5],
+                ],
+            ];
+        });
+
+        $usage = $this->createStub(VoiceLiveUsageService::class);
+        $usage->method('isIncognito')->willReturn(true);
+        $costs = $this->createStub(CostCalculationService::class);
+        $costs->method('calculateCost')->willReturn(new CostResult('0.010000', '0.004000', '0.006000', '0.000000', [], 3));
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn((new User())->setMail('voice@synaplan.internal'));
+
+        $service = new VoiceLiveDelegationService(
+            $processor,
+            $usage,
+            $this->createStub(VoiceTranscriptWriter::class),
+            $costs,
+            $this->createStub(ModelConfigService::class),
+            $users,
+            new NullLogger(),
+        );
+
+        $said = [];
+        $answer = $service->answer(
+            (new VoiceSession())->setUserId(4)->setStatus('live'),
+            'When do the shops close?',
+            static function (string $sentence) use (&$said): void {
+                $said[] = $sentence;
+            },
+        );
+
+        self::assertSame(['The shops in the old town close at six.'], $said);
+        self::assertSame('On Sunday they stay closed.', $answer['text']);
     }
 
     public function testDelegationKeepsOnlyTheQuestionAndLeavesTheReplyToTheSpokenTranscript(): void

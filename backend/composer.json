@@ -139,6 +139,7 @@
     },
     "require-dev": {
         "api-platform/test": "^5.0.1",
+        "brianium/paratest": "^7.30",
         "dama/doctrine-test-bundle": "^8.6",
         "deptrac/deptrac": "^4.7",
         "dg/bypass-finals": "^1.9",

@@ -90,11 +90,7 @@
             >
               {{ fileDisplayName(file, translate, locale) }}
             </p>
-            <FileVectorPill
-              :state="vectorStateOf(file)"
-              :chunk-count="file.chunk_count ?? 0"
-              :group-key="file.group_key ?? null"
-            />
+            <FileVectorPill v-bind="vectorPillOf(file)" />
           </div>
           <FileSentTo :rows="copiesFor(file.id)" />
           <p class="text-[10px] txt-secondary truncate mt-0.5">{{ file.uploaded_date }}</p>
@@ -280,7 +276,7 @@ import { previewKindForFile } from '@/services/filePreview'
 import FileVectorPill from '@/components/files/FileVectorPill.vue'
 import filesService, { type FileItem, type FileOriginKind } from '@/services/filesService'
 import { AI_CREATED_SOURCE_QUERY } from '@/services/fileSources'
-import { fileDisplayName, vectorStateOf } from '@/utils/fileDisplayName'
+import { fileDisplayName, vectorPillOf, vectorStateOf } from '@/utils/fileDisplayName'
 import { useNotification } from '@/composables/useNotification'
 import { useDialog } from '@/composables/useDialog'
 import { useChatsStore } from '@/stores/chats'

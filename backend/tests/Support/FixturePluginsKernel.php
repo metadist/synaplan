@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\Kernel;
+use Symfony\Bundle\FrameworkBundle\DependencyInjection\Compiler\PhpConfigReferenceDumpPass;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 /**
  * Boots the real application kernel against a fixture plugins directory, with a
@@ -39,6 +42,24 @@ final class FixturePluginsKernel extends Kernel
         $_SERVER['PLUGINS_DIR'] = $this->pluginsDir;
 
         parent::boot();
+    }
+
+    /**
+     * A debug kernel writes config/reference.php when it compiles. This kernel
+     * shares the project's config directory but loads other plugins, so its
+     * copy differs from the application's. Writing it would mark every other
+     * compiled container as stale, and each test process would rebuild its
+     * container while the suite runs.
+     */
+    protected function build(ContainerBuilder $container): void
+    {
+        parent::build($container);
+
+        $passes = $container->getCompilerPassConfig();
+        $passes->setBeforeOptimizationPasses(array_values(array_filter(
+            $passes->getBeforeOptimizationPasses(),
+            static fn (CompilerPassInterface $pass): bool => !$pass instanceof PhpConfigReferenceDumpPass,
+        )));
     }
 
     public function shutdown(): void

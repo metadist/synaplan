@@ -24,6 +24,9 @@ const i18n = createI18n({
           processing: 'This file is being prepared for the assistant.',
           failed: 'This file could not be made searchable.',
         },
+        failure: {
+          mail_encrypted: 'This mail is encrypted.',
+        },
       },
     },
   },
@@ -69,6 +72,16 @@ describe('FileVectorPill', () => {
     const wrapper = mountPill({ state: 'failed' })
     expect(wrapper.text()).toContain("Couldn't be read")
     expect(pill(wrapper).classes().join(' ')).toContain('status-error')
+  })
+
+  it('says why a failed file could not be read', () => {
+    const wrapper = mountPill({ state: 'failed', failure: 'mail_encrypted' })
+    expect(pill(wrapper).attributes('title')).toBe('This mail is encrypted.')
+  })
+
+  it('keeps the plain failed tooltip for a reason it does not know', () => {
+    const wrapper = mountPill({ state: 'failed', failure: 'something_new' })
+    expect(pill(wrapper).attributes('title')).toBe('This file could not be made searchable.')
   })
 
   it('renders not-searchable for the legacy not-applicable state', () => {

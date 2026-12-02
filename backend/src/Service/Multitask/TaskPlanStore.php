@@ -26,6 +26,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class TaskPlanStore
 {
+    /** How many of the previous turn's reads a follow-up's planner reads. */
+    private const MAX_EARLIER_READS = 4;
+
     public function __construct(
         private Connection $connection,
         private LoggerInterface $logger,
@@ -48,9 +51,9 @@ final readonly class TaskPlanStore
      * map. Used by the DAG executor to record each node's final outcome.
      * Atomic (delete + inserts in one transaction) and best-effort.
      *
-     * @param array<string, string>                                                                                                      $statuses
-     * @param array<string, string>                                                                                                      $jobKeys  nodeId => MediaJob job_key (async media)
-     * @param array<string, array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string}> $results
+     * @param array<string, string>                                                                                                                                  $statuses
+     * @param array<string, string>                                                                                                                                  $jobKeys  nodeId => MediaJob job_key (async media)
+     * @param array<string, array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, connection?: ?array<mixed>}> $results
      */
     public function persistWithStatuses(
         int $messageId,
@@ -110,7 +113,7 @@ final readonly class TaskPlanStore
      * user prompt. A miss only affects that transient reload view, never the
      * turn, so failures are logged and swallowed.
      *
-     * @param array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, step_input?: ?string, step_output?: ?string, step_output_truncated?: ?bool, duration_ms?: ?int, ask_user?: ?array<string, mixed>, folder_read?: ?array<string, mixed>} $result
+     * @param array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, step_input?: ?string, step_output?: ?string, step_output_truncated?: ?bool, duration_ms?: ?int, ask_user?: ?array<string, mixed>, folder_read?: ?array<string, mixed>, recovery?: ?array<mixed>, connection?: ?array<mixed>} $result
      */
     public function updateNodeStatus(int $messageId, string $nodeId, string $status, array $result = []): void
     {
@@ -232,6 +235,85 @@ final readonly class TaskPlanStore
     }
 
     /**
+     * The reads of the turn before this message in its chat that worked: the
+     * `mcp_fetch` steps that finished, each with the connection and tool it
+     * called and the arguments it ran with. Empty when it cannot be read.
+     *
+     * @return list<array{serverId: int, tool: string, input: string}>
+     */
+    public function previousConnectionReads(int $chatId, int $messageId): array
+    {
+        try {
+            $statement = $this->connection->prepare(
+                'SELECT t.BRESULTREF FROM BMESSAGE_TASKS t
+                 WHERE t.BMESSAGEID = (SELECT MAX(m.BID) FROM BMESSAGES m WHERE m.BCHATID = :chat AND m.BID < :message AND m.BDIRECT = :in)
+                   AND t.BCAPABILITY = :fetch AND t.BSTATUS = :done
+                 ORDER BY t.BID ASC',
+            );
+            $statement->bindValue('chat', $chatId);
+            $statement->bindValue('message', $messageId);
+            $statement->bindValue('in', 'IN');
+            $statement->bindValue('fetch', Capability::McpFetch->value);
+            $statement->bindValue('done', 'done');
+            $refs = $statement->executeQuery()->fetchFirstColumn();
+        } catch (\Throwable $e) {
+            $this->logger->warning('TaskPlanStore: failed to read the previous turn', [
+                'chat_id' => $chatId,
+                'message_id' => $messageId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [];
+        }
+
+        $reads = [];
+        foreach ($refs as $ref) {
+            $decoded = $this->decodeResultPayload($ref);
+            $connection = $decoded['connection'] ?? [];
+            $serverId = $connection['server_id'] ?? null;
+            $tool = $connection['tool'] ?? null;
+            $input = $decoded['step_input'] ?? null;
+            if (is_int($serverId) && is_string($tool) && is_string($input)) {
+                $reads[] = ['serverId' => $serverId, 'tool' => $tool, 'input' => $input];
+            }
+        }
+
+        return array_slice($reads, 0, self::MAX_EARLIER_READS);
+    }
+
+    /**
+     * Whether the turn before this message in its chat read or wrote through
+     * a connected system (an `mcp_fetch` or `mcp_action` step). False when it
+     * cannot be read: a follow-up is then routed like any other message.
+     */
+    public function previousTurnUsedConnection(int $chatId, int $messageId): bool
+    {
+        try {
+            $statement = $this->connection->prepare(
+                'SELECT 1 FROM BMESSAGE_TASKS t
+                 WHERE t.BMESSAGEID = (SELECT MAX(m.BID) FROM BMESSAGES m WHERE m.BCHATID = :chat AND m.BID < :message AND m.BDIRECT = :in)
+                   AND t.BCAPABILITY IN (:fetch, :action)
+                 LIMIT 1',
+            );
+            $statement->bindValue('chat', $chatId);
+            $statement->bindValue('message', $messageId);
+            $statement->bindValue('in', 'IN');
+            $statement->bindValue('fetch', Capability::McpFetch->value);
+            $statement->bindValue('action', Capability::McpAction->value);
+
+            return false !== $statement->executeQuery()->fetchOne();
+        } catch (\Throwable $e) {
+            $this->logger->warning('TaskPlanStore: failed to read the previous turn', [
+                'chat_id' => $chatId,
+                'message_id' => $messageId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
+    }
+
+    /**
      * All persisted nodes for a message, including hidden assembler nodes.
      * Used to rehydrate a DAG resume.
      *
@@ -276,7 +358,7 @@ final readonly class TaskPlanStore
     /**
      * Encode card body fields into the BRESULTREF / BERROR columns (#1343).
      *
-     * @param array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, step_input?: ?string, step_output?: ?string, step_output_truncated?: ?bool, duration_ms?: ?int, ask_user?: ?array<string, mixed>, folder_read?: ?array<string, mixed>} $result
+     * @param array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, step_input?: ?string, step_output?: ?string, step_output_truncated?: ?bool, duration_ms?: ?int, ask_user?: ?array<string, mixed>, folder_read?: ?array<string, mixed>, recovery?: ?array<mixed>, connection?: ?array<mixed>} $result
      *
      * @return array{BRESULTREF: ?string, BERROR: ?string}
      */
@@ -300,7 +382,7 @@ final readonly class TaskPlanStore
         if (true === ($result['step_output_truncated'] ?? false)) {
             $ref['step_output_truncated'] = true;
         }
-        foreach (['ask_user', 'folder_read', 'recovery'] as $key) {
+        foreach (['ask_user', 'folder_read', 'recovery', 'connection'] as $key) {
             if (is_array($result[$key] ?? null)) {
                 $ref[$key] = $result[$key];
             }
@@ -318,7 +400,7 @@ final readonly class TaskPlanStore
     }
 
     /**
-     * @return array{text?: string, url?: string, query?: string, resultsCount?: int, type?: string}
+     * @return array{text?: string, url?: string, query?: string, resultsCount?: int, type?: string, step_input?: string, step_output?: string, duration_ms?: int, step_output_truncated?: true, ask_user?: array<mixed>, folder_read?: array<mixed>, recovery?: array<mixed>, connection?: array<mixed>}
      */
     private function decodeResultPayload(mixed $raw): array
     {
@@ -348,7 +430,7 @@ final readonly class TaskPlanStore
         if (true === ($decoded['step_output_truncated'] ?? false)) {
             $out['step_output_truncated'] = true;
         }
-        foreach (['ask_user', 'folder_read', 'recovery'] as $key) {
+        foreach (['ask_user', 'folder_read', 'recovery', 'connection'] as $key) {
             if (is_array($decoded[$key] ?? null)) {
                 $out[$key] = $decoded[$key];
             }

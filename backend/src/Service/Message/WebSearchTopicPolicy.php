@@ -271,6 +271,31 @@ final class WebSearchTopicPolicy
     }
 
     /**
+     * Whether the text names something that changes: today, the latest, a
+     * price, the weather, a 20xx year. Such a message may need the web, so a
+     * layer that skips the sorter and its BWEBSEARCH vote must not take it.
+     */
+    public static function mentionsLiveData(?string $text): bool
+    {
+        $lowerRaw = mb_strtolower(trim((string) $text));
+        if ('' === $lowerRaw) {
+            return false;
+        }
+        if (1 === preg_match(self::YEAR_SIGNAL_PATTERN, $lowerRaw)) {
+            return true;
+        }
+
+        $padded = ' '.self::normalizeWords($lowerRaw).' ';
+        foreach (self::ACTUALITY_SIGNALS as $signal) {
+            if (str_contains($padded, ' '.self::normalizeWords($signal).' ')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Deterministic negative filter: true when the message is an obvious
      * greeting / smalltalk / acknowledgement (or ultra-short question-less
      * noise) that carries no information need.
@@ -295,12 +320,6 @@ final class WebSearchTopicPolicy
         }
 
         $lowerRaw = mb_strtolower($trimmed);
-
-        // Any explicit 20xx year is a (future-proof) actuality signal.
-        if (1 === preg_match(self::YEAR_SIGNAL_PATTERN, $lowerRaw)) {
-            return false;
-        }
-
         $padded = ' '.self::normalizeWords($lowerRaw).' ';
         if ('' === trim($padded)) {
             return false;
@@ -308,10 +327,8 @@ final class WebSearchTopicPolicy
 
         // A live-data signal means the message may genuinely need fresh
         // information — never treat it as trivial.
-        foreach (self::ACTUALITY_SIGNALS as $signal) {
-            if (str_contains($padded, ' '.self::normalizeWords($signal).' ')) {
-                return false;
-            }
+        if (self::mentionsLiveData($trimmed)) {
+            return false;
         }
 
         // Strip every greeting / smalltalk phrase (longest first, so "wie

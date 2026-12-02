@@ -337,9 +337,13 @@
       "consentBodyIncognito": "Deine Stimme geht an {company}, solange du sprichst. Das Sprechen nutzt dasselbe monatliche Nutzungsbudget wie der Chat. Mit Beenden stoppst du. Dieses private Gespräch wird nicht gespeichert.",
       "connecting": "Verbindung wird aufgebaut",
       "connectingHint": "Gleich kannst du sprechen.",
+      "reconnecting": "Verbinde neu…",
+      "reconnectingHint": "Die Verbindung ist abgebrochen. Gleich kannst du weitersprechen.",
       "listening": "Ich höre zu…",
       "thinking": "Ich schaue in deinen Notizen nach…",
       "speaking": "Ich spreche…",
+      "micInterrupted": "Mikrofon unterbrochen",
+      "micInterruptedHint": "Gerade wird nichts gehört, was du sagst. Das Mikrofon kommt von selbst zurück.",
       "ending": "Wird beendet…",
       "wrappingUp": "Wird abgeschlossen…",
       "warnBanner": "Noch etwa {seconds} Sekunden in deinem monatlichen Budget. Das Gespräch endet mit einem kurzen Abschied.",
@@ -350,8 +354,6 @@
       "touchesLine": "Antworten können deine Notizen nutzen. Das Transkript bleibt in diesem Chat.",
       "touchesLineIncognito": "Antworten können deine Notizen nutzen. Dieses private Gespräch wird nicht gespeichert.",
       "ownerLine": "Dieses Gespräch gehört dir.",
-      "budgetMinutes": "Noch etwa {minutes} Min. in deinem Budget",
-      "budgetSeconds": "Noch etwa {seconds} Sek. in deinem Budget",
       "settings": "Spracheinstellungen",
       "terminal": {
         "user_end": "Gespräch beendet. Das Transkript ist in diesem Chat.",
@@ -1302,7 +1304,9 @@
       "reading": "Wird gelesen…",
       "ready": "Bereit",
       "failed": "Konnte nicht gelesen werden",
+      "unread": "Noch nicht gelesen",
       "retry": "Erneut versuchen",
+      "readNow": "Jetzt lesen",
       "remove": "Quelle entfernen"
     },
     "sources": {
@@ -1311,8 +1315,10 @@
       "empty": "Noch keine Quellen. Füge eine Datei, einen Link oder eine Notiz hinzu.",
       "loadFailed": "Die Quellen konnten nicht geladen werden.",
       "retryFailed": "Die Quelle konnte nicht erneut gelesen werden.",
+      "readLimited": "Du hast in kurzer Zeit viele Dateien lesen lassen. Versuch es später noch einmal.",
       "removeTitle": "Quelle entfernen?",
       "removeMessage": "„{name}“ steht den Chats in diesem Projekt dann nicht mehr zur Verfügung.",
+      "remove": "Entfernen",
       "removeFailed": "Die Quelle konnte nicht entfernt werden.",
       "added": "Eine Quelle hinzugefügt | {n} Quellen hinzugefügt"
     },

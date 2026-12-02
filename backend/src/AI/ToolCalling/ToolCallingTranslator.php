@@ -36,6 +36,29 @@ final readonly class ToolCallingTranslator
             return [];
         }
 
+        return self::declaration($tools);
+    }
+
+    /**
+     * The routing hand-off tools for the answering call, or an empty array
+     * when this provider does not hand its tool calls back.
+     *
+     * @param list<ToolDefinition> $tools
+     *
+     * @return array<string, mixed>
+     */
+    public function forHandOff(string $providerName, array $tools): array
+    {
+        return [] === $tools || !$this->capability->handsOff($providerName) ? [] : self::declaration($tools);
+    }
+
+    /**
+     * @param list<ToolDefinition> $tools
+     *
+     * @return array<string, mixed>
+     */
+    private static function declaration(array $tools): array
+    {
         return [
             'tools' => array_map(
                 static fn (ToolDefinition $tool): array => [

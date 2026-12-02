@@ -1,5 +1,11 @@
 import WebSocket from 'ws'
+import { watchProvider } from '../liveness.js'
 import { createTurnAssembler } from '../turns.js'
+
+export const CONNECT_TIMEOUT_MS = 20_000
+
+/** About two seconds of 20 ms microphone frames, kept while a GoAway moves the socket. */
+export const PENDING_AUDIO_FRAMES = 100
 
 function listen(map, event, fn) {
   const list = map.get(event) ?? []
@@ -28,9 +34,21 @@ export function createGeminiAdapter({
   let handle = ''
   let opened = false
   let closing = false
+  let pending = []
 
   const send = (payload) => {
     if (ws && ws.readyState === WebSocketImpl.OPEN) ws.send(JSON.stringify(payload))
+  }
+
+  // True once the current socket has answered the setup.
+  let live = false
+
+  // What the caller says while the socket moves is sent once the new one
+  // is set up, oldest first. Past the limit the oldest frame goes.
+  const flushPending = () => {
+    const queued = pending
+    pending = []
+    for (const payload of queued) send(payload)
   }
 
   const setup = () => {
@@ -48,7 +66,7 @@ export function createGeminiAdapter({
       tools: [{
         functionDeclarations: [{
           name: 'consult_synaplan',
-          description: 'Ask Synaplan for the answer. Required for every factual question and every request to create an image, video, audio or document. Pass the whole request.',
+          description: 'Ask Synaplan for the answer. Required for every factual question and every request to create an image, video, audio or document. Pass the whole request. The answer takes a few seconds: first say one short sentence, in the language the person speaks, that you are looking it up, then call this.',
           parameters: {
             type: 'OBJECT',
             properties: { question: { type: 'STRING' } },
@@ -67,16 +85,37 @@ export function createGeminiAdapter({
     send({ setup: body })
   }
 
+  /**
+   * One provider socket. `connect` settles once: with the setup answer, or
+   * with the reason the socket did not get that far. A socket that a GoAway
+   * replaced is stale and no longer speaks for the call.
+   */
   const connect = () => new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('provider_timeout')), 20000)
-    ws = new WebSocketImpl(socketUrl)
-    ws.on('error', (error) => {
+    const socket = new WebSocketImpl(socketUrl)
+    ws = socket
+    live = false
+    let settled = false
+    const settle = (error) => {
+      if (settled) return false
+      settled = true
       clearTimeout(timer)
-      if (!opened) reject(error)
-      else emit(listeners, 'error', error)
+      if (error) reject(error)
+      else resolve()
+      return true
+    }
+    const timer = setTimeout(() => {
+      if (settle(new Error('provider_timeout'))) socket.close()
+    }, CONNECT_TIMEOUT_MS)
+    watchProvider(socket, (error) => {
+      if (socket === ws && !closing) emit(listeners, 'error', error)
     })
-    ws.on('open', () => setup())
-    ws.on('message', (raw) => {
+    socket.on('error', (error) => {
+      if (settle(error) || socket !== ws || closing) return
+      emit(listeners, 'error', error)
+    })
+    socket.on('open', () => setup())
+    socket.on('message', (raw) => {
+      if (socket !== ws) return
       let event
       try {
         event = JSON.parse(raw.toString())
@@ -85,15 +124,20 @@ export function createGeminiAdapter({
       }
       if (event.sessionResumptionUpdate?.newHandle) handle = String(event.sessionResumptionUpdate.newHandle)
       if (event.goAway && !closing) {
-        clearTimeout(timer)
-        ws?.close()
-        connect().catch((error) => emit(listeners, 'error', error))
+        // The socket that asked for the move is replaced before it closes,
+        // so its close is not taken for the end of the call.
+        settle()
+        connect().catch((error) => {
+          if (!closing) emit(listeners, 'error', error)
+        })
+        socket.close()
         return
       }
       if (event.setupComplete) {
         opened = true
-        clearTimeout(timer)
-        resolve()
+        live = true
+        settle()
+        flushPending()
       }
       const input = event.serverContent?.inputTranscription
       if (input?.text) turns.append('user', String(input.text))
@@ -114,14 +158,19 @@ export function createGeminiAdapter({
       }
       if (event.usageMetadata) emit(listeners, 'usage', mapGeminiUsage(event.usageMetadata))
       if (event.serverContent?.interrupted) {
-        turns.commit('assistant')
         emit(listeners, 'interrupted')
+        turns.commit('assistant')
       }
       if (event.serverContent?.turnComplete) turns.commit('assistant')
     })
-    ws.on('close', () => {
-      clearTimeout(timer)
-      if (!opened && !handle) reject(new Error('provider_closed'))
+    socket.on('close', () => {
+      // Closed before the setup answer: the open, or the reconnect, failed.
+      if (settle(new Error('provider_closed'))) return
+      if (socket !== ws || closing) return
+      // The provider hung up mid-call. Without this the call keeps
+      // "listening" while every word is dropped.
+      turns.commitAll()
+      emit(listeners, 'closed')
     })
   })
 
@@ -132,11 +181,18 @@ export function createGeminiAdapter({
       await connect()
     },
     sendAudio(chunk) {
-      send({
+      const payload = {
         realtimeInput: {
           audio: { mimeType: 'audio/pcm;rate=16000', data: Buffer.from(chunk).toString('base64') },
         },
-      })
+      }
+      if (live) {
+        send(payload)
+        return
+      }
+      if (!opened || closing) return
+      pending.push(payload)
+      if (pending.length > PENDING_AUDIO_FRAMES) pending.shift()
     },
     interrupt() {},
     inject(payload) {
@@ -153,6 +209,7 @@ export function createGeminiAdapter({
     },
     close() {
       closing = true
+      pending = []
       ws?.close()
       turns.commitAll()
       emit(listeners, 'closed')

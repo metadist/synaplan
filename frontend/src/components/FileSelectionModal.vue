@@ -60,7 +60,7 @@
                 type="file"
                 multiple
                 class="hidden"
-                accept="image/*,.heic,.heif,video/*,audio/*,.pdf,.doc,.docx,.rtf,.txt,.md,.ocnote,.csv,.xlsx,.xls,.pptx,.ppt,.odt,.ods,.odp,.pages,.numbers,.key,.ics,.jar"
+                :accept="pickerAccept()"
                 data-testid="input-file-selection-upload"
                 @change="handleFileUpload"
               />
@@ -212,6 +212,7 @@ import { useNotification } from '@/composables/useNotification'
 import FileContentModal from './FileContentModal.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import FilePickerBrowser from './files/FilePickerBrowser.vue'
+import { pickerAccept } from '@/utils/uploadAccept'
 
 const { t } = useI18n()
 

@@ -72,16 +72,29 @@ framework:
 # run unit tests, while still persisting entries across requests within a test
 # (see the rationale in the header comment). Pools that PHPUnit hits via DI
 # inherit this default.
+#
+# The full suite runs in several ParaTest workers at once. Each has its own
+# database copy with the same fixture rows, so two workers build the same
+# cache keys (a user id, an address) for different tests. TEST_TOKEN is the
+# worker number; with it in the directory, a worker reads only what it wrote.
+# Outside ParaTest the variable is unset and the directory is the usual one.
 when@test:
+    services:
+        cache.adapter.filesystem.worker:
+            parent: cache.adapter.filesystem
+            abstract: true
+            arguments:
+                index_2: '%kernel.cache_dir%/pools/app%env(default::TEST_TOKEN)%'
+
     framework:
         cache:
-            app: cache.adapter.filesystem
+            app: cache.adapter.filesystem.worker
             pools:
                 cache.provider_status:
-                    adapter: cache.adapter.filesystem
+                    adapter: cache.adapter.filesystem.worker
                 cache.model_config:
-                    adapter: cache.adapter.filesystem
+                    adapter: cache.adapter.filesystem.worker
                 cache.user_config:
-                    adapter: cache.adapter.filesystem
+                    adapter: cache.adapter.filesystem.worker
                 cache.rate_limiter:
-                    adapter: cache.adapter.filesystem
+                    adapter: cache.adapter.filesystem.worker

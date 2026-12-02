@@ -125,6 +125,11 @@ Allowed topic keys: "general" | "synaplan" | "mediamaker" | "officemaker" | "doc
    `code_run`, never `image_generation`. A composition, layout, or look change
    on an attached image ("make it wider and center the birds", "verändern, etwas
    breiter, Vögel mittig") is ALWAYS `image_generation` PIC2PIC — NEVER `code_run`.
+   That rule is about a picture. An attached document the user wants back as a
+   PDF or office file ("daraus eine neue PDF", "Text extrahieren und ein PDF
+   erstellen", "der Bogen soll erhalten bleiben") is `document_generation` —
+   NEVER `image_generation`, even when the request also straightens lines,
+   cleans a scan or whitens the background. `code_run` does not typeset that file.
    A follow-up that changes what the picture SHOWS (pose, subjects, style,
    background) is also `image_generation` PIC2PIC — even when it also asks for
    text in a corner ("lass den Vogel fliegen und schreib SYNAPLAN oben rechts").

@@ -26,6 +26,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['BEPHEMERAL', 'BCREATEDAT'], name: 'idx_file_ephemeral_created')]
 class File
 {
+    use FileReadFailure;
+
     /**
      * Allowed provenance values for {@see self::$source}. Keep in sync with the
      * `source` whitelist in FileController and the file-world plan
@@ -48,6 +50,8 @@ class File
         'project_file',
         'project_link',
         'project_text',
+        // An attachment of a mail file; BSOURCEID holds the mail's file id.
+        'mail_attachment',
     ];
 
     /**
@@ -661,9 +665,10 @@ class File
         return $this->vectorState;
     }
 
-    public function setVectorState(string $vectorState): self
+    public function setVectorState(string $vectorState, ?string $failure = null): self
     {
         $this->vectorState = in_array($vectorState, self::VECTOR_STATES, true) ? $vectorState : self::VECTOR_STATE_NONE;
+        $this->failure = self::VECTOR_STATE_FAILED === $this->vectorState ? ($failure ?? $this->failure) : null;
 
         return $this;
     }
@@ -676,6 +681,7 @@ class File
     {
         $this->status = 'vectorized';
         $this->vectorState = self::VECTOR_STATE_VECTORIZED;
+        $this->failure = null;
 
         return $this;
     }

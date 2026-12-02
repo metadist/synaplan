@@ -342,4 +342,14 @@ final class WebSearchTopicPolicyTest extends TestCase
             sprintf('text=%s', var_export($text, true)),
         );
     }
+
+    public function testAQuestionAboutNowMentionsLiveData(): void
+    {
+        self::assertTrue(WebSearchTopicPolicy::mentionsLiveData('Wie wird das Wetter in Köln?'));
+        self::assertTrue(WebSearchTopicPolicy::mentionsLiveData('Who won the election in 2026?'));
+        self::assertTrue(WebSearchTopicPolicy::mentionsLiveData('What is the bitcoin price?'));
+        self::assertFalse(WebSearchTopicPolicy::mentionsLiveData('Draw a fox in the snow'));
+        self::assertFalse(WebSearchTopicPolicy::mentionsLiveData('Explain how a heat pump works'));
+        self::assertFalse(WebSearchTopicPolicy::mentionsLiveData(null));
+    }
 }

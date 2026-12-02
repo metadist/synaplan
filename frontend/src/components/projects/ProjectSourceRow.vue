@@ -26,7 +26,7 @@
       </p>
 
       <p
-        v-if="source.state === 'reading'"
+        v-if="shownState === 'reading'"
         class="mt-0.5 flex items-center gap-1.5 text-xs txt-secondary"
         role="status"
         data-testid="text-project-source-reading"
@@ -35,7 +35,15 @@
         {{ $t('projects.source.reading') }}
       </p>
       <p
-        v-else-if="source.state === 'ready'"
+        v-else-if="shownState === 'unread'"
+        class="mt-0.5 flex items-center gap-1.5 text-xs txt-secondary"
+        data-testid="text-project-source-unread"
+      >
+        <ClockIcon class="h-3.5 w-3.5" aria-hidden="true" />
+        {{ $t('projects.source.unread') }}
+      </p>
+      <p
+        v-else-if="shownState === 'ready'"
         class="mt-0.5 flex items-center gap-1.5 text-xs txt-secondary"
         data-testid="text-project-source-ready"
       >
@@ -55,7 +63,17 @@
 
     <div class="flex flex-shrink-0 items-center gap-1">
       <button
-        v-if="canRetry"
+        v-if="shownState === 'unread'"
+        type="button"
+        class="btn-secondary px-3 py-1.5 text-xs font-medium min-h-9"
+        :disabled="busy"
+        data-testid="btn-project-source-read"
+        @click="emit('retry', source.id)"
+      >
+        {{ $t('projects.source.readNow') }}
+      </button>
+      <button
+        v-else-if="canRetry"
         type="button"
         class="btn-secondary px-3 py-1.5 text-xs font-medium min-h-9"
         :disabled="busy"
@@ -84,6 +102,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import {
   CheckCircleIcon,
+  ClockIcon,
   DocumentTextIcon,
   LinkIcon,
   PaperClipIcon,
@@ -114,6 +133,13 @@ const linkHref = computed(() => {
   return url && /^https?:\/\//i.test(url) ? url : null
 })
 
-const canRetry = computed(() => props.source.state === 'failed' && props.source.kind === 'link')
+/** While a row is read again it shows "Reading…" instead of its last state. */
+const shownState = computed(() =>
+  props.busy && (props.source.state === 'unread' || props.source.state === 'failed')
+    ? 'reading'
+    : props.source.state
+)
+/** A link is fetched again; a file is read again. Pasted text has nothing to read. */
+const canRetry = computed(() => shownState.value === 'failed' && props.source.kind !== 'text')
 const sizeLabel = computed(() => formatFileSize(props.source.size))
 </script>

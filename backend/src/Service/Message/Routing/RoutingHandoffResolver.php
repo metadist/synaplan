@@ -53,12 +53,7 @@ final readonly class RoutingHandoffResolver
             return null;
         }
 
-        $declaration = $this->toolCallingTranslator->translate(
-            $provider,
-            $modelName,
-            $streaming,
-            $this->routingToolset->build(),
-        );
+        $declaration = $this->toolCallingTranslator->forHandOff($provider, $this->routingToolset->build());
 
         if ([] === $declaration) {
             $this->logger->info('ChatHandler: Routing deferral not honourable by this model — falling back to the AI sorter', [

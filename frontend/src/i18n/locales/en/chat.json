@@ -337,9 +337,13 @@
       "consentBodyIncognito": "Your voice goes to {company} while you talk. Talking uses the same monthly usage budget as chat. Press End to stop. This private conversation is not saved.",
       "connecting": "Connecting",
       "connectingHint": "You can talk in a moment.",
+      "reconnecting": "Reconnecting…",
+      "reconnectingHint": "The connection dropped. You can talk again in a moment.",
       "listening": "Listening…",
       "thinking": "Checking your notes…",
       "speaking": "Speaking…",
+      "micInterrupted": "Microphone interrupted",
+      "micInterruptedHint": "Nothing you say is heard right now. The microphone comes back by itself.",
       "ending": "Ending…",
       "wrappingUp": "Wrapping up…",
       "warnBanner": "About {seconds} seconds left in your monthly budget. The conversation will end with a short goodbye.",
@@ -350,8 +354,6 @@
       "touchesLine": "Answers can use your notes. The transcript is saved in this chat.",
       "touchesLineIncognito": "Answers can use your notes. This private conversation is not saved.",
       "ownerLine": "This conversation is yours.",
-      "budgetMinutes": "About {minutes} min left in your budget",
-      "budgetSeconds": "About {seconds} s left in your budget",
       "settings": "Voice settings",
       "terminal": {
         "user_end": "Conversation ended. The transcript is in this chat.",
@@ -1304,7 +1306,9 @@
       "reading": "Reading…",
       "ready": "Ready",
       "failed": "Could not be read",
+      "unread": "Not read yet",
       "retry": "Try again",
+      "readNow": "Read now",
       "remove": "Remove source"
     },
     "sources": {
@@ -1313,8 +1317,10 @@
       "empty": "No sources yet. Add a file, a link or a note.",
       "loadFailed": "The sources could not be loaded.",
       "retryFailed": "The source could not be read again.",
+      "readLimited": "You had many files read in a short time. Try again later.",
       "removeTitle": "Remove source?",
       "removeMessage": "\"{name}\" will no longer be available to the chats in this project.",
+      "remove": "Remove",
       "removeFailed": "The source could not be removed.",
       "added": "One source added | {n} sources added"
     },

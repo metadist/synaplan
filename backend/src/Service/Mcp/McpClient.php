@@ -29,6 +29,11 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * responses are size-capped, and every expected failure surfaces as
  * {@see McpClientException} — callers degrade gracefully, nothing hangs a
  * user turn.
+ *
+ * The one exception to the address guard is the built-in server of the
+ * paired cloud ({@see OidcCloudMcp}): its address comes from this
+ * installation's configuration, so it is checked under the operator rule and
+ * the connection is pinned to the address that check accepted.
  */
 final readonly class McpClient
 {
@@ -40,6 +45,8 @@ final readonly class McpClient
     /** Atlassian returns tools in pages of 50; the page reader is not on page one. */
     private const MAX_TOOL_LIST_PAGES = 20;
 
+    private const MAX_ERROR_DETAIL_CHARS = 500;
+
     public function __construct(
         private HttpClientInterface $httpClient,
         private SsrfGuard $ssrfGuard,
@@ -48,6 +55,8 @@ final readonly class McpClient
         private LoggerInterface $logger,
         private ?McpOAuthTokenProvider $oauthTokens = null,
         private ?NotionActivityLog $notionActivity = null,
+        private ?OidcCloudMcp $oidcCloud = null,
+        private ?HttpClientInterface $operatorHttpClient = null,
     ) {
     }
 
@@ -59,12 +68,12 @@ final readonly class McpClient
     public function listTools(McpServerConfig $server): array
     {
         $tools = [];
-        $this->withSession($server, function (string $url, array $headers) use (&$tools): array {
+        $this->withSession($server, function (string $url, array $headers, array $pin) use (&$tools): array {
             $seen = [];
             $cursor = null;
             for ($page = 0; $page < self::MAX_TOOL_LIST_PAGES; ++$page) {
                 $params = null !== $cursor ? ['cursor' => $cursor] : [];
-                $listed = $this->request($url, $headers, 'tools/list', $params);
+                $listed = $this->request($url, $headers, 'tools/list', $params, $pin);
                 foreach ((array) ($listed['tools'] ?? []) as $tool) {
                     if (!is_array($tool) || !is_string($tool['name'] ?? null) || isset($seen[$tool['name']])) {
                         continue;
@@ -100,7 +109,7 @@ final readonly class McpClient
      *                                                      and its arguments delete content
      * @param array<string, mixed> $arguments
      *
-     * @return array{content: list<array<string, mixed>>, isError: bool}
+     * @return array{content: list<array<string, mixed>>, isError: bool, structuredContent?: array<mixed>}
      */
     public function callTool(McpServerConfig $server, string $tool, array $arguments, bool $contentDeletionApproved = false): array
     {
@@ -120,10 +129,10 @@ final readonly class McpClient
 
         $result = $this->withSession(
             $server,
-            fn (string $url, array $headers): array => $this->request($url, $headers, 'tools/call', [
+            fn (string $url, array $headers, array $pin): array => $this->request($url, $headers, 'tools/call', [
                 'name' => $tool,
                 'arguments' => (object) $arguments,
-            ]),
+            ], $pin),
         );
 
         $content = [];
@@ -138,6 +147,11 @@ final readonly class McpClient
             'isError' => (bool) ($result['isError'] ?? false),
         ];
         $this->notionActivity?->recordToolCall($server, $tool, $arguments, $answer);
+        // A tool with an output schema may put its data here and only a
+        // summary into the text.
+        if (is_array($result['structuredContent'] ?? null)) {
+            $answer['structuredContent'] = $result['structuredContent'];
+        }
 
         return $answer;
     }
@@ -145,19 +159,22 @@ final readonly class McpClient
     /**
      * Run one operation inside a fresh MCP session.
      *
-     * @param callable(string, array<string, string>): array<string, mixed> $operation
+     * @param callable(string, array<string, string>, array<string, string>): array<string, mixed> $operation
      *
      * @return array<string, mixed>
      */
     private function withSession(McpServerConfig $server, callable $operation): array
     {
         $url = trim($server->getUrl());
+        if ($server->isOidc()) {
+            return $this->withOidcSession($server, $url, $operation);
+        }
         if ($this->ssrfGuard->isBlockedUrl($url)) {
             throw new McpClientException('MCP server URL is not allowed (private or invalid target)');
         }
 
         try {
-            return $this->runSession($server, $url, $operation);
+            return $this->runSession($url, $this->requestHeaders($server), $operation);
         } catch (McpClientException $e) {
             if (401 !== $e->httpStatus || !$server->isOAuth() || null === $this->oauthTokens) {
                 throw $e;
@@ -165,19 +182,65 @@ final readonly class McpClient
 
             $this->oauthTokens->accessToken($server, forceRefresh: true);
 
-            return $this->runSession($server, $url, $operation);
+            return $this->runSession($url, $this->requestHeaders($server), $operation);
         }
     }
 
     /**
-     * @param callable(string, array<string, string>): array<string, mixed> $operation
+     * The built-in server of the paired cloud: the operator's address, the
+     * owner's own identity provider token. A refused token is renewed once;
+     * no other credential is ever tried.
+     *
+     * @param callable(string, array<string, string>, array<string, string>): array<string, mixed> $operation
      *
      * @return array<string, mixed>
      */
-    private function runSession(McpServerConfig $server, string $url, callable $operation): array
+    private function withOidcSession(McpServerConfig $server, string $url, callable $operation): array
     {
-        $headers = $this->requestHeaders($server);
+        $address = $this->oidcCloud?->pinnedAddress($server);
+        if (null === $this->oidcCloud || null === $this->operatorHttpClient || null === $address) {
+            throw new McpClientException(sprintf('%s is not set up on this installation, or its address is not allowed.', $server->getName()));
+        }
+        $host = strtolower(trim((string) parse_url($url, \PHP_URL_HOST), '[]'));
+        $pin = [$host => $address];
 
+        try {
+            return $this->runSession($url, $this->oidcHeaders($this->oidcCloud->bearer($server)), $operation, $pin);
+        } catch (McpClientException $e) {
+            if (401 !== $e->httpStatus) {
+                throw $e;
+            }
+        }
+
+        try {
+            return $this->runSession($url, $this->oidcHeaders($this->oidcCloud->bearer($server, renew: true)), $operation, $pin);
+        } catch (McpClientException $e) {
+            if (401 !== $e->httpStatus) {
+                throw $e;
+            }
+
+            // For the operator: a token that is fresh and still refused usually
+            // lacks the MCP server's resource address in its audience.
+            $this->logger->warning('McpClient: the paired cloud MCP server refused a renewed identity provider token', [
+                'server_id' => $server->getId(),
+            ]);
+
+            throw new McpClientException(sprintf('%s did not accept your sign-in. Sign in again and repeat the request.', $server->getName()), 0, $e, 401);
+        }
+    }
+
+    /**
+     * $pin is host => address for the operator's own server and empty for an
+     * address a person typed ({@see send()}).
+     *
+     * @param array<string, string>                                                                $headers
+     * @param callable(string, array<string, string>, array<string, string>): array<string, mixed> $operation
+     * @param array<string, string>                                                                $pin
+     *
+     * @return array<string, mixed>
+     */
+    private function runSession(string $url, array $headers, callable $operation, array $pin = []): array
+    {
         // 1. initialize — negotiates the session; the server may hand back a
         //    session id header every subsequent request must carry.
         $initResponse = $this->post($url, $headers, [
@@ -189,7 +252,7 @@ final readonly class McpClient
                 'capabilities' => new \stdClass(),
                 'clientInfo' => ['name' => 'synaplan-mcp-client', 'version' => '1.0'],
             ],
-        ]);
+        ], $pin);
         $this->decodeRpcResult($initResponse);
 
         $sessionId = $initResponse->getHeaders(false)['mcp-session-id'][0] ?? null;
@@ -202,18 +265,15 @@ final readonly class McpClient
             $this->post($url, $headers, [
                 'jsonrpc' => '2.0',
                 'method' => 'notifications/initialized',
-            ])->getStatusCode();
+            ], $pin)->getStatusCode();
 
             // 3. The actual operation.
-            return $operation($url, $headers);
+            return $operation($url, $headers, $pin);
         } finally {
             // 4. Best-effort session teardown.
             if (isset($headers['Mcp-Session-Id'])) {
                 try {
-                    $this->httpClient->request('DELETE', $url, EgressCall::typed([
-                        'headers' => $headers,
-                        'timeout' => 5,
-                    ]))->getStatusCode();
+                    $this->send('DELETE', $url, ['headers' => $headers, 'timeout' => 5], $pin)->getStatusCode();
                 } catch (\Throwable) {
                     // Session cleanup is cosmetic — the server expires it anyway.
                 }
@@ -254,19 +314,33 @@ final readonly class McpClient
     }
 
     /**
+     * @return array<string, string>
+     */
+    private function oidcHeaders(string $bearer): array
+    {
+        return [
+            'Content-Type' => 'application/json',
+            'Accept' => 'application/json, text/event-stream',
+            'MCP-Protocol-Version' => self::PROTOCOL_VERSION,
+            'Authorization' => 'Bearer '.$bearer,
+        ];
+    }
+
+    /**
      * @param array<string, string> $headers
      * @param array<string, mixed>  $params
+     * @param array<string, string> $pin
      *
      * @return array<string, mixed>
      */
-    private function request(string $url, array $headers, string $method, array $params): array
+    private function request(string $url, array $headers, string $method, array $params, array $pin = []): array
     {
         $response = $this->post($url, $headers, [
             'jsonrpc' => '2.0',
             'id' => 2,
             'method' => $method,
             'params' => [] === $params ? new \stdClass() : $params,
-        ]);
+        ], $pin);
 
         return $this->decodeRpcResult($response);
     }
@@ -274,19 +348,40 @@ final readonly class McpClient
     /**
      * @param array<string, string> $headers
      * @param array<string, mixed>  $payload
+     * @param array<string, string> $pin
      */
-    private function post(string $url, array $headers, array $payload): ResponseInterface
+    private function post(string $url, array $headers, array $payload, array $pin = []): ResponseInterface
     {
         try {
-            return $this->httpClient->request('POST', $url, EgressCall::typed([
+            return $this->send('POST', $url, [
                 'headers' => $headers,
                 'json' => $payload,
                 'timeout' => $this->config->nodeTimeoutSeconds(),
                 'max_redirects' => 0,
-            ]));
+            ], $pin);
         } catch (\Throwable $e) {
             throw new McpClientException('MCP request failed: '.$e->getMessage(), 0, $e);
         }
+    }
+
+    /**
+     * An address a person typed goes through the client that refuses private
+     * networks and is marked as typed for the egress policy. The operator's
+     * own server (a pin is given) goes through the plain client, pinned to
+     * the address {@see OidcCloudMcp::pinnedAddress()} accepted.
+     *
+     * @param array<string, mixed>  $options
+     * @param array<string, string> $pin
+     */
+    private function send(string $method, string $url, array $options, array $pin): ResponseInterface
+    {
+        if ([] === $pin || null === $this->operatorHttpClient) {
+            return $this->httpClient->request($method, $url, EgressCall::typed($options));
+        }
+        // A host that is its own address needs no pin.
+        $resolve = array_filter($pin, static fn (string $address, string $host): bool => $address !== $host, \ARRAY_FILTER_USE_BOTH);
+
+        return $this->operatorHttpClient->request($method, $url, $options + ['max_redirects' => 0, 'resolve' => $resolve]);
     }
 
     /**
@@ -326,9 +421,18 @@ final readonly class McpClient
         }
 
         if (isset($decoded['error']) && is_array($decoded['error'])) {
-            $message = is_string($decoded['error']['message'] ?? null) ? $decoded['error']['message'] : 'unknown error';
-            $this->logger->info('McpClient: JSON-RPC error from server', ['error' => $decoded['error']]);
-            throw new McpClientException('MCP server error: '.$message);
+            $error = $decoded['error'];
+            $message = is_string($error['message'] ?? null) ? $error['message'] : 'unknown error';
+            // A server that refuses arguments often names the field in `data`.
+            $data = $error['data'] ?? null;
+            $detail = is_string($data) ? trim($data) : (is_array($data) && [] !== $data ? (string) json_encode($data, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE) : '');
+            if ('' !== $detail && !str_contains($message, $detail)) {
+                $message .= ': '.mb_substr($detail, 0, self::MAX_ERROR_DETAIL_CHARS);
+            }
+            $this->logger->info('McpClient: JSON-RPC error from server', ['error' => $error]);
+            $code = is_int($error['code'] ?? null) ? $error['code'] : null;
+            // Refused arguments reach the model as the server worded them.
+            throw new McpClientException(McpClientException::INVALID_PARAMS === $code ? $message : 'MCP server error: '.$message, rpcCode: $code);
         }
 
         $result = $decoded['result'] ?? [];

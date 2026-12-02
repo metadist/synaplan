@@ -1,0 +1,25 @@
+From: Entwickler <dev@example.org>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Archive
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-16"
+
+--mix-16
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Zwei Archive.
+--mix-16
+Content-Type: application/zip
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="fotos.zip"
+
+UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==
+--mix-16
+Content-Type: application/java-archive
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="mod.jar"
+
+UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==
+--mix-16--

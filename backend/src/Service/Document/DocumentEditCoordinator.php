@@ -293,11 +293,12 @@ final readonly class DocumentEditCoordinator
     {
         $ok = [];
         foreach ($session->operations as $op) {
-            if ($op->ok) {
+            if ($op->ok && !str_contains($op->message, 'blk_')) {
                 $ok[] = $op->message;
             }
         }
+        $ok = array_values(array_unique($ok));
 
-        return [] === $ok ? 'Document updated.' : implode('. ', array_slice($ok, 0, 8));
+        return [] === $ok ? 'Document updated.' : implode('. ', array_slice($ok, 0, 3));
     }
 }

@@ -156,6 +156,7 @@ parameters:
     env(PLATFORM_LINKS_OIDC_CLOUD_CLIENT_ID): ''
     env(PLATFORM_LINKS_OIDC_CLOUD_INTERNAL_URL): ''
     env(PLATFORM_LINKS_OIDC_CLOUD_USER_CLAIM): 'sub'
+    env(PLATFORM_LINKS_OIDC_CLOUD_MCP_URL): ''
     env(PLATFORM_LINKS_REGISTRATION): 'pending'
     env(PLATFORM_LINKS_REGISTRATION_TOKEN): ''
     env(OIDC_DISCOVERY_URL): ''
@@ -982,9 +983,12 @@ services:
         arguments:
             $httpClient: '@mcp.http_client'
 
+    # $operatorHttpClient reaches only the paired cloud's MCP server, whose
+    # address the operator configured (it may sit in a private network).
     App\Service\Mcp\McpClient:
         arguments:
             $httpClient: '@mcp.http_client'
+            $operatorHttpClient: '@http_client'
 
     App\Service\Mcp\McpOAuthDiscovery:
         arguments:
@@ -1096,6 +1100,12 @@ services:
             $clientId: '%env(PLATFORM_LINKS_OIDC_CLOUD_CLIENT_ID)%'
             $internalUrl: '%env(PLATFORM_LINKS_OIDC_CLOUD_INTERNAL_URL)%'
             $userClaim: '%env(PLATFORM_LINKS_OIDC_CLOUD_USER_CLAIM)%'
+
+    # The paired cloud's MCP server, built in for everyone signed in through
+    # the shared identity provider.
+    App\Service\Mcp\OidcCloudMcp:
+        arguments:
+            $mcpUrl: '%env(PLATFORM_LINKS_OIDC_CLOUD_MCP_URL)%'
 
     App\Service\PlatformLink\SignedNotificationClient:
         arguments:
@@ -1649,10 +1659,6 @@ services:
             $officeCombineMaxFiles: '%env(int:OFFICE_COMBINE_MAX_FILES)%'
 
     App\Service\File\FileStorageService:
-        arguments:
-            $uploadDir: '%kernel.project_dir%/var/uploads'
-
-    App\Service\File\FileUploadService:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'
 

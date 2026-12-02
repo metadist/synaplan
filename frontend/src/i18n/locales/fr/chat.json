@@ -337,9 +337,13 @@
       "consentBodyIncognito": "Votre voix est envoyée à {company} pendant que vous parlez. Parler utilise le même budget d’utilisation mensuel que le chat. Appuyez sur Terminer pour arrêter. Cette conversation privée n’est pas enregistrée.",
       "connecting": "Connexion en cours",
       "connectingHint": "Vous pourrez parler dans un instant.",
+      "reconnecting": "Reconnexion…",
+      "reconnectingHint": "La connexion a été coupée. Vous pourrez reparler dans un instant.",
       "listening": "Écoute…",
       "thinking": "Je consulte vos notes…",
       "speaking": "Parole…",
+      "micInterrupted": "Microphone interrompu",
+      "micInterruptedHint": "Rien de ce que vous dites n’est entendu pour l’instant. Le microphone revient tout seul.",
       "ending": "Fin…",
       "wrappingUp": "Clôture…",
       "warnBanner": "Environ {seconds} secondes restent dans votre budget mensuel. La conversation se terminera par un court au revoir.",
@@ -350,8 +354,6 @@
       "touchesLine": "Les réponses peuvent utiliser vos notes. La transcription est enregistrée dans ce chat.",
       "touchesLineIncognito": "Les réponses peuvent utiliser vos notes. Cette conversation privée n’est pas enregistrée.",
       "ownerLine": "Cette conversation est la vôtre.",
-      "budgetMinutes": "Environ {minutes} min restantes dans votre budget",
-      "budgetSeconds": "Environ {seconds} s restantes dans votre budget",
       "settings": "Réglages de la voix",
       "terminal": {
         "user_end": "Conversation terminée. La transcription est dans ce chat.",
@@ -1304,7 +1306,9 @@
       "reading": "Lecture en cours…",
       "ready": "Prête",
       "failed": "Lecture impossible",
+      "unread": "Pas encore lu",
       "retry": "Réessayer",
+      "readNow": "Lire maintenant",
       "remove": "Retirer la source"
     },
     "sources": {
@@ -1313,8 +1317,10 @@
       "empty": "Aucune source pour l’instant. Ajoutez un fichier, un lien ou une note.",
       "loadFailed": "Les sources n’ont pas pu être chargées.",
       "retryFailed": "La source n’a pas pu être relue.",
+      "readLimited": "Vous avez fait lire beaucoup de fichiers en peu de temps. Réessayez plus tard.",
       "removeTitle": "Retirer la source ?",
       "removeMessage": "« {name} » ne sera plus disponible pour les conversations de ce projet.",
+      "remove": "Retirer",
       "removeFailed": "La source n’a pas pu être retirée.",
       "added": "Une source ajoutée | {n} sources ajoutées"
     },

@@ -246,6 +246,7 @@
     "sourceLabel": {
       "web_upload": "Téléversement",
       "chat_attachment": "Chat",
+      "mail_attachment": "D’un e-mail",
       "outlook": "Outlook",
       "nextcloud": "Nextcloud",
       "opencloud": "OpenCloud",
@@ -281,6 +282,13 @@
       "vectorizedYes": "Recherchable par l’IA",
       "vectorizedNo": "Non recherchable",
       "noGroup": "Aucun groupe"
+    },
+    "failure": {
+      "mail_no_reader": "Les e-mails sont lus par Tika, qui n’est pas configuré sur ce serveur. Demandez à votre administrateur de le configurer.",
+      "mail_encrypted": "Cet e-mail est chiffré, il ne peut donc pas être lu. Réessayer n’y changera rien.",
+      "mail_unreadable": "Ce fichier n’a pas pu être lu comme un e-mail. Il est peut-être endommagé.",
+      "no_text": "Aucun texte n’a pu être lu dans ce fichier. Réessayez.",
+      "no_speech": "Aucune parole n’a été trouvée dans cet enregistrement. Il est peut-être silencieux ou dans un format illisible."
     },
     "help": {
       "vectorized": "Lorsqu’un fichier est recherchable par l’IA, son contenu est ajouté à votre base de connaissances afin que l’IA puisse s’en servir pour vous répondre.",

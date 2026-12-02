@@ -17,6 +17,7 @@ const i18n = createI18n({
           generated: 'AI-generated',
           whatsapp: 'WhatsApp',
           owncloud: 'ownCloud.online',
+          mail_attachment: 'From a mail',
         },
       },
     },
@@ -55,5 +56,11 @@ describe('FileSourceBadge', () => {
     const wrapper = mountBadge(fileSourceSchema.parse('owncloud'))
     expect(wrapper.find('[data-testid="file-source-badge"]').exists()).toBe(true)
     expect(wrapper.text()).toBe('ownCloud.online')
+  })
+
+  it('labels an attachment that came out of a mail file', () => {
+    const wrapper = mountBadge(fileSourceSchema.parse('mail_attachment'))
+    expect(wrapper.find('[data-testid="file-source-badge"]').exists()).toBe(true)
+    expect(wrapper.text()).toBe('From a mail')
   })
 })

@@ -20,7 +20,7 @@ final readonly class ProjectsConfig
     public const BOARD_ENABLED = 'BOARD_ENABLED';
     public const MAX_ITEMS = 'MAX_ITEMS';
 
-    public const DEFAULT_MAX_SOURCES = 50;
+    public const DEFAULT_MAX_SOURCES = 500;
     public const DEFAULT_INSTRUCTIONS_MAX_CHARS = 4000;
     public const DEFAULT_MAX_ITEMS = 1000;
 
@@ -65,9 +65,13 @@ final readonly class ProjectsConfig
         return $this->positiveInt(self::MAX_ITEMS, self::DEFAULT_MAX_ITEMS);
     }
 
+    /**
+     * An admin may lower the number of files a project holds, never raise it
+     * above the default the files list is measured for (G31).
+     */
     public function maxSources(): int
     {
-        return $this->positiveInt(self::MAX_SOURCES, self::DEFAULT_MAX_SOURCES);
+        return min($this->positiveInt(self::MAX_SOURCES, self::DEFAULT_MAX_SOURCES), self::DEFAULT_MAX_SOURCES);
     }
 
     public function instructionsMaxChars(): int

@@ -231,6 +231,89 @@ self-signed certificate once, and let `host.docker.internal` resolve to
 _devextras/testing/cloud-apps/env-check.sh --cloud nextcloud,opencloud --oidc
 ```
 
+### OpenCloud and its MCP server (optional)
+
+For `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`: a person signed in to Synaplan
+through Keycloak asks in the chat and Synaplan looks into their OpenCloud,
+without a second sign-in. The `opencloud` profile adds an OpenCloud and its
+MCP server ([opencloud-mcp](https://github.com/opencloud-eu/opencloud-mcp),
+built from the branch of its pull request 20: Keycloak needs a version after
+0.2.0, the search with aggregations needs that branch) to the Keycloak of the
+`oidc` profile:
+
+```bash
+docker compose --profile oidc --profile opencloud up -d --build \
+  keycloak_certs keycloak keycloak_setup opencloud opencloud-mcp
+```
+
+`keycloak_setup` creates the client `opencloud-mcp` and two audience mappers
+on Synaplan's client; a realm from before does not have them, so remove the
+Keycloak container first. Then, besides the OIDC lines above, in
+`backend/.env`, followed by `docker compose up -d backend worker scheduler`:
+
+```bash
+PLATFORM_LINKS_OIDC_CLOUD_TYPE=opencloud
+PLATFORM_LINKS_OIDC_CLOUD_URL=https://host.docker.internal:9200
+PLATFORM_LINKS_OIDC_CLOUD_CLIENT_ID=synaplan-opencloud
+PLATFORM_LINKS_OIDC_CLOUD_MCP_URL=http://opencloud-mcp:8090/mcp
+```
+
+OpenCloud is at `https://host.docker.internal:9200` (self-signed, like
+Keycloak; `SYNAPLAN_OPENCLOUD_PORT` moves it, before `keycloak_setup` runs).
+OpenCloud makes a person's account at their first request, also one that
+comes through the MCP server; that very first call can fail while the account
+and its personal space are made, the next one works. Upload a few albums as
+MP3 into the personal space: Synaplan's Tika reads their tags into OpenCloud's
+index. The stack of the `synaplan-opencloud`
+repository uses the same port, so run one of the two.
+
+Use a hosted model (a key in `backend/.env`: `ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY`, `GOOGLE_GEMINI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`;
+the chat then offers that provider's model mix) or qwen3.8:27b on Ollama. The
+planner (default model PLAN) writes the tool arguments: Qwen 3.8 27B gets the
+nested aggregations right, gpt-oss-120b often plans a word search instead.
+
+Name "OpenCloud" in the first question of a chat. A follow-up in the same chat
+does not need to: a turn after one that used a connection is planned with it,
+and the planner reads the calls that answered the turn before.
+
+- "Which artists do I have in OpenCloud, and how many songs of each?" is one
+  `search` call with an aggregation on `audio.artist`.
+- "Which artist has the longest playing time in OpenCloud? Which has the most
+  albums?" needs a nested aggregation. When the planner gets an argument
+  wrong, OpenCloud names the mistake; the model for tool work (default model
+  TOOLS, else PLAN) corrects the arguments once and the call runs again. The
+  card shows "Searching again…", its details show the call that ran.
+- "And sorted by playing time?" in the same chat lists every artist.
+
+The same question without Synaplan in between, with the tools in full and a
+tool loop (an app token: `POST /auth-app/tokens?expiry=2h` at OpenCloud,
+signed in as the person):
+
+```bash
+MCP_URL=http://localhost:8090/mcp \
+MCP_AUTH="Basic $(printf '%s' 'demo:<app token>' | base64 -w0)" \
+OLLAMA_URL=http://localhost:11434 MODELS=qwen3.8:27b \
+node _devextras/mcp-tool-loop-probe.mjs "Which artist has the longest playing time in OpenCloud? Which has the most albums?"
+```
+
+When it does not work:
+
+- Synaplan plans with a server's tool list of the last five minutes; a refused
+  call or a tool the list does not have reads it again. To plan with changed
+  descriptions at once: `docker compose exec backend php bin/console cache:pool:clear cache.app`.
+- `opencloud-mcp` does not start, "port is already allocated": another stack
+  uses 8090 on this machine. Set `SYNAPLAN_OPENCLOUD_MCP_PORT=8091` in the root
+  `.env`; Synaplan still reaches it as `http://opencloud-mcp:8090/mcp`.
+- 401 from the MCP server: decode the `oidc_access_token` cookie. Its `aud` has
+  to hold `https://host.docker.internal:9200/mcp` and `opencloud-mcp`.
+- "OpenCloud refused the sign-in": the exchanged token lacks `openid`
+  (`OPENCLOUD_MCP_OIDC_EXCHANGE_SCOPE`).
+- The connection is there, a chat does not use it: **Apps → MCP Servers**
+  lists "OpenCloud" for everyone signed in through Keycloak, and its test
+  lists the server's tools. If that works, the rest is the planner.
+- A search finds nothing: `docker compose exec opencloud opencloud search index --all-spaces`.
+
 ### Redis (cache, sessions, locks, messenger, realtime)
 
 The backend uses **Redis** (`redis` service in Compose) as the canonical cross-node platform store. One Redis instance, five concerns:
@@ -322,6 +405,17 @@ make -C backend phpstan
 # Run specific test
 docker compose exec backend php bin/phpunit tests/Controller/SomeTest.php
 ```
+
+`make -C backend test` runs the full suite with ParaTest in four worker
+processes, as CI does. Each worker gets its own copy of the test database
+(`synaplan_test1` … `synaplan_test4`, rebuilt by
+`scripts/clone-test-databases.sh` on every run), so tests do not see each
+other's rows. Anything else a test writes is shared between workers: a file
+under `var/` or `/tmp`, a Redis key, a port. Give such a resource a unique
+name per test (`tempnam()`, `uniqid()`) instead of a fixed one. A single
+file or a `--filter` still runs with `bin/phpunit` on `synaplan_test`. If a
+test fails only in the full run, `TEST_PROCESSES=1 make -C backend test`
+shows whether the order or the parallelism is the cause.
 
 ---
 

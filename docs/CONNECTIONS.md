@@ -20,6 +20,7 @@ returned by the API. Deleting a connection also deletes its credential.
 | **[Dropbox](#dropbox-folder-delivery)** | OAuth 2.0 (offline refresh) | `dropbox` | Write (deliver generated files) |
 | **[Microsoft 365](#microsoft-365)** | OAuth 2.0 (Microsoft Graph) | `email_search`, `outlook`, `Mail.Send` | Read mail + Write calendar events + Send mail |
 | **[Jira & Confluence](#jira--confluence-via-mcp)** | Atlassian OAuth (hosted MCP) | `mcp_fetch`, `mcp_action` | Read pages/tickets + Opt-in write |
+| **[Paired cloud (OpenCloud)](#the-paired-cloud-built-in-mcp-connection)** | Your Synaplan sign-in (shared identity provider), set up by the administrator | `mcp_fetch`, `mcp_action` | Read spaces/files + Opt-in write |
 
 ---
 
@@ -210,6 +211,47 @@ connections it may use, does not call Atlassian.
 - **Write** (`mcp_action`): "create a Confluence page about X", "open a Jira
   ticket for this bug" — governed by the tool permissions of the connection
   (below).
+
+## The paired cloud (built-in MCP connection)
+
+When your administrator runs a cloud (OpenCloud) on the same sign-in as
+Synaplan and has set its MCP address, the cloud is already there under
+**Manage → Connections → MCP Servers**: marked as set up by your administrator,
+with no address, key or sign-in to enter. Synaplan calls it with your own
+sign-in, so you see exactly what you may see in the cloud.
+
+- Ask in chat: "list my OpenCloud spaces", "what is in the Marketing space?".
+- You can turn the connection off and on and set its tool permissions (below).
+  You cannot edit or delete it.
+- It works while you are signed in in the browser. A Saved Task on a schedule,
+  an API key or a messaging channel does not carry your sign-in: the cloud is
+  not offered there. If chat says to sign in again, do that and repeat the
+  request.
+- A tool set to **Approve** does not run on this connection yet: the approved
+  call is carried out outside your browser session. Set a tool you trust to
+  **Auto**, or leave it blocked.
+
+Operators: `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`, see
+[Administration](ADMIN.md) ("A cloud that shares Synaplan's identity
+provider").
+
+## How chat calls a connection's tools (every MCP connection)
+
+- The planner reads each tool as the server describes it: every argument with
+  its type, and the full input schema (nested fields, allowed values) for the
+  connection your message names and for tools with nested arguments.
+- When the server refuses a call because of its arguments, Synaplan reads the
+  server's error, corrects the arguments once with the model for tool work
+  (default model **TOOLS**, else **PLAN**) and asks again. The step's card
+  shows "Searching again…"; its details show the call that ran. A write
+  (`mcp_action`) is never repeated.
+- The same happens when a server answers but ignores fields its schema does
+  not have, since that answer may not be the one you asked for.
+- When a server sends structured data with its answer, the answer step reads
+  it too, not only the server's text summary.
+- A follow-up in the same chat ("and sorted by playing time?") is planned
+  with the connection the turn before used, and the planner sees the calls
+  that answered it.
 
 ## Tool permissions (every MCP connection)
 

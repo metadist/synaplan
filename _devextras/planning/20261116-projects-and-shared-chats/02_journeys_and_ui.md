@@ -31,7 +31,7 @@ written; these rows say what a later decision changed.
 | ------- | ---------- | --- |
 | J-PJ-1 | §0 #137, #146 | The tab is "Files"; files drop anywhere and sort themselves (J-PJ-21) |
 | J-PJ-6 | §0 #124 | Writing together happens in a project chat, not in a plain chat |
-| J-PJ-7 | §0 #126 | The amount is per project and month, under AI → Model |
+| J-PJ-7 | §0 #126, #160 | Dropped: everyone pays for their own messages, also in a project |
 | J-PJ-8 | §0 #125 | Apps are off in shared project chats; the switches come later |
 | J-PJ-9 | §0 #122, #139 | The entry is a note under AI → Memory |
 | J-PJ-10 | §0 #138 | Dropped: a project never uses personal memories, there is no choice |
@@ -142,21 +142,11 @@ what it **must survive**.
   result stays); both sending in the same second; Ben's account deleted
   (his messages stay, the name becomes a neutral label).
 
-### J-PJ-7 — Ana pays, up to an amount
+### J-PJ-7 — dropped (§0 #160)
 
-1. Share dialog → "Who pays" → "I pay, up to an amount". Ana enters 10.
-2. The chat header shows "Ana pays for this chat" and a bar. Ben sees the
-   bar and a percentage, Ana also the amount.
-3. Ben's messages fill the bar. Ana's do not.
-4. At 100 % a line appears in the chat: "The amount is used up. From now on
-   everyone pays for their own messages." The header changes.
-
-- **Found:** share dialog; chat header.
-- **Undo:** Ana switches back to "Everyone pays for their own messages", or
-  raises the amount.
-- **Must survive:** the amount ends in the middle of Ben's run (the next
-  step is on Ben's budget; if Ben has none, the run wraps up); Ana's own
-  monthly budget is empty (same as amount used up).
+Nobody pays for someone else. Ben's messages draw on Ben's own budget, in a
+shared chat and in a project. When it is used up, Ben gets today's
+sentence; inside a run the answer wraps up with what it has.
 
 ### J-PJ-8 — Ben's Notion, only for Ben
 
@@ -178,7 +168,7 @@ what it **must survive**.
 
 ### J-PJ-9 — A shared project remembers who wants what
 
-1. Ana shares the project with Ben ("Can write").
+1. Ana invites Ben into the project. He is a member at once.
 2. In a chat shared with the project, Ben once wrote: "I really don't like
    green in a kitchen."
 3. Days later Ana asks in another shared chat: "Suggest fronts in sage
@@ -190,8 +180,8 @@ what it **must survive**.
 - **Found:** project page, tab "Memory".
 - **Undo:** delete the entry.
 - **Must survive:** Ben changes his mind ("green is fine now" replaces the
-  entry); Ben leaves the project (his entries go with him, after a
-  confirmation that says so).
+  entry); Ben leaves the project (his entries and his sources go with him,
+  after a confirmation that says so, §0 #162).
 
 ### J-PJ-10 — Memory choice in a private project chat
 
@@ -415,8 +405,9 @@ what it **must survive**.
 
 - **Found:** Chats panel, "Projects"; the Files tab.
 - **Undo:** "Undo" in the toast; "Move to …"; delete a file (confirm).
-- **Must survive:** 150 photos in one drop (stored; one line "150 pictures
-  and films added. Read them now"); a file of 128 MB; a kind of file that
+- **Must survive:** 150 photos in one drop (each row says "Reading…"
+  until it is read, one after another; when the budget runs out the rest
+  say "Not read yet" with "Read now"); a file of 128 MB; a kind of file that
   is not accepted (one sentence, the others go on); a reload while
   reading; no sort model (everything under "Other", nothing fails); phone
   width; the keyboard only ("New → Upload files").
@@ -539,7 +530,7 @@ what it **must survive**.
 - **Undo:** "Undo" under a message; delete an answer like any message.
 - **Must survive:** `@AI` inside a quote (no answer); a member alone in a
   private chat of the project (always an answer); two messages in the
-  same second; a member who can only view (cannot write).
+  same second.
 
 ### J-PJ-29 — Write to everyone (Final)
 
@@ -679,7 +670,7 @@ Folded when done: `Worked 24 min · 31 sources · 6 files read  ▾`.
 ### 3.5 Shared chat
 
 ```
- Kitchen offers     Ana pays for this chat  ▓▓▓▓▓░░░ 62 %    (A)(B)
+ Kitchen offers                                           (A)(B)
  ──────────────────────────────────────────────────────────────────
  (B) Ben
      Which worktop did we note in Notion?
@@ -703,11 +694,6 @@ Folded when done: `Worked 24 min · 31 sources · 6 files read  ▾`.
  Ben can write in this chat. He will see everything written so far.
  Your memories and apps are not used here.
 
- Who pays
-  (•) Everyone pays for their own messages
-  ( ) I pay, up to an amount   [ 10.00 ]
-      Only the others' messages count. When it is used up,
-      everyone pays for their own messages again.
                                               [ Cancel ] [ Share ]
 ```
 
@@ -802,12 +788,6 @@ are identical in every locale.
 | They will see everything written in this chat so far. | Alles, was bisher in diesem Chat steht, wird für sie sichtbar. | Verán todo lo escrito en este chat hasta ahora. | Ces personnes verront tout ce qui a été écrit dans ce chat jusqu'ici. | Bu sohbette şimdiye kadar yazılan her şeyi görecekler. |
 | Reply to {name} | Antwort an {name} | Respuesta a {name} | Réponse à {name} | {name} için yanıt |
 | Waiting for the current answer | Wartet auf die laufende Antwort | Esperando la respuesta en curso | En attente de la réponse en cours | Süren yanıt bekleniyor |
-| Who pays | Wer zahlt | Quién paga | Qui paie | Kim öder |
-| Everyone pays for their own messages | Alle zahlen ihre eigenen Nachrichten | Cada persona paga sus mensajes | Chacun paie ses propres messages | Herkes kendi mesajını öder |
-| I pay, up to an amount | Ich zahle, bis zu einem Betrag | Pago yo, hasta un importe | Je paie, jusqu'à un montant | Ben öderim, bir tutara kadar |
-| {name} pays for this chat | {name} zahlt für diesen Chat | {name} paga este chat | {name} paie pour ce chat | Bu sohbeti {name} ödüyor |
-| {percent} % used | {percent} % verbraucht | {percent} % usado | {percent} % utilisé | %{percent} kullanıldı |
-| The amount is used up. From now on everyone pays for their own messages. | Der Betrag ist aufgebraucht. Ab jetzt zahlen alle ihre eigenen Nachrichten. | El importe se ha agotado. A partir de ahora cada persona paga sus mensajes. | Le montant est épuisé. Désormais, chacun paie ses propres messages. | Tutar tükendi. Bundan sonra herkes kendi mesajını öder. |
 | My apps in this chat | Meine Apps in diesem Chat | Mis apps en este chat | Mes apps dans ce chat | Bu sohbetteki uygulamalarım |
 | Only your own messages can use your apps. | Nur deine eigenen Nachrichten können deine Apps nutzen. | Solo tus mensajes pueden usar tus apps. | Seuls vos messages peuvent utiliser vos apps. | Uygulamalarını yalnızca kendi mesajların kullanabilir. |
 | Only these pages | Nur diese Seiten | Solo estas páginas | Uniquement ces pages | Yalnızca bu sayfalar |
@@ -885,8 +865,9 @@ are identical in every locale.
 | made in the chat | im Chat erstellt | creado en el chat | créé dans le chat | sohbette oluşturuldu |
 | {count} attachments | {count} Anhänge | {count} adjuntos | {count} pièces jointes | {count} ek |
 | Not added: {name} ({reason}) | Nicht übernommen: {name} ({reason}) | No añadido: {name} ({reason}) | Non ajouté : {name} ({reason}) | Eklenmedi: {name} ({reason}) |
-| {count} pictures and films added. | {count} Bilder und Filme hinzugefügt. | Se han añadido {count} imágenes y vídeos. | {count} images et vidéos ajoutées. | {count} resim ve video eklendi. |
-| Read them now | Jetzt lesen | Leerlos ahora | Les lire maintenant | Şimdi oku |
+| Not read yet | Noch nicht gelesen | Aún no leído | Pas encore lu | Henüz okunmadı |
+| Read now | Jetzt lesen | Leer ahora | Lire maintenant | Şimdi oku |
+| You had many files read in a short time. Try again later. | Du hast in kurzer Zeit viele Dateien lesen lassen. Versuch es später noch einmal. | Has hecho leer muchos archivos en poco tiempo. Inténtalo más tarde. | Vous avez fait lire beaucoup de fichiers en peu de temps. Réessayez plus tard. | Kısa sürede çok sayıda dosya okuttun. Daha sonra tekrar dene. |
 | Your mail program did not hand over the mail. Drag it to the desktop first, then drop the file here. | Dein Mail-Programm hat die Mail nicht übergeben. Zieh sie zuerst auf den Schreibtisch und dann die Datei hierher. | Tu programa de correo no ha entregado el mensaje. Arrástralo primero al escritorio y suelta aquí el archivo. | Votre logiciel de messagerie n'a pas transmis l'e-mail. Faites-le d'abord glisser sur le bureau, puis déposez le fichier ici. | E-posta programın iletiyi aktarmadı. Önce masaüstüne sürükle, sonra dosyayı buraya bırak. |
 | This project uses only what is in it. Your personal memories stay out. | Dieses Projekt nutzt nur, was in ihm liegt. Deine persönlichen Erinnerungen bleiben draußen. | Este proyecto solo usa lo que hay en él. Tus recuerdos personales se quedan fuera. | Ce projet n'utilise que ce qu'il contient. Vos mémoires personnelles restent en dehors. | Bu proje yalnızca içindekileri kullanır. Kişisel anıların dışarıda kalır. |
 | How the AI should answer in this project | So soll die KI in diesem Projekt antworten | Cómo debe responder la IA en este proyecto | Comment l'IA doit répondre dans ce projet | Yapay zekâ bu projede nasıl yanıt vermeli |
@@ -902,7 +883,6 @@ are identical in every locale.
 | Set by {name} for this project | Von {name} für dieses Projekt festgelegt | Fijado por {name} para este proyecto | Défini par {name} pour ce projet | {name} tarafından bu proje için belirlendi |
 | {name} set a model for this project that your account may not use. | {name} hat für dieses Projekt ein Modell festgelegt, das dein Konto nicht nutzen darf. | {name} ha fijado para este proyecto un modelo que tu cuenta no puede usar. | {name} a défini pour ce projet un modèle que votre compte ne peut pas utiliser. | {name} bu proje için hesabının kullanamayacağı bir model belirledi. |
 | Write to the project … @AI for an answer | Schreib ins Projekt … @KI für eine Antwort | Escribe en el proyecto… @IA para una respuesta | Écrivez dans le projet… @IA pour une réponse | Projeye yaz… yanıt için @YZ |
-| Budget for members per month | Budget für Mitglieder pro Monat | Presupuesto mensual para los miembros | Budget mensuel pour les membres | Üyeler için aylık bütçe |
 | Write to everyone | An alle schreiben | Escribir a todos | Écrire à tous | Herkese yaz |
 | Keep in step with … | Abgleichen mit … | Mantener al día con… | Garder à jour avec… | Şununla eşitle… |
 
@@ -940,7 +920,6 @@ files, groups, read, keep in step, one model for everyone.
 | Run card | — | "Working" from the first second | "Something went wrong" + what was done + "Try again" | today's bubble |
 | Question card | — | — | "Your answer could not be sent" + retry; card stays | — |
 | Shared chat | "Shared with me" hidden when empty | — | posting refused: "You can view this chat" | "Can write" not offered |
-| Allowance bar | hidden when "everyone pays" | — | bar hidden, mode line stays | — |
 | My apps in this chat | "You have no connected apps" + link to Apps | — | switch reverts with a toast | menu entry absent |
 | Project memory | "Nothing remembered yet" | skeleton | retry | tab absent |
 | Project page, board | the chat only, full width; the board appears with the first item | skeleton cards beside the chat | "The board could not be loaded" + retry; the chat still works | today's project page |
@@ -953,7 +932,7 @@ files, groups, read, keep in step, one model for everyone.
 | Notifications (settings) | — | — | "Notifications are off for Synaplan on this phone" + how to turn on | section absent; in the browser always absent |
 | Files tab | "Drop files anywhere on this page, or press New. Every chat in this project can use them." + "New" | row "Reading…" | row "Could not be read" + reason + "Try again" | the page is absent |
 | A drop that brings no file | — | — | the sentence about the mail program (§4) | — |
-| Many pictures at once | — | "{count} pictures and films added." + "Read them now" | "Could not be read" on the rows that failed | — |
+| Pictures, films, recordings | — | row "Reading…" until its turn in the queue is done | "Could not be read" + reason + "Try again"; over the budget "Not read yet" + "Read now" | — |
 | Group of a file | the file stands under "Other" | — | "Could not be moved" + retry; the file stays where it was | — |
 | AI tab | the instructions field with its hint | — | "Could not be saved" + retry; the text stays in the field | — |
 | AI → Memory | "Nothing noted yet. Say it in the chat, or add a note here." | skeleton | retry | segment absent |

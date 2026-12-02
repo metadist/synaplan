@@ -17,8 +17,11 @@ import {
   openLiveVoiceAudio,
   type LiveVoiceArtifact,
   type LiveVoiceAudioSession,
-  type LiveVoiceSocketHandlers,
 } from '@/services/liveVoice/audio'
+import { whileCurrent } from '@/services/liveVoice/handlers'
+import { LIVE_MIC_CONSTRAINTS } from '@/services/liveVoice/micGuard'
+import { keepScreenAwake } from '@/services/liveVoice/wakeLock'
+import { MAX_REDIALS, redialDelay } from '@/services/liveVoice/redial'
 import { liveVoiceSocketUrl } from '@/services/liveVoice/socket-url'
 import { openDirectVoice } from '@/services/liveVoice/webrtc'
 import { voiceCompany } from '@/services/liveVoice/company'
@@ -60,6 +63,8 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   const consentOpen = ref(false)
   const reason = ref<LiveEndReason>('provider_error')
   const muted = ref(false)
+  const micInterrupted = ref(false)
+  const redialing = ref(false)
   const level = ref(0)
   const outLevel = ref(0)
   const secondsLeft = ref<number | null>(null)
@@ -71,6 +76,10 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   let mic: MediaStream | null = null
   let audioContext: AudioContext | null = null
   let captureAbort: AbortController | null = null
+  let releaseScreen: (() => void) | null = null
+  let redials = 0
+  let connected = false
+  let redialTimer: ReturnType<typeof setTimeout> | undefined
   let sessionId: number | null = null
   let sessionChatId: number | null = null
   let adoptingChat = false
@@ -114,6 +123,21 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     if (id !== null) void endLiveVoiceSession(id, 'provider_error').catch(() => undefined)
   }
 
+  /** Dials a dropped call again in the same chat; MAX_REDIALS tries in a row, then it is lost. */
+  function redial(extraId: number | null = null): boolean {
+    if (redials >= MAX_REDIALS) return false
+    const id = sessionId ?? extraId
+    sessionId = null
+    liveRun += 1
+    teardown()
+    publishSpokenIds()
+    if (id !== null) void endLiveVoiceSession(id, 'provider_error').catch(() => undefined)
+    redialing.value = true
+    apply({ type: 'start' })
+    redialTimer = setTimeout(() => void begin(), redialDelay(redials++))
+    return true
+  }
+
   function publishSpokenIds(): void {
     const chatId = sessionChatId
     const spoken = [...spokenLocalIds]
@@ -135,6 +159,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   }
 
   function showTurn(role: 'user' | 'assistant', text: string, final: boolean) {
+    redials = 0
     captionText.value = text
     if (incognito.active || text.trim() === '') return
     const existing = liveTurns[role]
@@ -223,11 +248,15 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
 
   function teardown() {
     clearTimeout(connectTimer)
+    clearTimeout(redialTimer)
     closeLiveTurns()
     const current = audio
     audio = null
     current?.close()
     releaseCapture()
+    releaseScreen?.()
+    releaseScreen = null
+    micInterrupted.value = false
     level.value = 0
     outLevel.value = 0
     refreshSpokenChat()
@@ -295,23 +324,22 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     const context = new AudioContext()
     audioContext = context
     const resumed = context.resume()
-    const micPromise = navigator.mediaDevices
-      .getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      })
-      .then((stream) => {
-        if (!liveRunIs(run)) stopStream(stream)
-        else mic = stream
-        return stream
-      })
+    const micPromise = navigator.mediaDevices.getUserMedia(LIVE_MIC_CONSTRAINTS).then((stream) => {
+      if (!liveRunIs(run)) stopStream(stream)
+      else mic = stream
+      return stream
+    })
     let openedSessionId: number | null = null
     apply({ type: 'start' })
+    releaseScreen?.()
+    releaseScreen = keepScreenAwake()
     armConnectTimer(run, () => openedSessionId)
     try {
-      await resumed
-      if (!liveRunIs(run)) return
       await micPromise
       if (!liveRunIs(run) || mic === null) return
+      // A redial has no tap behind it. The context may then start only once the microphone runs.
+      await Promise.race([resumed, context.resume()])
+      if (!liveRunIs(run)) return
       const model = defaultModel()
       const listed = model?.voices ?? []
       const voice = model
@@ -338,83 +366,58 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
       sessionId = session.sessionId
       activeModel.value = model ?? null
       secondsLeft.value = session.allowedSeconds ?? null
-      const handlers: LiveVoiceSocketHandlers = {
+      const handlers = whileCurrent(() => liveRunIs(run), {
         onReady: () => {
-          if (!liveRunIs(run)) return
           clearTimeout(connectTimer)
+          redialing.value = false
+          connected = true
           apply({ type: 'ready' })
         },
-        onState: (state) => {
-          if (!liveRunIs(run)) return
-          apply({ type: 'state', state })
-        },
-        onTranscript: (role, text, final) => {
-          if (!liveRunIs(run)) return
-          showTurn(role, text, final)
-        },
-        onStored: (role, messageId, text) => {
-          if (!liveRunIs(run)) return
-          history.claimSpokenMessage(role, messageId, text)
-        },
-        onReply: (details) => {
-          if (!liveRunIs(run)) return
-          history.attachSpokenReply(details)
-        },
-        onArtifact: (artifact) => {
-          if (!liveRunIs(run)) return
-          void showArtifact(artifact)
-        },
-        onPlaybackIdle: () => {
-          if (!liveRunIs(run)) return
-          apply({ type: 'audio_idle' })
-        },
+        onState: (state) => apply({ type: 'state', state }),
+        onTranscript: showTurn,
+        onStored: (role, messageId, text) => history.claimSpokenMessage(role, messageId, text),
+        onReply: (details) => history.attachSpokenReply(details),
+        onArtifact: (artifact) => void showArtifact(artifact),
+        onPlaybackIdle: () => apply({ type: 'audio_idle' }),
         onInterrupted: () => {
-          if (!liveRunIs(run)) return
           outLevel.value = 0
           apply({ type: 'interrupted' })
         },
         onWrapUp: () => {
-          if (!liveRunIs(run)) return
           budgetWrap.value = true
           muted.value = true
           audio?.setMuted(true)
           apply({ type: 'wrap_up' })
         },
         onEnded: (next) => {
-          if (!liveRunIs(run)) return
           reason.value = liveEndReason(next)
           apply({ type: 'ended' })
           teardown()
           publishSpokenIds()
         },
         onUsage: (left) => {
-          if (!liveRunIs(run)) return
           if (left !== null) secondsLeft.value = left
           void taximeter.loadSummary()
         },
         onWarn: (left) => {
-          if (!liveRunIs(run)) return
           budgetWarn.value = true
           secondsLeft.value = left
         },
         onLevel: (value) => {
-          if (!liveRunIs(run) || !levelDue()) return
-          level.value = value
+          if (levelDue()) level.value = value
         },
         onOutLevel: (value) => {
-          if (!liveRunIs(run) || !levelDue()) return
-          outLevel.value = value
+          if (levelDue()) outLevel.value = value
         },
-        onAudioOut: () => {
-          if (!liveRunIs(run)) return
-          apply({ type: 'audio' })
+        onAudioOut: () => apply({ type: 'audio' }),
+        onMicInterrupted: (interrupted) => {
+          micInterrupted.value = interrupted
         },
         onSocketClosed: () => {
-          if (!liveRunIs(run) || ignoreClose || phase.value === 'ended' || phase.value === 'idle')
-            return
-          fail('network_lost')
+          if (ignoreClose || phase.value === 'ended' || phase.value === 'idle') return
+          if (!connected || !redial()) fail('network_lost')
         },
-      }
+      })
       const wsUrl = liveVoiceSocketUrl(session.wsUrl, window.location, useConfigStore().apiBaseUrl)
       const opened =
         session.transport === 'webrtc'
@@ -445,8 +448,8 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
         teardown()
         if (budget) onBudget(budget)
         else fail('limit_budget', openedSessionId)
-      } else {
-        fail(liveErrorReason(error), openedSessionId)
+      } else if (!redialing.value || !redial(openedSessionId)) {
+        fail(redialing.value ? 'network_lost' : liveErrorReason(error), openedSessionId)
       }
     } finally {
       if (!liveRunIs(run)) {
@@ -477,6 +480,9 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
 
   function returnToComposer(): void {
     phase.value = 'idle'
+    redialing.value = false
+    redials = 0
+    connected = false
     sessionId = null
     sessionChatId = null
     budgetWarn.value = false
@@ -545,6 +551,8 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     consentOpen,
     reason,
     muted,
+    micInterrupted,
+    redialing,
     level,
     outLevel,
     secondsLeft,

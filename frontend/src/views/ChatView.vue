@@ -416,8 +416,8 @@
         <ChatInput
           ref="chatInputRef"
           :is-streaming="isStreaming"
-          :send-locked="!assistantThreadReady || freeApiStore.busy"
-          :chat-handover="!assistantThreadReady"
+          :send-locked="!assistantThreadReady || newChatOpening || freeApiStore.busy"
+          :chat-handover="!assistantThreadReady || newChatOpening"
           :is-guest-mode="isGuestMode"
           :banner-visible="
             showPendingPurchaseBanner ||
@@ -748,6 +748,7 @@ import {
   shouldOpenFreshAssistantChat,
   usePinnedAssistant,
 } from '@/composables/usePinnedAssistant'
+import { newChatOpening, openNewChat } from '@/composables/useNewChatOpening'
 import IncognitoToggle from '@/components/IncognitoToggle.vue'
 import ModelMixControl from '@/components/chat/ModelMixControl.vue'
 import ModelMixPanel from '@/components/chat/ModelMixPanel.vue'
@@ -1131,12 +1132,14 @@ const {
   starterPrompts: pinnedStarterPrompts,
 } = usePinnedAssistant()
 
-async function stopPinnedAssistant(): Promise<void> {
+function stopPinnedAssistant(): Promise<void> {
   // A thread that already names the assistant keeps that pin on its messages.
   // Leave it for an empty chat first, then drop the address pin, so the next
   // message goes to the default model.
-  await chatsStore.findOrCreateEmptyChat()
-  await goToFreshChat(router, route)
+  return openNewChat(async () => {
+    await chatsStore.findOrCreateEmptyChat()
+    await goToFreshChat(router, route)
+  })
 }
 
 // Start chat (?agentId=) may still be leaving the previous thread. Send stays

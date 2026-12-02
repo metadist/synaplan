@@ -520,8 +520,8 @@ final readonly class TaskPlanExecutor
      * vote (`null` — older seeded prompt, a SORT model that dropped the field,
      * or a branch that never ran the sorter such as a file attachment) keeps the
      * pre-vote behaviour and plans. A message that names one of the user's
-     * connected systems is planned even on a false vote: skipping the planner
-     * would answer as if that system were not connected.
+     * connected systems, or follows a turn that used one, is planned even on
+     * a false vote: skipping the planner would answer as if it were not there.
      *
      * @param array<string, mixed> $classification
      */
@@ -557,7 +557,7 @@ final readonly class TaskPlanExecutor
             return false;
         }
 
-        return $this->connectedSystems->mentioned($userId, $message->getText(), $classification);
+        return $this->connectedSystems->namedOrContinued($userId, $message, $classification);
     }
 
     /**

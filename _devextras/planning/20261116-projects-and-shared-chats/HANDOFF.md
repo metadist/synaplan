@@ -1,10 +1,13 @@
 # HANDOFF — Projects and shared chats
 
-Stand: 2026-11-29, Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
+Stand: 2026-12-01. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
-mit Schrittkarten. Code-Stand: PJ30 (#3307) gemergt, alle Flags dieses Tracks aus.
-Die Abschnitte 1, 8 und 9 sind auf diesem Stand; die Abschnitte 2–7 und 10–11
-beschreiben den Code bis PJ7b und gelten weiter. Geschrieben für einen Agenten ohne
+mit Schrittkarten. Code-Stand: PJ48 (#3358) gemergt, PJ49 (#3371) offen und bereit
+zum Merge (Copilot ohne offene Threads, "All Checks Passed" grün), alle Flags dieses
+Tracks aus. Neu am 2026-12-01: **jede Person zahlt ihre eigene Nutzung** (§0 #160),
+das Projektbudget PJ61 und die Beträge pro Chat (PJ14, PJ15) sind gestrichen.
+Die Abschnitte 1, 2 (PJ49), 6 (PJ49), 8, 9 und 10 sind auf diesem Stand; der Rest
+von 2–7 und 11 beschreibt den Code bis PJ7b und gilt weiter. Geschrieben für einen Agenten ohne
 Zugriff auf den bisherigen Chat. Jede Aussage wurde gegen `main` und die
 Planungsdateien geprüft. Was nicht geprüft wurde, steht unter "Nicht verifiziert".
 
@@ -54,8 +57,10 @@ dem Kernel), **PJ5b** (die Übergabe im Request) und **PJ5c** (der Check vor der
 Auslieferung) sind gemergt, ebenso **PJ6** (Kostenlimit und Kreiserkennung). PJ7 ist
 geteilt: **PJ7a** (Chat-Suche und Dateien per ID) ist gemergt. Gemergt sind auch die Bildkosten
 im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt-Items
-über die API, #3307). PJ7c ist geparkt (Owner, 2026-11-27). Als Nächstes kommt
-**PJ48**, der erste Schritt von Release 1 (Abschnitt 9).
+über die API, #3307) und **PJ48** (Memory-Mauer, #3358). PJ7c ist geparkt (Owner,
+2026-11-27). **PJ49** (Mails sind Dateien, #3371) ist gemergt. PJ50 ist
+geteilt: **PJ50a** (Tabelle, Listenfelder, Verschieben, Umbenennen) ist offen;
+danach kommt **PJ50b** (Abschnitt 9).
 
 | Schritt | Zustand | PR |
 | ------- | ------- | -- |
@@ -85,9 +90,12 @@ im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt
 | Allgemeiner Kern (§0 #128, #131, #132) | gemergt (Doku) | #3309 |
 | PJ30 Projekt-Items über die API (Flag aus) | gemergt | #3307 |
 | Release-Plan (§0 #133–#158, `06_release_plan.md`) | gemergt (Doku) | #3343 |
-| PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | offen | #3358 |
-| PJ49 Mails sind Dateien, mit Anhängen | **nächster Schritt** | — |
-| PJ50–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
+| PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | gemergt | #3358 |
+| PJ49 Mails sind Dateien, mit Anhängen (Flag aus) | gemergt | #3371 |
+| Jede Person zahlt selbst (§0 #160; PJ14, PJ15, PJ61 gestrichen) | gemergt (Doku) | #3371 |
+| PJ50a Projektdateien: Tabelle, Listenfelder, Verschieben, Umbenennen (G28, G29, G31) | offen | — |
+| PJ50b Sortierer, ungelesene Medien, `…/sources/read`, G27 | **nächster Schritt** | — |
+| PJ51–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
 
 ## 2. Bisherige Implementierungen
 
@@ -283,6 +291,47 @@ In `backend/src/Service/Chat/Loop/`, Flag aus:
 - Tests: `ChatRunNotesTest` (mit `CompactingChatRunModel`, das Verdichtungsaufrufe an
   einem eigenen Skript beantwortet), zwei neue Fälle in `ChatRunCodecTest`.
 
+### PJ49 Mails sind Dateien (#3371, Flag `FILES.MAIL_ENABLED` aus)
+
+Was gebaut ist (Details und Walk-Protokoll in `STATUS.md`, "2026-12-01 — PJ49"):
+
+- **Lesen:** eine hochgeladene `.eml`/`.msg` geht an Tika (`/rmeta/text` für die
+  Teile, `/unpack` für die Bytes) über den Plug-Adapter `TikaMailParts`.
+  `TikaClient` muss `message/rfc822` bzw. `application/vnd.ms-outlook` senden,
+  sonst liest Tika jede Mail als Text. Code unter `backend/src/Service/File/Mail/`:
+  `MailFileIntake` (Einstieg), `MailFileReader`, `MailText`, `MailBudget`
+  (100 Dateien pro hochgeladener Mail), `MailLineage` (Tiefe, Budget, ephemer),
+  `MailFilesConfig`, `LeftOut`.
+- **Anhänge** werden normale Dateien über `FileUploadService::uploadBatch` (gleiche
+  Typliste, Größe, Quote, Rate-Limit), mit `BSOURCE = mail_attachment` und
+  `BSOURCEID` = Datei-ID der Mail. Eine Mail in der Mail wird genauso gelesen.
+- **Grenzen:** 25 Anhänge pro Mail, Tiefe 2 (BCONFIG `PROJECTS.MAIL_MAX_*` darf sie
+  nur senken, nie anheben), 500 Zip-Einträge, 192 MB Unpack, 32 MB rmeta. Namen aus
+  der Mail sind nur Anzeigenamen, Teile werden per Zip-Index in frische
+  Temp-Dateien gelesen und in `finally` gelöscht.
+- **Fehlerzeile:** neue Spalte `BFILES.BFAILURE` (Migration
+  `Version20261201120000`, Owner genehmigt) mit Codes `mail_no_reader`,
+  `mail_encrypted`, `mail_unreadable`, `no_text`, `no_speech`; die Dateiliste zeigt
+  den Grund als Tooltip (`files.failure.*`, fünf Sprachen). Upload-Knopf und Ablegen
+  auf einen Ordner zeigen den Satz einer unlesbaren Mail als Toast.
+- **Im Chat:** `MessagePreProcessor::readMail()` liest eine noch ungelesene Mail
+  über die Intake. Für jede Mail (neu gelesen oder aus der Bibliothek) hängt
+  `MailFileIntake::chatFiles()` die gespeicherten Anhänge mit Text oder als Bild an
+  die Nachricht: per Abfrage `BUSERID` + `BSOURCE` + `BSOURCEID` (Index
+  `idx_file_user_source_sid`), Ebene für Ebene bis zur Mail-Tiefe, höchstens 10, nur
+  Dateien des Besitzers. Eine Datei ohne Text darf nicht anhängen, sonst bricht
+  `FileAnalysisRoute` den ganzen Turn ab ("couldn't read any text").
+- **Inkognito:** Anhänge einer Mail im Inkognito-Chat sind so temporär wie die Mail
+  (`MailLineage::ephemeral` → `BEPHEMERAL = 1`).
+- **Pickers:** `frontend/src/utils/uploadAccept.ts` (`filesAccept`, `chatAccept`,
+  `pickerAccept`) hängen `.eml,.msg` nur an, wenn `features.mailFilesEnabled` aus
+  `/api/v1/config/runtime` an ist.
+- **Tests:** `backend/tests/Service/File/Mail/` (`MailCorpusGoldTest` mit 28 Mails
+  gegen aufgezeichnete Tika-Antworten und Gold-Dateien, `MailUploadFlagTest`,
+  `MailChatAttachmentTest`, `MailFilesConfigTest`). Gold neu aufnehmen mit
+  `UPDATE_MAIL_GOLD=1` und jede Zeile lesen. Fixtures sind `-text` in
+  `.gitattributes`, weil die Aufnahmen per SHA-256 der Bytes gefunden werden.
+
 ## 3. Wichtige Architektur- und Designentscheidungen
 
 - **Quellen sind normale Dateien** (`BFILES`) unter dem Wissensordner des Projekts
@@ -414,6 +463,24 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
   Hand); PJ2-Prototyp hat G7 nicht erfüllt (Lauf im Worker mit Lease und Neustart steht
   aus, siehe `STATUS.md`).
 
+- **PJ49, bekannte Grenzen** (auch in `STATUS.md`): Toasts nach einem
+  gescheiterten Lesen tragen noch den englischen Satz des Servers. Eine Mail zu
+  löschen fragt nicht nach ihren Anhängen, sie bleiben (PJ52 entscheidet das).
+  Im Chat erreichen Anhänge über dem zehnten und Anhänge ohne Text das Modell nur
+  über die Bibliothekssuche. Die laufende Chat-Blase zeigt die angehängten
+  Anhänge erst nach einem Neuladen. `BORIGIN` / `BPARENTFILEID` gibt es noch
+  nicht (PJ50/PJ51).
+- **Size-Ratchets, die PJ49 ausgereizt hat:** `File.php` 800 Zeilen,
+  `FileUploadService.php` 1008 (Grenze 1009), `FilesView.vue` genau auf 2782,
+  `filesService.ts` 1276, `MessagePreProcessor` hat 10 Konstruktor-Parameter (11
+  ist eingefroren). Neue Logik in eine neue Klasse, keine Zeile dazu, ohne eine
+  andere einzusparen.
+- **Walk-Stack sofort stoppen:** Ein Stack, der für einen Walk im Browser läuft,
+  hält Speicher reserviert. Lokale Testläufe warten dann in der Warteschlange,
+  ohne etwas zu tun (am 2026-12-01 eine halbe Stunde verloren). Nach dem Walk den
+  Stack stoppen, dann das Gate starten. Wie das lokal geht, steht in den
+  Setup-Notizen des Owners, nicht hier.
+
 ## 7. Getestete und verworfene Ansätze
 
 - `ProjectSchemas`-DTO mit `#[OA\Schema]` wurde nicht gescannt → Schemas in
@@ -449,12 +516,12 @@ Phasenbuchstaben bleiben nur Namen für Schrittgruppen. Kurzfassung:
    aus ist.
 3. **Release 3 — Zusammen**: PJ12, PJ13 (nur in Projekt-Chats), PJ20 (Tab
    "Personen"), PJ59 (die KI antwortet in der Gruppe nur auf Ansprache), PJ60 (ein
-   Modell fürs Projekt), PJ61 (Projektbudget, ersetzt PJ14/PJ15), PJ47, PJ62.
-   Gates G12, G21, G38–G42.
+   Modell fürs Projekt), PJ47, PJ62. Gates G12, G21, G38–G40, G42. Jede Person
+   zahlt ihre eigene Nutzung, auch im geteilten Projekt (§0 #160).
 4. **Schlussblock**: zuerst Erinnern und Schreiben (PJ35, PJ36, PJ63, PJ38, PJ64),
    dann Anbindungen (PJ65–PJ74: CalDAV, OpenProject, Vikunja als Begleiter,
    Cloud-Ordner, Synamail, Kontakte, Fotos nach Ort, Projekt abschließen), danach
-   Gast-Link, Push (PJ23–PJ27), Mail ins Projekt (PJ40, PJ41), Beobachtungen
+   Push (PJ23–PJ27), Mail ins Projekt (PJ40, PJ41), Beobachtungen
    (PJ44–PJ46). Jeder Schritt mit eigenem Flag und eigenem Gate.
 5. **Spur B daneben** (§0 #157): PJ7c (geparkt), PJ8–PJ11. Offen aus PJ7b: der
    Browser-Walk mit echtem Modell (Verdichtung mit kleinem `COMPACT_AT_PERCENT`
@@ -462,36 +529,49 @@ Phasenbuchstaben bleiben nur Namen für Schrittgruppen. Kurzfassung:
    antworten" kommen mit PJ8. `LOOP.ENABLED` bleibt 0 bis PJ8 gemergt ist. Kein
    Release wartet auf Spur B.
 
-Nicht gebaut werden: PJ14, PJ15 (ersetzt durch PJ61), PJ21 (§0 #122), die
+Nicht gebaut werden: PJ14, PJ15 und PJ61 (§0 #160: niemand zahlt für andere,
+kein Betrag pro Chat, kein Projektbudget), PJ21 (§0 #122), die
 Memory-Auswahl aus PJ22 (§0 #138), PJ18, PJ19, PJ39.
 
 Offene Zeilen in §0 **nicht** selbst entscheiden. Vor PJ49–PJ51: #145–#147 und
 #149 (alle vier getickt, Owner, 2026-11-30; #149 nur der R1-Teil). Vor PJ52: die Tabs aus #137, freigegeben durch den Durchgang des Mockups
 (PJ54). Vor PJ56: #149 (`BPROJECTITEMS.BSOURCEUID`) und #150 (`sabre/vobject`).
 
-## 9. Exakt nächster Schritt: PJ49
+## 9. Exakt nächster Schritt: PJ50b
 
-`feat(files): mails are files, with their attachments`. Schrittkarte in
-`04_sprints.md` ("Release 1 — Collect"), Vertrag `03_contracts.md` §20.3, Gate G25
-(`06` §6). §0 #145 ist getickt (Owner, 2026-11-30). Flag `FILES.MAIL_ENABLED`, per
-Migration mit 0 angelegt; es geht erst in PJ53 an.
+PJ50 ist geteilt (2026-12-02, Grund in `STATUS.md`). PJ50a legt `BPROJECTFILES`
+an (Migration `Version20261202100000`, Entity `ProjectFile`), liefert die
+Listenfelder aus `03` §20.5 (ohne `unread`), `PATCH …/sources/{fileId}` und
+`POST …/groups/rename`, dazu G28 (`ProjectAccessMatrixTest`), G29
+(`ProjectErasureCoverageTest`) und G31 (`ProjectFilesLoadShapeTest`).
 
-1. `git checkout main && git pull --ff-only`, neuer Branch. PJ48 muss gemergt sein
-   oder der Branch setzt nicht darauf auf (anderer Code, kein Konflikt erwartet).
-2. **Erste Stunde:** drei Fixture-Mails von Hand an das gepinnte Tika-Image. Liefert
-   der rekursive Endpunkt Header und Text, der Unpack-Endpunkt die Anhänge, für
-   `.eml` und `.msg`? Antwort in `STATUS.md`. Fehlt einer: stoppen und fragen.
-3. **Tests zuerst, erster Commit rot** (`06` §6, G0): der Korpus von G25 mit einer
-   Gold-Datei pro Mail; die Grenzen (25 Anhänge, Tiefe 2, Endungen, Größe, Logos,
-   Archive nie entpackt); `../` im Namen verlässt die Upload-Wurzel nicht;
-   verschlüsselte Mail endet `failed`; kein Request beim Lesen einer Mail mit
-   entferntem Bild; mit Flag aus sind beide `accept`-Listen Zeichen für Zeichen wie
-   heute.
-4. `Service/File/Mail/MailFileReader` und `MailAttachmentStore`; jeder Anhang läuft
-   durch den normalen Upload-Pfad (`BSOURCE = mail_attachment`).
-5. **Zweiter Durchgang** (🔒): Pfadausbruch, eine Mail, die sich in tausende Teile
-   entfaltet, ein entfernter Abruf.
-6. Gate wie immer; alle Flags bleiben aus.
+PJ50b: `feat(projects): a sorter puts project files into groups`.
+
+1. Erst prüfen, ob der PR von PJ50a gemergt ist (`gh pr view <n> --json state`).
+   Dann `git checkout main && git pull --ff-only`, neuer Branch.
+2. **Tests zuerst** (G0): Korpus G27 unter `backend/tests/Eval/ProjectFiles/`,
+   Sortierer lässt `BGROUPBY = person` unberührt, Anhänge folgen ihrer Mail,
+   Medien werden immer gelesen, eins nach dem anderen im Hintergrund, mit
+   dem Budget als Bremse (§0 #146, geändert 2026-12-02): kein
+   `MEDIA_READ_AT_ONCE`, kein `selection`/`selectionMedia`. Der Zustand
+   `unread` und "Read now" für eine Zeile kommen schon aus PJ50a.
+3. `Service/Project/File/ProjectFileSorter` auf `async_ai_low` mit dem
+   SORT-Modell der Person (Antwort `{group, summary}`, Gruppe durch
+   `ProjectGroupName::clean()`), eine Einheit je Bild/Film/Aufnahme auf
+   `async_ai_low` (`describeVectorizeAndSort`), `POST …/sources/read`,
+   `BTAKENAT` (EXIF).
+4. Neue Zeilen für Dateien, die später in den Ordner kommen (Mail-Anhänge,
+   Chat-Dateien in PJ51), legt `ProjectFileRows::record()` an. Bis dahin leitet
+   die Liste Herkunft und Mail aus `BFILES` ab.
+
+**Aus PJ49 mitnehmen:** Ein Mail-Anhang ist eine Datei mit
+`BSOURCE = mail_attachment` und `BSOURCEID` = Datei-ID der Mail, im Ordner der
+Mail. Seit PJ50a stehen `BORIGIN` / `BPARENTFILEID` in `BPROJECTFILES`; wer in PJ50b/PJ51 die Herkunft
+einer Datei braucht, liest diese beiden Felder (Abfrage immer mit `BUSERID`, wie
+`MailFileIntake::chatFiles()`). Sortiert PJ50 Dateien in Gruppen, gehören die
+Anhänge einer Mail in dieselbe Gruppe wie die Mail. `FILES.MAIL_ENABLED` bleibt 0
+bis PJ53. Der Grund eines Fehlers steht in `BFILES.BFAILURE`; neue Fehlerarten
+bekommen einen Code und eine Übersetzung in `files.failure.*`.
 
 **Aus PJ48 mitnehmen:** Wer persönliches Gedächtnis, Feedback, Digests oder den
 "anderer Chat"-Tail neu liest oder schreibt, fragt `ProjectMemoryWall` und trägt
@@ -499,7 +579,13 @@ sich in `ProjectMemoryReadersTest` ein; sonst schlägt der Build fehl. Die Mauer
 hängt an den Daten (`BCHATS.BPROJECTID`, Meta `project` an der Nachricht), nicht an
 `PROJECTS.ENABLED`.
 
-Danach: PJ50 (Gruppen), PJ51 (Chat-Dateien gehören zum Projekt), PJ54 (Mockup).
+Danach: PJ51 (Chat-Dateien gehören zum Projekt), PJ54 (Mockup).
+
+**Aus PJ50a mitnehmen:** Eine Zeile in `BPROJECTFILES` geht mit ihrer Datei
+(`ProjectFileRowRemoval`, `preRemove`), mit dem Projekt (`ProjectService::delete`)
+und mit dem Konto (`ProjectEraser`). Jede Abfrage nennt das Projekt. Wer eine
+neue `BPROJECT*`-Tabelle anlegt, trägt sie in `ProjectEraser::covers()` ein, sonst
+schlägt G29 fehl. Die Dateiliste bleibt bei zwei Abfragen (G31).
 PJ7c (Bild bearbeiten per file_id im Lauf) ist geparkt und gehört zu Spur B.
 
 **Notizen (PJ7b) für spätere Schritte:** `TranscriptCompactor` hängt an
@@ -534,6 +620,24 @@ den neuen Lauf aus diesen Notizen.
   zeigt per Index auf Ergebnisse und wird in `shift()` nachgezogen. Neue Felder in
   `ChatRunNotes` immer in `read()` prüfen und kappen, nie Modelltext ungeprüft in den
   System-Prompt geben.
+- **Jede Änderung im Browser durchklicken** (Owner, ständige Regel): nicht nur CI
+  und E2E. Upload, Liste, Vorschau, Chat, Neuladen, Fehlerfall. Bei PJ49 hat jeder
+  Walk Fehler gefunden, die alle Tests übersehen hatten (Tika las Mails als Text,
+  Dateiliste brach mit ZodError, eine kaputte PDF stoppte den Chat-Turn, eine Mail
+  aus der Bibliothek brachte ihre Anhänge nicht mit). Den Walk mit DB-Abfragen
+  belegen (z. B. `BMESSAGE_FILE_ATTACHMENTS`, `BEPHEMERAL`).
+- **Copilot reviewt nicht jeden Push von selbst:** nach einem Push den Review
+  anfordern (`gh api -X POST repos/metadist/synaplan/pulls/<n>/requested_reviewers
+  -f 'reviewers[]=copilot-pull-request-reviewer[bot]'`) und auf einen Review mit
+  dem aktuellen Head-SHA warten. Jeden Thread mit Commit-Hash beantworten, erst dann
+  auflösen. Die GraphQL-API antwortet manchmal "Something went wrong"; einzeln
+  wiederholen und danach die offenen Threads zählen.
+- **Ein abgebrochener CI-Lauf ist kein Testfehler:** "All Checks Passed" wird auch
+  rot, wenn die E2E-Jobs `cancelled` sind. Erst die Jobs ansehen, dann neu starten
+  oder neu pushen.
+- **Sicherheit bei Dateien per ID:** jede Abfrage nach Dateien filtert auf den
+  Besitzer (`BUSERID`), auch wenn die Eltern-Datei schon geprüft ist. Grenzen aus
+  BCONFIG sind Obergrenzen, die ein Admin senken, aber nicht aufheben kann.
 - **Nicht committen:** `_devextras/security-audit/` (fremd, ungetrackt).
 
 ## 10. Anforderungen und Entscheidungen des Owners
@@ -566,6 +670,15 @@ den neuen Lauf aus diesen Notizen.
   Postfach, Push und Mail zuerst, WhatsApp später), Reihenfolge Board vor gemeinsamen
   Chats, kein Modell-Picker pro Projekt. Offen: #49, #83, #87–#95; die neuen Tabellen
   in #63 sind eine Ask-Zeile (Schema). Offene ☐-Zeilen **nicht** selbst entscheiden.
+- **2026-12-01 (§0 #160, Owner):** jede Person zahlt ihre eigene Nutzung, im
+  geteilten Chat und im geteilten Projekt. Der Projektersteller gibt kein
+  Kontingent für andere frei. #39 und #126 gestrichen, #40 entfällt; PJ14, PJ15,
+  PJ61, G11, G41, J-PJ-7, `BCHATALLOWANCES` und `BPROJECTBUDGETS` sind aus
+  `00`–`06` entfernt.
+- **2026-12-01 (§0 #161, Owner):** kein Gast-Link. Ins Projekt wird nur
+  eingeladen, wer ein Konto hat. Handwerker und andere ohne Konto bleiben
+  Kontakte (PJ72) und werden per Mail erreicht. Keinen Link-Zugang ohne Konto
+  bauen, auch nicht "nur zum Ansehen".
 - Richtung vom 2026-11-29 (§0 #133–#158, "Yes — boss"): offene Standards; drei
   Releases und ein Schlussblock; R1 vor dem Board; zwei Spalten mit Tabs, die die
   Funktionen gruppieren; keine persönlichen Erinnerungen im Projekt, kein Schalter

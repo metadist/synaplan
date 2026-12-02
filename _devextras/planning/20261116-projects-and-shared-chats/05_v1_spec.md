@@ -18,7 +18,7 @@ answers in a group when asked (§0 #140, #141). §7's order is `06` §2
 
 One question decides everything after v1: **does the AI keep the board
 right enough that people trust it and come back to the project?** Mail,
-calendar, push, watches, guests and sharing all stand on that. v1 answers
+calendar, push, watches and sharing all stand on that. v1 answers
 the question with as little as possible and measures the answer (§6).
 
 ## 2. What v1 is
@@ -57,9 +57,10 @@ blocks change before PJ31 and PJ32 are built.
 
 | Not in v1 | When |
 | --------- | ---- |
-| Sharing a project, project budget | Second step (§5) |
+| Sharing a project | Second step (§5) |
 | Reminders, weekly overview, mail preview, calendar subscription (phase D) | Third step (§7) |
-| Guest link, apps in shared chats, push, forwarded mail, watches | Each decided on the numbers of §6 |
+| Apps in shared chats, push, forwarded mail, watches | Each decided on the numbers of §6 |
+| Guest link without an account | Not built (§0 #161) |
 | "Can write" in plain chats | Later, maybe (§0 #124) |
 | `BPROJECTMEMORIES` | Not built (§4) |
 
@@ -129,8 +130,8 @@ table.
 
 ## 5. After v1: sharing with the partner
 
-The common case is the partner who chats along, not the tradesman who needs
-a date and a file (§0 #127).
+The common case is the partner who chats along (§0 #127). Only a person
+with an account is invited (§0 #161).
 
 - **Writing together happens in projects only** (§0 #124). Plain chats keep
   "Can read" and "Can continue as a copy". "Can write" in a plain chat may
@@ -143,22 +144,13 @@ a date and a file (§0 #127).
   private (#99); sharing such a chat shows the warning of #42. Apps in
   shared chats, with the per-person switches of #43–#46, follow after this
   step.
-- **Project budget** (§0 #126), replacing the chat allowance of #39:
-  - The creator sets an amount per month for the members of a project.
-  - The creator's own use never counts against it.
-  - When it is used up, a member's messages draw on their own budget,
-    automatically.
-  - A member without an own budget gets one sentence, not an error: "The
-    budget for this project is used up for this month. {name} can raise
-    it." The creator gets a notice.
-  - Members see a bar and a percentage (#40); the creator sees the amount
-    and the use per member.
-  - Reserving per model call stays atomic (`03` §5), keyed by project.
-- **Guest link, later** (§0 #127): a person without an account (measurer,
-  electrician) opens a link and sees only the dates and tasks that name
-  them. They confirm or decline a date, upload a file and tick a task. No
-  chat, no costs, budgets or other items. What their actions cost (reading
-  an uploaded PDF) is counted to the creator.
+- **Who pays** (§0 #160): every member pays for their own use, in every
+  chat of the project. Nobody sets an amount for the others: no project
+  budget, no bar. A member whose budget is used up gets today's sentence;
+  inside a run the answer wraps up with what it has.
+- **No guest link** (§0 #161): nobody joins a project through a link
+  without an account. A measurer or electrician stays a contact (PJ72) and
+  is reached by mail.
 
 ## 6. What counts as success
 
@@ -199,10 +191,10 @@ renovation, a client project), then a beta behind the flag.
 
 1. **v1** (§2), measured (§6). Phase B goes on beside it; the board does not
    wait for the loop (§0 #96). The first plan needs the question card (PJ9).
-2. **Sharing with the partner and the project budget** (§5).
+2. **Sharing with the partner** (§5).
 3. **Remind and write back** (phase D): reminders and the weekly overview
    by e-mail, the mail preview, the calendar subscription.
-4. **Each decided on the numbers:** guest link, apps in shared chats, push,
+4. **Each decided on the numbers:** apps in shared chats, push,
    forwarded mail, watches.
 
 This refines §0 #107 and #119.

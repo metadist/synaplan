@@ -7,8 +7,11 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
+use App\Service\File\FileFailure;
 use App\Service\File\FileProcessor;
+use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\TikaClient;
+use App\Service\File\UploadOptions;
 use App\Service\RateLimitService;
 use App\Service\Stt\SpeechLanguageContext;
 use App\Service\Stt\TranscriptionLanguageDecider;
@@ -84,6 +87,7 @@ final readonly class MessagePreProcessor
         private RateLimitService $rateLimitService,
         private UserRepository $userRepository,
         private FileProcessor $fileProcessor,
+        private ?MailFileIntake $mailFiles = null,
     ) {
     }
 
@@ -118,16 +122,19 @@ final readonly class MessagePreProcessor
             ]);
 
             ProgressCallback::notify($progressCallback, 'preprocessing', "Processing {$messageFiles->count()} file(s)...");
-            $processed = 0;
-            foreach ($messageFiles as $messageFile) {
+            [$processed, $total] = [0, $messageFiles->count()];
+            // A mail adds its attachments to the message; they were read on upload, so the loop runs over the files sent.
+            foreach ($messageFiles->toArray() as $messageFile) {
                 $this->logger->info('PreProcessor: Processing file', [
                     'file_id' => $messageFile->getId(),
                     'filename' => $messageFile->getFileName(),
                 ]);
 
-                $this->processMessageFile($messageFile, $message);
+                if (!$this->readMail($messageFile, $message)) {
+                    $this->processMessageFile($messageFile, $message);
+                }
                 ++$processed;
-                ProgressCallback::notify($progressCallback, 'preprocessing', "Processed $processed/{$messageFiles->count()} files");
+                ProgressCallback::notify($progressCallback, 'preprocessing', "Processed $processed/$total files");
             }
             ProgressCallback::notify($progressCallback, 'preprocessing', 'All files processed.');
 
@@ -353,6 +360,51 @@ final readonly class MessagePreProcessor
                 ]);
                 $messageFile->setStatus('error');
             }
+        }
+    }
+
+    /**
+     * A mail not read yet is read as on upload: its own text, and each
+     * attachment a file of its own in the user's library. A mail read before
+     * is not read again (that would store its attachments twice). Either way
+     * its stored attachments the chat can read join the message. False for
+     * every other file and for a mail read before, so the usual path runs.
+     */
+    private function readMail(File $messageFile, Message $message): bool
+    {
+        if (null === $this->mailFiles || !$this->mailFiles->handles(strtolower($messageFile->getFileType()))) {
+            return false;
+        }
+        if ('' !== trim($messageFile->getFileText())) {
+            $this->joinAttachments($messageFile, $message);
+
+            return false;
+        }
+
+        $user = $this->userRepository->find((int) $messageFile->getUserId());
+        [$text, $meta] = ['', []];
+        try {
+            if (null !== $user) {
+                [$text, $meta] = $this->mailFiles->extract($messageFile, $user, 'vectorize', new UploadOptions());
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('PreProcessor: Mail could not be read', ['file_id' => $messageFile->getId(), 'error' => $e->getMessage()]);
+        }
+        $this->joinAttachments($messageFile, $message);
+        $messageFile->setFileText($text);
+        $messageFile->setStatus('' === trim($text) ? 'error' : 'processed');
+        if ('' === trim($text)) {
+            $messageFile->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::of($meta['failure'] ?? null, false));
+        }
+        $this->billFileAnalysis($messageFile, $message, 'document');
+
+        return true;
+    }
+
+    private function joinAttachments(File $mail, Message $message): void
+    {
+        foreach ($this->mailFiles?->chatFiles($mail) ?? [] as $attachment) {
+            $message->addFile($attachment);
         }
     }
 

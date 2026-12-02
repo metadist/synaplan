@@ -326,6 +326,95 @@ describe('useLiveVoice hang-up', () => {
     expect(endLiveVoiceSession).toHaveBeenCalledWith(31, 'provider_error')
   })
 
+  it('dials a dropped call again by itself and gives up after three tries in a row', async () => {
+    const tracks: ReturnType<typeof fakeTrack>[] = []
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn(async () => {
+          const track = fakeTrack()
+          tracks.push(track)
+          return { getTracks: () => [track] }
+        }),
+      },
+    })
+    startLiveVoiceSession.mockResolvedValue(session)
+    let handlers: { onReady: () => void; onSocketClosed: () => void }
+    openLiveVoiceAudio.mockImplementation(async (input: { handlers: typeof handlers }) => {
+      handlers = input.handlers
+      return { close: vi.fn(), sendEnd: vi.fn(), setMuted: vi.fn() }
+    })
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(Harness)
+      await wrapper.vm.press()
+      await flushPromises()
+      handlers!.onReady()
+      expect(wrapper.vm.phase).toBe('listening')
+
+      handlers!.onSocketClosed()
+      expect(wrapper.vm.phase).toBe('connecting')
+      expect(wrapper.vm.redialing).toBe(true)
+      expect(tracks[0]!.stop).toHaveBeenCalled()
+      expect(endLiveVoiceSession).toHaveBeenCalledWith(31, 'provider_error')
+
+      await vi.advanceTimersByTimeAsync(600)
+      await flushPromises()
+      expect(startLiveVoiceSession).toHaveBeenCalledTimes(2)
+      handlers!.onReady()
+      expect(wrapper.vm.phase).toBe('listening')
+      expect(wrapper.vm.redialing).toBe(false)
+
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        handlers!.onSocketClosed()
+        expect(wrapper.vm.phase).toBe('connecting')
+        await vi.advanceTimersByTimeAsync(6000)
+        await flushPromises()
+        handlers!.onReady()
+      }
+      expect(startLiveVoiceSession).toHaveBeenCalledTimes(4)
+
+      handlers!.onSocketClosed()
+      expect(wrapper.vm.phase).toBe('ended')
+      expect(wrapper.vm.reason).toBe('network_lost')
+      expect(tracks.every((track) => track.readyState === 'ended')).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not dial again once the person ended the call', async () => {
+    const track = fakeTrack()
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }) },
+    })
+    startLiveVoiceSession.mockResolvedValue(session)
+    let handlers: { onReady: () => void; onSocketClosed: () => void }
+    openLiveVoiceAudio.mockImplementation(async (input: { handlers: typeof handlers }) => {
+      handlers = input.handlers
+      return { close: vi.fn(), sendEnd: vi.fn(), setMuted: vi.fn() }
+    })
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(Harness)
+      await wrapper.vm.press()
+      await flushPromises()
+      handlers!.onReady()
+      handlers!.onSocketClosed()
+      expect(wrapper.vm.redialing).toBe(true)
+
+      await wrapper.vm.end()
+      await vi.advanceTimersByTimeAsync(10_000)
+      await flushPromises()
+
+      expect(wrapper.vm.phase).toBe('idle')
+      expect(startLiveVoiceSession).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('maps a 409 VOICE_BUSY response to the busy terminal state instead of provider_error', async () => {
     const track = fakeTrack()
     Object.defineProperty(navigator, 'mediaDevices', {

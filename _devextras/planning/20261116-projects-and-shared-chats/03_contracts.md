@@ -279,20 +279,8 @@ Vectors: one Qdrant collection `project_memories`, payload `project_id`,
 
 ### 2.4 `BCHATALLOWANCES`
 
-Not built (§0 #126): the amount is per project, `BPROJECTBUDGETS` in
-§24.3. The columns below are its model.
-
-| Column | Type | Meaning |
-| ------ | ---- | ------- |
-| `BCHATID` | bigint, unique | |
-| `BOWNERID` | bigint | who pays |
-| `BAMOUNTMICRO` | bigint | the amount, same unit as `BRUNS.BCOSTMICRO` |
-| `BSPENTMICRO` | bigint | settled usage of the others |
-| `BRESERVEDMICRO` | bigint | reserved for calls that are running |
-| `BEXHAUSTEDAT` | datetime null | set once, when the notice was posted |
-| `BCREATED`, `BUPDATED` | datetime | |
-
-No row means "everyone pays for their own messages".
+Not built (§0 #160): everyone pays for their own use, so nobody holds an
+amount for others.
 
 ### 2.5 `BCHATAPPGRANTS`
 
@@ -535,30 +523,19 @@ Rule 8 has no keyword list behind it. Gate G12 measures it.
 
 ## 5. Who pays
 
-```
-PayerResolver::resolve(chat, sender)
-    chat has no "Can write" share, or sender is the owner  ──► sender
-    allowance row, and amount − spent − reserved ≥ estimate,
-        and the owner's own monthly budget has room         ──► owner, through the allowance
-    otherwise                                               ──► sender
-```
+The sender, always (§0 #160). In a shared chat and in a shared project each
+member's turns, runs and watches are recorded and checked against that
+member's own budget; nobody pays for someone else.
 
-- Resolved **before every model call** of a run, not once per turn.
-- Reserve: one atomic `UPDATE … SET BRESERVEDMICRO = BRESERVEDMICRO + :e
-  WHERE BCHATID = :c AND BAMOUNTMICRO − BSPENTMICRO − BRESERVEDMICRO ≥ :e`.
-  Zero rows changed means the sender pays this call. After the call the
-  reservation becomes `BSPENTMICRO` with the real cost.
-- The number is the one `RateLimitService::checkCostBudget()` uses (cost
-  with markup).
-- `recordUsage()` gets the payer as user and metadata `chat_id`, `run`,
-  `sender_id`, `paid_by` (`own` \| `allowance`).
-- The owner's own messages never touch the allowance.
-- Message-count rate limits are always the sender's.
-- First call that falls back to the sender: set `BEXHAUSTEDAT`, post the
-  notice line once, send `payer.changed`.
-- A sender with no budget and no allowance: the turn is refused as today
-  (`COST_BUDGET_EXCEEDED`); inside a run it is the wrap-up `payer_empty`, or `budget_used` without a call once nothing is left.
-- The Chat model is the sender's, also when the owner pays (§0 #67).
+- Checked **before every model call** of a run (§0 #70), with the number
+  `RateLimitService::checkCostBudget()` uses (cost with markup).
+- `recordUsage()` gets the sender as user and metadata `chat_id`, `run`.
+- Message-count rate limits are the sender's too.
+- A sender with no budget left: the turn is refused as today
+  (`COST_BUDGET_EXCEEDED`); inside a run it is the wrap-up `payer_empty`,
+  or `budget_used` without a call once nothing is left.
+- The Chat model is the sender's (§0 #67), unless the owner pinned one
+  (§0 #140); its cost is still the sender's.
 
 ## 6. Shared chats
 
@@ -643,13 +620,14 @@ card read-only.
 ### 6.5 What an answer records
 
 `BMESSAGEMETA` on the answer: `reply_to` is the `authorId` of the incoming
-message it answers; `apps_used` = `[{userId, app}]`; `paid_by`. The chip
+message it answers; `apps_used` = `[{userId, app}]`. The chip
 reads `apps_used`.
 
 ### 6.6 Leaving and deleting
 
 - A member leaves or is removed: their grants are deleted, their running
-  run is stopped, their messages stay with their name.
+  run is stopped, their messages stay with their name. In a project their
+  sources go with them (§7, §0 #162).
 - An account is deleted: its messages in other people's chats stay as
   rows, the text becomes "Message deleted" and the name a neutral label
   (§0 #72). The AI's answers stay. Its project memory entries are
@@ -674,15 +652,25 @@ reads `apps_used`.
   `PROJECTS.INSTRUCTIONS_MAX_CHARS`.
 - **Sharing:** IAM kind `project`.
 
-| Permission | Label | Allows |
-| ---------- | ----- | ------ |
-| `read` | Can view | sources, instructions, memory list, chats shared with the project |
-| `edit` | Can write | plus: add and remove own sources, create chats, write in shared chats |
-| `manage` | — (owner) | members, instructions, delete |
+  Two roles, no levels (§0 #162):
 
-  A project share implies the same level on the project's knowledge folder
-  and on chats with `BPROJECTSHARED = 1`. `AccessGate` derives it; no rows
-  are copied into `BSHARES`.
+| Role | Allows |
+| ---- | ------ |
+| Member | everything in the project: read sources, instructions, memory list and the chats shared with the project; write in them; create chats; add sources; remove and move **their own** sources; leave the project |
+| Owner | plus: remove and move **every** source, invite and remove members, instructions, delete the project |
+
+  The share of kind `project` is stored with permission `edit`; the invite
+  row offers no choice. A member's share implies `edit` on the project's
+  knowledge folder and on chats with `BPROJECTSHARED = 1`. `AccessGate`
+  derives it; no rows are copied into `BSHARES`.
+- **Leaving.** A member leaves on their own, or the owner removes them.
+  Either way every file of the project with `BPROJECTFILES.BADDEDBY` =
+  that member is deleted from the project: uploads, links, notes, mails
+  and their attachments, files from their chats, private files too. Before
+  that a dialog says so and how many files go ("Your 12 sources will be
+  removed from the project"); removing a member says the same to the
+  owner. Their memory entries go the same way; their messages stay
+  (§6.6). The owner cannot leave; the owner deletes the project.
 - **Memory.**
   - Written after a turn in a chat that every member can see (in a project
     without members: every chat). Source: the sender's own messages of the
@@ -775,7 +763,6 @@ Added to the run events of the agent-handling contract.
 | `notes.compacted` | `{at}` | "Conversation summarized" |
 | `question` | `questions[…]`, `expiresAt` | question card |
 | `run.wrapup` | `{reason}` | step "Writing the result" |
-| `payer.changed` | `{paidBy}` | header mode; notice line |
 | `app.used` | `{userId, app}` | chip on the answer |
 | `app.denied` | `{app}` | nothing; audit only |
 
@@ -806,7 +793,6 @@ regenerated in the same PR.
 | `POST /runs/{uuid}/seen` | PJ27 | |
 | `POST /shares` (exists) | PJ12, PJ20 | kind `conversation` with `edit`; kind `project` |
 | `GET /chats/{id}/members` | PJ12 | `{userId, name, initials, colorIndex, role}` |
-| `GET` · `PUT` · `DELETE /chats/{id}/allowance` | PJ14 | `PUT {amount}`; `GET` → `{mode, percentUsed}` and, for the owner, `amount`, `spent` |
 | `GET` · `PUT /chats/{id}/my-apps` | PJ16 | the caller's apps with `enabled`, `scope` |
 | `GET /projects/{uuid}/memories` · `DELETE …/{id}` | PJ21 | |
 | `GET /push/config` | PJ24 | `{enabled, relayUrl, keyId, publicKey}` |
@@ -829,15 +815,14 @@ regenerated in the same PR.
 | `GET /projects/{uuid}/search?q=` | PJ34 | hits in all chats of the project the caller can see |
 | `GET` · `POST /projects/{uuid}/watches` · `PATCH` · `DELETE …/{watchUuid}` | PJ44 | |
 | `GET /projects/{uuid}/since` | PJ47 | changes since the caller's last visit |
-| `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `unread` per row (§20.5) |
-| `POST /projects/{uuid}/sources` (exists) | PJ50 | a file upload may carry `selection` and `selectionMedia` (§20.4) |
+| `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `thumbUrl` per row and the state `unread` (§20.5) |
+| `POST /projects/{uuid}/sources/{fileId}/refresh` (exists) | PJ50a | also reads a file that is `unread` or `failed`; over the budget 429 and the file stays `unread` (§20.4) |
 | `PATCH /projects/{uuid}/sources/{fileId}` | PJ50 | `{group}`; the file counts as moved by a person |
 | `POST /projects/{uuid}/groups/rename` | PJ50 | `{from, to}`; onto an existing name the two merge |
-| `POST /projects/{uuid}/sources/read` | PJ50 | reads the pictures, films and sound files that were stored unread (§20.4) |
+| `POST /projects/{uuid}/sources/read` | PJ50b | queues every file of the project that waits `unread` (§20.4) |
 | `GET /projects/{uuid}/items/{itemUuid}.ics` | PJ56 | one date as a calendar file (§21) |
 | `GET /projects/{uuid}/export` | PJ57 | the ZIP of §22; `?group=` for one group |
 | `GET` · `PUT` · `DELETE /projects/{uuid}/model` | PJ60 | the pinned model (§24.2); the owner only |
-| `GET` · `PUT` · `DELETE /projects/{uuid}/budget` | PJ61 | the amount per month (§24.3); takes the place of `/chats/{id}/allowance` |
 
 The message list and the stream gain `authorId` (`int | null`, `null` on
 answers) on every message and `replyTo`, `appsUsed`, `paidBy` on answers.
@@ -855,7 +840,7 @@ existing installs ships as a migration `UPDATE`.
 | `LOOP` | `STALL_REPEAT` / `STALL_NO_NEW` / `STALL_ERRORS` | 3 / 6 / 5 | §1.4 |
 | `LOOP` | `COMPACT_AT_PERCENT` / `COMPACT_KEEP_STEPS` | 70 / 4 | §1.5 |
 | `LOOP` | `QUESTION_WAIT_HOURS` | 24 | |
-| `SHARED_CHATS` | `ENABLED` | 0 | "Can write", allowance, app switches |
+| `SHARED_CHATS` | `ENABLED` | 0 | "Can write", app switches |
 | `SHARED_CHATS` | `MAX_MEMBERS` | 20 | per chat |
 | `PROJECTS` | `ENABLED` | 0 | |
 | `PROJECTS` | `MAX_SOURCES` | 50 | per project (`ProjectsConfig`, as built in PJ3) |
@@ -880,7 +865,6 @@ existing installs ships as a migration `UPDATE`.
 | `PUSH` | `DELAY_SECONDS` | 20 | §8.4 |
 | `FILES` | `MAIL_ENABLED` | 0 | `.eml` and `.msg` are accepted as files and read (§20.3). Off: refused as today |
 | `PROJECTS` | `MAX_SOURCES` | 500 | per project, from PJ50 on (50 until then; a code default, no row is seeded) |
-| `PROJECTS` | `MEDIA_READ_AT_ONCE` | 20 | more pictures, films or sound files in one selection, or within one minute, are stored unread (§20.4) |
 | `PROJECTS` | `MAIL_MAX_ATTACHMENTS` / `MAIL_MAX_DEPTH` | 25 / 2 | §20.3 |
 | `PROJECTS` | `CALENDAR_FILE_MAX_EVENTS` | 500 | §21 |
 | `PROJECTS` | `EXPORT_MAX_MB` | 2048 | §22 |
@@ -899,8 +883,7 @@ if one turns out to be, it is an ask-first item.
 
 ## 12. Audit events
 
-`chat.write_shared`, `chat.allowance.set`, `chat.allowance.used_up`,
-`chat.app.on`, `chat.app.off`, `chat.app.denied`, `project.created`,
+`chat.write_shared`, `chat.app.on`, `chat.app.off`, `chat.app.denied`, `project.created`,
 `project.shared`, `project.deleted`, `project.memory.deleted`,
 `push.device.added`, `push.device.removed`, `project.item.undone`,
 `project.mail.sent`, `project.mail.failed`, `project.inbox.accepted`,
@@ -968,8 +951,7 @@ owner.
   author: board, status text, weekly overview, calendar feed and search
   all filter on it. Sharing the chat with the project, or "Show to
   everyone" on the item, makes it `project`.
-- **Shared projects.** Members with `edit` can change `project` items;
-  `read` sees them.
+- **Shared projects.** Every member can change `project` items (§0 #162).
 
 ## 14. Status text and the first plan
 
@@ -1158,7 +1140,7 @@ One row per file of a project, beside its `BFILES` row.
 | `BTAKENAT` | datetime null (UTC) | when a picture or film was taken, or a mail's date |
 | `BMETA` | json null | for a mail: from, to, date, subject, and what was left out with the reason |
 | `BVISIBILITY` | varchar(8), default `project` | `project` \| `private`. Always `project` until projects are shared (§23) |
-| `BADDEDBY` | bigint | |
+| `BADDEDBY` | bigint | The person who added the file. When that member leaves or is removed, the file is deleted from the project (§7, §0 #162) |
 | `BCREATED` | datetime | |
 
 Index on (`BPROJECTID`, `BGROUP`). Raw idempotent SQL. The migration adds
@@ -1247,21 +1229,21 @@ file, with the project and with the account (`ProjectEraser`, G29).
 - A row with `BGROUPBY = person` is never changed by this unit.
 - No sort model, no text, or no room in the person's budget: the file
   keeps an empty group and no line. Nothing fails.
-- **Many at once.** What counts is the selection, not the request. The
-  browser sends one drop or one pick in requests of at most
-  `max_files_per_request` files (20 as a rule,
-  `services/filesService.ts`), so a drop of 150 photos is eight requests.
-  Every request of a selection carries the same `selection` ID and
-  `selectionMedia`, the number of pictures, films and sound files in the
-  whole selection. When that number is above
-  `PROJECTS.MEDIA_READ_AT_ONCE` (20), all of them are stored unread,
-  across every request of the selection. The page shows one line with
-  the count and "Read them now"; `POST …/sources/read` starts the
-  reading.
-- **The server's own line.** For a client that sends no such number, and
-  for files that arrive through a project chat, the server counts per
-  person and project: of the media files that arrive within one minute it
-  reads `MEDIA_READ_AT_ONCE`, and stores the further ones unread.
+- **Pictures, films and recordings** (§0 #146, changed 2026-12-02). An
+  upload stores them; they are not read in the request. Each one is read
+  by its own unit on `async_ai_low`, one after another, with the
+  describe path of the library (`FileUploadService::describeVectorizeAndSort`),
+  on the budget of the person who added it. The row says "Reading…"
+  while it waits in the queue and while it is read. There is no count
+  per drop: 150 photos are 150 units.
+- **The brake is the budget.** When the person's rate limit or budget
+  stops a unit, the file stays stored and the row shows `unread`: "Not
+  read yet" + "Read now". "Read now" is `POST …/sources/{fileId}/refresh`
+  for one row and `POST …/sources/read` for all of them; over the budget
+  both answer 429 and nothing changes. A file that is read and gives no
+  text is `failed` with the reason and "Try again".
+- **Until PJ50b** there is no queue: an uploaded picture, film or
+  recording waits `unread` until someone presses "Read now" (PJ50a).
 - A picture's capture time goes into `BTAKENAT` when the server can read
   it. Position and place names are PJ73.
 - A person moves a file with `PATCH …/sources/{fileId}` `{group}`
@@ -1276,9 +1258,9 @@ file, with the project and with the account (`ProjectEraser`, G29).
 
 `GET /projects/{uuid}/sources` gains per row: `group`, `summary`,
 `origin`, `parentId`, `attachments` (a count, for a mail), `mail`
-(`from`, `date`, `subject`), `takenAt`, `thumbUrl` and `unread` (stored,
-not read yet). The number of database queries does not grow with the
-number of files (G31).
+(`from`, `date`, `subject`), `takenAt` and `thumbUrl`. A row's `state` is
+`reading`, `ready`, `failed` or `unread` (stored, not read yet). The
+number of database queries does not grow with the number of files (G31).
 
 ## 21. Calendar files (R2)
 
@@ -1435,13 +1417,10 @@ otherwise:
 - Where a group is "local only" (roadmap row 41) and the pinned model is
   not local, the stricter rule wins: no call.
 
-### 24.3 Who pays (§0 #126)
+### 24.3 Who pays
 
-§5 with the project as the key instead of the chat. `BPROJECTBUDGETS`
-(Ask — §0 #149): `BPROJECTID`, `BPERIOD` (`YYYY-MM`), `BOWNERID`,
-`BAMOUNTMICRO`, `BSPENTMICRO`, `BRESERVEDMICRO`, `BEXHAUSTEDAT`; unique on
-(`BPROJECTID`, `BPERIOD`). The owner's own use never counts. A new month
-is a new row. Reserving stays one atomic statement per model call.
+Not built (§0 #160): every member pays for their own use, as in §5. There
+is no budget for the members of a project and no `BPROJECTBUDGETS`.
 
 ## 25. Connectors (Final)
 
@@ -1491,7 +1470,7 @@ may pick a better one of the same kind.
 | G35 | corpus with gold files | `backend/tests/Fixtures/calendar/` |
 | G36 | integration | `backend/tests/Integration/Service/Project/` |
 | G39 | corpus without a model | `backend/tests/Unit/Service/Project/` |
-| G40, G41, G43 | integration | `backend/tests/Integration/Service/Project/` |
+| G40, G43 | integration | `backend/tests/Integration/Service/Project/` |
 | G14–G17, G20, G23 | live corpus | `backend/tests/Eval/ProjectBoard/` |
 | G44, G45 | against containers and recorded answers | decided by the spikes PJ65 and PJ67 |
 

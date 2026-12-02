@@ -731,3 +731,51 @@ describe('McpServersConfiguration — declining the sign-in host', () => {
     expect(mockList).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('McpServersConfiguration, the built-in server of the paired cloud', () => {
+  const builtIn = {
+    id: 9,
+    name: 'OpenCloud',
+    url: 'https://cloud.example.com',
+    auth_header: '',
+    has_auth_token: false,
+    auth_mode: 'oidc',
+    enabled: true,
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    authState.isAdmin = false
+    mockGetPrompts.mockResolvedValue([])
+    mockList.mockResolvedValue({
+      clientEnabled: true,
+      oauthConnectorsEnabled: true,
+      servers: [builtIn],
+    })
+  })
+
+  it('offers no edit, delete or sign-in, only on and off', async () => {
+    const wrapper = mount(McpServersConfiguration, mountOptions)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="mcp-built-in-9"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-mcp-edit-9"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="btn-mcp-delete-9"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="btn-mcp-oauth-9"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="btn-mcp-test-9"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-mcp-permissions-9"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-mcp-toggle-9"]').exists()).toBe(true)
+  })
+
+  it('turns the server off with nothing but the enabled flag', async () => {
+    mockUpdate.mockResolvedValue({ ...builtIn, enabled: false })
+    const wrapper = mount(McpServersConfiguration, mountOptions)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="btn-mcp-toggle-9"]').trigger('click')
+    await flushPromises()
+
+    expect(mockUpdate).toHaveBeenCalledWith(9, { enabled: false })
+    expect(mockList).toHaveBeenCalledTimes(2)
+  })
+})

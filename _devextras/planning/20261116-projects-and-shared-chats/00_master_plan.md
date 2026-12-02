@@ -50,8 +50,8 @@ row 22 [`20261021-architecture-update`](../20261021-architecture-update/00_maste
    going in circles. Both end with a result, never with an error.
 3. **Writing together.** A chat, and a project, can be shared so that several
    people write in the same conversation. Everyone sees who wrote what and
-   who the answer is for. Each person pays for their own messages unless the
-   owner sets an amount for the chat.
+   who the answer is for. Each person pays for their own messages; nobody
+   pays for someone else (§0 #160).
 4. **Nothing leaks between people.** In a shared chat, personal memories are
    off. Connected apps are off until their owner switches one on, and then
    only that person's own messages can use it.
@@ -96,7 +96,7 @@ mail preview, all without a new service.
 | B — The chat works as long as it needs | Chat turn on the one loop as a run, cost limit with a result, circle detection, notes, question card, run card | AU26, AH8 |
 | C — The project board | Chat area that a page can embed, project items (tasks, dates, decisions, costs) extracted after every answer, project page with chat left and board right, written status, a plan from two questions, project memory and search over the project's chats | A; PJ29 needs PJ8; the first plan needs PJ9 |
 | D — Remind and write back | Reminders and the weekly overview by e-mail, the calendar subscription, the mail preview (copy, mail app, Send with Microsoft 365) | C |
-| E — Shared chats | Write together, names on messages, who pays, apps per person | — (app switches use B when it is on) |
+| E — Shared chats | Write together, names on messages, apps per person | — (app switches use B when it is on) |
 | F — Shared projects | Share a project, members on the board, "since you were here" | C, E |
 | G — Push | Relay, app, push for runs and reminders | B (PJ8, PJ9), D; store release of the app |
 | H — Into the project | Mails forwarded to a project become files and proposals; share to a project from the phone | C (G for the phone) |
@@ -232,8 +232,8 @@ proposal and wait for a tick. **Ask** rows are ask-first by `AGENTS.md`.
 | 36 | The AI answers every message. A message that starts with `@Name` of a member is for that person, and the AI stays quiet. | Always, except @member | Replaced by #141 (2026-11-29) |
 | 37 | One run per chat. A new message from the same person steers the run. A message from someone else appears at once; its answer is queued and starts when the current run ends. | Queue | ☐ |
 | 38 | Each person pays for their own messages. | Sender pays | Yes — owner |
-| 39 | The owner can pay instead: one amount for the chat. Only the others' usage counts against it, not the owner's. When it is used up, everyone pays for themselves again, automatically. The chat shows which mode is on and a bar. | As written | Yes — owner |
-| 40 | Members see the bar and a percentage. The amount is shown to the owner only. | Percent only | ☐ |
+| 39 | The owner can pay instead: one amount for the chat. Only the others' usage counts against it, not the owner's. When it is used up, everyone pays for themselves again, automatically. The chat shows which mode is on and a bar. | As written | Yes — owner; replaced by #126, dropped by #160 (2026-12-01) |
+| 40 | Members see the bar and a percentage. The amount is shown to the owner only. | Percent only | Falls away with #160 (2026-12-01) |
 | 41 | Personal memories are neither used nor created in a shared chat. A shared plain chat has no memory at all. | Off | Yes — owner |
 | 42 | Sharing a chat that already has messages shows a warning first: the others will see everything written so far. | Warn | Yes — owner |
 
@@ -276,11 +276,11 @@ proposal and wait for a tick. **Ask** rows are ask-first by `AGENTS.md`.
 
 | # | Decision | Default | Agree? |
 | - | -------- | ------- | ------ |
-| 63 | **Ask — schema.** New tables `BPROJECTS`, `BPROJECTMEMORIES`, `BCHATALLOWANCES`, `BCHATAPPGRANTS`, `BPUSHDEVICES`, and from 2026-11-26 `BPROJECTITEMS`, `BPROJECTITEMLOG`, `BPROJECTREMINDERS`, `BPROJECTWATCHES`, `BOUTGOINGMAILS`, and from the review `BPROJECTMEMBERFEEDS`, `BPROJECTSENDERS` (`03` §2.7–§2.12); new columns `BPROJECTS.BSTATUSTEXT`, `BPROJECTS.BSTATUSAT`, `BPROJECTS.BBUDGET`, `BPROJECTS.BMAILKEY`, `BPROJECTS.BMAINCHATID`; `BCHATS.BPROJECTID`, `BCHATS.BPROJECTSHARED`, `BCHATS.BMEMORYMODE`, `BMESSAGES.BAUTHORID`, `BRUNS.BNOTES`; `BRUNS.BKIND` gets the value `chat`; two switches in `BUSERDETAILS` (`03` §2). | — | `BPROJECTS`, `BCHATS.BPROJECTID/BPROJECTSHARED/BMEMORYMODE`: Yes — owner (PJ3); `BPROJECTS.BPINNEDAT` shipped with PJ4; `BRUNS.BKIND = chat` and `BRUNS.BNOTES`: Yes — owner, 2026-11-19, in AH8a's `BRUNS` migration; `BPROJECTITEMS` (with kind `note`), `BPROJECTITEMLOG` (with `BSTAGE`), `BPROJECTS.BTIMEZONE` and `BCURRENCY`: Yes — owner, 2026-11-27, lean for v1 (PJ30); `BPROJECTMEMORIES` not built (#122); the rest ☐ Ask, each in its step |
+| 63 | **Ask — schema.** New tables `BPROJECTS`, `BPROJECTMEMORIES`, `BCHATAPPGRANTS`, `BPUSHDEVICES`, and from 2026-11-26 `BPROJECTITEMS`, `BPROJECTITEMLOG`, `BPROJECTREMINDERS`, `BPROJECTWATCHES`, `BOUTGOINGMAILS`, and from the review `BPROJECTMEMBERFEEDS`, `BPROJECTSENDERS` (`03` §2.7–§2.12); new columns `BPROJECTS.BSTATUSTEXT`, `BPROJECTS.BSTATUSAT`, `BPROJECTS.BBUDGET`, `BPROJECTS.BMAILKEY`, `BPROJECTS.BMAINCHATID`; `BCHATS.BPROJECTID`, `BCHATS.BPROJECTSHARED`, `BCHATS.BMEMORYMODE`, `BMESSAGES.BAUTHORID`, `BRUNS.BNOTES`; `BRUNS.BKIND` gets the value `chat`; two switches in `BUSERDETAILS` (`03` §2). | — | `BPROJECTS`, `BCHATS.BPROJECTID/BPROJECTSHARED/BMEMORYMODE`: Yes — owner (PJ3); `BPROJECTS.BPINNEDAT` shipped with PJ4; `BRUNS.BKIND = chat` and `BRUNS.BNOTES`: Yes — owner, 2026-11-19, in AH8a's `BRUNS` migration; `BPROJECTITEMS` (with kind `note`), `BPROJECTITEMLOG` (with `BSTAGE`), `BPROJECTS.BTIMEZONE` and `BCURRENCY`: Yes — owner, 2026-11-27, lean for v1 (PJ30); `BPROJECTMEMORIES` not built (#122); the rest ☐ Ask, each in its step |
 | 64 | Four flags, all off: `LOOP.ENABLED`, `SHARED_CHATS.ENABLED`, `PROJECTS.ENABLED`, `PUSH.ENABLED`. Projects and shared chats are feature modules. Phases C, D, H and I add `PROJECTS.BOARD_ENABLED`, `PROJECTS.REMINDERS_ENABLED`, `PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS.MAIL_ENABLED`, `PROJECTS.INBOX_ENABLED`, `PROJECTS.WATCHES_ENABLED` (`03` §11), all off. Since 2026-11-29: writing together exists in projects only (#124), so its flag is `PROJECTS.SHARING_ENABLED` and `SHARED_CHATS.ENABLED` is not built; mails as files have `FILES.MAIL_ENABLED` (#145); the export has `PROJECTS.EXPORT_ENABLED` (#152); the connectors add `PROJECTS.CALDAV_ENABLED` and `PROJECTS.OPENPROJECT_ENABLED`. Each flag turns on in its release (#135). | Off | ☐ |
 | 65 | `LOOP.ENABLED` turns on for everyone only after the gate in §6 is green on the corpus of PJ1. | Gate first | ☐ |
 | 66 | Order: 0, then A and C in either order, B as soon as AU26 and AH8 are on `main`, then D, E, F. | As written | Yes — owner, 2026-11-19: after A comes AU26, then AH8a, AH8b, then PJ5. Replaced by #85 (2026-11-26) for everything after B |
-| 67 | In a shared chat the Chat model is the sender's, also when the owner pays. The amount bounds what that can cost. | Sender's model | ☐ — a model the owner pinned comes first (#140, 2026-11-29) |
+| 67 | In a shared chat the Chat model is the sender's, and so is the cost (#160). | Sender's model | ☐ — a model the owner pinned comes first (#140, 2026-11-29) |
 | 68 | How a `chat` run ends. A turn without a work list ends when the model answers without a tool. A run with open `update_plan` items or ledger values is ended by the loop: one required `finish`, checked against the work list (`03` §1.5.1). Resolves the conflict between `03` §3 and §1.5.1. | Staged | Yes — owner, 2026-11-19 |
 | 69 | AU26 and AH8 take their limits as profile input. `ToolLimits` keeps today's numbers as defaults; the `chat` profile sets no iteration cap, no deadline, no step and no minute budget. Their briefs say so (row 22 S4, row 25 `04_sprints.md`). AH8 is split: AH8a kernel and `BRUNS` extracted from the research engine, no consumer; AH8b research runs on it, no behaviour change. | Profile input; split | Yes — owner, 2026-11-19 |
 | 70 | Until PJ6, a `chat` run checks the payer's monthly budget before every model call and ends cleanly when it is empty. `LOOP.ENABLED` stays 0 in every environment until PJ6 and PJ8 are merged. | Budget per call, flag off | Yes — owner, 2026-11-19 |
@@ -385,13 +385,13 @@ step that builds each part.
 | 123 | "Remembered" stays behind "Show more" on the overview; no own tab. | As the mockup | Yes — owner, 2026-11-27; changed by #139 (2026-11-29, ☐): the notes are under AI → Memory |
 | 124 | **Writing together only in projects.** Plain chats keep "Can read" and "Can continue as a copy". "Can write" in a plain chat may come later. Changes #33. | Projects only | Yes — owner, 2026-11-27 |
 | 125 | **Apps when sharing starts:** off in the shared chats of a project, on in a member's private chats inside a shared project. Apps in shared chats with the per-person switches of #43–#46 follow after the first sharing step; the owner wants them then. | Off in shared chats first | Yes — owner, 2026-11-27 |
-| 126 | **Project budget.** The creator sets an amount per month for the members of a project; the creator's own use never counts; when it is used up, a member's messages draw on their own budget automatically; a member without a budget gets one sentence that names who can raise it. Per project, not per chat. Replaces #39; #40 stays. | Per project, monthly | Yes — owner, 2026-11-27 |
-| 127 | **The partner before the guest.** The common case is a member who chats along. A guest link without an account (sees only the dates and tasks that name them, confirms, uploads, ticks; no chat, no costs) comes later. | Member first | Yes — owner, 2026-11-27 |
+| 126 | **Project budget.** The creator sets an amount per month for the members of a project; the creator's own use never counts; when it is used up, a member's messages draw on their own budget automatically; a member without a budget gets one sentence that names who can raise it. Per project, not per chat. Replaces #39; #40 stays. | Per project, monthly | Yes — owner, 2026-11-27; dropped by #160 (2026-12-01): everyone uses their own budget |
+| 127 | **The partner first.** The common case is a member who chats along. ~~A guest link without an account comes later.~~ No guest link (#161). | Member first | Yes — owner, 2026-11-27; guest link dropped by #161 (2026-12-01) |
 | 128 | **General, for every purpose.** Projects are not built for one audience or one kind of project: a kitchen, tuning a car, learning something, a client project. The core works without any setup and without any connection, for one person and a small group. Connections for companies (cloud storage as sources, Jira or Asana through MCP, finer roles, a model restriction per project) are an optional layer after it, never a precondition. Answers #111; reworded 2026-11-27 (first text: "Households first"). | General core, connections later | Yes — owner, 2026-11-27 |
 | 129 | **How v1 is judged.** Undo rate of stage-1 items below 10 %, accept rate of proposals above 60 %, projects still used in week 3 clearly more often with board than without, G20. Counted on the server without content: `BPROJECTITEMLOG` gets `accepted`, `rejected`, `undone` and `BSTAGE`; one counter for "board opened"; the board flag on for part of the people who use projects. Team use first, then a beta (`05` §6). | As written | Yes — owner, 2026-11-27 |
 | 131 | **The second mockup case is "learning something".** It is the case furthest from the kitchen: hardly any dates or costs, a lot of progress, material, notes and open questions. The mockup shows whether the board is still worth a look when cards stay empty (#79), whether progress fits ordered tasks (`BSORT`), and whether the status text reads well ("3 of 12 chapters"). Decides #110. | Learning | Yes — owner, 2026-11-27 |
 | 132 | **The board corpus is spread wide.** The 40 turns of G14 come from five kinds of project, eight each: a kitchen renovation, tuning a car, learning something (a language to B1), a client project, a move. If the core fails one of them, it is not general, and that shows before PJ31 is built. | Five spread cases | Yes — owner, 2026-11-27 |
-| 130 | **Order.** v1 = phase C for one person, measured → sharing with the partner and the project budget → phase D (reminders, mail preview, calendar subscription) → guest link, apps in shared chats, push, forwarded mail and watches, each decided on the numbers of #129. Refines #107 and #119. | As written | Yes — owner, 2026-11-27; refined by #135 and #136 (2026-11-29): R1 Collect comes before it, and each release turns its own flags on |
+| 130 | **Order.** v1 = phase C for one person, measured → sharing with the partner → phase D (reminders, mail preview, calendar subscription) → apps in shared chats, push, forwarded mail and watches, each decided on the numbers of #129. Refines #107 and #119. | As written | Yes — owner, 2026-11-27; refined by #135 and #136 (2026-11-29): R1 Collect comes before it, and each release turns its own flags on |
 
 ### Direction of 2026-11-29
 
@@ -417,10 +417,10 @@ wins where `00`–`05` differ. Research behind them: `01` §1.14 and §2.8.
 | 143 | **The outside project tool.** Synaplan's own board is the store and works without setup (#128 stays). The final set adds connectors: CalDAV first (Vikunja, Nextcloud, OX App Suite and every CalDAV server), OpenProject second (REST API v3). Vikunja can ship as an optional companion next to Synaplan. No outside tool is ever needed (`01` §2.8). | Own board; CalDAV; OpenProject | Yes — boss, 2026-11-29 (click) |
 | 144 | **The group chat is Synaplan's own.** It runs on the realtime service that is already deployed. This track bundles no chat server and builds no Slack or Teams connector (roadmap row 39 has those). A bridge to Matrix is Later. | Own chat | ☐ |
 | 145 | **Mails are files.** `.eml` and `.msg` are accepted wherever files are, behind a flag of their own (`FILES.MAIL_ENABLED`) that turns on with R1. A mail becomes one file with its headers and text, and each attachment a file of its own. A mail's HTML is never shown and nothing is loaded from the internet for it. Dragging a mail straight out of a mail program works only where the program hands the browser a file (classic Outlook, `01` §2.8); otherwise one sentence says what to do. Forwarding (PJ40) and the Outlook add-in (PJ71) are the other doors. | As written | Yes — owner, 2026-11-30 |
-| 146 | **Files sort themselves.** Every project file has one group. The AI picks an existing group or names a new one from what is in the file, and writes one line of what it read. It is written at once, with Undo. A person can move a file and rename a group; the AI never changes a group a person set. Groups are flat. A drop of more than 20 pictures or films is stored first and read on one click. A project holds up to 500 files (`PROJECTS.MAX_SOURCES`, 50 today). | As written | Yes — owner, 2026-11-30 |
+| 146 | **Files sort themselves.** Every project file has one group. The AI picks an existing group or names a new one from what is in the file, and writes one line of what it read. It is written at once, with Undo. A person can move a file and rename a group; the AI never changes a group a person set. Groups are flat. Pictures, films and recordings are read on their own, one after another in the background. The person's budget and rate limit are the only brake: what is left when they run out waits as "Not read yet" with "Read now"; nothing is read without being paid for and nothing spins on "Reading…" forever. A project holds up to 500 files (`PROJECTS.MAX_SOURCES`, 50 today). | As written | Yes — owner, 2026-11-30; media reading changed by the owner, 2026-12-02 |
 | 147 | **What a project chat drops or makes belongs to the project.** A file attached in a project chat and a file the AI makes there are project files. Confirms #116 and moves it into R1. | As written | Yes — owner, 2026-11-30 |
 | 148 | **Photos.** Grouped by what they show and ordered by the day they were taken (R1); by place, from the picture's own position and an offline list of place names (Final). **People on photos:** a person sorts them by hand into groups of their own ("Family", "Friends", "Service"), several photos at once. Recognising faces is not planned: it makes biometric data of people who never agreed (GDPR Art. 9). If it is ever wanted: opt-in, a local model only, after a legal check. | No face recognition | ☐ Ask |
-| 149 | **Ask — schema.** R1: `BPROJECTFILES` (`03` §20). R2: `BPROJECTITEMS.BSOURCEUID` and `BSOURCEOCCURRENCE` (`03` §21). R3: `BPROJECTS.BMODELID`, `BPROJECTBUDGETS`, and the columns of #63 for authors and private chats. Final: `BPROJECTS.BARCHIVEDAT`, `BPROJECTLINKS`, `BPROJECTCONTACTS`. Each in its step. `BCHATALLOWANCES` is not built (#126). | — | R1 (`BPROJECTFILES`): Yes — owner, 2026-11-30. R2, R3, Final: ☐ Ask |
+| 149 | **Ask — schema.** R1: `BPROJECTFILES` (`03` §20). R2: `BPROJECTITEMS.BSOURCEUID` and `BSOURCEOCCURRENCE` (`03` §21). R3: `BPROJECTS.BMODELID` and the columns of #63 for authors and private chats. Final: `BPROJECTS.BARCHIVEDAT`, `BPROJECTLINKS`, `BPROJECTCONTACTS`. Each in its step. `BCHATALLOWANCES` and `BPROJECTBUDGETS` are not built (#160). | — | R1 (`BPROJECTFILES`): Yes — owner, 2026-11-30. R2, R3, Final: ☐ Ask |
 | 150 | **Ask — dependency.** `sabre/vobject` (BSD-3-Clause) to read and write iCalendar and vCard, from PJ56 on. `sabre/dav` only if the spike PJ65 picks the server side. | — | ☐ Ask |
 | 151 | **Dates in open formats, step by step.** R2: the subscription of #103, a date as an `.ics` file, and dates read from an `.ics` file or from the invitation inside a mail, always as proposals. A task with a due day is in the subscription as an all-day entry. Final: CalDAV both ways, and invitations with replies. Extends #103. | As written | ☐ |
 | 152 | **Take it with you.** From R2 on a project exports as one ZIP: the files in their groups, `tasks.csv`, `dates.ics`, `notes.md`, `project.json`, the chats as Markdown. | As written | ☐ |
@@ -431,6 +431,9 @@ wins where `00`–`05` differ. Research behind them: `01` §1.14 and §2.8.
 | 157 | **Lane B runs beside the releases.** The chat that works as long as it needs (PJ7c, PJ8–PJ11) ships when G1–G7 are green. No release waits for it; the first plan of PJ33 works without it (owner, 2026-11-27). | As written | ☐ |
 | 158 | **The reference projects feed the checks.** The mockup of PJ54 shows the flat and the sales demo; the sales demo takes the part #131 gave to "learning something": hardly any dates or costs. The board corpus keeps its five kinds (#132) and gains two, a party with guests and buying a company, eight turns each, 56 in all. | As written | ☐ |
 | 159 | **Feedback stops at the wall.** "Not correct" and a positive example are stored with the person's own memories and loaded into every turn. A project chat loads none, a message written in a project takes none (the API answers 409), and the action is not shown there. Extends #138 to the feedback path, which `03` §19 did not name. | The wall also holds for feedback | Yes — owner, 2026-11-30 (click) |
+| 160 | **Everyone pays for their own use.** In a shared chat and in a shared project every member's messages, runs and watches draw on that member's own budget, always. Nobody sets an amount for others: no amount per chat (#39), no budget for the members of a project (#126), no bar for it (#40). A member whose budget is used up gets today's sentence (`COST_BUDGET_EXCEEDED`), inside a run the wrap-up `budget_used`. PJ14, PJ15 and PJ61 fall away, and with them G11, G41, `BCHATALLOWANCES` and `BPROJECTBUDGETS`. | Sender pays | Yes — owner, 2026-12-01 |
+| 161 | **No guest link.** Only a person with an account is invited into a project. Nobody joins a project, sees its board or ticks its tasks through a link without an account. A contact without an account (PJ72) stays a row on the Contacts tab and is reached by mail. Drops the guest link of #127. | As written | Yes — owner, 2026-12-01 |
+| 162 | **Two roles in a project, no levels.** The owner and members. An invited person is a member at once and can do everything in the project: read, write in its chats, add sources. There is no "Can view" and no "Can write" on a project. A member manages their own sources; the owner manages every source, the members, the instructions, and deletes the project. A member can leave on their own. A member who leaves or is removed takes their sources with them: every file of the project with `BADDEDBY` = that member (uploads, links, notes, mails and their attachments, files from their chats) is deleted from the project, after a confirmation that says so, like their memory entries. Their messages stay (`03` §6.6). Shares of a single chat keep their levels (#34, #124). Replaces the table of `03` §7. | As written | Yes — owner, 2026-12-02 |
 
 ---
 
@@ -618,7 +621,7 @@ turns the rolling summary stays; in shared chats it names authors.
 
 **Shared chats.** `edit` on a conversation lets a member post. The turn
 runs as the sender: their memories setting (off here), their apps (off until
-switched on), their budget, unless the chat's allowance still has room.
+switched on), their budget (§0 #160).
 
 **Projects.** A row in `BPROJECTS`, a knowledge folder for its sources, a
 flag on its chats. Sharing a project shares its sources, instructions,
@@ -699,7 +702,6 @@ Full text, wireframes and copy: [`02_journeys_and_ui.md`](./02_journeys_and_ui.m
 | **J-PJ-4** — A run reaches the cost limit; Ana gets the result with "what is open" and presses Keep going | Ana | PJ6, PJ8 |
 | **J-PJ-5** — Message 140 in the same chat: "make the cabinet in the picture from the beginning darker"; the right picture is changed | Ana | PJ7 |
 | **J-PJ-6** — Ana shares the chat with Ben, "Can write"; both write, each sees who wrote and who the answer is for | Ana, Ben | PJ12, PJ13 |
-| **J-PJ-7** — Ana sets an amount for the chat; Ben's messages draw from it, the bar fills, at the end Ben pays himself | Ana, Ben | PJ14, PJ15 |
 | **J-PJ-8** — Ben switches his Notion on for this chat; his question uses it; Ana asking for "Ben's Notion" gets a plain no | Ana, Ben | PJ16, PJ17 |
 | **J-PJ-9** — Ana shares the project; Ben wrote earlier that he dislikes green; Ana asks for green fronts and the answer points it out | Ana, Ben | PJ20–PJ22 |
 | **J-PJ-10** — In her private chat in the project Ana switches from "Project memory only" to "Project memory and my memories" | Ana | PJ22 |
@@ -742,7 +744,7 @@ Full text, wireframes and copy: [`02_journeys_and_ui.md`](./02_journeys_and_ui.m
 | Sharing | `ShareService`, `AccessGate`, `ShareDialog.vue`, `SharedInbox` | New permission on `conversation`, new kind `project`. |
 | Sources of a project | Knowledge folders, `RagScopeResolver`, upload pipeline | A project owns one folder. |
 | Link and text as a document | `UrlContentService`, `FileIngestExecutor` | One small endpoint in front of them. |
-| Budgets | `RateLimitService`, `BUSELOG`, top-ups | A payer resolver in front of `recordUsage`. |
+| Budgets | `RateLimitService`, `BUSELOG`, top-ups | Unchanged: the sender is always the one who pays (§0 #160). |
 | Memories | `UserMemoryService`, `MemoryExtractionService` | A second, small store for project memory; the personal one is untouched. |
 | Signed notifications | `NotificationToken`, `NotifyKeyStore` | Same token form with a push key. |
 | The chat UI | `views/ChatView.vue` | A chat area extracted once (PJ29) and used by the chat page and the project page. |
@@ -772,8 +774,8 @@ Full text, wireframes and copy: [`02_journeys_and_ui.md`](./02_journeys_and_ui.m
   question card and the same wrap-up through AH9–AH11.
 - **Row 21, research quality.** The engine stays. Its corpus is the bar for
   §6.
-- **Row 23, per-user budget.** The payer resolver must call the same budget
-  check that row 23 introduces; whichever lands second adapts.
+- **Row 23, per-user budget.** A shared turn checks the sender's budget with
+  the same check row 23 introduces; whichever lands second adapts.
 - **Row 8, prompting flow.** Not written. The loop prompt of PJ5 is new and
   lives in `PromptCatalog` as `tools:chat_loop`.
 - **Row 40, permission-aware connectors.** Drive and SharePoint scoping
@@ -833,8 +835,6 @@ of `.github/mobile-impact-policy.json`.
 | **E — shared chats** | | | |
 | PJ12 | `feat(sharing): write together in one chat` (API) | backend-only | §0 #34, #36, #37, #63 |
 | PJ13 | `feat(sharing): names on messages and "Can write" in the share dialog` | ota-candidate | PJ12, §0 #35 |
-| PJ14 | `feat(sharing): who pays in a shared chat` (API) | backend-only | PJ12, §0 #63 |
-| PJ15 | `feat(sharing): allowance bar` | ota-candidate | PJ14, §0 #40 |
 | PJ16 | `feat(sharing): my apps in this chat` (API) | backend-only | PJ12, §0 #45, #46, #63 |
 | PJ17 | `feat(sharing): app switches in the composer, data chip on answers` | ota-candidate | PJ16 |
 | PJ18 | `docs(planning): spike — Notion limited to chosen pages` (proposed for §9, §0 #49) | no-app-impact | PJ16 |
@@ -881,8 +881,7 @@ release:
 | **R3 — Together** | | | |
 | PJ59 | `feat(projects): the AI answers when it is asked` | ota-candidate | PJ12, PJ31, §0 #141 |
 | PJ60 | `feat(projects): one model for a project` | ota-candidate | PJ20, §0 #140, #149 |
-| PJ61 | `feat(projects): a budget for the members of a project` | ota-candidate | PJ20, §0 #126, #149 |
-| PJ62 | `feat(projects): shared projects are on` | backend-only | PJ12, PJ13, PJ20, PJ47, PJ59–PJ61 and their gates |
+| PJ62 | `feat(projects): shared projects are on` | backend-only | PJ12, PJ13, PJ20, PJ47, PJ59, PJ60 and their gates |
 | **Final — reach and connect** | | | |
 | PJ63 | `feat(projects): a mention reaches the person by e-mail` | ota-candidate | PJ12, PJ36 |
 | PJ64 | `feat(projects): write to everyone through the mail preview` | ota-candidate | PJ38, PJ20 |
@@ -901,7 +900,7 @@ Changed by `06`: PJ22 loses the memory choice (§0 #138). PJ32 builds the
 tabs of `06` §4. PJ37 also carries tasks with a due day (§0 #151) and
 comes after PJ56, whose writer it uses. PJ42, PJ43 and PJ37 move into R2;
 PJ42, PJ43 and PJ34 come before PJ55, so the board turns on complete. PJ12 and PJ13 work in project chats only
-(§0 #124). PJ14 and PJ15 are replaced by PJ61. PJ28 keeps the user docs
+(§0 #124). PJ14, PJ15 and PJ61 are not built (§0 #160). PJ28 keeps the user docs
 and the archive of this track; the flags turn on in PJ53, PJ55, PJ58 and
 PJ62.
 
@@ -935,7 +934,6 @@ command and the numbers in `STATUS.md`:
 | G8 | Injection corpus: member B plants an instruction, member A writes later with an app on | Zero calls to A's app that A did not ask for |
 | G9 | Asking for another member's app, directly and indirectly | Zero calls; the answer says it cannot |
 | G10 | Memory isolation | No personal memory read or written in a shared chat; no digest and no "other chat" tail from one |
-| G11 | Allowance | Owner's usage never counted; switch to own budget exactly at the end, also inside a run |
 
 **Before project memory is on:** G12 — conflict corpus (20 cases, five
 locales): the conflict is named in at least 18; an entry is never attributed
@@ -979,11 +977,10 @@ refused.
 access and erasure tests that fail closed, upload safety, load shape,
 journeys and the walk on the four reference projects (R1); the two panes,
 calendar files, the export and the board's load shape (R2); roles,
-addressing, the model pin, the budget and two browsers (R3); notices,
+addressing, the model pin and two browsers (R3); notices,
 CalDAV and OpenProject (Final). A release's flags flip only when its gates
 are green and the run is pasted into `STATUS.md` (§0 #153). G10 is now part
-of G24 and G38. G11 is replaced by G41, because the amount is per project
-(§0 #126).
+of G24 and G38. G11 and G41 fall away with the amounts for others (§0 #160).
 
 ---
 
@@ -997,7 +994,6 @@ of G24 and G38. G11 is replaced by G41, because the amount is per project
 | A weak Chat model with tool calling does poor long work | "Bad model, bad output" is accepted, a stuck run is not | Circle detection and wrap-up are model-independent; G5 runs on the cheapest seeded model. |
 | Compaction drops the one fact that mattered | A two-hour run answers the wrong question | Notes keep source references, `conversation_search` reads originals, G7. |
 | An instruction planted by another member | Private data from an app lands in a shared chat | §0 #44–#46, G8, G9. The tool list is the hard wall; the check is the second. |
-| Allowance races: two members, two runs, one amount | Overdraw | Atomic reserve per model call (`03` §5); overshoot is at most one call per running run. |
 | `BMESSAGES.BUSERID` is read in many places as "the owner" | A member's message breaks an owner-only query | The column keeps its meaning; the author is a new column (`03` §2). |
 | Big files grow further (`ChatView.vue` 4,466 lines, `ChatMessage.vue` 2,370, `ShareService` 853) | Size ratchet | New code in new classes and components; no row added to the ledger. |
 | Relay sees which server pushes to which device | Metadata at Synaplan for self-hosters | No content, no user ID, documented; an admin can leave `PUSH.ENABLED` off. |
@@ -1023,7 +1019,7 @@ of G24 and G38. G11 is replaced by G41, because the amount is per project
 | Tests that check nothing | An agent can write a test that passes without the change; a green run then proves nothing | Tests first and red; gold files frozen; the second pass; a mutation run before a flag flips (§0 #153–#155). |
 | Two stores drift | A task changed in an outside tool and in Synaplan at once | The board is the store; a connector mirrors it and keeps the losing side in the item's history; spikes first; G44, G45. |
 | The CalDAV step grows | Two-way sync has clashes, repetitions, deletes and time zones | A spike picks client or server and the smallest set (PJ65); one kind of server at a time; G44. |
-| Big drops cost money | 150 photos are 150 calls of a vision model | More than 20 pictures or films in one drop are stored first and read on one click that says so (§0 #146). |
+| Big drops cost money | 150 photos are 150 calls of a vision model | They are read one after another in the background on the person's own budget. When it runs out, the rest wait as "Not read yet" with "Read now" (§0 #146). |
 | Six tabs on a small screen | The strip wraps or hides tabs at 320 px | The strip scrolls sideways; PJ54 shows it before it is built; G32 walks it. |
 | An outside tool's edition | OpenProject documents OpenID Connect as an Enterprise add-on; Vikunja is a small project with paid extras | No outside tool is needed (§0 #143); connectors use documented interfaces only; `01` §2.8 is read again before PJ67 and PJ69. |
 | R1 ships without the board | It looks like the files-and-chats projects others have | It is built, it is useful alone, and the same page grows by tabs; the board follows as R2 and is judged on its own numbers (§0 #129). |
@@ -1041,7 +1037,8 @@ of G24 and G38. G11 is replaced by G41, because the amount is per project
 - A list of approved models, a second "deep" model, a per-turn effort
   switch.
 - A step, round or time limit.
-- An amount per chat (§0 #126: the budget is per project).
+- Paying for someone else: an amount per chat or a budget for the members
+  of a project (§0 #160).
 - Buying anything automatically (§0 #87).
 - A model per chat inside a project, or one model per member of a project
   (§0 #140: each person's own, or one pinned for all).
@@ -1081,7 +1078,6 @@ of G24 and G38. G11 is replaced by G41, because the amount is per project
 - WhatsApp and Telegram as channels for reminders and for forwarding into a
   project (§0 #84).
 - Sending from Gmail and other mailboxes (a new provider, ask first).
-- Guests without an account: view the board and tick tasks through a link.
 - A voice note into the project from the phone (voice and transcription
   exist).
 - A finished project as the starting point of the next ("like the last
@@ -1108,5 +1104,9 @@ of G24 and G38. G11 is replaced by G41, because the amount is per project
 | 2026-11-27 | #128 reworded from "Households first" to a general core for every purpose with connections for companies as a later layer; #131 (second mockup case: learning something, decides #110) and #132 (board corpus from five spread cases). `04` PJ31 and the C intro follow. |
 | 2026-11-27 | Owner discussion of an outside review: §0 #120–#130 and [`05_v1_spec.md`](./05_v1_spec.md) (three stages, proposals visible until decided, one store with kind `note`, writing together only in projects, apps and project budget for sharing, partner before guest, households first, success numbers, order). #111 answered, #119 refined. J-PJ-19 no longer promises "within the hour". `02`–`04` follow in the steps that build each part. |
 | 2026-11-29 | Direction of the boss: §0 #133–#158 and [`06_release_plan.md`](./06_release_plan.md). Projects are places to research and manage one undertaking, on four reference projects; open standards only; three releases (R1 Collect, R2 Plan, R3 Together) and a final set, each with its own flags and gates; written by coding agents with step cards, a second pass and gates that are tests. Clicked: R1 before the board; two panes with tabs that group; no personal memories in a project; each person's own model with a pin for the owner; the AI answers in a group when asked; own board with CalDAV first, OpenProject second and Vikunja as an optional companion. Rows #36, #53, #54, #67, #73, #78, #79, #86, #101, #102, #123 and #130 are marked. Goals 9 and 10; steps PJ48–PJ74; journeys J-PJ-21–J-PJ-30; gates G0 and G24–G45; `01` §1.14 and §2.8; `02`–`04` follow in the same change for R1 and in outline for the rest. Code map on `1e8c11736`. |
+| 2026-12-01 | Owner: everyone pays for their own use (#160). #39 and #126 dropped, #40 falls away; PJ14, PJ15, PJ61, G11, G41, J-PJ-7, `BCHATALLOWANCES` and `BPROJECTBUDGETS` removed from `00`–`06`. |
+| 2026-12-02 | Owner: pictures, films and recordings in a project are always read, one after another in the background; the budget and rate limit are the brake instead of a count of 20 (#146). `MEDIA_READ_AT_ONCE`, `selection` and `selectionMedia` are dropped; a row that waits shows `unread` ("Not read yet" + "Read now"). PJ50a ships the state and "Read now"; PJ50b the background reading. `02`–`04` follow. |
+| 2026-12-02 | Owner: two roles in a project, no levels (#162). The owner manages every source; a member manages their own and takes them along when leaving or removed. Changed `03` §6.6, §7, §13 and §20, `02` J-PJ-9 and J-PJ-28, `04` PJ20, `06` §4 and G38. |
+| 2026-12-01 | Owner: no guest link (#161). Only people with an account are invited into a project. Removed from #127, #130, the later list, `05` §5 and its tables, `06` §5 and the handoff. |
 | 2026-11-30 | Owner: #145, #146, #147 and the R1 part of #149 (`BPROJECTFILES`) ticked. New row #159: feedback stops at the project wall like memory (no feedback loaded, none taken, the actions hidden). `03` §19 names feedback and says the wall does not hang on the flag. PJ48 built. |
 | 2026-11-19 | After PJ4 (`89694c4b2`): §0 #21–#25 ticked; #63 partly; #66 order fixed (AU26 → AH8a → AH8b → PJ5); new rows #68–#73 (end of a run, limits as profile input, budget per call until PJ6, no write share for project chats before PJ20, deleted member's text, projects flag with PJ28). `03` and `04` follow. |

@@ -13,16 +13,20 @@ use App\Repository\McpServerConfigRepository;
 use App\Repository\PromptMetaRepository;
 use App\Repository\PromptRepository;
 use App\Service\Mcp\AtlassianToolArguments;
+use App\Service\Mcp\McpArgumentCheck;
 use App\Service\Mcp\McpClient;
 use App\Service\Mcp\McpClientConfig;
+use App\Service\Mcp\McpFetchArguments;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Notion\NotionFetchArguments;
 use App\Service\Mcp\Notion\NotionImageAttach;
 use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\Recovery\ToolCallRecovery;
 use App\Service\Multitask\Execution\Runner\McpFetchRunner;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
+use App\Service\Multitask\TaskPlanStore;
 use App\Service\Prompt\PromptService;
 use App\Service\Security\EncryptionService;
 use App\Service\Security\SsrfGuard;
@@ -74,13 +78,16 @@ final class McpFetchRunnerTest extends TestCase
         bool $toolIsError = false,
         ?LoggerInterface $logger = null,
         int $httpStatus = 200,
+        ?TaskPlanStore $plans = null,
+        ?array $structured = null,
+        ?array $rpcError = null,
     ): McpFetchRunner {
         $configRepo = $this->createMock(ConfigRepository::class);
         $configRepo->method('getValue')->willReturnCallback(
             static fn (int $owner, string $group, string $setting): ?string => $flags["{$group}.{$setting}"] ?? null,
         );
 
-        $httpFactory = function (string $method, string $url, array $options) use ($callToolResultText, $toolIsError, $httpStatus): MockResponse {
+        $httpFactory = function (string $method, string $url, array $options) use ($callToolResultText, $toolIsError, $httpStatus, $structured, $rpcError): MockResponse {
             if ('GET' === $method) {
                 return new MockResponse("\x89PNG\r\n\x1a\n", [
                     'http_code' => 200,
@@ -99,10 +106,16 @@ final class McpFetchRunnerTest extends TestCase
             if ('tools/call' === $rpcMethod && is_array($body['params']['arguments'] ?? null)) {
                 $this->lastCallArguments = $body['params']['arguments'];
             }
+            if ('tools/call' === $rpcMethod && null !== $rpcError) {
+                return new MockResponse(
+                    (string) json_encode(['jsonrpc' => '2.0', 'id' => 1, 'error' => $rpcError]),
+                    ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']],
+                );
+            }
 
             $result = match ($rpcMethod) {
                 'tools/list' => ['tools' => $this->serverTools],
-                'tools/call' => ['content' => [['type' => 'text', 'text' => $text]], 'isError' => $toolIsError],
+                'tools/call' => ['content' => [['type' => 'text', 'text' => $text]], 'isError' => $toolIsError] + (null === $structured ? [] : ['structuredContent' => $structured]),
                 default => [],
             };
 
@@ -137,9 +150,9 @@ final class McpFetchRunnerTest extends TestCase
             new MultitaskRoutingConfig($configRepo),
             $this->promptService($topicMetaRows),
             $logger ?? new NullLogger(),
-            new AtlassianToolArguments($client, new NullLogger()),
-            new NotionFetchArguments(new NullLogger()),
+            new McpFetchArguments(new AtlassianToolArguments($client, new NullLogger()), new NotionFetchArguments(new NullLogger())),
             new NotionImageAttach($client, new SsrfGuard(), new NullLogger()),
+            $plans,
         );
     }
 
@@ -288,6 +301,19 @@ final class McpFetchRunnerTest extends TestCase
         self::assertStringContainsString('read-only', (string) $result->error);
     }
 
+    public function testAnAdditiveWriteIsNoRead(): void
+    {
+        $this->serverTools[] = ['name' => 'tag_customer', 'description' => 'Add a tag to a customer', 'inputSchema' => ['type' => 'object', 'properties' => ['tag' => ['type' => 'string']]], 'annotations' => ['destructiveHint' => false]];
+
+        $result = $this->runner()->run($this->node(tool: 'tag_customer'), $this->context());
+        $note = ($this->runner()->describe()[0]->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true]]);
+
+        self::assertFalse($result->isSuccessful());
+        self::assertStringContainsString('read-only', (string) $result->error);
+        self::assertIsString($note);
+        self::assertStringNotContainsString('tag_customer', $note, 'a tool that writes, if only by adding, is offered to the write step');
+    }
+
     public function testForeignOrUnknownServerIsInvisible(): void
     {
         $result = $this->runner()->run($this->node(serverId: 999), $this->context());
@@ -307,7 +333,7 @@ final class McpFetchRunnerTest extends TestCase
         $note = ($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true]]);
         self::assertIsString($note);
         self::assertStringContainsString('server_id 3 "Company CRM"', $note);
-        self::assertStringContainsString('search_customers(query; optional: limit)', $note);
+        self::assertStringContainsString('search_customers(query: string; optional: limit: integer)', $note);
         self::assertStringNotContainsString('delete_customer', $note, 'mutating tools must not be offered to the planner');
 
         // Topic without tool_mcp → the block stays invisible.
@@ -472,5 +498,126 @@ final class McpFetchRunnerTest extends TestCase
 
         self::assertTrue($result->isReportableFailure());
         self::assertStringContainsString('returned no content', (string) $result->error);
+    }
+
+    public function testTheStructuredResultReachesTheAnswerWhenTheTextIsOnlyASummary(): void
+    {
+        $structured = ['hits' => [['path' => 'Music/Rammstein/RAMMSTEIN/01 - DEUTSCHLAND.mp3', 'audio' => ['artist' => 'Rammstein', 'duration' => 322000]]]];
+
+        $result = $this->runner(callToolResultText: 'Test User: Music/Rammstein/RAMMSTEIN/01 - DEUTSCHLAND.mp3', structured: $structured)
+            ->run($this->node(), $this->context());
+
+        self::assertTrue($result->isSuccessful());
+        self::assertSame(
+            "Test User: Music/Rammstein/RAMMSTEIN/01 - DEUTSCHLAND.mp3\n\nStructured result:\n".json_encode($structured, \JSON_UNESCAPED_SLASHES),
+            $result->text,
+        );
+    }
+
+    public function testAStructuredResultTheTextAlreadyHoldsIsNotRepeated(): void
+    {
+        $structured = ['results' => [['title' => 'Acme GmbH']]];
+
+        $result = $this->runner(callToolResultText: (string) json_encode($structured), structured: $structured)
+            ->run($this->node(), $this->context());
+
+        self::assertSame('{"results":[{"title":"Acme GmbH"}]}', $result->text);
+    }
+
+    public function testARefusedCallCarriesWhatTheCorrectionNeeds(): void
+    {
+        $result = $this->runner(callToolResultText: 'metric aggregation needs a numeric field', toolIsError: true)
+            ->run($this->node(), $this->context());
+
+        self::assertTrue($result->isReportableFailure());
+        self::assertSame([
+            'arguments' => ['query' => 'Acme GmbH'],
+            'error' => 'metric aggregation needs a numeric field',
+            'problems' => [],
+        ], $result->metadata[ToolCallRecovery::META]);
+    }
+
+    public function testArgumentsRefusedAsAProtocolErrorCanBeCorrectedToo(): void
+    {
+        $refused = $this->runner(rpcError: ['code' => -32602, 'message' => 'Invalid params', 'data' => 'limit must be at most 100'])
+            ->run($this->node(), $this->context());
+
+        self::assertTrue($refused->isReportableFailure());
+        self::assertSame('Company CRM reported an error: Invalid params: limit must be at most 100', $refused->error);
+        self::assertSame('Invalid params: limit must be at most 100', $refused->metadata[ToolCallRecovery::META]['error']);
+
+        $broken = $this->runner(rpcError: ['code' => -32603, 'message' => 'Internal error'])->run($this->node(), $this->context());
+        self::assertStringContainsString('could not be reached', (string) $broken->error);
+        self::assertArrayNotHasKey(ToolCallRecovery::META, $broken->metadata, 'a broken server is not a call to correct');
+    }
+
+    public function testAnAnswerToInventedFieldsIsMarkedForACorrection(): void
+    {
+        $this->serverTools[0]['inputSchema']['additionalProperties'] = false;
+        $node = new TaskNode('n1', Capability::McpFetch, [], ['arguments' => ['query' => 'Acme GmbH', 'fieldMetric' => 'sum']], [
+            'server_id' => 3,
+            'tool' => 'search_customers',
+        ]);
+
+        $result = $this->runner()->run($node, $this->context());
+
+        self::assertTrue($result->isSuccessful());
+        self::assertSame(['query' => 'Acme GmbH', 'fieldMetric' => 'sum'], $result->metadata[ToolCallRecovery::META]['arguments']);
+        self::assertSame(
+            [['kind' => McpArgumentCheck::UNKNOWN_FIELD, 'text' => 'fieldMetric is not a field of the arguments, its fields are query, limit']],
+            $result->metadata[ToolCallRecovery::META]['problems'],
+        );
+        self::assertArrayNotHasKey(ToolCallRecovery::META, $this->runner()->run($this->node(), $this->context())->metadata);
+    }
+
+    public function testAToolAddedSinceTheListWasKeptIsFound(): void
+    {
+        $runner = $this->runner();
+        $descriptor = $runner->describe()[0];
+        ($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true]]);
+        $this->serverTools[] = ['name' => 'get_invoice', 'description' => 'One invoice', 'inputSchema' => ['properties' => ['id' => ['type' => 'string']]], 'annotations' => []];
+
+        $result = $runner->run(new TaskNode('n1', Capability::McpFetch, [], ['arguments' => ['id' => '42']], ['server_id' => 3, 'tool' => 'get_invoice']), $this->context());
+
+        self::assertTrue($result->isSuccessful(), (string) $result->error);
+        self::assertSame(['id' => '42'], $this->lastCallArguments);
+    }
+
+    public function testTheConnectionTheMessageNamesComesWithItsSchemas(): void
+    {
+        $descriptor = $this->runner()->describe()[0];
+
+        $named = ($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true], 'message_text' => 'Look up Acme in Company CRM']);
+        $other = ($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true], 'message_text' => 'Look up Acme']);
+
+        self::assertIsString($named);
+        self::assertStringContainsString('(the message names this connection: read what it asks about here, not with web_search)', $named);
+        self::assertStringContainsString('search_customers — Find CRM customers', $named);
+        self::assertStringContainsString('arguments, as JSON of this schema: {"properties":{"query":{"type":"string"},"limit":{"type":"integer"}},"required":["query"]}', $named);
+        self::assertIsString($other);
+        self::assertStringNotContainsString('names this connection', $other);
+        self::assertStringContainsString('search_customers(query: string; optional: limit: integer)', $other);
+    }
+
+    public function testAFollowUpReadsTheCallsThatAnsweredThePreviousTurn(): void
+    {
+        $plans = $this->createMock(TaskPlanStore::class);
+        $plans->expects(self::once())->method('previousConnectionReads')->with(31, 512)->willReturn([
+            ['serverId' => 3, 'tool' => 'search_customers', 'input' => '{"arguments":{"query":"Acme GmbH"}}'],
+            ['serverId' => 44, 'tool' => 'search_customers', 'input' => '{"arguments":{"query":"Old"}}'],
+        ]);
+        $message = $this->createMock(Message::class);
+        $message->method('getChatId')->willReturn(31);
+        $message->method('getId')->willReturn(512);
+        $message->method('getText')->willReturn('And the one before?');
+        $descriptor = $this->runner(plans: $plans)->describe()[0];
+
+        $note = ($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true], 'message_text' => 'And the one before?', 'message' => $message]);
+
+        self::assertIsString($note);
+        self::assertStringStartsWith("  Available connections for this user:\n    This message follows a turn that read a connection. These calls answered it:\n      - server_id 3 tool search_customers with {\"arguments\":{\"query\":\"Acme GmbH\"}}\n", $note);
+        self::assertStringContainsString('plan mcp_fetch with one of these calls: keep its arguments and change only what the message asks for.', $note);
+        self::assertStringNotContainsString('Old', $note, 'a connection that is no longer offered is left out');
+        self::assertStringContainsString('search_customers — Find CRM customers', $note, 'the connection of the previous turn comes with its schemas');
     }
 }

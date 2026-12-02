@@ -13,6 +13,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 class TikaClient
 {
+    private const RMETA_MAX_BYTES = 32 * 1024 * 1024;
+    private const UNPACK_MAX_BYTES = 192 * 1024 * 1024;
+
     private bool $healthCheckDone = false;
 
     public function __construct(
@@ -119,6 +122,128 @@ class TikaClient
         }
 
         return [null, ['endpoint' => $this->tikaUrl, 'error' => $lastError]];
+    }
+
+    /**
+     * Tika's recursive metadata list for a file (`/rmeta/text`): the file
+     * first, then every embedded part with its depth and path.
+     *
+     * The content type must be sent: without one the HTTP client labels the
+     * body as a form, and Tika reads a mail as plain text with no parts.
+     *
+     * @return list<array<string, mixed>>|null null when Tika did not answer with a list
+     */
+    public function readParts(string $absoluteFilePath, string $contentType): ?array
+    {
+        $json = $this->download('/rmeta/text', $absoluteFilePath, $contentType, 'application/json', self::RMETA_MAX_BYTES);
+        if (null === $json) {
+            return null;
+        }
+        $raw = @file_get_contents($json);
+        @unlink($json);
+        if (false === $raw) {
+            return null;
+        }
+
+        try {
+            $list = json_decode($raw, true, 32, \JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return null;
+        }
+        if (!\is_array($list) || !array_is_list($list)) {
+            return null;
+        }
+
+        return array_values(array_filter($list, static fn (mixed $entry): bool => \is_array($entry)));
+    }
+
+    /**
+     * The parts embedded at depth one, as a zip Tika writes (`/unpack`).
+     *
+     * @return string|null path of a temporary zip the caller deletes; '' when there is nothing to unpack
+     */
+    public function unpackToFile(string $absoluteFilePath, string $contentType): ?string
+    {
+        return $this->download('/unpack', $absoluteFilePath, $contentType, 'application/zip', self::UNPACK_MAX_BYTES);
+    }
+
+    /**
+     * PUT a file to Tika and stream the answer into a temporary file, never
+     * keeping more than `$maxBytes`.
+     *
+     * @return string|null temporary path, '' for 204 No Content, null on failure
+     */
+    private function download(string $path, string $absoluteFilePath, string $contentType, string $accept, int $maxBytes): ?string
+    {
+        if (!$this->isEnabled() || !is_file($absoluteFilePath) || 0 === filesize($absoluteFilePath)) {
+            return null;
+        }
+
+        $endpoint = rtrim($this->tikaUrl, '/').$path;
+        $target = tempnam(sys_get_temp_dir(), 'tika');
+        if (false === $target) {
+            return null;
+        }
+        $input = fopen($absoluteFilePath, 'r');
+        $out = fopen($target, 'w');
+        if (false === $input || false === $out) {
+            @unlink($target);
+
+            return null;
+        }
+
+        $options = [
+            'headers' => ['Content-Type' => $contentType, 'Accept' => $accept, 'User-Agent' => 'synaplan-tika-client', 'Expect' => ''],
+            'body' => $input,
+            'timeout' => $this->tikaTimeoutMs / 1000,
+        ];
+        if ($this->tikaHttpUser) {
+            $options['auth_basic'] = [$this->tikaHttpUser, $this->tikaHttpPass ?? ''];
+        }
+
+        $ok = false;
+        try {
+            $response = $this->httpClient->request('PUT', $endpoint, $options);
+            $status = $response->getStatusCode();
+            if (204 === $status) {
+                fclose($out);
+                @unlink($target);
+
+                return '';
+            }
+            if (200 === $status) {
+                $written = 0;
+                $ok = true;
+                foreach ($this->httpClient->stream($response) as $chunk) {
+                    $data = $chunk->getContent();
+                    $written += \strlen($data);
+                    if ($written > $maxBytes) {
+                        $response->cancel();
+                        $ok = false;
+                        break;
+                    }
+                    fwrite($out, $data);
+                }
+            }
+        } catch (\Throwable $e) {
+            $this->logger->warning('Tika request failed', ['endpoint' => $endpoint, 'error' => $e->getMessage()]);
+            $ok = false;
+        } finally {
+            if (\is_resource($out)) {
+                fclose($out);
+            }
+            if (\is_resource($input)) {
+                fclose($input);
+            }
+        }
+
+        if (!$ok) {
+            @unlink($target);
+
+            return null;
+        }
+
+        return $target;
     }
 
     /**

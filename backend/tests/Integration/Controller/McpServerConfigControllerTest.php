@@ -333,4 +333,61 @@ class McpServerConfigControllerTest extends WebTestCase
         $this->client->request('GET', '/api/v1/mcp-servers');
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
     }
+
+    public function testTheBuiltInCloudServerCanOnlyBeTurnedOffAndOn(): void
+    {
+        $em = $this->client->getContainer()->get('doctrine')->getManager();
+        $builtIn = (new McpServerConfig())
+            ->setUserId((int) $this->user->getId())
+            ->setName('OpenCloud')
+            ->setUrl('http://10.1.2.3:8090/mcp')
+            ->setAuthMode(McpServerConfig::AUTH_MODE_OIDC);
+        $em->persist($builtIn);
+        $em->flush();
+        $serverId = (int) $builtIn->getId();
+        $this->createdIds[] = $serverId;
+
+        $updated = $this->request('PATCH', "/api/v1/mcp-servers/{$serverId}", [
+            'name' => 'Mine now',
+            'url' => 'https://elsewhere.example.com/mcp',
+            'auth_mode' => 'bearer',
+            'auth_header' => 'Authorization',
+            'auth_token' => 'Bearer stolen',
+            'enabled' => false,
+        ]);
+        self::assertTrue($updated['success']);
+        self::assertSame('OpenCloud', $updated['server']['name']);
+        self::assertSame('oidc', $updated['server']['auth_mode']);
+        self::assertFalse($updated['server']['has_auth_token']);
+        self::assertFalse($updated['server']['enabled']);
+        // The address Synaplan calls stays inside: people see the cloud's own.
+        self::assertStringNotContainsString('10.1.2.3', (string) $this->client->getResponse()->getContent());
+
+        $em->clear();
+        $stored = $em->find(McpServerConfig::class, $serverId);
+        self::assertNotNull($stored);
+        self::assertSame('http://10.1.2.3:8090/mcp', $stored->getUrl());
+        self::assertTrue($stored->isOidc());
+
+        $this->request('DELETE', "/api/v1/mcp-servers/{$serverId}");
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        self::assertNotNull($em->find(McpServerConfig::class, $serverId));
+
+        // The cloud MCP is not configured in the test environment: the row
+        // is one left from an earlier configuration and is not listed.
+        $list = $this->request('GET', '/api/v1/mcp-servers');
+        self::assertNotContains($serverId, array_map(static fn (array $s): int => (int) $s['id'], $list['servers']));
+    }
+
+    public function testNobodyCanCreateABuiltInServerThemselves(): void
+    {
+        $data = $this->request('POST', '/api/v1/mcp-servers', [
+            'name' => 'Sneaky',
+            'url' => 'https://crm.example.com/mcp',
+            'auth_mode' => 'oidc',
+        ]);
+
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        self::assertFalse($data['success']);
+    }
 }
