@@ -75,6 +75,11 @@ export function createCallerTurn({ emit, store, holdMs = CALLER_HOLD_MS }) {
     spokeOver() {
       if (replyOpen) talkedOver = true
     },
+    /** The open reply was taken back: it does not count as an answer. */
+    dropped() {
+      replyOpen = false
+      talkedOver = false
+    },
     /** Synaplan is asked now: what was said so far is the question. */
     asked() {
       flush()

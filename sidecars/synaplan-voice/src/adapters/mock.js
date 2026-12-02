@@ -34,6 +34,10 @@ export function createMockAdapter(dialect) {
     interrupt() {
       emit(listeners, 'interrupted')
     },
+    /** Lets a test make the voice say something on its own. */
+    say(turn) {
+      emit(listeners, 'transcript', turn)
+    },
     inject(payload) {
       adapter.injects.push(payload)
       if (payload.kind === 'thinking') return

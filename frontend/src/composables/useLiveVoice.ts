@@ -21,6 +21,7 @@ import {
 import { createArtifactShownTracker } from '@/services/liveVoice/artifactShown'
 import { followLiveCall } from '@/services/liveVoice/callState'
 import { whileCurrent } from '@/services/liveVoice/handlers'
+import { dropTakenBackTurn } from '@/services/liveVoice/takenBack'
 import { LIVE_MIC_CONSTRAINTS } from '@/services/liveVoice/micGuard'
 import { keepScreenAwake } from '@/services/liveVoice/wakeLock'
 import { MAX_REDIALS, redialDelay } from '@/services/liveVoice/redial'
@@ -163,7 +164,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
 
   function showTurn(role: 'user' | 'assistant', text: string, final: boolean) {
     redials = 0
-    if (incognito.active || text.trim() === '') return
+    if (incognito.active || dropTakenBackTurn(liveTurns, role, text, history.removeMessage)) return
     const existing = liveTurns[role]
     if (existing) {
       spokenLocalIds.add(existing)

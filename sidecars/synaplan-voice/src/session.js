@@ -1,4 +1,5 @@
 import { CALLER_HOLD_MS, createCallerTurn } from './callerTurn.js'
+import { createSpokenReply } from './spokenReply.js'
 import { createLiveSideband } from './adapters/openai.js'
 import { createArtifactWatch } from './announce.js'
 import { createOpenAiRealtimeAdapter } from './adapters/realtime.js'
@@ -274,8 +275,20 @@ export function handleConnection(socket, request, deps) {
     holdMs: Number(deps.callerHoldMs ?? CALLER_HOLD_MS),
   })
 
+  // The chat gets the answer, not the sentences that bridge the wait for it.
+  const spoken = createSpokenReply({
+    pass: (turn) => callerTurn.turn(turn),
+    retract: () => {
+      send({ type: 'transcript', role: 'assistant', text: '', final: true })
+      openTurn.delete('assistant')
+      callerTurn.dropped()
+    },
+    ...(deps.preambleHoldMs === undefined ? {} : { holdMs: Number(deps.preambleHoldMs) }),
+  })
+
   const finish = async (reason) => {
     if (ended) return
+    spoken.end()
     ended = true
     clearInterval(tickTimer)
     clearInterval(idleTimer)
@@ -362,6 +375,7 @@ export function handleConnection(socket, request, deps) {
   const ask = async (question, reply, say = null) => {
     let text = ''
     let spoke = false
+    let made = false
     try {
       const result = await post(
         `/internal/voice/sessions/${sessionId}/delegate`,
@@ -370,6 +384,7 @@ export function handleConnection(socket, request, deps) {
         say ? (line) => {
           if (line?.type !== 'say' || typeof line.text !== 'string' || line.text === '') return
           spoke = true
+          spoken.answered()
           say(line.text)
         } : null,
       )
@@ -377,9 +392,11 @@ export function handleConnection(socket, request, deps) {
       if (frame) send(frame)
       text = String(result.json.text ?? '')
       if (frame) watchArtifact(frame.artifact)
+      made = frame !== null
     } catch {
       log({ event: 'delegate_failed' })
     }
+    spoken.answered(made)
     reply(text)
     // No answer means nothing is spoken, so no audio moves the client on
     // from "thinking". The call is listening again. An answer that was
@@ -439,11 +456,18 @@ export function handleConnection(socket, request, deps) {
         lastAudioAt = Date.now()
         if (pausedAt !== null) setStandby(false)
         if (!turn?.text || !turn.role) return
-        callerTurn.turn({ role: turn.role, text: turn.text, final: turn.final === true })
+        const next = { role: turn.role, text: turn.text, final: turn.final === true }
+        if (next.role === 'assistant') {
+          spoken.turn(next)
+          return
+        }
+        spoken.callerSpoke()
+        callerTurn.turn(next)
       })
       adapter.on('delegate', (event) => {
         const question = callerTurn.text() || event.question
         callerTurn.asked()
+        spoken.asked()
         send({ type: 'state', state: 'thinking' })
         adapter.inject({ kind: 'thinking', text: 'One moment.', delegationId: event.id })
         let said = false
@@ -456,6 +480,7 @@ export function handleConnection(socket, request, deps) {
       })
       adapter.on('tool', (event) => {
         callerTurn.asked()
+        spoken.asked()
         send({ type: 'state', state: 'thinking' })
         void ask(event.question, (text) => {
           adapter.inject({ kind: 'tool', id: event.id, name: event.name, text })
@@ -472,6 +497,7 @@ export function handleConnection(socket, request, deps) {
       })
       adapter.on('interrupted', () => {
         callerTurn.spokeOver()
+        spoken.callerSpoke()
         send({ type: 'interrupted' })
       })
       adapter.on('speech', () => callerTurn.spokeOver())

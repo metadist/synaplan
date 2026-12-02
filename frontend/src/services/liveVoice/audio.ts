@@ -354,8 +354,11 @@ export function applyControlMessage(
   ) {
     handlers.onState(state)
   }
-  if (message.type === 'transcript' && (role === 'user' || role === 'assistant') && message.text) {
-    handlers.onTranscript(role, message.text, message.final === true)
+  // An empty final text takes back what that speaker's open bubble shows.
+  const text = message.text ?? ''
+  const said = text !== '' || message.final === true
+  if (message.type === 'transcript' && (role === 'user' || role === 'assistant') && said) {
+    handlers.onTranscript(role, text, message.final === true)
   }
   if (
     message.type === 'stored' &&
