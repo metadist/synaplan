@@ -19,7 +19,13 @@ export const PREAMBLE_HOLD_MS = 1000
  * is passed, so an answer cannot get lost here. The worst case of a wrong
  * guess is a bridge sentence that stays in the chat.
  *
- * `pass` receives { role: 'assistant', text, final }.
+ * What is passed after `answered()` is Synaplan's answer and carries
+ * `answer: true`, until the caller speaks again. A reply the voice gives on
+ * its own, such as a greeting, does not. The client opens the chat on the
+ * call screen for an answer only.
+ *
+ * `pass` receives { role: 'assistant', text, final } and `answer: true` for
+ * an answer.
  */
 export function createSpokenReply({ pass, retract, holdMs = PREAMBLE_HOLD_MS }) {
   let waiting = false
@@ -33,13 +39,20 @@ export function createSpokenReply({ pass, retract, holdMs = PREAMBLE_HOLD_MS }) 
   let shown = ''
   let fresh = true
   let held = null
+  /** What the voice says now is Synaplan's answer. */
+  let answering = false
+  /** The caller spoke over the answer: it ends with the open turn. */
+  let answerEnds = false
+
+  const said = (text, final, answer = answering) =>
+    pass(answer ? { role: 'assistant', text, final, answer: true } : { role: 'assistant', text, final })
 
   const release = () => {
     if (!held) return
     clearTimeout(held.timer)
-    const text = held.text
+    const { text, answer } = held
     held = null
-    pass({ role: 'assistant', text, final: true })
+    said(text, true, answer)
   }
 
   const takeBack = () => {
@@ -55,7 +68,7 @@ export function createSpokenReply({ pass, retract, holdMs = PREAMBLE_HOLD_MS }) 
     } else {
       const text = shown
       shown = ''
-      pass({ role: 'assistant', text, final: true })
+      said(text, true)
     }
     skip = raw
   }
@@ -65,6 +78,8 @@ export function createSpokenReply({ pass, retract, holdMs = PREAMBLE_HOLD_MS }) 
     raw = ''
     shown = ''
     fresh = true
+    if (answerEnds) answering = false
+    answerEnds = false
   }
 
   const hidden = (turn) => {
@@ -88,7 +103,7 @@ export function createSpokenReply({ pass, retract, holdMs = PREAMBLE_HOLD_MS }) 
     if (!turn.final) {
       if (text === '') return
       shown = text
-      pass({ role: 'assistant', text, final: false })
+      said(text, false)
       return
     }
     if (text === '') {
@@ -98,12 +113,13 @@ export function createSpokenReply({ pass, retract, holdMs = PREAMBLE_HOLD_MS }) 
     }
     const open = shown !== ''
     const wasFresh = fresh
+    const answer = answering
     endTurn()
     if (holdMs <= 0) {
-      pass({ role: 'assistant', text, final: true })
+      said(text, true, answer)
       return
     }
-    held = { text, open, fresh: wasFresh, timer: setTimeout(release, holdMs) }
+    held = { text, open, fresh: wasFresh, answer, timer: setTimeout(release, holdMs) }
   }
 
   return {
@@ -118,6 +134,8 @@ export function createSpokenReply({ pass, retract, holdMs = PREAMBLE_HOLD_MS }) 
     callerSpoke() {
       fresh = false
       if (held) held.fresh = false
+      if (raw === '') answering = false
+      else answerEnds = true
     },
     /** Synaplan is asked now. */
     asked() {
@@ -130,6 +148,8 @@ export function createSpokenReply({ pass, retract, holdMs = PREAMBLE_HOLD_MS }) 
       closeShown()
       waiting = true
       hiding = false
+      answering = false
+      answerEnds = false
     },
     /** Synaplan's answer goes to the voice. `made` is true for a picture, video or document. */
     answered(made = false) {
@@ -139,6 +159,8 @@ export function createSpokenReply({ pass, retract, holdMs = PREAMBLE_HOLD_MS }) 
       }
       waiting = false
       hiding = made
+      answering = !made
+      answerEnds = false
       notice = made ? raw : ''
     },
     /** Passes a finished turn that still waits. */

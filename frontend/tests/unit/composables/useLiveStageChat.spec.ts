@@ -3,6 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useHistoryStore } from '@/stores/history'
+import { noteLiveAnswer } from '@/services/liveVoice/answers'
 import type { LiveStageMediaItem } from '@/utils/liveStageMedia'
 
 vi.mock('@/services/api', () => ({ chatApi: {} }))
@@ -27,18 +28,28 @@ describe('useLiveStageChat', () => {
       computed(() => media.value),
       onShown
     )
-    return { store, live, media, onShown, chat, answerId }
+    /** An answer from Synaplan, as the live conversation marks it. */
+    const answer = (content: string) => {
+      store.addMessage('assistant', [{ type: 'text', content }])
+      const id = store.messages.at(-1)?.id ?? ''
+      noteLiveAnswer(id)
+      return id
+    }
+    return { store, live, media, onShown, chat, answerId, answer }
   }
 
-  it('keeps the chat away until this conversation has its first answer', async () => {
-    const { store, live, onShown, chat } = setup()
+  it('keeps the chat away until Synaplan has answered in this conversation', async () => {
+    const { store, live, onShown, chat, answer } = setup()
 
     live.value = true
     await nextTick()
     store.addMessage('user', [{ type: 'text', content: 'Hello' }])
-    expect(chat.value).toBe(false)
-
     store.addMessage('assistant', [{ type: 'text', content: 'Hi there' }])
+    await nextTick()
+    expect(chat.value).toBe(false)
+    expect(onShown).not.toHaveBeenCalled()
+
+    answer('Berlin has 3.7 million people.')
     await nextTick()
 
     expect(chat.value).toBe(true)
@@ -46,10 +57,10 @@ describe('useLiveStageChat', () => {
   })
 
   it('gives way to a picture on the stage and comes back after it', async () => {
-    const { store, live, media, onShown, chat } = setup()
+    const { live, media, onShown, chat, answer } = setup()
     live.value = true
     await nextTick()
-    store.addMessage('assistant', [{ type: 'text', content: 'Hi there' }])
+    answer('Hi there')
     await nextTick()
 
     media.value = [{ id: 'a', type: 'image', url: '/fox.png' }]
@@ -63,10 +74,10 @@ describe('useLiveStageChat', () => {
   })
 
   it('is off outside a live conversation', async () => {
-    const { store, live, chat } = setup()
+    const { live, chat, answer } = setup()
     live.value = true
     await nextTick()
-    store.addMessage('assistant', [{ type: 'text', content: 'Hi there' }])
+    answer('Hi there')
     await nextTick()
 
     live.value = false
@@ -75,8 +86,8 @@ describe('useLiveStageChat', () => {
     expect(chat.value).toBe(false)
   })
 
-  it('names only the latest answer of this conversation', async () => {
-    const { store, live, media, answerId } = setup()
+  it('names only the latest answer from Synaplan', async () => {
+    const { store, live, media, answerId, answer } = setup()
     expect(answerId.value).toBeNull()
 
     live.value = true
@@ -84,18 +95,31 @@ describe('useLiveStageChat', () => {
     store.addMessage('user', [{ type: 'text', content: 'Hello' }])
     expect(answerId.value).toBeNull()
 
-    store.addMessage('assistant', [{ type: 'text', content: 'Hi there' }])
-    const first = store.messages.at(-1)?.id
+    const first = answer('Sunny today.')
     expect(answerId.value).toBe(first)
 
-    store.addMessage('user', [{ type: 'text', content: 'And tomorrow?' }])
+    store.addMessage('user', [{ type: 'text', content: 'Thanks' }])
+    store.addMessage('assistant', [{ type: 'text', content: 'You are welcome.' }])
     expect(answerId.value).toBe(first)
 
-    store.addMessage('assistant', [{ type: 'text', content: 'Sunny.' }])
-    expect(answerId.value).toBe(store.messages.at(-1)?.id)
-    expect(answerId.value).not.toBe(first)
+    const second = answer('Rain tomorrow.')
+    expect(answerId.value).toBe(second)
 
     media.value = [{ id: 'm1', type: 'image', url: '/up/a.png' }]
     expect(answerId.value).toBeNull()
+  })
+
+  it('forgets the answers of the call before', async () => {
+    const { live, chat, answer } = setup()
+    live.value = true
+    await nextTick()
+    answer('Sunny today.')
+    live.value = false
+    await nextTick()
+
+    live.value = true
+    await nextTick()
+
+    expect(chat.value).toBe(false)
   })
 })

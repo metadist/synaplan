@@ -18,7 +18,8 @@ export interface LiveVoiceSocketHandlers {
   onReady: () => void
   onArtifact: (artifact: LiveVoiceArtifact) => void
   onState: (state: 'thinking' | 'listening' | 'speaking') => void
-  onTranscript: (role: 'user' | 'assistant', text: string, final: boolean) => void
+  /** `answer` marks what Synaplan answered, as opposed to a reply the voice gave on its own. */
+  onTranscript: (role: 'user' | 'assistant', text: string, final: boolean, answer: boolean) => void
   onStored: (role: 'user' | 'assistant', messageId: number, text: string) => void
   onPlaybackIdle: () => void
   onInterrupted: () => void
@@ -308,6 +309,7 @@ export function applyControlMessage(
     reason?: string
     secondsLeft?: number
     final?: boolean
+    answer?: boolean
     messageId?: number
     artifact?: unknown
     details?: {
@@ -358,7 +360,7 @@ export function applyControlMessage(
   const text = message.text ?? ''
   const said = text !== '' || message.final === true
   if (message.type === 'transcript' && (role === 'user' || role === 'assistant') && said) {
-    handlers.onTranscript(role, text, message.final === true)
+    handlers.onTranscript(role, text, message.final === true, message.answer === true)
   }
   if (
     message.type === 'stored' &&

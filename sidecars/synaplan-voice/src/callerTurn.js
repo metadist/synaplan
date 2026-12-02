@@ -61,7 +61,7 @@ export function createCallerTurn({ emit, store, holdMs = CALLER_HOLD_MS }) {
     replyOpen = !turn.final
     if (turn.final && !talkedOver) flush()
     if (turn.final) talkedOver = false
-    emit({ role: 'assistant', text: turn.text, final: turn.final })
+    emit({ role: 'assistant', text: turn.text, final: turn.final, ...(turn.answer ? { answer: true } : {}) })
     if (turn.final) store('assistant', turn.text)
   }
 

@@ -500,7 +500,10 @@ export function handleConnection(socket, request, deps) {
         spoken.callerSpoke()
         send({ type: 'interrupted' })
       })
-      adapter.on('speech', () => callerTurn.spokeOver())
+      adapter.on('speech', () => {
+        callerTurn.spokeOver()
+        spoken.callerSpoke()
+      })
       adapter.on('error', (error) => {
         log({ event: 'provider_error', code: error?.code ?? '', detail: error?.detail ?? '' })
         void finish('provider_error')

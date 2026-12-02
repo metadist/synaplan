@@ -126,3 +126,66 @@ test('a call that ends passes the turn that still waits', () => {
   spoken.end()
   assert.deepEqual(chat, [['Four.', true]])
 })
+
+function marked() {
+  const chat = []
+  const spoken = createSpokenReply({
+    pass: (turn) => chat.push([turn.text, turn.final, turn.answer === true]),
+    retract: () => chat.push('retract'),
+    holdMs: 0,
+  })
+  const say = (text, final = false) => spoken.turn({ role: 'assistant', text, final })
+  return { chat, spoken, say }
+}
+
+test('a reply the voice gives on its own is not marked as an answer', () => {
+  const { chat, say } = marked()
+  say('Fine, thanks!')
+  say('Fine, thanks!', true)
+  assert.deepEqual(chat, [['Fine, thanks!', false, false], ['Fine, thanks!', true, false]])
+})
+
+test('what Synaplan answered is marked, and the small talk after it is not', () => {
+  const { chat, spoken, say } = marked()
+  spoken.callerSpoke()
+  spoken.asked()
+  say('One moment.', true)
+  spoken.answered()
+  say('Berlin has')
+  say('Berlin has 3.7 million people.', true)
+  say('It is the largest German city.', true)
+  spoken.callerSpoke()
+  say('You are welcome.', true)
+  assert.deepEqual(chat, [
+    ['Berlin has', false, true],
+    ['Berlin has 3.7 million people.', true, true],
+    ['It is the largest German city.', true, true],
+    ['You are welcome.', true, false],
+  ])
+})
+
+test('an answer the caller talks over stays marked to its end', () => {
+  const { chat, spoken, say } = marked()
+  spoken.asked()
+  spoken.answered()
+  say('Berlin has')
+  spoken.callerSpoke()
+  say('Berlin has 3.7', true)
+  say('Sure.', true)
+  assert.deepEqual(chat, [['Berlin has', false, true], ['Berlin has 3.7', true, true], ['Sure.', true, false]])
+})
+
+test('a finished answer that waits keeps its mark when the caller speaks', async () => {
+  const chat = []
+  const spoken = createSpokenReply({
+    pass: (turn) => chat.push([turn.text, turn.answer === true]),
+    retract: () => {},
+    holdMs: 20,
+  })
+  spoken.asked()
+  spoken.answered()
+  spoken.turn({ role: 'assistant', text: 'Berlin.', final: true })
+  spoken.callerSpoke()
+  await sleep(40)
+  assert.deepEqual(chat, [['Berlin.', true]])
+})

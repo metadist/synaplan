@@ -56,7 +56,7 @@ The server sends:
 | --- | --- |
 | `{ "type": "ready", "audio", "allowedSeconds", "heartbeat" }` | The provider session is up. `heartbeat: true` means the sidecar answers `ping` |
 | `{ "type": "pong" }` | The answer to `ping`, at most one per 500 ms |
-| `{ "type": "transcript", "role", "text", "final" }` | What was said. It becomes the chat messages; the call screen shows no caption line. Everything the caller says is one message until the assistant answers: pauses do not split it, and `final` comes when the reply starts, ends, or Synaplan is asked. An assistant frame with an empty `text` and `final: true` takes back the assistant's open message |
+| `{ "type": "transcript", "role", "text", "final" }` | What was said. It becomes the chat messages; the call screen shows no caption line. Everything the caller says is one message until the assistant answers: pauses do not split it, and `final` comes when the reply starts, ends, or Synaplan is asked. An assistant frame with an empty `text` and `final: true` takes back the assistant's open message. An assistant frame with `answer: true` holds what Synaplan answered; a reply the voice gave on its own carries no such field |
 | binary | PCM16 from the provider at `audio.outRate` |
 | `{ "type": "interrupted" }` | The model stopped speaking |
 | `{ "type": "usage", "seconds", "secondsLeft" }` | Cumulative time |
@@ -84,6 +84,8 @@ No sorter means nobody picks the document route, so a voice turn searches the us
 A plain answer is spoken while it is written. The sidecar posts `stream: true` for a provider that takes a reply in parts (GPT-Live). The response is then `application/x-ndjson`: one `{"type":"say","text":"…"}` line per finished sentence, then one `{"type":"done","text":"…","facts":[],"artifact":null}` line whose `text` is only what is left to say. Without `stream` the response is the single JSON body, which is what the tool providers (GPT-Realtime, xAI, Gemini Live) get, because a tool call takes one output. Their tool description asks the model to say one short sentence before it calls Synaplan; GPT-Live gets "One moment." from the sidecar.
 
 The voice says more than the answer: a sentence to bridge the wait ("One moment.") and, for a picture, video or document, the sentence that it is being made. Those are heard but not written into the chat. The sidecar (`spokenReply.js`) passes no assistant transcript between the moment Synaplan is asked and the moment its answer goes to the voice, cuts that part off the turn the answer continues, and passes nothing of a reply that only announces something Synaplan made, which the chat shows as its own row. A sentence the voice started just before it asked is taken back with the empty frame; a finished assistant turn waits one second for that reason before it is stored. A turn the caller has spoken after is an earlier reply and is always kept, so a wrong guess leaves a bridge sentence in the chat and never drops an answer.
+
+The voice answers small talk on its own ("Hello, how are you?") and asks Synaplan for everything else. Both are stored in the chat. On a phone the call screen opens the chat under the circle only for what Synaplan answered: the sidecar marks those transcript frames with `answer: true`, from the moment the answer goes to the voice until the caller speaks again. A reply without the mark leaves the circle alone on the screen, and the chat that is already open keeps showing the last answer from Synaplan.
 
 The chat title is written by the transcript callback, not while the caller waits for the answer.
 

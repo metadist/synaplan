@@ -51,4 +51,21 @@ describe('a bridge sentence the sidecar takes back', () => {
     expect(remove).not.toHaveBeenCalled()
     expect(open).toEqual({ assistant: 'a1' })
   })
+
+  it('passes on whether Synaplan gave the answer', () => {
+    const seen: boolean[] = []
+    const handlers = new Proxy(
+      {
+        onTranscript: (_role: string, _text: string, _final: boolean, answer: boolean) =>
+          seen.push(answer),
+      },
+      { get: (target, name) => Reflect.get(target, name) ?? (() => undefined) }
+    ) as unknown as LiveVoiceSocketHandlers
+
+    const frame = { type: 'transcript', role: 'assistant', text: 'Berlin.', final: true }
+    applyControlMessage(JSON.stringify(frame), handlers)
+    applyControlMessage(JSON.stringify({ ...frame, answer: true }), handlers)
+
+    expect(seen).toEqual([false, true])
+  })
 })

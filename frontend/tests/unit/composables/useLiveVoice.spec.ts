@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearLiveAnswers, liveAnswerIds } from '@/services/liveVoice/answers'
 import { defineComponent } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { ApiError } from '@/services/api/httpClient'
@@ -264,17 +265,28 @@ describe('useLiveVoice hang-up', () => {
     })
     startLiveVoiceSession.mockResolvedValue(session)
     let nextBubble = 0
+    clearLiveAnswers()
     addStreamingMessage.mockImplementation(() => `bubble-${++nextBubble}`)
     let handlers: {
       onReady: () => void
-      onTranscript: (role: 'user' | 'assistant', text: string, final: boolean) => void
+      onTranscript: (
+        role: 'user' | 'assistant',
+        text: string,
+        final: boolean,
+        answer?: boolean
+      ) => void
       onStored: (role: 'user' | 'assistant', messageId: number, text: string) => void
     }
     openLiveVoiceAudio.mockImplementation(
       async (input: {
         handlers: {
           onReady: () => void
-          onTranscript: (role: 'user' | 'assistant', text: string, final: boolean) => void
+          onTranscript: (
+            role: 'user' | 'assistant',
+            text: string,
+            final: boolean,
+            answer?: boolean
+          ) => void
           onStored: (role: 'user' | 'assistant', messageId: number, text: string) => void
         }
       }) => {
@@ -291,12 +303,15 @@ describe('useLiveVoice hang-up', () => {
     handlers!.onStored('user', 41, 'Hello')
     handlers!.onTranscript('assistant', 'Hi there', true)
     handlers!.onStored('assistant', 42, 'Hi there')
+    handlers!.onTranscript('assistant', 'Berlin.', true, true)
 
+    // Only what Synaplan answered opens the chat on the call screen.
+    expect([...liveAnswerIds.value]).toEqual(['bubble-3'])
     expect(claimSpokenMessage).toHaveBeenCalledWith('user', 41, 'Hello')
     expect(claimSpokenMessage).toHaveBeenCalledWith('assistant', 42, 'Hi there')
 
     await wrapper.vm.end()
-    expect(adoptSpokenIds).toHaveBeenCalledWith(7, ['bubble-1', 'bubble-2'])
+    expect(adoptSpokenIds).toHaveBeenCalledWith(7, ['bubble-1', 'bubble-2', 'bubble-3'])
     expect(wrapper.vm.phase).toBe('idle')
   })
 

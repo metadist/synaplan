@@ -21,6 +21,7 @@ import {
 import { createArtifactShownTracker } from '@/services/liveVoice/artifactShown'
 import { followLiveCall } from '@/services/liveVoice/callState'
 import { whileCurrent } from '@/services/liveVoice/handlers'
+import { noteLiveAnswer } from '@/services/liveVoice/answers'
 import { dropTakenBackTurn } from '@/services/liveVoice/takenBack'
 import { LIVE_MIC_CONSTRAINTS } from '@/services/liveVoice/micGuard'
 import { keepScreenAwake } from '@/services/liveVoice/wakeLock'
@@ -162,25 +163,16 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     }
   }
 
-  function showTurn(role: 'user' | 'assistant', text: string, final: boolean) {
+  function showTurn(role: 'user' | 'assistant', text: string, final: boolean, answer = false) {
     redials = 0
     if (incognito.active || dropTakenBackTurn(liveTurns, role, text, history.removeMessage)) return
-    const existing = liveTurns[role]
-    if (existing) {
-      spokenLocalIds.add(existing)
-      history.updateStreamingMessage(existing, text)
-      if (final) {
-        history.finishStreamingMessage(existing)
-        delete liveTurns[role]
-        noteSavedTurn(role, text)
-      }
-      return
-    }
-    const id = history.addStreamingMessage(role)
+    const id = liveTurns[role] ?? history.addStreamingMessage(role)
     spokenLocalIds.add(id)
+    if (answer) noteLiveAnswer(id)
     history.updateStreamingMessage(id, text)
     if (final) {
       history.finishStreamingMessage(id)
+      delete liveTurns[role]
       noteSavedTurn(role, text)
     } else {
       liveTurns[role] = id
