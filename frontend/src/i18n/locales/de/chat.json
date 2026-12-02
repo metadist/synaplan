@@ -328,6 +328,7 @@
     },
     "dictationUnavailable": "Sprachdiktat ist auf diesem Server nicht verfügbar.",
     "liveVoice": {
+      "composerHint": "Live-Gespräch läuft. Sprich einfach.",
       "button": "Live-Gespräch starten",
       "consentTitle": "Live-Gespräch erlauben",
       "consentBody": "Deine Stimme geht an {company}, solange du sprichst. Das Sprechen nutzt dasselbe monatliche Nutzungsbudget wie der Chat. Mit Beenden stoppst du. Das Transkript bleibt in diesem Chat.",

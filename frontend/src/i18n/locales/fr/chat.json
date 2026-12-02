@@ -328,6 +328,7 @@
     },
     "dictationUnavailable": "La dictée vocale n’est pas disponible sur ce serveur.",
     "liveVoice": {
+      "composerHint": "Conversation en direct en cours. Parlez simplement.",
       "button": "Démarrer une conversation en direct",
       "consentTitle": "Autoriser une conversation en direct",
       "consentBody": "Votre voix est envoyée à {company} pendant que vous parlez. Parler utilise le même budget d’utilisation mensuel que le chat. Appuyez sur Terminer pour arrêter. La transcription est enregistrée dans ce chat.",

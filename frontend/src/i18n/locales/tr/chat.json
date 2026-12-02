@@ -325,6 +325,7 @@
     },
     "dictationUnavailable": "Sesli dikte bu sunucuda kullanılamıyor.",
     "liveVoice": {
+      "composerHint": "Canlı görüşme sürüyor. Sadece konuşun.",
       "button": "Canlı konuşma başlat",
       "consentTitle": "Canlı konuşmaya izin ver",
       "consentBody": "Konuşurken sesiniz {company} şirketine gider. Konuşmak, sohbetle aynı aylık kullanım bütçesini kullanır. Durdurmak için Bitir’e basın. Döküm bu sohbete kaydedilir.",

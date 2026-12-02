@@ -23,7 +23,7 @@
     <!-- On mobile the horizontal padding matches the drawer toggle's left
          offset (left-3 = 12px) so the composer aligns with the menu button and
          uses the full width; md+ keeps the roomier px-4. -->
-    <div v-show="!liveActive" class="max-w-[70rem] mx-auto px-3 py-2 md:px-4 md:py-4">
+    <div class="max-w-[70rem] mx-auto px-3 py-2 md:px-4 md:py-4">
       <ComposerAttachmentStrip
         v-if="uploadedFiles.length > 0 || quote || pastedBlocks.length > 0"
         :files="uploadedFiles"
@@ -196,9 +196,8 @@
               <Textarea
                 ref="textareaRef"
                 v-model="message"
-                :placeholder="
-                  isMobile ? $t('chatInput.placeholderShort') : $t('chatInput.placeholder')
-                "
+                :placeholder="composerPlaceholder"
+                :disabled="liveCall"
                 :rows="1"
                 class="flex-1 min-w-0"
                 data-testid="input-chat-message"
@@ -416,32 +415,39 @@
                 @gate="emit('guestFeatureGate', 'models')"
               />
 
+              <!-- In a live conversation this is the mute switch, red while muted. -->
               <button
-                v-if="showMicrophoneButton"
+                v-if="showMicrophoneButton || liveCall"
                 type="button"
                 :class="[
                   'h-[44px] min-w-[44px] flex items-center justify-center !rounded-xl flex-shrink-0',
-                  isRecording ? 'bg-red-500 hover:bg-red-600' : 'icon-ghost',
+                  isRecording || (liveCall && liveMuted)
+                    ? 'bg-red-500 hover:bg-red-600 text-white'
+                    : 'icon-ghost',
                 ]"
-                :aria-label="$t('chatInput.voice')"
-                :title="useWebSpeech ? $t('chatInput.voiceRealtime') : $t('chatInput.voiceWhisper')"
+                :aria-label="micLabel"
+                :aria-pressed="liveCall ? liveMuted : undefined"
+                :title="micTitle"
                 data-testid="btn-chat-voice"
-                @click="toggleRecording"
+                @click="liveCall ? liveToggleMute() : toggleRecording()"
               >
-                <Icon v-if="isRecording" icon="mdi:stop" class="w-5 h-5 text-white" />
+                <LiveMuteIcon v-if="liveCall" />
+                <Icon v-else-if="isRecording" icon="mdi:stop" class="w-5 h-5" />
                 <MicrophoneIcon v-else class="w-5 h-5" />
               </button>
 
+              <!-- The same button starts a live conversation and ends it. -->
               <button
-                v-if="showLiveInSendSlot"
+                v-if="showLiveInSendSlot || liveCall"
                 type="button"
                 class="h-[44px] min-w-[44px] flex items-center justify-center btn-primary !rounded-xl flex-shrink-0 transition-all"
-                :aria-label="$t('chatInput.liveVoice.button')"
-                :title="$t('chatInput.liveVoice.button')"
+                :aria-label="liveButtonLabel"
+                :title="liveButtonLabel"
                 data-testid="btn-chat-live-voice"
-                @click="onLivePress"
+                @click="liveCall ? liveEnd() : onLivePress()"
               >
-                <Icon icon="mdi:waveform" class="w-5 h-5" />
+                <div v-if="liveCall" class="w-4 h-4 bg-current rounded-sm"></div>
+                <Icon v-else icon="mdi:waveform" class="w-5 h-5" />
               </button>
               <button
                 v-else
@@ -475,18 +481,10 @@
       @save="savePastedBlock"
     />
 
-    <div v-if="liveActive" class="px-3 py-2 md:px-4 md:py-4">
+    <div v-if="livePanel" class="px-3 pb-2 md:px-4 md:pb-4">
       <div class="mx-auto max-w-[70rem]">
         <LiveVoicePanel
           :phase="livePhase"
-          :status="liveStatus"
-          :status-hint="liveStatusHint"
-          :muted="liveMuted"
-          :model-label="liveModelLabel"
-          :mute-label="
-            liveMuted ? $t('chatInput.liveVoice.unmute') : $t('chatInput.liveVoice.mute')
-          "
-          :end-label="$t('chatInput.liveVoice.end')"
           :warn-banner="
             liveBudgetWarn && livePhase !== 'ended'
               ? $t('chatInput.liveVoice.warnBanner', { seconds: liveSecondsLeft ?? 0 })
@@ -496,8 +494,6 @@
           :terminal-action-label="$t(liveTerminalActionKey)"
           :terminal-action="liveTerminalAction"
           :close-label="$t('chatInput.liveVoice.terminal.actionClose')"
-          @mute="liveToggleMute"
-          @end="liveEnd"
           @dismiss="liveDismiss"
           @action="onLiveTerminalAction"
         />
@@ -566,6 +562,7 @@ import { useComposerStop } from '@/composables/useComposerStop'
 import { liveCostBudget, type LiveVoiceCostBudget } from '@/services/api/liveVoiceApi'
 import type { LimitCheckResult } from '@/composables/useLimitCheck'
 import LiveVoicePanel from '@/components/chat/LiveVoicePanel.vue'
+import LiveMuteIcon from '@/components/chat/LiveMuteIcon.vue'
 import type { LiveVoiceStageState } from '@/services/liveVoice/orb'
 import { liveStatusKeys } from '@/services/liveVoice/status'
 import LiveVoiceConsentDialog from '@/components/chat/LiveVoiceConsentDialog.vue'
@@ -1218,7 +1215,7 @@ const emit = defineEmits<{
 
 const acceptingSend = ref(false) // true while beforeSend is still deciding
 const canSend = computed(() => {
-  if (props.sendLocked || acceptingSend.value) {
+  if (props.sendLocked || acceptingSend.value || liveCall.value) {
     return false
   }
   const trimmedMessage = message.value.trim()
@@ -2106,7 +2103,6 @@ const {
   level: liveLevel,
   outLevel: liveOutLevel,
   secondsLeft: liveSecondsLeft,
-  activeModel: liveModel,
   budgetWarn: liveBudgetWarn,
   budgetWrap: liveBudgetWrap,
   company: liveCompany,
@@ -2163,7 +2159,26 @@ const liveStage = computed<LiveVoiceStageState | null>(() => {
   }
 })
 
-const liveModelLabel = computed(() => liveModel.value?.name ?? '')
+/** A call is running: the microphone button mutes it and the live button ends it. */
+const liveCall = computed(() => liveStage.value !== null)
+const livePanel = computed(
+  () => livePhase.value === 'ended' || (liveCall.value && liveBudgetWarn.value)
+)
+const composerPlaceholder = computed(() => {
+  if (liveCall.value) return t('chatInput.liveVoice.composerHint')
+  return t(isMobile.value ? 'chatInput.placeholderShort' : 'chatInput.placeholder')
+})
+const micLabel = computed(() => {
+  if (!liveCall.value) return t('chatInput.voice')
+  return t(liveMuted.value ? 'chatInput.liveVoice.unmute' : 'chatInput.liveVoice.mute')
+})
+const micTitle = computed(() => {
+  if (liveCall.value) return micLabel.value
+  return t(useWebSpeech.value ? 'chatInput.voiceRealtime' : 'chatInput.voiceWhisper')
+})
+const liveButtonLabel = computed(() =>
+  t(liveCall.value ? 'chatInput.liveVoice.end' : 'chatInput.liveVoice.button')
+)
 
 /** A private conversation stores nothing, so its copy must not claim a saved transcript. */
 function liveLine(key: string): string {

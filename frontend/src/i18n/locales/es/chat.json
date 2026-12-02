@@ -325,6 +325,7 @@
     },
     "dictationUnavailable": "El dictado por voz no está disponible en este servidor.",
     "liveVoice": {
+      "composerHint": "Conversación en vivo en curso. Solo habla.",
       "button": "Empezar una conversación en vivo",
       "consentTitle": "Permitir una conversación en vivo",
       "consentBody": "Tu voz va a {company} mientras hablas. Hablar usa el mismo presupuesto mensual de uso que el chat. Pulsa Terminar para parar. La transcripción se guarda en este chat.",

@@ -21,7 +21,7 @@ describe('JobsTrayLauncher', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     const store = useMediaJobsStore()
-    store.activeJobs = [{ job_id: 'job-1' }] as typeof store.activeJobs
+    store.activeJobs = [{ jobId: 'job-1', type: 'image', state: 'running' }]
   })
 
   afterEach(() => {
