@@ -247,6 +247,8 @@ provider").
   (`mcp_action`) is never repeated.
 - The same happens when a server answers but ignores fields its schema does
   not have, since that answer may not be the one you asked for.
+- When a server sends structured data with its answer, the answer step reads
+  it too, not only the server's text summary.
 - A follow-up in the same chat ("and sorted by playing time?") is planned
   with the connection the turn before used, and the planner sees the calls
   that answered it.
