@@ -39,6 +39,7 @@ const {
   mockCreatePrompt,
   mockUpdatePrompt,
   mockUpdateConfigValue,
+  mockGetConfigValues,
   mockDisconnectOAuth,
   mockConfirm,
   mockPush,
@@ -55,6 +56,7 @@ const {
   mockCreatePrompt: vi.fn(),
   mockUpdatePrompt: vi.fn(),
   mockUpdateConfigValue: vi.fn(),
+  mockGetConfigValues: vi.fn(),
   mockDisconnectOAuth: vi.fn(),
   mockConfirm: vi.fn(),
   mockPush: vi.fn(),
@@ -102,6 +104,7 @@ vi.mock('@/stores/auth', () => ({
 
 vi.mock('@/services/api/adminConfigApi', () => ({
   updateConfigValue: mockUpdateConfigValue,
+  getConfigValues: mockGetConfigValues,
 }))
 
 const mountOptions = {
@@ -266,6 +269,13 @@ describe('McpServersConfiguration — platform MCP switch', () => {
     })
     mockGetPrompts.mockResolvedValue([])
     mockUpdateConfigValue.mockResolvedValue({ success: true })
+    mockGetConfigValues.mockResolvedValue({
+      PLATFORM_LINKS_OIDC_CLOUD_MCP_URL: {
+        value: '',
+        isSet: false,
+        isMasked: false,
+      },
+    })
   })
 
   it('explains that calls are off and lets an admin turn them on', async () => {
@@ -287,6 +297,42 @@ describe('McpServersConfiguration — platform MCP switch', () => {
 
     expect(mockUpdateConfigValue).toHaveBeenCalledWith('MCP_CLIENT_ENABLED', 'true')
     expect(wrapper.find('[data-testid="toggle-mcp-client"]').exists()).toBe(true)
+  })
+
+  it('shows the environment address and does not offer an input', async () => {
+    mockGetConfigValues.mockResolvedValue({
+      PLATFORM_LINKS_OIDC_CLOUD_MCP_URL: {
+        value: '',
+        isSet: false,
+        isMasked: false,
+        envOverride: true,
+        effectiveValue: 'http://opencloud-mcp:8090/mcp',
+      },
+    })
+    const wrapper = mount(McpServersConfiguration, mountOptions)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="mcp-cloud-url-env"]').text()).toContain(
+      'PLATFORM_LINKS_OIDC_CLOUD_MCP_URL'
+    )
+    expect(wrapper.find('[data-testid="mcp-cloud-url-value"]').text()).toBe(
+      'http://opencloud-mcp:8090/mcp'
+    )
+    expect(wrapper.find('[data-testid="mcp-cloud-url-input"]').exists()).toBe(false)
+  })
+
+  it('saves an address an administrator types when the environment does not pin one', async () => {
+    const wrapper = mount(McpServersConfiguration, mountOptions)
+    await flushPromises()
+
+    await wrapper.find('[data-testid="mcp-cloud-url-input"]').setValue('http://10.1.2.3:8090/mcp')
+    await wrapper.find('[data-testid="mcp-cloud-url-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(mockUpdateConfigValue).toHaveBeenCalledWith(
+      'PLATFORM_LINKS_OIDC_CLOUD_MCP_URL',
+      'http://10.1.2.3:8090/mcp'
+    )
   })
 
   it('tells a non-admin to ask an administrator, without a switch', async () => {

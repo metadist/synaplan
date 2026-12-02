@@ -12,6 +12,7 @@ use App\Service\Auth\SignupPauseSwitch;
 use App\Service\Chat\ChatArtifactsConfig;
 use App\Service\Chat\GuestChatConfig;
 use App\Service\Feature\FeatureFlagEnv;
+use App\Service\Mcp\McpClientConfig;
 use App\Service\Multitask\MultitaskRoutingConfig;
 
 /**
@@ -181,6 +182,12 @@ final readonly class SystemConfigValues
 
             $values[$key]['envOverride'] = true;
             $values[$key]['effectiveValue'] = $envOverride ? 'true' : 'false';
+        }
+
+        $pinnedCloud = McpClientConfig::pinnedOidcCloudMcpUrl();
+        if (null !== $pinnedCloud && isset($values[McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL])) {
+            $values[McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL]['envOverride'] = true;
+            $values[McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL]['effectiveValue'] = $pinnedCloud;
         }
 
         // The registration mode is a select, not a toggle, but pinned the same way.

@@ -527,4 +527,25 @@ describe('timelineFromStoredCards', () => {
     expect(steps[0]?.startedAt).toBe(7600)
     expect(steps[0]?.endedAt).toBe(10_000)
   })
+
+  it('keeps the request that was sent to a connected server', () => {
+    const steps = timelineFromStoredCards([
+      {
+        capability: 'mcp_fetch',
+        state: 'done',
+        durationMs: 800,
+        query: 'OpenCloud · search',
+        stepInput: JSON.stringify({
+          server: 'OpenCloud',
+          tool: 'search',
+          arguments: { query: 'songs' },
+        }),
+      },
+    ])
+    expect(steps[0]?.key).toBe('mcp')
+    const copy = describeStep(steps[0]!, {}, t)
+    expect(copy.title).toBe('processing.timeline.askedServer:{"server":"OpenCloud"}')
+    expect(copy.chip).toBe('search')
+    expect(copy.detail).toContain('"query": "songs"')
+  })
 })

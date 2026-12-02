@@ -243,6 +243,12 @@ final readonly class ChannelsTab implements SystemConfigTab
                 default: 'false',
                 row: new DatabaseRow(McpClientConfig::CONFIG_GROUP, McpClientConfig::KEY_OAUTH_CONNECTORS_ENABLED),
             ),
+            McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL => new FieldDefinition(
+                type: 'text',
+                description: 'MCP address of the cloud that shares this installation\'s sign-in (OpenCloud, Nextcloud). Used on the next call, with no restart. When PLATFORM_LINKS_OIDC_CLOUD_MCP_URL is set in the environment, that address is shown here and this field cannot change it. Leave empty to turn the paired cloud off. It only counts while the cloud itself is configured.',
+                row: new DatabaseRow(McpClientConfig::CONFIG_GROUP, McpClientConfig::KEY_OIDC_CLOUD_MCP_URL),
+                placeholder: 'http://opencloud-mcp:8090/mcp',
+            ),
         ]);
     }
 }

@@ -16,6 +16,8 @@ use App\Repository\ConfigRepository;
  *     Higgsfield, any RFC-9728 remote MCP). Seeded OFF.
  *   - NODE_TIMEOUT   — per-call hard timeout in seconds (global only,
  *     clamped; a slow server degrades one call, never the turn).
+ *   - OIDC_CLOUD_MCP_URL — the paired cloud's MCP address, used when
+ *     PLATFORM_LINKS_OIDC_CLOUD_MCP_URL is empty. Read on each call.
  */
 final readonly class McpClientConfig
 {
@@ -24,6 +26,13 @@ final readonly class McpClientConfig
     public const KEY_CLIENT_ENABLED = 'CLIENT_ENABLED';
     public const KEY_OAUTH_CONNECTORS_ENABLED = 'OAUTH_CONNECTORS_ENABLED';
     public const KEY_NODE_TIMEOUT = 'NODE_TIMEOUT';
+    public const KEY_OIDC_CLOUD_MCP_URL = 'OIDC_CLOUD_MCP_URL';
+
+    /** Pins the paired-cloud address. A non-empty value wins over the saved one. */
+    public const ENV_OIDC_CLOUD_MCP_URL = 'PLATFORM_LINKS_OIDC_CLOUD_MCP_URL';
+
+    /** The admin field that stores {@see self::KEY_OIDC_CLOUD_MCP_URL}. */
+    public const FIELD_OIDC_CLOUD_MCP_URL = 'PLATFORM_LINKS_OIDC_CLOUD_MCP_URL';
 
     private const DEFAULT_CLIENT_ENABLED = false;
     private const DEFAULT_OAUTH_CONNECTORS_ENABLED = false;
@@ -63,6 +72,48 @@ final readonly class McpClientConfig
         }
 
         return self::DEFAULT_OAUTH_CONNECTORS_ENABLED;
+    }
+
+    /**
+     * The paired-cloud address from the environment, or null when it is unset
+     * or blank. Read on each call, so a process that started without it does
+     * not keep a stale pin.
+     */
+    public static function pinnedOidcCloudMcpUrl(): ?string
+    {
+        $raw = $_ENV[self::ENV_OIDC_CLOUD_MCP_URL] ?? getenv(self::ENV_OIDC_CLOUD_MCP_URL);
+        if (!\is_string($raw)) {
+            return null;
+        }
+        $raw = trim($raw);
+
+        return '' === $raw ? null : $raw;
+    }
+
+    /**
+     * Why $value cannot be saved for the paired-cloud address, or null when
+     * it can. An empty value clears the saved address.
+     */
+    public static function problemWith(string $key, string $value): ?string
+    {
+        if (self::FIELD_OIDC_CLOUD_MCP_URL !== $key) {
+            return null;
+        }
+        if (null !== self::pinnedOidcCloudMcpUrl()) {
+            return self::ENV_OIDC_CLOUD_MCP_URL.' is set in the environment, so this page cannot change it. Remove that variable and restart, then save the address here.';
+        }
+        $value = trim($value);
+        if ('' === $value) {
+            return null;
+        }
+        $parts = parse_url($value);
+        $scheme = strtolower((string) (is_array($parts) ? ($parts['scheme'] ?? '') : ''));
+        $host = (string) (is_array($parts) ? ($parts['host'] ?? '') : '');
+        if (!in_array($scheme, ['http', 'https'], true) || '' === $host) {
+            return 'Enter an http or https address, for example http://opencloud-mcp:8090/mcp.';
+        }
+
+        return null;
     }
 
     public function nodeTimeoutSeconds(): int

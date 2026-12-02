@@ -258,6 +258,11 @@ PLATFORM_LINKS_OIDC_CLOUD_CLIENT_ID=synaplan-opencloud
 PLATFORM_LINKS_OIDC_CLOUD_MCP_URL=http://opencloud-mcp:8090/mcp
 ```
 
+When that variable is empty, an administrator can save the same address on
+**Manage → Connections → MCP Servers**. The saved address is used on the next
+call, with no restart. A non-empty variable is shown there and cannot be
+changed on the page.
+
 OpenCloud is at `https://host.docker.internal:9200` (self-signed, like
 Keycloak; `SYNAPLAN_OPENCLOUD_PORT` moves it, before `keycloak_setup` runs).
 OpenCloud makes a person's account at their first request, also one that

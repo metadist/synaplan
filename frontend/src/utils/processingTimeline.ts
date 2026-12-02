@@ -34,6 +34,7 @@ export type TimelineStepKey =
   | 'analyzing'
   | 'editing'
   | 'generate'
+  | 'mcp'
   | 'file'
   | 'thinking'
   | 'memories_after'
@@ -457,6 +458,24 @@ const STEP_BY_CAPABILITY: Record<string, TimelineStepKey> = {
   summarize: 'generate',
   translate: 'generate',
   plan: 'plan',
+  mcp_fetch: 'mcp',
+  mcp_action: 'mcp',
+}
+
+export interface StoredTimelineCard {
+  capability: string
+  state: string
+  durationMs?: number
+  query?: string
+  stepInput?: string
+}
+
+function cardMetadata(card: StoredTimelineCard): TimelineStep['metadata'] {
+  if (card.capability !== 'mcp_fetch' && card.capability !== 'mcp_action') return {}
+  return {
+    query: card.query ?? '',
+    request: card.stepInput ?? '',
+  }
 }
 
 /**
@@ -464,7 +483,7 @@ const STEP_BY_CAPABILITY: Record<string, TimelineStepKey> = {
  * Live stream steps win when they exist; this only fills the gap.
  */
 export function timelineFromStoredCards(
-  cards: Array<{ capability: string; state: string; durationMs?: number }> | null | undefined,
+  cards: StoredTimelineCard[] | null | undefined,
   now: number = Date.now()
 ): TimelineStep[] {
   if (!cards || cards.length === 0) return []
@@ -477,7 +496,7 @@ export function timelineFromStoredCards(
       id: steps.length + 1,
       key: STEP_BY_CAPABILITY[card.capability] ?? 'generate',
       status: card.state === 'done' ? 'complete' : 'error',
-      metadata: {},
+      metadata: cardMetadata(card),
       startedAt: now - duration,
       endedAt: now,
       state: 'done',
@@ -485,6 +504,19 @@ export function timelineFromStoredCards(
     })
   }
   return steps
+}
+
+/** MCP calls from a task plan, for a timeline that already has live steps. */
+export function mcpStepsFromCards(
+  cards: StoredTimelineCard[] | null | undefined,
+  now: number = Date.now()
+): TimelineStep[] {
+  return timelineFromStoredCards(
+    (cards ?? []).filter(
+      (card) => card.capability === 'mcp_fetch' || card.capability === 'mcp_action'
+    ),
+    now
+  )
 }
 
 /** Seconds with one decimal below 10 s, whole seconds above. */
