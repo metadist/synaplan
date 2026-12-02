@@ -132,6 +132,39 @@ final class McpToolPromptTest extends TestCase
         self::assertNull((new McpToolPrompt())->schema(['type' => 'object', 'properties' => []]));
     }
 
+    public function testReferencesToTheSchemasOwnDefinitionsAreFilledIn(): void
+    {
+        $inputSchema = [
+            'type' => 'object',
+            'properties' => [
+                'filter' => ['$ref' => '#/$defs/Filter', 'description' => 'What to keep'],
+                'sort' => ['type' => 'array', 'items' => ['$ref' => '#/definitions/Sort']],
+                'tree' => ['$ref' => '#/$defs/Node'],
+                'elsewhere' => ['$ref' => 'https://example.org/schema.json'],
+            ],
+            '$defs' => [
+                'Filter' => ['type' => 'object', 'properties' => ['artist' => ['type' => 'string']], 'required' => ['artist']],
+                'Node' => ['type' => 'object', 'properties' => ['children' => ['type' => 'array', 'items' => ['$ref' => '#/$defs/Node']]]],
+            ],
+            'definitions' => ['Sort' => ['type' => 'string', 'enum' => ['asc', 'desc']]],
+        ];
+        $prompt = new McpToolPrompt();
+
+        self::assertSame(
+            '{"type":"object","properties":{"filter":{"type":"object","description":"What to keep","properties":{"artist":{"type":"string"}},"required":["artist"]},'
+            .'"sort":{"type":"array","items":{"type":"string","enum":["asc","desc"]}},'
+            .'"tree":{"type":"object","properties":{"children":{"type":"array","items":{}}}},"elsewhere":{}}}',
+            $prompt->schema($inputSchema),
+            'a schema that refers to itself is followed once',
+        );
+        self::assertSame('(optional: filter: object, sort: string[], tree: object, elsewhere)', $prompt->signature($inputSchema));
+        self::assertStringContainsString(
+            'as JSON of this schema',
+            $prompt->lines([3 => [['name' => 'search', 'description' => '', 'inputSchema' => $inputSchema, 'annotations' => []]]], [], 9000)[3][0],
+            'an argument behind a reference nests, so it gets its schema without being named',
+        );
+    }
+
     public function testATooLargeSchemaStaysOut(): void
     {
         $properties = [];

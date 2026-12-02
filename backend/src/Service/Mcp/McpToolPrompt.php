@@ -10,7 +10,8 @@ namespace App\Service\Mcp;
  * Every tool gets one line: its name, its arguments with their types (the
  * required ones first) and its description. While a character budget lasts,
  * a tool's line carries its input schema as compact JSON instead: the types,
- * the required fields, the allowed values and the nested fields, so the
+ * the required fields, the allowed values and the nested fields, with the
+ * schema's references to its own definitions (`$defs`) filled in, so the
  * planner can write an argument like a list of aggregations instead of
  * guessing its shape. The servers the message names get that budget first,
  * for every tool; the other servers get it for the tools whose arguments a
@@ -93,6 +94,8 @@ final readonly class McpToolPrompt
      */
     public function signature(array $inputSchema): string
     {
+        $definitions = self::definitions($inputSchema);
+        [$inputSchema] = self::resolved($inputSchema, $definitions, []);
         $properties = is_array($inputSchema['properties'] ?? null) ? $inputSchema['properties'] : [];
         $required = array_flip(array_filter(is_array($inputSchema['required'] ?? null) ? $inputSchema['required'] : [], 'is_string'));
         $must = [];
@@ -101,7 +104,7 @@ final readonly class McpToolPrompt
             if (!is_string($name)) {
                 continue;
             }
-            $entry = self::oneLine($name, 80).(is_array($schema) ? self::typeHint($schema) : '');
+            $entry = self::oneLine($name, 80).(is_array($schema) ? self::typeHint(self::shallow($schema, $definitions)) : '');
             if (isset($required[$name])) {
                 $must[] = $entry;
             } else {
@@ -127,10 +130,12 @@ final readonly class McpToolPrompt
      */
     public function schema(array $inputSchema): ?string
     {
-        if (!is_array($inputSchema['properties'] ?? null) || [] === $inputSchema['properties']) {
+        $definitions = self::definitions($inputSchema);
+        [$root, $refs] = self::resolved($inputSchema, $definitions, []);
+        if (!is_array($root['properties'] ?? null) || [] === $root['properties']) {
             return null;
         }
-        $json = json_encode(self::compact($inputSchema, 0), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
+        $json = json_encode(self::compact($root, 0, $definitions, $refs), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
 
         return is_string($json) && mb_strlen($json) <= self::MAX_SCHEMA_CHARS ? $json : null;
     }
@@ -177,10 +182,13 @@ final readonly class McpToolPrompt
      */
     private static function nests(array $inputSchema): bool
     {
+        $definitions = self::definitions($inputSchema);
+        [$inputSchema] = self::resolved($inputSchema, $definitions, []);
         foreach (is_array($inputSchema['properties'] ?? null) ? $inputSchema['properties'] : [] as $schema) {
             if (!is_array($schema)) {
                 continue;
             }
+            $schema = self::shallow($schema, $definitions);
             $object = is_array($schema['items'] ?? null) ? $schema['items'] : $schema;
             if (is_array($object['properties'] ?? null) && [] !== $object['properties']) {
                 return true;
@@ -188,6 +196,73 @@ final readonly class McpToolPrompt
         }
 
         return false;
+    }
+
+    /**
+     * The definitions a schema's local references point into.
+     *
+     * @param array<string, mixed> $inputSchema
+     *
+     * @return array{'$defs': array<mixed>, definitions: array<mixed>}
+     */
+    private static function definitions(array $inputSchema): array
+    {
+        return [
+            '$defs' => is_array($inputSchema['$defs'] ?? null) ? $inputSchema['$defs'] : [],
+            'definitions' => is_array($inputSchema['definitions'] ?? null) ? $inputSchema['definitions'] : [],
+        ];
+    }
+
+    /**
+     * A local reference (`#/$defs/Filter`) replaced by what it names, with
+     * what the referring schema says on top. A reference already followed on
+     * the way here stays: a schema may refer to itself.
+     *
+     * @param array<string, mixed>                                    $schema
+     * @param array{'$defs': array<mixed>, definitions: array<mixed>} $definitions
+     * @param list<string>                                            $refs        the references followed on the way here
+     *
+     * @return array{0: array<string, mixed>, 1: list<string>}
+     */
+    private static function resolved(array $schema, array $definitions, array $refs): array
+    {
+        while (is_string($schema['$ref'] ?? null) && !in_array($schema['$ref'], $refs, true)) {
+            $ref = $schema['$ref'];
+            if (1 !== preg_match('~^#/(\$defs|definitions)/([^/]+)$~', $ref, $match)) {
+                break;
+            }
+            $target = $definitions[$match[1]][str_replace(['~1', '~0'], ['/', '~'], $match[2])] ?? null;
+            if (!is_array($target)) {
+                break;
+            }
+            unset($schema['$ref']);
+            $schema += $target;
+            $refs[] = $ref;
+        }
+
+        /* @var array<string, mixed> $schema */
+        return [$schema, $refs];
+    }
+
+    /**
+     * A field and its list items with their references filled in, one level
+     * deep: what a signature or the nesting check reads.
+     *
+     * @param array<string, mixed>                                    $schema
+     * @param array{'$defs': array<mixed>, definitions: array<mixed>} $definitions
+     *
+     * @return array<string, mixed>
+     */
+    private static function shallow(array $schema, array $definitions): array
+    {
+        [$schema] = self::resolved($schema, $definitions, []);
+        if (is_array($schema['items'] ?? null) && !array_is_list($schema['items'])) {
+            /** @var array<string, mixed> $items */
+            $items = $schema['items'];
+            $schema['items'] = self::resolved($items, $definitions, [])[0];
+        }
+
+        return $schema;
     }
 
     /** What the long description costs on top of the short one. */
@@ -240,12 +315,15 @@ final readonly class McpToolPrompt
      * What a planner needs of a JSON schema: types, descriptions, allowed
      * values, required fields and the nested fields, nothing else.
      *
-     * @param array<string, mixed> $schema
+     * @param array<string, mixed>                                    $schema
+     * @param array{'$defs': array<mixed>, definitions: array<mixed>} $definitions
+     * @param list<string>                                            $refs
      *
      * @return array<string, mixed>
      */
-    private static function compact(array $schema, int $depth): array
+    private static function compact(array $schema, int $depth, array $definitions, array $refs): array
     {
+        [$schema, $refs] = self::resolved($schema, $definitions, $refs);
         $out = [];
         if (isset($schema['type']) && (is_string($schema['type']) || is_array($schema['type']))) {
             $out['type'] = $schema['type'];
@@ -260,7 +338,7 @@ final readonly class McpToolPrompt
             $out['enum'] = array_slice(array_values($schema['enum']), 0, self::MAX_ENUM_VALUES);
         }
         if ($depth < self::MAX_SCHEMA_DEPTH) {
-            $out += self::nested($schema, $depth);
+            $out += self::nested($schema, $depth, $definitions, $refs);
         }
         if (is_array($schema['required'] ?? null) && [] !== $schema['required']) {
             $out['required'] = array_values(array_filter($schema['required'], 'is_string'));
@@ -272,29 +350,32 @@ final readonly class McpToolPrompt
     /**
      * The fields, list items and variants of a schema, compacted.
      *
-     * @param array<string, mixed> $schema
+     * @param array<string, mixed>                                    $schema
+     * @param array{'$defs': array<mixed>, definitions: array<mixed>} $definitions
+     * @param list<string>                                            $refs
      *
      * @return array<string, mixed>
      */
-    private static function nested(array $schema, int $depth): array
+    private static function nested(array $schema, int $depth, array $definitions, array $refs): array
     {
         $out = [];
         if (is_array($schema['properties'] ?? null)) {
             foreach ($schema['properties'] as $field => $fieldSchema) {
                 if (is_string($field) && is_array($fieldSchema)) {
-                    $compacted = self::compact($fieldSchema, $depth + 1);
+                    $compacted = self::compact($fieldSchema, $depth + 1, $definitions, $refs);
                     $out['properties'][$field] = [] === $compacted ? new \stdClass() : $compacted;
                 }
             }
         }
         if (is_array($schema['items'] ?? null) && !array_is_list($schema['items'])) {
-            $out['items'] = self::compact($schema['items'], $depth + 1);
+            $items = self::compact($schema['items'], $depth + 1, $definitions, $refs);
+            $out['items'] = [] === $items ? new \stdClass() : $items;
         }
         foreach (['anyOf', 'oneOf'] as $key) {
             $variants = [];
             foreach (is_array($schema[$key] ?? null) ? $schema[$key] : [] as $variant) {
                 if (is_array($variant)) {
-                    $variants[] = self::compact($variant, $depth + 1);
+                    $variants[] = self::compact($variant, $depth + 1, $definitions, $refs);
                 }
             }
             if ([] !== $variants) {
