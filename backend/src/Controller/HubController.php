@@ -150,13 +150,13 @@ final class HubController extends AbstractController
             new HubErrorResponse(404, 'No hub approval with this id for this person, or the hub is switched off'),
         ],
     )]
-    public function approval(int $id, #[CurrentUser] ?User $user): JsonResponse
+    public function approval(int $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
         $refused = $this->refused($user);
         if (null !== $refused || !$user instanceof User) {
             return $refused ?? $this->unauthenticated();
         }
-        $approval = $this->approvals->forOwner((int) $user->getId(), $id);
+        $approval = $this->access->resolve($request, HubAccess::VIA_API)->any() ? $this->approvals->forOwner((int) $user->getId(), $id) : null;
         if (null === $approval) {
             return $this->json(['success' => false, 'error' => 'Not found'], Response::HTTP_NOT_FOUND);
         }

@@ -188,25 +188,24 @@ class ApprovalRepository extends ServiceEntityRepository
     }
 
     /**
-     * Approved rows of one kind of requester that nobody redeemed before they expired.
+     * Expires the approved rows of one kind of requester that nobody redeemed
+     * before their lifetime ended, in one statement: a row a client redeems
+     * at the same moment is no longer approved and stays as it is.
      *
-     * @return list<Approval>
+     * @return int how many rows expired
      */
-    public function findExpiredApproved(string $requesterPrefix, int $now, int $limit = 100): array
+    public function expireApproved(string $requesterPrefix, int $now): int
     {
-        /** @var list<Approval> $rows */
-        $rows = $this->createQueryBuilder('a')
-            ->where('a.status = :status')
-            ->andWhere('a.expiresAt < :now')
-            ->andWhere('a.requestedBy LIKE :prefix')
-            ->setParameter('status', Approval::STATUS_APPROVED)
-            ->setParameter('now', $now)
-            ->setParameter('prefix', addcslashes($requesterPrefix, '%_\\').'%')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BAPPROVALS SET BSTATUS = :expired, BDECIDEDAT = :now
+             WHERE BSTATUS = :approved AND BEXPIRESAT < :now AND BREQUESTEDBY LIKE :prefix',
+        );
+        $statement->bindValue('expired', Approval::STATUS_EXPIRED);
+        $statement->bindValue('approved', Approval::STATUS_APPROVED);
+        $statement->bindValue('now', $now);
+        $statement->bindValue('prefix', addcslashes($requesterPrefix, '%_\\').'%');
 
-        return $rows;
+        return $statement->executeStatement();
     }
 
     public function findLatestForRequestedBy(string $requestedBy): ?Approval

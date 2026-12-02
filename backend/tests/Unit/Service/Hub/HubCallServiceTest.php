@@ -44,6 +44,8 @@ final class HubCallServiceTest extends TestCase
 {
     use ConfigRowsTrait;
 
+    private const SECRET = 'test-secret';
+
     private const ARGUMENTS = ['query' => 'invoice 2026', 'filters' => ['year' => 2026, 'type' => 'pdf']];
 
     /** @var list<ToolInvocation> */
@@ -199,7 +201,7 @@ final class HubCallServiceTest extends TestCase
         $this->latest = $this->approval(Approval::STATUS_APPROVED);
         $this->service(locks: $locks)->call($this->user(), $this->access(), 'mcp__95__search', self::ARGUMENTS);
 
-        $turn = 'hub-call:7:'.HubApprovals::requesterFor('mcp:95:search', self::ARGUMENTS);
+        $turn = 'hub-call:7:'.$this->requester();
         self::assertSame([$turn, $turn], $resources, 'one turn per person, tool and arguments');
         self::assertSame([true, false], $this->heldWhileRunning, 'a call that may ask runs in its turn; an approved one after it');
         self::assertFalse($this->lockHeld);
@@ -239,7 +241,7 @@ final class HubCallServiceTest extends TestCase
 
         return new HubCallService(
             $catalog,
-            new HubApprovals($approvals),
+            new HubApprovals($approvals, self::SECRET),
             new ToolInvoker([$this->executor()]),
             new RateLimiterFactory(['id' => 'hub_calls', 'policy' => 'sliding_window', 'limit' => $limit, 'interval' => '1 minute'], new InMemoryStorage()),
             $locks ?? new LockFactory(new InMemoryStore()),
@@ -310,9 +312,14 @@ final class HubCallServiceTest extends TestCase
         };
     }
 
+    private function requester(): string
+    {
+        return (new HubApprovals($this->createStub(ApprovalRepository::class), self::SECRET))->requesterFor('mcp:95:search', self::ARGUMENTS);
+    }
+
     private function approval(string $status): Approval
     {
-        $approval = new Approval(7, HubApprovals::requesterFor('mcp:95:search', self::ARGUMENTS), 'mcp:95:search', 'read', time() + 3600);
+        $approval = new Approval(7, $this->requester(), 'mcp:95:search', 'read', time() + 3600);
         (new \ReflectionProperty($approval, 'id'))->setValue($approval, 41);
         if (Approval::STATUS_APPROVED === $status) {
             $approval->markApproved(7);

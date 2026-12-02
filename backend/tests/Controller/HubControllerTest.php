@@ -124,6 +124,10 @@ final class HubControllerTest extends WebTestCase
 
         $this->client->request('GET', '/api/v1/hub/approvals/'.$approvalId, server: ['HTTP_X_API_KEY' => self::KEY_READ]);
         self::assertSame('pending', $this->json()['approval']['status']);
+        $token = $this->authenticateClient($this->client, $this->user);
+        $this->client->getCookieJar()->clear();
+        $this->client->request('GET', '/api/v1/hub/approvals/'.$approvalId.'?token='.$token);
+        self::assertResponseStatusCodeSame(404, 'a token in the address reaches nothing of the hub');
 
         $this->authenticateClient($this->client, $this->user);
         $this->client->request('POST', '/api/v1/approvals/'.$approvalId.'/reject', server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
