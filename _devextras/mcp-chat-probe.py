@@ -17,7 +17,7 @@ server").
 
 Environment (defaults are the dev stack and its test realm):
   SYNAPLAN_API         http://localhost:8000
-  KEYCLOAK_TOKEN_URL   https://host.docker.internal:8443/realms/synaplan/protocol/openid-connect/token
+  KEYCLOAK_TOKEN_URL   http://host.docker.internal:8080/realms/synaplan/protocol/openid-connect/token
   KC_CLIENT_ID / KC_CLIENT_SECRET / KC_USER / KC_PASSWORD
   QUESTION, EXPECT             the question and the words a right answer names, in order
   FOLLOW_UP, FOLLOW_UP_EXPECT  the same for the follow-up
@@ -28,14 +28,15 @@ import argparse
 import json
 import os
 import re
-import ssl
 import time
 import urllib.parse
 import urllib.request
 
 API = os.environ.get("SYNAPLAN_API", "http://localhost:8000")
+# The dev Keycloak's plain port: its tokens still name the https issuer
+# Synaplan checks, and no self-signed certificate is in the way.
 TOKEN_URL = os.environ.get(
-    "KEYCLOAK_TOKEN_URL", "https://host.docker.internal:8443/realms/synaplan/protocol/openid-connect/token"
+    "KEYCLOAK_TOKEN_URL", "http://host.docker.internal:8080/realms/synaplan/protocol/openid-connect/token"
 )
 QUESTION = os.environ.get(
     "QUESTION", "Which artist has the longest playing time in OpenCloud? Which has the most albums?"
@@ -58,8 +59,7 @@ def sign_in() -> str:
         }
     ).encode()
     request = urllib.request.Request(TOKEN_URL, data=form, headers={"Content-Type": "application/x-www-form-urlencoded"})
-    # The dev Keycloak has a self-signed certificate.
-    with urllib.request.urlopen(request, context=ssl._create_unverified_context(), timeout=30) as response:
+    with urllib.request.urlopen(request, timeout=30) as response:
         return json.load(response)["access_token"]
 
 
