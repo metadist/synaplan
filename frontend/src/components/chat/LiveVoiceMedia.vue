@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import LiveVoiceMediaPending from '@/components/chat/LiveVoiceMediaPending.vue'
 import { useMediaSrc } from '@/services/api/mediaAuth'
 import type { LiveStageMediaItem } from '@/utils/liveStageMedia'
 
@@ -44,8 +45,9 @@ watch(
       class="live-voice-media__item"
       data-testid="item-live-voice-media"
     >
+      <LiveVoiceMediaPending v-if="item.pending" :type="item.type" />
       <video
-        v-if="item.type === 'video'"
+        v-else-if="item.type === 'video'"
         class="live-voice-media__content"
         :src="mediaSrc(item.url)"
         :poster="item.poster ? mediaSrc(item.poster) : undefined"

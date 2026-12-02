@@ -3,16 +3,34 @@ import type { Message } from '@/stores/history'
 export interface LiveStageMediaItem {
   id: string
   type: 'image' | 'video'
+  /** Empty while the picture or video is still being made. */
   url: string
+  /** The render is running: the stage shows a placeholder in its place. */
+  pending?: true
   alt?: string
   poster?: string
 }
 
+type StageType = LiveStageMediaItem['type']
+
+function isStageType(type: string | undefined): type is StageType {
+  return type === 'image' || type === 'video'
+}
+
+/** A render that is still running and has not been lost by the server. */
+function pendingType(message: Message): StageType | null {
+  const job = message.mediaJob
+  if (!job || job.state !== 'running' || job.lost === true) return null
+  return isStageType(job.type) ? job.type : null
+}
+
 /**
  * The pictures and videos a live conversation shows on the phone: those of
- * the latest question that has any ready. Older ones stay until a newer
- * question's media is ready, then they give way. Messages that were in the
- * chat before the conversation started are left out.
+ * the latest question that has any ready or in the making. A render that is
+ * still running shows as a placeholder, which the result replaces. Older
+ * media stays until a newer question has something to show, then it gives
+ * way. Messages that were in the chat before the conversation started are
+ * left out.
  */
 export function liveStageMedia(
   messages: readonly Message[],
@@ -30,8 +48,9 @@ export function liveStageMedia(
       continue
     }
     if (before.has(message.id)) continue
+    const ready = turn.length
     message.parts.forEach((part, index) => {
-      if ((part.type !== 'image' && part.type !== 'video') || !part.url) return
+      if (!isStageType(part.type) || !part.url) return
       turn.push({
         id: part.partId ?? `${message.id}:${index}`,
         type: part.type,
@@ -40,6 +59,8 @@ export function liveStageMedia(
         ...(part.poster ? { poster: part.poster } : {}),
       })
     })
+    const pending = turn.length === ready ? pendingType(message) : null
+    if (pending) turn.push({ id: `${message.id}:pending`, type: pending, url: '', pending: true })
   }
   close()
   return latest

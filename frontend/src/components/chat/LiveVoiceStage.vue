@@ -25,7 +25,13 @@ const media = computed(() => props.media ?? [])
     data-testid="section-live-voice-stage"
   >
     <div class="live-voice-stage__orb">
-      <LiveVoiceOrb :phase="phase" :mic-level="micLevel" :out-level="outLevel" :muted="muted" />
+      <LiveVoiceOrb
+        :phase="phase"
+        :mic-level="micLevel"
+        :out-level="outLevel"
+        :muted="muted"
+        :compact="media.length > 0"
+      />
     </div>
     <div class="live-voice-stage__copy flex flex-col items-center gap-1">
       <p
@@ -92,7 +98,7 @@ const media = computed(() => props.media ?? [])
 
   .live-voice-stage--media .live-voice-stage__orb {
     top: var(--live-orb-raised-top);
-    transform: translate(-50%, -50%) scale(0.34);
+    transform: translate(-50%, -50%) scale(0.4);
   }
 
   .live-voice-stage--media .live-voice-stage__copy {

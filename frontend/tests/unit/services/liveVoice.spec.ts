@@ -220,6 +220,12 @@ describe('live voice orb', () => {
     expect(orbBreath('ended', 1)).toBe(0)
   })
 
+  it('swells further when it is shown small next to a picture', () => {
+    expect(orbScale('listening', 0, true)).toBe(1)
+    expect(orbScale('listening', 1, true)).toBeCloseTo(1.8)
+    expect(orbScale('ended', 1, true)).toBeLessThan(1)
+  })
+
   it('makes quiet speech visible', () => {
     expect(orbEnergy(0.16)).toBeCloseTo(0.4)
     expect(orbEnergy(-1)).toBe(0)

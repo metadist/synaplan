@@ -47,4 +47,16 @@ describe('LiveVoiceMedia in the app', () => {
 
     expect(reloadMedia).toHaveBeenCalledTimes(1)
   })
+
+  it('shows a placeholder with a status for a picture that is still being made', () => {
+    const wrapper = mount(LiveVoiceMedia, {
+      props: { items: [{ id: 'a:pending', type: 'image', url: '', pending: true }] },
+      global: { plugins: [i18n] },
+    })
+
+    const pending = wrapper.get('[data-testid="pending-live-voice-media-image"]')
+    expect(pending.attributes('role')).toBe('status')
+    expect(pending.text()).toContain('message.mediaJob.title.image')
+    expect(wrapper.find('[data-testid="img-live-voice-media"]').exists()).toBe(false)
+  })
 })

@@ -70,4 +70,43 @@ describe('liveStageMedia', () => {
 
     expect(liveStageMedia(messages, new Set())).toEqual([])
   })
+
+  const rendering = (id: string, state: string, type = 'image', lost = false): Message =>
+    ({
+      ...message(id, 'assistant', [{ type: 'text', content: '' }]),
+      mediaJob: { jobId: `job-${id}`, type, state, lost },
+    }) as Message
+
+  it('shows a placeholder while a picture is being made, in place of the old one', () => {
+    const messages = [
+      question('u1'),
+      message('a1', 'assistant', [image('/one.png')]),
+      question('u2'),
+      rendering('a2', 'running'),
+    ]
+
+    expect(liveStageMedia(messages, new Set())).toEqual([
+      { id: 'a2:pending', type: 'image', url: '', pending: true },
+    ])
+  })
+
+  it('replaces the placeholder with the finished picture', () => {
+    const done = { ...rendering('a2', 'done'), parts: [image('/new.png')] } as Message
+
+    const shown = liveStageMedia([question('u2'), done], new Set())
+
+    expect(shown.map((item) => [item.url, item.pending])).toEqual([['/new.png', undefined]])
+  })
+
+  it('shows no placeholder for a failed, lost or audio render', () => {
+    const messages = [
+      question('u1'),
+      rendering('a1', 'failed'),
+      rendering('a2', 'cancelled'),
+      rendering('a3', 'running', 'image', true),
+      rendering('a4', 'running', 'audio'),
+    ]
+
+    expect(liveStageMedia(messages, new Set())).toEqual([])
+  })
 })
