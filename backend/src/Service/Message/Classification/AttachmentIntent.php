@@ -127,7 +127,7 @@ final readonly class AttachmentIntent
                 'skip_sorting' => true,
             ];
         }
-        if ($this->requestsFileProduction($message, $text)) {
+        if ($this->requestsFileProduction($message, $text) || AttachedDocumentRequest::rewrites($message, $text)) {
             // Producing a NEW file from the attachment (chart from a
             // table, cleaned export) is not analysis — let the turn fall
             // through to the sorter. The multi_step force there sends it
@@ -171,7 +171,7 @@ final readonly class AttachmentIntent
     private function attachmentDocumentFileIntent(Message $message): ?string
     {
         $text = trim((string) $message->getText());
-        if ('' === $text) {
+        if ('' === $text || AttachedDocumentRequest::rewrites($message, $text)) {
             return null;
         }
 
