@@ -92,3 +92,17 @@ test('only main writes the caches a pull request reads', () => {
     /cache-to: \$\{\{ github\.event_name != 'pull_request' && 'type=gha,mode=max,scope=amd64' \|\| '' \}\}/
   )
 })
+
+test('PHPUnit gets one database copy per worker, the same number as make test', () => {
+  const backend = jobs().get('backend').body
+  const copies = backend.match(/sh -s -- (\d+) < scripts\/clone-test-databases\.sh/)?.[1]
+  const workers = backend.match(/run: php vendor\/bin\/paratest --processes=(\d+)$/m)?.[1]
+  assert.ok(copies, 'the backend job copies the test database')
+  assert.equal(workers, copies)
+  assert.ok(
+    backend.indexOf('clone-test-databases.sh') < backend.indexOf('vendor/bin/paratest'),
+    'the copies exist before the workers start'
+  )
+  const makefile = readFileSync(new URL('../backend/Makefile', import.meta.url), 'utf8')
+  assert.equal(makefile.match(/^TEST_PROCESSES \?= (\d+)$/m)?.[1], workers)
+})

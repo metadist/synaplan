@@ -910,9 +910,20 @@ jobs:
         # StorageQuotaService, MessageController, SummaryController, etc.
         run: php bin/console app:seed --no-interaction
 
+      # One database per ParaTest worker, copied from the one the steps above
+      # prepared. The script runs inside the service container, which has the
+      # client tools and the root password.
+      - name: Copy the test database for each worker
+        env:
+          DB_CONTAINER: ${{ job.services.mysql.id }}
+        run: docker exec -i "$DB_CONTAINER" sh -s -- 4 < scripts/clone-test-databases.sh
+
+      # Four workers for the runner's four cores. Each one gets TEST_TOKEN=1..4
+      # and doctrine.yaml appends it to the database name. `make -C backend
+      # test` runs the same split locally.
       - name: Run PHPUnit tests
         working-directory: backend
-        run: php bin/phpunit
+        run: php vendor/bin/paratest --processes=4
 
       - name: Run migrations-bootstrap bash tests
         run: bash _docker/backend/tests/test-migrations-bootstrap.sh
