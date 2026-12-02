@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Service\Multitask;
 use App\Service\Multitask\Plan\TaskPlan;
 use App\Service\Multitask\TaskPlanStore;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Result;
+use Doctrine\DBAL\Statement;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -24,6 +26,49 @@ final class TaskPlanStoreTest extends TestCase
         $this->connection->method('transactional')
             ->willReturnCallback(fn (callable $fn): mixed => $fn($this->connection));
         $this->store = new TaskPlanStore($this->connection, $this->createMock(LoggerInterface::class));
+    }
+
+    public function testThePreviousTurnsReadsComeWithTheirLabelAndArguments(): void
+    {
+        $bound = [];
+        $result = $this->createMock(Result::class);
+        $result->method('fetchFirstColumn')->willReturn([
+            '{"query":"OpenCloud · search","step_input":"{\"arguments\":{\"type\":\"audio\"}}","text":"16 matches"}',
+            '{"query":"OpenCloud · list_spaces"}',
+            'not json',
+        ]);
+        $statement = $this->createMock(Statement::class);
+        $statement->method('bindValue')->willReturnCallback(static function (string $name, mixed $value) use (&$bound): void {
+            $bound[$name] = $value;
+        });
+        $statement->method('executeQuery')->willReturn($result);
+        $this->connection->expects(self::once())->method('prepare')->with(self::stringContains('BMESSAGE_TASKS'))->willReturn($statement);
+
+        self::assertSame(
+            [['query' => 'OpenCloud · search', 'input' => '{"arguments":{"type":"audio"}}']],
+            $this->store->previousConnectionReads(31, 512),
+        );
+        self::assertSame(['chat' => 31, 'message' => 512, 'in' => 'IN', 'fetch' => 'mcp_fetch', 'done' => 'done'], $bound);
+    }
+
+    public function testWhetherThePreviousTurnUsedAConnection(): void
+    {
+        $used = $this->createMock(Result::class);
+        $used->method('fetchOne')->willReturnOnConsecutiveCalls(1, false);
+        $statement = $this->createMock(Statement::class);
+        $statement->method('executeQuery')->willReturn($used);
+        $this->connection->method('prepare')->willReturn($statement);
+
+        self::assertTrue($this->store->previousTurnUsedConnection(31, 512));
+        self::assertFalse($this->store->previousTurnUsedConnection(31, 512));
+    }
+
+    public function testAFailedLookBackIsNoPreviousTurn(): void
+    {
+        $this->connection->method('prepare')->willThrowException(new \RuntimeException('db down'));
+
+        self::assertFalse($this->store->previousTurnUsedConnection(31, 512));
+        self::assertSame([], $this->store->previousConnectionReads(31, 512));
     }
 
     public function testPersistsOneRowPerNode(): void

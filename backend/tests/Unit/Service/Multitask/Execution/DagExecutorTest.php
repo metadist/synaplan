@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Multitask\Execution;
 
+use App\Entity\McpServerConfig;
 use App\Entity\Message;
+use App\Repository\McpServerConfigRepository;
 use App\Service\Exception\StreamCancelledException;
+use App\Service\Mcp\McpToolRegistry;
 use App\Service\Multitask\Execution\DagExecutor;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
@@ -16,6 +19,8 @@ use App\Service\Multitask\Execution\Parallel\SettledMediaNodeJob;
 use App\Service\Multitask\Execution\Recovery\EmptyResultDetector;
 use App\Service\Multitask\Execution\Recovery\QueryRelaxer;
 use App\Service\Multitask\Execution\Recovery\SearchRecovery;
+use App\Service\Multitask\Execution\Recovery\ToolArgumentRepair;
+use App\Service\Multitask\Execution\Recovery\ToolCallRecovery;
 use App\Service\Multitask\Execution\ResultAssembler;
 use App\Service\Multitask\Execution\RunnerRegistry;
 use App\Service\Multitask\Execution\TaskRunner;
@@ -1064,5 +1069,61 @@ final class DagExecutorTest extends TestCase
         self::assertSame('Metadist', $retrying[0]['metadata']['query'] ?? null);
         $cards = $result['metadata']['task_plan_render']['cards'] ?? [];
         self::assertSame('Metadist', $cards[0]['recovery']['matched_query'] ?? null);
+    }
+
+    public function testARefusedReadIsCorrectedOnceBeforeTheAnswer(): void
+    {
+        $sent = ['aggregations' => [['field' => 'audio.artist', 'metric' => 'sum']]];
+        $corrected = ['aggregations' => [['field' => 'audio.artist', 'subAggregations' => [['field' => 'audio.duration', 'metric' => 'sum']]]]];
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'mcp_fetch', 'inputs' => ['arguments' => $sent], 'params' => ['server_id' => 95, 'tool' => 'search']],
+                ['id' => 'n2', 'capability' => 'chat', 'depends_on' => ['n1'], 'inputs' => ['text' => '$n1.text']],
+            ],
+        ]);
+        $runner = $this->runner(static function (TaskNode $node, NodeContext $context) use ($sent): NodeResult {
+            if (Capability::Chat === $node->capability) {
+                return NodeResult::ok('Rammstein plays longest: '.$context->resolveInputs($node)['text']);
+            }
+            if ($node->inputs['arguments'] === $sent) {
+                return NodeResult::reportableFailure('OpenCloud reported an error: metric aggregation needs a numeric field', [
+                    'query' => 'OpenCloud · search',
+                    ToolCallRecovery::META => ['arguments' => $sent, 'error' => 'metric aggregation needs a numeric field', 'problems' => []],
+                ]);
+            }
+
+            return NodeResult::ok('Rammstein: 1403840', [], ['query' => 'OpenCloud · search']);
+        });
+        $repair = $this->createMock(ToolArgumentRepair::class);
+        $repair->expects(self::once())->method('correct')->willReturn($corrected);
+        $server = (new McpServerConfig())->setUserId(4)->setName('OpenCloud')->setUrl('http://opencloud-mcp:8090/mcp')->setEnabled(true);
+        (new \ReflectionProperty($server, 'id'))->setValue($server, 95);
+        $servers = $this->createMock(McpServerConfigRepository::class);
+        $servers->method('findByIdAndUser')->willReturn($server);
+        $registry = $this->createMock(McpToolRegistry::class);
+        $registry->method('refresh')->willReturn([['name' => 'search', 'description' => 'Search', 'inputSchema' => ['type' => 'object'], 'annotations' => []]]);
+        $executor = new DagExecutor(
+            new RunnerRegistry([$runner]),
+            new ResultAssembler(),
+            $this->dispatcher(),
+            $this->config(false, 3),
+            $this->createMock(LoggerInterface::class),
+            $this->passthroughRecovery(),
+            new ToolCallRecovery($repair, $servers, $registry, new NullLogger()),
+        );
+
+        $events = [];
+        $result = $executor->execute($plan, $this->context(), static function (array $event) use (&$events): void {
+            $events[] = $event;
+        });
+
+        self::assertSame('Rammstein plays longest: Rammstein: 1403840', $result['content']);
+        self::assertSame('done', $result['node_statuses']['n1']);
+        $retrying = array_values(array_filter($events, static fn (array $event): bool => true === ($event['metadata']['retrying'] ?? false)));
+        self::assertCount(1, $retrying);
+        self::assertSame('n1', $retrying[0]['metadata']['node_id']);
+        $cards = $result['metadata']['task_plan_render']['cards'] ?? [];
+        self::assertSame(json_encode(['arguments' => $corrected], \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE), $cards[0]['step_input'] ?? null, 'the card shows the call that ran');
     }
 }

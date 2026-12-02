@@ -10,6 +10,7 @@ use App\Repository\UserRepository;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\ModelConfigService;
 use App\Service\Multitask\Execution\Recovery\QueryRelaxer;
+use App\Service\Multitask\Execution\Recovery\RecoveryModelCall;
 use App\Service\RateLimitService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -94,14 +95,14 @@ final class QueryRelaxerTest extends TestCase
         $models = $this->createMock(ModelConfigService::class);
         $models->method('getDefaultModel')->willReturn(null);
 
-        $relaxer = new QueryRelaxer(
+        $relaxer = new QueryRelaxer(new RecoveryModelCall(
             $ai,
             $this->createMock(PromptRepository::class),
             $models,
             $this->createMock(UserRepository::class),
             $this->createMock(RateLimitService::class),
             new NullLogger(),
-        );
+        ));
 
         self::assertNull($relaxer->suggest('Metadsit', 'notion-search', ['query' => 'Metadsit'], [], 7));
     }
@@ -136,13 +137,13 @@ final class QueryRelaxerTest extends TestCase
         $models->method('getProviderForModel')->willReturn('test');
         $models->method('getModelName')->willReturn('sort-test');
 
-        return new QueryRelaxer(
+        return new QueryRelaxer(new RecoveryModelCall(
             $ai,
             $this->createMock(PromptRepository::class),
             $models,
             $this->createMock(UserRepository::class),
             $this->createMock(RateLimitService::class),
             new NullLogger(),
-        );
+        ));
     }
 }

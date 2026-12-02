@@ -43,6 +43,11 @@ final readonly class SearchRecovery
         if (!in_array($node->capability, self::READS, true) || !$this->detector->isEmpty($result)) {
             return $result;
         }
+        // Its arguments were rewritten once already; widening them again
+        // would search for something the plan did not ask for.
+        if (true === ($result->metadata[ToolCallRecovery::META_CORRECTED] ?? false)) {
+            return $result;
+        }
         // A wider query can match a different item. When a write step uses
         // this result, that would change the wrong page, ticket or file.
         if (null !== $plan && self::feedsWrite($plan, $node->id)) {

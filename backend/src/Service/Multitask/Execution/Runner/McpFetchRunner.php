@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
+use App\AI\Provider\ConnectedSystemSortVote;
 use App\Entity\McpServerConfig;
+use App\Entity\Message;
 use App\Repository\McpServerConfigRepository;
-use App\Service\Mcp\AtlassianToolArguments;
+use App\Service\Mcp\McpArgumentCheck;
 use App\Service\Mcp\McpArgumentSchema;
 use App\Service\Mcp\McpClient;
 use App\Service\Mcp\McpClientConfig;
+use App\Service\Mcp\McpFetchArguments;
+use App\Service\Mcp\McpToolPrompt;
 use App\Service\Mcp\McpToolRegistry;
-use App\Service\Mcp\Notion\NotionFetchArguments;
 use App\Service\Mcp\Notion\NotionImageAttach;
 use App\Service\Mcp\Notion\NotionImagePlan;
 use App\Service\Mcp\Notion\NotionReadPlan;
@@ -19,11 +22,13 @@ use App\Service\Mcp\Notion\NotionToolHints;
 use App\Service\Mcp\Permissions\McpToolPermissions;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\Recovery\ToolCallRecovery;
 use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
+use App\Service\Multitask\TaskPlanStore;
 use App\Service\Prompt\PromptService;
 use App\Service\Tool\Execution\GateRequest;
 use App\Service\Tool\Execution\McpToolExecutor;
@@ -65,21 +70,18 @@ final readonly class McpFetchRunner implements TaskRunner
     /** Cap on the formatted node output (token control, like url_fetch). */
     private const MAX_OUTPUT_CHARS = 12000;
     private const MAX_BLOCKED_NAMES = 10;
-    /** How much of a tool's description the planner reads. */
-    private const MAX_DESCRIPTION_CHARS = 400;
-    /** How many argument names of a tool the planner reads. */
-    private const MAX_ARGUMENT_NAMES = 24;
-    /** How much of a nested field's description the planner reads. */
-    private const MAX_NESTED_DESCRIPTION_CHARS = 240;
-    /** A nested argument's schema goes to the planner up to this size and depth. */
-    private const MAX_SCHEMA_CHARS = 8000;
-    /** How much of a description the planner reads of the paired cloud's own server. */
-    private const MAX_FULL_DESCRIPTION_CHARS = 1500;
-    private const MAX_SCHEMA_DEPTH = 8;
+    /** Characters of tool schemas the planner reads, over all connections (about 6000 tokens). */
+    private const SCHEMA_BUDGET_CHARS = 24000;
+    /** How much of the server's error the step that corrects the call reads. */
+    private const MAX_TOOL_ERROR_CHARS = 2000;
+    /** How much of an earlier call's arguments the planner reads. */
+    private const MAX_EARLIER_INPUT_CHARS = 1500;
 
     private ToolInvokerSlot $toolInvoker;
 
     private McpToolPermissions $permissions;
+
+    private McpToolPrompt $toolPrompt;
 
     public function __construct(
         private McpClient $client,
@@ -89,12 +91,13 @@ final readonly class McpFetchRunner implements TaskRunner
         private MultitaskRoutingConfig $routingConfig,
         private PromptService $promptService,
         private LoggerInterface $logger,
-        private AtlassianToolArguments $atlassianArguments,
-        private NotionFetchArguments $notionFetch,
+        private McpFetchArguments $fetchArguments,
         private NotionImageAttach $images,
+        private ?TaskPlanStore $plans = null,
     ) {
         $this->toolInvoker = new ToolInvokerSlot();
         $this->permissions = new McpToolPermissions();
+        $this->toolPrompt = new McpToolPrompt();
     }
 
     #[Required]
@@ -156,8 +159,10 @@ final readonly class McpFetchRunner implements TaskRunner
         }
 
         // The tool must actually exist on the server (hallucination guard) and
-        // must not declare itself mutating (pull-only v1, plan 09 §2.4).
-        $catalogTool = $this->findTool($server, $tool);
+        // must not declare itself mutating (pull-only v1, plan 09 §2.4). A
+        // server updated since its tool list was kept is asked once more.
+        $catalogTool = $this->findTool($this->toolRegistry->toolsFor($server), $tool)
+            ?? $this->findTool($this->freshTools($server), $tool);
         if (null === $catalogTool) {
             return NodeResult::failed(sprintf("the tool '%s' does not exist on this connection", $tool));
         }
@@ -165,14 +170,8 @@ final readonly class McpFetchRunner implements TaskRunner
             return NodeResult::failed(sprintf("the tool '%s' can modify data and is not allowed (read-only)", $tool));
         }
 
-        $sourceText = (string) $context->message->getText();
         $arguments = McpArgumentSchema::clean(
-            $this->notionFetch->complete(
-                $server,
-                $catalogTool,
-                $this->atlassianArguments->complete($server, $catalogTool, $this->resolveArguments($node, $context), $sourceText),
-                $sourceText,
-            ),
+            $this->fetchArguments->complete($server, $catalogTool, $this->resolveArguments($node, $context), (string) $context->message->getText()),
             $catalogTool['inputSchema'],
         );
 
@@ -184,11 +183,12 @@ final readonly class McpFetchRunner implements TaskRunner
             return $this->images->attach($server, $tool, $arguments, $this->language($context));
         }
 
-        return $this->callTool($context, $node, $server, $serverId, $tool, $arguments, (int) $userId);
+        return $this->callTool($context, $node, $server, $serverId, $tool, $arguments, (int) $userId, McpArgumentCheck::problems($arguments, $catalogTool['inputSchema']));
     }
 
     /**
-     * @param array<string, mixed> $arguments
+     * @param array<string, mixed>                    $arguments
+     * @param list<array{kind: string, text: string}> $problems  what the tool's schema says is wrong with the arguments
      */
     private function callTool(
         NodeContext $context,
@@ -198,6 +198,7 @@ final readonly class McpFetchRunner implements TaskRunner
         string $tool,
         array $arguments,
         int $userId,
+        array $problems,
     ): NodeResult {
         $gateName = sprintf('mcp:%d:%s', $serverId, $tool);
         $runId = is_numeric($context->options['saved_task_run_id'] ?? null) ? (int) $context->options['saved_task_run_id'] : 0;
@@ -251,7 +252,11 @@ final readonly class McpFetchRunner implements TaskRunner
         $content = is_array($outcome->details['content'] ?? null) ? $outcome->details['content'] : [];
         $text = $this->formatContent($content);
         if (true === ($outcome->details['toolError'] ?? false)) {
-            return $this->reportedError($serverId, $server->getName(), $tool, $text);
+            $failure = $this->reportedError($serverId, $server->getName(), $tool, $text);
+
+            return new NodeResult($failure->status, $failure->text, $failure->files, $failure->metadata + [
+                ToolCallRecovery::META => ['arguments' => $arguments, 'error' => mb_substr($text, 0, self::MAX_TOOL_ERROR_CHARS), 'problems' => $problems],
+            ], $failure->error);
         }
         if ('' === trim($text)) {
             return $this->failReported(
@@ -269,7 +274,13 @@ final readonly class McpFetchRunner implements TaskRunner
             'chars' => mb_strlen($text),
         ]);
 
-        return NodeResult::ok($text, [], $this->callMetadata($serverId, $server->getName(), $tool));
+        // A server drops fields its schema does not have without a word, and
+        // answers a different question than the one asked.
+        $ignored = array_values(array_filter($problems, static fn (array $problem): bool => McpArgumentCheck::UNKNOWN_FIELD === $problem['kind']));
+
+        return NodeResult::ok($text, [], $this->callMetadata($serverId, $server->getName(), $tool) + ([] === $ignored ? [] : [
+            ToolCallRecovery::META => ['arguments' => $arguments, 'problems' => $ignored],
+        ]));
     }
 
     /**
@@ -363,53 +374,63 @@ final readonly class McpFetchRunner implements TaskRunner
             return null;
         }
         $allowlist = $this->serverAllowlist($topicMetadata);
+        $messageText = is_string($context['message_text'] ?? null) ? $context['message_text'] : '';
 
-        $lines = [];
+        $servers = [];
+        $offered = [];
+        $blocked = [];
+        $named = [];
         foreach ([...$this->toolRegistry->catalogForUser($userId), ...$this->toolRegistry->sharedCatalogFor($userId)] as $entry) {
             $server = $entry['server'];
             $serverId = (int) $server->getId();
             if (null !== $allowlist && !in_array($serverId, $allowlist, true)) {
                 continue;
             }
-
-            $tools = [];
-            $blocked = [];
+            $servers[$serverId] = $server;
+            $offered[$serverId] = [];
+            $blocked[$serverId] = [];
             foreach ($entry['tools'] as $tool) {
                 if (PolicyOutcome::Block === $this->permissions->outcome($server, $tool['name'], SideEffect::Read)) {
                     // The name comes from the remote server: one line, so it cannot start a new prompt line.
-                    $blocked[] = $this->oneLine($tool['name']);
+                    $blocked[$serverId][] = McpToolPrompt::oneLine($tool['name'], 140);
                     continue;
                 }
-                if ($this->isMutatingTool($tool['annotations'])) {
-                    continue;
+                if (!$this->isMutatingTool($tool['annotations'])) {
+                    $offered[$serverId][] = $tool;
                 }
-                if ($server->isOidc()) {
-                    // The paired cloud's own server, set up by the operator: the planner
-                    // reads its tools as the server describes them, description and
-                    // schema in full, so it can write arguments it would otherwise guess.
-                    $tools[] = $tool['name']
-                        .('' !== $tool['description'] ? ' — '.$this->oneLine($tool['description'], self::MAX_FULL_DESCRIPTION_CHARS) : '')
-                        .$this->renderSchema($tool['inputSchema']);
-                    continue;
-                }
-                $tools[] = $tool['name'].$this->renderArgumentHint($tool['inputSchema'])
-                    .$this->notionFetch->argumentHint($server->getUrl(), $tool['name'])
-                    .('' !== $tool['description'] ? ' — '.$this->oneLine($tool['description'], self::MAX_DESCRIPTION_CHARS) : '')
-                    .$this->renderNestedArguments($tool['inputSchema']);
             }
-            if ([] === $tools && [] === $blocked) {
+            if ('' !== $messageText && ConnectedSystemSortVote::containsWord($messageText, $server->getName())) {
+                $named[] = $serverId;
+            }
+        }
+        // A follow-up rarely names the connection again; the one the previous
+        // turn read gets its schemas first all the same.
+        $message = $context['message'] ?? null;
+        $earlier = $message instanceof Message ? $this->earlierReads($message, $servers) : [];
+        $toolLines = $this->toolPrompt->lines(
+            $offered,
+            array_values(array_unique([...$named, ...array_column($earlier, 'serverId')])),
+            self::SCHEMA_BUDGET_CHARS,
+            fn (int $serverId, string $tool): string => $this->fetchArguments->argumentHint($servers[$serverId]->getUrl(), $tool),
+        );
+
+        $lines = [];
+        foreach ($servers as $serverId => $server) {
+            if ([] === $toolLines[$serverId] && [] === $blocked[$serverId]) {
                 continue;
             }
-
             $lines[] = sprintf('    • server_id %d "%s" — tools:', $serverId, $server->getName());
-            foreach ($tools as $toolLine) {
+            if (in_array($serverId, $named, true)) {
+                $lines[] = '      (the message names this connection: read what it asks about here, not with web_search)';
+            }
+            foreach ($toolLines[$serverId] as $toolLine) {
                 $lines[] = '      - '.$toolLine;
             }
-            if ([] !== $blocked) {
+            if ([] !== $blocked[$serverId]) {
                 $lines[] = sprintf(
                     '      (blocked by the owner, never plan these: %s. If the request needs one, answer that it is blocked in the connection\'s Permissions.)',
-                    implode(', ', array_slice($blocked, 0, self::MAX_BLOCKED_NAMES))
-                        .(count($blocked) > self::MAX_BLOCKED_NAMES ? sprintf(' and %d more', count($blocked) - self::MAX_BLOCKED_NAMES) : ''),
+                    implode(', ', array_slice($blocked[$serverId], 0, self::MAX_BLOCKED_NAMES))
+                        .(count($blocked[$serverId]) > self::MAX_BLOCKED_NAMES ? sprintf(' and %d more', count($blocked[$serverId]) - self::MAX_BLOCKED_NAMES) : ''),
                 );
             }
         }
@@ -417,8 +438,54 @@ final readonly class McpFetchRunner implements TaskRunner
         if ([] === $lines) {
             return null;
         }
+        if ([] !== $earlier) {
+            $lines[] = '    The previous turn of this chat read these, and they answered it. For a follow-up about the same data, change one of them instead of starting over:';
+            foreach ($earlier as $read) {
+                $lines[] = sprintf('      - server_id %d tool %s with %s', $read['serverId'], $read['tool'], $read['input']);
+            }
+        }
 
         return "  Available connections for this user:\n".implode("\n", $lines);
+    }
+
+    /**
+     * The reads of the chat's previous turn that worked, for a follow-up: a
+     * planner that sees the call that answered "which artist plays longest"
+     * changes its sort for "and the shortest?" instead of starting over.
+     * Reads of a connection the planner is not offered are left out.
+     *
+     * @param array<int, McpServerConfig> $servers the connections the planner is offered
+     *
+     * @return list<array{serverId: int, tool: string, input: string}>
+     */
+    private function earlierReads(Message $message, array $servers): array
+    {
+        $chatId = $message->getChatId();
+        $messageId = $message->getId();
+        if (null === $this->plans || null === $chatId || null === $messageId) {
+            return [];
+        }
+        $byName = [];
+        foreach ($servers as $serverId => $server) {
+            $byName[$server->getName()] = $serverId;
+        }
+
+        $reads = [];
+        foreach ($this->plans->previousConnectionReads($chatId, $messageId) as $read) {
+            // The card label is "<connection> · <tool>"; a tool name has no " · ".
+            $split = mb_strrpos($read['query'], ' · ');
+            $serverId = false === $split ? null : ($byName[mb_substr($read['query'], 0, $split)] ?? null);
+            if (false === $split || null === $serverId) {
+                continue;
+            }
+            $reads[] = [
+                'serverId' => $serverId,
+                'tool' => McpToolPrompt::oneLine(mb_substr($read['query'], $split + 3), 140),
+                'input' => McpToolPrompt::oneLine($read['input'], self::MAX_EARLIER_INPUT_CHARS),
+            ];
+        }
+
+        return $reads;
     }
 
     /**
@@ -552,17 +619,35 @@ final readonly class McpFetchRunner implements TaskRunner
     }
 
     /**
+     * @param list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}> $tools
+     *
      * @return array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}|null
      */
-    private function findTool(McpServerConfig $server, string $tool): ?array
+    private function findTool(array $tools, string $tool): ?array
     {
-        foreach ($this->toolRegistry->toolsFor($server) as $candidate) {
+        foreach ($tools as $candidate) {
             if ($candidate['name'] === $tool) {
                 return $candidate;
             }
         }
 
         return null;
+    }
+
+    /**
+     * The server's tools as it lists them now; empty when it cannot be asked.
+     *
+     * @return list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}>
+     */
+    private function freshTools(McpServerConfig $server): array
+    {
+        try {
+            return $this->toolRegistry->refresh($server);
+        } catch (\Throwable $e) {
+            $this->logger->info('McpFetchRunner: tool list not refreshed', ['server_id' => $server->getId(), 'error' => $e->getMessage()]);
+
+            return [];
+        }
     }
 
     /**
@@ -636,138 +721,6 @@ final readonly class McpFetchRunner implements TaskRunner
         return $text;
     }
 
-    /**
-     * Compact `(arg1, arg2, …)` hint from a tool's JSON input schema.
-     *
-     * @param array<string, mixed> $inputSchema
-     */
-    private function renderArgumentHint(array $inputSchema): string
-    {
-        $properties = is_array($inputSchema['properties'] ?? null) ? $inputSchema['properties'] : [];
-        if ([] === $properties) {
-            return '';
-        }
-
-        $required = [];
-        foreach (is_array($inputSchema['required'] ?? null) ? $inputSchema['required'] : [] as $name) {
-            if (is_string($name)) {
-                $required[$name] = true;
-            }
-        }
-        $must = [];
-        $optional = [];
-        foreach ($properties as $name => $schema) {
-            if (!is_string($name)) {
-                continue;
-            }
-            if (isset($required[$name])) {
-                $must[] = $name;
-            } else {
-                $optional[] = $name;
-            }
-        }
-        $parts = [];
-        if ([] !== $must) {
-            $parts[] = implode(', ', array_slice($must, 0, self::MAX_ARGUMENT_NAMES));
-        }
-        if ([] !== $optional) {
-            $parts[] = 'optional: '.implode(', ', array_slice($optional, 0, self::MAX_ARGUMENT_NAMES));
-        }
-
-        return '('.implode('; ', $parts).')';
-    }
-
-    /**
-     * The arguments a name alone does not explain: an object, or a list of
-     * objects. The planner gets the JSON schema of each such argument, with
-     * every level and the descriptions, so it can write the argument instead
-     * of guessing its shape (for example aggregations with sub-aggregations).
-     * One prompt line per argument; the schema is JSON, so nothing the remote
-     * server wrote can start a new prompt line.
-     *
-     * @param array<string, mixed> $inputSchema
-     */
-    private function renderNestedArguments(array $inputSchema): string
-    {
-        $properties = is_array($inputSchema['properties'] ?? null) ? $inputSchema['properties'] : [];
-        $lines = '';
-        foreach ($properties as $name => $schema) {
-            if (!is_string($name) || !is_array($schema)) {
-                continue;
-            }
-            $object = is_array($schema['items'] ?? null) ? $schema['items'] : $schema;
-            if (!is_array($object['properties'] ?? null) || [] === $object['properties']) {
-                continue;
-            }
-            $json = json_encode($this->compactSchema($schema), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
-            if (!is_string($json) || mb_strlen($json) > self::MAX_SCHEMA_CHARS) {
-                continue;
-            }
-            $lines .= sprintf("\n          argument %s takes JSON of this schema: %s", $this->oneLine($name), $json);
-        }
-
-        return $lines;
-    }
-
-    /**
-     * The whole input schema of a tool as one prompt line of JSON. Empty when
-     * the tool takes nothing or the schema is too large to be worth its tokens.
-     *
-     * @param array<string, mixed> $inputSchema
-     */
-    private function renderSchema(array $inputSchema): string
-    {
-        if (!is_array($inputSchema['properties'] ?? null) || [] === $inputSchema['properties']) {
-            return '';
-        }
-        $json = json_encode($this->compactSchema($inputSchema, 0, self::MAX_FULL_DESCRIPTION_CHARS), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
-        if (!is_string($json) || mb_strlen($json) > self::MAX_SCHEMA_CHARS) {
-            return $this->renderArgumentHint($inputSchema).$this->renderNestedArguments($inputSchema);
-        }
-
-        return "\n          arguments, as JSON of this schema: ".$json;
-    }
-
-    /**
-     * What a planner needs of a JSON schema: types, descriptions, allowed
-     * values, required fields and the nested fields, nothing else.
-     *
-     * @param array<string, mixed> $schema
-     *
-     * @return array<string, mixed>
-     */
-    private function compactSchema(array $schema, int $depth = 0, int $descriptionChars = self::MAX_NESTED_DESCRIPTION_CHARS): array
-    {
-        $out = [];
-        if (isset($schema['type']) && (is_string($schema['type']) || is_array($schema['type']))) {
-            $out['type'] = $schema['type'];
-        }
-        if (is_string($schema['description'] ?? null) && '' !== $schema['description']) {
-            $out['description'] = $this->oneLine($schema['description'], $descriptionChars);
-        }
-        if (is_array($schema['enum'] ?? null)) {
-            $out['enum'] = array_slice(array_values($schema['enum']), 0, 20);
-        }
-        if (is_array($schema['required'] ?? null) && [] !== $schema['required']) {
-            $out['required'] = array_values($schema['required']);
-        }
-        if ($depth >= self::MAX_SCHEMA_DEPTH) {
-            return $out;
-        }
-        if (is_array($schema['properties'] ?? null)) {
-            foreach ($schema['properties'] as $field => $fieldSchema) {
-                if (is_string($field) && is_array($fieldSchema)) {
-                    $out['properties'][$field] = $this->compactSchema($fieldSchema, $depth + 1, $descriptionChars);
-                }
-            }
-        }
-        if (is_array($schema['items'] ?? null)) {
-            $out['items'] = $this->compactSchema($schema['items'], $depth + 1, $descriptionChars);
-        }
-
-        return $out;
-    }
-
     private function language(NodeContext $context): string
     {
         $classified = $context->classification['language'] ?? null;
@@ -777,12 +730,5 @@ final readonly class McpFetchRunner implements TaskRunner
         $stored = $context->message->getLanguage();
 
         return '' !== $stored ? $stored : 'en';
-    }
-
-    private function oneLine(string $text, int $max = 140): string
-    {
-        $line = trim((string) preg_replace('/\s+/', ' ', $text));
-
-        return mb_strlen($line) > $max ? mb_substr($line, 0, $max - 3).'…' : $line;
     }
 }

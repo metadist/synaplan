@@ -26,6 +26,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class TaskPlanStore
 {
+    /** How many of the previous turn's reads a follow-up's planner reads. */
+    private const MAX_EARLIER_READS = 4;
+
     public function __construct(
         private Connection $connection,
         private LoggerInterface $logger,
@@ -232,6 +235,83 @@ final readonly class TaskPlanStore
     }
 
     /**
+     * The reads of the turn before this message in its chat that worked: the
+     * `mcp_fetch` steps that finished, each with its card label ("OpenCloud ·
+     * search") and the arguments it ran with. Empty when it cannot be read.
+     *
+     * @return list<array{query: string, input: string}>
+     */
+    public function previousConnectionReads(int $chatId, int $messageId): array
+    {
+        try {
+            $statement = $this->connection->prepare(
+                'SELECT t.BRESULTREF FROM BMESSAGE_TASKS t
+                 WHERE t.BMESSAGEID = (SELECT MAX(m.BID) FROM BMESSAGES m WHERE m.BCHATID = :chat AND m.BID < :message AND m.BDIRECT = :in)
+                   AND t.BCAPABILITY = :fetch AND t.BSTATUS = :done
+                 ORDER BY t.BID ASC',
+            );
+            $statement->bindValue('chat', $chatId);
+            $statement->bindValue('message', $messageId);
+            $statement->bindValue('in', 'IN');
+            $statement->bindValue('fetch', Capability::McpFetch->value);
+            $statement->bindValue('done', 'done');
+            $refs = $statement->executeQuery()->fetchFirstColumn();
+        } catch (\Throwable $e) {
+            $this->logger->warning('TaskPlanStore: failed to read the previous turn', [
+                'chat_id' => $chatId,
+                'message_id' => $messageId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [];
+        }
+
+        $reads = [];
+        foreach ($refs as $ref) {
+            $decoded = $this->decodeResultPayload($ref);
+            $query = $decoded['query'] ?? null;
+            $input = $decoded['step_input'] ?? null;
+            if (is_string($query) && is_string($input)) {
+                $reads[] = ['query' => $query, 'input' => $input];
+            }
+        }
+
+        return array_slice($reads, 0, self::MAX_EARLIER_READS);
+    }
+
+    /**
+     * Whether the turn before this message in its chat read or wrote through
+     * a connected system (an `mcp_fetch` or `mcp_action` step). False when it
+     * cannot be read: a follow-up is then routed like any other message.
+     */
+    public function previousTurnUsedConnection(int $chatId, int $messageId): bool
+    {
+        try {
+            $statement = $this->connection->prepare(
+                'SELECT 1 FROM BMESSAGE_TASKS t
+                 WHERE t.BMESSAGEID = (SELECT MAX(m.BID) FROM BMESSAGES m WHERE m.BCHATID = :chat AND m.BID < :message AND m.BDIRECT = :in)
+                   AND t.BCAPABILITY IN (:fetch, :action)
+                 LIMIT 1',
+            );
+            $statement->bindValue('chat', $chatId);
+            $statement->bindValue('message', $messageId);
+            $statement->bindValue('in', 'IN');
+            $statement->bindValue('fetch', Capability::McpFetch->value);
+            $statement->bindValue('action', Capability::McpAction->value);
+
+            return false !== $statement->executeQuery()->fetchOne();
+        } catch (\Throwable $e) {
+            $this->logger->warning('TaskPlanStore: failed to read the previous turn', [
+                'chat_id' => $chatId,
+                'message_id' => $messageId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
+    }
+
+    /**
      * All persisted nodes for a message, including hidden assembler nodes.
      * Used to rehydrate a DAG resume.
      *
@@ -318,7 +398,7 @@ final readonly class TaskPlanStore
     }
 
     /**
-     * @return array{text?: string, url?: string, query?: string, resultsCount?: int, type?: string}
+     * @return array{text?: string, url?: string, query?: string, resultsCount?: int, type?: string, step_input?: string, step_output?: string, duration_ms?: int, step_output_truncated?: true, ask_user?: array<mixed>, folder_read?: array<mixed>, recovery?: array<mixed>}
      */
     private function decodeResultPayload(mixed $raw): array
     {
