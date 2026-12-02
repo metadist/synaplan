@@ -11,21 +11,20 @@ use App\Repository\ConfigRepository;
  * connections and their own custom tools. Nothing is shared until they
  * choose a level.
  *
- * One BCONFIG row per person (`HUB` / `SHARING`): a JSON object from the
- * service key (`mcp:<connection id>`, `custom:<tool id>`) to `read` or
- * `all`. Never an instance or group row: what a person shares is theirs.
+ * One BCONFIG row per shared service and person: group `HUB`, setting the
+ * service key (`mcp:<connection id>`, `custom:<tool id>`), value `read` or
+ * `all`; Off deletes the row. Changing one service never rewrites another,
+ * so two changes at once cannot bring back a level the person took away.
+ * Never an instance or group row: what a person shares is theirs.
  */
 final readonly class HubSharing
 {
     public const CONFIG_GROUP = 'HUB';
-    public const SETTING = 'SHARING';
     public const KIND_MCP = 'mcp';
     public const KIND_CUSTOM = 'custom';
 
     /** @var list<string> */
     public const KINDS = [self::KIND_MCP, self::KIND_CUSTOM];
-
-    private const MAX_ENTRIES = 500;
 
     public function __construct(
         private ConfigRepository $config,
@@ -42,16 +41,11 @@ final readonly class HubSharing
         if ($userId < 1) {
             return [];
         }
-        $raw = $this->config->getValue($userId, self::CONFIG_GROUP, self::SETTING);
-        $decoded = is_string($raw) && '' !== $raw ? json_decode($raw, true) : null;
-        if (!is_array($decoded)) {
-            return [];
-        }
 
         $levels = [];
-        foreach ($decoded as $key => $value) {
-            $level = is_string($value) ? HubLevel::tryFrom($value) : null;
-            if (is_string($key) && self::isKey($key) && null !== $level && HubLevel::Off !== $level) {
+        foreach ($this->config->ownValues($userId, self::CONFIG_GROUP) as $key => $value) {
+            $level = HubLevel::tryFrom($value);
+            if (self::isKey($key) && null !== $level && HubLevel::Off !== $level) {
                 $levels[$key] = $level;
             }
         }
@@ -70,20 +64,14 @@ final readonly class HubSharing
      */
     public function set(int $userId, string $kind, int $id, HubLevel $level): void
     {
-        $levels = $this->levels($userId);
         $key = self::key($kind, $id);
-        unset($levels[$key]);
-        if (HubLevel::Off !== $level) {
-            $levels[$key] = $level;
-        }
-        if ([] === $levels) {
-            $this->config->deleteValue($userId, self::CONFIG_GROUP, self::SETTING);
+        if (HubLevel::Off === $level) {
+            $this->config->deleteValue($userId, self::CONFIG_GROUP, $key);
 
             return;
         }
 
-        $stored = array_map(static fn (HubLevel $kept): string => $kept->value, array_slice($levels, -self::MAX_ENTRIES, null, true));
-        $this->config->setValue($userId, self::CONFIG_GROUP, self::SETTING, json_encode($stored, \JSON_THROW_ON_ERROR));
+        $this->config->upsertValue($userId, self::CONFIG_GROUP, $key, $level->value);
     }
 
     public static function key(string $kind, int $id): string

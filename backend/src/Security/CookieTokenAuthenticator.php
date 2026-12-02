@@ -36,6 +36,14 @@ use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPasspor
 class CookieTokenAuthenticator extends AbstractAuthenticator
 {
     /**
+     * Set on a request signed in with Synaplan's own session: the access
+     * cookie, or the same token as a Bearer header from the native app. The
+     * value says which (`cookie` or `bearer`). API keys, query tokens and
+     * tokens of other services never carry it.
+     */
+    public const SESSION_ATTRIBUTE = '_synaplan_session';
+
+    /**
      * `/api/v1/auth/*` routes that authenticate via the access cookie.
      * Every other path under that prefix is a credential exchange.
      *
@@ -149,6 +157,7 @@ class CookieTokenAuthenticator extends AbstractAuthenticator
                     'user_id' => $user->getId(),
                     'provider' => $oidcProvider,
                 ]);
+                $request->attributes->set(self::SESSION_ATTRIBUTE, 'cookie');
 
                 return new SelfValidatingPassport(
                     new UserBadge((string) $user->getId(), fn () => $user)
@@ -179,6 +188,7 @@ class CookieTokenAuthenticator extends AbstractAuthenticator
         }
 
         $this->tokenService->noteAccessToken($request, $payload);
+        $request->attributes->set(self::SESSION_ATTRIBUTE, $request->cookies->has(TokenService::ACCESS_COOKIE) ? 'cookie' : 'bearer');
 
         return new SelfValidatingPassport(
             new UserBadge((string) $userId, function (string $userIdentifier) {

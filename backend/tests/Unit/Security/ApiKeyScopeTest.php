@@ -102,6 +102,20 @@ final class ApiKeyScopeTest extends TestCase
         self::assertFalse(ApiKeyScope::isHubOnly([]));
     }
 
+    public function testOnlyAnMcpGrantOpensSynaplansOwnToolsNextToTheHub(): void
+    {
+        self::assertTrue(ApiKeyScope::grantsMcpServer([]), 'legacy full access');
+        self::assertTrue(ApiKeyScope::grantsMcpServer(['*']));
+        self::assertTrue(ApiKeyScope::grantsMcpServer(['desktop:mcp', 'hub:read']));
+        self::assertTrue(ApiKeyScope::grantsMcpServer(['desktop:*']));
+        self::assertFalse(ApiKeyScope::grantsMcpServer(['hub:write']));
+
+        foreach ([['hub:read', 'iam:read'], ['hub:write', 'compute:run', 'desktop:messages'], ['hub:read', 'messages:*']] as $scopes) {
+            self::assertFalse(ApiKeyScope::grantsMcpServer($scopes), implode(' ', $scopes));
+            self::assertTrue(ApiKeyScope::isHubOnly($scopes), 'another scope does not open the MCP server: '.implode(' ', $scopes));
+        }
+    }
+
     public function testAHubKeyReachesTheHubAndTheMcpServerButNeverTheSharingChoice(): void
     {
         foreach (['hub:read', 'hub:write'] as $scope) {

@@ -78,6 +78,20 @@ final class McpClientToolSourceTest extends TestCase
         self::assertSame(['mcp:9:search'], array_map(static fn ($tool): string => $tool->name, $tools));
     }
 
+    public function testWithConnectionIdsOnlyThoseAreAskedAndNoSharedOne(): void
+    {
+        $server = (new McpServerConfig())->setName('Company')->setUrl('https://crm.example.com/mcp');
+        (new \ReflectionProperty($server, 'id'))->setValue($server, 9);
+        $registry = $this->createMock(McpToolRegistry::class);
+        $registry->expects(self::once())->method('catalogForUser')->with(7, [9])->willReturn([['server' => $server, 'tools' => [$this->tool('search', true)]]]);
+        $registry->expects(self::never())->method('sharedCatalogFor');
+        $adapter = $this->createStub(McpToolCatalogAdapter::class);
+
+        $tools = (new McpClientToolSource($registry, $adapter, new McpToolPermissions()))->describe(7, [McpClientToolSource::CONTEXT_SERVER_IDS => [9, 'x']]);
+
+        self::assertSame(['mcp:9:search'], array_map(static fn ($tool): string => $tool->name, $tools));
+    }
+
     /**
      * @param list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}> $own
      * @param list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}> $shared

@@ -29,6 +29,7 @@ final class HubControllerTest extends WebTestCase
     private const KEY_READ = 'sk_hub_test_read_0000000000000000000000000000000000000000000001';
     private const KEY_WRITE = 'sk_hub_test_write_000000000000000000000000000000000000000000002';
     private const KEY_LEGACY = 'sk_hub_test_legacy_00000000000000000000000000000000000000000003';
+    private const KEY_MIXED = 'sk_hub_test_mixed_000000000000000000000000000000000000000000004';
     private const PROTOCOL_VERSION = '2025-11-25';
 
     private KernelBrowser $client;
@@ -47,12 +48,13 @@ final class HubControllerTest extends WebTestCase
         $config->setValue($userId, ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_CUSTOM_HTTP_ENABLED, '1');
         $config->setValue($userId, ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_APPROVALS_ENABLED, '1');
         $config->deleteValue($userId, ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_HUB_ENABLED);
-        $config->deleteValue($userId, HubSharing::CONFIG_GROUP, HubSharing::SETTING);
+        $this->share([]);
         $this->weatherId = $this->customTool('hub_weather', 'Weather', 'read', null);
         $this->noteId = $this->customTool('hub_post_note', 'Post note', 'write', ['type' => 'object', 'properties' => ['text' => ['type' => 'string']]]);
         $this->key(self::KEY_READ, ['hub:read']);
         $this->key(self::KEY_WRITE, ['hub:write']);
         $this->key(self::KEY_LEGACY, []);
+        $this->key(self::KEY_MIXED, ['hub:read', 'iam:read']);
     }
 
     public function testWhatIsSharedIsChosenInTheBrowserOnly(): void
@@ -71,7 +73,16 @@ final class HubControllerTest extends WebTestCase
         $this->client->request('PUT', '/api/v1/hub/sharing/custom/999999999', server: ['CONTENT_TYPE' => 'application/json'], content: '{"level":"all"}');
         self::assertResponseStatusCodeSame(404);
 
+        $this->client->request('PUT', '/api/v1/hub/sharing/custom/'.$this->noteId, server: ['CONTENT_TYPE' => 'application/json'], content: '{"level":"all"}');
+        $this->client->request('PUT', '/api/v1/hub/sharing/custom/'.$this->weatherId, server: ['CONTENT_TYPE' => 'application/json'], content: '{"level":"off"}');
+        $this->client->request('GET', '/api/v1/hub/sharing');
+        $levels = array_column(array_filter($this->json()['services'], static fn (array $service): bool => 'custom' === $service['kind']), 'level', 'id');
+        self::assertSame(['off', 'all'], [$levels[$this->weatherId], $levels[$this->noteId]], 'each service keeps its own level');
+
+        $token = $this->authenticateClient($this->client, $this->user);
         $this->client->getCookieJar()->clear();
+        $this->client->request('PUT', '/api/v1/hub/sharing/custom/'.$this->weatherId.'?token='.$token, server: ['CONTENT_TYPE' => 'application/json'], content: '{"level":"all"}');
+        self::assertResponseStatusCodeSame(403, 'a token in the address is not the session');
         foreach ([self::KEY_WRITE, self::KEY_LEGACY] as $key) {
             $this->client->request('PUT', '/api/v1/hub/sharing/custom/'.$this->noteId, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_API_KEY' => $key], content: '{"level":"all"}');
             self::assertResponseStatusCodeSame(403, 'no key widens what it reaches');
@@ -146,6 +157,8 @@ final class HubControllerTest extends WebTestCase
         $legacy = $this->mcpTools(self::KEY_LEGACY);
         self::assertContains('synaplan_chat', $legacy);
         self::assertNotContains($this->hubName('weather'), $legacy, 'a legacy key does not inherit the hub');
+
+        self::assertSame([$this->hubName('weather')], $this->mcpTools(self::KEY_MIXED), 'another scope next to the hub does not open Synaplan\'s own tools');
 
         $session = $this->mcpSession(self::KEY_WRITE);
         $result = $this->rpc(['jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/call', 'params' => ['name' => $this->hubName('post_note'), 'arguments' => ['text' => 'hi']]], self::KEY_WRITE, $session);
@@ -224,7 +237,14 @@ final class HubControllerTest extends WebTestCase
      */
     private function share(array $levels): void
     {
-        $this->config()->setValue((int) $this->user->getId(), HubSharing::CONFIG_GROUP, HubSharing::SETTING, (string) json_encode($levels));
+        $userId = (int) $this->user->getId();
+        $config = $this->config();
+        foreach (array_keys($config->ownValues($userId, HubSharing::CONFIG_GROUP)) as $service) {
+            $config->deleteValue($userId, HubSharing::CONFIG_GROUP, $service);
+        }
+        foreach ($levels as $service => $level) {
+            $config->upsertValue($userId, HubSharing::CONFIG_GROUP, $service, $level);
+        }
     }
 
     /**

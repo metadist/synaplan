@@ -161,13 +161,21 @@ final readonly class McpToolRegistry
 
     /**
      * Every enabled server of a user with its cached tools — the shape the
-     * planner sub-catalog renders from.
+     * planner sub-catalog renders from. With $onlyServerIds, only those
+     * servers are asked for their tools.
+     *
+     * @param list<int>|null $onlyServerIds
      *
      * @return list<array{server: McpServerConfig, tools: list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}>}>
      */
-    public function catalogForUser(int $userId): array
+    public function catalogForUser(int $userId, ?array $onlyServerIds = null): array
     {
-        return array_map(fn (McpServerConfig $server): array => ['server' => $server, 'tools' => $this->toolsFor($server)], $this->availableServersFor($userId));
+        $servers = $this->availableServersFor($userId);
+        if (null !== $onlyServerIds) {
+            $servers = array_values(array_filter($servers, static fn (McpServerConfig $server): bool => \in_array((int) $server->getId(), $onlyServerIds, true)));
+        }
+
+        return array_map(fn (McpServerConfig $server): array => ['server' => $server, 'tools' => $this->toolsFor($server)], $servers);
     }
 
     /**
