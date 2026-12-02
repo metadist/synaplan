@@ -44,7 +44,7 @@ final class TaskPlanStorePreviousTurnTest extends KernelTestCase
 
         self::assertTrue($this->store->previousTurnUsedConnection((int) $chat->getId(), (int) $followUp->getId()));
         self::assertSame(
-            [['query' => 'OpenCloud · search', 'input' => '{"arguments":{"aggregations":[{"field":"audio.artist"}]}}']],
+            [['serverId' => 95, 'tool' => 'search', 'input' => '{"arguments":{"aggregations":[{"field":"audio.artist"}]}}']],
             $this->store->previousConnectionReads((int) $chat->getId(), (int) $followUp->getId()),
         );
         self::assertFalse($this->store->previousTurnUsedConnection((int) $chat->getId(), (int) $older->getId()), 'the first turn has no turn before it');
@@ -73,8 +73,9 @@ final class TaskPlanStorePreviousTurnTest extends KernelTestCase
             'reply_node' => 'n1',
             'tasks' => [['id' => 'n1', 'capability' => $capability]],
         ]);
+        $read = 'mcp_fetch' === $capability;
         $this->store->persistWithStatuses((int) $message->getId(), $plan, null, ['n1' => $status], 'done', [], [
-            'n1' => ['query' => 'mcp_fetch' === $capability ? 'OpenCloud · search' : null, 'step_input' => $stepInput],
+            'n1' => ['query' => $read ? 'OpenCloud · search' : null, 'step_input' => $stepInput] + ($read ? ['connection' => ['server_id' => 95, 'tool' => 'search']] : []),
         ]);
     }
 
