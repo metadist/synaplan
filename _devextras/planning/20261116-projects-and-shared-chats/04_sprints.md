@@ -597,8 +597,11 @@ writing into calendars (§0 #103).
 - **Goal:** J-PJ-9, step 1; §0 #55.
 - **Reads:** IAM kinds (`KnowledgeFolderKind` as the model), `AccessGate`,
   `SharedInbox`, PJ4, PJ13.
-- **Tests first:** a member with `read` sees shared chats and sources and
-  cannot write; `edit` can add a source and create a chat; a private chat
+- **Tests first:** a member sees shared chats and sources, writes, adds a
+  source and creates a chat; a member removes and moves only their own
+  sources (403 on another's), the owner every source; a member who leaves
+  or is removed takes every file with their `BADDEDBY` with them and keeps
+  their messages; a private chat
   of one member and its items are invisible to the others, including the
   owner (G21); removing
   a member removes access to folder and chats at once.
@@ -609,7 +612,8 @@ writing into calendars (§0 #103).
 - **Exit:** the five bullets.
 - **2026-11-29:** release 3. The members live on the People tab (`06`
   §4): one row to invite through `ShareDialog` with kind `project`, the
-  list with the level in place, and the person's own reminders later.
+  list with "Remove" and "Leave project", and the person's own reminders
+  later. No level on a project (§0 #162).
   Files from a private chat are private like its items (`03` §23); the
   brief decides how the search leaves them out. Gates G21 and G38: the
   access matrix gets its roles, and the list of ways out of a project is

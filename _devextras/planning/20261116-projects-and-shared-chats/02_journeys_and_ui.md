@@ -168,7 +168,7 @@ sentence; inside a run the answer wraps up with what it has.
 
 ### J-PJ-9 — A shared project remembers who wants what
 
-1. Ana shares the project with Ben ("Can write").
+1. Ana invites Ben into the project. He is a member at once.
 2. In a chat shared with the project, Ben once wrote: "I really don't like
    green in a kitchen."
 3. Days later Ana asks in another shared chat: "Suggest fronts in sage
@@ -180,8 +180,8 @@ sentence; inside a run the answer wraps up with what it has.
 - **Found:** project page, tab "Memory".
 - **Undo:** delete the entry.
 - **Must survive:** Ben changes his mind ("green is fine now" replaces the
-  entry); Ben leaves the project (his entries go with him, after a
-  confirmation that says so).
+  entry); Ben leaves the project (his entries and his sources go with him,
+  after a confirmation that says so, §0 #162).
 
 ### J-PJ-10 — Memory choice in a private project chat
 
@@ -529,7 +529,7 @@ sentence; inside a run the answer wraps up with what it has.
 - **Undo:** "Undo" under a message; delete an answer like any message.
 - **Must survive:** `@AI` inside a quote (no answer); a member alone in a
   private chat of the project (always an answer); two messages in the
-  same second; a member who can only view (cannot write).
+  same second.
 
 ### J-PJ-29 — Write to everyone (Final)
 
