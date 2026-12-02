@@ -2,8 +2,14 @@
   "page": {
     "title": "Toplantı notları",
     "intro": "Jitsi toplantılarınızın yazılı notları: başlattıklarınız ve katıldığınız toplantılardan gelenler. Her kopya ayrıca Kaynaklar › Üretilen bölümündedir.",
+    "intro_opentalk": "OpenTalk toplantılarınızın yazılı notları, katıldıklarınız dahil. Her kopya ayrıca Kaynaklar › Üretilen bölümündedir. Bir moderatör toplantıda altyazıları açar.",
+    "intro_both": "Jitsi ve OpenTalk toplantılarınızın yazılı notları: başlattıklarınız ve katıldığınız toplantılardan gelenler. Her kopya ayrıca Kaynaklar › Üretilen bölümündedir. Jitsi'de Toplantı notları düğmesini kullanın. OpenTalk'ta bir moderatör altyazıları açar.",
+    "intro_off": "Jitsi ve OpenTalk için toplantı notları. Bir yönetici bunları açar.",
     "mine": "Toplantı notlarınız",
     "empty": "Henüz not yok. Bir Jitsi toplantısında Toplantı notları düğmesiyle başlatın.",
+    "empty_opentalk": "Henüz not yok. Bir OpenTalk toplantısında moderatör Diğer seçenekler'i, ardından Altyazıları etkinleştir'i açar.",
+    "empty_both": "Henüz not yok. Jitsi'de Toplantı notları düğmesiyle başlatın veya OpenTalk'ta Diğer seçenekler'i, ardından Altyazıları etkinleştir'i açın.",
+    "empty_off": "Henüz not yok. Bir yönetici Jitsi'yi, OpenTalk'u veya ikisini birden açar.",
     "open": "Dosyayı aç",
     "state_saved": "Kaydedildi",
     "state_nothing_to_save": "Kimse konuşmadı",
@@ -39,7 +45,15 @@
     "from": "{name} başlattı",
     "all_generated": "Kaynaklar › Üretilen bölümünde göster",
     "share": "Oturum açan her katılımcı Kaynaklar › Üretilen bölümünde bir kopya alır (kapalı: yalnızca başlatan kişi)",
-    "opentalk": "OpenTalk toplantıları: altyazıları Synaplan yazar"
+    "opentalk": "OpenTalk toplantıları: altyazıları Synaplan yazar",
+    "opentalk_hint": "Synaplan, OpenTalk'u çağırmaz. Bir moderatör toplantıda altyazıları açar.",
+    "source_jitsi": "Jitsi",
+    "source_opentalk": "OpenTalk",
+    "check_opentalk": "OpenTalk altyazıları",
+    "opentalk_missing": "Hazır değil: {what}",
+    "opentalk_missing_speech": "konuşmadan metne sunucusu yanıt vermiyor",
+    "opentalk_missing_secret": "transkripsiyon gizli anahtarı ayarlı değil",
+    "secret_keep": "Geçerli gizli anahtarı korumak için burayı boş bırakın."
   },
   "jitsi": {
     "button": "Toplantı notları",

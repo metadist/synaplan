@@ -2,8 +2,14 @@
   "page": {
     "title": "Notas de la reunión",
     "intro": "Notas escritas de tus reuniones de Jitsi: las que iniciaste y las de reuniones en las que participaste. Cada copia también está en Fuentes › Generados.",
+    "intro_opentalk": "Notas escritas de tus reuniones de OpenTalk, también de las reuniones en las que participaste. Cada copia también está en Fuentes › Generados. Una persona moderadora activa los subtítulos en la reunión.",
+    "intro_both": "Notas escritas de tus reuniones de Jitsi y de OpenTalk: las que iniciaste y las de reuniones en las que participaste. Cada copia también está en Fuentes › Generados. En Jitsi, usa el botón Notas de la reunión. En OpenTalk, una persona moderadora activa los subtítulos.",
+    "intro_off": "Notas de reunión para Jitsi y OpenTalk. Una persona administradora las activa.",
     "mine": "Tus notas",
     "empty": "Aún no hay notas. Inícialas en una reunión de Jitsi con el botón Notas de la reunión.",
+    "empty_opentalk": "Aún no hay notas. En una reunión de OpenTalk, una persona moderadora abre Más opciones y después Activar subtítulos.",
+    "empty_both": "Aún no hay notas. Inícialas con el botón Notas de la reunión en Jitsi o, en OpenTalk, abre Más opciones y después Activar subtítulos.",
+    "empty_off": "Aún no hay notas. Una persona administradora activa Jitsi, OpenTalk o ambos.",
     "open": "Abrir archivo",
     "state_saved": "Guardadas",
     "state_nothing_to_save": "Nadie habló",
@@ -39,7 +45,15 @@
     "from": "iniciadas por {name}",
     "all_generated": "Mostrar en Fuentes › Generados",
     "share": "Cada participante con sesión iniciada recibe una copia en Fuentes › Generados (desactivado: solo quien las inició)",
-    "opentalk": "Reuniones de OpenTalk: Synaplan escribe los subtítulos"
+    "opentalk": "Reuniones de OpenTalk: Synaplan escribe los subtítulos",
+    "opentalk_hint": "Synaplan no llama a OpenTalk. Una persona moderadora activa los subtítulos en la reunión.",
+    "source_jitsi": "Jitsi",
+    "source_opentalk": "OpenTalk",
+    "check_opentalk": "Subtítulos de OpenTalk",
+    "opentalk_missing": "No está listo: {what}",
+    "opentalk_missing_speech": "el servidor de voz a texto no responde",
+    "opentalk_missing_secret": "el secreto del transcriptor no está definido",
+    "secret_keep": "Déjalo en blanco para conservar el secreto actual."
   },
   "jitsi": {
     "button": "Notas de la reunión",

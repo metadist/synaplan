@@ -172,6 +172,11 @@ LiveKit address stops the
 transcriber at startup. The operator steps are in
 [docs/OPENTALK_MEETING_NOTES.md](../../docs/OPENTALK_MEETING_NOTES.md).
 
+The plugin page lists each meeting as Jitsi or OpenTalk. The introduction
+follows the switches that are on. The OpenTalk status line is green when the
+speech server answers and the transcriber secret is set. The page does not
+call OpenTalk.
+
 ## Older path
 
 `OPENDESK_STT_URL` still starts Jitsi captions and Element voice messages

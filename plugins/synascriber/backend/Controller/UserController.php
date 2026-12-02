@@ -44,6 +44,7 @@ final class UserController extends AbstractController
 
         return $this->json([
             'enabled' => $this->settings->isEnabled(),
+            'opentalk' => $this->settings->openTalkEnabled(),
             'admin' => $user->isAdmin(),
             'sessions' => array_map(fn (array $s): array => $this->sessions->view($s, $user), $list),
         ]);

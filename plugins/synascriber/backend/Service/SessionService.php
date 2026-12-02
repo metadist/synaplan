@@ -65,6 +65,7 @@ final readonly class SessionService
         $now = time();
         $session = [
             'ref' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='),
+            'source' => 'jitsi',
             'room' => $room,
             'starterId' => (int) $user->getId(),
             'starterName' => $user->getDisplayName(),
@@ -564,6 +565,7 @@ final readonly class SessionService
         return [
             'id' => $session['ref'],
             'room' => $session['room'],
+            'source' => 'opentalk' === ($session['source'] ?? '') ? 'opentalk' : 'jitsi',
             'state' => $session['state'],
             'language' => $session['language'],
             'folder' => $session['folder'],
