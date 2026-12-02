@@ -1,0 +1,38 @@
+# OpenCloud's default content security policy, plus the Keycloak of the oidc
+# profile: the web UI signs in there and renews its sign-in in a frame.
+# The address is Keycloak's default one (SYNAPLAN_KEYCLOAK_HTTPS_PORT 8443).
+directives:
+  child-src:
+    - '''self'''
+  connect-src:
+    - '''self'''
+    - 'blob:'
+    - 'https://host.docker.internal:8443/'
+  default-src:
+    - '''none'''
+  font-src:
+    - '''self'''
+  frame-ancestors:
+    - '''self'''
+  frame-src:
+    - '''self'''
+    - 'blob:'
+    - 'https://host.docker.internal:8443/'
+  img-src:
+    - '''self'''
+    - 'data:'
+    - 'blob:'
+  manifest-src:
+    - '''self'''
+  media-src:
+    - '''self'''
+  object-src:
+    - '''self'''
+    - 'blob:'
+  script-src:
+    - '''self'''
+    - '''unsafe-inline'''
+  style-src:
+    - '''self'''
+    - '''unsafe-inline'''
+    - 'blob:'
