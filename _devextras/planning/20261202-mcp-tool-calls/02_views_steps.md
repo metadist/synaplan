@@ -56,7 +56,9 @@ service for the last hour." The Grafana step's card shows a time-series
 chart (not a table of numbers). She picks another chart type, presses
 Refresh (the view calls `query_prometheus` again through Synaplan), marks
 a time window and sends it back as a follow-up question. No model ever
-sees `grafana_app_viz_renderer` in its tool list.
+sees `grafana_app_viz_renderer` in its tool list. A chart from
+`query_datasource` draws with a renderer the view first reads through
+Synaplan (`resources/read`).
 
 **J-S4-6 — A map.** Ben asks the map server for a route. The view loads its
 tiles from the domains it declared, goes fullscreen, and Synaplan's admin
@@ -89,13 +91,19 @@ view.
 - `McpFetchRunner`, `McpActionRunner` and `ToolCallRunner` put the files on
   `NodeResult->files`; `TaskCardMedia.vue` already plays audio and shows
   pictures.
+- `App\Service\Mcp\McpResponseCap` and the per-operation cap in `McpClient`
+  (contracts §2): today the 512 KiB transport cap rejects a large response
+  before media processing can see it. S4.1 reuses this helper for view
+  results.
 - The units an output schema states, next to the numbers in the text.
 
 **Rules.** A link is never fetched with the person's session. The MIME type
 is sniffed and checked against an allowlist: `audio/*`, `image/*` except
 SVG, `video/mp4`, `application/pdf`.
 
-**Tests.** `McpMediaBlocksTest`. Playwright: with views off, the stub's
+**Tests.** `McpMediaBlocksTest`. `McpResponseCapTest`: a 2 MiB tool
+response is accepted, an oversized one refused with a sentence, the
+model-facing text still clamped. Playwright: with views off, the stub's
 `play_tone` (S4.2) shows the native player.
 
 **Exit (UX contract §6).**
@@ -127,6 +135,11 @@ result's `_meta` for it, and never offers a view-only tool to a model.
   contracts §2; the result's `_meta` never reaches a prompt.
 - `App\Service\Mcp\Apps\McpAppsConfig` with `isEnabled()` only (env
   `MCP_APPS_ENABLED`, then the row, default off); the rest follows in S4.3.
+- Availability per connection and caller (contracts §2):
+  `viewsShownFor(user, server, channel)` decides what `McpClient` sends for
+  that server; callers that cannot render send `{}`. `McpToolRegistry`'s
+  cache key gains the availability, and `McpResponseCap` is reused or
+  added (contracts §2).
 
 **Rules.** No route, no UI. A server without `_meta.ui` behaves exactly as
 today. Check the size before decoding; a bad `blob` is an
@@ -137,8 +150,10 @@ today. Check the size before decoding; a bad `blob` is an
 the deprecated key read; the result's `_meta` kept; `resources/read` with
 text and with blob; size cap; list fallback. `McpUiResourceParserTest`.
 `ViewOnlyToolsHiddenTest`: every catalog of contracts §2 drops a tool with
-`visibility: ["app"]`. A `tools/list` fixture recorded from opencloud-mcp
-`feat/mcp-apps`.
+`visibility: ["app"]`. `McpToolRegistryCacheTest`: switching views off for
+a connection re-reads its tools instead of serving the view-shaped list.
+A `tools/list` fixture recorded from opencloud-mcp `feat/mcp-apps` and one
+from Grafana (its app-only renderer tool).
 
 **Done when** `make ci-local` is green and, against opencloud-mcp
 `feat/mcp-apps` on the local stack, the planner prompt shows OpenCloud's
@@ -200,7 +215,10 @@ the admin page, and the frontend learns what it may render.
 - `docs/FEATURE_FLAGS.md` (module switches) and `docs/CONFIGURATION.md`
   (the variable table).
 
-**Rules.** No seeder: an absent row is off (S4 decision #6).
+**Rules.** No seeder at first: an absent row is off (S4 decision #6). The
+later enabling release ships a migration that inserts `MCP_APPS.ENABLED`
+as on where the row is missing and never overwrites an explicit off; the
+admin page says which of the two an installation has.
 `ChatRuntimeConfig`, `RuntimeConfigResponse` and `ChannelsTab` are touched
 only after the connection hub merged, which edits the same files.
 
@@ -472,11 +490,14 @@ outside domains, fullscreen).
 - Compose profile `fixtures` in `docker-compose.yml` (off by default, ask
   first: compose): Grafana with a provisioned Prometheus datasource and
   demo metrics, `mcp-grafana` (official image, streamable-http,
-  `--enabled-tools=tempo,prometheus,rendering`), the map and pdf example
-  servers (pinned npm packages in a small `node:22` image, HTTP mode).
-- A seed note in `docs/DEVELOPMENT.md`: how to add each as a connection
-  (Grafana: service-account token as bearer), and the walk for each row of
-  the matrix.
+  `--enabled-tools=tempo,prometheus,rendering,dsquery`), the map and pdf
+  example servers (pinned npm packages in a small `node:22` image, HTTP
+  mode).
+- A seed note in `docs/DEVELOPMENT.md`: how to add each as a connection,
+  and the walk for each row of the matrix. Grafana's token goes in the
+  fixture server's environment (`GRAFANA_SERVICE_ACCOUNT_TOKEN`, its
+  credential to Grafana); Synaplan's connection carries a bearer only when
+  the fixture is started with `--server-auth-token`.
 - The matrix itself in `STATUS.md`: one line per fixture and behaviour,
   walked or named as an upstream note.
 
