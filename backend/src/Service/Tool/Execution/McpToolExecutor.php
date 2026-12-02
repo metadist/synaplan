@@ -70,6 +70,7 @@ final readonly class McpToolExecutor implements ToolExecutorInterface
 
         return new ToolExecution($this->format($invocation->caller->channel, $content), $toolError, 'mcp', $tool->sideEffect->value, details: [
             'content' => $content,
+            'structured' => $call['structuredContent'] ?? null,
             'toolError' => $toolError,
             'ref' => 'mcp:'.$serverId.':'.$mcpTool,
             'summary' => $this->plain($content),

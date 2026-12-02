@@ -107,7 +107,7 @@ final readonly class McpClient
      *                                                      and its arguments delete content
      * @param array<string, mixed> $arguments
      *
-     * @return array{content: list<array<string, mixed>>, isError: bool}
+     * @return array{content: list<array<string, mixed>>, isError: bool, structuredContent?: array<mixed>}
      */
     public function callTool(McpServerConfig $server, string $tool, array $arguments, bool $contentDeletionApproved = false): array
     {
@@ -145,6 +145,11 @@ final readonly class McpClient
             'isError' => (bool) ($result['isError'] ?? false),
         ];
         $this->notionActivity?->recordToolCall($server, $tool, $arguments, $answer);
+        // A tool with an output schema may put its data here and only a
+        // summary into the text.
+        if (is_array($result['structuredContent'] ?? null)) {
+            $answer['structuredContent'] = $result['structuredContent'];
+        }
 
         return $answer;
     }
