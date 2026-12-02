@@ -211,8 +211,9 @@ final readonly class ResumeApprovalCommandHandler
      */
     private function finish(ToolOutcome $outcome): array
     {
-        if (ToolOutcomeKind::Failed === $outcome->kind) {
-            throw new \RuntimeException($outcome->resultText);
+        // Only a call that ran is executed: a refusal (a Block that came after the approval) did not run.
+        if (ToolOutcomeKind::Done !== $outcome->kind) {
+            throw new \RuntimeException('' !== $outcome->resultText ? $outcome->resultText : 'The tool did not run.');
         }
         $ref = $outcome->details['ref'] ?? '';
         $summary = $outcome->details['summary'] ?? '';
