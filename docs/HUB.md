@@ -217,7 +217,10 @@ A tool set to **Approve** does not run on the first call. The client gets
 
 A repeat before the decision answers `202` with the same approval; no second
 request reaches the person, even when identical calls arrive at the same
-moment (they are taken one at a time). A rejected call answers `403` until its approval
+moment (they are taken one at a time). An approval spares asking again, not a
+Block that came later: when a group policy, the instance default or the
+connection blocks the tool by the time the client repeats the call, it
+answers `403` `refused` and does not run. A rejected call answers `403` until its approval
 expires. Different arguments are a different call and ask again. An approved
 call that nobody sends again expires at `expiresAt`, so an old approval never
 lets a later call through.
@@ -292,6 +295,7 @@ call from chat.
 | `403` `rejected` | The person rejected this call. | Change the request; different arguments ask again. |
 | `502` `failed` | The service did not answer or its sign-in expired. | Open the connection in Synaplan and reconnect it. |
 | The hub tools vanish from an MCP client for a minute | More than 120 requests a minute. | Slow the client down; they come back by themselves. |
+| Every tool of one connection is missing | Two of its tools have the same name once cleaned up for MCP (`search.items`, `search_items`); the connection is left out so the others keep working, and the log says so. | Rename one of them on the server. |
 | `409` when sharing a service | It signs in with the person's own sign-in (the paired cloud). | It works in Synaplan's chat only. |
 
 ---

@@ -118,7 +118,9 @@ rows store redacted arguments, and only the client holds the real ones. The
 client calls again with the same tool and arguments; the hub finds the
 approved row by the hash, runs it once with `alreadyApproved`, and marks it
 executed. Identical calls take turns (a lock per person, tool and argument
-hash), so two at once cannot each ask the person. Pending: the same approval
+hash), so two at once cannot each ask the person. Redeeming an approval spares
+the ask, not a Block that came later: the gate asks the policy again for the
+call as it is classified now and refuses a block. Pending: the same approval
 again, no second request. Rejected: `403`
 until the row's lifetime ends. Approved rows nobody redeems expire with the
 sweep.
