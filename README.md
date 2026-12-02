@@ -103,6 +103,8 @@ One snippet puts a [chat widget](https://docs.synaplan.com/widget) on a website,
 
 [Synaplan Desktop](https://github.com/metadist/synaplan-desktop) pairs a computer and runs skills on it. There is no installer yet, so you build it from source. [MCP](https://docs.synaplan.com/mcp) exposes your knowledge to Claude Code and any other client. The same assistant also reaches Microsoft 365, Dropbox, WebDAV, CalDAV, IMAP, Jira, Confluence and your own MCP servers. [How to connect.](docs/CONNECTIONS.md)
 
+The [hub](docs/HUB.md) turns those connections around: your scripts and AI clients reach the services you connected through Synaplan, with one key, as you, with your tool permissions and approvals, and every call in the audit log.
+
 ---
 
 ## Troubleshooting

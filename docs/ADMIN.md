@@ -798,6 +798,28 @@ locked in the connection's list. With tool approvals switched off
 Auto tools run. Existing connections moved to the new defaults (writes Auto,
 destructive Approve) and show a one-time notice to their owner.
 
+### The hub: connections used from other apps
+
+People can reach their own MCP connections and custom tools from scripts and
+AI clients through Synaplan ([Hub](HUB.md)). Each person decides what is shared
+under **Apps → Hub**, one service at a time; an administrator cannot share a
+service for someone. What an administrator controls:
+
+- **The switch.** `FEATURE_TOOLS_HUB_ENABLED` (Features → Tools & approvals)
+  is on by default and stops every hub call at once. A group policy can switch
+  it off for a group.
+- **The permissions.** Hub calls run through the same gate as chat, so the
+  instance default, group policies, and Block on a connection hold for the
+  hub too. While approvals are switched off, tools set to Approve are
+  not offered through the hub at all.
+- **The record.** Every call leaves the audit action `hub.tool_called` (Users
+  → Audit) with the service, the way in (`api` or `mcp`), the client, and the
+  outcome. Arguments are not written to the audit log.
+
+Connections an organisation shares with people and the paired cloud are never
+relayed through the hub. A key reaches the hub only with a `hub:read` or
+`hub:write` scope; full-access keys from before do not include it.
+
 ### Publishing an agent to a group
 
 1. Turn groups and sharing on (both flags above).
@@ -851,7 +873,8 @@ Features tab). Members see **Account → My groups**. Rollback is the same toggl
 the database.
 
 API keys: empty or legacy webhook-only scopes keep full access. A key that
-opts into `iam:read` or `iam:manage` is limited to those Users routes.
+opts into `iam:read` or `iam:manage` is limited to those Users routes. Full
+access never includes the [hub](HUB.md): it needs `hub:read` or `hub:write`.
 
 ---
 

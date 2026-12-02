@@ -98,6 +98,11 @@ claude mcp add --transport http synaplan https://your-synaplan-host/mcp \
   --header "Authorization: Bearer sk_your_synaplan_api_key"
 ```
 
+A key with a hub scope (`hub:read` or `hub:write`) also lists, in the same MCP
+connection, the tools of the services you shared under **Apps → Hub**. Claude
+Code then calls your wiki or ticket system through Synaplan, as you, with your
+tool permissions. See [Hub](HUB.md#mcp).
+
 ## Tools
 
 Anthropic has two kinds of tool entry and the gateway treats them differently:
