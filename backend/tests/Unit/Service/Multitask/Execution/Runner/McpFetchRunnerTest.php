@@ -80,13 +80,14 @@ final class McpFetchRunnerTest extends TestCase
         int $httpStatus = 200,
         ?TaskPlanStore $plans = null,
         ?array $structured = null,
+        ?array $rpcError = null,
     ): McpFetchRunner {
         $configRepo = $this->createMock(ConfigRepository::class);
         $configRepo->method('getValue')->willReturnCallback(
             static fn (int $owner, string $group, string $setting): ?string => $flags["{$group}.{$setting}"] ?? null,
         );
 
-        $httpFactory = function (string $method, string $url, array $options) use ($callToolResultText, $toolIsError, $httpStatus, $structured): MockResponse {
+        $httpFactory = function (string $method, string $url, array $options) use ($callToolResultText, $toolIsError, $httpStatus, $structured, $rpcError): MockResponse {
             if ('GET' === $method) {
                 return new MockResponse("\x89PNG\r\n\x1a\n", [
                     'http_code' => 200,
@@ -104,6 +105,12 @@ final class McpFetchRunnerTest extends TestCase
 
             if ('tools/call' === $rpcMethod && is_array($body['params']['arguments'] ?? null)) {
                 $this->lastCallArguments = $body['params']['arguments'];
+            }
+            if ('tools/call' === $rpcMethod && null !== $rpcError) {
+                return new MockResponse(
+                    (string) json_encode(['jsonrpc' => '2.0', 'id' => 1, 'error' => $rpcError]),
+                    ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']],
+                );
             }
 
             $result = match ($rpcMethod) {
@@ -515,6 +522,20 @@ final class McpFetchRunnerTest extends TestCase
             'error' => 'metric aggregation needs a numeric field',
             'problems' => [],
         ], $result->metadata[ToolCallRecovery::META]);
+    }
+
+    public function testArgumentsRefusedAsAProtocolErrorCanBeCorrectedToo(): void
+    {
+        $refused = $this->runner(rpcError: ['code' => -32602, 'message' => 'Invalid params', 'data' => 'limit must be at most 100'])
+            ->run($this->node(), $this->context());
+
+        self::assertTrue($refused->isReportableFailure());
+        self::assertSame('Company CRM reported an error: Invalid params: limit must be at most 100', $refused->error);
+        self::assertSame('Invalid params: limit must be at most 100', $refused->metadata[ToolCallRecovery::META]['error']);
+
+        $broken = $this->runner(rpcError: ['code' => -32603, 'message' => 'Internal error'])->run($this->node(), $this->context());
+        self::assertStringContainsString('could not be reached', (string) $broken->error);
+        self::assertArrayNotHasKey(ToolCallRecovery::META, $broken->metadata, 'a broken server is not a call to correct');
     }
 
     public function testAnAnswerToInventedFieldsIsMarkedForACorrection(): void

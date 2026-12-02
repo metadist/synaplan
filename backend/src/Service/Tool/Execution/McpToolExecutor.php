@@ -49,11 +49,16 @@ final readonly class McpToolExecutor implements ToolExecutorInterface
                 $this->approvedByPerson($invocation),
             );
         } catch (McpClientException $e) {
-            return new ToolExecution($e->getMessage(), true, 'mcp', $tool->sideEffect->value, details: [
-                'transport' => true,
-                'httpStatus' => $e->httpStatus,
-                'content' => [],
-            ]);
+            if (!$e->refusedArguments()) {
+                return new ToolExecution($e->getMessage(), true, 'mcp', $tool->sideEffect->value, details: [
+                    'transport' => true,
+                    'httpStatus' => $e->httpStatus,
+                    'content' => [],
+                ]);
+            }
+            // Servers built before MCP 2025-11-25 refuse arguments as a
+            // protocol error; to every caller it is the tool's error.
+            $call = ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true];
         }
 
         $content = $call['content'];
