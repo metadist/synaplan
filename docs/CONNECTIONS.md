@@ -235,6 +235,22 @@ Operators: `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`, see
 [Administration](ADMIN.md) ("A cloud that shares Synaplan's identity
 provider").
 
+## How chat calls a connection's tools (every MCP connection)
+
+- The planner reads each tool as the server describes it: every argument with
+  its type, and the full input schema (nested fields, allowed values) for the
+  connection your message names and for tools with nested arguments.
+- When the server refuses a call because of its arguments, Synaplan reads the
+  server's error, corrects the arguments once with the model for tool work
+  (default model **TOOLS**, else **PLAN**) and asks again. The step's card
+  shows "Searching again…"; its details show the call that ran. A write
+  (`mcp_action`) is never repeated.
+- The same happens when a server answers but ignores fields its schema does
+  not have, since that answer may not be the one you asked for.
+- A follow-up in the same chat ("and sorted by playing time?") is planned
+  with the connection the turn before used, and the planner sees the calls
+  that answered it.
+
 ## Tool permissions (every MCP connection)
 
 Open a connection's **Permissions** (Notion: **Apps → Notion → Permissions**;
