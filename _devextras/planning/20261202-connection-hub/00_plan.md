@@ -100,7 +100,9 @@ Every layer must agree before a call leaves Synaplan:
 5. **Limits.** `hub_calls` rate limiter per person (120 per minute), counted
    before the catalog asks any service; 64 KiB of arguments; the clamps of
    the executors (MCP responses 512 KiB). The catalog asks only the shared
-   connections for their tools.
+   connections for their tools, building it is limited per person
+   (`hub_discovery`, every MCP request and every listing), and the gate
+   looks a call's tool up among its own connection's tools only.
 
 Not relayed on purpose: the paired cloud's built-in server (it needs the
 person's browser sign-in; relaying a client's token would be token
