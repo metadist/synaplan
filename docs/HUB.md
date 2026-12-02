@@ -59,8 +59,11 @@ call from running.
    because there would be nobody to ask.
 5. **The limits hold.** 120 calls per minute per person (rate limiter
    `hub_calls`, counted before any service is asked), arguments up to 64 KiB
-   of JSON, and the tool's own timeout. Only the connections the person
-   shared are asked for their tools.
+   of JSON, and the tool's own timeout. Building the list of tools (every
+   request to the MCP server and every `GET /api/v1/hub/tools`) has its own
+   limit of 120 per minute per person (`hub_discovery`). Only the
+   connections the person shared are asked for their tools, and a call
+   looks its tool up among its own connection's tools only.
 
 ### What Read only reaches
 
@@ -178,8 +181,10 @@ the service reported an error; the call itself succeeded.
 | 404 | `not_found` | No such tool for this client: a typo, not shared, or beyond the key's grant. | List the tools again. |
 | 422 | `invalid` | The arguments are larger than 64 KiB. | Send less. |
 | 429 | `rate_limited` | More than 120 calls in a minute. | Wait `Retry-After` seconds. |
-| 502 | `failed` | The service could not be reached or answered with an error. | Retry later; the person may need to reconnect it. |
+| 502 | `failed` | The service could not be reached, refused the sign-in, or a custom tool's request could not be sent. | Retry later; the person may need to reconnect it. |
 | 504 | `timed_out` | The service did not answer in time. | Retry later. |
+
+`GET /api/v1/hub/tools` answers `429` with `Retry-After` past its own limit.
 
 ### Approvals without a chat
 
@@ -254,6 +259,9 @@ claude mcp add --transport http synaplan https://your-synaplan-host/mcp \
   `destructiveHint`, `idempotentHint`, `openWorldHint`) are passed on.
 - The MCP SDK checks the arguments against the tool's schema before the call
   reaches the service (`-32602` on a mismatch).
+- Past 120 requests a minute per person, a request lists no hub tools until
+  the minute is over, so a client in a loop does not keep asking the
+  person's services.
 - A tool set to Approve says so in its description. Its first call returns a
   tool error that names the approval; after the person approved it, the
   client calls again with the same arguments. Everything else follows the
@@ -283,6 +291,7 @@ call from chat.
 | `202` again and again | The approval is still pending. | The person approves it under **Approvals**. |
 | `403` `rejected` | The person rejected this call. | Change the request; different arguments ask again. |
 | `502` `failed` | The service did not answer or its sign-in expired. | Open the connection in Synaplan and reconnect it. |
+| The hub tools vanish from an MCP client for a minute | More than 120 requests a minute. | Slow the client down; they come back by themselves. |
 | `409` when sharing a service | It signs in with the person's own sign-in (the paired cloud). | It works in Synaplan's chat only. |
 
 ---
