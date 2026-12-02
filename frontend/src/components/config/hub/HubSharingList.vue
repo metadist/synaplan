@@ -4,8 +4,8 @@ import type { HubLevel, HubService } from '@/services/api/hubApi'
 
 const props = defineProps<{
   services: HubService[]
-  /** `kind:id` of the service whose level is being saved. */
-  savingKey: string | null
+  /** `kind-id` of every service whose level is being saved. */
+  savingKeys: string[]
 }>()
 
 const emit = defineEmits<{
@@ -61,7 +61,7 @@ const onSelect = (service: HubService, event: Event): void => {
       <select
         :id="`hub-level-${keyOf(service)}`"
         :value="service.level"
-        :disabled="!service.shareable || props.savingKey === keyOf(service)"
+        :disabled="!service.shareable || props.savingKeys.includes(keyOf(service))"
         class="w-full sm:w-56 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed"
         :data-testid="`hub-level-${keyOf(service)}`"
         @change="onSelect(service, $event)"

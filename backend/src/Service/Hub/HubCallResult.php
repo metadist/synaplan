@@ -50,16 +50,20 @@ final readonly class HubCallResult
         if (ToolOutcomeKind::Refused === $outcome->kind) {
             return new self(self::REFUSED, $tool->name, $outcome->resultText);
         }
-        if (ToolOutcomeKind::TimedOut === $outcome->kind) {
+        $details = $outcome->details;
+        if (ToolOutcomeKind::TimedOut === $outcome->kind || true === ($details['timedOut'] ?? false)) {
             return new self(self::TIMED_OUT, $tool->name, $outcome->resultText);
         }
-        $details = $outcome->details;
         // The call never reached a tool result: the service is unreachable or refused the sign-in.
         if (true === ($details['transport'] ?? false) || true === ($details['unavailable'] ?? false) || true === ($details['missing'] ?? false)) {
             return new self(self::FAILED, $tool->name, $outcome->resultText);
         }
         if (HubSharing::KIND_CUSTOM === $tool->service->kind) {
             $status = is_int($details['status'] ?? null) ? $details['status'] : null;
+            // No HTTP answer at all: the request could not be built or the service was not reached.
+            if (null === $status && ToolOutcomeKind::Failed === $outcome->kind) {
+                return new self(self::FAILED, $tool->name, $outcome->resultText);
+            }
             $failed = ToolOutcomeKind::Failed === $outcome->kind || (null !== $status && ($status < 200 || $status >= 300));
 
             return new self(self::DONE, $tool->name, $outcome->resultText, [['type' => 'text', 'text' => $outcome->resultText]], null === $status ? null : [

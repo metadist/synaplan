@@ -20,6 +20,7 @@ use Mcp\Server\Builder;
 use Mcp\Server\RequestContext;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * The hub on Synaplan's MCP server: every tool a client may call through
@@ -39,6 +40,7 @@ final readonly class McpHubTools
         private HubCatalog $catalog,
         private HubCallService $calls,
         private HubAccessResolver $access,
+        private RateLimiterFactoryInterface $hubDiscoveryLimiter,
         private LoggerInterface $logger,
     ) {
     }
@@ -50,6 +52,12 @@ final readonly class McpHubTools
 
     public function register(Builder $builder, User $user, HubAccess $access): void
     {
+        // Every MCP request builds the catalog, and the catalog asks the shared connections.
+        if (!$this->hubDiscoveryLimiter->create('user:'.(int) $user->getId())->consume()->isAccepted()) {
+            $this->logger->warning('McpHubTools: hub tools left out, too many requests', ['user_id' => $user->getId(), 'client' => $access->client]);
+
+            return;
+        }
         foreach ($this->catalog->toolsFor($user, $access) as $tool) {
             $builder->addTool(
                 fn (RequestContext $context): CallToolResult => $this->relay($user, $access, $tool->name, $context),

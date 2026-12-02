@@ -27,6 +27,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
@@ -52,6 +53,7 @@ final class HubController extends AbstractController
         private readonly HubServices $services,
         private readonly HubAccessResolver $access,
         private readonly ToolsConfig $toolsConfig,
+        private readonly RateLimiterFactoryInterface $hubDiscoveryLimiter,
     ) {
     }
 
@@ -66,6 +68,7 @@ final class HubController extends AbstractController
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 403, description: 'The key has no hub scope (insufficient_scope)'),
             new OA\Response(response: 404, description: 'The hub is switched off on this installation'),
+            new HubErrorResponse(429, 'Too many requests (Retry-After)'),
         ],
     )]
     public function tools(Request $request, #[CurrentUser] ?User $user): JsonResponse
@@ -73,6 +76,14 @@ final class HubController extends AbstractController
         $refused = $this->refused($user);
         if (null !== $refused || !$user instanceof User) {
             return $refused ?? $this->unauthenticated();
+        }
+        // Listing asks the shared connections for their tools.
+        $limit = $this->hubDiscoveryLimiter->create('user:'.(int) $user->getId())->consume();
+        if (!$limit->isAccepted()) {
+            $response = $this->json(['success' => false, 'error' => 'Too many requests. Try again shortly.'], Response::HTTP_TOO_MANY_REQUESTS);
+            $response->headers->set('Retry-After', (string) max(1, $limit->getRetryAfter()->getTimestamp() - time()));
+
+            return $response;
         }
         $tools = $this->catalog->toolsFor($user, $this->access->resolve($request, HubAccess::VIA_API));
 

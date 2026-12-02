@@ -31,6 +31,8 @@ use Mcp\Server\Session\SessionInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 final class McpHubToolsTest extends TestCase
 {
@@ -70,6 +72,22 @@ final class McpHubToolsTest extends TestCase
         /** @var list<array{name: string}> $tools */
         $tools = (new \ReflectionProperty(Builder::class, 'tools'))->getValue($builder);
         self::assertSame(['mcp__95__search'], array_column($tools, 'name'));
+    }
+
+    public function testARequestBeyondTheDiscoveryLimitAsksNoService(): void
+    {
+        $catalog = $this->createMock(HubCatalog::class);
+        $catalog->expects(self::once())->method('toolsFor')->willReturn([$this->tool('mcp__95__search', ['type' => 'object'], [])]);
+        $tools = $this->hubTools($catalog, discoveries: 1);
+        $access = new HubAccess(true, true, HubAccess::VIA_MCP, 'api_key:1');
+
+        $first = Server::builder();
+        $tools->register($first, new User(), $access);
+        $second = Server::builder();
+        $tools->register($second, new User(), $access);
+
+        $registered = static fn (Builder $builder): int => count((array) (new \ReflectionProperty(Builder::class, 'tools'))->getValue($builder));
+        self::assertSame([1, 0], [$registered($first), $registered($second)]);
     }
 
     public function testASchemaTheSdkWouldRefuseIsReplacedByAnOpenOne(): void
@@ -132,9 +150,11 @@ final class McpHubToolsTest extends TestCase
         return $tools;
     }
 
-    private function hubTools(HubCatalog $catalog, ?HubCallService $calls = null): McpHubTools
+    private function hubTools(HubCatalog $catalog, ?HubCallService $calls = null, int $discoveries = 100): McpHubTools
     {
-        return new McpHubTools($catalog, $calls ?? $this->createStub(HubCallService::class), new HubAccessResolver(), new NullLogger());
+        $limiter = new RateLimiterFactory(['id' => 'hub_discovery', 'policy' => 'sliding_window', 'limit' => $discoveries, 'interval' => '1 minute'], new InMemoryStorage());
+
+        return new McpHubTools($catalog, $calls ?? $this->createStub(HubCallService::class), new HubAccessResolver(), $limiter, new NullLogger());
     }
 
     /**

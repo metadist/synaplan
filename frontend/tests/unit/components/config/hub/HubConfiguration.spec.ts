@@ -112,6 +112,39 @@ describe('HubConfiguration', () => {
     expect(success).toHaveBeenCalledWith('Jira: Off')
   })
 
+  it('keeps each service locked until its own save is done, and sends one write per service at a time', async () => {
+    sharing.mockResolvedValue([service(), service({ id: 97, name: 'Wiki' })])
+    const pending: Record<number, (saved: HubService) => void> = {}
+    share.mockImplementation(
+      (_kind, id: number) =>
+        new Promise<HubService>((resolve) => {
+          pending[id] = resolve
+        })
+    )
+    const wrapper = await mountIt()
+    const jira = () => wrapper.get('[data-testid="hub-level-mcp-96"]')
+    const wiki = () => wrapper.get('[data-testid="hub-level-mcp-97"]')
+
+    await jira().setValue('read')
+    await wiki().setValue('all')
+    expect(jira().attributes('disabled')).toBeDefined()
+    expect(wiki().attributes('disabled')).toBeDefined()
+
+    pending[97](service({ id: 97, name: 'Wiki', level: 'all' }))
+    await flushPromises()
+    expect(wiki().attributes('disabled')).toBeUndefined()
+    expect(jira().attributes('disabled')).toBeDefined()
+
+    push.mock.calls[0][0].action.onClick()
+    push.mock.calls[0][0].action.onClick()
+    await flushPromises()
+    expect(share).toHaveBeenCalledTimes(3)
+
+    pending[96](service({ level: 'read' }))
+    await flushPromises()
+    expect(jira().attributes('disabled')).toBeUndefined()
+  })
+
   it('names what did not happen when a change fails', async () => {
     sharing.mockResolvedValue([service({ level: 'read' })])
     share.mockRejectedValue(new Error('down'))
