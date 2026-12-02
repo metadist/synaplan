@@ -119,18 +119,39 @@ final class McpArgumentCheck
                 self::check($child, $fieldSchema, self::join($path, $field), $depth + 1, $problems);
                 continue;
             }
-            if (false === ($schema['additionalProperties'] ?? null) && [] !== $properties) {
+            $patterns = is_array($schema['patternProperties'] ?? null) ? array_map('strval', array_keys($schema['patternProperties'])) : [];
+            if (false === ($schema['additionalProperties'] ?? null) && [] !== $properties && !self::matchesPattern($field, $patterns)) {
                 $problems[] = [
                     'kind' => self::UNKNOWN_FIELD,
                     'text' => sprintf(
-                        '%s is not a field of %s, its fields are %s',
+                        '%s is not a field of %s, its fields are %s%s',
                         self::name(self::join($path, $field)),
                         '' === $path ? 'the arguments' : $path,
                         implode(', ', array_slice(array_map('strval', array_keys($properties)), 0, self::MAX_NAMED_FIELDS)),
+                        [] === $patterns ? '' : ', and names matching '.implode(', ', array_slice($patterns, 0, self::MAX_NAMED_FIELDS)),
                     ),
                 ];
             }
         }
+    }
+
+    /**
+     * Whether the schema allows a field by its name (patternProperties). A
+     * pattern PHP cannot read counts as a match: a field the server accepts
+     * must never be reported.
+     *
+     * @param list<string> $patterns
+     */
+    private static function matchesPattern(string $field, array $patterns): bool
+    {
+        foreach ($patterns as $pattern) {
+            $matched = @preg_match('~'.str_replace('~', '\~', $pattern).'~u', $field);
+            if (1 === $matched || false === $matched) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
