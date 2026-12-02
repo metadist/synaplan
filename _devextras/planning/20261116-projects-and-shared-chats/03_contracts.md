@@ -626,7 +626,8 @@ reads `apps_used`.
 ### 6.6 Leaving and deleting
 
 - A member leaves or is removed: their grants are deleted, their running
-  run is stopped, their messages stay with their name.
+  run is stopped, their messages stay with their name. In a project their
+  sources go with them (§7, §0 #162).
 - An account is deleted: its messages in other people's chats stay as
   rows, the text becomes "Message deleted" and the name a neutral label
   (§0 #72). The AI's answers stay. Its project memory entries are
@@ -651,15 +652,25 @@ reads `apps_used`.
   `PROJECTS.INSTRUCTIONS_MAX_CHARS`.
 - **Sharing:** IAM kind `project`.
 
-| Permission | Label | Allows |
-| ---------- | ----- | ------ |
-| `read` | Can view | sources, instructions, memory list, chats shared with the project |
-| `edit` | Can write | plus: add and remove own sources, create chats, write in shared chats |
-| `manage` | — (owner) | members, instructions, delete |
+  Two roles, no levels (§0 #162):
 
-  A project share implies the same level on the project's knowledge folder
-  and on chats with `BPROJECTSHARED = 1`. `AccessGate` derives it; no rows
-  are copied into `BSHARES`.
+| Role | Allows |
+| ---- | ------ |
+| Member | everything in the project: read sources, instructions, memory list and the chats shared with the project; write in them; create chats; add sources; remove and move **their own** sources; leave the project |
+| Owner | plus: remove and move **every** source, invite and remove members, instructions, delete the project |
+
+  The share of kind `project` is stored with permission `edit`; the invite
+  row offers no choice. A member's share implies `edit` on the project's
+  knowledge folder and on chats with `BPROJECTSHARED = 1`. `AccessGate`
+  derives it; no rows are copied into `BSHARES`.
+- **Leaving.** A member leaves on their own, or the owner removes them.
+  Either way every file of the project with `BPROJECTFILES.BADDEDBY` =
+  that member is deleted from the project: uploads, links, notes, mails
+  and their attachments, files from their chats, private files too. Before
+  that a dialog says so and how many files go ("Your 12 sources will be
+  removed from the project"); removing a member says the same to the
+  owner. Their memory entries go the same way; their messages stay
+  (§6.6). The owner cannot leave; the owner deletes the project.
 - **Memory.**
   - Written after a turn in a chat that every member can see (in a project
     without members: every chat). Source: the sender's own messages of the
@@ -941,8 +952,7 @@ owner.
   author: board, status text, weekly overview, calendar feed and search
   all filter on it. Sharing the chat with the project, or "Show to
   everyone" on the item, makes it `project`.
-- **Shared projects.** Members with `edit` can change `project` items;
-  `read` sees them.
+- **Shared projects.** Every member can change `project` items (§0 #162).
 
 ## 14. Status text and the first plan
 
@@ -1131,7 +1141,7 @@ One row per file of a project, beside its `BFILES` row.
 | `BTAKENAT` | datetime null (UTC) | when a picture or film was taken, or a mail's date |
 | `BMETA` | json null | for a mail: from, to, date, subject, and what was left out with the reason |
 | `BVISIBILITY` | varchar(8), default `project` | `project` \| `private`. Always `project` until projects are shared (§23) |
-| `BADDEDBY` | bigint | |
+| `BADDEDBY` | bigint | The person who added the file. When that member leaves or is removed, the file is deleted from the project (§7, §0 #162) |
 | `BCREATED` | datetime | |
 
 Index on (`BPROJECTID`, `BGROUP`). Raw idempotent SQL. The migration adds
