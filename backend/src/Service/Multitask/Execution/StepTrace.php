@@ -74,8 +74,14 @@ final class StepTrace
             }
             // A cleaned MCP argument object is a stdClass, not an array.
             // Walking only arrays would store a nested token in plain text.
+            // Putting the masked properties back on an object keeps {} as {},
+            // which an array would encode as [].
             if (is_object($item)) {
-                $out[$name] = self::mask(get_object_vars($item));
+                $masked = new \stdClass();
+                foreach (self::mask(get_object_vars($item)) as $property => $propertyValue) {
+                    $masked->{$property} = $propertyValue;
+                }
+                $out[$name] = $masked;
                 continue;
             }
             if (is_string($item) && mb_strlen($item) > self::CAP) {

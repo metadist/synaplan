@@ -19,6 +19,7 @@ final class StepTraceTest extends TestCase
         $arguments = new \stdClass();
         $arguments->query = 'songs';
         $arguments->filter = $filter;
+        $arguments->meta = new \stdClass();
 
         $trace = StepTrace::capture(
             new TaskNode('n1', Capability::McpFetch),
@@ -32,8 +33,8 @@ final class StepTraceTest extends TestCase
             10,
         );
 
-        self::assertStringContainsString('songs', $trace['input']);
-        self::assertStringContainsString('[redacted]', $trace['input']);
+        self::assertStringContainsString('"filter":{"token":"[redacted]"}', $trace['input']);
+        self::assertStringContainsString('"meta":{}', $trace['input']);
         self::assertStringNotContainsString('idp-token', $trace['input']);
     }
 }
