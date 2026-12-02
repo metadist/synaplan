@@ -61,8 +61,10 @@ final readonly class ToolCallRecovery
         if (null !== $plan && WriteDependency::feedsWrite($plan, $node->id)) {
             return $result;
         }
-        $problem = $this->problem($result, $call);
-        if (null === $problem || !$context->canSpendRecovery()) {
+        $error = is_string($call['error'] ?? null) ? trim($call['error']) : '';
+        $refused = $result->isReportableFailure() && '' !== $error;
+        $ignoring = $result->isSuccessful() && is_array($call['problems'] ?? null) && [] !== $call['problems'];
+        if ((!$refused && !$ignoring) || !$context->canSpendRecovery()) {
             return $result;
         }
 
@@ -72,6 +74,12 @@ final readonly class ToolCallRecovery
         $tool = $this->currentTool($serverId, $userId, $toolName);
         $sent = is_array($call['arguments'] ?? null) ? self::stringKeys($call['arguments']) : [];
         if (null === $tool) {
+            return $result;
+        }
+        // Read against the schema as it is now: a field the kept schema did
+        // not have may be one the system has added since.
+        $problem = $this->problem($refused ? $error : null, McpArgumentCheck::problems($sent, $tool['inputSchema']));
+        if (null === $problem) {
             return $result;
         }
 
@@ -110,23 +118,19 @@ final readonly class ToolCallRecovery
     /**
      * What the model gets to read, or null when there is nothing to correct.
      *
-     * @param array<mixed> $call
+     * @param string|null                             $error    what the system said when it refused the call; null when it answered
+     * @param list<array{kind: string, text: string}> $problems the arguments read against the tool's current schema
      */
-    private function problem(NodeResult $result, array $call): ?string
+    private function problem(?string $error, array $problems): ?string
     {
-        $problems = is_array($call['problems'] ?? null) ? $call['problems'] : [];
-        $listed = McpArgumentCheck::describe(array_values(array_filter($problems, static fn (mixed $problem): bool => is_array($problem)
-            && is_string($problem['kind'] ?? null) && is_string($problem['text'] ?? null))));
-        $error = is_string($call['error'] ?? null) ? trim($call['error']) : '';
+        if (null !== $error) {
+            $listed = McpArgumentCheck::describe($problems);
 
-        if ($result->isReportableFailure() && '' !== $error) {
             return '' === $listed ? $error : $error."\n\nFields that do not match the schema:\n".$listed;
         }
-        if ($result->isSuccessful() && '' !== $listed) {
-            return "The system answered, but ignored fields it does not have:\n".$listed;
-        }
+        $ignored = array_values(array_filter($problems, static fn (array $problem): bool => McpArgumentCheck::UNKNOWN_FIELD === $problem['kind']));
 
-        return null;
+        return [] === $ignored ? null : "The system answered, but ignored fields it does not have:\n".McpArgumentCheck::describe($ignored);
     }
 
     /**
