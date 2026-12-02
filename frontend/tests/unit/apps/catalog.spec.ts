@@ -9,6 +9,11 @@ const runtime = vi.hoisted(() => ({
   isAdmin: false,
   notion: false,
   notionDown: false,
+  hub: false,
+}))
+
+vi.mock('@/composables/useHubFeature', () => ({
+  isHubEnabled: () => runtime.hub,
 }))
 
 vi.mock('@/composables/useModuleFeature', () => ({
@@ -66,6 +71,15 @@ describe('apps catalog', () => {
     runtime.isAdmin = false
     runtime.notion = false
     runtime.notionDown = false
+    runtime.hub = false
+  })
+
+  it('lists the hub only while the hub is switched on', async () => {
+    expect((await availableApps()).map((app) => app.id)).not.toContain('hub')
+
+    runtime.hub = true
+    expect((await availableApps()).map((app) => app.id)).toContain('hub')
+    expect(findApp('hub')?.category).toBe('developer')
   })
 
   it('keeps ids unique and URL-safe', () => {

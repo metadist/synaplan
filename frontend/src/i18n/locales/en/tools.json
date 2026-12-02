@@ -564,6 +564,77 @@
       "undone": "Change undone."
     }
   },
+  "hub": {
+    "title": "Hub",
+    "subtitle": "Reach the services you connected from other apps and AI clients — through Synaplan, as you.",
+    "loadFailed": "The hub could not be loaded. Nothing was changed.",
+    "retry": "Try again",
+    "sharing": {
+      "title": "What apps may use",
+      "intro": "Only you choose, service by service. Nothing is shared until you do, and an app also needs a key with a hub permission.",
+      "loading": "Loading your services…",
+      "empty": "You have not connected a service yet.",
+      "emptyHint": "Add a tool server (MCP) or a custom tool, then share it here.",
+      "addConnection": "Add a tool server",
+      "kindConnection": "Tool server (MCP)",
+      "kindCustomTool": "Custom tool",
+      "tools": "{count} tool | {count} tools",
+      "toolsUnknown": "Tools not read yet",
+      "note": {
+        "browser_only": "Only in the browser: it signs in with your sign-in here, which apps do not have",
+        "disabled": "Turned off: apps cannot use it until you turn it on"
+      },
+      "levelLabel": "What apps may do with {name}",
+      "level": {
+        "off": "Off",
+        "read": "Read only",
+        "all": "Read and write"
+      },
+      "consequence": {
+        "off": "Apps cannot use it.",
+        "read": "Apps can look things up. Tools that change something stay closed.",
+        "all": "Apps can also change things. Each tool keeps its permission: Approve asks you first, Block never runs."
+      },
+      "saved": "{name}: {level}",
+      "undo": "Undo",
+      "saveFailed": "The change was not saved. {name} stays at {level}. Try again."
+    },
+    "connect": {
+      "title": "Connect an app",
+      "step1": "Create a key under {link} and choose Hub: read only, or read and write.",
+      "step1Link": "API & developers",
+      "step2": "Give the app one of these addresses. The key goes into the X-API-Key header.",
+      "tools": "List the tools",
+      "call": "Call a tool",
+      "mcp": "MCP server (Claude, Cursor and other MCP clients)",
+      "example": "Example",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Could not copy. Select the text and copy it yourself.",
+      "rules": {
+        "asYou": "Every call runs as you, with the permission you set for the tool, and is listed in the audit log.",
+        "approvals": "A tool set to Approve waits for you under Approvals. The app gets its answer when it calls again after you approved.",
+        "stop": "To stop an app, set the service to Off here or revoke its key."
+      }
+    },
+    "preview": {
+      "title": "What an app with read and write sees",
+      "intro": "The tools a key with Hub: read and write reaches right now. A read-only key sees only the tools marked Read.",
+      "refresh": "Refresh",
+      "loading": "Loading the tools…",
+      "empty": "No app can reach a tool yet. Read only reaches only the tools a service marks as read-only; Read and write reaches the others too.",
+      "loadFailed": "The tools could not be loaded. Try Refresh.",
+      "class": {
+        "read": "Read",
+        "write": "Write",
+        "destructive": "Destructive"
+      },
+      "permission": {
+        "auto": "Runs without asking",
+        "approve": "Asks you first"
+      }
+    }
+  },
   "messagesGateway": {
     "title": "Connect your coding tool",
     "description": "Connect Claude Code and other Anthropic-compatible agent tools to your Synaplan workspace. Requests go to POST /v1/messages and are metered against your Synaplan budget.",
@@ -1162,6 +1233,12 @@
         "tagline": "Connect any web API as a tool.",
         "about": "Describe an HTTP call once (or import an OpenAPI file). The AI can then use it in chat.",
         "stop": "Delete the tool in the list below."
+      },
+      "hub": {
+        "name": "Hub",
+        "tagline": "Use the services you connected from other apps, through Synaplan.",
+        "about": "Share a tool server or custom tool, then reach it from scripts and MCP clients with an API key. Every call runs as you, with each tool's permission.",
+        "stop": "Set the service to Off below, or revoke the key under API & developers."
       },
       "desktop": {
         "name": "Synaplan Desktop",

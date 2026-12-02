@@ -976,10 +976,18 @@
       "planRequired": "Les clés API font partie d'une offre payante.",
       "seePlans": "Voir les offres",
       "scopes": {
-        "hint": "Laissez décoché pour un accès complet. Cocher Utilisateurs limite cette clé. Le travail sur fichiers ajoute les portées chat et fichiers pour exécuter des scripts — pas d’accès administrateur.",
+        "hint": "Laissez décoché pour un accès complet. Cocher Utilisateurs limite cette clé. Le travail sur fichiers ajoute les portées chat et fichiers pour exécuter des scripts — pas d’accès administrateur. Le hub ne fait jamais partie de l'accès complet : choisissez-le ci-dessous.",
         "iamRead": "Utilisateurs — voir les groupes",
         "iamManage": "Utilisateurs — gérer les groupes",
-        "computeRun": "Travail sur fichiers — exécuter de courts scripts sur des copies de vos fichiers"
+        "computeRun": "Travail sur fichiers — exécuter de courts scripts sur des copies de vos fichiers",
+        "mcpServer": "Serveur MCP — chat, connaissances et mémoires de Synaplan",
+        "hub": "Hub — les services que vous partagez dans Apps → Hub",
+        "hubGrant": {
+          "none": "Aucun accès",
+          "read": "Lecture seule",
+          "write": "Lecture et écriture"
+        },
+        "hubHint": "Avec seulement un choix hub, la clé atteint le hub et rien d'autre. Ajoutez Serveur MCP pour utiliser les outils de Synaplan dans la même connexion MCP."
       }
     },
     "desktop": {

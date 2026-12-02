@@ -1260,6 +1260,7 @@
         "messages_gateway_upstream": "Adresse de la passerelle modifiée",
         "messages_gateway_aliases": "Alias de modèles modifiés",
         "tool_executed": "Appels d'outils",
+        "hub_tool_called": "Appels via le hub",
         "egress_allow_added": "Destination sortante autorisée",
         "egress_allow_removed": "Destination sortante retirée"
       },
@@ -1417,6 +1418,7 @@
         "TOOLS_REGISTRY_ENABLED": "Catalogue d’outils",
         "TOOLS_APPROVALS_ENABLED": "Approbations d’outils",
         "TOOLS_CUSTOM_HTTP_ENABLED": "Outils HTTP personnalisés",
+        "TOOLS_HUB_ENABLED": "Hub (services via l'API et le serveur MCP)",
         "WORKFLOWS_BUILDER_ENABLED": "Éditeur d’étapes",
         "CHAT_EXPORT_ENABLED": "Exporter les chats",
         "CHAT_SHARE_ENABLED": "Partager les chats",
