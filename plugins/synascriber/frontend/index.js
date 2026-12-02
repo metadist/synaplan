@@ -322,9 +322,13 @@ export default {
       return
     }
     const flags = { enabled: !!mine.data.enabled, opentalk: !!mine.data.opentalk }
-    intro.textContent = t(copyKey(flags, 'intro'))
     const list = h('div')
-    list.appendChild(sessionsCard(mine.data.sessions || [], flags))
+    const showList = () => {
+      intro.textContent = t(copyKey(flags, 'intro'))
+      list.innerHTML = ''
+      list.appendChild(sessionsCard(mine.data.sessions || [], flags))
+    }
+    showList()
     root.appendChild(list)
 
     if (mine.data.admin) {
@@ -332,6 +336,10 @@ export default {
       if (status.ok) {
         const slot = h('div')
         const draw = (data) => {
+          const settings = data.settings || {}
+          flags.enabled = !!settings.enabled
+          flags.opentalk = !!settings.opentalk_enabled
+          showList()
           slot.innerHTML = ''
           slot.appendChild(adminCard(base, data, draw))
         }
