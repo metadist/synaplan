@@ -1256,6 +1256,7 @@
         "messages_gateway_upstream": "Ağ geçidi adresi değiştirildi",
         "messages_gateway_aliases": "Model takma adları değiştirildi",
         "tool_executed": "Araç çağrıları",
+        "hub_tool_called": "Hub üzerinden çağrılar",
         "egress_allow_added": "Giden hedefe izin verildi",
         "egress_allow_removed": "Giden hedef kaldırıldı"
       },
@@ -1413,6 +1414,7 @@
         "TOOLS_REGISTRY_ENABLED": "Araç kataloğu",
         "TOOLS_APPROVALS_ENABLED": "Araç onayları",
         "TOOLS_CUSTOM_HTTP_ENABLED": "Özel HTTP araçları",
+        "TOOLS_HUB_ENABLED": "Hub (API ve MCP sunucusu üzerinden hizmetler)",
         "WORKFLOWS_BUILDER_ENABLED": "Görev adımları düzenleyicisi",
         "CHAT_EXPORT_ENABLED": "Sohbetleri dışa aktar",
         "CHAT_SHARE_ENABLED": "Sohbetleri paylaş",

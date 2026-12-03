@@ -6,6 +6,7 @@ namespace App\Service\Admin\SystemConfig;
 
 use App\AI\Credential\SecretValueGuard;
 use App\Bundle\BundleConfig;
+use App\Model\ConfigEnvOverride;
 use App\Model\SecretPlace;
 use App\Repository\ConfigRepository;
 use App\Service\Agent\AgentConfig;
@@ -67,6 +68,11 @@ final readonly class SystemConfigWriter
             ];
         }
 
+        $pinned = $this->refusalWhenPinned($key, $field);
+        if (null !== $pinned) {
+            return $pinned;
+        }
+
         // Reading a sensitive field returns the mask, so a client that submits
         // the form unchanged (or retries it) sends the mask back. Storing that
         // would silently destroy a working secret — refuse it server-side
@@ -77,6 +83,11 @@ final readonly class SystemConfigWriter
                 'requiresRestart' => false,
                 'message' => 'That is the masked placeholder, not a real value. Leave the field untouched to keep the current secret, or enter a new one.',
             ];
+        }
+
+        $blocked = McpClientConfig::problemWith($key, $value);
+        if (null !== $blocked) {
+            return ['success' => false, 'requiresRestart' => false, 'message' => $blocked];
         }
 
         // An empty value deletes the stored override. Booleans and selects
@@ -108,6 +119,34 @@ final readonly class SystemConfigWriter
         }
 
         return $result;
+    }
+
+    /**
+     * A CONFIG_* pin is the deployment's value. Saving here would look
+     * successful and change nothing the process actually reads.
+     *
+     * @return array{success: bool, requiresRestart: bool, message: string}|null
+     */
+    private function refusalWhenPinned(string $key, FieldDefinition $field): ?array
+    {
+        if (!$field->isStoredInDatabase()) {
+            return null;
+        }
+        $group = $field->group();
+        $setting = $field->setting($key);
+        if (null === $this->configRepository->pinned($group, $setting)) {
+            return null;
+        }
+
+        return [
+            'success' => false,
+            'requiresRestart' => false,
+            'message' => sprintf(
+                '%s is set by the environment variable %s, so this change was not saved. Change or remove that variable in your deployment to manage the setting here.',
+                $key,
+                ConfigEnvOverride::envVarFor($group, $setting),
+            ),
+        ];
     }
 
     /**

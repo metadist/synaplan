@@ -3,7 +3,7 @@
 
 # Knowledge Base & RAG System
 
-> **In this guide:** How Synaplan turns uploaded documents, spreadsheets, images, and audio into searchable knowledge—covering extraction chains (Tika, Docling, Collabora, OCR, Whisper), `bge-m3` embeddings, MariaDB `VECTOR` vs. Qdrant hybrid BM25 search, optional reranking, and owner-scoped sharing.
+> **In this guide:** How Synaplan turns uploaded documents, spreadsheets, images, audio, and files from OpenCloud, Nextcloud, and ownCloud.online into searchable knowledge—covering extraction chains (Tika, Docling, Collabora, OCR, Whisper), `bge-m3` embeddings, MariaDB `VECTOR` vs. Qdrant hybrid BM25 search, optional reranking, and owner-scoped sharing.
 
 ![RAG Search Interface](images/tour/rag-search.webp)
 
@@ -21,7 +21,7 @@ flowchart LR
     Q --> G["7. Answer Generation\nwith Citations"]
 ```
 
-1. **Upload** — Files are uploaded into **Library** (optionally organized into knowledge folders/groups).
+1. **Upload** — Files are uploaded into **Library** (optionally organized into knowledge folders/groups). The same pipeline receives files from the OpenCloud, Nextcloud, and ownCloud.online apps: a person adds one file to a knowledge folder, or watches a folder or a file so new and changed files are sent in and stay searchable. See [File apps](CONNECTIONS.md#file-apps-opencloud-nextcloud-owncloudonline).
 2. **Extract** — Synaplan runs the family extraction chain (`PLUGS`, configured under **Admin → AI infrastructure → Document reading**).
 3. **Chunk & Vectorize** — Text is split into chunks (heading-aware for Docling markdown so tables stay intact) and embedded into 1024-dimensional vectors (default: `bge-m3`).
 4. **Store** — Vectors are stored in **MariaDB 11.8+ native `VECTOR`** (default) or **Qdrant** (which adds a full-text BM25 index).

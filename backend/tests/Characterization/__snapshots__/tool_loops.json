@@ -2331,7 +2331,14 @@
                         "tool": "create_issue",
                         "write": true
                     },
-                    "query": "Jira · create_issue"
+                    "query": "Jira · create_issue",
+                    "trace_input": {
+                        "arguments": {
+                            "summary": "Q3"
+                        },
+                        "server": "Jira",
+                        "tool": "create_issue"
+                    }
                 },
                 "status": "done",
                 "text": "mcp:create_issue"
@@ -2377,7 +2384,14 @@
                         "tool": "create_issue",
                         "write": true
                     },
-                    "query": "Jira · create_issue"
+                    "query": "Jira · create_issue",
+                    "trace_input": {
+                        "arguments": {
+                            "summary": "Q3"
+                        },
+                        "server": "Jira",
+                        "tool": "create_issue"
+                    }
                 },
                 "status": "done",
                 "text": "mcp:create_issue"
@@ -2471,7 +2485,14 @@
                         "tool": "create_issue",
                         "write": true
                     },
-                    "query": "Jira · create_issue"
+                    "query": "Jira · create_issue",
+                    "trace_input": {
+                        "arguments": {
+                            "summary": "Q3"
+                        },
+                        "server": "Jira",
+                        "tool": "create_issue"
+                    }
                 },
                 "status": "done",
                 "text": "mcp:create_issue"
@@ -2501,7 +2522,14 @@
                         "server_id": 1,
                         "tool": "search_customers"
                     },
-                    "query": "Jira · search_customers"
+                    "query": "Jira · search_customers",
+                    "trace_input": {
+                        "arguments": {
+                            "query": "acme"
+                        },
+                        "server": "Jira",
+                        "tool": "search_customers"
+                    }
                 },
                 "status": "done",
                 "text": "mcp:search_customers"
@@ -2531,7 +2559,14 @@
                         "server_id": 1,
                         "tool": "search_customers"
                     },
-                    "query": "Jira · search_customers"
+                    "query": "Jira · search_customers",
+                    "trace_input": {
+                        "arguments": {
+                            "query": "acme"
+                        },
+                        "server": "Jira",
+                        "tool": "search_customers"
+                    }
                 },
                 "status": "done",
                 "text": "mcp:search_customers"

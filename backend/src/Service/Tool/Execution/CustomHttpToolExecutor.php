@@ -12,6 +12,7 @@ use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use Psr\Log\LoggerInterface;
+use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
 
 /**
  * One custom HTTP tool. Gateway, Saved Tasks and approval resume each
@@ -60,7 +61,7 @@ final readonly class CustomHttpToolExecutor implements ToolExecutorInterface
                 'error' => $e->getMessage(),
             ]);
 
-            return new ToolExecution($e->getMessage(), true, 'custom', 'write');
+            return new ToolExecution($e->getMessage(), true, 'custom', 'write', details: self::failure($e));
         }
 
         return new ToolExecution((string) $result['summary'], false, 'custom', 'write', details: [
@@ -91,7 +92,7 @@ final readonly class CustomHttpToolExecutor implements ToolExecutorInterface
                 'error' => $e->getMessage(),
             ]);
 
-            return new ToolExecution($e->getMessage(), true, 'custom', 'write');
+            return new ToolExecution($e->getMessage(), true, 'custom', 'write', details: self::failure($e));
         }
 
         $text = '' !== $result['summary'] ? $result['summary'] : 'The tool finished';
@@ -102,5 +103,16 @@ final readonly class CustomHttpToolExecutor implements ToolExecutorInterface
             'summary' => $result['summary'],
             'status' => $result['status'],
         ]);
+    }
+
+    /**
+     * A call that ended without an HTTP answer says whether the service
+     * simply did not answer in time.
+     *
+     * @return array<string, bool>
+     */
+    private static function failure(InvalidToolTemplateException $e): array
+    {
+        return $e->getPrevious() instanceof TimeoutExceptionInterface ? ['timedOut' => true] : [];
     }
 }

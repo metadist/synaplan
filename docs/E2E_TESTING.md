@@ -125,8 +125,9 @@ every PR) or `@noci` (needs real providers/keys or is nightly-grade).
 the navigation consolidation plan — click, type, find, undo — without sending
 a summarize turn. A moved route adds a redirect row in `redirects.spec.ts` in
 the **same PR** that retires the old path. Bookmarks that only arm a chat tool
-(`/?tool=summarize`) are dedicated tests: the query is stripped after the tool
-is ready, so they cannot live in the path-equality loop.
+(`/?tool=summarize`) or need an admin session are dedicated tests in
+`redirects-dedicated.spec.ts`: the query is stripped after the tool is ready,
+so they cannot live in the path-equality loop.
 
 ### Cross-browser (firefox) — opt-in via `@crossbrowser`
 
@@ -158,10 +159,15 @@ posted with `global: true`, e.g. the default CHAT model — therefore changes th
 under every test running beside it, which then talks to the wrong model and
 fails.
 
-Playwright decides *which* files share a shard, and it does so by file (the
-config sets no `fullyParallel`). So "it passes today" only means the collision
-has not been scheduled yet: adding a spec file or changing the shard count
-reshuffles the assignment. This is not theoretical — it took down four tests at
+Which files share a shard is decided by file (the config sets no
+`fullyParallel`), from measured run time: `frontend/scripts/e2e-shard-files.mjs`
+spreads the spec files over the shards by the seconds in
+`frontend/tests/e2e/shard-weights.json`, so every shard carries about the same
+load. A spec without a weight gets the median and still runs; `--weights` with
+the shard reports of several CI runs rewrites the file with the median per
+spec. So "it passes
+today" only means the collision has not been scheduled yet: adding a spec file,
+refreshing the weights, or changing the shard count reshuffles the assignment. This is not theoretical — it took down four tests at
 once when the suite went from two shards to three, and the failures stopped the
 moment the offending spec finished and restored the default.
 

@@ -16,11 +16,17 @@ use App\Repository\McpServerConfigRepository;
 use App\Repository\UserRepository;
 use App\Service\Mcp\McpClient;
 use App\Service\Tool\ApprovalRealtimeNotifier;
+use App\Service\Tool\ApprovalService;
 use App\Service\Tool\ChatApprovalContinuationService;
 use App\Service\Tool\Custom\HttpToolExecutor;
+use App\Service\Tool\Execution\ToolInvoker;
+use App\Service\Tool\Policy\ApprovalPolicy;
+use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\SideEffect;
 use App\Service\Tool\ToolDescriptor;
+use App\Service\Tool\ToolExecutionGate;
 use App\Service\Tool\ToolRegistry;
+use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -64,6 +70,26 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
             $approval,
             ChatApprovalContinuationService::OUTCOME_FAILED,
             null
+        );
+
+        $handler->__invoke(new ResumeApprovalCommand(42));
+    }
+
+    public function testAnApprovedCallThatIsBlockedNowDidNotRunAndSaysSo(): void
+    {
+        [$handler, $mocks] = $this->handler();
+        $approval = $this->approval('chat:11');
+        $mocks['approvals']->expects(self::any())->method('find')->with(42)->willReturn($approval);
+        $mocks['registry']->expects(self::any())->method('get')->willReturn($this->descriptor(ToolSource::Custom));
+        $mocks['httpExecutor']->expects(self::never())->method('execute');
+        $handler->setToolInvoker($this->invokerWhosePolicyBlocks());
+
+        $approval->expects(self::never())->method('markExecuted');
+        $approval->expects(self::once())->method('markFailed')->with('execution_failed');
+        $mocks['continuation']->expects(self::once())->method('continueChat')->with(
+            $approval,
+            ChatApprovalContinuationService::OUTCOME_FAILED,
+            'I cannot do that. An administrator has turned this off.'
         );
 
         $handler->__invoke(new ResumeApprovalCommand(42));
@@ -129,6 +155,20 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
         $handler->__invoke(new ResumeApprovalCommand(42));
     }
 
+    public function testAHubApprovalWaitsForItsClientAndIsNotExecutedHere(): void
+    {
+        [$handler, $mocks] = $this->handler();
+        $approval = $this->approval('hub:'.str_repeat('a', 64));
+        $mocks['approvals']->expects(self::any())->method('find')->with(42)->willReturn($approval);
+        $mocks['registry']->expects(self::never())->method('get');
+        $mocks['httpExecutor']->expects(self::never())->method('execute');
+        $mocks['notifier']->expects(self::never())->method('executed');
+        $approval->expects(self::never())->method('markExecuted');
+        $approval->expects(self::never())->method('markFailed');
+
+        $handler->__invoke(new ResumeApprovalCommand(42));
+    }
+
     /**
      * @return Approval&MockObject
      */
@@ -157,6 +197,23 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
             ownerId: 7,
             meta: ToolSource::Custom === $source ? ['toolId' => 9] : [],
         );
+    }
+
+    /** The gate of today: the approval stands, but a group policy now blocks the tool. */
+    private function invokerWhosePolicyBlocks(): ToolInvoker
+    {
+        $config = $this->createStub(ToolsConfig::class);
+        $config->method('isApprovalsEnabled')->willReturn(true);
+        $registry = $this->createStub(ToolRegistry::class);
+        $registry->method('get')->willReturn($this->descriptor(ToolSource::Custom));
+        $policy = $this->createStub(ApprovalPolicy::class);
+        $policy->method('decide')->willReturn(PolicyOutcome::Block);
+        $owner = new User();
+        (new \ReflectionProperty($owner, 'id'))->setValue($owner, 7);
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($owner);
+
+        return new ToolInvoker([], gate: new ToolExecutionGate($config, $registry, $policy, $this->createStub(ApprovalService::class)), users: $users);
     }
 
     /**

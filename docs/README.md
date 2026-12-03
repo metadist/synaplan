@@ -16,7 +16,9 @@ flowchart LR
     subgraph Surfaces["1. Surfaces & Gateways"]
         UI["Web / Mobile / Widget"]
         Msg["WhatsApp / Email / Voice"]
-        GW["/v1 & /v1/messages APIs\nMCP Server · Desktop"]
+        Files["File apps\nOpenCloud · Nextcloud · ownCloud.online"]
+        Meet["Jitsi · OpenTalk\nsubtitles"]
+        GW["/v1 & /v1/messages\nMCP server & hub · Desktop"]
     end
 
     subgraph Engine["2. Turn & Planning Engine"]
@@ -32,7 +34,7 @@ flowchart LR
     end
 
     subgraph Sidecars["4. Isolated Sidecars"]
-        SC["Collabora · Docling · SearXNG\nSecure Compute · Piper TTS · Voice"]
+        SC["Collabora · Docling · SearXNG\nPython/Node sandbox · TTS · Transcriber"]
     end
 
     UI --> MP
@@ -41,6 +43,8 @@ flowchart LR
     MP --> DAG
     CH --> Core
     DAG --> Core
+    Files --> KB
+    Meet --> KB
     GW --> Core
     Core --> Sidecars
 ```
@@ -48,7 +52,8 @@ flowchart LR
 1. **Conversation intake (`MessageProcessor`) vs. direct API gateways (`/v1`, `/v1/messages`, `/mcp`).** Interactive and messaging channels (web chat, mobile, embedded widget, WhatsApp, inbound email, and Saved Tasks) pass through `MessageProcessor`'s classification cascade (`SlashCommandRoute` → `AgentPinRoute` → `AttachmentIntent` → AI `MessageSorter`). Machine gateways (`/v1/chat/completions`, `/v1/messages`, and `/mcp`) bypass `MessageProcessor` and connect directly to the shared core (`OpenAiGatewayToolLoop` / `MessagesGateway` → `AiCallPipeline` & `ToolInvoker`).
 2. **Right-sized execution (`ChatHandler`, `TaskPlanner`, `Research`).** Simple turns go straight to the chosen model. Multi-step prompts are decomposed into a directed acyclic graph (DAG) of data and generation nodes (`web_search`, `mcp_fetch`, `email_search`, `code_run`, media). Complex factual questions trigger a multi-round `Research` run whose claims are verified by a second model before delivery.
 3. **One AI & tool boundary (`AiCallPipeline` & `ToolInvoker`).** Every AI provider call traverses `AiCallPipeline` (request correlation, circuit breaker, model health, cost accounting). Every tool call—across chat, `/v1/messages`, `/v1/chat/completions`, Saved Tasks, and MCP—passes through `ToolInvoker`, which enforces read/write approval policies and writes an audit record for every mutating call.
-4. **Core vs. optional sidecars.** The core requires only PHP (FrankenPHP), MariaDB, and Redis. Heavy capabilities—local LLMs (`ollama`), vector memory (`qdrant`), realtime WebSockets (`centrifugo`), document extraction (`tika`, `docling`), Office conversion (`collabora`), Python/Node sandboxes (`compute`), and voice (`tts`, `voice`, `transcriber`)—run as optional containers that degrade cleanly when switched off.
+4. **Core vs. optional sidecars.** The core requires only PHP (FrankenPHP), MariaDB, and Redis. Heavy capabilities—local LLMs (`ollama`), vector memory (`qdrant`), realtime WebSockets (`centrifugo`), document extraction (`tika`, `docling`), Office conversion (`collabora`), Python/Node sandboxes (`compute`), and voice (`tts`, `voice`, `transcriber`)—run as optional containers that degrade cleanly when switched off. File work is one of those sidecars: PHP asks it over HTTP, and the sidecar starts one pinned Python or Node container per program, then removes it. See [File Work](COMPUTE.md).
+5. **File apps, meeting subtitles, and the MCP bridge.** [OpenCloud](https://github.com/metadist/synaplan-opencloud), [Nextcloud](https://github.com/metadist/synaplan-nextcloud), and [ownCloud.online](https://github.com/metadist/synaplan-owncloud-online) send files into the knowledge layer. A watch keeps a knowledge folder current when those files change. Jitsi and OpenTalk save a transcript under Files → Generated, and that file is extracted and vectorized so chat can answer from it. Nextcloud Talk and BigBlueButton follow. Synaplan consumes MCP servers, serves `POST /mcp`, and the [hub](HUB.md) bridges the servers a person connected: one call to their Synaplan reaches all of them.
 
 ---
 
@@ -58,10 +63,10 @@ Pick the track that matches your role, or jump directly to any guide in the tabl
 
 | Track | Who it is for | Start here |
 | ----- | ------------- | ---------- |
-| **[Track 1: Getting Started & Deployment](#track-1-getting-started--deployment)** | Anyone installing, configuring, or upgrading Synaplan | [1.1 Platform Capabilities & Mental Model](FEATURES.md) |
+| **[Track 1: Getting Started & Deployment](#track-1-getting-started--deployment)** | Anyone installing, configuring, or upgrading Synaplan, including the free Kubernetes charts | [1.1 Platform Capabilities & Mental Model](FEATURES.md) |
 | **[Track 2: Administration, Security & Billing](#track-2-administration-security--billing)** | Operators running Synaplan for a team, organization, or paying customers | [2.1 Day-2 Operations & Governance](ADMIN.md) |
 | **[Track 3: AI Engine, Knowledge & Execution](#track-3-ai-engine-knowledge--execution)** | Engineers and power users learning how RAG, memory, planning, research, and compute work | [3.1 Knowledge Base & RAG](RAG.md) |
-| **[Track 4: Channels, Gateways & Integrations](#track-4-channels-gateways--integrations)** | Integrators connecting M365, Nextcloud, n8n, Claude Code, OpenAI SDKs, Desktop, Widget, or Voice | [4.1 External Connections](CONNECTIONS.md) |
+| **[Track 4: Channels, Gateways & Integrations](#track-4-channels-gateways--integrations)** | Integrators connecting file apps (OpenCloud, Nextcloud, ownCloud.online), meeting subtitles, MCP, M365, n8n, coding clients, Desktop, Widget, or Voice | [4.1 External Connections](CONNECTIONS.md) |
 | **[Track 5: Developer & Contributor Guide](#track-5-developer--contributor-guide)** | Contributors and coding agents modifying the PHP backend, Vue SPA, database, or test suite | [5.1 Local Development Workflow](DEVELOPMENT.md) |
 
 ---
@@ -73,7 +78,7 @@ Start here to understand what Synaplan ships with, choose the right deployment t
 | Step | Guide | What you will learn |
 | ---- | ----- | ------------------- |
 | **1.1** | **[Platform Capabilities & Mental Model](FEATURES.md)** | How chat, multi-task routing, RAG, channels, and optional sidecars fit together, and how the UI navigation is organized. |
-| **1.2** | **[Installation & Deployment](INSTALLATION.md)** | How to deploy via one-file Quickstart, production `deploy/compose.yaml`, closed-network TLS, or local development (`make up`). |
+| **1.2** | **[Installation & Deployment](INSTALLATION.md)** | How to deploy via one-file Quickstart, production `deploy/compose.yaml`, free Helm charts ([synaplan-charts](https://github.com/metadist/synaplan-charts), Apache-2.0), closed-network TLS, or local development (`make up`). |
 | **1.3** | **[Configuration & AI Providers](CONFIGURATION.md)** | Where settings live (`backend/.env` vs. Admin UI vs. `BCONFIG`), first-run wizard, OIDC/SSO login, and connecting cloud or local AI providers. |
 | **1.4** | **[Feature Flags & Module Gates](FEATURE_FLAGS.md)** | How every platform feature flag resolves (`FEATURE_*` env pin → user → group → global `BCONFIG`) and how to close the API of unconfigured modules. |
 | **1.5** | **[Runtime & Outbound Options](RUNTIME_OPTIONS.md)** | Quick reference for FrankenPHP `api` and `streams` worker pools, the capacity watchdog, usage hook, and outbound HTTP switches. Sizing a server or a cluster from those pools is in **[Capacity and Sizing](CAPACITY.md)** (draft, dev-stack numbers). |
@@ -110,12 +115,12 @@ Deep-dive into how Synaplan processes documents, maintains short- and long-term 
 
 | Step | Guide | What you will learn |
 | ---- | ----- | ------------------- |
-| **3.1** | **[Knowledge Base & RAG](RAG.md)** | How uploads flow through extraction (Tika, Docling, OCR, Whisper), `bge-m3` vectorization, MariaDB Vector vs. Qdrant hybrid BM25 search, and reranking. |
+| **3.1** | **[Knowledge Base & RAG](RAG.md)** | How uploads — and files watched in OpenCloud, Nextcloud, and ownCloud.online — flow through extraction (Tika, Docling, OCR, Whisper), `bge-m3` vectorization, MariaDB Vector vs. Qdrant hybrid BM25 search, and reranking. |
 | **3.2** | **[Conversation Continuity & Deep Memory](CONVERSATION_CONTINUITY.md)** | How rolling summaries compress long chats (`BCHATSUMMARIES`) and how daily message digests (`BMESSAGEDIGESTS` + Qdrant) recall facts from months ago. |
 | **3.3** | **[Session Files & Follow-Up Edits](SESSION_FILES.md)** | How `ConversationFileCatalog` tracks uploaded and generated files across a thread so follow-up questions and image edits find the right file. |
 | **3.4** | **[Multi-Task Planner & Data Nodes](MULTITASK_DATA_NODES.md)** | How `TaskPlanner` builds a capability DAG, pulls live external data (`web_search`, `url_fetch`, `mcp_fetch`, `email_search`), and guarantees handover. |
 | **3.5** | **[Deep & Automatic Research](RESEARCH.md)** | How `tools:sort` rates question effort (`answer` / `lookup` / `research`), runs a 5-phase investigation, verifies every citation with a second model, and writes the report. |
-| **3.6** | **[Secure Compute (File Work)](COMPUTE.md)** | How the AI runs isolated Python and Node scripts on copies of user files, manages per-user workspaces, and enforces quotas and egress rules. |
+| **3.6** | **[Secure Compute (File Work)](COMPUTE.md)** | How the compute sidecar starts one pinned Python or Node container per program, on copies of the person's files, then removes it. Quotas, workspaces, and egress. |
 
 ---
 
@@ -125,7 +130,8 @@ Learn how to connect external cloud storage, mailboxes, calendars, automation we
 
 | Step | Guide | What you will learn |
 | ---- | ----- | ------------------- |
-| **4.1** | **[External Connections](CONNECTIONS.md)** | Setting up Microsoft 365 (Graph mail & calendar), Dropbox, Nextcloud / ownCloud / WebDAV, CalDAV, and Jira & Confluence (MCP). |
+| **4.1** | **[External Connections](CONNECTIONS.md)** | File apps for OpenCloud, Nextcloud, and ownCloud.online (watches and RAG), plus Microsoft 365, Dropbox, WebDAV delivery, CalDAV, and Jira & Confluence (MCP). |
+| | **[Hub: your connected services, through Synaplan](HUB.md)** | The MCP bridge. Call your Synaplan once and reach every MCP server you connected: `hub:read` / `hub:write` keys, `/api/v1/hub` and `POST /mcp`, approvals without a chat, limits, and audit. |
 | **4.2** | **[Saved Tasks & n8n Webhooks](N8N.md)** | Starting a Saved Task from n8n via HMAC-signed inbound webhooks and posting step results out to external HTTPS endpoints. |
 | **4.3** | **[OpenAI-Compatible API (`/v1`)](OPENAI_COMPATIBLE_API.md)** | Using Synaplan with any OpenAI SDK for `/v1/chat/completions`, client & server tool calling, and one-shot or streaming `/v1/audio/transcriptions`. |
 | **4.4** | **[Anthropic-Compatible Messages API (`/v1/messages`)](ANTHROPIC_COMPATIBLE_API.md)** | Connecting Claude Code and coding clients, the server-tool vs. client-tool funnel, `web_search`, `web_fetch`, vision routing, and model aliases. |
@@ -135,7 +141,7 @@ Learn how to connect external cloud storage, mailboxes, calendars, automation we
 | **4.8** | **[Email Channel & Smart Addressing](EMAIL.md)** | Routing inbound emails (`smart+keyword@`), configuring IMAP mailbox handlers, and percent-encoding `MAILER_DSN` for SMTP. |
 | **4.9** | **[Live Voice (Full-Duplex Speech)](LIVE_VOICE.md)** | Running the speech-to-speech voice sidecar over WebSocket relay or OpenAI WebRTC, with factual chat delegation and media artifact cards. |
 | **4.10** | **[Self-Hosted Live Voice Endpoints](LIVE_VOICE_SELF_HOSTED.md)** | Pointing the live voice sidecar at your own OpenAI-Realtime-compatible server (vLLM-Omni / Qwen3-Omni, Azure Realtime, Qwen Cloud). |
-| **4.11** | **[Meeting subtitles in Jitsi](OPENDESK_MEETING_NOTES.md)** | Start Synaplan's subtitles service and tell Jitsi where it is. |
+| **4.11** | **[Meeting subtitles in Jitsi](OPENDESK_MEETING_NOTES.md)** | Jitsi and OpenTalk today. Nextcloud Talk and BigBlueButton follow. Speech is set once under Admin → Meeting notes. |
 | **4.12** | **[Meeting subtitles in OpenTalk](OPENTALK_MEETING_NOTES.md)** | Start a second service, paste its address into OpenTalk, and keep the transcript when the meeting ends. |
 
 ---
@@ -170,7 +176,13 @@ Everything you need to develop, test, and ship changes to Synaplan while keeping
 | Decide who can create an account or sign in | [Who can create an account, and who can sign in](IDENTITY.md) |
 | Set up OIDC / Enterprise SSO | [Configuration — SSO-Only Instances](CONFIGURATION.md#sso-only-instances-no-local-accounts) |
 | Connect Microsoft 365, Dropbox, or Nextcloud | [External Connections](CONNECTIONS.md) |
+| Make OpenCloud, Nextcloud, or ownCloud.online files searchable, and keep them current | [External Connections — File apps](CONNECTIONS.md#file-apps-opencloud-nextcloud-owncloudonline) · [Knowledge Base & RAG](RAG.md) |
+| Install on Kubernetes with the free charts | [synaplan-charts](https://github.com/metadist/synaplan-charts) · [Installation](INSTALLATION.md#kubernetes) |
+| See how a Python or Node program is sandboxed | [File Work](COMPUTE.md#how-a-run-starts) |
+| Call every connected MCP server through Synaplan | [Hub](HUB.md) |
+| Turn on Jitsi or OpenTalk subtitles | [Jitsi](OPENDESK_MEETING_NOTES.md) · [OpenTalk](OPENTALK_MEETING_NOTES.md) |
 | Point Claude Code or Cursor at Synaplan | [Anthropic-Compatible API](ANTHROPIC_COMPATIBLE_API.md) · [OpenAI-Compatible API](OPENAI_COMPATIBLE_API.md) |
+| Use my connected services from a script or another AI client | [Hub](HUB.md) |
 | Add a new AI provider in PHP | [Adding an AI Provider](PROVIDERS.md) |
 | Trace how a chat message or tool call executes | [Backend Architecture](ARCHITECTURE.md) |
 | Add a database column or catalog model | [Database Migrations & Seeders](MIGRATIONS.md) |

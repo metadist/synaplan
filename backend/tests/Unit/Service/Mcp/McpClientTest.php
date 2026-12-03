@@ -229,6 +229,40 @@ final class McpClientTest extends TestCase
         $client->listTools($this->server());
     }
 
+    public function testRefusedArgumentsKeepTheirCodeAndTheFieldTheServerNamed(): void
+    {
+        $client = $this->client([
+            self::rpc([], []),
+            new MockResponse('', ['http_code' => 202]),
+            new MockResponse(
+                (string) json_encode(['jsonrpc' => '2.0', 'id' => 3, 'error' => ['code' => -32602, 'message' => 'Invalid params', 'data' => ['field' => 'limit', 'reason' => 'must be at most 100']]]),
+                ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']],
+            ),
+        ]);
+
+        try {
+            $client->callTool($this->server(), 'search', ['limit' => 500]);
+            self::fail('a refusal is an exception');
+        } catch (McpClientException $e) {
+            self::assertTrue($e->refusedArguments());
+            self::assertSame('Invalid params: {"field":"limit","reason":"must be at most 100"}', $e->getMessage());
+        }
+
+        $failed = $this->client([
+            new MockResponse(
+                (string) json_encode(['jsonrpc' => '2.0', 'id' => 1, 'error' => ['code' => -32603, 'message' => 'Internal error', 'data' => 'database down']]),
+                ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']],
+            ),
+        ]);
+        try {
+            $failed->callTool($this->server(), 'search', []);
+            self::fail('a server error is an exception');
+        } catch (McpClientException $e) {
+            self::assertFalse($e->refusedArguments());
+            self::assertSame('MCP server error: Internal error: database down', $e->getMessage());
+        }
+    }
+
     public function testHttpErrorSurfacesAsException(): void
     {
         $client = $this->client([new MockResponse('', ['http_code' => 503])]);

@@ -12,6 +12,7 @@ import {
   stepDurationMs,
   timelineFromStatus,
   timelineFromStoredCards,
+  withMcpSteps,
   type TimelineState,
 } from '@/utils/processingTimeline'
 import { describeStep, intentSentence, type Translate } from '@/utils/processingStepCopy'
@@ -526,5 +527,73 @@ describe('timelineFromStoredCards', () => {
     expect(steps[0]?.state).toBe('done')
     expect(steps[0]?.startedAt).toBe(7600)
     expect(steps[0]?.endedAt).toBe(10_000)
+  })
+
+  it('places saved steps end to end so the summary is their combined duration', () => {
+    const steps = timelineFromStoredCards(
+      [
+        { capability: 'mcp_fetch', state: 'done', durationMs: 700 },
+        { capability: 'chat', state: 'done', durationMs: 2000 },
+      ],
+      10_000
+    )
+    expect(steps[0]?.startedAt).toBe(7_300)
+    expect(steps[0]?.endedAt).toBe(8_000)
+    expect(steps[1]?.startedAt).toBe(8_000)
+    expect(steps[1]?.endedAt).toBe(10_000)
+    const span = (steps[1]?.endedAt ?? 0) - (steps[0]?.startedAt ?? 0)
+    expect(span).toBe(2_700)
+  })
+
+  it('keeps the request that was sent to a connected server', () => {
+    const steps = timelineFromStoredCards([
+      {
+        capability: 'mcp_fetch',
+        state: 'done',
+        durationMs: 800,
+        query: 'OpenCloud · search',
+        stepInput: JSON.stringify({
+          server: 'OpenCloud',
+          tool: 'search',
+          arguments: { query: 'songs' },
+        }),
+      },
+    ])
+    expect(steps[0]?.key).toBe('mcp')
+    const copy = describeStep(steps[0]!, {}, t)
+    expect(copy.title).toBe('processing.timeline.askedServer:{"server":"OpenCloud"}')
+    expect(copy.chip).toBe('search')
+    expect(copy.detail).toContain('"query": "songs"')
+  })
+})
+
+describe('withMcpSteps', () => {
+  it('ends the call when the live timeline ended and keeps ids unique', () => {
+    const steps = withMcpSteps(
+      [
+        {
+          id: 1,
+          key: 'generate',
+          status: 'complete',
+          metadata: {},
+          startedAt: 1_000,
+          endedAt: 4_000,
+          state: 'done',
+          afterAnswer: false,
+        },
+      ],
+      [
+        {
+          capability: 'mcp_fetch',
+          state: 'done',
+          durationMs: 800,
+          query: 'OpenCloud · search',
+          stepInput: '{}',
+        },
+      ]
+    )
+    expect(steps.map((step) => step.id)).toEqual([1, 2])
+    expect(steps[1]?.endedAt).toBe(4_000)
+    expect(steps[1]?.startedAt).toBe(3_200)
   })
 })

@@ -280,11 +280,11 @@ class CostCalculationServiceTest extends TestCase
         $this->assertSame('0.010000', $result->totalCost);
     }
 
-    public function testGemini4ArgonIntroPriceBillsCacheAndOutput(): void
+    public function testGemini4IntroPriceBillsCacheAndOutput(): void
     {
         $model = $this->createModelMock('Google', 2.0, 10.0, 'per1M', 'per1M', [
             'cache_read_price_per_1M' => 0.10,
-        ], 'gemini-4-argon');
+        ], 'gemini-4-carbon');
 
         // @phpstan-ignore-next-line
         $this->modelRepository->method('find')->willReturn($model);
@@ -355,7 +355,7 @@ class CostCalculationServiceTest extends TestCase
     {
         $model = $this->createModelMock('Google', 4.0, 20.0, 'per1M', 'per1M', [
             'cache_read_price_per_1M' => 0.20,
-        ], 'gemini-4-argon');
+        ], 'gemini-4-carbon');
 
         // @phpstan-ignore-next-line
         $this->modelRepository->method('find')->willReturn($model);
@@ -372,7 +372,7 @@ class CostCalculationServiceTest extends TestCase
     {
         $model = $this->createModelMock('Google', 4.0, 20.0, 'per1M', 'per1M', [
             'cache_read_price_per_1M' => 0.20,
-        ], 'gemini-4-argon');
+        ], 'gemini-4-carbon');
 
         // @phpstan-ignore-next-line
         $this->modelRepository->method('find')->willReturn($model);

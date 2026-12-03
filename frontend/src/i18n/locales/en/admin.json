@@ -1260,6 +1260,7 @@
         "messages_gateway_upstream": "Gateway address changed",
         "messages_gateway_aliases": "Model aliases changed",
         "tool_executed": "Tool calls",
+        "hub_tool_called": "Calls through the hub",
         "egress_allow_added": "Outbound destination allowed",
         "egress_allow_removed": "Outbound destination removed"
       },
@@ -1417,6 +1418,7 @@
         "TOOLS_REGISTRY_ENABLED": "Tool catalog",
         "TOOLS_APPROVALS_ENABLED": "Tool approvals",
         "TOOLS_CUSTOM_HTTP_ENABLED": "Custom HTTP tools",
+        "TOOLS_HUB_ENABLED": "Hub (services through the API and MCP server)",
         "WORKFLOWS_BUILDER_ENABLED": "Task steps editor",
         "CHAT_EXPORT_ENABLED": "Export chats",
         "CHAT_SHARE_ENABLED": "Share chats",

@@ -3,10 +3,10 @@
 
 # Installation & Deployment Guide
 
-> **In this guide:** How to choose the right Synaplan deployment mode (one-file Quickstart, production Linux server, closed-network HTTPS, or local source checkout), how first-run administrator bootstrap works, and how to enable optional building blocks (Local AI, Collabora Office, Secure Compute).
+> **In this guide:** How to choose the right Synaplan deployment mode (one-file Quickstart, production Linux server, free Kubernetes charts, closed-network HTTPS, or local source checkout), how first-run administrator bootstrap works, and how to enable optional building blocks (Local AI, Collabora Office, Secure Compute).
 
 **On this page:**
-- [Choose the Right Deployment Path](#choose-the-right-deployment-path)
+- [Choose the Right Deployment Path](#choose-the-right-deployment-path) — [Kubernetes](#kubernetes)
 - [Production Self-Hosting (`deploy/`)](#production-self-hosting) — [First Administrator](#create-the-first-administrator) · [Local AI](#optional-local-ai) · [Collabora Office](#office-conversion-collabora) · [File Work](#file-work-secure-compute)
 - [Local Development (`make up`)](#local-development) — [Quick Start](#quick-start) · [Connect an AI Provider](#connect-an-ai-provider) · [Test Accounts](#development-login-credentials)
 - [Troubleshooting & Reference](#troubleshooting) — [Apple Silicon](#slow-performance-on-apple-silicon-mac) · [Port Conflicts](#port-conflicts) · [Service URLs](#development-service-urls)
@@ -45,6 +45,16 @@ Synaplan has separate development and production deployment contracts. Pick the 
 
 The Elestio files make a custom import possible; they do **not** mean that
 Synaplan has been accepted into Elestio's Fully Managed Catalog.
+
+### Kubernetes
+
+The Helm charts are free under Apache-2.0 in
+[synaplan-charts](https://github.com/metadist/synaplan-charts). They deploy the
+published Synaplan image on a cluster you run: the app, optional
+speech-to-text, Jitsi meeting notes, and the Nextcloud and OpenCloud apps.
+Values, neighbours, and the model backend are documented in that repository.
+ownCloud.online is installed into the ownCloud.online server; it has no chart
+of its own.
 
 ## Production Self-Hosting
 

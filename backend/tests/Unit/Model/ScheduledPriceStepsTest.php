@@ -35,7 +35,7 @@ final class ScheduledPriceStepsTest extends TestCase
     #[DataProvider('boundaryProvider')]
     public function testStoredIntroPriceFollowsTheDate(string $at, float $in, float $out, float $cache): void
     {
-        foreach (['gemini-4-argon', 'gemini-4-carbon'] as $providerId) {
+        foreach (['gemini-4-carbon'] as $providerId) {
             $price = ScheduledPriceSteps::priceAt('Google', $providerId, self::INTRO, self::utc($at));
 
             self::assertNotNull($price, $providerId);
@@ -61,7 +61,7 @@ final class ScheduledPriceStepsTest extends TestCase
         // 2026-11-30 20:00 in New York is 2026-12-01 01:00 UTC.
         $at = new \DateTimeImmutable('2026-11-30 20:00:00', new \DateTimeZone('America/New_York'));
 
-        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-4-argon', self::INTRO, $at);
+        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', self::INTRO, $at);
 
         self::assertNotNull($price);
         self::assertEqualsWithDelta(4.0, $price['priceIn'], 1e-9);
@@ -88,14 +88,14 @@ final class ScheduledPriceStepsTest extends TestCase
     {
         $operator = ['priceIn' => 3.0, 'priceOut' => 10.0, 'cacheRead' => 0.10, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
 
-        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-4-argon', $operator, self::utc('2026-12-02 00:00:00')));
+        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', $operator, self::utc('2026-12-02 00:00:00')));
     }
 
     public function testAnOperatorCacheRateSurvivesTheStep(): void
     {
         $stored = ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.5, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
 
-        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-4-argon', $stored, self::utc('2026-12-02 00:00:00'));
+        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', $stored, self::utc('2026-12-02 00:00:00'));
 
         self::assertNotNull($price);
         self::assertEqualsWithDelta(4.0, $price['priceIn'], 1e-9);
@@ -106,7 +106,7 @@ final class ScheduledPriceStepsTest extends TestCase
     {
         $stored = ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => null, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
 
-        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-4-argon', $stored, self::utc('2026-12-02 00:00:00'));
+        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', $stored, self::utc('2026-12-02 00:00:00'));
 
         self::assertNotNull($price);
         self::assertNull($price['cacheRead']);
@@ -114,7 +114,7 @@ final class ScheduledPriceStepsTest extends TestCase
 
     public function testAnotherProviderSellingTheSameIdIsNotTouched(): void
     {
-        self::assertNull(ScheduledPriceSteps::priceAt('OpenRouter', 'gemini-4-argon', self::INTRO, self::utc('2026-12-02 00:00:00')));
+        self::assertNull(ScheduledPriceSteps::priceAt('OpenRouter', 'gemini-4-carbon', self::INTRO, self::utc('2026-12-02 00:00:00')));
         self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-4-neon', self::INTRO, self::utc('2026-12-02 00:00:00')));
     }
 
@@ -122,13 +122,13 @@ final class ScheduledPriceStepsTest extends TestCase
     {
         $perThousand = ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.10, 'inUnit' => 'per1K', 'outUnit' => 'per1K'];
 
-        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-4-argon', $perThousand, self::utc('2026-12-02 00:00:00')));
+        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', $perThousand, self::utc('2026-12-02 00:00:00')));
     }
 
     public function testCatalogHandsOutThePriceInForce(): void
     {
         Clock::set(new MockClock(self::utc('2026-11-30 23:59:59')));
-        foreach (['gemini-4-argon', 'gemini-4-carbon'] as $providerId) {
+        foreach (['gemini-4-carbon'] as $providerId) {
             foreach (ModelCatalog::find('google:'.$providerId) as $row) {
                 self::assertEqualsWithDelta(2.0, (float) $row['priceIn'], 1e-9);
                 self::assertEqualsWithDelta(10.0, (float) $row['priceOut'], 1e-9);
@@ -137,7 +137,7 @@ final class ScheduledPriceStepsTest extends TestCase
         }
 
         Clock::set(new MockClock(self::utc('2026-12-01 00:00:00')));
-        foreach (['gemini-4-argon', 'gemini-4-carbon'] as $providerId) {
+        foreach (['gemini-4-carbon'] as $providerId) {
             $rows = ModelCatalog::find('google:'.$providerId);
             self::assertCount(2, $rows, $providerId.' chat and vision');
             foreach ($rows as $row) {

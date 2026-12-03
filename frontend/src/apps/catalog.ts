@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import { isModuleConfigured } from '@/composables/useModuleFeature'
 import { isDesktopAgentEnabled } from '@/composables/useDesktopAgentFeature'
 import { isPlatformLinksEnabled } from '@/composables/usePlatformLinksFeature'
+import { isHubEnabled } from '@/composables/useHubFeature'
 import { isHiggsfieldAccountsEnabled, loadGatewayEnabled } from '@/composables/useAiAccounts'
 import { useAuthStore } from '@/stores/auth'
 import { m365Api } from '@/services/api/m365Api'
@@ -180,6 +181,13 @@ export const APPS: readonly AppDefinition[] = [
     icon: 'heroicons:wrench-screwdriver',
     available: always,
     panel: () => import('@/components/config/CustomToolsConfiguration.vue'),
+  },
+  {
+    id: 'hub',
+    category: 'developer',
+    icon: 'heroicons:arrows-right-left',
+    available: () => isHubEnabled(),
+    panel: () => import('@/components/config/hub/HubConfiguration.vue'),
   },
   {
     id: 'desktop',

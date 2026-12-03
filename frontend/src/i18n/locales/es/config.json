@@ -731,10 +731,18 @@
       "planRequired": "Las claves API forman parte de un plan de pago.",
       "seePlans": "Ver planes",
       "scopes": {
-        "hint": "Déjelo sin marcar para acceso completo. Marcar Usuarios limita esta clave. El trabajo con archivos añade ámbitos de chat y archivos para ejecutar scripts — no otorga acceso de administrador.",
+        "hint": "Déjelo sin marcar para acceso completo. Marcar Usuarios limita esta clave. El trabajo con archivos añade ámbitos de chat y archivos para ejecutar scripts — no otorga acceso de administrador. El hub nunca forma parte del acceso completo: elíjalo abajo.",
         "iamRead": "Usuarios — ver grupos",
         "iamManage": "Usuarios — administrar grupos",
-        "computeRun": "Trabajo con archivos — ejecutar scripts cortos sobre copias de tus archivos"
+        "computeRun": "Trabajo con archivos — ejecutar scripts cortos sobre copias de tus archivos",
+        "mcpServer": "Servidor MCP — chat, conocimiento y memorias de Synaplan",
+        "hub": "Hub — los servicios que compartes en Apps → Hub",
+        "hubGrant": {
+          "none": "Sin acceso",
+          "read": "Solo lectura",
+          "write": "Lectura y escritura"
+        },
+        "hubHint": "Con solo una opción de hub, la clave llega al hub y a nada más. Añade Servidor MCP para usar las herramientas propias de Synaplan en la misma conexión MCP."
       }
     },
     "desktop": {

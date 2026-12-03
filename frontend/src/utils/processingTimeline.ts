@@ -34,6 +34,7 @@ export type TimelineStepKey =
   | 'analyzing'
   | 'editing'
   | 'generate'
+  | 'mcp'
   | 'file'
   | 'thinking'
   | 'memories_after'
@@ -457,6 +458,24 @@ const STEP_BY_CAPABILITY: Record<string, TimelineStepKey> = {
   summarize: 'generate',
   translate: 'generate',
   plan: 'plan',
+  mcp_fetch: 'mcp',
+  mcp_action: 'mcp',
+}
+
+export interface StoredTimelineCard {
+  capability: string
+  state: string
+  durationMs?: number
+  query?: string
+  stepInput?: string
+}
+
+function cardMetadata(card: StoredTimelineCard): TimelineStep['metadata'] {
+  if (card.capability !== 'mcp_fetch' && card.capability !== 'mcp_action') return {}
+  return {
+    query: card.query ?? '',
+    request: card.stepInput ?? '',
+  }
 }
 
 /**
@@ -464,27 +483,69 @@ const STEP_BY_CAPABILITY: Record<string, TimelineStepKey> = {
  * Live stream steps win when they exist; this only fills the gap.
  */
 export function timelineFromStoredCards(
-  cards: Array<{ capability: string; state: string; durationMs?: number }> | null | undefined,
+  cards: StoredTimelineCard[] | null | undefined,
   now: number = Date.now()
 ): TimelineStep[] {
   if (!cards || cards.length === 0) return []
+  const settled = cards.filter(
+    (card) => card.state === 'done' || card.state === 'failed' || card.state === 'skipped'
+  )
+  // Lay the steps end to end. Sharing one end time made the summary count
+  // only the first step, while a longer later step showed its own duration.
+  let cursor = now
   const steps: TimelineStep[] = []
-  for (const card of cards) {
-    if (card.state !== 'done' && card.state !== 'failed' && card.state !== 'skipped') continue
+  for (let index = settled.length - 1; index >= 0; index -= 1) {
+    const card = settled[index]
     const duration =
       typeof card.durationMs === 'number' && card.durationMs > 0 ? card.durationMs : 0
+    const endedAt = cursor
+    const startedAt = cursor - duration
+    cursor = startedAt
     steps.push({
-      id: steps.length + 1,
+      id: index + 1,
       key: STEP_BY_CAPABILITY[card.capability] ?? 'generate',
       status: card.state === 'done' ? 'complete' : 'error',
-      metadata: {},
-      startedAt: now - duration,
-      endedAt: now,
+      metadata: cardMetadata(card),
+      startedAt,
+      endedAt,
       state: 'done',
       afterAnswer: false,
     })
   }
-  return steps
+  return steps.reverse()
+}
+
+/**
+ * Live steps plus the MCP calls from the task plan.
+ *
+ * The calls end when the live timeline ended, so opening the list later does
+ * not count the idle time since. Their ids continue after the live steps.
+ */
+export function withMcpSteps(
+  live: TimelineStep[],
+  cards: StoredTimelineCard[] | null | undefined
+): TimelineStep[] {
+  if (live.length === 0) return timelineFromStoredCards(cards)
+  const anchor = live[live.length - 1]?.endedAt ?? live[live.length - 1]?.startedAt ?? Date.now()
+  const nextId = live.reduce((max, step) => Math.max(max, step.id), 0)
+  const mcp = mcpStepsFromCards(cards, anchor).map((step, index) => ({
+    ...step,
+    id: nextId + index + 1,
+  }))
+  return [...live, ...mcp]
+}
+
+/** MCP calls from a task plan, for a timeline that already has live steps. */
+export function mcpStepsFromCards(
+  cards: StoredTimelineCard[] | null | undefined,
+  now: number = Date.now()
+): TimelineStep[] {
+  return timelineFromStoredCards(
+    (cards ?? []).filter(
+      (card) => card.capability === 'mcp_fetch' || card.capability === 'mcp_action'
+    ),
+    now
+  )
 }
 
 /** Seconds with one decimal below 10 s, whole seconds above. */

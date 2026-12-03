@@ -56,6 +56,36 @@ describe('ConfigField — boolean pinned by an environment variable', () => {
     )
   })
 
+  it('names the CONFIG_* variable when the pin is not the field key itself', () => {
+    const wrapper = mount(ConfigField, {
+      props: {
+        fieldKey: 'BRAND_NAME',
+        schema: {
+          tab: 'branding',
+          section: 'identity',
+          type: 'text',
+          sensitive: false,
+          description: 'Displayed brand name.',
+          default: 'Synaplan',
+          source: 'database',
+        },
+        value: {
+          value: 'Synaplan',
+          isSet: false,
+          isMasked: false,
+          envOverride: true,
+          effectiveValue: 'VS-AP',
+          envVar: 'CONFIG_BRANDING_BRAND_NAME',
+        },
+      },
+    })
+
+    const hint = wrapper.get('[data-testid="config-field-env-override-hint"]').text()
+    expect(hint).toContain('CONFIG_BRANDING_BRAND_NAME')
+    expect(hint).toContain('VS-AP')
+    expect(wrapper.get('input').attributes('disabled')).toBeDefined()
+  })
+
   /**
    * The stored row usually still holds the shipped default, so showing it would
    * put an "Enabled" switch directly above a hint reading "Currently: Disabled".
@@ -122,6 +152,43 @@ describe('ConfigField — select pinned by an environment variable', () => {
 
     expect(wrapper.emitted('update')).toBeUndefined()
     expect(wrapper.text()).toContain('Unsaved changes')
+  })
+})
+
+describe('ConfigField — text pinned by an environment variable', () => {
+  const textSchema: ConfigFieldSchema = {
+    tab: 'channels',
+    section: 'mcp',
+    type: 'text',
+    sensitive: false,
+    description: 'MCP address of the paired cloud.',
+    default: '',
+    source: 'database',
+  }
+
+  const mountAddress = (value: Partial<ConfigValue> = {}) =>
+    mount(ConfigField, {
+      props: {
+        fieldKey: 'PLATFORM_LINKS_OIDC_CLOUD_MCP_URL',
+        schema: textSchema,
+        value: { value: '', isSet: false, isMasked: false, ...value } as ConfigValue,
+      },
+      global: { plugins: [createPinia()] },
+    })
+
+  it('shows the pinned address, locks the field, and does not call it disabled', () => {
+    const wrapper = mountAddress({
+      envOverride: true,
+      effectiveValue: 'http://opencloud-mcp:8090/mcp',
+    })
+    const input = wrapper.get('input')
+
+    expect(input.attributes('disabled')).toBeDefined()
+    expect((input.element as HTMLInputElement).value).toBe('http://opencloud-mcp:8090/mcp')
+    const hint = wrapper.get('[data-testid="config-field-env-override-hint"]').text()
+    expect(hint).toContain('PLATFORM_LINKS_OIDC_CLOUD_MCP_URL')
+    expect(hint).toContain('http://opencloud-mcp:8090/mcp')
+    expect(hint).not.toContain('Disabled')
   })
 })
 

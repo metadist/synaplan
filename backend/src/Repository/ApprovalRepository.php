@@ -150,6 +150,64 @@ class ApprovalRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    /**
+     * The newest approval of an owner that one requester asked for with one tool.
+     */
+    public function findLatestForOwnerRequest(int $ownerId, string $tool, string $requestedBy): ?Approval
+    {
+        $row = $this->createQueryBuilder('a')
+            ->where('a.ownerId = :ownerId')
+            ->andWhere('a.tool = :tool')
+            ->andWhere('a.requestedBy = :requestedBy')
+            ->setParameter('ownerId', $ownerId)
+            ->setParameter('tool', $tool)
+            ->setParameter('requestedBy', $requestedBy)
+            ->orderBy('a.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $row instanceof Approval ? $row : null;
+    }
+
+    /**
+     * Compare-and-set: of several callers that redeem one approved row at the
+     * same moment, exactly one gets it, and never after the row expired.
+     */
+    public function claimApproved(int $id, int $now): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BAPPROVALS SET BSTATUS = :executed WHERE BID = :id AND BSTATUS = :approved AND BEXPIRESAT >= :now',
+        );
+        $statement->bindValue('executed', Approval::STATUS_EXECUTED);
+        $statement->bindValue('id', $id);
+        $statement->bindValue('approved', Approval::STATUS_APPROVED);
+        $statement->bindValue('now', $now);
+
+        return $statement->executeStatement() > 0;
+    }
+
+    /**
+     * Expires the approved rows of one kind of requester that nobody redeemed
+     * before their lifetime ended, in one statement: a row a client redeems
+     * at the same moment is no longer approved and stays as it is.
+     *
+     * @return int how many rows expired
+     */
+    public function expireApproved(string $requesterPrefix, int $now): int
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BAPPROVALS SET BSTATUS = :expired, BDECIDEDAT = :now
+             WHERE BSTATUS = :approved AND BEXPIRESAT < :now AND BREQUESTEDBY LIKE :prefix',
+        );
+        $statement->bindValue('expired', Approval::STATUS_EXPIRED);
+        $statement->bindValue('approved', Approval::STATUS_APPROVED);
+        $statement->bindValue('now', $now);
+        $statement->bindValue('prefix', addcslashes($requesterPrefix, '%_\\').'%');
+
+        return $statement->executeStatement();
+    }
+
     public function findLatestForRequestedBy(string $requestedBy): ?Approval
     {
         /** @var Approval|null $row */

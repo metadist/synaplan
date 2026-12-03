@@ -80,6 +80,37 @@ final class ToolExecutionGateTest extends TestCase
         self::assertSame(PolicyOutcome::Block, $decision['outcome']);
     }
 
+    public function testTheToolIsLookedUpWithinTheCallersRegistryContext(): void
+    {
+        $config = $this->createStub(ToolsConfig::class);
+        $config->method('isApprovalsEnabled')->willReturn(true);
+        $registry = $this->createMock(ToolRegistry::class);
+        $registry->expects(self::once())->method('get')->with(7, 'mcp:95:search', ['mcpServerIds' => [95]])
+            ->willReturn(new ToolDescriptor('mcp:95:search', 'search', '', [], SideEffect::Read, ToolSource::Mcp, 7));
+        $policy = $this->createStub(ApprovalPolicy::class);
+        $policy->method('decide')->willReturn(PolicyOutcome::Auto);
+
+        $decision = (new ToolExecutionGate($config, $registry, $policy, $this->createStub(ApprovalService::class)))
+            ->inspect(7, 'mcp:95:search', [], $this->createStub(User::class), PolicyContext::Interactive, 'hub:x', registryContext: ['mcpServerIds' => [95]]);
+
+        self::assertSame(PolicyOutcome::Auto, $decision['outcome']);
+    }
+
+    public function testAnApprovedCallRunsWithoutAskingAgainButNotPastABlockThatHoldsNow(): void
+    {
+        $approvals = $this->createMock(ApprovalService::class);
+        $approvals->expects(self::never())->method('request');
+
+        $asks = $this->gate(PolicyOutcome::Approve, $approvals)
+            ->inspect(7, 'code_run', [], $this->createStub(User::class), PolicyContext::Interactive, 'hub:x', alreadyApproved: true);
+        $blocked = $this->gate(PolicyOutcome::Block, $approvals)
+            ->inspect(7, 'code_run', [], $this->createStub(User::class), PolicyContext::Interactive, 'hub:x', alreadyApproved: true);
+
+        self::assertSame(PolicyOutcome::Auto, $asks['outcome'], 'the approval stands for the ask');
+        self::assertSame(PolicyOutcome::Block, $blocked['outcome'], 'a block added after the approval holds');
+        self::assertSame('I cannot do that. An administrator has turned this off.', $blocked['refusal']);
+    }
+
     public function testApprovalsEnabledMirrorsToolsConfig(): void
     {
         $config = $this->createStub(ToolsConfig::class);

@@ -12,6 +12,8 @@ final readonly class ToolInvocation
 {
     /**
      * @param array<string, mixed> $arguments
+     * @param array<string, mixed> $registryContext narrows the tools the gate looks the call up among
+     *                                              ({@see \App\Service\Tool\ToolRegistry::forUser()})
      */
     public function __construct(
         public string $toolName,
@@ -23,6 +25,7 @@ final readonly class ToolInvocation
         public ?User $user = null,
         public ?WebFetchBudget $pages = null,
         public ?RuntimeProfile $assistant = null,
+        public array $registryContext = [],
     ) {
     }
 }

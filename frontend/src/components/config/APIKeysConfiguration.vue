@@ -113,38 +113,11 @@
           <p class="text-xs txt-secondary leading-relaxed">
             {{ $t('config.apiKeys.scopes.hint') }}
           </p>
-          <div class="flex flex-col gap-2">
-            <label class="flex items-start gap-2 text-sm txt-primary cursor-pointer">
-              <input
-                v-model="includeIamRead"
-                type="checkbox"
-                class="mt-0.5 h-4 w-4 shrink-0 rounded border-light-border/30 dark:border-dark-border/20 accent-[var(--brand)]"
-                data-testid="checkbox-scope-iam-read"
-              />
-              {{ $t('config.apiKeys.scopes.iamRead') }}
-            </label>
-            <label class="flex items-start gap-2 text-sm txt-primary cursor-pointer">
-              <input
-                v-model="includeIamManage"
-                type="checkbox"
-                class="mt-0.5 h-4 w-4 shrink-0 rounded border-light-border/30 dark:border-dark-border/20 accent-[var(--brand)]"
-                data-testid="checkbox-scope-iam-manage"
-              />
-              {{ $t('config.apiKeys.scopes.iamManage') }}
-            </label>
-            <label
-              v-if="computeEnabled"
-              class="flex items-start gap-2 text-sm txt-primary cursor-pointer"
-            >
-              <input
-                v-model="includeComputeRun"
-                type="checkbox"
-                class="mt-0.5 h-4 w-4 shrink-0 rounded border-light-border/30 dark:border-dark-border/20 accent-[var(--brand)]"
-                data-testid="checkbox-scope-compute-run"
-              />
-              {{ $t('config.apiKeys.scopes.computeRun') }}
-            </label>
-          </div>
+          <ApiKeyScopeChoices
+            v-model="scopeChoices"
+            :compute-enabled="computeEnabled"
+            :hub-enabled="hubEnabled"
+          />
         </div>
       </div>
     </div>
@@ -454,6 +427,9 @@ import {
 } from '@heroicons/vue/24/outline'
 import PageHeader from '@/components/PageHeader.vue'
 import ApiUsageIntro from '@/components/config/ApiUsageIntro.vue'
+import ApiKeyScopeChoices from '@/components/config/ApiKeyScopeChoices.vue'
+import { noScopeChoices, scopesFor, type ScopeChoices } from '@/components/config/apiKeyScopes'
+import { isHubEnabled } from '@/composables/useHubFeature'
 import {
   listApiKeys,
   createApiKey,
@@ -487,10 +463,9 @@ interface UIApiKey {
 
 const apiKeys = ref<UIApiKey[]>([])
 const newKeyName = ref('')
-const includeIamRead = ref(false)
-const includeIamManage = ref(false)
-const includeComputeRun = ref(false)
+const scopeChoices = ref<ScopeChoices>(noScopeChoices())
 const computeEnabled = computed(() => getConfigSync().features?.computeEnabled === true)
+const hubEnabled = computed(() => isHubEnabled())
 // loading tracks the initial key-list fetch; creating tracks key creation only,
 // so the form stays usable while the list loads.
 const loading = ref(false)
@@ -534,23 +509,9 @@ const createAPIKey = async () => {
     creating.value = true
     error.value = null
 
-    const scopes: string[] = []
-    if (includeIamRead.value) {
-      scopes.push('iam:read')
-    }
-    if (includeIamManage.value) {
-      scopes.push('iam:manage')
-    }
-    if (includeComputeRun.value && computeEnabled.value) {
-      scopes.push('compute:run', 'desktop:messages', 'desktop:files')
-    }
-    if (scopes.length === 0) {
-      scopes.push('webhooks:*')
-    }
-
     const response = await createApiKey({
       name: newKeyName.value,
-      scopes,
+      scopes: scopesFor(scopeChoices.value, computeEnabled.value),
     })
 
     // Add to list with full key
@@ -570,9 +531,7 @@ const createAPIKey = async () => {
 
     apiKeys.value.unshift(newKey)
     newKeyName.value = ''
-    includeIamRead.value = false
-    includeIamManage.value = false
-    includeComputeRun.value = false
+    scopeChoices.value = noScopeChoices()
 
     // Shown once. Stays open until Close, Escape, or the backdrop.
     newlyCreatedKey.value = response.api_key.key

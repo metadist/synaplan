@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
+use App\AI\Provider\ConnectedSystemSortVote;
 use App\Entity\McpServerConfig;
 use App\Entity\User;
 use App\Repository\McpServerConfigRepository;
@@ -12,6 +13,8 @@ use App\Service\Mcp\AtlassianToolArguments;
 use App\Service\Mcp\McpArgumentSchema;
 use App\Service\Mcp\McpClient;
 use App\Service\Mcp\McpClientConfig;
+use App\Service\Mcp\McpToolAnnotations;
+use App\Service\Mcp\McpToolPrompt;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Notion\NotionFetchArguments;
 use App\Service\Mcp\Notion\NotionPageWrite;
@@ -66,10 +69,14 @@ final readonly class McpActionRunner implements TaskRunner
 {
     /** Cap on the formatted node output (token control, like mcp_fetch). */
     private const MAX_OUTPUT_CHARS = 12000;
+    /** Characters of write tools' schemas the planner reads, over all connections. */
+    private const SCHEMA_BUDGET_CHARS = 12000;
 
     private ToolInvokerSlot $toolInvoker;
 
     private McpToolPermissions $permissions;
+
+    private McpToolPrompt $toolPrompt;
 
     public function __construct(
         private McpClient $client,
@@ -85,6 +92,7 @@ final readonly class McpActionRunner implements TaskRunner
     ) {
         $this->toolInvoker = new ToolInvokerSlot();
         $this->permissions = new McpToolPermissions();
+        $this->toolPrompt = new McpToolPrompt();
     }
 
     #[Required]
@@ -165,7 +173,7 @@ final readonly class McpActionRunner implements TaskRunner
         if (StructuredField::hasUnresolved($arguments)) {
             return NodeResult::reportableFailure(
                 sprintf('The earlier step did not say which item to change, so nothing was sent to %s and nothing was changed.', $server->getName()),
-                $this->callMetadata($serverId, $server->getName(), $tool),
+                $this->callMetadata($serverId, $server->getName(), $tool, $arguments),
             );
         }
 
@@ -249,7 +257,7 @@ final readonly class McpActionRunner implements TaskRunner
             'argument_keys' => array_keys($arguments),
         ]);
 
-        return NodeResult::ok($text, [], $this->callMetadata($serverId, $server->getName(), $tool));
+        return NodeResult::ok($text, [], $this->callMetadata($serverId, $server->getName(), $tool, $arguments));
     }
 
     /**
@@ -264,7 +272,7 @@ final readonly class McpActionRunner implements TaskRunner
             ? sprintf('%s reported an error and gave no details.', $serverName)
             : sprintf('%s reported an error: %s', $serverName, mb_substr($detail, 0, 300));
 
-        return $this->failReported($userId, $serverId, $tool, $arguments, 'McpActionRunner: write action reported an error', $error, $this->callMetadata($serverId, $serverName, $tool));
+        return $this->failReported($userId, $serverId, $tool, $arguments, 'McpActionRunner: write action reported an error', $error, $this->callMetadata($serverId, $serverName, $tool, $arguments));
     }
 
     /**
@@ -286,7 +294,7 @@ final readonly class McpActionRunner implements TaskRunner
             $error .= ' '.mb_substr($detail, 0, 300);
         }
 
-        return $this->failReported($userId, $serverId, $tool, $arguments, 'McpActionRunner: write action was not confirmed', $error, $this->callMetadata($serverId, $serverName, $tool));
+        return $this->failReported($userId, $serverId, $tool, $arguments, 'McpActionRunner: write action was not confirmed', $error, $this->callMetadata($serverId, $serverName, $tool, $arguments));
     }
 
     /**
@@ -307,13 +315,16 @@ final readonly class McpActionRunner implements TaskRunner
     }
 
     /**
-     * @return array{mcp: array{server_id: int, server: string, tool: string, write: true}, query: string}
+     * @param array<string, mixed> $arguments
+     *
+     * @return array{mcp: array{server_id: int, server: string, tool: string, write: true}, query: string, trace_input: array{server: string, tool: string, arguments: array<string, mixed>}}
      */
-    private function callMetadata(int $serverId, string $serverName, string $tool): array
+    private function callMetadata(int $serverId, string $serverName, string $tool, array $arguments = []): array
     {
         return [
             'mcp' => ['server_id' => $serverId, 'server' => $serverName, 'tool' => $tool, 'write' => true],
             'query' => $serverName.' · '.$tool,
+            'trace_input' => ['server' => $serverName, 'tool' => $tool, 'arguments' => $arguments],
         ];
     }
 
@@ -335,31 +346,42 @@ final readonly class McpActionRunner implements TaskRunner
             return null;
         }
         $allowlist = $this->serverAllowlist($topicMetadata);
+        $messageText = is_string($context['message_text'] ?? null) ? $context['message_text'] : '';
 
-        $lines = [];
+        $servers = [];
+        $offered = [];
+        $named = [];
         foreach ($this->toolRegistry->catalogForUser($userId) as $entry) {
             $server = $entry['server'];
             $serverId = (int) $server->getId();
             if (null !== $allowlist && !in_array($serverId, $allowlist, true)) {
                 continue;
             }
-
-            $tools = [];
-            $notion = NotionToolHints::HOST === strtolower((string) parse_url($server->getUrl(), PHP_URL_HOST));
-            foreach ($entry['tools'] as $tool) {
-                if (!$this->isMutatingTool($tool['annotations']) || $this->isBlocked($server, $tool)) {
-                    continue;
-                }
-                $tools[] = $tool['name'].$this->renderArgumentHint($tool['inputSchema'])
-                    .NotionPageWrite::argumentHint($server->getUrl(), $tool['name'])
-                    .('' !== $tool['description'] ? ' — '.$this->oneLine($tool['description']) : '');
-            }
+            $tools = array_values(array_filter(
+                $entry['tools'],
+                fn (array $tool): bool => $this->isMutatingTool($tool['annotations']) && !$this->isBlocked($server, $tool),
+            ));
             if ([] === $tools) {
                 continue;
             }
+            $servers[$serverId] = $server;
+            $offered[$serverId] = $tools;
+            if ('' !== $messageText && ConnectedSystemSortVote::containsWord($messageText, $server->getName())) {
+                $named[] = $serverId;
+            }
+        }
+        $toolLines = $this->toolPrompt->lines(
+            $offered,
+            $named,
+            self::SCHEMA_BUDGET_CHARS,
+            static fn (int $serverId, string $tool): string => NotionPageWrite::argumentHint($servers[$serverId]->getUrl(), $tool),
+        );
 
+        $lines = [];
+        foreach ($servers as $serverId => $server) {
+            $notion = NotionToolHints::HOST === strtolower((string) parse_url($server->getUrl(), PHP_URL_HOST));
             $lines[] = sprintf('    • server_id %d "%s" — write tools:', $serverId, $server->getName());
-            foreach ($tools as $toolLine) {
+            foreach ($toolLines[$serverId] as $toolLine) {
                 $lines[] = '      - '.$toolLine;
             }
             if ($notion) {
@@ -508,16 +530,15 @@ final readonly class McpActionRunner implements TaskRunner
     }
 
     /**
-     * Mutating = the tool declares `readOnlyHint: false` (same reading as
-     * {@see McpFetchRunner::isMutatingTool()}). Tools WITHOUT annotations stay
-     * in the `mcp_fetch` catalog — this runner only advertises declared writes.
+     * Mutating = the tool's annotations declare a write (the reading of
+     * {@see McpFetchRunner} too). Tools WITHOUT annotations stay in the
+     * `mcp_fetch` catalog — this runner only advertises declared writes.
      *
      * @param array<string, mixed> $annotations
      */
     private function isMutatingTool(array $annotations): bool
     {
-        return false === ($annotations['readOnlyHint'] ?? null)
-            || true === ($annotations['destructiveHint'] ?? null);
+        return McpToolAnnotations::changesSomething($annotations);
     }
 
     /**
@@ -570,26 +591,6 @@ final readonly class McpActionRunner implements TaskRunner
         }
 
         return $text;
-    }
-
-    /**
-     * @param array<string, mixed> $inputSchema
-     */
-    private function renderArgumentHint(array $inputSchema): string
-    {
-        $properties = is_array($inputSchema['properties'] ?? null) ? array_keys($inputSchema['properties']) : [];
-        if ([] === $properties) {
-            return '';
-        }
-
-        return '('.implode(', ', array_slice(array_map('strval', $properties), 0, 6)).')';
-    }
-
-    private function oneLine(string $text): string
-    {
-        $line = trim((string) preg_replace('/\s+/', ' ', $text));
-
-        return mb_strlen($line) > 140 ? mb_substr($line, 0, 137).'…' : $line;
     }
 
     private function tools(): ToolInvoker

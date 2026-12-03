@@ -12,12 +12,14 @@ use App\Repository\ConfigRepository;
 use App\Repository\ProjectFileRepository;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectSourceService;
+use App\Tests\Support\RouteAccessProbe;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -27,7 +29,7 @@ use Symfony\Component\Uid\Uuid;
  * nobody signed in, and the feature switched off. A route without a row
  * fails the build, so a new route cannot ship without saying who reaches it.
  */
-final class ProjectAccessMatrixTest extends WebTestCase
+final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessProbe
 {
     use AuthenticatedTestTrait;
     use ProjectFixturesTrait;
@@ -75,6 +77,11 @@ final class ProjectAccessMatrixTest extends WebTestCase
     protected function entityManager(): EntityManagerInterface
     {
         return $this->em;
+    }
+
+    public static function probedRoutes(RouteCollection $routes): array
+    {
+        return array_keys(self::MATRIX);
     }
 
     public function testEveryProjectRouteHasARow(): void
@@ -128,9 +135,51 @@ final class ProjectAccessMatrixTest extends WebTestCase
             $this->authenticateClient($this->client, $owner);
         }
 
-        $this->client->request($method, $url, server: ['CONTENT_TYPE' => 'application/json'], content: null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR));
+        $this->send($route, $url);
 
         self::assertSame($expected, $this->client->getResponse()->getStatusCode(), $method.' '.$url.' as '.$who.': '.$this->client->getResponse()->getContent());
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function rowsWithARecordInsideTheProject(): iterable
+    {
+        foreach (self::MATRIX as $route => [, $path]) {
+            if (1 === preg_match('/\{(?!uuid\})\w+\}/', $path)) {
+                yield $route => [$route];
+            }
+        }
+    }
+
+    /**
+     * The stranger's own project with the owner's file, chat or item: the
+     * project check passes, so only the check on the inner record refuses.
+     * The stranger's own record in the same call then succeeds.
+     */
+    #[DataProvider('rowsWithARecordInsideTheProject')]
+    public function testAStrangersOwnProjectDoesNotReachTheOwnersRecord(string $route): void
+    {
+        [, $path, , $ownerStatus] = self::MATRIX[$route];
+        $this->switchFeature(true);
+        $stranger = $this->newUser('project-matrix-stranger');
+        $theirs = $this->fixture($stranger);
+        $mixed = ['{uuid}' => $theirs['{uuid}']] + $this->fixture($this->newUser('project-matrix'));
+        $this->authenticateClient($this->client, $stranger);
+
+        $this->send($route, self::PREFIX.strtr($path, $mixed));
+        self::assertSame(404, $this->client->getResponse()->getStatusCode(), 'The owner\'s record answered inside the stranger\'s project: '.$this->client->getResponse()->getContent());
+
+        $this->send($route, self::PREFIX.strtr($path, $theirs));
+        self::assertSame($ownerStatus, $this->client->getResponse()->getStatusCode(), 'The stranger\'s own record failed, so the refusal proves nothing: '.$this->client->getResponse()->getContent());
+    }
+
+    private function send(string $route, string $url): void
+    {
+        [$method, , $body] = self::MATRIX[$route];
+        $this->client->request($method, $url, server: ['CONTENT_TYPE' => 'application/json'], content: null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR));
+
+        self::assertSame($route, $this->client->getRequest()->attributes->get('_route'), $method.' '.$url.' reached another route than its row.');
     }
 
     /**

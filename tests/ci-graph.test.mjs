@@ -73,6 +73,44 @@ test('nothing is published or deployed before the static analysis passed', () =>
   assert.match(gate, /require "Backend Static Analysis \(PHPStan\/deptrac\)" "\$BACKEND_STATIC"/)
 })
 
+test('nothing is published or deployed before the frontend unit tests passed', () => {
+  const all = jobs()
+  for (const id of [
+    'docker-push-amd64',
+    'docker-manifest',
+    'cloudflare-deploy',
+    'all-checks-passed',
+  ]) {
+    assert.ok(all.get(id).needs.includes('frontend-tests'), `${id} must need frontend-tests`)
+    assert.ok(all.get(id).needs.includes('frontend-checks'), `${id} must need frontend-checks`)
+  }
+  for (const id of ['docker-push-amd64', 'docker-manifest']) {
+    assert.match(all.get(id).body, /needs\.frontend-tests\.result == 'success'/)
+    assert.match(all.get(id).body, /needs\.frontend-checks\.result == 'success'/)
+  }
+  const gate = all.get('all-checks-passed').body
+  assert.match(gate, /require "Frontend Unit Tests \(Vitest\)" "\$FRONTEND_TESTS"/)
+  assert.match(gate, /require "Frontend \(Vue\/TypeScript\)" "\$FRONTEND_CHECKS"/)
+})
+
+test('lint, type check and Vitest still run, once each', () => {
+  assert.equal(WORKFLOW.match(/run: npm run format:check$/gm)?.length, 1)
+  assert.equal(WORKFLOW.match(/run: npm run check:types$/gm)?.length, 1)
+  assert.equal(
+    jobs()
+      .get('frontend-checks')
+      .body.match(/run: npm run lint$/gm)?.length,
+    1
+  )
+  assert.equal(
+    jobs()
+      .get('frontend-tests')
+      .body.match(/run: npm run test$/gm)?.length,
+    1
+  )
+  assert.doesNotMatch(jobs().get('frontend-checks').body, /run: npm run test$/m)
+})
+
 test('PHPStan and deptrac still run, once', () => {
   assert.equal(WORKFLOW.match(/run: composer phpstan$/gm)?.length, 1)
   assert.equal(WORKFLOW.match(/run: composer deptrac$/gm)?.length, 1)
@@ -91,4 +129,18 @@ test('only main writes the caches a pull request reads', () => {
     all.get('docker-build').body,
     /cache-to: \$\{\{ github\.event_name != 'pull_request' && 'type=gha,mode=max,scope=amd64' \|\| '' \}\}/
   )
+})
+
+test('PHPUnit gets one database copy per worker, the same number as make test', () => {
+  const backend = jobs().get('backend').body
+  const copies = backend.match(/sh -s -- (\d+) < scripts\/clone-test-databases\.sh/)?.[1]
+  const workers = backend.match(/run: php vendor\/bin\/paratest --processes=(\d+)$/m)?.[1]
+  assert.ok(copies, 'the backend job copies the test database')
+  assert.equal(workers, copies)
+  assert.ok(
+    backend.indexOf('clone-test-databases.sh') < backend.indexOf('vendor/bin/paratest'),
+    'the copies exist before the workers start'
+  )
+  const makefile = readFileSync(new URL('../backend/Makefile', import.meta.url), 'utf8')
+  assert.equal(makefile.match(/^TEST_PROCESSES \?= (\d+)$/m)?.[1], workers)
 })

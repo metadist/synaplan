@@ -104,6 +104,19 @@ final class SorterVerdictTest extends TestCase
         );
     }
 
+    public function testAScannedDocumentAskedBackAsPdfStaysOffTheImagePath(): void
+    {
+        $text = 'Kannst du mir daraus eine neue pdf Datei machen, den Hintergrund sauber weiß machen und den Original Bogen erhalten';
+        $route = $this->verdict([
+            'topic' => 'mediamaker', 'language' => 'de', 'media_type' => 'image', 'input_mode' => 'reference_images', 'multi_step' => false,
+        ])->classify($this->message($text, ['bogen.pdf']), $text, [], null, false, false);
+
+        self::assertSame('officemaker', $route['topic']);
+        self::assertSame('document_generation', $route['intent']);
+        self::assertTrue($route['multi_step']);
+        self::assertArrayNotHasKey('media_type', $route);
+    }
+
     public function testABareResizeOnAnAttachedPhotoStillPlans(): void
     {
         $route = $this->verdict(['topic' => 'general', 'language' => 'en', 'multi_step' => false])

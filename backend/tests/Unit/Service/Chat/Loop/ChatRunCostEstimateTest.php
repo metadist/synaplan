@@ -82,16 +82,16 @@ final class ChatRunCostEstimateTest extends TestCase
 
     public function testTheRatesFollowADatedPriceStepLikeBilling(): void
     {
-        // The row still holds Gemini 4 Argon's intro price ($2 / $10), as it
+        // The row still holds Gemini 4 Carbon's intro price ($2 / $10), as it
         // does until the first seed after 2026-12-01.
-        $argon = (new Model())->setService('Google')->setProviderId('gemini-4-argon')
+        $carbon = (new Model())->setService('Google')->setProviderId('gemini-4-carbon')
             ->setPriceIn(2.0)->setInUnit('per1M')->setPriceOut(10.0)->setOutUnit('per1M');
 
         try {
             Clock::set(new MockClock(new \DateTimeImmutable('2026-11-30 23:59:59', new \DateTimeZone('UTC'))));
-            $before = ChatRunRates::of($argon, 0.0);
+            $before = ChatRunRates::of($carbon, 0.0);
             Clock::set(new MockClock(new \DateTimeImmutable('2026-12-01 00:00:00', new \DateTimeZone('UTC'))));
-            $after = ChatRunRates::of($argon, 0.0);
+            $after = ChatRunRates::of($carbon, 0.0);
         } finally {
             Clock::set(new NativeClock());
         }

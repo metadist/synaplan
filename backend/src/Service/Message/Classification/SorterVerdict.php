@@ -259,6 +259,20 @@ final readonly class SorterVerdict
      */
     private function withImageEditRouting(array $classification, Message $message, string $text): array
     {
+        if (AttachedDocumentRequest::rewrites($message, $text)) {
+            $this->logger->info('MessageClassifier: attached document requested as a file stays off the image path', [
+                'message_id' => $message->getId(),
+            ]);
+            $classification['multi_step'] = true;
+            if ('mediamaker' === ($classification['topic'] ?? null)) {
+                $classification['topic'] = 'officemaker';
+                $classification['intent'] = 'document_generation';
+                unset($classification['media_type'], $classification['input_mode']);
+            }
+
+            return $classification;
+        }
+
         $kind = ($this->imageEdits ?? new ImageEditIntent())->kind($message, $text);
         if (ImageEditKind::Aesthetic === $kind) {
             $this->logger->info('MessageClassifier: attached-image look-change goes to PIC2PIC, not file work', [

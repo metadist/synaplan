@@ -39,6 +39,7 @@ final class PolicyAllowList
         'TOOLS.REGISTRY_ENABLED',
         'TOOLS.APPROVALS_ENABLED',
         'TOOLS.CUSTOM_HTTP_ENABLED',
+        'TOOLS.HUB_ENABLED',
         'WORKFLOWS.BUILDER_ENABLED',
         'CHAT.EXPORT_ENABLED',
         'CHAT.SHARE_ENABLED',

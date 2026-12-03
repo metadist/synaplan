@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\SavedTask;
 
-use App\Repository\ConfigRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Service\Chat\StuckChatReaper;
@@ -24,7 +23,6 @@ final readonly class SavedTaskTickService
 
     public function __construct(
         private SavedTaskConfig $config,
-        private ConfigRepository $configRepository,
         private SavedTaskRepository $tasks,
         private SavedTaskRunRepository $runs,
         private SavedTaskRunner $runner,
@@ -32,13 +30,6 @@ final readonly class SavedTaskTickService
         private LoggerInterface $logger,
         private ?ApprovalExpiryService $approvalExpiry = null,
     ) {
-    }
-
-    public function isGloballyEnabled(): bool
-    {
-        $global = $this->configRepository->getValue(0, SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED);
-
-        return null !== $global && (filter_var($global, \FILTER_VALIDATE_BOOL, \FILTER_NULL_ON_FAILURE) ?? false);
     }
 
     /**
