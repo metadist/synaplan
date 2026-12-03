@@ -378,8 +378,8 @@ test.describe('@ci @layout UI guard — key pages', () => {
     })
 
     // §2.8 B1: when "Select suggested models" is shown, it must stay inside
-    // the viewport on ~390px. The button is hidden unless every key-based
-    // provider has credentials (the CI E2E stack typically does not).
+    // the viewport on ~390px. The button is hidden while no provider is
+    // available, so the check runs only when it is there.
     const resetBtn = page.locator(selectors.models.resetDefaults)
     if (await resetBtn.isVisible()) {
       await resetBtn.scrollIntoViewIfNeeded()
