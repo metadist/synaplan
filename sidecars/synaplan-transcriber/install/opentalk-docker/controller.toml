@@ -1,0 +1,12 @@
+# Add this section to OpenTalk's controller config (controller.toml), then
+# restart the controller. It sits in the controller's file even when the
+# RoomServer runs elsewhere: the controller hands it to each room.
+#
+# url:     this service, as the RoomServer reaches it
+# api_key: the id and secret of OPENTALK_INIT_KEY in synaplan.env
+#
+# One RoomServer has one transcription service. If [roomserver.modules.transcription]
+# is already there, replace it.
+[roomserver.modules.transcription]
+url = "http://subtitles.opentalk.example.com:8095"
+api_key = { id = "transcription", secret = "the-secret-of-OPENTALK_INIT_KEY" }

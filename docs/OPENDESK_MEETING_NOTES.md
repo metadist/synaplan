@@ -47,83 +47,166 @@ Also put `helmfile/opendesk/synascriber-client.yaml.gotmpl` into the openDesk en
 
 Apply the Synaplan release and the Jitsi release. In a meeting, click **Meeting notes**, pick a language, and speak.
 
-## Without the charts
+## Your own Jitsi
 
-Invent two long passwords.
+Synaplan adds four things to Jitsi:
 
-**1. Start the service**, where it can reach Synaplan and Jitsi can reach it.
+- a Prosody module that lets Synaplan switch the subtitles on and off
+- a Jicofo setting that sends the speakers' audio to the subtitles service
+- the **Meeting notes** button, loaded in Jitsi's `config.js`
+- the address `https://<your-jitsi>/synascriber/`, where Synaplan reaches the module
 
-```bash
-docker run -d --name synaplan-jitsi \
-  -p 8095:8095 \
-  -e TRANSCRIBER_MODE=jitsi \
-  -e SYNAPLAN_URL=https://your-synaplan.example \
-  -e SYNAPLAN_TRANSCRIBER_SECRET=password-one \
-  -e TRANSCRIBER_AUTH_TOKEN=password-two \
-  ghcr.io/metadist/synaplan-transcriber:latest
-```
+There is a kit for each way of installing Jitsi. It writes all four and starts the subtitles service. Every line a kit adds to a Jitsi file says `synaplan meeting notes`. The rest of your config stays as it is.
 
-**2. In Synaplan**, as an administrator. If **Admin → Meeting notes** is missing:
+| Jitsi installed with | Kit |
+| --- | --- |
+| [docker-jitsi-meet](https://github.com/jitsi/docker-jitsi-meet) | [`install/docker-jitsi-meet/`](../sidecars/synaplan-transcriber/install/docker-jitsi-meet/synaplan/) |
+| The Debian or Ubuntu packages | [`install/debian-jitsi-meet/install.sh`](../sidecars/synaplan-transcriber/install/debian-jitsi-meet/install.sh) |
+| Kubernetes, [jitsi-helm](https://github.com/jitsi-contrib/jitsi-helm) 3.14 or newer | the `synaplan-transcriber` chart in [synaplan-charts](https://github.com/metadist/synaplan-charts/tree/main/charts/synaplan-transcriber) |
+
+Take the kit from the same Synaplan version as your Synaplan: the `sidecars/synaplan-transcriber` folder of that release.
+
+### 1. In Synaplan
+
+As an administrator. If **Admin → Meeting notes** is missing:
 
 ```bash
 php bin/console app:plugin:install-verified-users synascriber
 ```
 
-Open **Admin → Meeting notes**.
-
-Under **Speech**:
+Open **Admin → Meeting notes**. Under **Speech**:
 
 | Field | What to put |
 | --- | --- |
 | Speech-to-text server | The address of Whisper, or of your speech service |
-| Shared secret with the transcriber | `password-one`. The field starts empty. Type it once. Leave it blank on a later save, and the stored password stays. |
+| Shared secret with the transcriber | A long password you invent. The kit needs it too. The field starts empty. Type it once. Leave it blank on a later save, and the stored password stays. |
 
-Under **Jitsi**, turn on **Show the Meeting notes button in Jitsi**, then:
+Under **Jitsi**, turn on **Show the Meeting notes button in Jitsi**. Fill in the other Jitsi fields in step 4.
+
+### 2. The sign-in client
+
+The button signs people in with the identity provider Synaplan trusts. Create a public client there. In Keycloak, use these settings:
+
+| Setting | Value |
+| --- | --- |
+| Client ID | `synascriber` |
+| Client authentication | Off (public client), PKCE `S256` |
+| Valid redirect URI | `https://your-synaplan.example/api/v1/plugins/synascriber/jitsi/silent` |
+| Web origins | `https://meet.example`, the address people use to join |
+| Audience | An audience mapper that adds Synaplan's client to the access token: Synaplan's `OIDC_BEARER_AUDIENCE`, else its `OIDC_CLIENT_ID` |
+
+Without the audience, Synaplan refuses the button's sign-in.
+
+### 3a. docker-jitsi-meet
+
+In the folder with your `docker-compose.yml` and `.env`:
+
+```bash
+cp -r <synaplan>/sidecars/synaplan-transcriber/install/docker-jitsi-meet/synaplan .
+cat synaplan/env.example >> .env
+./synaplan/gen-secrets.sh
+```
+
+In `.env`, fill in `SYNAPLAN_URL`, `SYNAPLAN_TRANSCRIBER_SECRET` (from step 1) and `SYNAPLAN_OIDC_ISSUER`. If `.env` already had an `XMPP_MODULES` line, add `synascriber` to it and delete the second one. Then start Jitsi with the kit:
+
+```bash
+docker compose -f docker-compose.yml -f synaplan/compose.yml up -d
+```
+
+On every start, a short job copies the Prosody module out of the subtitles image and writes the Jicofo, web, and nginx parts. A new image version updates both. Keep the two `-f` files on every `docker compose` command.
+
+`SYNAPLAN_ALLOW_FROM` (optional) limits `/synascriber/` to Synaplan's outgoing address.
+
+### 3b. The Debian or Ubuntu packages
+
+You need Node.js 22 or newer. In the `sidecars/synaplan-transcriber` folder:
+
+```bash
+sudo SYNAPLAN_URL=https://your-synaplan.example \
+     SYNAPLAN_TRANSCRIBER_SECRET='the password from step 1' \
+     SYNAPLAN_OIDC_ISSUER=https://your-keycloak.example/realms/your-realm \
+     install/debian-jitsi-meet/install.sh
+```
+
+It finds the Jitsi site in `/etc/jitsi/meet/`. It then does the following:
+
+- installs the subtitles service as `synaplan-transcriber@jitsi`, with its settings in `/etc/synaplan-transcriber/jitsi.env`
+- loads the module in Prosody
+- adds the transcription block to `jicofo.conf`
+- adds the button to `/etc/jitsi/meet/<domain>-config.js`
+- adds `/synascriber/` to nginx
+
+It checks Prosody's and nginx's config. If a check fails, it puts every file back. If the checks pass, it restarts only what changed. Restarting Prosody ends the meetings that are running. At the end it prints what to type into Synaplan.
+
+Run it again after an update. It keeps your settings, which are stored in `/etc/synaplan-transcriber/jitsi-meet.conf`. `install/debian-jitsi-meet/install.sh remove` takes Synaplan out of Jitsi again. The script's header lists the optional settings, for example `SYNAPLAN_ALLOW_FROM`, or a subtitles service on another machine.
+
+### 3c. Kubernetes (jitsi-helm)
+
+Install the subtitles service into Jitsi's namespace:
+
+```bash
+helm install synaplan-transcriber oci://ghcr.io/metadist/synaplan-charts/synaplan-transcriber \
+  -n jitsi \
+  --set synaplan.url=https://your-synaplan.example \
+  --set secrets.transcriberSecret='the password from step 1'
+```
+
+Add the chart's `examples/jitsi-helm-values.yaml` to Jitsi's release, after you replace its example addresses. The [chart README](https://github.com/metadist/synaplan-charts/tree/main/charts/synaplan-transcriber) explains each part.
+
+### 4. Back in Synaplan
+
+Under **Jitsi**:
 
 | Field | What to put |
 | --- | --- |
-| Jitsi address | The address people use to join, such as `https://meet.example` |
-| Jitsi connection (Prosody) | Jitsi's Prosody inside your network. In Docker this is often `http://prosody:5280` |
-| Shared secret with Jitsi | A third password. Prosody needs the same one below. The field starts empty. Leave it blank on a later save, and the stored password stays. |
+| Jitsi address (where the button runs) | The address people use to join, such as `https://meet.example` |
+| Jitsi connection (Prosody) | `https://meet.example`, through the kit's `/synascriber/` route. When Synaplan runs next to Prosody, Prosody's own address, such as `http://prosody:5280` |
+| Shared secret with Jitsi | docker-jitsi-meet: `SYNASCRIBER_SECRET` in `.env`. Debian: the command the script printed. Kubernetes: `kubectl -n jitsi get secret synaplan-transcriber -o jsonpath='{.data.prosody-secret}' \| base64 -d` |
 
-**3. In Jitsi.** Then restart Prosody and Jicofo.
+Save.
 
-The button, in `head.html`:
+## Check
 
-```html
-<script defer src="https://your-synaplan.example/api/v1/plugins/synascriber/assets/jitsi/loader.js"
-  data-synaplan="https://your-synaplan.example"
-  data-issuer="https://your-keycloak.example/realms/your-realm"
-  data-client-id="synascriber"></script>
+The subtitles service checks the whole path:
+
+```bash
+curl -s http://127.0.0.1:8095/check
 ```
 
-In Keycloak, create a public client named `synascriber`, with no secret. Redirect address:
+Use the machine or pod where the service runs; the docker-jitsi-meet kit publishes it on `127.0.0.1:8095`. `"ok": true` means Synaplan accepted the service, Jitsi is on in Synaplan, and Synaplan reaches Prosody with its secret. Otherwise, each problem is one sentence under `problems`:
 
-`https://your-synaplan.example/api/v1/plugins/synascriber/jitsi/silent`
+| The problem starts with | What is wrong |
+| --- | --- |
+| Synaplan refused the secret | `SYNAPLAN_TRANSCRIBER_SECRET` and **Shared secret with the transcriber** differ |
+| In Synaplan the Jitsi part is off | **Show the Meeting notes button in Jitsi** is off |
+| Synaplan cannot use Jitsi's Prosody | **Jitsi connection (Prosody)** or **Shared secret with Jitsi** is wrong, or that address does not reach `/synascriber/` |
+| Jitsi's bridge called at … with a token this service refused | Jicofo's token and `TRANSCRIBER_AUTH_TOKEN` differ |
 
-Prosody. Copy `/app/prosody/mod_synascriber.lua` from the subtitles image into Prosody's plugin folder, and set:
+`/health` only says that the service runs.
 
-```
-XMPP_MODULES=synascriber
-SYNASCRIBER_SECRET=the-third-password
-```
+In a meeting, click **Meeting notes** and say a sentence. The line shows the speaker's name. When you stop, the text file is under **Sources → Generated**.
 
-Jicofo. This sends the audio to Synaplan:
+## Without a kit
 
-```
-transcription {
-  url-template = "ws://synaplan-jitsi:8095/transcribe?sessionId={{MEETING_ID}}"
-  http-headers {
-    "Authorization" = "Bearer password-two"
+Each part is a file you can write yourself. The kits show the exact text.
+
+- **Service.** Run `ghcr.io/metadist/synaplan-transcriber:6` with `TRANSCRIBER_MODE=jitsi`, `SYNAPLAN_URL`, `SYNAPLAN_TRANSCRIBER_SECRET`, and `TRANSCRIBER_AUTH_TOKEN` (a second password you invent).
+- **Prosody.** Copy `/app/prosody/mod_synascriber.lua` from the image into Prosody's plugin folder and load `synascriber` on the meeting host. Pass the **Shared secret with Jitsi** as `SYNASCRIBER_SECRET` or `synascriber_secret`. On the Debian packages, also set `synascriber_muc = "conference.<domain>"`.
+- **Jicofo.**
+
+  ```
+  jicofo {
+    transcription {
+      url-template = "ws://the-service:8095/transcribe?sessionId={{MEETING_ID}}"
+      http-headers {
+        "Authorization" = "Bearer the-second-password"
+      }
+    }
   }
-}
-```
+  ```
 
-`synaplan-jitsi` works when Jicofo and the service share a Docker network. Otherwise use the host name of the machine from step 1.
-
-## It works when
-
-Open `http://the-service:8095/health`. The page says `"ok": true`. In a meeting, click **Meeting notes** and say a sentence. The line shows the speaker's name.
+- **Button.** Add a script that loads `https://your-synaplan.example/api/v1/plugins/synascriber/assets/jitsi/loader.js` with `data-synaplan`, `data-issuer`, and `data-client-id`. Put it in `config.js`, as the kits do, or in `head.html`.
+- **Route.** Proxy `https://<your-jitsi>/synascriber/` to Prosody's HTTP port, `5280`.
 
 ---
 

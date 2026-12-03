@@ -14,6 +14,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 final readonly class ProsodyClient
 {
     private const TIMEOUT_SECONDS = 5;
+    private const CHECK_ROOM = 'synaplan-connection-check';
 
     public function __construct(
         private HttpClientInterface $http,
@@ -44,6 +45,22 @@ final readonly class ProsodyClient
     public function state(string $room): array
     {
         return $this->call('GET', '/synascriber/state', null, ['room' => $room]);
+    }
+
+    /**
+     * Prosody answers and accepts the shared secret. Asks for a room nobody
+     * holds: the module checks the secret first and then reports that the
+     * room does not exist.
+     */
+    public function accepts(): bool
+    {
+        try {
+            $this->state(self::CHECK_ROOM);
+
+            return true;
+        } catch (SessionException) {
+            return false;
+        }
     }
 
     public function healthy(): bool

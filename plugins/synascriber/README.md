@@ -2,7 +2,7 @@
 
 This plugin is Synaplan's side of subtitles for **Jitsi** and for **OpenTalk**. **Nextcloud Talk** and **BigBlueButton** follow. An administrator opens **Admin → Meeting notes**. The page is **Speech**, then **Jitsi**, then **OpenTalk**, then **Next**.
 
-An administrator installs it by starting one small program and telling the meeting app where that program is. Jitsi and OpenTalk each need their own program.
+An administrator installs it by starting one small program and telling the meeting app where that program is. Jitsi and OpenTalk each need their own program. The admin of the meeting app does that with a kit from [sidecars/synaplan-transcriber/install](../../sidecars/synaplan-transcriber/install/). There are kits for docker-jitsi-meet, the Jitsi Debian packages, OpenTalk with Docker, systemd, and a Helm chart in synaplan-charts.
 
 - Install: [docs.synaplan.com/meeting-notes](https://docs.synaplan.com/meeting-notes)
 - Jitsi, in this repository: [docs/OPENDESK_MEETING_NOTES.md](../../docs/OPENDESK_MEETING_NOTES.md)
@@ -22,7 +22,8 @@ How a Jitsi meeting moves from the button to the saved file: [ARCHITECTURE.md](A
 | `frontend/jitsi/loader.js` | served by Synaplan, loaded by Jitsi | the browser: button and subtitles |
 | `frontend/index.js` | this plugin | the plugin page in Synaplan |
 | `mod_synascriber.lua` | [the subtitles image](../../sidecars/synaplan-transcriber/prosody/) | Jitsi's Prosody |
-| subtitles service | [sidecars/synaplan-transcriber](../../sidecars/synaplan-transcriber/) | its own container |
+| subtitles service | [sidecars/synaplan-transcriber](../../sidecars/synaplan-transcriber/) | its own container or systemd service |
+| `TranscriberCheckController` | this plugin, `GET …/public/transcriber/check` | Synaplan: answers the service's `/check` (needs the transcriber secret) |
 
 Deployment: [synaplan-charts](https://github.com/metadist/synaplan-charts), `technical.synaplan.synascriber`. The chart starts the OpenTalk service when `synascriber.opentalk.enabled` is true. The openDesk Jitsi snippet on the Jitsi page does not turn that on. Jitsi and OpenTalk stay two services.
 

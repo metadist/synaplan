@@ -34,32 +34,37 @@ Under **OpenTalk**, turn on **OpenTalk meetings: Synaplan writes the subtitles**
 
 **OpenTalk subtitles** says OK when the speech server answers and the secret is set. That line does not contact OpenTalk. OpenTalk calls the service you start next. **Jitsi** stays off until you turn that part on.
 
-**2. Start the service** on a machine that can reach OpenTalk's LiveKit. Inside Docker that address is often `http://livekit:7880`.
+**2. Start the service** on a machine that can reach OpenTalk's LiveKit, including its UDP media ports, as OpenTalk's own services do. The LiveKit address is the one this machine reaches: `http://127.0.0.1:7880` when LiveKit runs on the same machine, else the controller's `[livekit] service_url`.
 
-You need the controller API key OpenTalk already has. It looks like `controller:a-long-secret`. If you do not have it, ask the person who installed OpenTalk.
+You need one of the controller's service API keys, from `[http] service_api_keys` in `controller.toml`. It looks like `controller:a-long-secret`. If you do not have it, ask the person who installed OpenTalk. Invent a second password; you paste it into OpenTalk in the next step.
 
-Invent a second password. You paste it into OpenTalk in the next step.
+Pick the way that fits your OpenTalk:
 
-```bash
-docker run -d --name synaplan-opentalk \
-  -p 8095:8095 \
-  -e TRANSCRIBER_MODE=opentalk \
-  -e SYNAPLAN_URL=https://your-synaplan.example \
-  -e SYNAPLAN_TRANSCRIBER_SECRET=the-password-from-the-plugin-page \
-  -e OPENTALK_CONTROLLER_URL=https://your-opentalk.example \
-  -e OPENTALK_SERVICE_KEY=controller:the-controller-secret \
-  -e OPENTALK_INIT_KEY=transcription:password-you-invent \
-  -e OPENTALK_LIVEKIT_URL=http://livekit:7880 \
-  ghcr.io/metadist/synaplan-transcriber:latest
-```
+- **Docker.** Copy [`install/opentalk-docker/`](../sidecars/synaplan-transcriber/install/opentalk-docker/), copy `synaplan.env.example` to `synaplan.env`, fill it in, and run:
+
+  ```bash
+  docker compose -f compose.yml --env-file synaplan.env up -d
+  ```
+
+- **Without Docker (systemd).** Node.js 22 or newer. In the `sidecars/synaplan-transcriber` folder:
+
+  ```bash
+  sudo SYNAPLAN_URL=https://your-synaplan.example \
+       SYNAPLAN_TRANSCRIBER_SECRET='the password from the plugin page' \
+       install/systemd/install.sh opentalk
+  ```
+
+  Fill in the OpenTalk lines in `/etc/synaplan-transcriber/opentalk.env`. The script already made up `OPENTALK_INIT_KEY`. Then run `sudo systemctl enable --now synaplan-transcriber@opentalk`.
+
+- **Kubernetes.** Install the `synaplan-transcriber` chart from [synaplan-charts](https://github.com/metadist/synaplan-charts/tree/main/charts/synaplan-transcriber) with `mode=opentalk`. Its README has the command.
 
 The service does not start if the LiveKit address is empty.
 
-**3. In OpenTalk.** Add this on the controller and restart it. The address is the machine from step 2, as the controller can reach it.
+**3. In OpenTalk.** Add this to the controller's `controller.toml` and restart the controller. The address is the service from step 2, as the RoomServer reaches it. The id and secret are the two halves of `OPENTALK_INIT_KEY`. If the section is already there, replace it: one RoomServer has one transcription service.
 
 ```toml
 [roomserver.modules.transcription]
-url = "https://the-subtitles-service:8095"
+url = "http://the-subtitles-service:8095"
 api_key = { id = "transcription", secret = "password-you-invent" }
 ```
 
@@ -69,7 +74,13 @@ When the lines stop, Synaplan saves the transcript. Each person in the meeting w
 
 On **Meeting notes**, the introduction names OpenTalk, and each saved row says OpenTalk. **Open file** opens that copy. The same file is under **Sources → Generated**.
 
-Open `http://the-service:8095/health`. The page says `"ok": true`.
+**Check.** On the machine or pod where the service runs:
+
+```bash
+curl -s http://127.0.0.1:8095/check
+```
+
+`"ok": true` means Synaplan accepted the service and OpenTalk is on in Synaplan. Otherwise each problem is one sentence under `problems`. Example: when OpenTalk calls with a key the service does not accept, it says so, and you compare `api_key` with `OPENTALK_INIT_KEY`. `/health` only says that the service runs.
 
 ---
 

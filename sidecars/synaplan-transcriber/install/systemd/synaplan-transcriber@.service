@@ -1,0 +1,46 @@
+# Synaplan subtitles service, one instance per meeting app:
+#   systemctl enable --now synaplan-transcriber@jitsi
+#   systemctl enable --now synaplan-transcriber@opentalk
+# Settings: /etc/synaplan-transcriber/<instance>.env
+# Installed by install/systemd/install.sh.
+[Unit]
+Description=Synaplan subtitles service (%i)
+Documentation=https://github.com/metadist/synaplan/tree/main/sidecars/synaplan-transcriber
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=synaplan-transcriber
+Group=synaplan-transcriber
+EnvironmentFile=/etc/synaplan-transcriber/%i.env
+WorkingDirectory=/opt/synaplan-transcriber
+ExecStart=/usr/bin/env node src/index.js
+Restart=on-failure
+RestartSec=5
+
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictNamespaces=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+RestrictSUIDSGID=true
+LockPersonality=true
+# Node compiles JavaScript at run time: MemoryDenyWriteExecute would stop it.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

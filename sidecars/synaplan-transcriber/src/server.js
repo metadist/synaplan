@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
+import { checkConnection, createRefusals } from './check.js'
 import { ELEMENT_CALL_LATER } from './matrix.js'
 import { createMeetingSession } from './jitsiSession.js'
 import { createPluginSession, isSessionRef } from './pluginSession.js'
@@ -106,7 +107,7 @@ function upgradePlugin({ sockets, request, socket, head, ref, meetingId, plugin,
   })
 }
 
-export function createApp(config, { synaplan, plugin = null, opentalk = null, log = () => {} } = {}) {
+export function createApp(config, { synaplan, plugin = null, opentalk = null, log = () => {}, refusals = createRefusals(), fetchImpl = fetch } = {}) {
   const sockets = new WebSocketServer({ noServer: true })
 
   const server = createServer((request, response) => {
@@ -145,6 +146,12 @@ export function createApp(config, { synaplan, plugin = null, opentalk = null, lo
           return
         }
         opentalk.accept(request.headers.authorization || '', body).then((result) => {
+          if (result.status === 401) {
+            refusals.note('opentalk')
+            log('OpenTalk: a call with a key this service does not accept was refused. Compare the controller\'s transcription api_key with OPENTALK_INIT_KEY.')
+          } else {
+            refusals.accepted('opentalk')
+          }
           json(response, result.status, result.body)
         }).catch((error) => {
           log(`OpenTalk: ${error.message}`)
@@ -168,6 +175,12 @@ export function createApp(config, { synaplan, plugin = null, opentalk = null, lo
       })
       return
     }
+    if (request.method === 'GET' && url.pathname === '/check') {
+      checkConnection(config, { refusals, fetchImpl }).then((result) => {
+        json(response, result.status, result.body)
+      })
+      return
+    }
     if (request.method === 'GET' && url.pathname === '/element-call') {
       json(response, 501, {
         error: 'not_in_this_version',
@@ -181,6 +194,7 @@ export function createApp(config, { synaplan, plugin = null, opentalk = null, lo
         mode: config.mode,
         transcribe: config.jitsi ? '/transcribe' : null,
         opentalk: config.opentalk ? '/v1/init' : null,
+        check: '/check',
       })
       return
     }
@@ -201,10 +215,13 @@ export function createApp(config, { synaplan, plugin = null, opentalk = null, lo
       return
     }
     if (!authorized(request, config.authToken)) {
+      refusals.note('jitsi')
+      log('Jitsi: a bridge connection with a token this service does not accept was refused. Compare Jicofo\'s Authorization header with TRANSCRIBER_AUTH_TOKEN.')
       socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
       socket.destroy()
       return
     }
+    refusals.accepted('jitsi')
     const notesRef = url.searchParams.get('notes')
     if (notesRef) {
       if (!isSessionRef(notesRef)) {
