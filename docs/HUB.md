@@ -3,16 +3,27 @@
 
 # Hub: your connected services, through Synaplan
 
-> **In this guide:** How a person reaches the services they connected to Synaplan (MCP tool servers, custom HTTP tools) from their own apps, scripts and AI clients, through one REST API and Synaplan's MCP server. Covers the five checks every call passes, the sharing choice under **Apps → Hub**, the `hub:read` / `hub:write` key scopes, approvals without a chat, limits, audit, and troubleshooting.
+> **In this guide:** Synaplan consumes MCP, provides an MCP server, and bridges the servers you connect into one consumer. This page is the bridge: one REST API and Synaplan's own MCP server, the five checks every call passes, the sharing choice under **Apps → Hub**, the `hub:read` / `hub:write` key scopes, approvals without a chat, limits, audit, and troubleshooting.
 
-A person connects services to Synaplan once (a wiki, a ticket system, a CRM,
-an n8n flow) so chat and saved tasks can use them. The hub lets the same
-person use those services from anywhere else: a script, a Cursor or Claude
-session, another AI client. The client talks to Synaplan only. Synaplan calls
-the service **as that person**, with the permission the person set for each
-tool, and writes the call to the audit log. The service's own credentials
-(OAuth tokens, API keys) stay in Synaplan's credential vault and never reach
-the client.
+Synaplan uses MCP in three directions.
+
+- **Consume.** A person connects MCP servers (a wiki, a ticket system, a CRM,
+  an n8n flow, OpenCloud) so chat, saved tasks, and agents can call their
+  tools. Setup is [External Connections](CONNECTIONS.md).
+- **Provide.** Synaplan is itself an MCP server at `POST /mcp`. A client with
+  a key reaches that person's knowledge, chats, and memories. See the public
+  [MCP guide](https://docs.synaplan.com/mcp).
+- **Bridge.** The hub is the third direction. Call your own Synaplan — `POST
+  /api/v1/hub/call`, or the same tools on `POST /mcp` — and you reach every
+  MCP service that person shared. One address, one key. Synaplan calls each
+  service **as that person**, with the permission they set for each tool,
+  and writes the call to the audit log. The service's own credentials
+  (OAuth tokens, API keys) stay in Synaplan's credential vault and never
+  reach the client.
+
+A script, a Cursor or Claude session, or another AI client talks to Synaplan
+only. A key that also includes the MCP server reaches Synaplan's own tools
+in that same connection; the hub grant is what reaches the bridged servers.
 
 | What a client uses | Address | Credential |
 | ------------------ | ------- | ---------- |

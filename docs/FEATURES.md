@@ -3,7 +3,7 @@
 
 # Platform Capabilities & Mental Model
 
-> **In this guide:** A tour of what Synaplan does and how its pieces fit together—from multi-provider chat and DAG task planning to RAG document search, long-term memory, isolated file work, external channels, and team governance.
+> **In this guide:** A tour of what Synaplan does and how its pieces fit together—from multi-provider chat and DAG task planning to RAG (including files watched in OpenCloud, Nextcloud, and ownCloud.online), sandboxed Python and Node, meeting subtitles, the MCP bridge, and team governance.
 
 ---
 
@@ -16,7 +16,7 @@ Synaplan separates everyday work from configuration and administration along fiv
 | **Chats** | Everyone | Everyday conversations, live voice, research reports, generated media, and the **Incoming chats** inbox for shared threads. |
 | **Library** | Everyone | Uploaded documents, knowledge folders, generated media gallery, persistent **Workspace** files from Python/Node runs, and shared folders. |
 | **Agents** | Everyone | Custom AI agents (instructions, knowledge folders, tools, triggers), **Saved Tasks** (scheduled or webhook workflows), and the **Approvals** inbox. |
-| **Apps** | Everyone | Connected external systems (Microsoft 365, Dropbox, Nextcloud/WebDAV, CalDAV, IMAP, MCP servers), **Chat Widgets**, **WhatsApp**, **Email**, **Synaplan Desktop**, and **Coding Clients** (`/v1` & `/v1/messages`). |
+| **Apps** | Everyone | File apps for OpenCloud, Nextcloud, and ownCloud.online, the **Hub** (one call reaches every MCP server you connected), other connections (Microsoft 365, Dropbox, WebDAV, CalDAV, IMAP, MCP servers), **Chat Widgets**, **WhatsApp**, **Email**, **Synaplan Desktop**, and **Coding Clients** (`/v1` & `/v1/messages`). |
 | **Admin** | Administrators | System overview, **System status** (`/admin/features`), **AI infrastructure** (provider keys, model health, extraction, RAG, reranking), **Users & groups**, and **System configuration**. |
 
 ---
@@ -59,7 +59,7 @@ Synaplan combines three distinct memory layers so the AI can read your documents
 
 | Layer | Scope | How It Works | Guide |
 | ----- | ----- | ------------ | ----- |
-| **Knowledge Base (RAG)** | Uploaded files & shared folders | Extracts text via **Apache Tika** (or optional **Docling** for tables/headings), OCRs images (Tesseract/Vision), transcribes audio (Whisper), embeds chunks with `bge-m3` (1024-dim), and searches **MariaDB VECTOR** or **Qdrant** (hybrid BM25 + vector + optional reranker). | [RAG.md](RAG.md) |
+| **Knowledge Base (RAG)** | Uploaded files, shared folders, and watched cloud files | Extracts text via **Apache Tika** (or optional **Docling** for tables/headings), OCRs images (Tesseract/Vision), transcribes audio (Whisper), embeds chunks with `bge-m3` (1024-dim), and searches **MariaDB VECTOR** or **Qdrant** (hybrid BM25 + vector + optional reranker). OpenCloud, Nextcloud, and ownCloud.online feed the same index: add a file, or watch a folder or a file so new and changed files stay searchable. | [RAG.md](RAG.md) |
 | **Session Files** | Current conversation | `ConversationFileCatalog` tracks every uploaded and generated file in the thread (`Files in this chat`) so follow-ups like *"check the whole contract"* or *"make the car blue"* automatically target the right file. | [SESSION_FILES.md](SESSION_FILES.md) |
 | **Rolling Summary & Deep Memory** | Long threads & all past chats | Long threads are compressed into a rolling markdown summary (`BCHATSUMMARIES`) in the background. A daily job (`app:digest:run`) indexes key facts and decisions into Qdrant (`BMESSAGEDIGESTS`) with recency-weighted retrieval and `[Message:ID]` citations. | [CONVERSATION_CONTINUITY.md](CONVERSATION_CONTINUITY.md) |
 
@@ -70,7 +70,7 @@ Synaplan combines three distinct memory layers so the AI can read your documents
 Every tool execution across the platform passes through a single gate (`ToolInvoker`):
 
 - **Unified Tool Registry & Approvals** — Built-in tools, connected MCP servers, and user-defined HTTP/OpenAPI tools share one policy engine. Read-only calls run immediately; write-class actions pause with an approval card in chat and in the **Approvals** inbox, and record a `tool.executed` row in the audit log.
-- **File Work (Secure Compute)** — The AI can run short Python or Node scripts on *copies* of user-selected files inside an isolated container sidecar (`sidecars/synaplan-compute`), returning generated charts, spreadsheets, or archives to chat and the user's persistent **Workspace**. See [COMPUTE.md](COMPUTE.md).
+- **File Work (Secure Compute)** — Chat, a saved task, or an agent whose tools include `code_run` can run a short Python or Node program on *copies* of files the person picked. PHP asks the compute sidecar over HTTP and never talks to Docker. The sidecar maps the key `python` or `node` to a pinned image, starts one container (read-only root filesystem, no network on a default install, capabilities dropped, non-root), and removes it when the run ends. Results return to the chat card and to **Files**; a persistent folder is **Workspace**. See [COMPUTE.md](COMPUTE.md).
 - **Office Document Engine** — Generates and revises `.docx`, `.xlsx`, and `.pptx` files step by step. When the optional **Collabora CODE** sidecar is running, Synaplan adds thumbnails, inline preview, "Download as PDF", "Combine as PDF", and browser editing.
 
 ---
@@ -84,7 +84,9 @@ The same AI, knowledge folders, and model policies are reachable from every surf
 | **Chat Widget & Live Support** | Single-script Shadow DOM widget for any website, with domain whitelisting and live human operator takeover over **Centrifugo + Redis** WebSockets. | [WIDGET.md](WIDGET.md) · [REALTIME.md](REALTIME.md) |
 | **WhatsApp Business** | Bidirectional messaging via Meta's Cloud API: up to 20 phone numbers, voice-note transcription, media generation, and optional phone verification. | [WHATSAPP.md](WHATSAPP.md) |
 | **Email Channel** | Inbound email webhook and IMAP polling with `smart+keyword@` topic threading, plus live read-only mailbox search across IMAP and Microsoft 365. | [EMAIL.md](EMAIL.md) |
-| **External Connections** | OAuth and app-password connectors for **Microsoft 365** (Outlook mail & calendar), **Dropbox**, **Nextcloud / ownCloud / WebDAV**, **CalDAV**, and **Jira & Confluence** (MCP). | [CONNECTIONS.md](CONNECTIONS.md) |
+| **File apps** | **OpenCloud**, **Nextcloud**, and **ownCloud.online**. Summarize, translate, or make a file searchable (RAG). A watch keeps the knowledge folder current, or runs one of your tasks on new files. The files stay in that cloud. | [CONNECTIONS.md](CONNECTIONS.md#file-apps-opencloud-nextcloud-owncloudonline) |
+| **External Connections** | OAuth and app-password connectors for **Microsoft 365** (Outlook mail & calendar), **Dropbox**, **WebDAV** (deliver a generated file into a folder), **CalDAV**, and **Jira & Confluence** (MCP). | [CONNECTIONS.md](CONNECTIONS.md) |
+| **MCP bridge (Hub)** | Synaplan consumes MCP servers, serves `POST /mcp` (knowledge, chat, memories), and bridges the servers you connected. Call your Synaplan once and you reach all of them, as you, with your tool permissions and an audit row. | [HUB.md](HUB.md) |
 | **OpenAI-Compatible API (`/v1`)** | Drop-in `/v1/chat/completions`, `/v1/models`, and one-shot or multi-session streaming `/v1/audio/transcriptions` for OpenAI SDKs, Cursor, and Continue. | [OPENAI_COMPATIBLE_API.md](OPENAI_COMPATIBLE_API.md) |
 | **Anthropic Messages API (`/v1/messages`)** | Native gateway for **Claude Code** and coding clients, with server-side `web_search`, `web_fetch`, vision routing, pinned knowledge tools, and multi-provider aliases. | [ANTHROPIC_COMPATIBLE_API.md](ANTHROPIC_COMPATIBLE_API.md) |
 | **Synaplan Desktop** | Tauri desktop app (Windows, macOS, Linux) that pairs via a one-time code, receives a restricted `desktop:*` API key, and executes local Agent Skills over the frozen `protocol: 1` contract. | [DESKTOP.md](DESKTOP.md) |
