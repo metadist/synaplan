@@ -92,7 +92,7 @@ url = "http://127.0.0.1:8095"
 api_key = { id = "transcription", secret = "the key the kit made up" }
 ```
 
-The kit writes `127.0.0.1` into `url`, with the port the service took. That is right when the RoomServer runs on the same machine. When the RoomServer runs on another machine, change `127.0.0.1` to the service machine's name or address as the RoomServer reaches it before you paste. If the section is already there, replace it: one RoomServer has one transcription service.
+The kit writes `127.0.0.1` into `url`, with the port the service took. That works only when the RoomServer runs on the service machine's host network: as a program there, or as a container with `network_mode: host`. Otherwise, before you paste, change `127.0.0.1` to an address of the service machine that the RoomServer reaches. That covers another machine, and also a container on a Docker network of the same machine, where `127.0.0.1` is the container itself. If the section is already there, replace it: one RoomServer has one transcription service.
 
 **4. In a meeting.** A moderator opens **More options → Enable subtitles**, turns the switch on, picks a language, and saves. Everyone else presses **Show**. Turning the switch off stops the lines.
 

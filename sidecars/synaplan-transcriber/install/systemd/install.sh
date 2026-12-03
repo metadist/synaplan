@@ -254,8 +254,9 @@ if [ "$INSTANCE" = opentalk ]; then
 # goes into the controller's file even when the RoomServer runs elsewhere: the
 # controller hands it to each room. One RoomServer has one transcription
 # service, so replace a [roomserver.modules.transcription] that is already there.
-# url is this machine as the RoomServer reaches it: 127.0.0.1 when it runs
-# here, else this machine's name or address.
+# url is this machine as the RoomServer reaches it: 127.0.0.1 only when the
+# RoomServer runs on this machine's host network, else an address of this
+# machine that the RoomServer reaches.
 [roomserver.modules.transcription]
 url = "http://127.0.0.1:$port"
 api_key = { id = "$(toml "${init_key%%:*}")", secret = "$(toml "${init_key#*:}")" }
@@ -287,8 +288,9 @@ elif [ -n "$SYSTEMD" ]; then
 fi
 if [ "$INSTANCE" = opentalk ]; then
   echo "In OpenTalk: paste $section into the controller's controller.toml and restart the controller."
-  echo "When OpenTalk's RoomServer runs on another machine, first change 127.0.0.1 in its url to this"
-  echo "machine's name or address as the RoomServer reaches it."
+  echo "127.0.0.1 in its url works only when OpenTalk's RoomServer runs on this machine's host network."
+  echo "Otherwise (another machine, or a container on a Docker network) change it to an address of"
+  echo "this machine that the RoomServer reaches."
   echo "  cat $section"
 fi
 echo "Check the connection to Synaplan (this service listens on port $port):"

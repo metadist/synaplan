@@ -145,8 +145,9 @@ Start the service:
   docker compose -f compose.yml --env-file $ENV_FILE up -d
 
 In OpenTalk: paste $SECTION into the controller's controller.toml, then restart the controller.
-When OpenTalk's RoomServer runs on another machine, first change 127.0.0.1 in its url to this
-machine's name or address as the RoomServer reaches it.
+127.0.0.1 in its url works only when OpenTalk's RoomServer runs on this machine's host network.
+Otherwise (another machine, or a container on a Docker network) change it to an address of
+this machine that the RoomServer reaches.
   cat $SECTION
 
 Check the connection to Synaplan (this service listens on port $port):
