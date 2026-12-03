@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Routing;
 
 use App\Tests\Controller\AdminRoutesRequireAdminTest;
 use App\Tests\Controller\CrossAccountAccessTest;
+use App\Tests\Controller\InternalVoiceCallbackSignatureTest;
 use App\Tests\Controller\ProjectAccessMatrixTest;
 use App\Tests\Support\RouteAccessProbe;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -29,6 +30,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
     private const PROBES = [
         AdminRoutesRequireAdminTest::class,
         CrossAccountAccessTest::class,
+        InternalVoiceCallbackSignatureTest::class,
         ProjectAccessMatrixTest::class,
     ];
 
