@@ -37,12 +37,6 @@ final class SavedTasksTickCommand extends Command
         }
 
         try {
-            if (!$this->tick->isGloballyEnabled()) {
-                $io->writeln('Saved Tasks are globally off. Nothing to do.');
-
-                return Command::SUCCESS;
-            }
-
             $result = $this->tick->tick(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
             $io->writeln(sprintf(
                 'Claimed %d, completed %d, failed %d, skipped %d (previous run still going).',
