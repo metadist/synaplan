@@ -55,7 +55,6 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         'api_agent_templates_update' => "The id names a catalog template, the same for everyone; the action finds only the caller's own install.",
         'api_agent_templates_withdraw_review' => "The id names a catalog template, the same for everyone; the action finds only the caller's own install.",
         'api_prompts_link_file' => 'The topic only names a folder; the action links only a file the caller owns.',
-        'api_prompts_delete_file' => 'Deletes only chunks the caller owns; the topic only names a folder.',
     ];
 
     public function testEveryRouteWithAPathVariableIsProbedExemptOrPending(): void

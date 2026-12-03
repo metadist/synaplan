@@ -118,6 +118,7 @@
     "api_plugin_synascriber_transcriber_bind",
     "api_plugin_synascriber_transcriber_events",
     "api_plugin_synascriber_transcriber_preview",
+    "api_prompts_delete_file",
     "api_rag_chunk",
     "api_rag_similar",
     "api_realtime_token_widget",
