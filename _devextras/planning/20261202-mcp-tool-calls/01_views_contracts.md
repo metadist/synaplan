@@ -159,7 +159,9 @@ one host per connection; `mobileClass` is `OtaCandidate`.
   audio blocks and of resource blobs) may exceed `MAX_RESULT_KB` (strings
   and property names at every level count), since
   callers decode a result's text as JSON once more. An event stream is
-  searched for its last `data:` line from the end, never split into lines. What a model reads stays clamped
+  searched for its last `data:` line from the end, never split into lines.
+  A paginated list keeps only the mapped entries of each page and stops at
+  50,000 kept values across its pages. What a model reads stays clamped
   as today (`formatContent`); the larger caps only feed files (S3) and
   views (S4). Whoever lands first of S3 and S4.1 adds the helper; the
   other reuses it. The budgets are consistent by construction: no setting

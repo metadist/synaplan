@@ -95,7 +95,10 @@ measurements). This file logs S3 on.
   two million short lines), and JSON wrapped in one long text reached the
   runners' second decode; the stream is now searched from the end, and
   a tool result's text stays within `MAX_RESULT_KB`. Fourth review: that
-  budget counts property names too.
+  budget counts property names too. Fifth review: a paginated list kept
+  every raw item of up to 20 pages; items are now mapped as each page
+  arrives, and a list stops at 50,000 kept values (OpenCloud's 57 tools
+  keep about 1,400).
 
 ## Open housekeeping
 

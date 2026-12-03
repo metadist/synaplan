@@ -52,6 +52,12 @@ final readonly class McpClient
     /** Atlassian returns tools in pages of 50; the page reader is not on page one. */
     private const MAX_LIST_PAGES = 20;
 
+    /**
+     * Values kept from all pages of one list together. OpenCloud's 57 tools
+     * keep about 1,400; this leaves room for some 2,000 tools.
+     */
+    private const MAX_LISTED_VALUES = 50_000;
+
     private const MAX_ERROR_DETAIL_CHARS = 500;
 
     public function __construct(
@@ -76,34 +82,12 @@ final readonly class McpClient
      */
     public function listTools(McpServerConfig $server, bool $views = false): array
     {
-        $listed = $this->withSession(
+        /** @var list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>, ui?: array{resourceUri: string|null, visibility: list<string>}}> $tools */
+        $tools = $this->withSession(
             $server,
             $views,
-            fn (string $url, array $headers, array $pin): array => ['items' => $this->listAll($url, $headers, 'tools/list', 'tools', $views, $pin)],
+            fn (string $url, array $headers, array $pin): array => ['items' => $this->listAll($url, $headers, 'tools/list', 'tools', 'name', self::toolEntry(...), $views, $pin)],
         )['items'];
-
-        $tools = [];
-        $seen = [];
-        foreach ($listed as $tool) {
-            if (!is_string($tool['name'] ?? null) || isset($seen[$tool['name']])) {
-                continue;
-            }
-            $seen[$tool['name']] = true;
-            $entry = [
-                'name' => $tool['name'],
-                'description' => is_string($tool['description'] ?? null) ? $tool['description'] : '',
-                'inputSchema' => is_array($tool['inputSchema'] ?? null) ? $tool['inputSchema'] : [],
-                // Spec tool annotations (readOnlyHint/destructiveHint/…) — the
-                // pull-only guard in McpFetchRunner refuses tools that declare
-                // themselves mutating (plan 09 §2.4).
-                'annotations' => is_array($tool['annotations'] ?? null) ? $tool['annotations'] : [],
-            ];
-            $ui = McpToolUi::fromToolMeta($tool['_meta'] ?? null);
-            if (null !== $ui) {
-                $entry['ui'] = $ui->toArray();
-            }
-            $tools[] = $entry;
-        }
 
         return $tools;
     }
@@ -115,26 +99,12 @@ final readonly class McpClient
      */
     public function listResources(McpServerConfig $server, bool $views = false): array
     {
-        $listed = $this->withSession(
+        /** @var list<array{uri: string, name: string, mimeType: string, meta: array<string, mixed>}> $resources */
+        $resources = $this->withSession(
             $server,
             $views,
-            fn (string $url, array $headers, array $pin): array => ['items' => $this->listAll($url, $headers, 'resources/list', 'resources', $views, $pin)],
+            fn (string $url, array $headers, array $pin): array => ['items' => $this->listAll($url, $headers, 'resources/list', 'resources', 'uri', self::resourceEntry(...), $views, $pin)],
         )['items'];
-
-        $resources = [];
-        $seen = [];
-        foreach ($listed as $resource) {
-            if (!is_string($resource['uri'] ?? null) || isset($seen[$resource['uri']])) {
-                continue;
-            }
-            $seen[$resource['uri']] = true;
-            $resources[] = [
-                'uri' => $resource['uri'],
-                'name' => is_string($resource['name'] ?? null) ? $resource['name'] : '',
-                'mimeType' => is_string($resource['mimeType'] ?? null) ? $resource['mimeType'] : '',
-                'meta' => is_array($resource['_meta'] ?? null) ? $resource['_meta'] : [],
-            ];
-        }
 
         return $resources;
     }
@@ -424,25 +394,41 @@ final readonly class McpClient
     }
 
     /**
-     * Every page of a paginated list (`tools/list`, `resources/list`).
+     * Every page of a paginated list (`tools/list`, `resources/list`). Each
+     * item is mapped as its page arrives, so only what is kept stays in
+     * memory, and the list stops at MAX_LISTED_VALUES kept values.
      *
-     * @param array<string, string> $headers
-     * @param array<string, string> $pin
+     * @param array<string, string>                                       $headers
+     * @param callable(array<string, mixed>): (array<string, mixed>|null) $map     null drops the item
+     * @param array<string, string>                                       $pin
      *
      * @return list<array<string, mixed>>
      */
-    private function listAll(string $url, array $headers, string $method, string $key, bool $views, array $pin): array
+    private function listAll(string $url, array $headers, string $method, string $key, string $idKey, callable $map, bool $views, array $pin): array
     {
         $items = [];
+        $seen = [];
+        $values = 0;
         $cursor = null;
         for ($page = 0; $page < self::MAX_LIST_PAGES; ++$page) {
             $params = null !== $cursor ? ['cursor' => $cursor] : [];
             $listed = $this->request($url, $headers, $method, $params, $views, $pin);
             foreach ((array) ($listed[$key] ?? []) as $item) {
-                if (is_array($item)) {
-                    $items[] = $item;
+                $entry = is_array($item) ? $map($item) : null;
+                $id = $entry[$idKey] ?? null;
+                if (null === $entry || !is_string($id) || isset($seen[$id])) {
+                    continue;
                 }
+                $values += count($entry, \COUNT_RECURSIVE);
+                if ($values > self::MAX_LISTED_VALUES) {
+                    $this->logger->warning('McpClient: a list kept more values than allowed and was cut', ['method' => $method, 'kept' => count($items)]);
+
+                    return $items;
+                }
+                $seen[$id] = true;
+                $items[] = $entry;
             }
+            unset($listed[$key]);
             $next = $listed['nextCursor'] ?? null;
             if (!is_string($next) || '' === $next || $next === $cursor) {
                 break;
@@ -451,6 +437,52 @@ final readonly class McpClient
         }
 
         return $items;
+    }
+
+    /**
+     * @param array<string, mixed> $tool
+     *
+     * @return array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>, ui?: array{resourceUri: string|null, visibility: list<string>}}|null
+     */
+    private static function toolEntry(array $tool): ?array
+    {
+        if (!is_string($tool['name'] ?? null)) {
+            return null;
+        }
+        $entry = [
+            'name' => $tool['name'],
+            'description' => is_string($tool['description'] ?? null) ? $tool['description'] : '',
+            'inputSchema' => is_array($tool['inputSchema'] ?? null) ? $tool['inputSchema'] : [],
+            // Spec tool annotations (readOnlyHint/destructiveHint/…) — the
+            // pull-only guard in McpFetchRunner refuses tools that declare
+            // themselves mutating (plan 09 §2.4).
+            'annotations' => is_array($tool['annotations'] ?? null) ? $tool['annotations'] : [],
+        ];
+        $ui = McpToolUi::fromToolMeta($tool['_meta'] ?? null);
+        if (null !== $ui) {
+            $entry['ui'] = $ui->toArray();
+        }
+
+        return $entry;
+    }
+
+    /**
+     * @param array<string, mixed> $resource
+     *
+     * @return array{uri: string, name: string, mimeType: string, meta: array<string, mixed>}|null
+     */
+    private static function resourceEntry(array $resource): ?array
+    {
+        if (!is_string($resource['uri'] ?? null)) {
+            return null;
+        }
+
+        return [
+            'uri' => $resource['uri'],
+            'name' => is_string($resource['name'] ?? null) ? $resource['name'] : '',
+            'mimeType' => is_string($resource['mimeType'] ?? null) ? $resource['mimeType'] : '',
+            'meta' => is_array($resource['_meta'] ?? null) ? $resource['_meta'] : [],
+        ];
     }
 
     /**

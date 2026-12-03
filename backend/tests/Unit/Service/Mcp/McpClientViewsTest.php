@@ -243,6 +243,22 @@ final class McpClientViewsTest extends TestCase
         self::assertLessThan(48 * 1024 * 1024, memory_get_peak_usage() - $before);
     }
 
+    public function testAListStopsAtTheValuesItKeepsAcrossPages(): void
+    {
+        $tool = static fn (string $name): array => ['name' => $name, 'inputSchema' => ['type' => 'object', 'enum' => array_fill(0, 20_000, 0)], '_meta' => ['x' => array_fill(0, 1000, 0)]];
+        $captured = [];
+        $tools = $this->client($this->session([
+            self::rpc(['tools' => [$tool('a'), $tool('b')], 'nextCursor' => 'p2']),
+            self::rpc(['tools' => [$tool('c'), $tool('d')], 'nextCursor' => 'p3']),
+            self::rpc(['tools' => [$tool('e')]]),
+        ]), $captured)->listTools($this->server());
+
+        self::assertSame(['a', 'b'], array_column($tools, 'name'));
+        self::assertSame(['name', 'description', 'inputSchema', 'annotations'], array_keys($tools[0]));
+        $methods = array_map(static fn (array $request): string => (string) (self::body($request)['method'] ?? $request['method']), $captured);
+        self::assertSame(['initialize', 'notifications/initialized', 'tools/list', 'tools/list', 'DELETE'], $methods);
+    }
+
     public function testAResourceReadAtTheCapPassesAndOneByteMoreIsRefused(): void
     {
         $cap = new McpResponseCap(maxHtmlKb: 64, maxResourceKb: 64, maxResultKb: 64, maxMediaMb: 1);
