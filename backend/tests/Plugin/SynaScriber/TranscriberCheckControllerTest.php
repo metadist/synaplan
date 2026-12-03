@@ -99,7 +99,7 @@ final class TranscriberCheckControllerTest extends PluginTestCase
         $response = $this->controller()->check(self::signed());
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame(['jitsi' => true, 'jitsiConnected' => true, 'opentalk' => false, 'speech' => true], self::body($response));
+        self::assertSame(['jitsi' => true, 'jitsiConnected' => true, 'opentalk' => false, 'speechConfigured' => true, 'speech' => true], self::body($response));
         self::assertContains(self::PROSODY.'/synascriber/state?room=synaplan-connection-check', $this->calls);
     }
 
@@ -123,7 +123,16 @@ final class TranscriberCheckControllerTest extends PluginTestCase
     {
         $body = self::body($this->controller(['enabled' => '0', 'opentalk_enabled' => '1'], 500, 503)->check(self::signed()));
 
-        self::assertSame(['jitsi' => false, 'jitsiConnected' => false, 'opentalk' => true, 'speech' => false], $body);
+        self::assertSame(['jitsi' => false, 'jitsiConnected' => false, 'opentalk' => true, 'speechConfigured' => true, 'speech' => false], $body);
         self::assertSame([], array_filter($this->calls, static fn (string $url): bool => str_starts_with($url, self::PROSODY)));
+    }
+
+    public function testWithoutASpeechServerNothingIsProbedAndTheCheckSaysSo(): void
+    {
+        $body = self::body($this->controller(['stt_url' => ''])->check(self::signed()));
+
+        self::assertFalse($body['speechConfigured']);
+        self::assertFalse($body['speech']);
+        self::assertSame([], array_filter($this->calls, static fn (string $url): bool => !str_starts_with($url, self::PROSODY)));
     }
 }

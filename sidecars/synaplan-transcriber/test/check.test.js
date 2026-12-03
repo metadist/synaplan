@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { WebSocket } from 'ws'
-import { checkConnection, createRefusals } from '../src/check.js'
+import { checkConnection, createAnswerCache, createRefusals } from '../src/check.js'
 import { loadConfig } from '../src/config.js'
 import { createApp } from '../src/server.js'
 
@@ -152,4 +152,54 @@ test('/check reports a bridge that came with the wrong token', async () => {
   } finally {
     server.close()
   }
+})
+
+test('a Synaplan without a speech server is a problem, not a note', async () => {
+  const { fetchImpl } = synaplanAnswers(200, { ...ALL_ON, speech: false, speechConfigured: false })
+  const result = await checkConnection(config(), { fetchImpl })
+
+  assert.equal(result.status, 503)
+  assert.match(result.body.problems.join(' '), /no speech server yet/)
+  assert.deepEqual(result.body.notes, [])
+})
+
+test('a burst of /check requests asks Synaplan once until the answer is old', async () => {
+  let clock = 1000
+  let calls = 0
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const fetchImpl = async () => {
+    calls += 1
+    await gate
+    return new Response(JSON.stringify(ALL_ON), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  const answers = createAnswerCache({ ttlMs: 10000, now: () => clock })
+
+  const burst = Array.from({ length: 5 }, () => checkConnection(config(), { fetchImpl, answers }))
+  release()
+  const results = await Promise.all(burst)
+  assert.equal(calls, 1)
+  assert.ok(results.every((result) => result.body.ok))
+
+  clock += 9000
+  await checkConnection(config(), { fetchImpl, answers })
+  assert.equal(calls, 1)
+
+  clock += 2000
+  await checkConnection(config(), { fetchImpl, answers })
+  assert.equal(calls, 2)
+})
+
+test('a refused key shows at once even while the answer from Synaplan is kept', async () => {
+  const { seen, fetchImpl } = synaplanAnswers(200, ALL_ON)
+  const refusals = createRefusals()
+  const answers = createAnswerCache({ now: () => 0 })
+
+  assert.equal((await checkConnection(config(), { fetchImpl, refusals, answers })).body.ok, true)
+  refusals.note('jitsi')
+  const after = await checkConnection(config(), { fetchImpl, refusals, answers })
+  assert.equal(after.body.ok, false)
+  assert.equal(seen.length, 1)
 })

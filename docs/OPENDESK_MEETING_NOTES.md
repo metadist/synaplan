@@ -113,7 +113,13 @@ In `.env`, fill in `SYNAPLAN_URL`, `SYNAPLAN_TRANSCRIBER_SECRET` (from step 1) a
 docker compose -f docker-compose.yml -f synaplan/compose.yml up -d
 ```
 
-On every start, a short job copies the Prosody module out of the subtitles image and writes the Jicofo, web, and nginx parts. A new image version updates both. Keep the two `-f` files on every `docker compose` command.
+On every start, a short job copies the Prosody module out of the subtitles image and writes the Jicofo, web, and nginx parts. Keep the two `-f` files on every `docker compose` command.
+
+To update, set `SYNAPLAN_TRANSCRIBER_IMAGE` in `.env` to your Synaplan version, for example `ghcr.io/metadist/synaplan-transcriber:6.1.0`, and run the same `up -d`. A changed image or `SYNAPLAN_` setting restarts Prosody or web by itself, and meetings running on them end. The moving tag `:6` keeps its name when `docker compose pull` fetches a new image, so restart Prosody yourself after that:
+
+```bash
+docker compose -f docker-compose.yml -f synaplan/compose.yml up -d --force-recreate prosody
+```
 
 `SYNAPLAN_ALLOW_FROM` (optional) limits `/synascriber/` to Synaplan's outgoing address.
 
@@ -179,10 +185,11 @@ Use the machine or pod where the service runs; the docker-jitsi-meet kit publish
 | --- | --- |
 | Synaplan refused the secret | `SYNAPLAN_TRANSCRIBER_SECRET` and **Shared secret with the transcriber** differ |
 | In Synaplan the Jitsi part is off | **Show the Meeting notes button in Jitsi** is off |
+| Synaplan has no speech server yet | **Speech-to-text server** under **Speech** is empty |
 | Synaplan cannot use Jitsi's Prosody | **Jitsi connection (Prosody)** or **Shared secret with Jitsi** is wrong, or that address does not reach `/synascriber/` |
 | Jitsi's bridge called at … with a token this service refused | Jicofo's token and `TRANSCRIBER_AUTH_TOKEN` differ |
 
-`/health` only says that the service runs.
+Synaplan's answer is kept for 10 seconds, so a fix shows on a check a few seconds later. `/health` only says that the service runs.
 
 In a meeting, click **Meeting notes** and say a sentence. The line shows the speaker's name. When you stop, the text file is under **Sources → Generated**.
 

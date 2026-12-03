@@ -46,9 +46,14 @@ services:
     networks:
       meet.jitsi:
 
+  # Prosody, Jicofo and web read what synaplan-files wrote only when they
+  # start. The SYNAPLAN_KIT_* values change with the image or the settings,
+  # so "up -d" restarts exactly the services that need it (meetings running
+  # on them end).
   prosody:
     environment:
       SYNASCRIBER_SECRET: ${SYNASCRIBER_SECRET:?Set SYNASCRIBER_SECRET in .env, or run synaplan/gen-secrets.sh}
+      SYNAPLAN_KIT_IMAGE: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6}
     depends_on:
       synaplan-files:
         condition: service_completed_successfully
@@ -63,6 +68,8 @@ services:
         condition: service_started
 
   web:
+    environment:
+      SYNAPLAN_KIT_SETTINGS: "${SYNAPLAN_URL:-} ${SYNAPLAN_OIDC_ISSUER:-} ${SYNAPLAN_OIDC_CLIENT_ID:-synascriber} ${SYNAPLAN_ALLOW_FROM:-}"
     depends_on:
       synaplan-files:
         condition: service_completed_successfully

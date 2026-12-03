@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
-import { checkConnection, createRefusals } from './check.js'
+import { checkConnection, createAnswerCache, createRefusals } from './check.js'
 import { ELEMENT_CALL_LATER } from './matrix.js'
 import { createMeetingSession } from './jitsiSession.js'
 import { createPluginSession, isSessionRef } from './pluginSession.js'
@@ -107,7 +107,7 @@ function upgradePlugin({ sockets, request, socket, head, ref, meetingId, plugin,
   })
 }
 
-export function createApp(config, { synaplan, plugin = null, opentalk = null, log = () => {}, refusals = createRefusals(), fetchImpl = fetch } = {}) {
+export function createApp(config, { synaplan, plugin = null, opentalk = null, log = () => {}, refusals = createRefusals(), fetchImpl = fetch, answers = createAnswerCache() } = {}) {
   const sockets = new WebSocketServer({ noServer: true })
 
   const server = createServer((request, response) => {
@@ -176,7 +176,7 @@ export function createApp(config, { synaplan, plugin = null, opentalk = null, lo
       return
     }
     if (request.method === 'GET' && url.pathname === '/check') {
-      checkConnection(config, { refusals, fetchImpl }).then((result) => {
+      checkConnection(config, { refusals, fetchImpl, answers }).then((result) => {
         json(response, result.status, result.body)
       })
       return

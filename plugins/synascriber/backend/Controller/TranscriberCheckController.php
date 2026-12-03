@@ -32,11 +32,12 @@ final class TranscriberCheckController extends AbstractController
     #[OA\Get(summary: 'Connection check of a transcriber: the secret is accepted, which meeting apps are on, whether speech and Jitsi answer')]
     #[OA\Parameter(name: 'X-Transcriber-Secret', in: 'header', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'The secret matches', content: new OA\JsonContent(
-        required: ['jitsi', 'jitsiConnected', 'opentalk', 'speech'],
+        required: ['jitsi', 'jitsiConnected', 'opentalk', 'speechConfigured', 'speech'],
         properties: [
             new OA\Property(property: 'jitsi', type: 'boolean', description: 'The Jitsi switch is on', example: true),
             new OA\Property(property: 'jitsiConnected', type: 'boolean', description: 'Synaplan reaches mod_synascriber on Jitsi\'s Prosody, and the module accepts the Prosody secret', example: true),
             new OA\Property(property: 'opentalk', type: 'boolean', description: 'The OpenTalk switch is on', example: false),
+            new OA\Property(property: 'speechConfigured', type: 'boolean', description: 'A speech-to-text server is set; without one no meeting can start notes', example: true),
             new OA\Property(property: 'speech', type: 'boolean', description: 'The speech-to-text server answers its health route', example: true),
         ],
     ))]
@@ -59,12 +60,14 @@ final class TranscriberCheckController extends AbstractController
         }
 
         $jitsi = $this->settings->isEnabled();
+        $speechConfigured = '' !== $this->settings->sttUrl();
 
         return $this->json([
             'jitsi' => $jitsi,
             'jitsiConnected' => $jitsi && $this->prosody->accepts(),
             'opentalk' => $this->settings->openTalkEnabled(),
-            'speech' => $this->whisper->healthy(),
+            'speechConfigured' => $speechConfigured,
+            'speech' => $speechConfigured && $this->whisper->healthy(),
         ]);
     }
 }

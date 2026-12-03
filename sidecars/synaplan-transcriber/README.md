@@ -22,7 +22,7 @@ The admin of the meeting app installs this service and Synaplan's part of the me
 | Jitsi or OpenTalk without Docker | [`install/systemd/install.sh`](install/systemd/install.sh) `jitsi` or `opentalk` | This service as `synaplan-transcriber@<app>`, with its settings in `/etc/synaplan-transcriber/<app>.env`. |
 | Kubernetes | the `synaplan-transcriber` chart in [synaplan-charts](https://github.com/metadist/synaplan-charts/tree/main/charts/synaplan-transcriber) | This service, the Secrets for Jitsi's Prosody and Jicofo, and example values for jitsi-helm. |
 
-`GET /check` asks Synaplan whether it accepts this service, whether the meeting app's part is on, and (for Jitsi) whether Synaplan reaches Prosody. It also reports when Jicofo or OpenTalk called with a key this service refused. It answers `200` with `"ok": true`, or `503` with one sentence per problem. No secret appears in the answer. `GET /health` only says that the service runs.
+`GET /check` asks Synaplan whether it accepts this service, whether a speech server is set, whether the meeting app's part is on, and (for Jitsi) whether Synaplan reaches Prosody. It also reports when Jicofo or OpenTalk called with a key this service refused. It answers `200` with `"ok": true`, or `503` with one sentence per problem. No secret appears in the answer. `/check` needs no sign-in, so Synaplan's answer is kept for 10 seconds and concurrent requests share one call. `GET /health` only says that the service runs.
 
 The Prosody module is in this image at `/app/prosody/mod_synascriber.lua`, so the kits always copy the version that matches the image.
 

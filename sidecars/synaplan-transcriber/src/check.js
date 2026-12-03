@@ -6,6 +6,7 @@
 const CHECK_ROUTE = '/api/v1/plugins/synascriber/public/transcriber/check'
 const SECRET_HEADER = 'X-Transcriber-Secret'
 const TIMEOUT_MS = 10000
+const ANSWER_TTL_MS = 10000
 
 /**
  * Remembers when a meeting app last called with a key this service refused.
@@ -22,6 +23,37 @@ export function createRefusals(now = () => new Date()) {
     },
     get(app) {
       return last[app]
+    },
+  }
+}
+
+/**
+ * Keeps Synaplan's answer for a few seconds and lets concurrent /check
+ * requests share one call. /check needs no sign-in, and each answer makes
+ * Synaplan probe Prosody and the speech server, so a burst of requests must
+ * not turn into a burst of probes.
+ */
+export function createAnswerCache({ ttlMs = ANSWER_TTL_MS, now = Date.now } = {}) {
+  let answer = null
+  let at = 0
+  let pending = null
+  return {
+    get(ask) {
+      if (answer && now() - at < ttlMs) {
+        return Promise.resolve(answer)
+      }
+      if (!pending) {
+        pending = ask()
+          .then((result) => {
+            answer = result
+            at = now()
+            return result
+          })
+          .finally(() => {
+            pending = null
+          })
+      }
+      return pending
     },
   }
 }
@@ -70,7 +102,7 @@ function synaplanProblem(answer, url) {
 /**
  * @returns {Promise<{status: number, body: object}>} 200 when nothing is wrong, 503 otherwise
  */
-export async function checkConnection(config, { refusals = createRefusals(), fetchImpl = fetch } = {}) {
+export async function checkConnection(config, { refusals = createRefusals(), fetchImpl = fetch, answers = null } = {}) {
   const app = meetingApp(config)
   const problems = []
   const notes = []
@@ -85,7 +117,8 @@ export async function checkConnection(config, { refusals = createRefusals(), fet
     return { status: 503, body }
   }
 
-  const answer = await askSynaplan(config, fetchImpl)
+  const ask = () => askSynaplan(config, fetchImpl)
+  const answer = await (answers ? answers.get(ask) : ask())
   body.synaplanAccepts = answer.status === 200
   if (answer.status !== 200) {
     problems.push(synaplanProblem(answer, config.synaplanUrl))
@@ -98,7 +131,9 @@ export async function checkConnection(config, { refusals = createRefusals(), fet
   } else if (answer.body.opentalk !== true) {
     problems.push('In Synaplan the OpenTalk part is off. Turn on "OpenTalk meetings: Synaplan writes the subtitles" in Admin → Meeting notes → OpenTalk.')
   }
-  if (answer.status === 200 && answer.body.speech !== true) {
+  if (answer.status === 200 && answer.body.speechConfigured === false) {
+    problems.push('Synaplan has no speech server yet. Set "Speech-to-text server" in Admin → Meeting notes → Speech.')
+  } else if (answer.status === 200 && answer.body.speech !== true) {
     notes.push('Synaplan\'s speech server does not answer its /health route. A cloud speech service often has none: if lines appear in a meeting, ignore this.')
   }
 

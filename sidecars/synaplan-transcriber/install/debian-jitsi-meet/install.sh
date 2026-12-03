@@ -95,7 +95,18 @@ strip() {
 # The run's first copy of each file is kept (or a note that the file is new),
 # so a failed check puts everything back.
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+# While EDITING is set, any failure (a check, a missing anchor, a failed
+# command) puts every file this run changed back as it was.
+EDITING=''
+on_exit() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ -n "$EDITING" ]; then
+    rollback
+    echo "install.sh: the Jitsi files are back as they were" >&2
+  fi
+  rm -rf "$WORK"
+}
+trap on_exit EXIT
 CHANGED=()
 put() {
   local file=$1 next=$2 copy
@@ -138,12 +149,14 @@ systemd_do() {
 # --- remove -------------------------------------------------------------------
 
 if [ "$ACTION" = remove ]; then
+  EDITING=yes
   for f in "$PROSODY_CFG" "$JICOFO_CONF" "$CONFIG_JS" "$NGINX_SITE"; do
     strip "$f" >"$WORK/next"
     put "$f" "$WORK/next"
   done
+  nginx -t -q || fail "nginx refuses its config without Synaplan's lines; see above"
+  EDITING=''
   rm -f "$SNIPPET" "$PLUGINS/mod_synascriber.lua"
-  nginx -t -q || fail "nginx refuses its config; see above"
   changed "$PROSODY_CFG" && systemd_do restart prosody
   changed "$JICOFO_CONF" && systemd_do restart jicofo
   changed "$NGINX_SITE" && systemd_do reload nginx
@@ -195,7 +208,8 @@ if [ -z "$TRANSCRIBER_WS" ]; then
   TRANSCRIBER_WS="ws://127.0.0.1:${port:-8095}"
   TOKEN=${TRANSCRIBER_AUTH_TOKEN:-$(sed -n 's/^TRANSCRIBER_AUTH_TOKEN=//p' "$env_file" | tail -n1)}
 else
-  [[ "$TRANSCRIBER_WS" =~ ^wss?://[A-Za-z0-9.:\[\]-]+$ ]] || fail "SYNAPLAN_TRANSCRIBER_WS must look like ws://host:8095"
+  ws_address='^wss?://[][A-Za-z0-9.:-]+$'
+  [[ "$TRANSCRIBER_WS" =~ $ws_address ]] || fail "SYNAPLAN_TRANSCRIBER_WS must look like ws://host:8095"
   TOKEN=${TRANSCRIBER_AUTH_TOKEN:-}
   install -d -m 0750 "$ETC"
 fi
@@ -215,6 +229,8 @@ chmod 0600 "$SAVED"
 umask 022
 
 # --- 1. Prosody: the module, loaded on the meeting host ----------------------
+
+EDITING=yes
 
 MODULE=$PLUGINS/mod_synascriber.lua
 put "$MODULE" "$SOURCE/prosody/mod_synascriber.lua"
@@ -308,13 +324,12 @@ put "$NGINX_SITE" "$WORK/next"
 # --- Check, then restart what changed -----------------------------------------
 
 if command -v luac >/dev/null && ! luac -p "$PROSODY_CFG"; then
-  rollback
-  fail "Prosody's config does not parse after the change; the files are back as they were"
+  fail "Prosody's config does not parse after the change"
 fi
 if ! nginx -t -q; then
-  rollback
-  fail "nginx refuses its config after the change; the files are back as they were"
+  fail "nginx refuses its config after the change"
 fi
+EDITING=''
 
 if [ "${#CHANGED[@]}" -eq 0 ]; then
   echo "Jitsi's config was already up to date."
