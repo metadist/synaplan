@@ -227,9 +227,18 @@ final class MemoryEmbeddingModelResolver
         return $id > 0 ? $id : null;
     }
 
+    /**
+     * The first chats on a fresh install resolve at the same moment and all
+     * find no row. The insert is one atomic statement, so the request that
+     * loses takes the winner's row instead of failing on the unique key.
+     */
     private function writeStickyPointer(int $modelId): void
     {
-        $this->configRepository->setValue(0, self::CONFIG_GROUP, self::CONFIG_SETTING, (string) $modelId);
+        $value = (string) $modelId;
+        $stored = $this->configRepository->insertIfAbsent(0, self::CONFIG_GROUP, self::CONFIG_SETTING, $value);
+        if ($stored !== $value) {
+            $this->configRepository->setValue(0, self::CONFIG_GROUP, self::CONFIG_SETTING, $value);
+        }
     }
 
     private function clearStickyPointer(): void

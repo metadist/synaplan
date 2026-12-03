@@ -186,6 +186,32 @@ final class MemoryEmbeddingModelResolverTest extends TestCase
         $this->resolver->rememberModel(99);
     }
 
+    public function testFirstPinIsOneAtomicInsertAndNoSecondWrite(): void
+    {
+        $this->configRepository
+            ->expects($this->once())
+            ->method('insertIfAbsent')
+            ->with(0, 'MEMORIES', 'EMBEDDING_MODEL_ID', '99')
+            ->willReturn('99');
+        $this->configRepository->expects($this->never())->method('setValue');
+
+        $this->resolver->rememberModel(99);
+    }
+
+    public function testPinOverwritesARowThatAlreadyHoldsAnotherValue(): void
+    {
+        // The row exists (cleared marker, or an older model): the insert
+        // leaves it alone and reports what is stored, so the pointer is
+        // updated in place.
+        $this->configRepository->method('insertIfAbsent')->willReturn('');
+        $this->configRepository
+            ->expects($this->once())
+            ->method('setValue')
+            ->with(0, 'MEMORIES', 'EMBEDDING_MODEL_ID', '99');
+
+        $this->resolver->rememberModel(99);
+    }
+
     public function testResolvesAreCachedInProcess(): void
     {
         // Cheapest correctness signal: two consecutive resolves must
