@@ -44,6 +44,42 @@ class Kernel extends BaseKernel
         }
     }
 
+    public function shutdown(): void
+    {
+        // Symfony 8.2 releases every service on shutdown. The test client shuts
+        // the kernel down between requests, and the test still holds the entity
+        // manager from the first boot. Releasing the services replaces that
+        // manager, so entities loaded for cleanup are detached and a new
+        // connection cannot see the test transaction. Shut down like 8.1: stop
+        // the bundles, and leave the services in place.
+        if ('test' !== $this->environment || !$this->booted) {
+            parent::shutdown();
+
+            return;
+        }
+
+        $this->booted = false;
+
+        foreach ($this->bundles as $bundle) {
+            $bundle->shutdown();
+            $bundle->setContainer(null);
+        }
+
+        $this->container = null;
+        $this->releaseRequestState();
+    }
+
+    /**
+     * Kernel::shutdown() clears these. They are private on the parent, and the
+     * test shutdown above does not call it.
+     */
+    private function releaseRequestState(): void
+    {
+        $kernel = new \ReflectionClass(BaseKernel::class);
+        $kernel->getProperty('requestStackSize')->setValue($this, 0);
+        $kernel->getProperty('resetServices')->setValue($this, false);
+    }
+
     protected function configureContainer(ContainerConfigurator $container): void
     {
         // Absolute config dir (not '../config') so a test kernel subclass living
