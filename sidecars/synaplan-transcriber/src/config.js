@@ -1,5 +1,6 @@
 const MODES = new Set(['jitsi', 'element', 'opendesk', 'opentalk'])
-const LANGUAGES = new Set(['auto', 'de', 'en', 'es', 'fr', 'tr'])
+// "auto", or a Whisper language code: ISO 639-1, or haw and yue.
+const LANGUAGE = /^(auto|[a-z]{2,3})$/
 
 function clean(value) {
   return typeof value === 'string' ? value.trim() : ''
@@ -51,8 +52,8 @@ export function loadConfig(env) {
   }
 
   const language = clean(env.TRANSCRIBER_LANGUAGE || 'auto').toLowerCase()
-  if (!LANGUAGES.has(language)) {
-    throw new Error('TRANSCRIBER_LANGUAGE must be auto, de, en, es, fr, or tr')
+  if (!LANGUAGE.test(language)) {
+    throw new Error('TRANSCRIBER_LANGUAGE must be auto or a language code such as de, en or fr')
   }
 
   const port = Number(env.TRANSCRIBER_PORT || 8095)

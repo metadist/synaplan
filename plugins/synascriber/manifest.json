@@ -2,7 +2,7 @@
   "id": "synascriber",
   "name": "synascriber",
   "namespace": "Plugin\\SynaScriber",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "displayName": "Meeting notes",
   "description": "Written notes of Jitsi and OpenTalk meetings. Speech becomes text on your organisation's servers; audio is not kept.",
   "author": "metadist",
@@ -22,6 +22,7 @@
     {"path": "/api/v1/plugins/synascriber/public/transcriber/sessions/{ref}/preview", "method": "POST", "description": "Transcriber: live caption of the window so far, never stored"},
     {"path": "/api/v1/plugins/synascriber/public/transcriber/sessions/{ref}/events", "method": "POST", "description": "Transcriber: lifecycle events; the bridge closing writes the transcript"},
     {"path": "/api/v1/plugins/synascriber/admin/status", "method": "GET", "description": "Admin: settings and connection checks"},
-    {"path": "/api/v1/plugins/synascriber/admin/settings", "method": "PUT", "description": "Admin: update settings"}
+    {"path": "/api/v1/plugins/synascriber/admin/settings", "method": "PUT", "description": "Admin: update settings"},
+    {"path": "/api/v1/plugins/synascriber/admin/speech/try", "method": "POST", "description": "Admin: a short recording through the speech server with the page's speech settings, saved or not"}
   ]
 }

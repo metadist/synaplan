@@ -12,7 +12,6 @@ use App\Repository\ConfigRepository;
 final readonly class Settings
 {
     public const GROUP = 'P_synascriber';
-    public const SUPPORTED_LANGUAGES = ['de', 'en', 'es', 'fr', 'tr'];
 
     private const GLOBAL_OWNER = 0;
     private const MAX_FOLDER_LENGTH = 64;
@@ -23,7 +22,11 @@ final readonly class Settings
         'languages' => 'de,en',
         'default_folder' => 'Meetings',
         'stt_url' => '',
-        'stt_model' => 'whisper',
+        'stt_model' => SpeechOptions::DEFAULT_MODEL,
+        // Empty: whisper.cpp while the model is the default name, else an API.
+        'stt_server' => '',
+        'stt_quality' => SpeechOptions::QUALITY_BALANCED,
+        'stt_words' => '',
         'stt_api_key' => '',
         'prosody_url' => '',
         'jitsi_url' => '',
@@ -112,7 +115,7 @@ final readonly class Settings
      */
     public function languages(): array
     {
-        $list = array_values(array_intersect(explode(',', $this->get('languages')), self::SUPPORTED_LANGUAGES));
+        $list = array_values(array_filter(explode(',', $this->get('languages')), SpeechLanguages::offerable(...)));
 
         return [] === $list ? [$this->defaultLanguage()] : $list;
     }
@@ -134,6 +137,35 @@ final readonly class Settings
     public function sttModel(): string
     {
         return $this->get('stt_model');
+    }
+
+    /**
+     * whisper.cpp or an OpenAI-compatible API. Installs from before this
+     * setting keep working: a model name other than the default means an API.
+     */
+    public function sttServer(): string
+    {
+        $server = $this->get('stt_server');
+        if (in_array($server, SpeechOptions::SERVERS, true)) {
+            return $server;
+        }
+
+        return SpeechOptions::DEFAULT_MODEL === $this->sttModel() ? SpeechOptions::SERVER_WHISPER_CPP : SpeechOptions::SERVER_API;
+    }
+
+    public function sttQuality(): string
+    {
+        $quality = $this->get('stt_quality');
+
+        return in_array($quality, SpeechOptions::QUALITIES, true) ? $quality : SpeechOptions::QUALITY_BALANCED;
+    }
+
+    /**
+     * Names and terms the speech server should expect, sent as its prompt.
+     */
+    public function sttWords(): string
+    {
+        return $this->get('stt_words');
     }
 
     /**
@@ -212,6 +244,8 @@ final readonly class Settings
         $view['captions'] = $this->captionsOn();
         $view['opentalk_enabled'] = $this->openTalkEnabled();
         $view['languages'] = $this->languages();
+        $view['stt_server'] = $this->sttServer();
+        $view['stt_quality'] = $this->sttQuality();
 
         return $view;
     }
@@ -229,10 +263,13 @@ final readonly class Settings
         return match ($key) {
             'enabled', 'share_with_participants', 'captions', 'opentalk_enabled' => $value ? '1' : '0',
             'default_language' => $this->language((string) $value),
-            'languages' => implode(',', array_map(fn ($l) => $this->language((string) $l), is_array($value) ? $value : explode(',', (string) $value))),
+            'languages' => implode(',', array_unique(array_map(fn ($l) => $this->language((string) $l), is_array($value) ? $value : explode(',', (string) $value)))),
             'default_folder' => $this->sanitizeFolder((string) $value),
             'stt_url', 'prosody_url', 'jitsi_url' => $this->url((string) $value, $key),
-            'stt_model' => $this->model((string) $value),
+            'stt_model' => SpeechOptions::model((string) $value),
+            'stt_server' => '' === trim((string) $value) ? '' : SpeechOptions::server((string) $value),
+            'stt_quality' => SpeechOptions::quality((string) $value),
+            'stt_words' => SpeechOptions::words($value),
             'prosody_secret', 'transcriber_secret' => $this->secret($value, $key),
             'stt_api_key' => $this->bearerToken($value, $key),
             'timezone' => $this->zone((string) $value),
@@ -243,8 +280,8 @@ final readonly class Settings
     private function language(string $value): string
     {
         $value = strtolower(trim($value));
-        if (!in_array($value, self::SUPPORTED_LANGUAGES, true)) {
-            throw new \InvalidArgumentException(sprintf('Language "%s" is not supported; use one of %s.', $value, implode(', ', self::SUPPORTED_LANGUAGES)));
+        if (!SpeechLanguages::offerable($value)) {
+            throw new \InvalidArgumentException(sprintf('Language "%s" is not supported; use "auto" or one of Whisper\'s language codes, such as de, en or fr.', $value));
         }
 
         return $value;
@@ -272,23 +309,6 @@ final readonly class Settings
         $value = trim($this->secret($value, $key));
         if (preg_match('/[\s\x00-\x1F\x7F]/', $value)) {
             throw new \InvalidArgumentException(sprintf('Setting "%s" must not contain spaces, line breaks or control characters.', $key));
-        }
-
-        return $value;
-    }
-
-    /**
-     * An empty field falls back to the default, so clearing it on the plugin
-     * page does not block saving the other settings.
-     */
-    private function model(string $value): string
-    {
-        $value = trim($value);
-        if ('' === $value) {
-            return self::DEFAULTS['stt_model'];
-        }
-        if (!preg_match('#^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$#', $value)) {
-            throw new \InvalidArgumentException('Setting "stt_model" must be a model name such as "whisper" or "openai/whisper-large-v3-turbo".');
         }
 
         return $value;

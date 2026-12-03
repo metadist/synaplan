@@ -14,6 +14,25 @@ Jitsi on openDesk, with the Helm charts: add the block in the Jitsi page and app
 
 OpenTalk: turn on **OpenTalk meetings: Synaplan writes the subtitles** on this plugin's page, set the speech server and the transcriber secret, start a second program, and paste its address into the OpenTalk controller. The page lists each saved meeting as OpenTalk. A moderator then uses **More options → Enable subtitles**. When the lines stop, the transcript is saved the same way as a Jitsi meeting.
 
+## Speech settings
+
+Under **Speech** on **Admin → Meeting notes**:
+
+| Setting | What it does |
+|---------|--------------|
+| **Speech-to-text server** | The speech server's address. |
+| **Server type** | **whisper.cpp** (the openDesk speech server) or **OpenAI-compatible API** (vLLM or a cloud service). An install from before plugin 0.5.0 keeps working: a model name other than `whisper` counts as an API. |
+| **Model name** | For an API only. whisper.cpp loads its model when it starts. |
+| **Quality** | For whisper.cpp only: **Fast**, **Balanced** or **Accurate**. Accurate is about twice the work, so on a server without a graphics card, captions can lag. On an API, the model sets the quality. |
+| **Words to recognise** | Names, products and terms, separated by commas, at most 600 characters, so the server spells them right. Whisper sometimes leaves out speech that repeats these words. When an answer comes back empty, as only these words, or much shorter than the speech, Synaplan asks once more without them and keeps the longer answer. |
+| **Offered languages** | Any of Whisper's 100 languages, found by name, and **Detect automatically**. How well a language works depends on the model. The openDesk model is tuned for German. |
+| **Default language** | One of the offered languages. |
+| **Try it** | Records 10 seconds or takes an audio file. It sends the recording with the values on the page, saved or not, in the default language. It shows the text, how long the answer took, and the language the server heard. It saves nothing. |
+
+**Detect automatically** lets the server pick the language for every short window. That is less reliable than a set language, so offer it for meetings in more than one language. whisper.cpp gets `language=auto`. Without it, the openDesk server would assume German. An API gets no language and detects one itself.
+
+On openDesk, every apply of the charts writes the speech server, the languages and the default language again. The server type, the quality and the words stay as set on this page.
+
 ## For people changing this plugin
 
 How a Jitsi meeting moves from the button to the saved file: [ARCHITECTURE.md](ARCHITECTURE.md).

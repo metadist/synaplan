@@ -21,6 +21,7 @@ final readonly class WhisperClient
     private const TIMEOUT_SECONDS = 60;
     private const NO_SPEECH_LIMIT = 0.6;
     private const LOW_CONFIDENCE_LIMIT = -1.0;
+    private const WAV_HEADER_BYTES = 44;
 
     /** Phrases Whisper invents on silence or noise, compared in lower case without punctuation. */
     private const HALLUCINATIONS = [
@@ -50,28 +51,55 @@ final readonly class WhisperClient
      * Recognised text of one window, why nothing was kept (`no_speech`: the
      * server heard none; `hallucination`: only filtered phrases), where the
      * last kept speech ends and where each kept phrase ends (the speech
-     * server splits at short pauses), in ms from the start of the window.
+     * server splits at short pauses), in ms from the start of the window,
+     * and the language the server names, if it does.
      *
-     * @return array{text: string, dropped: string|null, speechEndMs: int|null, segmentEndsMs: list<int>}
+     * @param SpeechOptions|null $options null: the saved settings
+     *
+     * @return array{text: string, dropped: string|null, speechEndMs: int|null, segmentEndsMs: list<int>, language: string|null}
      */
-    public function recognize(string $audio, string $language): array
+    public function recognize(string $audio, string $language, ?SpeechOptions $options = null): array
     {
         $base = $this->settings->sttUrl();
         if ('' === $base) {
             throw new SessionException('not_configured', 'No speech-to-text server is set.', 503);
         }
+        $options ??= SpeechOptions::fromSettings($this->settings);
 
-        $wav = str_starts_with($audio, 'RIFF');
-        $fields = [
-            'file' => new DataPart($audio, $wav ? 'window.wav' : 'window.ogg', $wav ? 'audio/wav' : 'audio/ogg'),
-            'model' => $this->settings->sttModel(),
-            'response_format' => 'verbose_json',
-            'temperature' => '0',
-        ];
-        if (in_array($language, Settings::SUPPORTED_LANGUAGES, true)) {
-            $fields['language'] = $language;
+        $body = $this->transcribe($base, $audio, $options->fields($language));
+        $result = $this->filter($body, $options);
+        if (!$options->lostSpeech($result['text'], self::seconds($body, $audio))) {
+            return $result;
         }
-        $form = new FormDataPart($fields);
+
+        // The words to recognise can make Whisper skip what was said: ask once
+        // without them, and keep whichever answer holds more speech.
+        $plain = $options->withoutWords();
+        try {
+            $retry = $this->filter($this->transcribe($base, $audio, $plain->fields($language)), $plain);
+        } catch (SessionException) {
+            return $result;
+        }
+        if (SpeechOptions::spokenWords($retry['text']) <= SpeechOptions::spokenWords($result['text'])) {
+            return $result;
+        }
+        $this->logger->info('synascriber: the words to recognise cost a window speech; kept the answer without them');
+
+        return $retry;
+    }
+
+    /**
+     * @param array<string, string> $fields
+     *
+     * @return array<mixed>
+     */
+    private function transcribe(string $base, string $audio, array $fields): array
+    {
+        $wav = str_starts_with($audio, 'RIFF');
+        $form = new FormDataPart([
+            'file' => new DataPart($audio, $wav ? 'window.wav' : 'window.ogg', $wav ? 'audio/wav' : 'audio/ogg'),
+            ...$fields,
+        ]);
 
         try {
             $response = $this->http->request('POST', $base.'/v1/audio/transcriptions', [
@@ -89,17 +117,41 @@ final readonly class WhisperClient
             throw new SessionException('stt_error', sprintf('The speech-to-text server answered %d.', $status), 502);
         }
 
-        return $this->filter($body);
+        return $body;
     }
 
+    /**
+     * The window's length: as the server reports it in `verbose_json`, else
+     * from a WAV header, else unknown.
+     *
+     * @param array<mixed> $body
+     */
+    private static function seconds(array $body, string $audio): ?float
+    {
+        if (is_numeric($body['duration'] ?? null)) {
+            return (float) $body['duration'];
+        }
+        $rate = str_starts_with($audio, 'RIFF') && strlen($audio) > self::WAV_HEADER_BYTES ? unpack('V', substr($audio, 28, 4)) : false;
+        if (false === $rate || !is_int($rate[1] ?? null) || $rate[1] <= 0) {
+            return null;
+        }
+
+        return (strlen($audio) - self::WAV_HEADER_BYTES) / $rate[1];
+    }
+
+    /**
+     * whisper.cpp and vLLM answer `/health`. A cloud API has no such route,
+     * but every OpenAI-style API lists its models for the same key.
+     */
     public function healthy(): bool
     {
         $base = $this->settings->sttUrl();
         if ('' === $base) {
             return false;
         }
+        $path = SpeechOptions::SERVER_API === $this->settings->sttServer() ? '/v1/models' : '/health';
         try {
-            return 200 === $this->http->request('GET', $base.'/health', ['timeout' => 5, 'headers' => $this->authorization()])->getStatusCode();
+            return 200 === $this->http->request('GET', $base.$path, ['timeout' => 5, 'headers' => $this->authorization()])->getStatusCode();
         } catch (ExceptionInterface) {
             return false;
         }
@@ -116,11 +168,11 @@ final readonly class WhisperClient
     }
 
     /**
-     * @param array<string, mixed> $body
+     * @param array<mixed> $body
      *
-     * @return array{text: string, dropped: string|null, speechEndMs: int|null, segmentEndsMs: list<int>}
+     * @return array{text: string, dropped: string|null, speechEndMs: int|null, segmentEndsMs: list<int>, language: string|null}
      */
-    private function filter(array $body): array
+    private function filter(array $body, SpeechOptions $options): array
     {
         $segments = is_array($body['segments'] ?? null) ? $body['segments'] : [['text' => $body['text'] ?? '']];
         $kept = '';
@@ -140,7 +192,7 @@ final readonly class WhisperClient
                 continue;
             }
             $heard = true;
-            if ($this->isHallucination($text) || $this->isRepetition($text)) {
+            if ($this->isHallucination($text) || $this->isRepetition($text) || $options->echoesWords($text)) {
                 continue;
             }
             $kept .= $raw;
@@ -156,7 +208,15 @@ final readonly class WhisperClient
         sort($ends);
         $ends = '' !== $kept ? array_values(array_unique($ends)) : [];
 
-        return ['text' => $kept, 'dropped' => $dropped, 'speechEndMs' => [] !== $ends ? max($ends) : null, 'segmentEndsMs' => $ends];
+        $language = $body['language'] ?? null;
+
+        return [
+            'text' => $kept,
+            'dropped' => $dropped,
+            'speechEndMs' => [] !== $ends ? max($ends) : null,
+            'segmentEndsMs' => $ends,
+            'language' => is_string($language) && '' !== $language ? $language : null,
+        ];
     }
 
     private function isHallucination(string $text): bool
