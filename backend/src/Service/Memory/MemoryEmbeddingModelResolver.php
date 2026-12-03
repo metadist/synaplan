@@ -235,8 +235,8 @@ final class MemoryEmbeddingModelResolver
      * find no row. The insert is one atomic statement, so the request that
      * loses does not fail on the unique key, and it does not replace the
      * winner's choice either: it takes the winner's model, as long as that
-     * model fits the collection. Only a row without a usable model (the
-     * cleared marker) is written in place.
+     * model fits the collection. A row without a usable model (the cleared
+     * marker) is replaced under the same rule: only while nobody else has.
      *
      * @return array{provider: ?string, model: ?string, model_id: ?int, vector_dim: ?int}
      */
@@ -248,17 +248,44 @@ final class MemoryEmbeddingModelResolver
             return $this->buildInfo($modelId);
         }
 
-        $winner = null !== $stored && ctype_digit($stored) ? (int) $stored : 0;
-        if ($winner > 0) {
-            $info = $this->buildInfo($winner);
-            if ($this->isCompatible($info, $collectionDim)) {
-                return $info;
+        $winner = $this->usableModel($stored, $collectionDim);
+        if (null !== $winner) {
+            return $winner;
+        }
+
+        // The row holds no usable model (the cleared marker, or a model of
+        // another dimension). Replace it only while it is still that value:
+        // a request that was faster has pinned its model in the meantime.
+        if (null !== $stored) {
+            $stored = $this->configRepository->replaceIfUnchanged(0, self::CONFIG_GROUP, self::CONFIG_SETTING, $stored, $value);
+            if ($stored === $value) {
+                return $this->buildInfo($modelId);
+            }
+            $winner = $this->usableModel($stored, $collectionDim);
+            if (null !== $winner) {
+                return $winner;
             }
         }
 
         $this->configRepository->setValue(0, self::CONFIG_GROUP, self::CONFIG_SETTING, $value);
 
         return $this->buildInfo($modelId);
+    }
+
+    /**
+     * The stored pointer as model info, when it names a model that fits the
+     * collection.
+     *
+     * @return array{provider: ?string, model: ?string, model_id: ?int, vector_dim: ?int}|null
+     */
+    private function usableModel(?string $stored, ?int $collectionDim): ?array
+    {
+        if (null === $stored || !ctype_digit($stored) || (int) $stored <= 0) {
+            return null;
+        }
+        $info = $this->buildInfo((int) $stored);
+
+        return $this->isCompatible($info, $collectionDim) ? $info : null;
     }
 
     /**

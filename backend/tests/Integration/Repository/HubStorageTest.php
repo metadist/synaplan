@@ -42,6 +42,18 @@ final class HubStorageTest extends KernelTestCase
         self::assertEqualsCanonicalizing(['mcp:95' => 'all', 'custom:3' => 'read'], $this->config->ownValues(self::OWNER_ID, 'HUB'));
     }
 
+    public function testAValueIsReplacedOnlyWhileItIsTheOneThatWasRead(): void
+    {
+        $this->config->upsertValue(self::OWNER_ID, 'HUB', 'cas', '');
+        // Loaded before the update, as a request that read the row earlier has it.
+        self::assertSame('', $this->config->findByOwnerGroupAndSetting(self::OWNER_ID, 'HUB', 'cas')?->getValue());
+
+        self::assertSame('7', $this->config->replaceIfUnchanged(self::OWNER_ID, 'HUB', 'cas', '', '7'));
+        self::assertSame('7', $this->config->replaceIfUnchanged(self::OWNER_ID, 'HUB', 'cas', '', '9'), 'the faster writer stays');
+        self::assertSame('7', $this->config->getValue(self::OWNER_ID, 'HUB', 'cas'));
+        self::assertNull($this->config->replaceIfUnchanged(self::OWNER_ID, 'HUB', 'no-such-row', '', '9'));
+    }
+
     public function testOnlyApprovedHubCallsPastTheirLifetimeExpire(): void
     {
         $now = time();

@@ -265,10 +265,44 @@ final class MemoryEmbeddingModelResolverTest extends TestCase
         $this->configRepository->method('insertIfAbsent')->willReturn('9');
         $this->configRepository
             ->expects($this->once())
-            ->method('setValue')
-            ->with(0, 'MEMORIES', 'EMBEDDING_MODEL_ID', '7');
+            ->method('replaceIfUnchanged')
+            ->with(0, 'MEMORIES', 'EMBEDDING_MODEL_ID', '9', '7')
+            ->willReturn('7');
+        $this->configRepository->expects($this->never())->method('setValue');
 
         $this->assertSame(7, $this->resolver->resolve()['model_id']);
+    }
+
+    public function testTwoRequestsReplacingTheClearedMarkerEndOnTheSameModel(): void
+    {
+        // Both read the cleared marker. The other request replaced it first
+        // with model 9 (same dimension as the collection), so this one's
+        // conditional update changes nothing and it answers with model 9.
+        $this->configRepository->method('getValue')->willReturn(null);
+        $this->qdrantClient->method('getMemoriesCollectionInfo')->willReturn([
+            'exists' => true,
+            'vector_dim' => 768,
+            'points_count' => 0,
+            'distance' => 'Cosine',
+        ]);
+        $this->qdrantClient->method('scrollAllMemoriesForReindex')->willReturn([]);
+        $this->modelConfigService->method('getDefaultModel')->willReturn(7);
+        $this->modelConfigService->method('getProviderForModel')->willReturnMap([[7, 'ollama'], [9, 'ollama']]);
+        $this->modelConfigService->method('getModelName')->willReturnMap([[7, 'nomic-embed-text'], [9, 'bge-base']]);
+        $this->modelConfigService->method('getVectorDimForModel')->willReturnMap([[7, 768], [9, 768]]);
+
+        $this->configRepository->method('insertIfAbsent')->willReturn('');
+        $this->configRepository
+            ->expects($this->once())
+            ->method('replaceIfUnchanged')
+            ->with(0, 'MEMORIES', 'EMBEDDING_MODEL_ID', '', '7')
+            ->willReturn('9');
+        $this->configRepository->expects($this->never())->method('setValue');
+
+        $info = $this->resolver->resolve();
+
+        $this->assertSame(9, $info['model_id']);
+        $this->assertSame('bge-base', $info['model']);
     }
 
     public function testResolvesAreCachedInProcess(): void
