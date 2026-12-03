@@ -258,7 +258,7 @@
               "
             >
               <span
-                v-if="message.role === 'assistant' && !isTyping"
+                v-if="message.role === 'assistant' && !isTyping && !isSending"
                 data-testid="message-done"
                 class="sr-only"
                 aria-hidden="true"
