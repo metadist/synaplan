@@ -1452,11 +1452,11 @@ jobs:
 
   frontend-checks:
     name: Frontend (Vue/TypeScript)
-    # Format check, lint, vue-tsc and Vitest — everything that gates merging
-    # but that docker-build/e2e don't need to wait for. Consumes the
-    # openapi-spec artifact from frontend-build; runs off the critical path
-    # (plenty of slack before the e2e jobs finish) and vue-tsc is
-    # single-threaded anyway, so more cores would not shorten the run.
+    # Security audit, format check, lint and vue-tsc — static gates that
+    # docker-build/e2e don't need to wait for. Consumes the openapi-spec
+    # artifact from frontend-build. Vitest runs beside this job in
+    # frontend-tests: one after the other they finished as late as the
+    # slowest E2E shard.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [frontend-build]
@@ -1545,6 +1545,52 @@ jobs:
       - name: Type check
         working-directory: frontend
         run: npm run check:types
+
+      - name: Stop the rest of this run
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-cancel-on-failure.sh
+
+  frontend-tests:
+    name: Frontend Unit Tests (Vitest)
+    # Vitest on its own runner, beside frontend-checks. It needs the generated
+    # Zod schemas (from the openapi-spec artifact) and the built bundles that
+    # bundleSplit.spec.ts asserts on.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [frontend-build]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Download OpenAPI spec artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: openapi-spec
+          path: frontend/src/generated/
+
+      - name: Generate Zod schemas from OpenAPI spec
+        working-directory: frontend
+        run: |
+          # Use OpenAPI spec from generated folder
+          npx openapi-zod-client src/generated/openapi-spec.json -o src/generated/api-schemas.ts --template schema-template.hbs
+          # Run post-processing to create readable aliases
+          node scripts/generate-schemas.js --skip-fetch
+          # Clean up the OpenAPI spec file (we only need the generated schemas)
+          rm src/generated/openapi-spec.json
 
       # bundleSplit.spec.ts asserts on the built bundles (admin strings stay
       # out of widget.js, config stays out of the app entry chunk) but skips
@@ -2273,7 +2319,7 @@ jobs:
     # On a promote tag the tar is already in GHCR as ci-<sha>-amd64 from the
     # main run; this job only inspects it. `always()` is required so a skipped
     # docker-build on that path does not skip the inspect.
-    needs: [change-scope, lint, mobile-tooling, compute-sidecar, watchdog-sidecar, backend, backend-static, frontend-build, frontend-checks, docker-build, e2e, e2e-visual]
+    needs: [change-scope, lint, mobile-tooling, compute-sidecar, watchdog-sidecar, backend, backend-static, frontend-build, frontend-checks, frontend-tests, docker-build, e2e, e2e-visual]
     if: >-
       always() &&
       !cancelled() &&
@@ -2298,6 +2344,7 @@ jobs:
           needs.backend-static.result == 'success' &&
           needs.frontend-build.result == 'success' &&
           needs.frontend-checks.result == 'success' &&
+          needs.frontend-tests.result == 'success' &&
           needs.docker-build.result == 'success' &&
           needs.e2e.result == 'success' &&
           needs.e2e-visual.result == 'success'
@@ -2527,7 +2574,7 @@ jobs:
     # Waits for E2E even though arm64 started next to it: a failed test must
     # not move latest or a version tag. `always()` lets promote run when
     # docker-build / e2e were skipped.
-    needs: [change-scope, docker-build, docker-push-amd64, docker-push-arm64, lint, mobile-tooling, compute-sidecar, watchdog-sidecar, backend, backend-static, frontend-checks, e2e, e2e-visual]
+    needs: [change-scope, docker-build, docker-push-amd64, docker-push-arm64, lint, mobile-tooling, compute-sidecar, watchdog-sidecar, backend, backend-static, frontend-checks, frontend-tests, e2e, e2e-visual]
     if: >-
       always() &&
       !cancelled() &&
@@ -2552,6 +2599,7 @@ jobs:
           needs.backend.result == 'success' &&
           needs.backend-static.result == 'success' &&
           needs.frontend-checks.result == 'success' &&
+          needs.frontend-tests.result == 'success' &&
           needs.docker-build.result == 'success' &&
           needs.e2e.result == 'success' &&
           needs.e2e-visual.result == 'success'
@@ -3075,7 +3123,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Same rationale as the publish jobs: never deploy while tests/checks fail.
-    needs: [e2e, backend, backend-static, frontend-checks]
+    needs: [e2e, backend, backend-static, frontend-checks, frontend-tests]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
 
     steps:
@@ -3168,7 +3216,7 @@ jobs:
     name: All Checks Passed
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [campaign-guard, change-scope, lint, semgrep, deployment-templates, mobile-tooling, compute-sidecar, watchdog-sidecar, egress-sidecar, transcriber-sidecar, voice-sidecar, transcriber-push-amd64, transcriber-push-arm64, transcriber-manifest, backend, backend-static, backend-minimal, openapi-identical, frontend-build, frontend-checks, docker-build, e2e, e2e-visual, deploy-smoke, docker-push-amd64, docker-push-arm64, docker-manifest, release-manifest, release-version-pin, cloudflare-deploy, cloudflare-check, openapi-promote]
+    needs: [campaign-guard, change-scope, lint, semgrep, deployment-templates, mobile-tooling, compute-sidecar, watchdog-sidecar, egress-sidecar, transcriber-sidecar, voice-sidecar, transcriber-push-amd64, transcriber-push-arm64, transcriber-manifest, backend, backend-static, backend-minimal, openapi-identical, frontend-build, frontend-checks, frontend-tests, docker-build, e2e, e2e-visual, deploy-smoke, docker-push-amd64, docker-push-arm64, docker-manifest, release-manifest, release-version-pin, cloudflare-deploy, cloudflare-check, openapi-promote]
     if: always()
     steps:
       - name: Checkout the gate rules
@@ -3205,6 +3253,7 @@ jobs:
           OPENAPI_IDENTICAL: ${{ needs.openapi-identical.result }}
           FRONTEND_BUILD: ${{ needs.frontend-build.result }}
           FRONTEND_CHECKS: ${{ needs.frontend-checks.result }}
+          FRONTEND_TESTS: ${{ needs.frontend-tests.result }}
           DOCKER_BUILD: ${{ needs.docker-build.result }}
           E2E: ${{ needs.e2e.result }}
           E2E_VISUAL: ${{ needs.e2e-visual.result }}
@@ -3255,6 +3304,7 @@ jobs:
           allow_skip "OpenAPI identical (full vs minimal)" "$OPENAPI_IDENTICAL"
           allow_skip "Frontend Build" "$FRONTEND_BUILD"
           allow_skip "Frontend (Vue/TypeScript)" "$FRONTEND_CHECKS"
+          allow_skip "Frontend Unit Tests (Vitest)" "$FRONTEND_TESTS"
           allow_skip "Build Docker Image" "$DOCKER_BUILD"
           allow_skip "E2E Tests" "$E2E"
           allow_skip "E2E Visual Snapshots" "$E2E_VISUAL"
@@ -3280,6 +3330,7 @@ jobs:
               require "OpenAPI identical (full vs minimal)" "$OPENAPI_IDENTICAL"
               require "Frontend Build" "$FRONTEND_BUILD"
               require "Frontend (Vue/TypeScript)" "$FRONTEND_CHECKS"
+              require "Frontend Unit Tests (Vitest)" "$FRONTEND_TESTS"
               require "Build Docker Image" "$DOCKER_BUILD"
               require "E2E Tests" "$E2E"
               require "E2E Visual Snapshots" "$E2E_VISUAL"
