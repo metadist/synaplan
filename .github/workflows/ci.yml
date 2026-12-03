@@ -1713,27 +1713,35 @@ jobs:
     # E2E jobs run on free ubuntu-latest runners, which are unlimited for
     # public repositories: an extra shard costs nothing, so sharding trades
     # runner count for wall-clock time at no price. Chromium runs the full
-    # @ci suite sharded (--shard=N/M), and the free pool starts every shard
-    # immediately instead of queueing it. Firefox is a single unsharded
-    # @crossbrowser smoke.
+    # @ci suite in shards, and the free pool starts every shard immediately
+    # instead of queueing it. Firefox is a single unsharded @crossbrowser
+    # smoke.
     #
     # Five shards. Measured with three, slowest chromium job end to end:
     # ~80s fixed setup (image download and load, stack start, browser
     # dependencies) and ~245s running tests, so test time is what a shard
-    # divides. The three shards carried 470-860 test-seconds each on four
-    # workers.
+    # divides.
     #
-    # The config sets no `fullyParallel`, so Playwright assigns whole FILES to
-    # shards and runs one file in one worker. The longest file is therefore
-    # the floor for its shard: layout.spec.ts ran 180-190s on its own before
-    # its axe scans moved to layout-axe.spec.ts. Check the longest file before
-    # adding a shard; past it, a shard adds a full test stack for nothing.
+    # The shards are balanced by measured run time, not by Playwright's own
+    # --shard. That flag splits by test COUNT: with five shards one carried
+    # 606 test-seconds and another 256, and the heavy one set the wall clock
+    # of the whole run. frontend/scripts/e2e-shard-files.mjs asks Playwright
+    # which spec files the filters select and spreads them by the seconds in
+    # frontend/tests/e2e/shard-weights.json, about 390 test-seconds a shard.
+    # A spec missing from the weights gets the median, so a new file always
+    # runs; refresh the weights when the shards drift apart (the script's
+    # header says how).
+    #
+    # The config sets no `fullyParallel`, so a file runs in one worker and the
+    # longest file is the floor for its shard: layout.spec.ts ran 180-190s on
+    # its own before its axe scans moved to layout-axe.spec.ts. Check the
+    # longest file before adding a shard; past it, a shard adds a full test
+    # stack for nothing.
     #
     # If the E2E tail has to shrink again: split the slowest spec file, make
     # the per-job setup cheaper, or set `fullyParallel: true` in
-    # playwright.config.ts to shard per test rather than per file (that
-    # changes isolation semantics inside a file, so it needs its own flake
-    # review).
+    # playwright.config.ts (that changes isolation semantics inside a file,
+    # so it needs its own flake review).
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [docker-build]
@@ -2001,10 +2009,19 @@ jobs:
           echo "============================================"
           echo "Running E2E tests with ${{ matrix.browser }} (${{ matrix.auth_method }})${{ matrix.shard && format(' shard {0}', matrix.shard) || '' }}"
           echo "============================================"
-          EXTRA_ARGS="${{ matrix.grep_filter && format('--grep "{0}"', matrix.grep_filter) || '' }} ${{ matrix.shard && format('--shard={0}', matrix.shard) || '' }}"
+          EXTRA_ARGS="${{ matrix.grep_filter && format('--grep "{0}"', matrix.grep_filter) || '' }}"
           EXTRA_ARGS=$(echo "$EXTRA_ARGS" | xargs)
           PROJECT="${{ matrix.playwright_project }}"
-          if [ -n "$PROJECT" ]; then
+          SHARD="${{ matrix.shard }}"
+          if [ -n "$SHARD" ]; then
+            # Same filters as the `test:e2e` npm script, so the files listed
+            # for this shard are the files that script would run.
+            FILTERS=(--project=chromium --grep-invert '@plugin|@oidc' --grep '${{ matrix.grep_filter }}')
+            SHARD_FILES=$(node scripts/e2e-shard-files.mjs "$SHARD" -- "${FILTERS[@]}")
+            mapfile -t FILES <<< "$SHARD_FILES"
+            printf '  %s\n' "${FILES[@]}"
+            npx playwright test --config=tests/e2e/playwright.config.ts "${FILTERS[@]}" "${FILES[@]}"
+          elif [ -n "$PROJECT" ]; then
             npx playwright test --config=tests/e2e/playwright.config.ts --project="$PROJECT" $EXTRA_ARGS
           elif [ -n "$EXTRA_ARGS" ]; then
             npm run ${{ matrix.npm_script }} -- $EXTRA_ARGS
