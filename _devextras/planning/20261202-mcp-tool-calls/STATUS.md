@@ -88,7 +88,9 @@ measurements). This file logs S3 on.
   only after `mise run ui`, its Dockerfile does not build the views.
   Review: the 4/3 factor missed JSON escaping (a 25 MiB file from a server
   that writes `/` as `\/` was refused); the cap now counts text at six
-  bytes a byte and base64 at 8/3 (contracts §2).
+  bytes a byte and base64 at 8/3 (contracts §2). Second review: those
+  caps let in a million tiny values; the JSON outside strings now has its
+  own budget, checked before decoding (29 ms over a 34 MiB media reply).
 
 ## Open housekeeping
 

@@ -87,6 +87,34 @@ final class McpResponseCapTest extends TestCase
         self::assertLessThanOrEqual($cap->bytesFor('resources/read'), strlen($body));
     }
 
+    public function testTheStructureBudgetLeavesRoomForTheViewsResult(): void
+    {
+        self::assertSame(1024 * 1024 + 65_536, (new McpResponseCap())->structureBytesFor('tools/call'));
+        self::assertSame(524_288, (new McpResponseCap(maxResultKb: 64))->structureBytesFor('tools/call'));
+        self::assertSame(524_288, (new McpResponseCap())->structureBytesFor('resources/read'));
+        self::assertSame(524_288, (new McpResponseCap())->structureBytesFor('tools/list'));
+    }
+
+    public function testOnlyTheJsonOutsideStringsCounts(): void
+    {
+        // Inside the string: braces, commas, an escaped quote and an escaped
+        // backslash right before the closing quote.
+        $json = '{"a":"'.str_repeat('{,[\\"x', 1000).'\\\\"}';
+        self::assertIsArray(json_decode($json, true));
+
+        // Outside: { : } and two literals with two quotes each.
+        self::assertTrue(McpResponseCap::structureWithin($json, 7));
+        self::assertFalse(McpResponseCap::structureWithin($json, 6));
+    }
+
+    public function testManyTinyValuesExceedTheStructureBudget(): void
+    {
+        $json = '{"content":['.rtrim(str_repeat('{"type":"text","text":""},', 1000), ',').']}';
+
+        self::assertTrue(McpResponseCap::structureWithin($json, strlen($json)));
+        self::assertFalse(McpResponseCap::structureWithin($json, 4096));
+    }
+
     /**
      * A `resources/read` answer with PHP's default escaping and $flags.
      *

@@ -172,6 +172,26 @@ final class McpClientViewsTest extends TestCase
         $this->client($this->session([self::rpc(['tools' => [['name' => 't', 'description' => $large]]])]))->listTools($this->server());
     }
 
+    public function testManySmallValuesAreRefusedBeforeDecoding(): void
+    {
+        $blocks = rtrim(str_repeat('{"type":"text","text":""},', 100_000), ',');
+        $body = '{"jsonrpc":"2.0","id":2,"result":{"content":['.$blocks.']}}';
+        self::assertLessThan((new McpResponseCap())->bytesFor('tools/call'), strlen($body));
+
+        $this->expectException(McpClientException::class);
+        $this->expectExceptionMessage('too many values');
+        $this->client($this->session([new MockResponse($body, ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']])]))->callTool($this->server(), 'list_folder', []);
+    }
+
+    public function testALargeMediaBlockPassesTheStructureCheck(): void
+    {
+        $audio = base64_encode(str_repeat("\xFF", 3 * 1024 * 1024));
+
+        $result = $this->client($this->session([self::rpc(['content' => [['type' => 'audio', 'mimeType' => 'audio/mpeg', 'data' => $audio]]])]))->callTool($this->server(), 'play', []);
+
+        self::assertSame($audio, $result['content'][0]['data']);
+    }
+
     public function testAResourceReadAtTheCapPassesAndOneByteMoreIsRefused(): void
     {
         $cap = new McpResponseCap(maxHtmlKb: 64, maxResourceKb: 64, maxResultKb: 64, maxMediaMb: 1);

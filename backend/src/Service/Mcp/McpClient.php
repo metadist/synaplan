@@ -324,7 +324,7 @@ final readonly class McpClient
                 'clientInfo' => ['name' => 'synaplan-mcp-client', 'version' => '1.0'],
             ],
         ], $pin);
-        $this->decodeRpcResult($initResponse, McpResponseCap::DEFAULT_BYTES);
+        $this->decodeRpcResult($initResponse, 'initialize');
 
         $sessionId = $initResponse->getHeaders(false)['mcp-session-id'][0] ?? null;
         if (is_string($sessionId) && '' !== $sessionId) {
@@ -415,7 +415,7 @@ final readonly class McpClient
             'params' => $params,
         ], $pin);
 
-        return $this->decodeRpcResult($response, $this->responseCap->bytesFor($method));
+        return $this->decodeRpcResult($response, $method);
     }
 
     /**
@@ -507,8 +507,9 @@ final readonly class McpClient
      *
      * @return array<string, mixed>
      */
-    private function decodeRpcResult(ResponseInterface $response, int $maxBytes): array
+    private function decodeRpcResult(ResponseInterface $response, string $method): array
     {
+        $maxBytes = $this->responseCap->bytesFor($method);
         try {
             $status = $response->getStatusCode();
             // A declared length over the cap is refused before the body is read.
@@ -537,6 +538,9 @@ final readonly class McpClient
         $contentType = strtolower($response->getHeaders(false)['content-type'][0] ?? '');
         if (str_contains($contentType, 'text/event-stream')) {
             $body = $this->extractLastSseData($body);
+        }
+        if (!McpResponseCap::structureWithin($body, $this->responseCap->structureBytesFor($method))) {
+            throw new McpClientException('MCP response has too many values to read');
         }
 
         $decoded = json_decode($body, true);

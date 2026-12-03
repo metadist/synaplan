@@ -150,7 +150,12 @@ one host per connection; `mobileClass` is `OtaCandidate`.
   `MCP_MAX_MEDIA_MB × 1024` as base64; `resources/read` gets the largest of
   `MAX_HTML_KB` and `MAX_RESOURCE_KB` as text and `MCP_MAX_MEDIA_MB × 1024`
   as base64; everything else keeps 512 KiB. With the defaults that is
-  about 73 MiB and 67 MiB, within the 512 MiB of PHP and the workers. What a model reads stays clamped
+  about 73 MiB and 67 MiB, within the 512 MiB of PHP and the workers.
+  Only long strings may use that room: the JSON outside string literals
+  (with their quotes) stays within 512 KiB, for `tools/call` within
+  `MAX_RESULT_KB` plus 64 KiB, checked before `json_decode`, because a
+  million tiny values would decode into more PHP arrays than a worker has
+  memory for. What a model reads stays clamped
   as today (`formatContent`); the larger caps only feed files (S3) and
   views (S4). Whoever lands first of S3 and S4.1 adds the helper; the
   other reuses it. The budgets are consistent by construction: no setting

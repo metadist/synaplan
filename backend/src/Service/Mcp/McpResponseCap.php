@@ -14,6 +14,12 @@ namespace App\Service\Mcp;
  * bytes, each written as at most two, `\/`), plus 64 KiB of envelope. So no
  * setting permits a payload the transport then refuses. Every other
  * operation keeps 512 KiB.
+ *
+ * Only long strings may use that room. The JSON around them (everything
+ * outside string literals, and their quotes) stays within
+ * {@see structureBytesFor()}: 512 KiB as before, and for a tool result the
+ * result a view gets. A million tiny values would otherwise decode into
+ * more PHP arrays than a worker has memory for.
  */
 final readonly class McpResponseCap
 {
@@ -46,6 +52,47 @@ final readonly class McpResponseCap
         };
 
         return null === $wire ? self::DEFAULT_BYTES : $wire + self::ENVELOPE_BYTES;
+    }
+
+    /** The most JSON outside string literals a response of $method may have. */
+    public function structureBytesFor(string $method): int
+    {
+        return 'tools/call' === $method
+            ? max(self::DEFAULT_BYTES, $this->maxResultKb * 1024 + self::ENVELOPE_BYTES)
+            : self::DEFAULT_BYTES;
+    }
+
+    /**
+     * True when $json has at most $limit bytes outside its string literals,
+     * counting each literal's quotes. Jumps over string contents, so a few
+     * long strings cost little.
+     */
+    public static function structureWithin(string $json, int $limit): bool
+    {
+        $length = strlen($json);
+        if ($length <= $limit) {
+            return true;
+        }
+        $structure = 0;
+        $at = 0;
+        while ($at < $length) {
+            $plain = strcspn($json, '"', $at);
+            $structure += $plain + ($at + $plain < $length ? 2 : 0);
+            if ($structure > $limit) {
+                return false;
+            }
+            $at += $plain + 1;
+            while ($at < $length) {
+                $at += strcspn($json, '"\\', $at);
+                if ($at >= $length || '"' === $json[$at]) {
+                    break;
+                }
+                $at += 2;
+            }
+            ++$at;
+        }
+
+        return true;
     }
 
     /** The largest view HTML, decoded. */
