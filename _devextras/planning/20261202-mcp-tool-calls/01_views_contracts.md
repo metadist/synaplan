@@ -143,11 +143,14 @@ one host per connection; `mobileClass` is `OtaCandidate`.
 - **Response size follows the operation, not one constant.** Today
   `McpClient::MAX_RESPONSE_BYTES` (512 KiB) rejects a response before
   anything can process it, which would break both S3's media and a 1 MiB
-  view result. One helper (`McpResponseCap`) computes the cap, always with
-  the 4/3 JSON/base64 factor and 64 KiB of envelope: `tools/call` gets
-  `MAX_RESULT_KB + MCP_MAX_MEDIA_MB × 1024`; `resources/read` gets the
-  largest of `MAX_HTML_KB`, `MAX_RESOURCE_KB` and `MCP_MAX_MEDIA_MB ×
-  1024`; everything else keeps 512 KiB. What a model reads stays clamped
+  view result. One helper (`McpResponseCap`) computes the cap, counting
+  each payload as JSON may write it at worst (text six bytes a byte,
+  `\u00XX` or Go's `\u003c`; base64 8/3, since PHP writes `/` as `\/`)
+  plus 64 KiB of envelope: `tools/call` gets `MAX_RESULT_KB` as text plus
+  `MCP_MAX_MEDIA_MB × 1024` as base64; `resources/read` gets the largest of
+  `MAX_HTML_KB` and `MAX_RESOURCE_KB` as text and `MCP_MAX_MEDIA_MB × 1024`
+  as base64; everything else keeps 512 KiB. With the defaults that is
+  about 73 MiB and 67 MiB, within the 512 MiB of PHP and the workers. What a model reads stays clamped
   as today (`formatContent`); the larger caps only feed files (S3) and
   views (S4). Whoever lands first of S3 and S4.1 adds the helper; the
   other reuses it. The budgets are consistent by construction: no setting

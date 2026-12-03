@@ -7,7 +7,7 @@ measurements). This file logs S3 on.
 | ---- | ----- | ------------ | -------------- |
 | S3 | planned | | |
 | S4 decisions | #1–#4 and #6 approved 2026-12-03; #5 and #7 open; pass-through decided (S7) | – | – |
-| S4.1 | in review | | – |
+| S4.1 | in review | [#3430](https://github.com/metadist/synaplan/pull/3430) | – |
 | S4.2 | planned (#3 approved) | | – |
 | S4.3 | planned, after the connection hub merged | | – |
 | S4.4 | planned (#2 approved) | | – |
@@ -86,6 +86,9 @@ measurements). This file logs S3 on.
   PR 20 on 2026-12-03 and deleted `feat/graph-search-aggregations`, the
   ref `docker-compose.yml` builds by default; and `feat/mcp-apps` builds
   only after `mise run ui`, its Dockerfile does not build the views.
+  Review: the 4/3 factor missed JSON escaping (a 25 MiB file from a server
+  that writes `/` as `\/` was refused); the cap now counts text at six
+  bytes a byte and base64 at 8/3 (contracts §2).
 
 ## Open housekeeping
 

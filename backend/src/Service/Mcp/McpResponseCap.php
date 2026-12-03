@@ -9,9 +9,11 @@ namespace App\Service\Mcp;
  *
  * A tool result keeps room for the result a view gets and for audio, image
  * and file blocks; `resources/read` for a view, a resource a view reads, or
- * such a block. Both allow for base64 and JSON (4/3) and 64 KiB of
- * envelope, so no setting permits a payload the transport then refuses.
- * Every other operation keeps 512 KiB.
+ * such a block. Each payload is counted as JSON may write it at worst: text
+ * at six bytes a byte (`\u00XX`), base64 at 8/3 (four characters for three
+ * bytes, each written as at most two, `\/`), plus 64 KiB of envelope. So no
+ * setting permits a payload the transport then refuses. Every other
+ * operation keeps 512 KiB.
  */
 final readonly class McpResponseCap
 {
@@ -24,6 +26,9 @@ final readonly class McpResponseCap
 
     private const ENVELOPE_BYTES = 65_536;
 
+    /** JSON's longest escape of one byte of text. */
+    private const TEXT_WIRE_FACTOR = 6;
+
     public function __construct(
         private int $maxHtmlKb = self::DEFAULT_MAX_HTML_KB,
         private int $maxResourceKb = self::DEFAULT_MAX_RESOURCE_KB,
@@ -34,18 +39,30 @@ final readonly class McpResponseCap
 
     public function bytesFor(string $method): int
     {
-        $payloadKb = match ($method) {
-            'tools/call' => $this->maxResultKb + $this->maxMediaMb * 1024,
-            'resources/read' => max($this->maxHtmlKb, $this->maxResourceKb, $this->maxMediaMb * 1024),
+        $wire = match ($method) {
+            'tools/call' => self::text($this->maxResultKb) + self::base64($this->maxMediaMb * 1024),
+            'resources/read' => max(self::text($this->maxHtmlKb), self::text($this->maxResourceKb), self::base64($this->maxMediaMb * 1024)),
             default => null,
         };
 
-        return null === $payloadKb ? self::DEFAULT_BYTES : (int) ceil($payloadKb * 1024 * 4 / 3) + self::ENVELOPE_BYTES;
+        return null === $wire ? self::DEFAULT_BYTES : $wire + self::ENVELOPE_BYTES;
     }
 
     /** The largest view HTML, decoded. */
     public function htmlBytes(): int
     {
         return $this->maxHtmlKb * 1024;
+    }
+
+    /** Text of $kb KiB as JSON may write it. */
+    private static function text(int $kb): int
+    {
+        return $kb * 1024 * self::TEXT_WIRE_FACTOR;
+    }
+
+    /** Bytes of $kb KiB as a base64 string in JSON. */
+    private static function base64(int $kb): int
+    {
+        return 2 * 4 * (int) ceil($kb * 1024 / 3);
     }
 }

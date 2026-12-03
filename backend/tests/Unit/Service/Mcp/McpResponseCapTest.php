@@ -11,7 +11,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The response cap follows the operation, and no setting permits a payload
- * the transport then refuses.
+ * the transport then refuses, however the server escapes its JSON: PHP
+ * writes `/` as `\/`, Go writes `<` as `<`.
  */
 final class McpResponseCapTest extends TestCase
 {
@@ -24,36 +25,56 @@ final class McpResponseCapTest extends TestCase
         self::assertSame(524_288, $cap->bytesFor('initialize'));
     }
 
-    public function testTheDefaultsAllowForBase64AndTheEnvelope(): void
+    public function testTheDefaultsCountTheWorstEscaping(): void
     {
         $cap = new McpResponseCap();
+        $media = 2 * 4 * (int) ceil(25 * 1024 * 1024 / 3);
 
-        self::assertSame((int) ceil((1024 + 25 * 1024) * 1024 * 4 / 3) + 65_536, $cap->bytesFor('tools/call'));
-        self::assertSame((int) ceil(25 * 1024 * 1024 * 4 / 3) + 65_536, $cap->bytesFor('resources/read'));
+        self::assertSame(1024 * 1024 * 6 + $media + 65_536, $cap->bytesFor('tools/call'));
+        self::assertSame($media + 65_536, $cap->bytesFor('resources/read'));
         self::assertSame(2048 * 1024, $cap->htmlBytes());
     }
 
-    public function testA4096KiBViewPassesAsABlobAndOneByteMoreIsRefused(): void
+    public function testA25MiBFileWithEveryCharacterEscapedFitsAResourceRead(): void
+    {
+        $cap = new McpResponseCap(maxHtmlKb: 64, maxResourceKb: 256, maxResultKb: 64, maxMediaMb: 25);
+        // 0xFF bytes encode as "/" only, which PHP escapes as "\/".
+        $body = self::read(['uri' => 'file://a', 'mimeType' => 'application/octet-stream', 'blob' => base64_encode(str_repeat("\xFF", 25 * 1024 * 1024))]);
+
+        self::assertLessThanOrEqual($cap->bytesFor('resources/read'), strlen($body));
+    }
+
+    public function testA4096KiBTextViewWrittenByGoFitsAndOneByteMoreIsRefused(): void
     {
         $cap = new McpResponseCap(maxHtmlKb: 4096, maxResourceKb: 256, maxResultKb: 64, maxMediaMb: 1);
-        $html = str_repeat('v', 4096 * 1024);
+        $html = str_repeat('<', 4096 * 1024);
+        $item = ['uri' => 'ui://a/view', 'mimeType' => McpUiResourceParser::MIME_TYPE, 'text' => $html];
 
-        self::assertLessThanOrEqual($cap->bytesFor('resources/read'), strlen(self::read($html)));
-        $view = (new McpUiResourceParser())->parse('ui://a/view', [self::blob($html)], $cap->htmlBytes());
+        self::assertLessThanOrEqual($cap->bytesFor('resources/read'), strlen(self::read($item, \JSON_HEX_TAG)));
+        $view = (new McpUiResourceParser())->parse('ui://a/view', [$item], $cap->htmlBytes());
         self::assertSame(hash('sha256', $html), $view->sha256);
 
         $this->expectException(McpClientException::class);
-        (new McpUiResourceParser())->parse('ui://a/view', [self::blob($html.'v')], $cap->htmlBytes());
+        (new McpUiResourceParser())->parse('ui://a/view', [['text' => $html.'<'] + $item], $cap->htmlBytes());
     }
 
-    public function testA3MiBAudioBlockFitsAToolResult(): void
+    public function testA4096KiBBlobViewPasses(): void
+    {
+        $cap = new McpResponseCap(maxHtmlKb: 4096, maxResourceKb: 256, maxResultKb: 64, maxMediaMb: 1);
+        $html = str_repeat('v', 4096 * 1024);
+        $item = ['uri' => 'ui://a/view', 'mimeType' => McpUiResourceParser::MIME_TYPE, 'blob' => base64_encode($html)];
+
+        self::assertLessThanOrEqual($cap->bytesFor('resources/read'), strlen(self::read($item)));
+        self::assertSame($html, (new McpUiResourceParser())->parse('ui://a/view', [$item], $cap->htmlBytes())->html);
+    }
+
+    public function testA3MiBAudioBlockAndAFullResultFitAToolCall(): void
     {
         $cap = new McpResponseCap(maxHtmlKb: 64, maxResourceKb: 256, maxResultKb: 64, maxMediaMb: 3);
-        $audio = base64_encode(random_bytes(3 * 1024 * 1024));
         $body = (string) json_encode(['jsonrpc' => '2.0', 'id' => 2, 'result' => ['content' => [
-            ['type' => 'text', 'text' => str_repeat('t', 64 * 1024)],
-            ['type' => 'audio', 'mimeType' => 'audio/mpeg', 'data' => $audio],
-        ]]], \JSON_UNESCAPED_SLASHES);
+            ['type' => 'text', 'text' => str_repeat("\x01", 64 * 1024)],
+            ['type' => 'audio', 'mimeType' => 'audio/mpeg', 'data' => base64_encode(str_repeat("\xFF", 3 * 1024 * 1024))],
+        ]]]);
 
         self::assertLessThanOrEqual($cap->bytesFor('tools/call'), strlen($body));
     }
@@ -61,24 +82,18 @@ final class McpResponseCapTest extends TestCase
     public function testA37MBResourceFitsAResourceRead(): void
     {
         $cap = new McpResponseCap(maxHtmlKb: 64, maxResourceKb: (int) ceil(3_700_000 / 1024), maxResultKb: 64, maxMediaMb: 1);
-        $script = base64_encode(random_bytes(3_700_000));
-        $body = (string) json_encode(['jsonrpc' => '2.0', 'id' => 2, 'result' => ['contents' => [
-            ['uri' => 'ui://grafana/viz-renderer.js', 'mimeType' => 'text/javascript', 'blob' => $script],
-        ]]], \JSON_UNESCAPED_SLASHES);
+        $body = self::read(['uri' => 'ui://grafana/viz-renderer.js', 'mimeType' => 'text/javascript', 'blob' => base64_encode(str_repeat("\xFF", 3_700_000))]);
 
         self::assertLessThanOrEqual($cap->bytesFor('resources/read'), strlen($body));
     }
 
     /**
-     * @return array{uri: string, mimeType: string, blob: string}
+     * A `resources/read` answer with PHP's default escaping and $flags.
+     *
+     * @param array<string, string> $item
      */
-    private static function blob(string $html): array
+    private static function read(array $item, int $flags = 0): string
     {
-        return ['uri' => 'ui://a/view', 'mimeType' => McpUiResourceParser::MIME_TYPE, 'blob' => base64_encode($html)];
-    }
-
-    private static function read(string $html): string
-    {
-        return (string) json_encode(['jsonrpc' => '2.0', 'id' => 2, 'result' => ['contents' => [self::blob($html)]]], \JSON_UNESCAPED_SLASHES);
+        return (string) json_encode(['jsonrpc' => '2.0', 'id' => 2, 'result' => ['contents' => [$item]]], $flags);
     }
 }

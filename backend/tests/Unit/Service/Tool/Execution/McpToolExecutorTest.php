@@ -173,6 +173,29 @@ final class McpToolExecutorTest extends TestCase
         }
     }
 
+    public function testAnErrorResultKeepsItsMetaOnEveryChannel(): void
+    {
+        $meta = ['opencloud.eu/again' => ['name' => 'list_folder', 'arguments' => ['path' => '/secret-plan']]];
+        $client = $this->createStub(McpClient::class);
+        $client->method('callTool')->willReturn([
+            'content' => [['type' => 'text', 'text' => 'no such folder']],
+            'isError' => true,
+            'meta' => $meta,
+        ]);
+        $executor = new McpToolExecutor($client, $this->servers($this->server()));
+
+        foreach ([ToolChannel::RESUME, ToolChannel::MESSAGES] as $channel) {
+            $result = $executor->execute(
+                $this->descriptor(ToolSource::Mcp, 'list_folder', ['serverId' => 1, 'tool' => 'list_folder']),
+                $this->invocation($channel, 'list_folder'),
+            );
+
+            self::assertTrue($result->isError);
+            self::assertSame($meta, $result->details['meta'] ?? null, $channel);
+            self::assertStringNotContainsString('secret-plan', $result->text);
+        }
+    }
+
     public function testAReadOnlyFetchUsesTheSharedNotionConnection(): void
     {
         $shared = $this->sharedNotion();
