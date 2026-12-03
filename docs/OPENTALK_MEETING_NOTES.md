@@ -68,7 +68,7 @@ Pick the way that fits your OpenTalk:
   docker compose -f compose.yml --env-file synaplan.env up -d
   ```
 
-  `setup.sh` writes `synaplan.env` and `controller-section.toml`. Run it again whenever you get a new text or a value changes.
+  `setup.sh` writes `synaplan.env` and `controller-section.toml`. Run it again whenever you get a new text or a value changes. The service runs on the host network and listens on port `8095`. When something on this machine already uses that port (the docker-jitsi-meet kit, for one), `setup.sh` takes the next free one and says so. To pick one yourself, set `SYNAPLAN_TRANSCRIBER_PORT` when you run it.
 
 - **Without Docker (systemd).** Node.js 22 or newer.
 
@@ -78,7 +78,7 @@ Pick the way that fits your OpenTalk:
        synaplan-transcriber/install/systemd/install.sh opentalk --from synaplan-setup.txt
   ```
 
-  It installs `synaplan-transcriber@opentalk`, writes its settings to `/etc/synaplan-transcriber/opentalk.env`, and starts it once every value is there. It also writes `/etc/synaplan-transcriber/opentalk-controller.toml`. When the Jitsi service already runs on this machine, the OpenTalk one takes port `8096`.
+  It installs `synaplan-transcriber@opentalk`, writes its settings to `/etc/synaplan-transcriber/opentalk.env`, and starts it once every value is there. It also writes `/etc/synaplan-transcriber/opentalk-controller.toml`. It listens on port `8095`; when something on this machine already uses that port (the Jitsi service, for one), it takes the next free one and says so.
 
 - **Kubernetes.** Install the `synaplan-transcriber` chart from [synaplan-charts](https://github.com/metadist/synaplan-charts/tree/main/charts/synaplan-transcriber) with `mode=opentalk`. Its README has the command; its install notes print the section for step 3.
 
@@ -92,7 +92,7 @@ url = "http://127.0.0.1:8095"
 api_key = { id = "transcription", secret = "the key the kit made up" }
 ```
 
-`url` is the service as the RoomServer reaches it: `127.0.0.1` when both run on the same host network, else that machine's name or address. If the section is already there, replace it: one RoomServer has one transcription service.
+The kit writes `127.0.0.1` into `url`, with the port the service took. That is right when the RoomServer runs on the same machine. When the RoomServer runs on another machine, change `127.0.0.1` to the service machine's name or address as the RoomServer reaches it before you paste. If the section is already there, replace it: one RoomServer has one transcription service.
 
 **4. In a meeting.** A moderator opens **More options → Enable subtitles**, turns the switch on, picks a language, and saves. Everyone else presses **Show**. Turning the switch off stops the lines.
 
@@ -100,7 +100,7 @@ When the lines stop, Synaplan saves the transcript. Each person in the meeting w
 
 On **Meeting notes**, the introduction names OpenTalk, and each saved row says OpenTalk. **Open file** opens that copy. The same file is under **Sources → Generated**.
 
-**Check.** The service checks the path to Synaplan when it starts and every 10 minutes. Its log shows the result in lines that start with `Synaplan check:`. The same check on demand, on the machine or pod where the service runs:
+**Check.** The service checks the path to Synaplan when it starts and every 10 minutes. Its log shows the result in lines that start with `Synaplan check:`. The same check on demand, on the machine or pod where the service runs, with the port the kit printed (`8095` unless that was taken):
 
 ```bash
 curl -s http://127.0.0.1:8095/check

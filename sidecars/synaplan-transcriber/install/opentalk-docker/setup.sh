@@ -9,19 +9,22 @@
 # (Admin → Meeting notes → OpenTalk → "Setup for your OpenTalk
 # administrator"). Its SYNAPLAN_ lines are read; every other line is
 # skipped. The same names set in the environment win, and so do
-# OPENTALK_CONTROLLER_URL, OPENTALK_SERVICE_KEY and OPENTALK_LIVEKIT_URL.
+# OPENTALK_CONTROLLER_URL, OPENTALK_SERVICE_KEY, OPENTALK_LIVEKIT_URL and
+# SYNAPLAN_TRANSCRIBER_PORT.
 #
 # It writes synaplan.env (from synaplan.env.example the first time), makes up
 # the key OpenTalk calls this service with, and writes controller-section.toml:
-# the part to paste into OpenTalk's controller.toml. Run it again at any time:
-# a value already in synaplan.env stays unless a new one is given.
+# the part to paste into OpenTalk's controller.toml. The first time, it takes
+# port 8095, or the next free one when something on this machine already
+# listens there (the Jitsi kit, for one). Run it again at any time: a value
+# already in synaplan.env stays unless a new one is given.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 ENV_FILE=synaplan.env
 SECTION=controller-section.toml
 FROM_TEXT='SYNAPLAN_URL SYNAPLAN_TRANSCRIBER_SECRET SYNAPLAN_TRANSCRIBER_IMAGE'
-FROM_ENV="$FROM_TEXT OPENTALK_CONTROLLER_URL OPENTALK_SERVICE_KEY OPENTALK_LIVEKIT_URL"
+FROM_ENV="$FROM_TEXT OPENTALK_CONTROLLER_URL OPENTALK_SERVICE_KEY OPENTALK_LIVEKIT_URL SYNAPLAN_TRANSCRIBER_PORT"
 
 fail() {
   echo "setup.sh: $*" >&2
@@ -45,9 +48,11 @@ if [ -n "${1:-}" ]; then
   done <"$setup_text"
 fi
 
+fresh=''
 if [ ! -f "$ENV_FILE" ]; then
   (umask 077 && cp synaplan.env.example "$ENV_FILE")
   echo "Wrote $ENV_FILE from synaplan.env.example."
+  fresh=yes
 fi
 chmod 0600 "$ENV_FILE"
 
@@ -76,6 +81,20 @@ put() {
 for name in $FROM_ENV; do
   if [ -n "${!name:-}" ]; then put "$name" "${!name}"; fi
 done
+
+# A new service takes 8095, or the next port nobody on this machine listens
+# on: the service runs on the host network.
+listening() {
+  command -v ss >/dev/null 2>&1 && ss -ltn "sport = :$1" 2>/dev/null | tail -n +2 | grep -q .
+}
+if [ -n "$fresh" ] && [ -z "$(current SYNAPLAN_TRANSCRIBER_PORT)" ]; then
+  port=8095
+  while [ "$port" -lt 8105 ] && listening "$port"; do port=$((port + 1)); done
+  if [ "$port" != 8095 ]; then
+    put SYNAPLAN_TRANSCRIBER_PORT "$port"
+    echo "Port 8095 is in use on this machine; the service takes $port."
+  fi
+fi
 
 # The key OpenTalk calls this service with, made up once.
 init_key=$(current OPENTALK_INIT_KEY)
@@ -126,8 +145,10 @@ Start the service:
   docker compose -f compose.yml --env-file $ENV_FILE up -d
 
 In OpenTalk: paste $SECTION into the controller's controller.toml, then restart the controller.
+When OpenTalk's RoomServer runs on another machine, first change 127.0.0.1 in its url to this
+machine's name or address as the RoomServer reaches it.
   cat $SECTION
 
-Check the connection to Synaplan:
+Check the connection to Synaplan (this service listens on port $port):
   curl -s http://127.0.0.1:$port/check
 EOF

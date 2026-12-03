@@ -208,7 +208,7 @@ On the Jitsi side, the subtitles service checks the whole path when it starts an
 curl -s http://127.0.0.1:8095/check
 ```
 
-Use the machine or pod where the service runs; the docker-jitsi-meet kit publishes it on `127.0.0.1:8095`. `"ok": true` means Synaplan accepted the service, Jitsi is on in Synaplan, and Synaplan reaches Prosody with its secret. Otherwise, each problem is one sentence under `problems`:
+Use the machine or pod where the service runs, and the port the kit printed: `8095` unless something on that machine already used it. The docker-jitsi-meet kit publishes it on `127.0.0.1` (`SYNAPLAN_CHECK_PORT` in `.env`). `"ok": true` means Synaplan accepted the service, Jitsi is on in Synaplan, and Synaplan reaches Prosody with its secret. Otherwise, each problem is one sentence under `problems`:
 
 | The problem starts with | What is wrong |
 | --- | --- |

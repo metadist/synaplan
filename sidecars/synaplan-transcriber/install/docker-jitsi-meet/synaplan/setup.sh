@@ -11,7 +11,9 @@
 #
 # It adds the kit's lines to .env when they are missing, puts in the values
 # it got, makes up SYNASCRIBER_SECRET and SYNASCRIBER_TRANSCRIBER_TOKEN once,
-# adds synascriber to XMPP_MODULES, and prints the next steps. Run it again at
+# adds synascriber to XMPP_MODULES, and prints the next steps. The first time,
+# it publishes /check on port 8095, or on the next free one when something on
+# this machine already listens there (the OpenTalk kit, for one). Run it again at
 # any time: a value already in .env stays unless a new one is given.
 set -euo pipefail
 
@@ -65,9 +67,11 @@ put() {
 }
 
 # 1. The kit's lines, once. XMPP_MODULES is handled on its own below.
+fresh=''
 if ! grep -qxF "$MARK" "$ENV_FILE"; then
   { echo; grep -v '^XMPP_MODULES=' "$KIT/env.example"; } >>"$ENV_FILE"
   echo "Added the kit's lines to .env."
+  fresh=yes
 fi
 
 # 2. Prosody loads the module.
@@ -83,7 +87,20 @@ for name in $KNOWN; do
   if [ -n "${!name:-}" ]; then put "$name" "${!name}"; fi
 done
 
-# 4. The two secrets between Jitsi's parts, made up once.
+# 4. /check on this machine: 8095, or the next port nobody listens on yet.
+listening() {
+  command -v ss >/dev/null 2>&1 && ss -ltn "sport = :$1" 2>/dev/null | tail -n +2 | grep -q .
+}
+if [ -n "$fresh" ] && [ -z "$(current SYNAPLAN_CHECK_PORT)" ]; then
+  port=8095
+  while [ "$port" -lt 8105 ] && listening "$port"; do port=$((port + 1)); done
+  if [ "$port" != 8095 ]; then
+    put SYNAPLAN_CHECK_PORT "$port"
+    echo "Port 8095 is in use on this machine; /check goes to $port."
+  fi
+fi
+
+# 5. The two secrets between Jitsi's parts, made up once.
 for name in SYNASCRIBER_SECRET SYNASCRIBER_TRANSCRIBER_TOKEN; do
   if [ -z "$(current "$name")" ]; then
     put "$name" "$(openssl rand -hex 24)"
@@ -91,7 +108,7 @@ for name in SYNASCRIBER_SECRET SYNASCRIBER_TRANSCRIBER_TOKEN; do
   fi
 done
 
-# 5. What is still missing, and what comes next.
+# 6. What is still missing, and what comes next.
 missing=()
 for name in SYNAPLAN_URL SYNAPLAN_TRANSCRIBER_SECRET SYNAPLAN_OIDC_ISSUER; do
   value=$(current "$name")

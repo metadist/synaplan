@@ -140,11 +140,15 @@ opentalk_livekit=${OPENTALK_LIVEKIT_URL:-http://127.0.0.1:7880}
 case "$opentalk_controller$opentalk_service_key$opentalk_livekit" in
   *$'\n'*) fail "the OPENTALK_ settings are one line each" ;;
 esac
-# Both meeting apps can have a service on this machine: the second one takes
-# the next port.
-port=8095
+# Both meeting apps can have a service on this machine, and a Docker kit can
+# hold 8095 too: a new settings file takes the first port nobody uses yet.
 if [ "$INSTANCE" = jitsi ]; then other=$ETC/opentalk.env; else other=$ETC/jitsi.env; fi
-if [ -f "$other" ] && sed -n 's/^TRANSCRIBER_PORT=//p' "$other" | tr -d '"' | grep -qx 8095; then port=8096; fi
+port_taken() {
+  if [ -f "$other" ] && sed -n 's/^TRANSCRIBER_PORT=//p' "$other" | tr -d '"' | grep -qx "$1"; then return 0; fi
+  command -v ss >/dev/null 2>&1 && ss -ltn "sport = :$1" 2>/dev/null | tail -n +2 | grep -q .
+}
+port=8095
+while [ "$port" -lt 8105 ] && port_taken "$port"; do port=$((port + 1)); done
 if [ ! -f "$env_file" ]; then
   umask 077
   if [ "$INSTANCE" = jitsi ]; then
@@ -283,7 +287,9 @@ elif [ -n "$SYSTEMD" ]; then
 fi
 if [ "$INSTANCE" = opentalk ]; then
   echo "In OpenTalk: paste $section into the controller's controller.toml and restart the controller."
+  echo "When OpenTalk's RoomServer runs on another machine, first change 127.0.0.1 in its url to this"
+  echo "machine's name or address as the RoomServer reaches it."
   echo "  cat $section"
 fi
-echo "Check the connection to Synaplan:"
+echo "Check the connection to Synaplan (this service listens on port $port):"
 echo "  curl -s http://127.0.0.1:$port/check"
