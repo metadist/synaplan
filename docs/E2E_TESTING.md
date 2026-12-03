@@ -158,10 +158,13 @@ posted with `global: true`, e.g. the default CHAT model — therefore changes th
 under every test running beside it, which then talks to the wrong model and
 fails.
 
-Playwright decides *which* files share a shard, and it does so by file (the
-config sets no `fullyParallel`). So "it passes today" only means the collision
-has not been scheduled yet: adding a spec file or changing the shard count
-reshuffles the assignment. This is not theoretical — it took down four tests at
+Which files share a shard is decided by file (the config sets no
+`fullyParallel`), from measured run time: `frontend/scripts/e2e-shard-files.mjs`
+spreads the spec files over the shards by the seconds in
+`frontend/tests/e2e/shard-weights.json`, so every shard carries about the same
+load. A spec without a weight gets the median and still runs. So "it passes
+today" only means the collision has not been scheduled yet: adding a spec file,
+refreshing the weights, or changing the shard count reshuffles the assignment. This is not theoretical — it took down four tests at
 once when the suite went from two shards to three, and the failures stopped the
 moment the offending spec finished and restored the default.
 
