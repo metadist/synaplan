@@ -741,6 +741,28 @@ class ModelCatalog
             'successor' => 'anthropic:claude-haiku-5-5:pic2text',
             'reason' => 'Superseded by Claude Haiku 5.5.',
         ],
+
+        // --- 2026-12-03 (Gemini 4 Argon routes to Gemini 4 Carbon) ---
+        // Google deprecated gemini-4-argon (mail and deprecations page,
+        // 2026-12-02): from 2026-12-15 it leaves AI Studio and every API
+        // request to it is served and billed as gemini-4-carbon. Both share
+        // the request schema, 1M context, 65,536 output tokens, thinking
+        // levels low/medium/high, tools and the $4 / $20 price, so stored
+        // bindings move to Carbon now instead of silently answering with a
+        // different model under the Argon name. Carbon may spend more
+        // thinking tokens per turn; Gemini 4 Neon stays the faster choice.
+        400 => [
+            'providerId' => 'gemini-4-argon',
+            'retiredOn' => '2026-12-03',
+            'successor' => 'google:gemini-4-carbon:chat',
+            'reason' => 'Deprecated by Google; from 2026-12-15 requests route to gemini-4-carbon. Migrate to Gemini 4 Carbon.',
+        ],
+        401 => [
+            'providerId' => 'gemini-4-argon',
+            'retiredOn' => '2026-12-03',
+            'successor' => 'google:gemini-4-carbon:pic2text',
+            'reason' => 'Deprecated by Google; from 2026-12-15 requests route to gemini-4-carbon. Migrate to Gemini 4 Carbon.',
+        ],
     ];
 
     /**
@@ -3765,31 +3787,33 @@ class ModelCatalog
         ],
         // ----------------------------------------------------------------
         // Gemini 4 Argon. Developer guide 2026-10-13, model id gemini-4-argon.
-        // Intro through 2026-11-30: $2 input / $10 output per 1M, cached input
-        // 95% off ($0.10). From 2026-12-01: $4 / $20, cache $0.20. One rate for
-        // the whole 1M window. The row authors the intro price;
-        // ScheduledPriceSteps switches it on the date.
+        // Retired 2026-12-03: Google routes it to Gemini 4 Carbon from
+        // 2026-12-15 (RETIREMENTS[400] / [401]).
+        // Standard price since 2026-12-01: $4 input / $20 output per 1M, cached
+        // input $0.20, one rate for the whole 1M window. The intro price step
+        // left ScheduledPriceSteps with the retirement.
         // ----------------------------------------------------------------
         [
             'id' => 400,
             'service' => 'Google',
             'name' => 'Gemini 4 Argon',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: Google routes it to Gemini 4 Carbon. See ModelCatalog::RETIREMENTS[400].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'gemini-4-argon',
-            'priceIn' => 2.0,
+            'priceIn' => 4.0,
             'inUnit' => 'per1M',
-            'priceOut' => 10.0,
+            'priceOut' => 20.0,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'Google Gemini 4 Argon - frontier model for long-horizon engineering, enterprise knowledge work, and security remediation. 1M token context, thinking levels low, medium (default), and high. Intro pricing $2 input / $10 output per 1M tokens through 2026-11-30, then $4 / $20. Cached input is 95% off ($0.10, then $0.20).',
+                'description' => 'Google Gemini 4 Argon - frontier model for long-horizon engineering, enterprise knowledge work, and security remediation. 1M token context, thinking levels low, medium (default), and high. $4 input / $20 output per 1M tokens, cached input $0.20. Retired: Google routes it to Gemini 4 Carbon from 2026-12-15.',
                 'max_tokens' => 65536,
                 'params' => ['model' => 'gemini-4-argon'],
                 'features' => ['reasoning', 'vision', 'audio', 'tool_use'],
-                'cache_read_price_per_1M' => 0.10,
+                'cache_read_price_per_1M' => 0.20,
                 'meta' => ['family' => 'google', 'jurisdiction' => 'US', 'context_window' => '1048576', 'max_output' => '65536', 'reasoning_effort_default' => 'medium'],
             ],
         ],
@@ -3798,21 +3822,22 @@ class ModelCatalog
             'service' => 'Google',
             'name' => 'Gemini 4 Argon (Vision)',
             'tag' => 'pic2text',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: Google routes it to Gemini 4 Carbon. See ModelCatalog::RETIREMENTS[401].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'gemini-4-argon',
-            'priceIn' => 2.0,
+            'priceIn' => 4.0,
             'inUnit' => 'per1M',
-            'priceOut' => 10.0,
+            'priceOut' => 20.0,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'Google Gemini 4 Argon for image analysis, video understanding, and multimodal tasks. Intro pricing $2 input / $10 output per 1M tokens through 2026-11-30, then $4 / $20 (cached input $0.10, then $0.20).',
+                'description' => 'Google Gemini 4 Argon for image analysis, video understanding, and multimodal tasks. $4 input / $20 output per 1M tokens (cached input $0.20). Retired: Google routes it to Gemini 4 Carbon from 2026-12-15.',
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'gemini-4-argon'],
                 'features' => ['vision'],
-                'cache_read_price_per_1M' => 0.10,
+                'cache_read_price_per_1M' => 0.20,
                 'meta' => ['supports_images' => true, 'supports_video' => true],
             ],
         ],

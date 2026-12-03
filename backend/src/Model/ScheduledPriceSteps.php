@@ -55,13 +55,6 @@ final class ScheduledPriceSteps
      * }>
      */
     private const STEPS = [
-        'google:gemini-4-argon' => [
-            'effectiveFrom' => '2026-12-01',
-            'before' => ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.10],
-            'after' => ['priceIn' => 4.0, 'priceOut' => 20.0, 'cacheRead' => 0.20],
-            'source' => self::GOOGLE_PRICING_URL,
-            'verifiedOn' => '2026-11-30',
-        ],
         'google:gemini-4-carbon' => [
             'effectiveFrom' => '2026-12-01',
             'before' => ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.10],
