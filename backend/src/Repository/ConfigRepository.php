@@ -25,7 +25,7 @@ class ConfigRepository extends ServiceEntityRepository
      */
     public function getValue(int $ownerId, string $group, string $setting): ?string
     {
-        $pinned = $this->envOverride?->forced($group, $setting);
+        $pinned = $this->pinned($group, $setting);
         if (null !== $pinned) {
             return $pinned;
         }
@@ -37,6 +37,14 @@ class ConfigRepository extends ServiceEntityRepository
         ]);
 
         return $config?->getValue();
+    }
+
+    /**
+     * The CONFIG_* pin for this setting, or null when the environment does not pin it.
+     */
+    public function pinned(string $group, string $setting): ?string
+    {
+        return $this->envOverride?->forced($group, $setting);
     }
 
     /**

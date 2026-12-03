@@ -40,7 +40,6 @@ final readonly class SystemConfigWriter
         private ComputeSettingGuard $computeGuard,
         private LoggerInterface $logger,
         private ?LayeredConfigResolver $layeredConfigResolver = null,
-        private ConfigEnvOverride $configEnvOverride = new ConfigEnvOverride(),
     ) {
     }
 
@@ -135,7 +134,7 @@ final readonly class SystemConfigWriter
         }
         $group = $field->group();
         $setting = $field->setting($key);
-        if (!$this->configEnvOverride->isPinned($group, $setting)) {
+        if (null === $this->configRepository->pinned($group, $setting)) {
             return null;
         }
 
