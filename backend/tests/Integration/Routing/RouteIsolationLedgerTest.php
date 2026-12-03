@@ -8,6 +8,7 @@ use App\Tests\Controller\AdminRoutesRequireAdminTest;
 use App\Tests\Controller\CrossAccountAccessTest;
 use App\Tests\Controller\InternalVoiceCallbackSignatureTest;
 use App\Tests\Controller\ProjectAccessMatrixTest;
+use App\Tests\Controller\WidgetOwnerAccessTest;
 use App\Tests\Support\RouteAccessProbe;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Routing\RouteCollection;
@@ -32,6 +33,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         CrossAccountAccessTest::class,
         InternalVoiceCallbackSignatureTest::class,
         ProjectAccessMatrixTest::class,
+        WidgetOwnerAccessTest::class,
     ];
 
     /** Route name => why no account owns what its path variable names. */
@@ -44,6 +46,8 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         'shared_chat_page' => 'Public by design: whoever holds the share token reads the shared chat.',
         'shared_chat_page_lang' => 'Public by design: whoever holds the share token reads the shared chat.',
         'api_chats_shared' => 'Public by design: whoever holds the share token reads the shared chat.',
+        'api_widget_export_formats' => 'Answers the fixed list of export formats and never reads the widget.',
+        'api_widget_sessions_typing' => 'Retired no-op kept for old dashboard bundles; reads and writes nothing.',
     ];
 
     public function testEveryRouteWithAPathVariableIsProbedExemptOrPending(): void
