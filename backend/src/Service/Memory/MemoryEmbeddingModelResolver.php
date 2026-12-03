@@ -105,9 +105,9 @@ final class MemoryEmbeddingModelResolver
         if (null !== $payloadModelId) {
             $info = $this->buildInfo($payloadModelId);
             if ($this->isCompatible($info, $collectionDim)) {
-                $this->writeStickyPointer($payloadModelId);
+                $info = $this->pin($payloadModelId, $collectionDim);
                 $this->logger->info('MemoryEmbeddingModelResolver: pinned memories model from payload', [
-                    'model_id' => $payloadModelId,
+                    'model_id' => $info['model_id'],
                     'collection_dim' => $collectionDim,
                 ]);
 
@@ -122,9 +122,9 @@ final class MemoryEmbeddingModelResolver
         if (null !== $vectorizeId) {
             $info = $this->buildInfo($vectorizeId);
             if (null === $collectionDim || $this->isCompatible($info, $collectionDim)) {
-                $this->writeStickyPointer($vectorizeId);
+                $info = $this->pin($vectorizeId, $collectionDim);
                 $this->logger->info('MemoryEmbeddingModelResolver: pinned memories model from VECTORIZE', [
-                    'model_id' => $vectorizeId,
+                    'model_id' => $info['model_id'],
                     'collection_dim' => $collectionDim,
                 ]);
 
@@ -228,9 +228,42 @@ final class MemoryEmbeddingModelResolver
     }
 
     /**
+     * Pin the model this request resolved, and answer with the model that is
+     * pinned afterwards.
+     *
      * The first chats on a fresh install resolve at the same moment and all
      * find no row. The insert is one atomic statement, so the request that
-     * loses takes the winner's row instead of failing on the unique key.
+     * loses does not fail on the unique key, and it does not replace the
+     * winner's choice either: it takes the winner's model, as long as that
+     * model fits the collection. Only a row without a usable model (the
+     * cleared marker) is written in place.
+     *
+     * @return array{provider: ?string, model: ?string, model_id: ?int, vector_dim: ?int}
+     */
+    private function pin(int $modelId, ?int $collectionDim): array
+    {
+        $value = (string) $modelId;
+        $stored = $this->configRepository->insertIfAbsent(0, self::CONFIG_GROUP, self::CONFIG_SETTING, $value);
+        if ($stored === $value) {
+            return $this->buildInfo($modelId);
+        }
+
+        $winner = null !== $stored && ctype_digit($stored) ? (int) $stored : 0;
+        if ($winner > 0) {
+            $info = $this->buildInfo($winner);
+            if ($this->isCompatible($info, $collectionDim)) {
+                return $info;
+            }
+        }
+
+        $this->configRepository->setValue(0, self::CONFIG_GROUP, self::CONFIG_SETTING, $value);
+
+        return $this->buildInfo($modelId);
+    }
+
+    /**
+     * The explicit replacement after a re-index: the new model wins over
+     * whatever is stored.
      */
     private function writeStickyPointer(int $modelId): void
     {
