@@ -258,7 +258,7 @@
               "
             >
               <span
-                v-if="message.role === 'assistant' && !isTyping && !isSending"
+                v-if="message.role === 'assistant' && !isTyping && !isSending && !isResuming"
                 data-testid="message-done"
                 class="sr-only"
                 aria-hidden="true"
@@ -896,6 +896,7 @@ const historyLoaded = ref(false)
 // Run this widget instance is already re-attached to, so a forced history
 // reload cannot open a second connection and render the same answer twice.
 const attachedRunId = ref<string | null>(null)
+const isResuming = ref(false)
 const sessionCreatedEmitted = ref(false)
 const isLoadingHistory = ref(false)
 const widgetUnavailable = ref(false)
@@ -1637,9 +1638,7 @@ const sendMessage = async () => {
         markWidgetBusy(messages.value, assistantMessageId, payload.status, t('widget.busy')),
       onChunk: async (chunk: string) => {
         if (!chunk || !assistantMessageId) return
-        if (isTyping.value) {
-          isTyping.value = false
-        }
+        isTyping.value = false
         assembled += chunk
         replySmoother.push(assembled)
       },
@@ -1692,8 +1691,6 @@ const sendMessage = async () => {
       }
       await scrollToBottom()
     }
-
-    isTyping.value = false
 
     // Subscribe to realtime events after first successful message — the
     // session row exists on the server now. Skip in dashboard test/internal
@@ -2006,6 +2003,7 @@ const normalizeServerMessage = (rawUnknown: unknown): Message => {
 const resumeActiveRun = async (runId: string, partialText: string) => {
   if (!sessionId.value || attachedRunId.value === runId || isSending.value) return
   attachedRunId.value = runId
+  isResuming.value = true
 
   const assistantMessageId = `run-${runId}`
   messages.value.push({
@@ -2077,6 +2075,7 @@ const resumeActiveRun = async (runId: string, partialText: string) => {
     replaySmoother.cancel()
     if (activeStreamSmoother === replaySmoother) activeStreamSmoother = null
     isTyping.value = false
+    isResuming.value = false
     await scrollToBottom()
   }
 }

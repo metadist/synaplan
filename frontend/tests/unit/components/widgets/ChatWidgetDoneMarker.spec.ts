@@ -1,10 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
-const { sendWidgetMessage } = vi.hoisted(() => ({ sendWidgetMessage: vi.fn() }))
+const { sendWidgetMessage, attachWidgetStream } = vi.hoisted(() => ({
+  sendWidgetMessage: vi.fn(),
+  attachWidgetStream: vi.fn(),
+}))
 vi.mock('@/services/api/widgetsApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/api/widgetsApi')>()),
   sendWidgetMessage,
+  attachWidgetStream,
 }))
 
 vi.mock('@heroicons/vue/24/outline', () => ({
@@ -61,22 +65,33 @@ function mountVisitor() {
   })
 }
 
+function stubHistory(extra: Record<string, unknown> = {}) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (String(url).includes('/history')) {
+        return new Response(JSON.stringify({ success: true, messages: [], ...extra }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response('{}', { status: 404 })
+    })
+  )
+}
+
+function deferred() {
+  let resolve: () => void = () => {}
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
 describe('ChatWidget done marker', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (String(url).includes('/history')) {
-          return new Response(JSON.stringify({ success: true, messages: [] }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          })
-        }
-        return new Response('{}', { status: 404 })
-      })
-    )
   })
 
   afterEach(() => {
@@ -84,13 +99,11 @@ describe('ChatWidget done marker', () => {
   })
 
   it('marks the answer done when the stream ends, not on its first chunk', async () => {
-    let endStream: () => void = () => {}
-    const streamEnded = new Promise<void>((resolve) => {
-      endStream = resolve
-    })
+    stubHistory()
+    const stream = deferred()
     sendWidgetMessage.mockImplementation(async (_id, _text, _session, options) => {
       await options.onChunk?.(ANSWER.slice(0, 9))
-      await streamEnded
+      await stream.promise
       await options.onChunk?.(ANSWER.slice(9))
       return { chatId: 9, text: ANSWER }
     })
@@ -104,7 +117,31 @@ describe('ChatWidget done marker', () => {
     expect(sendWidgetMessage).toHaveBeenCalledTimes(1)
     expect(wrapper.findAll(DONE)).toHaveLength(0)
 
-    endStream()
+    stream.resolve()
+    await flushPromises()
+
+    const answer = wrapper.findAll('[data-testid="message-ai-text"]').at(-1)
+    expect(answer?.text()).toBe(ANSWER)
+    expect(wrapper.findAll(DONE).length).toBeGreaterThan(0)
+  })
+
+  it('holds the marker back while an answer is picked up again after a reload', async () => {
+    localStorage.setItem('synaplan_widget_chatid_wdg_visitor', '9')
+    stubHistory({ activeRun: { runId: 'run-1', partialText: '' } })
+    const stream = deferred()
+    attachWidgetStream.mockImplementation(async (_id, _session, _run, options) => {
+      await options.onChunk?.(ANSWER.slice(0, 9))
+      await stream.promise
+      await options.onChunk?.(ANSWER.slice(9))
+    })
+
+    const wrapper = mountVisitor()
+    await flushPromises()
+
+    expect(attachWidgetStream).toHaveBeenCalledTimes(1)
+    expect(wrapper.findAll(DONE)).toHaveLength(0)
+
+    stream.resolve()
     await flushPromises()
 
     const answer = wrapper.findAll('[data-testid="message-ai-text"]').at(-1)
