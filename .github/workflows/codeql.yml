@@ -1,0 +1,89 @@
+name: CodeQL
+
+# Code scanning for the languages CodeQL supports in this repository (it has
+# no PHP support). This file replaces the repository's CodeQL default setup,
+# with the same languages, query suite and triggers. The two cannot run side
+# by side: GitHub rejects results from a workflow while default setup is on.
+#
+# Why a file at all: default setup gives no control over the Go build. Its
+# autobuild runs the first build script it finds, which is the root Makefile,
+# and a bare `make` there starts the whole Docker stack. That took about 25
+# minutes per run and then failed, after which CodeQL extracted the Go code
+# anyway. Here the Go job is told what to run instead (see the matrix), so
+# the same code is extracted without the detour.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly, as default setup did: new queries reach code that did not change.
+    - cron: "23 4 * * 1"
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Upload the results to code scanning.
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+          - language: python
+            build-mode: none
+          # Go has no `none` mode. `autobuild` extracts every Go package in
+          # the repository; go-build-command replaces its search for a build
+          # script with the one thing extraction needs, the modules'
+          # dependencies.
+          - language: go
+            build-mode: autobuild
+            go-build-command: |
+              git ls-files 'go.mod' '*/go.mod' | while read -r module; do
+                (cd "$(dirname "$module")" && go mod download)
+              done
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        if: matrix.language == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: sidecars/synaplan-compute/go.mod
+          cache-dependency-path: sidecars/*/go.sum
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Autobuild
+        if: matrix.build-mode == 'autobuild'
+        uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        env:
+          # Read by the Go autobuilder in place of looking for a build script.
+          CODEQL_EXTRACTOR_GO_BUILD_COMMAND: ${{ matrix.go-build-command }}
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "/language:${{ matrix.language }}"
