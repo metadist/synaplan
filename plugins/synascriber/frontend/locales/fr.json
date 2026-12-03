@@ -71,7 +71,7 @@
     "opentalk_missing_secret": "le secret du transcripteur n'est pas défini",
     "secret_keep": "Laissez ce champ vide pour conserver le secret actuel.",
     "secret_generate": "Générer un secret",
-    "secret_generated": "Un nouveau secret est dans le champ. Enregistrez, puis copiez le texte de configuration pour l'autre administrateur : après cette visite, Synaplan indique seulement qu'un secret est défini.",
+    "secret_generated": "Un nouveau secret est dans le champ. Jitsi et OpenTalk le partagent : dès l'enregistrement, Synaplan refuse tout service de sous-titres qui a encore l'ancien secret, jusqu'à ce que son administrateur lance le kit avec le nouveau texte de configuration. Copiez le texte pour chaque application de réunion que vous utilisez. Après cette visite, Synaplan indique seulement qu'un secret est défini.",
     "contact_none": "Pas encore de signal du service de sous-titres. Il se signale au démarrage, puis toutes les 10 minutes.",
     "contact_seen": "Dernier signal du service de sous-titres : {time}",
     "handoff_jitsi": "Configuration pour l'administrateur de Jitsi",

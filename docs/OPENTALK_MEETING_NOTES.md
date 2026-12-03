@@ -42,7 +42,7 @@ Open **Admin → Meeting notes**.
 3. Under **OpenTalk**, turn on **OpenTalk meetings: Synaplan writes the subtitles**. Save.
 4. Under **Setup for your OpenTalk administrator**, press **Copy the setup** and send the text.
 
-The text holds the secret, so send it the way you send passwords. After this visit, Synaplan shows only that a secret is set. To send it again, generate a new secret, save, and send the new text.
+The text holds the secret, so send it the way you send passwords. After this visit, Synaplan shows only that a secret is set. To send it again, generate a new secret and save. Jitsi and OpenTalk share this secret: from that save on, Synaplan refuses every subtitles service that still has the old one. Send the new text to the administrator of each meeting app you use, and they run their kit again with it.
 
 **OpenTalk subtitles** says OK when the speech server answers and the secret is set. That line does not contact OpenTalk. Once the service from step 2 runs, the section also says when it last reported in. **Jitsi** stays off until you turn that part on.
 

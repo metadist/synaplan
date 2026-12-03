@@ -71,7 +71,7 @@
     "opentalk_missing_secret": "transkripsiyon gizli anahtarı ayarlı değil",
     "secret_keep": "Geçerli gizli anahtarı korumak için burayı boş bırakın.",
     "secret_generate": "Gizli anahtar oluştur",
-    "secret_generated": "Alanda yeni bir gizli anahtar var. Kaydedin, ardından diğer yönetici için kurulum metnini kopyalayın: bu ziyaretten sonra Synaplan yalnızca bir gizli anahtarın ayarlı olduğunu gösterir.",
+    "secret_generated": "Alanda yeni bir gizli anahtar var. Jitsi ve OpenTalk bunu paylaşır: kaydettiğiniz anda Synaplan, eski gizli anahtarı kullanan her altyazı hizmetini, yöneticisi kiti yeni kurulum metniyle çalıştırana kadar reddeder. Kullandığınız her toplantı uygulaması için metni kopyalayın. Bu ziyaretten sonra Synaplan yalnızca bir gizli anahtarın ayarlı olduğunu gösterir.",
     "contact_none": "Altyazı hizmetinden henüz bildirim yok. Hizmet başlarken ve sonra her 10 dakikada bir bildirir.",
     "contact_seen": "Altyazı hizmetinin son bildirimi: {time}",
     "handoff_jitsi": "Jitsi yöneticiniz için kurulum",

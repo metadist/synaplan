@@ -71,7 +71,7 @@
     "opentalk_missing_secret": "das Geheimnis für den Transkriptionsdienst fehlt",
     "secret_keep": "Leer lassen, um das aktuelle Geheimnis zu behalten.",
     "secret_generate": "Geheimnis erzeugen",
-    "secret_generated": "Ein neues Geheimnis steht im Feld. Speichern Sie, und kopieren Sie dann den Einrichtungstext für die andere Administration: Nach diesem Besuch zeigt Synaplan nur noch, dass ein Geheimnis gesetzt ist.",
+    "secret_generated": "Ein neues Geheimnis steht im Feld. Jitsi und OpenTalk teilen es: Sobald Sie speichern, lehnt Synaplan jeden Untertiteldienst mit dem alten Geheimnis ab, bis seine Administration das Kit mit dem neuen Einrichtungstext ausführt. Kopieren Sie den Text für jede Meeting-App, die Sie nutzen. Nach diesem Besuch zeigt Synaplan nur noch, dass ein Geheimnis gesetzt ist.",
     "contact_none": "Noch keine Meldung vom Untertiteldienst. Er meldet sich beim Start und danach alle 10 Minuten.",
     "contact_seen": "Letzte Meldung des Untertiteldienstes: {time}",
     "handoff_jitsi": "Einrichtung für die Jitsi-Administration",

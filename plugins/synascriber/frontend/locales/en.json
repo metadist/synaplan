@@ -71,7 +71,7 @@
     "opentalk_missing_secret": "the transcriber secret is not set",
     "secret_keep": "Leave this blank to keep the current secret.",
     "secret_generate": "Generate a secret",
-    "secret_generated": "A new secret is in the field. Save, then copy the setup text for the other administrator: after this visit, Synaplan only shows that a secret is set.",
+    "secret_generated": "A new secret is in the field. Jitsi and OpenTalk share it: once you save, Synaplan refuses every subtitles service that still has the old secret, until its administrator runs the kit with the new setup text. Copy the text for each meeting app you use. After this visit, Synaplan only shows that a secret is set.",
     "contact_none": "No report from the subtitles service yet. It reports in when it starts, and every 10 minutes after.",
     "contact_seen": "The subtitles service last reported in: {time}",
     "handoff_jitsi": "Setup for your Jitsi administrator",
