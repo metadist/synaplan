@@ -207,6 +207,15 @@ final class McpClientViewsTest extends TestCase
         $this->client($this->session([new MockResponse($body, ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']])]))->callTool($this->server(), 'search', []);
     }
 
+    public function testAHugePropertyNameCountsTowardsTheResultBudget(): void
+    {
+        $body = '{"jsonrpc":"2.0","id":2,"result":{"content":[],"structuredContent":{"data":{"'.str_repeat('k', 2 * 1024 * 1024).'":true}}}}';
+
+        $this->expectException(McpClientException::class);
+        $this->expectExceptionMessage('tool result exceeds the size limit');
+        $this->client($this->session([new MockResponse($body, ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']])]))->callTool($this->server(), 'search', []);
+    }
+
     public function testMediaDoesNotCountTowardsTheResultBudget(): void
     {
         $blob = base64_encode(str_repeat('p', 2 * 1024 * 1024));

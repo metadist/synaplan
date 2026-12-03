@@ -94,7 +94,8 @@ measurements). This file logs S3 on.
   Third review: an event stream was split into lines first (108 MiB for
   two million short lines), and JSON wrapped in one long text reached the
   runners' second decode; the stream is now searched from the end, and
-  a tool result's text stays within `MAX_RESULT_KB`.
+  a tool result's text stays within `MAX_RESULT_KB`. Fourth review: that
+  budget counts property names too.
 
 ## Open housekeeping
 

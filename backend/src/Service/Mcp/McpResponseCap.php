@@ -105,19 +105,15 @@ final readonly class McpResponseCap
     }
 
     /**
-     * The bytes of the strings in a decoded `tools/call` result, without the
-     * base64 of image and audio blocks and of embedded resource blobs.
+     * The bytes of the strings in a decoded `tools/call` result, property
+     * names included, without the base64 of image and audio blocks and of
+     * embedded resource blobs.
      *
      * @param array<string, mixed> $result
      */
     public static function resultTextBytes(array $result): int
     {
-        $bytes = 0;
-        array_walk_recursive($result, static function (mixed $value) use (&$bytes): void {
-            if (is_string($value)) {
-                $bytes += strlen($value);
-            }
-        });
+        $bytes = self::stringBytes($result);
         foreach ((array) ($result['content'] ?? []) as $block) {
             if (!is_array($block)) {
                 continue;
@@ -130,6 +126,26 @@ final readonly class McpResponseCap
             if ('resource' === $type && is_array($resource) && is_string($resource['blob'] ?? null)) {
                 $bytes -= strlen($resource['blob']);
             }
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * Every string in $value, keys at every level included. JSON nests at
+     * most 512 levels deep, so the recursion is bounded.
+     */
+    private static function stringBytes(mixed $value): int
+    {
+        if (is_string($value)) {
+            return strlen($value);
+        }
+        if (!is_array($value)) {
+            return 0;
+        }
+        $bytes = 0;
+        foreach ($value as $key => $item) {
+            $bytes += (is_string($key) ? strlen($key) : 0) + self::stringBytes($item);
         }
 
         return $bytes;

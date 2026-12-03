@@ -156,7 +156,8 @@ one host per connection; `mobileClass` is `OtaCandidate`.
   `MAX_RESULT_KB` plus 64 KiB, checked before `json_decode`, because a
   million tiny values would decode into more PHP arrays than a worker has
   memory for. Of a decoded tool result only media (the base64 of image and
-  audio blocks and of resource blobs) may exceed `MAX_RESULT_KB`, since
+  audio blocks and of resource blobs) may exceed `MAX_RESULT_KB` (strings
+  and property names at every level count), since
   callers decode a result's text as JSON once more. An event stream is
   searched for its last `data:` line from the end, never split into lines. What a model reads stays clamped
   as today (`formatContent`); the larger caps only feed files (S3) and

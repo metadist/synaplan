@@ -115,6 +115,21 @@ final class McpResponseCapTest extends TestCase
         self::assertFalse(McpResponseCap::structureWithin($json, 4096));
     }
 
+    public function testResultTextCountsKeysAndValuesButNotMedia(): void
+    {
+        $result = [
+            'content' => [
+                ['type' => 'text', 'text' => 'abc'],
+                ['type' => 'audio', 'mimeType' => 'audio/mpeg', 'data' => str_repeat('A', 1000)],
+                ['type' => 'resource', 'resource' => ['uri' => 'u', 'blob' => str_repeat('B', 1000)]],
+            ],
+            'structuredContent' => ['rows' => [['label' => 'xy', 'n' => 3]]],
+        ];
+        $strings = ['content', 'type', 'text', 'text', 'abc', 'type', 'audio', 'mimeType', 'audio/mpeg', 'data', 'type', 'resource', 'resource', 'uri', 'u', 'blob', 'structuredContent', 'rows', 'label', 'xy', 'n'];
+
+        self::assertSame(strlen(implode('', $strings)), McpResponseCap::resultTextBytes($result));
+    }
+
     /**
      * A `resources/read` answer with PHP's default escaping and $flags.
      *
