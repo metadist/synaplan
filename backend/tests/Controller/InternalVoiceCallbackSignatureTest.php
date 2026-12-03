@@ -28,6 +28,7 @@ final class InternalVoiceCallbackSignatureTest extends WebTestCase implements Ro
     private const CALLBACKS = [
         'internal_voice_usage' => ['usage', '{"meter":{}}'],
         'internal_voice_delegate' => ['delegate', '{"question":"What time is it?"}'],
+        'internal_voice_artifact' => ['artifacts/1', '{}'],
         'internal_voice_transcript' => ['transcript', '{"turns":[]}'],
         'internal_voice_closed' => ['closed', '{"reason":"user_end"}'],
     ];
