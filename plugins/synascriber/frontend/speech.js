@@ -266,16 +266,21 @@ export function tryCard(h, base, t, read, name) {
     status.textContent = text
   }
 
+  // Tries can overlap (two files, or two presets compared); only the latest
+  // one may write its answer.
+  let latest = 0
   async function send(blob) {
+    const mine = ++latest
     heard.textContent = ''
     say(t('try_working'))
     let wav
     try {
       wav = await toWav(blob)
     } catch {
-      say(t('try_unreadable'), true)
+      if (mine === latest) say(t('try_unreadable'), true)
       return
     }
+    if (mine !== latest) return
     const form = new FormData()
     form.append('audio', wav, 'try.wav')
     for (const [key, value] of Object.entries(read())) form.append(key, value)
@@ -293,6 +298,7 @@ export function tryCard(h, base, t, read, name) {
     } catch {
       // No answer at all: ok stays false and the generic message shows.
     }
+    if (mine !== latest) return
     if (!ok) {
       say(t('try_failed', { message: data.message || t('not_ok') }), true)
       return

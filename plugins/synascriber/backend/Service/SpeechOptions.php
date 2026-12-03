@@ -95,6 +95,8 @@ final readonly class SpeechOptions
             $fields['prompt'] = $prompt;
         }
         if ($whisperCpp && self::QUALITY_FAST === $this->quality) {
+            // Greedy even on a server started with --beam-size: it searches beams whenever beam_size > 1.
+            $fields['beam_size'] = '1';
             $fields['best_of'] = '1';
             $fields['temperature_inc'] = '0';
         } elseif ($whisperCpp && self::QUALITY_ACCURATE === $this->quality) {

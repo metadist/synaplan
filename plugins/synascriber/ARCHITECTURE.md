@@ -171,7 +171,7 @@ subtitle language.
 |---------|---------|
 | server type `whispercpp` | `model=whisper`; the server ignores it and uses the model it started with |
 | server type `openai` | `model=<stt_model>`, no whisper.cpp fields |
-| quality Fast (whisper.cpp) | `best_of=1`, `temperature_inc=0`: one greedy pass, no retry |
+| quality Fast (whisper.cpp) | `beam_size=1`, `best_of=1`, `temperature_inc=0`: one greedy pass, no retry, even on a server started with `--beam-size` |
 | quality Balanced (whisper.cpp) | nothing more: the server's defaults |
 | quality Accurate (whisper.cpp) | `beam_size=5`, `best_of=5` |
 | words to recognise | `prompt`, one line, at most 600 characters, closed with a full stop |

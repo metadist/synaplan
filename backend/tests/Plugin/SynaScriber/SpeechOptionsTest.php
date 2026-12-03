@@ -29,9 +29,9 @@ final class SpeechOptionsTest extends TestCase
     public function testWhisperCppGetsTheQualityPreset(): void
     {
         $fast = self::options(quality: SpeechOptions::QUALITY_FAST)->fields('de');
+        self::assertSame('1', $fast['beam_size'], 'Greedy, even on a server started with a beam size.');
         self::assertSame('1', $fast['best_of']);
         self::assertSame('0', $fast['temperature_inc']);
-        self::assertArrayNotHasKey('beam_size', $fast);
 
         $accurate = self::options(quality: SpeechOptions::QUALITY_ACCURATE)->fields('de');
         self::assertSame('5', $accurate['beam_size']);
