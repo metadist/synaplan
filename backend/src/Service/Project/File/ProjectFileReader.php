@@ -33,9 +33,9 @@ final readonly class ProjectFileReader
     }
 
     /**
-     * A read file keeps its "queued" mark until the unit is done with it and
-     * clears it with {@see release()}. A stopped file loses it at once and
-     * shows "Read now".
+     * A read file keeps its "queued" mark: the unit clears it with
+     * {@see release()} once the file is sorted, so the list says "Reading…"
+     * until then. A stopped file loses it at once and shows "Read now".
      *
      * @return bool whether the file is read now
      */

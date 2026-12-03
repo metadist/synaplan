@@ -94,28 +94,33 @@ final class ProjectFileQueueTest extends TestCase
         self::assertSame([], $this->sent);
     }
 
-    public function testAReadFileThatIsNoMailNeedsNoUnit(): void
+    public function testAFileThatWasReadGoesToTheSorter(): void
     {
         $file = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('pdf');
         $file->markVectorized();
+
         $row = new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7);
 
         $this->queue([], $this->createStub(ProjectFileRows::class), true)->added($this->project(), $file, $row);
 
-        self::assertSame([], $this->sent);
-        self::assertNull($row->getReadQueuedAt());
-        self::assertSame(ProjectSource::STATE_READY, $this->presenter()->present($file, $row)->state);
+        self::assertCount(1, $this->sent);
+        $shown = $this->presenter()->present($file, $row);
+        self::assertSame(ProjectSource::STATE_READY, $shown->state, 'a read file is usable before it has a group');
+        self::assertTrue($shown->place->sorting, 'the list keeps asking until the group lands');
+        $row->setReadQueuedAt(time() - ProjectSourcePresenter::SORT_STALE_SECONDS - 1);
+        self::assertFalse($this->presenter()->present($file, $row)->place->sorting, 'a sorter that never answers does not keep the list asking');
     }
 
-    public function testAReadMailGetsAUnitSoItsAttachmentsFindTheirRows(): void
+    public function testAFilePlacedByAPersonIsNotMarkedAsSorting(): void
     {
-        $mail = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('eml');
-        $mail->markVectorized();
+        $file = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('pdf');
+        $file->markVectorized();
+        $row = (new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7))->placeByPerson('Offers');
 
-        $this->queue([], $this->createStub(ProjectFileRows::class), true)
-            ->added($this->project(), $mail, new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7));
+        $this->queue([], $this->createStub(ProjectFileRows::class), true)->added($this->project(), $file, $row);
 
-        self::assertCount(1, $this->sent);
+        self::assertNull($row->getReadQueuedAt());
+        self::assertFalse($this->presenter()->present($file, $row)->place->sorting);
     }
 
     /**

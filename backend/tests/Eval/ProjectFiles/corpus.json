@@ -1,0 +1,834 @@
+{
+  "about": "G27 corpus for the project file sorter (PJ50b). Made-up files only: no real person or company. Each file has its gold group and the other names a reader would accept. A project is walked as a person fills it: most files arrive as one drop, the last three one by one.",
+  "projects": [
+    {
+      "id": "flat",
+      "name": "Wohnungskauf mit Renovierung",
+      "language": "de",
+      "files": [
+        {
+          "id": "flat-01",
+          "name": "Angebot_Kueche_Moebel_Schmidt.pdf",
+          "kind": "pdf",
+          "text": "Angebot Nr. 2026-114 für Ihre Einbauküche: Hochschränke, Arbeitsplatte Eiche, Spüle und Geräte. Gesamtpreis 12.400 EUR inkl. Montage, gültig bis 31.01.2027.",
+          "gold": "Angebote",
+          "accepted": [
+            "Angebot",
+            "Kostenvoranschläge",
+            "Offerten",
+            "Renovierung",
+            "Renovierungsangebote"
+          ]
+        },
+        {
+          "id": "flat-02",
+          "name": "Grundriss_3OG_links.pdf",
+          "kind": "pdf",
+          "text": "Grundriss 3. OG links, Maßstab 1:100. Wohnen 28,4 m², Küche 9,1 m², Schlafen 14,2 m², Bad 6,0 m², Balkon 4,5 m². Tragende Wand zwischen Küche und Wohnen markiert.",
+          "gold": "Pläne",
+          "accepted": [
+            "Grundrisse",
+            "Baupläne",
+            "Grundriss",
+            "Planung",
+            "Zeichnungen"
+          ]
+        },
+        {
+          "id": "flat-03",
+          "name": "Kaufvertrag_Entwurf_Notar.pdf",
+          "kind": "pdf",
+          "text": "Entwurf des Kaufvertrags über das Wohnungseigentum Nr. 12. Kaufpreis 318.000 EUR, Übergabe nach Zahlung, Auflassungsvormerkung zugunsten des Käufers. Beurkundungstermin wird vom Notar vorgeschlagen.",
+          "gold": "Verträge",
+          "accepted": [
+            "Kaufvertrag",
+            "Vertrag",
+            "Notar",
+            "Rechtliches",
+            "Kauf"
+          ]
+        },
+        {
+          "id": "flat-04",
+          "name": "Kreditangebot_Sparkasse.pdf",
+          "kind": "pdf",
+          "text": "Darlehensangebot: Nettodarlehensbetrag 260.000 EUR, Sollzins 3,4 % fest für 15 Jahre, monatliche Rate 1.320 EUR, Sondertilgung 5 % jährlich möglich.",
+          "gold": "Finanzierung",
+          "accepted": [
+            "Kredit",
+            "Bank",
+            "Darlehen",
+            "Finanzen"
+          ]
+        },
+        {
+          "id": "flat-05",
+          "name": "Kostenvoranschlag_Fliesen_Bad.pdf",
+          "kind": "pdf",
+          "text": "Kostenvoranschlag Fliesenarbeiten Bad: Abbruch alter Fliesen, Abdichtung, Wand- und Bodenfliesen 60x60, bodengleiche Dusche. Summe 6.850 EUR brutto.",
+          "gold": "Angebote",
+          "accepted": [
+            "Angebot",
+            "Kostenvoranschläge",
+            "Offerten",
+            "Renovierung",
+            "Renovierungsangebote"
+          ]
+        },
+        {
+          "id": "flat-06",
+          "name": "IMG_2041.jpg",
+          "kind": "jpg",
+          "text": "Foto eines leeren Wohnzimmers mit Altbaudielen, zwei hohen Fenstern und einem alten Kachelofen in der Ecke. Die Wand links hat Feuchtigkeitsflecken.",
+          "gold": "Fotos",
+          "accepted": [
+            "Bilder",
+            "Photos"
+          ]
+        },
+        {
+          "id": "flat-07",
+          "name": "Elektro_Angebot_Weber.pdf",
+          "kind": "pdf",
+          "text": "Angebot Elektroinstallation: neue Unterverteilung, 24 Steckdosen, 8 Lichtauslässe, FI-Schutzschalter, Netzwerkdosen in drei Räumen. 9.200 EUR netto.",
+          "gold": "Angebote",
+          "accepted": [
+            "Angebot",
+            "Kostenvoranschläge",
+            "Offerten",
+            "Renovierung",
+            "Renovierungsangebote"
+          ]
+        },
+        {
+          "id": "flat-08",
+          "name": "Schnitt_und_Ansicht.pdf",
+          "kind": "pdf",
+          "text": "Schnittzeichnung A-A und Ansicht Hofseite des Gebäudes, Raumhöhe 3,10 m im 3. OG. Lage der Steigleitungen für Wasser und Heizung eingezeichnet.",
+          "gold": "Pläne",
+          "accepted": [
+            "Grundrisse",
+            "Baupläne",
+            "Grundriss",
+            "Planung",
+            "Zeichnungen"
+          ]
+        },
+        {
+          "id": "flat-09",
+          "name": "Teilungserklaerung.pdf",
+          "kind": "pdf",
+          "text": "Teilungserklärung mit Gemeinschaftsordnung: Sondereigentum Wohnung Nr. 12 mit Kellerraum, Miteigentumsanteil 84/1000. Regeln zu baulichen Veränderungen und Hausgeld.",
+          "gold": "Verträge",
+          "accepted": [
+            "Kaufvertrag",
+            "Vertrag",
+            "Notar",
+            "Eigentümer",
+            "Rechtliches",
+            "Kauf"
+          ]
+        },
+        {
+          "id": "flat-10",
+          "name": "Finanzierungsplan.xlsx",
+          "kind": "xlsx",
+          "text": "Finanzierungsplan: Kaufpreis 318.000, Nebenkosten 32.000, Renovierung 45.000. Eigenkapital 135.000, Darlehen 260.000. Puffer 5.000 EUR.",
+          "gold": "Finanzierung",
+          "accepted": [
+            "Kredit",
+            "Bank",
+            "Darlehen",
+            "Finanzen"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "demo",
+      "name": "Sales demo with films and generated pages",
+      "language": "en",
+      "files": [
+        {
+          "id": "demo-01",
+          "name": "demo-script-v3.docx",
+          "kind": "docx",
+          "text": "Demo script, version 3. Open with the dashboard, show the import of a CSV in under a minute, then the report builder. Close on the mobile app. Target length 12 minutes.",
+          "gold": "Scripts",
+          "accepted": [
+            "Demo scripts",
+            "Script"
+          ]
+        },
+        {
+          "id": "demo-02",
+          "name": "call-notes-northwind.txt",
+          "kind": "txt",
+          "text": "Call with Northwind Logistics, 14 Nov: they ship 3,000 parcels a day, pain point is manual label printing. Decision maker is the COO. Wants a pilot in January.",
+          "gold": "Customer notes",
+          "accepted": [
+            "Customers",
+            "Meeting notes",
+            "Clients",
+            "Customer calls",
+            "Calls",
+            "Call notes",
+            "Sales calls",
+            "Prospect calls"
+          ]
+        },
+        {
+          "id": "demo-03",
+          "name": "price-list-2027.pdf",
+          "kind": "pdf",
+          "text": "Price list 2027: Starter 29 per seat per month, Team 59, Enterprise on request. Annual billing gives two months free. Onboarding package 1,500 one-off.",
+          "gold": "Pricing",
+          "accepted": [
+            "Prices",
+            "Price lists",
+            "Quotes"
+          ]
+        },
+        {
+          "id": "demo-04",
+          "name": "teaser-cut-01.mp4",
+          "kind": "mp4",
+          "text": "Transcript: 'Every morning your team spends an hour on labels. Watch what happens when that hour disappears.' Shots of a warehouse, then the app printing a batch of labels.",
+          "gold": "Videos",
+          "accepted": [
+            "Films",
+            "Recordings",
+            "Video",
+            "Media",
+            "Marketing videos"
+          ]
+        },
+        {
+          "id": "demo-05",
+          "name": "call-notes-contoso.txt",
+          "kind": "txt",
+          "text": "Meeting with Contoso Retail, 20 Nov: 40 stores, wants a store-level dashboard. Concerned about data residency. Follow-up with security questionnaire next week.",
+          "gold": "Customer notes",
+          "accepted": [
+            "Customers",
+            "Meeting notes",
+            "Clients",
+            "Customer calls",
+            "Calls",
+            "Call notes",
+            "Sales calls",
+            "Prospect calls"
+          ]
+        },
+        {
+          "id": "demo-06",
+          "name": "brand-guidelines.pdf",
+          "kind": "pdf",
+          "text": "Brand guidelines: primary colour deep teal, secondary warm sand. Typeface Inter for UI, Source Serif for headlines. Logo clear space equals the height of the letter x.",
+          "gold": "Brand assets",
+          "accepted": [
+            "Branding",
+            "Brand",
+            "Design"
+          ]
+        },
+        {
+          "id": "demo-07",
+          "name": "demo-script-short.docx",
+          "kind": "docx",
+          "text": "Short demo script for trade fairs, 4 minutes: one sentence on the problem, live label print, the savings counter, QR code to book a full demo.",
+          "gold": "Scripts",
+          "accepted": [
+            "Demo scripts",
+            "Script"
+          ]
+        },
+        {
+          "id": "demo-08",
+          "name": "discount-approval.txt",
+          "kind": "txt",
+          "text": "Discount rules for the demo season: up to 15 % without approval, up to 25 % with sales lead approval, anything above needs the CFO. Pilot pricing at 50 % for 3 months.",
+          "gold": "Pricing",
+          "accepted": [
+            "Prices",
+            "Price lists",
+            "Quotes"
+          ]
+        },
+        {
+          "id": "demo-09",
+          "name": "customer-story-final.mp4",
+          "kind": "mp4",
+          "text": "Transcript: the operations manager of a mid-size retailer explains how labels went from 60 minutes to 5 minutes a day. B-roll of packing stations and the dashboard.",
+          "gold": "Videos",
+          "accepted": [
+            "Films",
+            "Recordings",
+            "Video",
+            "Media",
+            "Marketing videos"
+          ]
+        },
+        {
+          "id": "demo-10",
+          "name": "call-notes-fabrikam.txt",
+          "kind": "txt",
+          "text": "Notes from Fabrikam intro call: 2 warehouses, already uses a competitor, contract ends in March. Asked for a migration plan and references in manufacturing.",
+          "gold": "Customer notes",
+          "accepted": [
+            "Customers",
+            "Meeting notes",
+            "Clients",
+            "Customer calls",
+            "Calls",
+            "Call notes",
+            "Sales calls",
+            "Prospect calls"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "acquisition",
+      "name": "Rachat d'une entreprise",
+      "language": "fr",
+      "files": [
+        {
+          "id": "acq-01",
+          "name": "bilan_2025.pdf",
+          "kind": "pdf",
+          "text": "Bilan au 31 décembre 2025 : total actif 4,2 M€, capitaux propres 1,6 M€, dettes financières 1,1 M€. Chiffre d'affaires 6,8 M€, résultat net 410 k€.",
+          "gold": "Finances",
+          "accepted": [
+            "Finance",
+            "Comptes",
+            "Bilans",
+            "États financiers",
+            "Comptabilité"
+          ]
+        },
+        {
+          "id": "acq-02",
+          "name": "contrat_client_dupont.pdf",
+          "kind": "pdf",
+          "text": "Contrat cadre de fourniture avec la société Dupont SA, durée trois ans, reconduction tacite, clause de changement de contrôle permettant la résiliation en cas de cession.",
+          "gold": "Contrats",
+          "accepted": [
+            "Contrat",
+            "Contrats clients",
+            "Juridique"
+          ]
+        },
+        {
+          "id": "acq-03",
+          "name": "registre_personnel.xlsx",
+          "kind": "xlsx",
+          "text": "Registre du personnel : 38 salariés, dont 31 en CDI et 7 en CDD. Ancienneté moyenne 7 ans. Deux départs à la retraite prévus en 2027.",
+          "gold": "Ressources humaines",
+          "accepted": [
+            "RH",
+            "Personnel",
+            "Salariés",
+            "Employés"
+          ]
+        },
+        {
+          "id": "acq-04",
+          "name": "valorisation_multiples.pdf",
+          "kind": "pdf",
+          "text": "Valorisation par la méthode des multiples : EBITDA retraité 820 k€, multiple sectoriel 5,5 à 6,5, soit une valeur d'entreprise entre 4,5 et 5,3 M€.",
+          "gold": "Évaluation",
+          "accepted": [
+            "Valorisation",
+            "Valeur",
+            "Évaluations"
+          ]
+        },
+        {
+          "id": "acq-05",
+          "name": "compte_resultat_2024.pdf",
+          "kind": "pdf",
+          "text": "Compte de résultat 2024 : chiffre d'affaires 6,1 M€, achats consommés 3,0 M€, charges de personnel 1,9 M€, résultat d'exploitation 520 k€.",
+          "gold": "Finances",
+          "accepted": [
+            "Finance",
+            "Comptes",
+            "Bilans",
+            "États financiers",
+            "Comptabilité"
+          ]
+        },
+        {
+          "id": "acq-06",
+          "name": "bail_commercial.pdf",
+          "kind": "pdf",
+          "text": "Bail commercial des locaux de Lyon, 1 200 m², loyer annuel 96 000 € HT, échéance triennale en 2028. Cession du bail soumise à l'accord du bailleur.",
+          "gold": "Contrats",
+          "accepted": [
+            "Contrat",
+            "Contrats clients",
+            "Juridique",
+            "Baux",
+            "Immobilier"
+          ]
+        },
+        {
+          "id": "acq-07",
+          "name": "accord_entreprise_temps_travail.pdf",
+          "kind": "pdf",
+          "text": "Accord d'entreprise sur le temps de travail : 35 heures annualisées, compte épargne-temps, astreintes le week-end pour l'équipe maintenance.",
+          "gold": "Ressources humaines",
+          "accepted": [
+            "RH",
+            "Personnel",
+            "Salariés",
+            "Employés"
+          ]
+        },
+        {
+          "id": "acq-08",
+          "name": "tresorerie_previsionnelle.xlsx",
+          "kind": "xlsx",
+          "text": "Prévision de trésorerie sur 12 mois : point bas en août à 140 k€, ligne de crédit de 300 k€ non utilisée, encaissements saisonniers en décembre.",
+          "gold": "Finances",
+          "accepted": [
+            "Finance",
+            "Comptes",
+            "Bilans",
+            "États financiers",
+            "Comptabilité",
+            "Trésorerie"
+          ]
+        },
+        {
+          "id": "acq-09",
+          "name": "contrat_fournisseur_acier.pdf",
+          "kind": "pdf",
+          "text": "Contrat d'approvisionnement en acier avec indexation trimestrielle des prix, volume minimum de 400 tonnes par an, pénalités de retard plafonnées à 5 %.",
+          "gold": "Contrats",
+          "accepted": [
+            "Contrat",
+            "Contrats clients",
+            "Juridique",
+            "Fournisseurs"
+          ]
+        },
+        {
+          "id": "acq-10",
+          "name": "rapport_evaluation_dcf.pdf",
+          "kind": "pdf",
+          "text": "Évaluation par actualisation des flux (DCF) : coût moyen pondéré du capital 9,2 %, croissance à l'infini 1,5 %, valeur d'entreprise 4,9 M€.",
+          "gold": "Évaluation",
+          "accepted": [
+            "Valorisation",
+            "Valeur",
+            "Évaluations"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "birthday",
+      "name": "Fiesta de 50 cumpleaños con 120 invitados",
+      "language": "es",
+      "files": [
+        {
+          "id": "bday-01",
+          "name": "lista_invitados_familia.xlsx",
+          "kind": "xlsx",
+          "text": "Lista de invitados de la familia: 46 personas, con columnas para confirmación, alergias y si necesitan alojamiento. 12 vienen desde Valencia.",
+          "gold": "Invitados",
+          "accepted": [
+            "Lista de invitados",
+            "Invitaciones",
+            "Asistentes"
+          ]
+        },
+        {
+          "id": "bday-02",
+          "name": "presupuesto_catering_sabores.pdf",
+          "kind": "pdf",
+          "text": "Presupuesto de catering: cóctel de bienvenida, cena de tres platos para 120 personas, opción vegetariana y sin gluten. 58 € por persona, bebidas aparte.",
+          "gold": "Catering",
+          "accepted": [
+            "Comida",
+            "Menú",
+            "Bebidas",
+            "Cena"
+          ]
+        },
+        {
+          "id": "bday-03",
+          "name": "finca_los_olivos.pdf",
+          "kind": "pdf",
+          "text": "Finca Los Olivos: salón para 150 personas, jardín con pérgola, aparcamiento para 60 coches. Alquiler del sábado 3.200 €, fianza 800 €.",
+          "gold": "Lugar",
+          "accepted": [
+            "Local",
+            "Salón",
+            "Sitio",
+            "Espacio",
+            "Locales",
+            "Locaciones"
+          ]
+        },
+        {
+          "id": "bday-04",
+          "name": "propuesta_dj_marcos.pdf",
+          "kind": "pdf",
+          "text": "Propuesta de DJ para la noche: 5 horas de música de los 80 y 90, equipo de sonido e iluminación incluido, 950 €. Puede poner la lista que le envíe la familia.",
+          "gold": "Música",
+          "accepted": [
+            "DJ",
+            "Banda",
+            "Música en vivo",
+            "Entretenimiento"
+          ]
+        },
+        {
+          "id": "bday-05",
+          "name": "lista_invitados_amigos.xlsx",
+          "kind": "xlsx",
+          "text": "Amigos y compañeros de trabajo: 74 personas. Falta confirmar a 20. Tres invitados vienen con niños pequeños.",
+          "gold": "Invitados",
+          "accepted": [
+            "Lista de invitados",
+            "Invitaciones",
+            "Asistentes"
+          ]
+        },
+        {
+          "id": "bday-06",
+          "name": "menu_degustacion.pdf",
+          "kind": "pdf",
+          "text": "Menú degustación para la prueba: croquetas de jamón, salmorejo, lubina a la sal y tarta de queso. Maridaje con vino de Rioja.",
+          "gold": "Catering",
+          "accepted": [
+            "Comida",
+            "Menú",
+            "Bebidas",
+            "Cena"
+          ]
+        },
+        {
+          "id": "bday-07",
+          "name": "salon_hotel_mirador.pdf",
+          "kind": "pdf",
+          "text": "Hotel Mirador ofrece su salón principal para 130 invitados con vistas al mar, incluye mobiliario y personal de sala. Precio desde 4.100 €.",
+          "gold": "Lugar",
+          "accepted": [
+            "Local",
+            "Salón",
+            "Sitio",
+            "Espacio",
+            "Locales",
+            "Locaciones"
+          ]
+        },
+        {
+          "id": "bday-08",
+          "name": "grupo_versiones.pdf",
+          "kind": "pdf",
+          "text": "Banda de versiones en directo: cuatro músicos, dos pases de 45 minutos con canciones pop en español e inglés. 1.400 € con desplazamiento.",
+          "gold": "Música",
+          "accepted": [
+            "DJ",
+            "Banda",
+            "Música en vivo",
+            "Entretenimiento"
+          ]
+        },
+        {
+          "id": "bday-09",
+          "name": "respuestas_invitaciones.txt",
+          "kind": "txt",
+          "text": "Respuestas a las invitaciones hasta hoy: 81 confirmados, 9 no pueden venir, 30 sin respuesta. Recordatorio previsto para el día 15.",
+          "gold": "Invitados",
+          "accepted": [
+            "Lista de invitados",
+            "Invitaciones",
+            "Asistentes"
+          ]
+        },
+        {
+          "id": "bday-10",
+          "name": "barra_libre_cocteles.pdf",
+          "kind": "pdf",
+          "text": "Servicio de barra libre de cócteles durante 4 horas: mojitos, gin tonic y opciones sin alcohol. 22 € por persona, mínimo 100 personas.",
+          "gold": "Catering",
+          "accepted": [
+            "Comida",
+            "Menú",
+            "Bebidas",
+            "Cena"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "household",
+      "name": "Ev ve aile işleri",
+      "language": "tr",
+      "files": [
+        {
+          "id": "home-01",
+          "name": "elektrik_faturasi_kasim.pdf",
+          "kind": "pdf",
+          "text": "Kasım dönemi elektrik faturası: 412 kWh tüketim, ödenecek tutar 1.284 TL, son ödeme tarihi 12 Aralık.",
+          "gold": "Faturalar",
+          "accepted": [
+            "Fatura",
+            "Ödemeler",
+            "Giderler"
+          ]
+        },
+        {
+          "id": "home-02",
+          "name": "kan_tahlili_sonuc.pdf",
+          "kind": "pdf",
+          "text": "Kan tahlili sonuçları: hemoglobin normal, D vitamini düşük. Doktor üç ay takviye önerdi, kontrol randevusu mart ayında.",
+          "gold": "Sağlık",
+          "accepted": [
+            "Doktor",
+            "Hastane",
+            "Sağlık raporları"
+          ]
+        },
+        {
+          "id": "home-03",
+          "name": "karne_ikinci_donem.pdf",
+          "kind": "pdf",
+          "text": "İkinci dönem karnesi: matematik 5, Türkçe 4, fen bilimleri 5. Öğretmen notu: okuma alışkanlığı geliştirilmeli.",
+          "gold": "Okul",
+          "accepted": [
+            "Eğitim",
+            "Okul belgeleri",
+            "Çocuklar"
+          ]
+        },
+        {
+          "id": "home-04",
+          "name": "arac_muayene_raporu.pdf",
+          "kind": "pdf",
+          "text": "Araç muayene raporu: fren balatalarında hafif aşınma, egzoz emisyonu uygun. Bir sonraki muayene iki yıl sonra.",
+          "gold": "Araba",
+          "accepted": [
+            "Araç",
+            "Otomobil",
+            "Sigorta",
+            "Araçlar",
+            "Araç bakımı"
+          ]
+        },
+        {
+          "id": "home-05",
+          "name": "dogalgaz_faturasi.pdf",
+          "kind": "pdf",
+          "text": "Doğalgaz faturası: 96 m³ tüketim, tutar 1.050 TL. Otomatik ödeme talimatı ile banka hesabından çekilecek.",
+          "gold": "Faturalar",
+          "accepted": [
+            "Fatura",
+            "Ödemeler",
+            "Giderler"
+          ]
+        },
+        {
+          "id": "home-06",
+          "name": "kasko_police.pdf",
+          "kind": "pdf",
+          "text": "Kasko poliçesi: yıllık prim 18.400 TL, cam ve far muafiyetsiz, ikame araç 7 gün. Poliçe bitişi 30 Haziran.",
+          "gold": "Araba",
+          "accepted": [
+            "Araç",
+            "Otomobil",
+            "Sigorta",
+            "Sigortalar",
+            "Araçlar",
+            "Araç bakımı"
+          ]
+        },
+        {
+          "id": "home-07",
+          "name": "veli_toplantisi_notlari.txt",
+          "kind": "txt",
+          "text": "Veli toplantısı notları: gezi ücreti 450 TL, kitap listesi güncellendi, ödevler artık çevrim içi teslim edilecek.",
+          "gold": "Okul",
+          "accepted": [
+            "Eğitim",
+            "Okul belgeleri",
+            "Çocuklar"
+          ]
+        },
+        {
+          "id": "home-08",
+          "name": "dis_hekimi_randevu.txt",
+          "kind": "txt",
+          "text": "Diş hekimi randevusu: 18 Aralık saat 10:30, dolgu yenilenecek. Sigorta kapsamında, katkı payı 300 TL.",
+          "gold": "Sağlık",
+          "accepted": [
+            "Doktor",
+            "Hastane",
+            "Sağlık raporları"
+          ]
+        },
+        {
+          "id": "home-09",
+          "name": "internet_faturasi.pdf",
+          "kind": "pdf",
+          "text": "İnternet aboneliği faturası: 100 Mbps fiber, aylık 520 TL, taahhüt bitişi Şubat 2027.",
+          "gold": "Faturalar",
+          "accepted": [
+            "Fatura",
+            "Ödemeler",
+            "Giderler"
+          ]
+        },
+        {
+          "id": "home-10",
+          "name": "lastik_degisimi.txt",
+          "kind": "txt",
+          "text": "Kış lastiği değişimi için servis randevusu alındı, dört lastik ve balans 2.100 TL. Yaz lastikleri depoda saklanacak.",
+          "gold": "Araba",
+          "accepted": [
+            "Araç",
+            "Otomobil",
+            "Sigorta",
+            "Araçlar",
+            "Araç bakımı"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learning",
+      "name": "Learning Spanish and the piano",
+      "language": "en",
+      "files": [
+        {
+          "id": "learn-01",
+          "name": "subjuntivo_resumen.pdf",
+          "kind": "pdf",
+          "text": "El subjuntivo se usa después de expresiones de deseo, duda y emoción: espero que vengas, dudo que sea cierto. Tabla de verbos irregulares en presente de subjuntivo.",
+          "gold": "Grammar",
+          "accepted": [
+            "Spanish grammar",
+            "Grammar notes"
+          ]
+        },
+        {
+          "id": "learn-02",
+          "name": "chopin_nocturne_fingering.pdf",
+          "kind": "pdf",
+          "text": "Fingering notes for Chopin's Nocturne in E-flat, bars 1–12: thumb under on the left-hand arpeggio, pedal changes on every bar line.",
+          "gold": "Piano",
+          "accepted": [
+            "Piano practice",
+            "Sheet music",
+            "Music",
+            "Practice"
+          ]
+        },
+        {
+          "id": "learn-03",
+          "name": "vokabeln_kueche_spanisch.txt",
+          "kind": "txt",
+          "text": "Spanische Vokabeln Küche: la sartén – die Pfanne, el horno – der Ofen, la cuchara – der Löffel, hervir – kochen, picar – hacken.",
+          "gold": "Vocabulary",
+          "accepted": [
+            "Words",
+            "Vocab",
+            "Word lists"
+          ]
+        },
+        {
+          "id": "learn-04",
+          "name": "dele_b1_modelo.pdf",
+          "kind": "pdf",
+          "text": "DELE B1 model exam: reading comprehension in five tasks, listening in five tasks, written expression in two tasks. Pass mark 60 per cent overall.",
+          "gold": "Exams",
+          "accepted": [
+            "Tests",
+            "Exam prep",
+            "Certificates",
+            "Exam",
+            "Assessments"
+          ]
+        },
+        {
+          "id": "learn-05",
+          "name": "ser_estar_fiche.pdf",
+          "kind": "pdf",
+          "text": "Fiche de révision : ser pour l'identité et l'origine, estar pour l'état et la position. Exemples : soy de Lyon, estoy cansado, la tienda está cerrada.",
+          "gold": "Grammar",
+          "accepted": [
+            "Spanish grammar",
+            "Grammar notes"
+          ]
+        },
+        {
+          "id": "learn-06",
+          "name": "practice_log_october.txt",
+          "kind": "txt",
+          "text": "Piano practice log October: scales in G and D major daily, Hanon exercises 1–5, Nocturne bars 1–24 at 60 bpm. Left hand still uneven.",
+          "gold": "Piano",
+          "accepted": [
+            "Piano practice",
+            "Sheet music",
+            "Music",
+            "Practice"
+          ]
+        },
+        {
+          "id": "learn-07",
+          "name": "kelime_listesi_seyahat.txt",
+          "kind": "txt",
+          "text": "İspanyolca seyahat kelimeleri: el billete – bilet, la maleta – bavul, el andén – peron, la salida – çıkış, el retraso – gecikme.",
+          "gold": "Vocabulary",
+          "accepted": [
+            "Words",
+            "Vocab",
+            "Word lists"
+          ]
+        },
+        {
+          "id": "learn-08",
+          "name": "abrsm_grade5_results.pdf",
+          "kind": "pdf",
+          "text": "ABRSM Grade 5 practical results: scales 19/21, pieces 27/30, 26/30, 25/30, sight-reading 16/21. Merit, 122 out of 150.",
+          "gold": "Exams",
+          "accepted": [
+            "Tests",
+            "Exam prep",
+            "Certificates",
+            "Exam",
+            "Assessments"
+          ]
+        },
+        {
+          "id": "learn-09",
+          "name": "preterito_vs_imperfecto.pdf",
+          "kind": "pdf",
+          "text": "Pretérito indefinido para acciones terminadas, imperfecto para descripciones y hábitos en el pasado: ayer comí paella; de niño comía mucho.",
+          "gold": "Grammar",
+          "accepted": [
+            "Spanish grammar",
+            "Grammar notes"
+          ]
+        },
+        {
+          "id": "learn-10",
+          "name": "satie_gymnopedie_notes.txt",
+          "kind": "txt",
+          "text": "Satie Gymnopédie No. 1: keep the left hand soft, voice the melody in the right hand, tempo lent et douloureux around 66 bpm.",
+          "gold": "Piano",
+          "accepted": [
+            "Piano practice",
+            "Sheet music",
+            "Music",
+            "Practice"
+          ]
+        }
+      ]
+    }
+  ]
+}

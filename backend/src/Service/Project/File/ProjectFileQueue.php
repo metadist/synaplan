@@ -11,7 +11,6 @@ use App\Entity\User;
 use App\Message\ProcessProjectFile;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
-use App\Service\File\Mail\MailFilesConfig;
 use App\Service\Project\ProjectException;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -19,8 +18,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Hands project files to the background unit ({@see ProcessProjectFile}):
- * a picture, film or recording that waits unread is read there. There is no
- * count per drop; the person's rate limit and budget are the brake (§0 #146).
+ * a file that was just read is sorted, a picture, film or recording that
+ * waits unread is read first. There is no count per drop; the person's
+ * rate limit and budget are the brake (§0 #146).
  */
 final readonly class ProjectFileQueue
 {
@@ -37,8 +37,10 @@ final readonly class ProjectFileQueue
     /**
      * After a file was added or read. A picture, film or recording that
      * waits unread goes to the background reader and its row says
-     * "Reading…". A mail that was read gets a unit too, so its attachments
-     * find their rows. Any other file needs nothing here.
+     * "Reading…". A read file the sorter will place is marked too, so the
+     * list keeps asking until the group lands. A file that is neither read
+     * nor waiting to be read (it failed, or is still being read in the
+     * request) is left alone.
      */
     public function added(Project $project, File $file, ?ProjectFile $row = null): void
     {
@@ -49,8 +51,11 @@ final readonly class ProjectFileQueue
         if (ProjectSourcePresenter::isUnread($file, $row)) {
             $row->setReadQueuedAt(time());
             $this->em->flush();
-        } elseif (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState() || !MailFilesConfig::isMailExtension($file->getFileType())) {
+        } elseif (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
             return;
+        } elseif (ProjectFile::BY_AI === $row->getGroupBy() && null === $row->getGroup() && null === $row->getParentFileId()) {
+            $row->setReadQueuedAt(time());
+            $this->em->flush();
         }
         $this->bus->dispatch(new ProcessProjectFile((int) $project->getId(), (int) $file->getId()));
     }

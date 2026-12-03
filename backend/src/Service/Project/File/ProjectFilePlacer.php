@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Project\File;
+
+use App\Entity\File;
+use App\Entity\Project;
+use App\Entity\ProjectFile;
+use App\Entity\User;
+use App\Repository\FileRepository;
+use App\Repository\ProjectFileRepository;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Lock\LockFactory;
+
+/**
+ * Puts read files into their groups. The files of one project are placed
+ * under one lock, never by two workers at once, so nobody invents two names
+ * for the same thing. The first unit of a drop takes every read file the
+ * same person added and that still waits, and places them in one call
+ * ({@see ProjectDropSorter}); the units of the other files then find their
+ * row placed. A file on its own goes through {@see ProjectFileSorter}. A row
+ * a person placed while the file waited is left alone.
+ *
+ * Only files of one person share a call: what one file says can then reach
+ * no file of somebody else.
+ */
+final readonly class ProjectFilePlacer
+{
+    private const LOCK_PREFIX = 'project-file-sort-';
+    private const LOCK_SECONDS = 180;
+    private const UNPLACED_SCANNED = 200;
+
+    public function __construct(
+        private ProjectFileSorter $sorter,
+        private ProjectDropSorter $drops,
+        private ProjectFileRepository $rows,
+        private FileRepository $files,
+        private LockFactory $locks,
+        private EntityManagerInterface $em,
+    ) {
+    }
+
+    public function place(Project $project, File $file, ProjectFile $row, User $user): void
+    {
+        $projectId = (int) $project->getId();
+        $lock = $this->locks->createLock(self::LOCK_PREFIX.$projectId, self::LOCK_SECONDS);
+        $lock->acquire(true);
+        try {
+            $this->em->refresh($row);
+            if (!self::waits($row)) {
+                return;
+            }
+            $drop = [[$file, $row], ...$this->others($project, $file, $row)];
+            $context = new ProjectSortContext(
+                $project->getName(),
+                $user->getLocale(),
+                $this->rows->groupsInProject($projectId),
+                $this->rows->otherFilesInFolder(
+                    $projectId,
+                    $project->getUserId(),
+                    $project->getGroupKey(),
+                    array_map(static fn (array $pair): int => (int) $pair[0]->getId(), $drop),
+                    ProjectSortContext::FILES_LISTED,
+                ),
+            );
+            $replies = 1 === \count($drop)
+                ? [$this->sorter->decide($user, $file->getFileName(), $file->getFileType(), $file->getFileText(), $context)]
+                : $this->drops->decide($user, array_map(
+                    static fn (array $pair): array => ['name' => $pair[0]->getFileName(), 'kind' => $pair[0]->getFileType(), 'text' => $pair[0]->getFileText()],
+                    $drop,
+                ), $context);
+            foreach ($drop as $i => [, $placed]) {
+                $reply = $replies[$i] ?? ProjectSortReply::none();
+                if (null !== $reply->group || null !== $reply->summary) {
+                    $placed->sortByAi($reply->group, $reply->summary);
+                }
+            }
+            $this->em->flush();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * The other read files the same person added that wait for the sorter,
+     * the oldest first.
+     *
+     * @return list<array{0: File, 1: ProjectFile}>
+     */
+    private function others(Project $project, File $file, ProjectFile $row): array
+    {
+        $out = [];
+        foreach ($this->rows->unplacedBy((int) $project->getId(), $row->getAddedBy(), self::UNPLACED_SCANNED) as $other) {
+            if (\count($out) >= ProjectDropSorter::FILES_PER_CALL - 1) {
+                break;
+            }
+            if ($other->getFileId() === (int) $file->getId() || !self::waits($other)) {
+                continue;
+            }
+            $otherFile = $this->files->find($other->getFileId());
+            if ($otherFile instanceof File
+                && $otherFile->getUserId() === $project->getUserId()
+                && $otherFile->getGroupKey() === $project->getGroupKey()
+                && File::VECTOR_STATE_VECTORIZED === $otherFile->getVectorState()
+            ) {
+                $out[] = [$otherFile, $other];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Handed to the sorter not long ago, and neither a person nor the sorter
+     * has placed it since.
+     */
+    private static function waits(ProjectFile $row): bool
+    {
+        return ProjectFile::BY_AI === $row->getGroupBy()
+            && null === $row->getGroup()
+            && null === $row->getParentFileId()
+            && null !== $row->getReadQueuedAt()
+            && $row->getReadQueuedAt() >= time() - ProjectSourcePresenter::SORT_STALE_SECONDS;
+    }
+}

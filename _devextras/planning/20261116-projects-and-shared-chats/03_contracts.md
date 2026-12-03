@@ -1217,11 +1217,15 @@ file, with the project and with the account (`ProjectEraser`, G29).
 
 ### 20.4 Groups and the "Read:" line
 
-- After a file is read and indexed, one unit on `async_ai_low` makes one
-  call of the person's sort model with a structured answer
-  `{group, summary}`. Input: the file's name and kind, the first 2,000
-  characters of its text or description, the project's groups and the
-  project's language.
+- After a file is read and indexed, its unit on `async_index` places it.
+  The files of one person that wait in the project are placed in **one
+  call** of that person's sort model (at most 20 files per call; changed
+  2026-12-03, owner), with a structured answer
+  `{groups, files: [{n, group, summary}]}`. A file that comes alone gets
+  a call of its own with `{group, summary}`. Input: each file's name and
+  kind, the first 2,000 characters of its text or description, the
+  project's groups, the other files with the group each has, and the
+  person's language. Files of two people never share a call.
 - The group is one of the project's groups or a new name of one to three
   words. The answer is cleaned the way `FileGroupSorter` cleans it: one
   line, at most 64 characters, no control characters. An answer that

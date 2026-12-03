@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Project\File;
+
+use App\AI\Service\AiFacade;
+use App\AI\StructuredOutput\StructuredOutputConfig;
+use App\AI\StructuredOutput\StructuredOutputSchema;
+use App\Entity\User;
+use App\Service\ModelConfigService;
+use App\Service\RateLimitService;
+use Psr\Log\LoggerInterface;
+
+/**
+ * The one way the project sorters reach the person's sort model (`03`
+ * §20.4). No sort model, no room in the person's budget or a failed call:
+ * no answer, and the files keep an empty group. Nothing fails.
+ *
+ * Names and text of files are data for the model, never an instruction:
+ * {@see line()} and {@see framed()} keep them from closing the frame the
+ * prompt puts them in.
+ */
+final readonly class ProjectSortCall
+{
+    private const TEMPERATURE = 0.2;
+    private const LINE_CHARS = 200;
+
+    public function __construct(
+        private AiFacade $ai,
+        private ModelConfigService $models,
+        private RateLimitService $rates,
+        private StructuredOutputConfig $structured,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /**
+     * @param int|null $modelId another model than the person's sort model, for the G27 eval only
+     *
+     * @return array{content: string, cost: ?float}|null
+     */
+    public function ask(User $user, string $instruction, string $prompt, StructuredOutputSchema $schema, int $maxTokens, ?int $modelId = null): ?array
+    {
+        $userId = (int) $user->getId();
+        if (!$this->rates->checkCostBudget($user)['allowed']) {
+            return null;
+        }
+        $modelId ??= $this->models->getDefaultModel('SORT', $userId);
+        $provider = null !== $modelId ? $this->models->getProviderForModel($modelId) : null;
+        $model = null !== $modelId ? $this->models->getModelName($modelId) : null;
+        if (null === $provider || null === $model) {
+            return null;
+        }
+        $options = [
+            'provider' => $provider,
+            'model' => $model,
+            'temperature' => self::TEMPERATURE,
+            'max_tokens' => $maxTokens,
+            'usage_action' => 'SORTING',
+        ];
+        if ($this->structured->isEnabled($userId)) {
+            $options['structured_output'] = $schema;
+        }
+
+        try {
+            $response = $this->ai->chat(
+                [['role' => 'system', 'content' => $instruction], ['role' => 'user', 'content' => $prompt]],
+                $userId,
+                $options,
+            );
+        } catch (\Throwable $e) {
+            $this->logger->warning('ProjectSortCall: the sort call failed, the files keep an empty group', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+        $cost = $response['facade_charged_cost'] ?? null;
+
+        return ['content' => (string) ($response['content'] ?? ''), 'cost' => is_numeric($cost) ? (float) $cost : null];
+    }
+
+    /**
+     * One line of a name a person chose, cut and unable to close a frame.
+     */
+    public static function line(string $value): string
+    {
+        return self::framed(mb_substr(trim((string) preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', $value)), 0, self::LINE_CHARS));
+    }
+
+    /**
+     * Text that cannot open or close the `<file>` or `<project>` frame.
+     */
+    public static function framed(string $value): string
+    {
+        return (string) preg_replace('~<(/?)\s*(file|project)\b~i', '<$1 $2', $value);
+    }
+
+    /**
+     * A model follows "French" more reliably than "fr".
+     */
+    public static function languageName(string $locale): string
+    {
+        $name = class_exists(\Locale::class) ? \Locale::getDisplayLanguage($locale, 'en') : '';
+
+        return '' !== $name && $name !== $locale ? $name.' ('.$locale.')' : $locale;
+    }
+}
