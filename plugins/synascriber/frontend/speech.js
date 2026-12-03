@@ -305,6 +305,14 @@ export function tryCard(h, base, t, read, name) {
       data.text || (data.dropped === 'hallucination' ? t('try_filtered') : t('try_silence'))
   }
 
+  const card = h('div', { class: 'grid gap-2', 'data-testid': 'syn-try' }, [
+    h('div', { class: 'txt-primary text-sm font-semibold', text: t('try_title') }),
+    h('p', { class: QUIET, text: t('try_help') }),
+    h('div', { class: 'flex flex-wrap items-center gap-3' }, [record, choose, file]),
+    status,
+    heard,
+  ])
+
   let recorder = null
   // While the browser asks for the microphone, a second click must not
   // open a second one.
@@ -330,11 +338,24 @@ export function tryCard(h, base, t, read, name) {
       asking = false
       record.disabled = false
     }
+    // The app gives plugin pages no unmount hook: leaving the page or saving
+    // takes this card out of the document. Then the microphone goes off and
+    // nothing is sent, as there is no Stop button left to see.
+    if (!card.isConnected) {
+      stream.getTracks().forEach((track) => track.stop())
+      return
+    }
     const chunks = []
+    let discard = false
     recorder = new MediaRecorder(stream)
     recorder.addEventListener('dataavailable', (event) => chunks.push(event.data))
     let left = RECORD_SECONDS
     const tick = setInterval(() => {
+      if (!card.isConnected) {
+        discard = true
+        stop()
+        return
+      }
       left -= 1
       say(t('try_recording', { seconds: Math.max(left, 0) }))
       if (left <= 0) stop()
@@ -346,7 +367,7 @@ export function tryCard(h, base, t, read, name) {
         stream.getTracks().forEach((track) => track.stop())
         recorder = null
         record.textContent = t('try_record')
-        send(new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' }))
+        if (!discard) send(new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' }))
       },
       { once: true }
     )
@@ -361,11 +382,5 @@ export function tryCard(h, base, t, read, name) {
     if (picked) send(picked)
   })
 
-  return h('div', { class: 'grid gap-2', 'data-testid': 'syn-try' }, [
-    h('div', { class: 'txt-primary text-sm font-semibold', text: t('try_title') }),
-    h('p', { class: QUIET, text: t('try_help') }),
-    h('div', { class: 'flex flex-wrap items-center gap-3' }, [record, choose, file]),
-    status,
-    heard,
-  ])
+  return card
 }
