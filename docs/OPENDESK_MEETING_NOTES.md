@@ -47,6 +47,8 @@ Also put `helmfile/opendesk/synascriber-client.yaml.gotmpl` into the openDesk en
 
 Apply the Synaplan release and the Jitsi release. In a meeting, click **Meeting notes**, pick a language, and speak.
 
+The charts own the meeting-notes settings here. Every apply writes the speech server, the languages, the default language, captions and the transcriber secret again, and the charts' subtitles service uses that same secret. So change these in the charts' values, not on **Admin → Meeting notes**. Do not press **Generate a secret** on that page: a new secret cuts off the charts' subtitles service until the next apply writes the charts' secret back.
+
 ## Your own Jitsi
 
 Two people set this up, often in two organisations. Synaplan hands the Jitsi side one text with everything it needs.
