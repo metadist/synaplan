@@ -3,7 +3,7 @@
 
 # External Connections
 
-> **In this guide:** How to connect external cloud storage, calendars, mailboxes, and issue trackers so Synaplan's multi-task planner and Saved Tasks can read live data (`email_search`, `mcp_fetch`) and deliver generated files, emails, and calendar events (`nextcloud`, `folder`, `calendar`, `dropbox`, `outlook`, `mcp_action`).
+> **In this guide:** The file apps for OpenCloud, Nextcloud, and ownCloud.online (watches and RAG), and how to connect calendars, mailboxes, and issue trackers so the planner and Saved Tasks can read live data (`email_search`, `mcp_fetch`) and deliver generated files, emails, and calendar events (`nextcloud`, `folder`, `calendar`, `dropbox`, `outlook`, `mcp_action`).
 
 Connections let Synaplan reach systems you own — to read from them (Microsoft 365
 mail, IMAP mailboxes, MCP servers) or to deliver results into them (a cloud
@@ -18,6 +18,7 @@ and AI clients, through Synaplan and as you: see [Hub](HUB.md).
 
 | Connection | Auth Mechanism | Channel Word / Tool | Direction |
 | ---------- | -------------- | ------------------- | --------- |
+| **[File apps](#file-apps-opencloud-nextcloud-owncloudonline)** | Sign-in in the file app, linked to a Synaplan person, or one shared key | watches, knowledge folders | Read files into RAG; optional task on new files |
 | **[Nextcloud / ownCloud / WebDAV](#nextcloud--owncloud--generic-webdav-folder-delivery)** | App password | `nextcloud` / `folder` | Write (deliver generated files) |
 | **[CalDAV Calendar](#caldav-calendar-event-delivery)** | App password | `calendar` | Write (idempotent `.ics` event delivery) |
 | **[Dropbox](#dropbox-folder-delivery)** | OAuth 2.0 (offline refresh) | `dropbox` | Write (deliver generated files) |
@@ -27,11 +28,39 @@ and AI clients, through Synaplan and as you: see [Hub](HUB.md).
 
 ---
 
+## File apps (OpenCloud, Nextcloud, ownCloud.online)
+
+These three apps are how Synaplan works inside the file store. The files
+stay there. Synaplan receives a copy when the person asks, and keeps a
+knowledge folder searchable (RAG) when they watch a folder or a file.
+
+| App | Where it runs | Repository |
+| --- | ------------- | ---------- |
+| OpenCloud | OpenCloud 8.1 or newer (shared login, or one API key) | [synaplan-opencloud](https://github.com/metadist/synaplan-opencloud) |
+| Nextcloud | Nextcloud 33–35 | [synaplan-nextcloud](https://github.com/metadist/synaplan-nextcloud) |
+| ownCloud.online | ownCloud.online 11.0 | [synaplan-owncloud-online](https://github.com/metadist/synaplan-owncloud-online) |
+
+From a file, a person can summarize, translate, or ask a question. Adding
+the file to a knowledge folder (Nextcloud: **Add to Knowledge**; OpenCloud
+and ownCloud.online: **Make searchable by AI**) is what makes chat able to find
+it. Chat in Synaplan, and chat inside the file app, search that folder.
+Extraction, embeddings, and search are the pipeline in [RAG.md](RAG.md).
+
+**Watch** a folder or a file and the app keeps that knowledge up to date.
+New and changed files become searchable in the knowledge folder the person
+picked. The same dialog can instead run one of their saved tasks on new
+files. Synaplan stores the watch (`cloud:watch`). The app notices changes
+and uploads what Synaplan asks for. Each person also chooses a read ceiling:
+only what they watch, also folders they allow, or all of their files.
+
+The WebDAV connection in the next section delivers a file Synaplan generated
+into a folder. Watches and search live in these apps.
+
 ## Nextcloud / ownCloud / generic WebDAV (folder delivery)
 
-Delivers files into a folder on your own cloud. One adapter covers Nextcloud,
+Delivers a generated file into a folder on your own cloud. One adapter covers Nextcloud,
 ownCloud and any WebDAV server — Nextcloud is a preset, not a separate
-integration.
+integration. Search and watches are the [file apps](#file-apps-opencloud-nextcloud-owncloudonline) above.
 
 **Setup (Nextcloud preset):**
 

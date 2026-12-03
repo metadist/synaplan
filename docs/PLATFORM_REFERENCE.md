@@ -117,7 +117,7 @@ curl -fsSL https://raw.githubusercontent.com/metadist/synaplan/main/install.sh |
 | **Quickstart (lite)** | `deploy/quickstart/compose.lite.yaml` | ~3.2 GB | Published image, 6 runtime containers (no git clone, no `.env`; shares volumes with `compose.yaml`) |
 | **+ local AI** | `COMPOSE_PROFILES=local-ai make up` | ~5 GB | Adds Ollama and the `bge-m3` embedding model on your own hardware (local chat model optional, +~14 GB) |
 | **Production** | `install.sh --mode server` or `deploy/` compose + scripts | published image | Self-host on a Linux server — see [Installation](INSTALLATION.md) |
-| **Kubernetes** | [synaplan-charts](https://github.com/metadist/synaplan-charts) | published image | Helm-based cluster deployments for partners and enterprises |
+| **Kubernetes** | [synaplan-charts](https://github.com/metadist/synaplan-charts) | published image | Free Helm charts (Apache-2.0) for any cluster |
 
 **Public sector & sovereign cloud (EU/CH):** [synaplan.eu](https://www.synaplan.eu/) covers openDesk, Nextcloud and OpenCloud deployments, on-premises or in an EU cloud.
 
@@ -316,11 +316,11 @@ Everything below is the same platform, packaged for different homes. Pick what f
 | Project | What it is |
 |---------|------------|
 | **[synaplan](https://github.com/metadist/synaplan)** | The platform itself (this repo): backend, frontend, widget, plugins, dev stack, and the `deploy/` production contract with Elestio, AWS Marketplace, and Umbrel adapters |
-| **[synaplan-charts](https://github.com/metadist/synaplan-charts)** | Helm charts for Kubernetes — for partners and enterprises running K8s clusters |
+| **[synaplan-charts](https://github.com/metadist/synaplan-charts)** | Free Helm charts (Apache-2.0) for Kubernetes: Synaplan, optional speech-to-text, Jitsi meeting notes, and the Nextcloud and OpenCloud apps |
 | **[Mobile apps](https://github.com/metadist/synaplan-apps)** | Native iOS and Android — [App Store](https://apps.apple.com/app/id6784278288?ct=github-readme) · [Google Play](https://play.google.com/store/apps/details?id=com.synaplan.app&referrer=utm_source%3Dgithub-readme) |
 | **[synaplan-desktop](https://github.com/metadist/synaplan-desktop)** | Synaplan Desktop — pair a computer and run skills on it. No installer yet; build from source. |
 | **[Synamail](https://github.com/metadist/Synamail)** | Outlook add-in (Web, new & classic, Mac) — Synaplan inside your mailbox |
-| **[synaplan-nextcloud](https://github.com/metadist/synaplan-nextcloud)** / **[synaplan-opencloud](https://github.com/metadist/synaplan-opencloud)** | Apps for Nextcloud / OpenCloud — use those files as AI knowledge while the file store stays in charge (ownCloud works via the built-in WebDAV connection) |
+| **[synaplan-nextcloud](https://github.com/metadist/synaplan-nextcloud)** / **[synaplan-opencloud](https://github.com/metadist/synaplan-opencloud)** / **[synaplan-owncloud-online](https://github.com/metadist/synaplan-owncloud-online)** | File apps for Nextcloud, OpenCloud, and ownCloud.online. Summarize, translate, and make a file searchable. A watch keeps the knowledge folder current when files change. A WebDAV connection can still deliver a generated file into a folder. |
 | **[synaplan-tts](https://github.com/metadist/synaplan-tts)** | Optional self-hosted text-to-speech service for voice output |
 | **[synaplan-base-php](https://github.com/metadist/synaplan-base-php)** | The base Docker image (FrankenPHP + gRPC + whisper.cpp) the platform builds on |
 | **[synaplan-sortx](https://github.com/metadist/synaplan-sortx)** | Document-sorting plugin and local tool |
