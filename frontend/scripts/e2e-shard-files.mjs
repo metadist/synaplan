@@ -12,7 +12,8 @@
 // weights gets the median weight, so a new spec is never left out; a stale
 // weight costs balance, not coverage.
 //
-// Refresh the weights from the JSON reports of a CI run (one per shard):
+// Refresh the weights from the JSON reports of a CI run (one per shard). The
+// reports of several runs give the median per file, which is steadier:
 //
 //   node scripts/e2e-shard-files.mjs --weights results-1.json results-2.json ...
 
@@ -111,18 +112,38 @@ function sumDurations(suites, into) {
   }
 }
 
-function writeWeights(reportPaths) {
-  const durations = new Map()
-  for (const path of reportPaths) {
-    sumDurations(JSON.parse(readFileSync(path, 'utf8')).suites, durations)
+/**
+ * One list of totals per file: a file runs in one shard, so the reports of a
+ * single CI run give one value each, and the reports of several runs give one
+ * value per run. The median keeps one slow run from skewing a weight.
+ *
+ * @param {Array<{suites?: object[]}>} reports Playwright JSON reports
+ * @returns {Record<string, number>} whole seconds per file, sorted by name
+ */
+export function weightsFromReports(reports) {
+  const totals = new Map()
+  for (const report of reports) {
+    const durations = new Map()
+    sumDurations(report.suites, durations)
+    for (const [file, duration] of durations) {
+      totals.set(file, [...(totals.get(file) ?? []), duration])
+    }
   }
-  if (durations.size === 0) throw new Error('the reports contain no test results')
   const weights = {}
-  for (const file of [...durations.keys()].sort()) {
-    weights[file] = Math.max(1, Math.round(durations.get(file) / 1000))
+  for (const file of [...totals.keys()].sort()) {
+    weights[file] = Math.max(1, Math.round(median(totals.get(file)) / 1000))
   }
+  return weights
+}
+
+function writeWeights(reportPaths) {
+  const weights = weightsFromReports(
+    reportPaths.map((path) => JSON.parse(readFileSync(path, 'utf8')))
+  )
+  const count = Object.keys(weights).length
+  if (count === 0) throw new Error('the reports contain no test results')
   writeFileSync(WEIGHTS_FILE, `${JSON.stringify(weights, null, 2)}\n`)
-  process.stderr.write(`wrote ${durations.size} weights to ${relative(FRONTEND, WEIGHTS_FILE)}\n`)
+  process.stderr.write(`wrote ${count} weights to ${relative(FRONTEND, WEIGHTS_FILE)}\n`)
 }
 
 function main(argv) {
