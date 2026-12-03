@@ -110,6 +110,7 @@ describe('live voice socket', () => {
       onStored: (role: 'user' | 'assistant', messageId: number, text: string) => {
         stored.push({ role, messageId, text })
       },
+      onTyped: () => undefined,
       onPlaybackIdle: () => undefined,
       onInterrupted: () => undefined,
       onWrapUp: () => undefined,
@@ -138,6 +139,7 @@ describe('live voice socket', () => {
       onState: () => undefined,
       onTranscript: () => undefined,
       onStored: () => undefined,
+      onTyped: () => undefined,
       onPlaybackIdle: () => undefined,
       onInterrupted: () => undefined,
       onWrapUp: () => undefined,

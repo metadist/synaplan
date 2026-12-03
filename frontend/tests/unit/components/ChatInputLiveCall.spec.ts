@@ -1,14 +1,17 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { computed, nextTick, ref } from 'vue'
 import ChatInput from '@/components/ChatInput.vue'
 
-// In a live conversation the composer stays as it is. Only two buttons change
-// their job: the microphone mutes the call and the live button ends it.
+// In a live conversation the composer stays as it is and stays usable: what
+// is typed or attached goes into the call. Two buttons change their job: the
+// microphone mutes the call and the live button ends it.
 
 const MIC_BUTTON = '[data-testid="btn-chat-voice"]'
 const LIVE_BUTTON = '[data-testid="btn-chat-live-voice"]'
+const SEND_BUTTON = '[data-testid="btn-chat-send"]'
+const INPUT = '[data-testid="input-chat-message"]'
 
 const webSpeechSupported = false
 let recorderOptions: { onStart?: () => void } = {}
@@ -19,6 +22,8 @@ const showWarning = vi.fn()
 const live = vi.hoisted(() => ({
   phase: null as unknown as { value: string },
   muted: null as unknown as { value: boolean },
+  typing: null as unknown as { value: boolean },
+  sendTyped: vi.fn(),
   end: vi.fn(),
   toggleMute: vi.fn(),
   press: vi.fn(),
@@ -28,6 +33,7 @@ vi.mock('@/composables/useLiveVoice', () => ({
   useLiveVoice: () => {
     live.phase = ref('idle')
     live.muted = ref(false)
+    live.typing = ref(false)
     return {
       phase: live.phase,
       active: computed(() => live.phase.value !== 'idle'),
@@ -51,6 +57,8 @@ vi.mock('@/composables/useLiveVoice', () => ({
       end: live.end,
       toggleMute: live.toggleMute,
       dismiss: vi.fn(),
+      typing: live.typing,
+      sendTyped: live.sendTyped,
     }
   },
 }))
@@ -129,7 +137,13 @@ const mountInput = (): VueWrapper =>
         // Needs a real `focus`: the component focuses the textarea after a
         // transcript lands, and a bare stub turns that into an unhandled
         // rejection that has nothing to do with the behaviour under test.
-        Textarea: { template: '<textarea />', methods: { focus() {} } },
+        Textarea: {
+          props: ['modelValue'],
+          emits: ['update:modelValue'],
+          template:
+            '<textarea :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+          methods: { focus() {} },
+        },
         LiveMuteIcon: { template: '<i data-testid="icon-live-mute" />' },
         LiveVoicePanel: { template: '<div data-testid="panel-live-voice" />' },
         CommandPalette: true,
@@ -149,11 +163,15 @@ const mountInput = (): VueWrapper =>
 describe('ChatInput in a live conversation', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    // A draft one test left in the composer must not open the next one with text.
+    localStorage.clear()
+    sessionStorage.clear()
     recorderOptions = {}
     void recorderOptions
     void resolveTranscription
     live.end.mockClear()
     live.toggleMute.mockClear()
+    live.sendTyped.mockReset().mockResolvedValue(true)
   })
 
   const call = async (): Promise<VueWrapper> => {
@@ -168,10 +186,59 @@ describe('ChatInput in a live conversation', () => {
 
     expect(wrapper.find('[data-testid="input-chat-message"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="panel-live-voice"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="input-chat-message"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get(INPUT).attributes('disabled')).toBeUndefined()
+    expect(wrapper.find(SEND_BUTTON).exists()).toBe(false)
     expect(wrapper.get('[data-testid="input-chat-message"]').attributes('placeholder')).toBe(
       'chatInput.liveVoice.composerHint'
     )
+  })
+
+  it('sends what is typed into the call and keeps the end button next to it', async () => {
+    const wrapper = await call()
+    await wrapper.get(INPUT).setValue('What is in my notes?')
+
+    expect(wrapper.get(LIVE_BUTTON).attributes('aria-label')).toBe('chatInput.liveVoice.end')
+    await wrapper.get(SEND_BUTTON).trigger('click')
+    await flushPromises()
+
+    expect(live.sendTyped).toHaveBeenCalledWith('What is in my notes?', [])
+    expect(wrapper.emitted('send')).toBeUndefined()
+    expect((wrapper.get(INPUT).element as HTMLTextAreaElement).value).toBe('')
+    expect(live.end).not.toHaveBeenCalled()
+  })
+
+  it('still sends while the open transcript bubble of the call streams', async () => {
+    const wrapper = await call()
+    await wrapper.setProps({ isStreaming: true })
+    await wrapper.get(INPUT).setValue('And the second file?')
+
+    expect(wrapper.get(SEND_BUTTON).attributes('aria-label')).toBe('chatInput.send')
+    await wrapper.get(SEND_BUTTON).trigger('click')
+    await flushPromises()
+
+    expect(live.sendTyped).toHaveBeenCalledWith('And the second file?', [])
+    expect(wrapper.emitted('stop')).toBeUndefined()
+  })
+
+  it('keeps the text when the call did not take the message', async () => {
+    live.sendTyped.mockResolvedValue(false)
+    const wrapper = await call()
+    await wrapper.get(INPUT).setValue('Hello')
+    await wrapper.get(SEND_BUTTON).trigger('click')
+    await flushPromises()
+
+    expect((wrapper.get(INPUT).element as HTMLTextAreaElement).value).toBe('Hello')
+  })
+
+  it('does not take a second message while the first one is being answered', async () => {
+    const wrapper = await call()
+    live.typing.value = true
+    await wrapper.get(INPUT).setValue('And another thing')
+
+    expect(wrapper.get(SEND_BUTTON).attributes('disabled')).toBeDefined()
+    await wrapper.get(SEND_BUTTON).trigger('click')
+    await flushPromises()
+    expect(live.sendTyped).not.toHaveBeenCalled()
   })
 
   it('turns the live button into the button that ends the call', async () => {

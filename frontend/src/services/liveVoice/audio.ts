@@ -1,4 +1,5 @@
 import { liveVoiceControls } from './control'
+import { readTypedFrame, type LiveTypedFrame } from './typedTurns'
 import type { ApiLoadedMessageRow } from '@/utils/messageMapper'
 import { guardMic, swapMicSource } from './micGuard'
 import { watchHeartbeat, whenSocketOpen } from './socket'
@@ -21,6 +22,8 @@ export interface LiveVoiceSocketHandlers {
   /** `answer` marks what Synaplan answered, as opposed to a reply the voice gave on its own. */
   onTranscript: (role: 'user' | 'assistant', text: string, final: boolean, answer: boolean) => void
   onStored: (role: 'user' | 'assistant', messageId: number, text: string) => void
+  /** What the sidecar says about a message the person typed into the call. */
+  onTyped: (frame: LiveTypedFrame) => void
   onPlaybackIdle: () => void
   onInterrupted: () => void
   onWrapUp: () => void
@@ -69,6 +72,8 @@ export interface LiveVoiceAudioSession {
   sendEnd: () => void
   /** What a render made is on the screen now; the voice may say so. */
   sendArtifactShown: (messageId: number) => void
+  /** A message typed into the call, with the ids of its files. False when the socket is not open. */
+  sendText: (id: string, text: string, fileIds: number[]) => boolean
   close: () => void
 }
 
@@ -371,6 +376,8 @@ export function applyControlMessage(
     handlers.onStored(role, message.messageId, message.text)
   }
   if (message.type === 'reply' && message.details) handlers.onReply(message.details)
+  const typed = readTypedFrame(message as Record<string, unknown>)
+  if (typed) handlers.onTyped(typed)
   if (message.type === 'artifact') {
     const artifact = liveVoiceArtifact(message.artifact)
     if (artifact) handlers.onArtifact(artifact)

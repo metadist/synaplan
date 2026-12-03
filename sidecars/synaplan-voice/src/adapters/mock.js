@@ -17,6 +17,7 @@ export function createMockAdapter(dialect) {
   const adapter = {
     dialect,
     injects: [],
+    spoken: [],
     closed: false,
     asked: false,
     on: (event, fn) => listen(listeners, event, fn),
@@ -51,6 +52,12 @@ export function createMockAdapter(dialect) {
         textInTokens: 5,
         textOutTokens: 8,
       })
+    },
+    /** The answer to a typed message: said without a question from the voice. */
+    speak(text) {
+      adapter.spoken.push(String(text ?? ''))
+      emit(listeners, 'transcript', { role: 'assistant', text: String(text ?? ''), final: true })
+      emit(listeners, 'audio', Buffer.from([1, 2, 3, 4]))
     },
     close() {
       adapter.closed = true

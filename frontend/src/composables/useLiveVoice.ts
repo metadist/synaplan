@@ -23,6 +23,7 @@ import { followLiveCall } from '@/services/liveVoice/callState'
 import { whileCurrent } from '@/services/liveVoice/handlers'
 import { noteLiveAnswer } from '@/services/liveVoice/answers'
 import { dropTakenBackTurn } from '@/services/liveVoice/takenBack'
+import { bindTyped, createTypedTurns, showTyped } from '@/services/liveVoice/typedTurns'
 import { LIVE_MIC_CONSTRAINTS } from '@/services/liveVoice/micGuard'
 import { keepScreenAwake } from '@/services/liveVoice/wakeLock'
 import { MAX_REDIALS, redialDelay } from '@/services/liveVoice/redial'
@@ -77,6 +78,12 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   const budgetWrap = ref(false)
   let audio: LiveVoiceAudioSession | null = null
   const shownArtifacts = createArtifactShownTracker(history, () => audio)
+  const typed = createTypedTurns({
+    session: () => audio,
+    show: (text, files) => showTyped(history, incognito.active, text, files, spokenLocalIds),
+    bind: (localId, messageId) => bindTyped(history, localId, messageId),
+    refused: (why) => notifyError(t(`chatInput.liveVoice.typed.${why}`)),
+  })
   let mic: MediaStream | null = null
   let audioContext: AudioContext | null = null
   let captureAbort: AbortController | null = null
@@ -245,6 +252,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   function teardown() {
     clearTimeout(connectTimer)
     shownArtifacts.stop()
+    typed.reset()
     clearTimeout(redialTimer)
     closeLiveTurns()
     const current = audio
@@ -372,6 +380,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
         onState: (state) => apply({ type: 'state', state }),
         onTranscript: showTurn,
         onStored: (role, messageId, text) => history.claimSpokenMessage(role, messageId, text),
+        onTyped: typed.onFrame,
         onReply: (details) => history.attachSpokenReply(details),
         onArtifact: (artifact) => void showArtifact(artifact),
         onPlaybackIdle: () => apply({ type: 'audio_idle' }),
@@ -566,5 +575,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     end,
     toggleMute,
     dismiss,
+    typing: typed.typing,
+    sendTyped: typed.send,
   }
 }

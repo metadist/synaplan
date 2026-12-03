@@ -328,7 +328,14 @@
     },
     "dictationUnavailable": "Voice dictation is not available on this server.",
     "liveVoice": {
-      "composerHint": "Live conversation running. Just talk.",
+      "composerHint": "Live conversation running. Talk or type.",
+      "typed": {
+        "too_long": "That message is too long for a live conversation. Shorten it and send it again.",
+        "too_many_files": "A message in a live conversation takes up to 10 files. Remove some and send it again.",
+        "busy": "Your last message is still being answered. Send this one in a moment.",
+        "invalid": "That message could not be sent. Check it and try again.",
+        "failed": "The message did not reach the conversation. It is still in the field. Try again."
+      },
       "button": "Start a live conversation",
       "consentTitle": "Allow a live conversation",
       "consentBody": "Your voice goes to {company} while you talk. Talking uses the same monthly usage budget as chat. Press End to stop. The transcript is saved in this chat.",

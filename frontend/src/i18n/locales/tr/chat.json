@@ -325,7 +325,14 @@
     },
     "dictationUnavailable": "Sesli dikte bu sunucuda kullanılamıyor.",
     "liveVoice": {
-      "composerHint": "Canlı görüşme sürüyor. Sadece konuşun.",
+      "composerHint": "Canlı görüşme sürüyor. Konuşun veya yazın.",
+      "typed": {
+        "too_long": "Bu mesaj canlı görüşme için çok uzun. Kısaltıp yeniden gönderin.",
+        "too_many_files": "Canlı görüşmedeki bir mesaj en fazla 10 dosya alır. Birkaçını kaldırıp yeniden gönderin.",
+        "busy": "Son mesajınız hâlâ yanıtlanıyor. Bunu birazdan gönderin.",
+        "invalid": "Bu mesaj gönderilemedi. Kontrol edip yeniden deneyin.",
+        "failed": "Mesaj görüşmeye ulaşmadı. Hâlâ alanda duruyor. Yeniden deneyin."
+      },
       "button": "Canlı konuşma başlat",
       "consentTitle": "Canlı konuşmaya izin ver",
       "consentBody": "Konuşurken sesiniz {company} şirketine gider. Konuşmak, sohbetle aynı aylık kullanım bütçesini kullanır. Durdurmak için Bitir’e basın. Döküm bu sohbete kaydedilir.",

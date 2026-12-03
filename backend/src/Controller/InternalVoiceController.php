@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Exception\VoiceLiveRejectedException;
 use App\Service\Voice\VoiceLiveArtifactState;
 use App\Service\Voice\VoiceLiveInternalAuth;
+use App\Service\Voice\VoiceLiveQuestion;
 use App\Service\Voice\VoiceLiveSessionService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Exception\JsonException;
@@ -59,7 +60,7 @@ final class InternalVoiceController extends AbstractController
         try {
             $this->auth->assertValid($request);
             $body = $this->body($request);
-            $question = is_string($body['question'] ?? null) ? $body['question'] : '';
+            $question = VoiceLiveQuestion::fromBody($body);
             if (true !== ($body['stream'] ?? false)) {
                 return $this->json($this->sessions->delegate($id, $question));
             }

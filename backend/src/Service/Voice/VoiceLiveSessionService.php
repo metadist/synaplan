@@ -384,9 +384,9 @@ final readonly class VoiceLiveSessionService
     }
 
     /**
-     * @return array{text: string, facts: list<string>, artifact: array<string, mixed>|null}
+     * @return array{text: string, facts: list<string>, artifact: array<string, mixed>|null, messageId?: int}
      */
-    public function delegate(int $sessionId, string $question): array
+    public function delegate(int $sessionId, VoiceLiveQuestion $question): array
     {
         return $this->delegation->answer($this->openSession($sessionId), $question);
     }
@@ -394,9 +394,9 @@ final readonly class VoiceLiveSessionService
     /**
      * Checks the session now; the answer runs once the caller takes sentences.
      *
-     * @return \Closure(\Closure(string): void): array{text: string, facts: list<string>, artifact: array<string, mixed>|null}
+     * @return \Closure(\Closure(string): void): array{text: string, facts: list<string>, artifact: array<string, mixed>|null, messageId?: int}
      */
-    public function delegateInSentences(int $sessionId, string $question): \Closure
+    public function delegateInSentences(int $sessionId, VoiceLiveQuestion $question): \Closure
     {
         $session = $this->openSession($sessionId);
 

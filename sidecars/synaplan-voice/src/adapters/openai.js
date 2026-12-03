@@ -106,6 +106,10 @@ export function createOpenAiAdapter({
       lastInjectAt = Date.now()
       send(liveAnnouncement(text, ++announced))
     },
+    speak(text) {
+      lastInjectAt = Date.now()
+      for (const frame of liveAnswer(text, () => ++announced)) send(frame)
+    },
     async close() {
       const wait = Date.now() - lastInjectAt < 500 ? 500 - (Date.now() - lastInjectAt) : 0
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
@@ -190,6 +194,10 @@ export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket, pin
       lastInjectAt = Date.now()
       send(liveAnnouncement(text, ++announced))
     },
+    speak(text) {
+      lastInjectAt = Date.now()
+      for (const frame of liveAnswer(text, () => ++announced)) send(frame)
+    },
     async close() {
       const wait = Date.now() - lastInjectAt < 500 ? 500 - (Date.now() - lastInjectAt) : 0
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
@@ -249,6 +257,23 @@ export function liveAnnouncement(text, number) {
     delegation_id: null,
     content: commentaryChunks(text)[0],
   }
+}
+
+/**
+ * Synaplan's answer to a message the person typed into the call. Nobody
+ * asked through the voice, so there is no delegation to answer on: the
+ * whole answer goes out as commentary of its own, in pieces of the size
+ * GPT-Live takes.
+ */
+export function liveAnswer(text, nextNumber) {
+  return commentaryChunks(text)
+    .filter((content) => content !== '')
+    .map((content) => ({
+      type: 'session.commentary.append',
+      event_id: `${ANNOUNCE_EVENT_PREFIX}${nextNumber()}`,
+      delegation_id: null,
+      content,
+    }))
 }
 
 function isAnnouncementError(event) {

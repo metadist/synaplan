@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Voice;
 use App\AI\Catalog\ProviderCatalog;
 use App\AI\Credential\ProviderKeyStore;
 use App\DTO\CostResult;
+use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\User;
@@ -15,6 +16,7 @@ use App\Exception\VoiceLiveRejectedException;
 use App\Module\Probe\SidecarHealthProbeInterface;
 use App\Module\Sidecar\LiveVoiceModule;
 use App\Repository\ConfigRepository;
+use App\Repository\FileRepository;
 use App\Repository\ModelRepository;
 use App\Repository\UserRepository;
 use App\Service\Infrastructure\RedisService;
@@ -22,11 +24,13 @@ use App\Service\Message\MessageProcessor;
 use App\Service\ModelConfigService;
 use App\Service\Usage\CostCalculationService;
 use App\Service\Voice\VoiceLiveArtifact;
+use App\Service\Voice\VoiceLiveAttachments;
 use App\Service\Voice\VoiceLiveCompatibleEndpoint;
 use App\Service\Voice\VoiceLiveConcurrency;
 use App\Service\Voice\VoiceLiveDelegationService;
 use App\Service\Voice\VoiceLiveInstructions;
 use App\Service\Voice\VoiceLiveInternalAuth;
+use App\Service\Voice\VoiceLiveQuestion;
 use App\Service\Voice\VoiceLiveTicketService;
 use App\Service\Voice\VoiceLiveUsageService;
 use App\Service\Voice\VoiceTranscriptWriter;
@@ -210,7 +214,7 @@ final class VoiceLiveGatewayTest extends TestCase
         );
 
         $session = (new VoiceSession())->setUserId(4)->setStatus('live');
-        $answer = $service->answer($session, 'What time is it?');
+        $answer = $service->answer($session, VoiceLiveQuestion::spoken('What time is it?'));
 
         self::assertSame('It is four.', $answer['text']);
         self::assertSame([], $answer['facts']);
@@ -255,7 +259,7 @@ final class VoiceLiveGatewayTest extends TestCase
         $said = [];
         $answer = $service->answer(
             (new VoiceSession())->setUserId(4)->setStatus('live'),
-            'When do the shops close?',
+            VoiceLiveQuestion::spoken('When do the shops close?'),
             static function (string $sentence) use (&$said): void {
                 $said[] = $sentence;
             },
@@ -287,9 +291,92 @@ final class VoiceLiveGatewayTest extends TestCase
         )->willReturn(null);
 
         $service = new VoiceLiveDelegationService($processor, $usage, $transcripts, $costs, $this->createStub(ModelConfigService::class), $users, new NullLogger());
-        $answer = $service->answer((new VoiceSession())->setUserId(4)->setStatus('live'), 'What time is it?');
+        $answer = $service->answer((new VoiceSession())->setUserId(4)->setStatus('live'), VoiceLiveQuestion::spoken('What time is it?'));
 
         self::assertSame('It is four.', $answer['text']);
+    }
+
+    public function testATypedMessageIsStoredAsItsOwnRowWithItsFilesAndNamesThatRow(): void
+    {
+        $stored = (new Message())->setUserId(4)->setDirection('IN')->setText('What is in this file?');
+        (new \ReflectionProperty($stored, 'id'))->setValue($stored, 41);
+        $file = (new File())->setUserId(4);
+
+        $processor = $this->createMock(MessageProcessor::class);
+        $processor->expects($this->once())->method('process')->with(
+            self::callback(static fn (Message $message): bool => $message === $stored && [$file] === $message->getFiles()->toArray()),
+        )->willReturn([
+            'success' => true,
+            'response' => ['content' => 'It is an invoice.', 'usage' => [], 'metadata' => ['model_id' => 5]],
+        ]);
+        $usage = $this->createStub(VoiceLiveUsageService::class);
+        $usage->method('isIncognito')->willReturn(false);
+        $usage->method('chargedAmount')->willReturn('0.000000');
+        $costs = $this->createStub(CostCalculationService::class);
+        $costs->method('calculateCost')->willReturn(new CostResult('0', '0', '0', '0', [], 0));
+        $user = (new User())->setMail('voice@synaplan.internal');
+        (new \ReflectionProperty($user, 'id'))->setValue($user, 4);
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($user);
+
+        $transcripts = $this->createMock(VoiceTranscriptWriter::class);
+        $transcripts->expects($this->never())->method('record');
+        $transcripts->expects($this->once())->method('recordTyped')->with($this->isInstanceOf(VoiceSession::class), 'What is in this file?')->willReturn($stored);
+        $files = $this->createMock(FileRepository::class);
+        $files->expects($this->once())->method('findByUserAndIds')->with(4, [12])->willReturn([$file]);
+
+        $service = new VoiceLiveDelegationService(
+            $processor,
+            $usage,
+            $transcripts,
+            $costs,
+            $this->createStub(ModelConfigService::class),
+            $users,
+            new NullLogger(),
+            attachments: new VoiceLiveAttachments($files, new NullLogger()),
+        );
+        $answer = $service->answer(
+            (new VoiceSession())->setUserId(4)->setStatus('live'),
+            VoiceLiveQuestion::fromBody(['question' => 'What is in this file?', 'typed' => true, 'fileIds' => [12]]),
+        );
+
+        self::assertSame('It is an invoice.', $answer['text']);
+        self::assertSame(41, $answer['messageId']);
+    }
+
+    public function testASpokenQuestionNamesNoRowAndTakesNoFiles(): void
+    {
+        $processor = $this->createStub(MessageProcessor::class);
+        $processor->method('process')->willReturn([
+            'success' => true,
+            'response' => ['content' => 'It is four.', 'usage' => [], 'metadata' => ['model_id' => 5]],
+        ]);
+        $usage = $this->createStub(VoiceLiveUsageService::class);
+        $usage->method('isIncognito')->willReturn(true);
+        $costs = $this->createStub(CostCalculationService::class);
+        $costs->method('calculateCost')->willReturn(new CostResult('0', '0', '0', '0', [], 0));
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn((new User())->setMail('voice@synaplan.internal'));
+        $files = $this->createMock(FileRepository::class);
+        $files->expects($this->never())->method('findByUserAndIds');
+
+        $service = new VoiceLiveDelegationService(
+            $processor,
+            $usage,
+            $this->createStub(VoiceTranscriptWriter::class),
+            $costs,
+            $this->createStub(ModelConfigService::class),
+            $users,
+            new NullLogger(),
+            attachments: new VoiceLiveAttachments($files, new NullLogger()),
+        );
+        $answer = $service->answer(
+            (new VoiceSession())->setUserId(4)->setStatus('live'),
+            VoiceLiveQuestion::fromBody(['question' => 'What time is it?', 'fileIds' => [12]]),
+        );
+
+        self::assertSame('It is four.', $answer['text']);
+        self::assertArrayNotHasKey('messageId', $answer);
     }
 
     public function testADelegatedAnswerRemembersBothModelsForTheSpokenReply(): void
@@ -343,7 +430,7 @@ final class VoiceLiveGatewayTest extends TestCase
         $transcripts->method('record')->willReturn(null);
 
         $service = new VoiceLiveDelegationService($processor, $usage, $transcripts, $costs, $this->createStub(ModelConfigService::class), $users, new NullLogger());
-        $answer = $service->answer((new VoiceSession())->setUserId(4)->setStatus('live'), 'What time is it?');
+        $answer = $service->answer((new VoiceSession())->setUserId(4)->setStatus('live'), VoiceLiveQuestion::spoken('What time is it?'));
 
         self::assertSame('It is four.', $answer['text']);
     }
@@ -388,7 +475,7 @@ final class VoiceLiveGatewayTest extends TestCase
             new NullLogger(),
             artifacts: $artifacts,
         );
-        $answer = $service->answer((new VoiceSession())->setUserId(4)->setStatus('live'), 'Draw a fox');
+        $answer = $service->answer((new VoiceSession())->setUserId(4)->setStatus('live'), VoiceLiveQuestion::spoken('Draw a fox'));
 
         self::assertSame('The image is ready. You can see it in the chat now.', $answer['text']);
         self::assertSame(['type' => 'image', 'state' => 'completed', 'messageId' => 501], $answer['artifact']);
@@ -420,7 +507,7 @@ final class VoiceLiveGatewayTest extends TestCase
             new NullLogger(),
             artifacts: $artifacts,
         );
-        $answer = $service->answer((new VoiceSession())->setUserId(4)->setStatus('live'), 'What time is it?');
+        $answer = $service->answer((new VoiceSession())->setUserId(4)->setStatus('live'), VoiceLiveQuestion::spoken('What time is it?'));
 
         self::assertSame('It is four.', $answer['text']);
         self::assertNull($answer['artifact']);

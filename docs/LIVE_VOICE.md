@@ -47,6 +47,7 @@ Connect to `wsUrl`. Send PCM16 mono as binary frames at `audio.inRate`. Send tex
 | `{ "type": "unmute" }` | Send audio again |
 | `{ "type": "interrupt" }` | Barge in |
 | `{ "type": "artifact_shown", "messageId" }` | The result of a render is on the screen; the voice may say it is ready |
+| `{ "type": "text", "id", "text", "fileIds" }` | A message the person typed into the call, with the ids of files they uploaded first. See "Typing in a call" |
 | `{ "type": "end" }` | The person hung up |
 | `{ "type": "ping" }` | Asks whether the sidecar is still there. Sent only after `ready` carried `heartbeat: true` |
 
@@ -63,6 +64,9 @@ The server sends:
 | `{ "type": "warn", "secondsLeft" }` | About a minute of budget left |
 | `{ "type": "wrap_up" }` | One goodbye sentence, then the socket closes |
 | `{ "type": "artifact", "artifact": { "type", "state", "messageId" } }` | Synaplan made a picture, video, audio or document. `messageId` is the chat row to show; an incognito call sends `row` instead |
+| `{ "type": "text_result", "id", "accepted", "reason" }` | Whether the sidecar took a typed message. `reason` is `invalid`, `too_long` or `busy` |
+| `{ "type": "text_stored", "id", "messageId" }` | The chat row a typed message became. Not sent in an incognito call |
+| `{ "type": "text_done", "id" }` | The answer to that typed message is on its way; the next one can be sent |
 | `{ "type": "ended", "reason" }`                                        | The conversation is over. A dropped tab may close before this frame arrives                                                   |
 
 Closing the socket without `end` is a dropped tab. The sidecar closes the provider and posts `network_lost`. A CarPlay client is the exception: the sidecar keeps the provider session for 20 seconds and the app reconnects with a fresh ticket for the same session. After 20 seconds it posts `network_lost`. A web or phone tab still ends immediately. Reasons are `user_end`, `idle`, `max_duration`, `limit_budget`, `provider_error`, `network_lost`, `capacity`, `admin_disabled`.
@@ -97,6 +101,18 @@ The voice answers small talk on its own ("Hello, how are you?") and asks Synapla
 The chat title is written by the transcript callback, not while the caller waits for the answer.
 
 A picture, video or document cannot be spoken. Synaplan stores it as the same reply the typed chat shows (file, background-job banner, prompt, models and cost) and returns a short English sentence instead of the storage marker, for example "I am creating the image now. It will appear in the chat in a moment." The voice model says it in the language being spoken. The delegate response carries `artifact` (`type`, `state`, `messageId`); the sidecar forwards it as the `artifact` frame and the browser inserts that row after the question. A background render is moved to that row, so its banner resolves and the jobs tray shows it. The render is billed like a typed one (`IMAGES`, `VIDEOS`, `AUDIOS`), not on the `VOICE_LIVE` row. An incognito call stores nothing and sends the row itself. While a render started in the call is still running, the sidecar asks `POST /internal/voice/sessions/{id}/artifacts/{messageId}` every three seconds (at most four renders per call, at most 15 minutes each). The answer is `running`, `completed`, `failed`, or `unknown` for a row the session did not make. The browser reports `artifact_shown` once the result is on its screen (a picture after it has loaded), and the sidecar then asks at once instead of at the next poll. On `failed` the voice says so on its own. On `completed` it says so when the browser has reported the result, or after four seconds for a client that never reports: GPT-Live gets `session.commentary.append` with `delegation_id: null`, GPT-Realtime gets a system item and `response.create` once no reply is in progress and the person is not speaking. A provider that refuses the announcement loses only that sentence, not the call. Gemini Live, xAI and compatible endpoints do not announce yet. The browser cannot trigger an announcement. With background jobs turned off, a render can outlast Gemini's 20-second tool timeout; the message still appears, only the spoken sentence may be generic.
+
+## Typing in a call
+
+The composer stays usable while a call runs. A message typed there, with or without files, is answered by Synaplan like a spoken question and the voice says the answer. The page uploads a file the usual way first and sends only its id.
+
+The page sends `text` with a handle of its own (`id`, up to 64 letters, digits, `-` or `_`). The sidecar answers `text_result` at once. It refuses a frame it cannot use (`invalid`: no text and no file, an id that is not a positive whole number, more than 10 files), a text over 32,000 characters (`too_long`), and a second message while the first one is still being answered (`busy`). The page clears the composer and draws the person's bubble only after `accepted: true`; a refused message stays in the field and a notice says why.
+
+An accepted message goes to `POST /internal/voice/sessions/{id}/delegate` with `typed: true` and `fileIds`. Synaplan stores it as its own `MESSAGES` row (meta `voice_typed`), never folded into a spoken turn, and attaches only files the caller owns; any other id is dropped and logged as a count. File ids are read from a typed request only. The response carries `messageId`, which the sidecar forwards as `text_stored` so the buttons under the bubble work. An incognito call stores no row and leaves a staged file staged.
+
+The answer is handed to the voice to say: GPT-Live gets `session.commentary.append` with `delegation_id: null`, GPT-Realtime a system item and `response.create`. Gemini Live, xAI and compatible endpoints cannot be handed a sentence, so the sidecar writes the answer into the chat as an assistant transcript (`answer: true`) and the call keeps listening. A typed message does not interrupt a reply that is being spoken.
+
+The model, reasoning level, tool badge, knowledge folder and quote of the composer are not carried over the socket. A typed message in a call uses the person's defaults, like a spoken one.
 
 ## Direct connection
 

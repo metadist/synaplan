@@ -15,7 +15,7 @@
   <div
     :class="[
       'chat-composer-sticky bg-chat-input-area',
-      { 'chat-composer-sticky--kb-open': keyboardOpen },
+      { 'chat-composer-sticky--kb-open': keyboardOpen, 'chat-composer-sticky--live': liveCall },
     ]"
     data-testid="comp-chat-input"
     @paste="handlePaste"
@@ -197,7 +197,6 @@
                 ref="textareaRef"
                 v-model="message"
                 :placeholder="composerPlaceholder"
-                :disabled="liveCall"
                 :rows="1"
                 class="flex-1 min-w-0"
                 data-testid="input-chat-message"
@@ -450,7 +449,7 @@
                 <Icon v-else icon="mdi:waveform" class="w-5 h-5" />
               </button>
               <button
-                v-else
+                v-if="liveCall ? liveDraft : !showLiveInSendSlot"
                 type="button"
                 :disabled="(!composerStopping && !canSend) || (researchRunning && researchStopping)"
                 class="h-[44px] min-w-[44px] flex items-center justify-center btn-primary !rounded-xl flex-shrink-0 transition-all"
@@ -1215,7 +1214,7 @@ const emit = defineEmits<{
 
 const acceptingSend = ref(false) // true while beforeSend is still deciding
 const canSend = computed(() => {
-  if (props.sendLocked || acceptingSend.value || liveCall.value) {
+  if (props.sendLocked || acceptingSend.value || (liveCall.value && liveTyping.value)) {
     return false
   }
   const trimmedMessage = message.value.trim()
@@ -1405,7 +1404,7 @@ const stopDictation = (options: { keepText: boolean }) => {
 }
 
 const sendMessage = async () => {
-  if (isStreaming.value) {
+  if (isStreaming.value && !liveCall.value) {
     warning(t('chatInput.waitForStreaming'))
     return
   }
@@ -1451,7 +1450,8 @@ const sendMessage = async () => {
     quotedMessageId: props.quote?.messageId || undefined,
     ...(summarizeArmed.value ? { language: summarizeLanguage.value } : {}),
   }
-  emit('send', messageToSend, options)
+  if (!liveCall.value) emit('send', messageToSend, options)
+  else if (!(await liveSendTyped(query, uploadedFiles.value))) return
   disarmSummarize()
   message.value = ''
   uploadedFiles.value = []
@@ -2116,6 +2116,8 @@ const {
   end: liveEnd,
   toggleMute: liveToggleMute,
   dismiss: liveDismiss,
+  typing: liveTyping,
+  sendTyped: liveSendTyped,
 } = useLiveVoice((budget) => emit('budgetBlocked', liveBudgetResult(budget)))
 reportLiveCall(livePhase)
 
@@ -2127,7 +2129,8 @@ const {
   onLivePress,
   onSendSlot,
 } = useComposerStop({
-  streaming: isStreaming,
+  // In a call the open transcript bubble streams the whole time; that is not a reply to stop.
+  streaming: computed(() => isStreaming.value && livePhase.value === 'idle'),
   guest: isGuestMode,
   hasText: computed(() => message.value.trim().length > 0),
   hasAttachment: computed(() => uploadedFiles.value.length > 0 || pastedBlocks.value.length > 0),
@@ -2161,6 +2164,10 @@ const liveStage = computed<LiveVoiceStageState | null>(() => {
 
 /** A call is running: the microphone button mutes it and the live button ends it. */
 const liveCall = computed(() => liveStage.value !== null)
+/** Something typed or attached during a call: the send button joins the end button. */
+const liveDraft = computed(
+  () => message.value.trim() !== '' || uploadedFiles.value.length + pastedBlocks.value.length > 0
+)
 const livePanel = computed(
   () => livePhase.value === 'ended' || (liveCall.value && liveBudgetWarn.value)
 )

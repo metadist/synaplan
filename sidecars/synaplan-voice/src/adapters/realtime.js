@@ -15,6 +15,13 @@ function emit(map, event, payload) {
 const ANNOUNCE_EVENT_PREFIX = 'announce_'
 
 /**
+ * How the voice says the answer to a message the person typed into the
+ * call. The answer is already written by Synaplan, so the voice must not
+ * look it up again or shorten it to a remark.
+ */
+export const TYPED_ANSWER_RULE = 'The user typed a message into the chat and Synaplan answered it. Say this answer to the user now, in the language of the conversation. Keep every fact, add nothing, and do not call a tool:'
+
+/**
  * OpenAI Realtime dialect, shared by GPT-Realtime and xAI Grok Voice.
  * Facts go through consult_synaplan. Token usage is accumulated across
  * responses. xAI does not report tokens; it counts text items instead and
@@ -204,6 +211,10 @@ export function createRealtimeAdapter({
       ? {
         announce(text) {
           waiting.push(`Tell the user this now, in one short sentence, in the language of the conversation: ${String(text ?? '')}`)
+          sayWaiting()
+        },
+        speak(text) {
+          waiting.push(`${TYPED_ANSWER_RULE}\n\n${String(text ?? '')}`)
           sayWaiting()
         },
       }

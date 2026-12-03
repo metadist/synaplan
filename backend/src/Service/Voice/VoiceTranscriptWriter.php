@@ -88,6 +88,29 @@ final readonly class VoiceTranscriptWriter
     }
 
     /**
+     * Stores a message the person typed into the call as its own row. It is
+     * never merged with what they said before it, and its text may be empty
+     * when the message is files only.
+     */
+    public function recordTyped(VoiceSession $session, string $text): ?Message
+    {
+        if ($this->usage->isIncognito($session) || null === $session->getChatId()) {
+            return null;
+        }
+        $chat = $this->em->find(Chat::class, $session->getChatId());
+        $user = $this->users->find($session->getUserId());
+        if (!$chat instanceof Chat || !$user instanceof User || $chat->getUserId() !== $user->getId()) {
+            return null;
+        }
+
+        $message = $this->newTurn($session, $chat, $user, ['role' => 'user', 'text' => $text, 'startMs' => 0, 'endMs' => 0]);
+        $message->setMeta('voice_typed', '1');
+        $this->em->persist($message);
+
+        return $this->finishTurn($session, $chat, $user, $message);
+    }
+
+    /**
      * Put the live model's usage since the previous reply on the latest
      * spoken answer. Returns that message only when something was added.
      */
@@ -136,6 +159,23 @@ final readonly class VoiceTranscriptWriter
             }
         }
 
+        $message = $this->newTurn($session, $chat, $user, $turn);
+
+        $this->em->persist($message);
+        $stored = $this->finishTurn($session, $chat, $user, $message);
+        $this->logger->info('Live voice transcript turn stored', [
+            'session_id' => $session->getId(),
+            'role' => $turn['role'],
+        ]);
+
+        return $stored;
+    }
+
+    /**
+     * @param array{role: string, text: string, startMs: int, endMs: int} $turn
+     */
+    private function newTurn(VoiceSession $session, Chat $chat, User $user, array $turn): Message
+    {
         $locale = substr($user->getLocale(), 0, 2);
         $message = (new Message())
             ->setUserId((int) $user->getId())
@@ -151,7 +191,7 @@ final readonly class VoiceTranscriptWriter
             ->setTopic('CHAT')
             ->setLanguage(2 === strlen($locale) ? $locale : 'en')
             ->setText($turn['text'])
-            ->setDirection($direction)
+            ->setDirection('assistant' === $turn['role'] ? 'OUT' : 'IN')
             ->setStatus('complete')
             ->setFileText('');
         $message->setMeta('source', 'live_voice');
@@ -162,14 +202,7 @@ final readonly class VoiceTranscriptWriter
         $message->setMeta('start_ms', (string) $turn['startMs']);
         $message->setMeta('end_ms', (string) $turn['endMs']);
 
-        $this->em->persist($message);
-        $stored = $this->finishTurn($session, $chat, $user, $message);
-        $this->logger->info('Live voice transcript turn stored', [
-            'session_id' => $session->getId(),
-            'role' => $turn['role'],
-        ]);
-
-        return $stored;
+        return $message;
     }
 
     private function finishTurn(VoiceSession $session, Chat $chat, User $user, Message $message): Message
