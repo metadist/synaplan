@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { parseShard, partition } from '../frontend/scripts/e2e-shard-files.mjs'
+import { parseShard, partition, weightsFromReports } from '../frontend/scripts/e2e-shard-files.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const E2E = join(ROOT, 'frontend/tests/e2e')
@@ -58,6 +58,26 @@ test('a shard argument outside N/M is rejected', () => {
     assert.throws(() => parseShard(bad), /shard/)
   }
   assert.throws(() => partition(['a.spec.ts'], {}, 0), /shard count/)
+})
+
+test('weights are the median over runs, and a retry counts into its run', () => {
+  const report = (file, ...durations) => ({
+    suites: [
+      {
+        specs: [{ file, tests: [{ results: durations.map((duration) => ({ duration })) }] }],
+        suites: [{ specs: [{ file, tests: [{ results: [{ duration: 1000 }] }] }] }],
+      },
+    ],
+  })
+  const weights = weightsFromReports([
+    report('b.spec.ts', 9000),
+    report('a.spec.ts', 4000),
+    report('a.spec.ts', 59000),
+    report('a.spec.ts', 2000, 6000),
+    report('c.spec.ts', 100),
+  ])
+  assert.deepEqual(weights, { 'a.spec.ts': 9, 'b.spec.ts': 10, 'c.spec.ts': 1 })
+  assert.deepEqual(Object.keys(weights), ['a.spec.ts', 'b.spec.ts', 'c.spec.ts'])
 })
 
 test('every weight belongs to a spec file that exists', () => {
