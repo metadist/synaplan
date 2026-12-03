@@ -13,6 +13,7 @@ use App\Service\Branding\BrandingService;
 use App\Service\Desktop\DesktopAgentConfig;
 use App\Service\Document\DocumentToolsConfig;
 use App\Service\Feature\FeatureFlagEnv;
+use App\Service\File\Mail\MailFilesConfig;
 use App\Service\Iam\IamConfig;
 use App\Service\PlatformLink\PlatformLinksConfig;
 use App\Service\SavedTask\SavedTaskConfig;
@@ -105,7 +106,9 @@ final class ConfigControllerTest extends WebTestCase
         yield 'tool registry' => ['toolsRegistryEnabled', ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_REGISTRY_ENABLED, []];
         yield 'approvals' => ['toolsApprovalsEnabled', ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_APPROVALS_ENABLED, []];
         yield 'custom http tools' => ['toolsCustomHttpEnabled', ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_CUSTOM_HTTP_ENABLED, []];
+        yield 'hub' => ['toolsHubEnabled', ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_HUB_ENABLED, []];
         yield 'workflow builder' => ['workflowsBuilderEnabled', WorkflowsConfig::CONFIG_GROUP, WorkflowsConfig::KEY_BUILDER_ENABLED, []];
+        yield 'mail files' => ['mailFilesEnabled', MailFilesConfig::GROUP, MailFilesConfig::ENABLED, []];
     }
 
     /**

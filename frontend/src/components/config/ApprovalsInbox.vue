@@ -63,6 +63,10 @@ const openContext = (approval: Approval) => {
   }
   if (ref.kind === 'agent_publish' && ref.agentId) {
     void router.push({ path: `/ai/agents/${ref.agentId}` })
+    return
+  }
+  if (ref.kind === 'hub') {
+    void router.push({ path: '/apps/hub' })
   }
 }
 

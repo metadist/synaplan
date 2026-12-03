@@ -7,6 +7,7 @@ namespace App\Service\Model;
 use App\Entity\Config;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
+use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Model\Exception\InvalidModelSelectionException;
 use App\Service\ModelConfigService;
 use App\Service\Research\Run\ResearchConfig;
@@ -31,6 +32,7 @@ final readonly class RoutingModelsService
     private const SUMMARY = 'SUMMARIZE';
     private const READING = 'READ';
     private const CHECKING = 'VERIFY';
+    private const CHAT_TAG = 'chat';
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -38,6 +40,7 @@ final readonly class RoutingModelsService
         private ModelRepository $modelRepository,
         private ModelConfigService $modelConfigService,
         private ?ResearchConfig $researchConfig = null,
+        private ?GroupPolicyService $groupPolicyService = null,
     ) {
     }
 
@@ -97,7 +100,7 @@ final readonly class RoutingModelsService
             if (!array_key_exists($key, $payload)) {
                 continue;
             }
-            $validated[$setting] = $this->validateModelId($payload[$key]);
+            $validated[$setting] = $this->validateAgentModelId($userId, $payload[$key]);
         }
 
         foreach ($validated as $setting => $modelId) {
@@ -160,6 +163,30 @@ final readonly class RoutingModelsService
         $model = $this->modelRepository->find($modelId);
         if (!$model || 1 !== $model->getActive()) {
             throw InvalidModelSelectionException::unavailable();
+        }
+
+        return $modelId;
+    }
+
+    /**
+     * A planner or research slot takes a chat model the person may use: the
+     * same group allow-list the default models obey, so the API cannot pick
+     * a model the picker does not offer.
+     *
+     * @throws InvalidModelSelectionException
+     */
+    private function validateAgentModelId(int $userId, mixed $raw): ?int
+    {
+        $modelId = $this->validateModelId($raw);
+        if (null === $modelId) {
+            return null;
+        }
+        $model = $this->modelRepository->find($modelId);
+        if (!$model || self::CHAT_TAG !== strtolower($model->getTag())) {
+            throw InvalidModelSelectionException::notChat();
+        }
+        if (null !== $this->groupPolicyService && !$this->groupPolicyService->isModelAllowed($userId, $modelId)) {
+            throw InvalidModelSelectionException::notAllowed();
         }
 
         return $modelId;

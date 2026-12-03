@@ -3,7 +3,7 @@
 
 # Feature Flags & Module Gates
 
-> **In this guide:** How every platform feature flag resolves (`FEATURE_*` environment pin → per-user row → group policy → global `BCONFIG` row → code fallback), where each flag lives in the Admin UI, and how to hide unconfigured optional modules (`FEATURE_MODULES_GATE_<ID>`).
+> **In this guide:** How every platform feature flag resolves (`FEATURE_*` environment pin → per-user row → group policy → global `BCONFIG` row → code fallback), where each flag lives in the Admin UI, and how to close the API of unconfigured optional modules (`FEATURE_MODULES_GATE_<ID>`).
 
 Every feature that shipped in the September 2026 waves is behind a flag in
 `BCONFIG` (owner `0`). All of them are **on by default**: a fresh install seeds
@@ -36,8 +36,8 @@ spelling such as `true`, `false`, `1`, `0`, `on`, `off`, `yes`, `no`) is
 ignored rather than guessed.
 
 The variable name is derived from the `BCONFIG` key: `IAM.SHARING_ENABLED`
-becomes `FEATURE_IAM_SHARING_ENABLED`, `MODULES.GATE_TIKA` becomes
-`FEATURE_MODULES_GATE_TIKA`. The same name is the field key in the admin UI.
+becomes `FEATURE_IAM_SHARING_ENABLED`, `MODULES.GATE_WHATSAPP` becomes
+`FEATURE_MODULES_GATE_WHATSAPP`. The same name is the field key in the admin UI.
 
 Example for a Kubernetes values file that ships an instance without the
 Synaplan Desktop and without group policies:
@@ -86,7 +86,7 @@ deliberately off by default ([#2060](https://github.com/metadist/synaplan/issues
 | 5 | Secure compute (file work) | Chat card for short Python or Node file work. `/v1` gateways offer `code_execution` only with the `compute:run` API-key grant. Agents stay opted out until `code_run` is listed. Needs `COMPUTE_URL` + `COMPUTE_TOKEN` **and** this flag. Off = absent, no teaser. Local compose starts the sidecar and pins this on. | `COMPUTE.ENABLED` | `FEATURE_COMPUTE_ENABLED` | **on** (local compose / seed when sidecar env is set) | Wave 5 A3/B1, B2 |
 | 5 | File-work workspace | **Files → Workspace** and **Open workspace** on a finished run. One folder per user between runs. Off = B1/B2 ephemeral behaviour, no tab, no chip. Needs file work itself. | `COMPUTE.WORKSPACES_ENABLED` | `FEATURE_COMPUTE_WORKSPACES_ENABLED` | **on** (same rule as ENABLED) | Wave 5 B3 |
 | 5 | File-work websites | A run may fetch from a short, pinned list of public websites. Off = every run stays offline. Private addresses are always refused. Can only be switched on when the sidecar reports `features.egress: true`; the bundled sidecar does not yet. | `COMPUTE.EGRESS_ENABLED` | `FEATURE_COMPUTE_EGRESS_ENABLED` | **off** | Wave 5 B3 |
-| Intermezzo | Optional module gates | Hide an unconfigured module (Tika, Docling, SearXNG, Piper TTS, Collabora, WhatsApp, Stripe, mobile IAP, Google AI, Higgsfield, TheHive, local AI): its routes answer 404 and no card is shown | `MODULES.GATE_<ID>` | `FEATURE_MODULES_GATE_<ID>` | **On for new installs** for ids in `ModuleGateSeeder` (`DEFAULT_ON`); others **off** (visible with a "needs setup" state). Existing rows are never overwritten. | [#1815](https://github.com/metadist/synaplan/pull/1815), [#1816](https://github.com/metadist/synaplan/pull/1816), [#1817](https://github.com/metadist/synaplan/pull/1817) |
+| Intermezzo | Optional module gates | While a module with its own API routes is not configured (Collabora, WhatsApp, Telegram, Stripe, mobile IAP, compute, federation, live voice, Free API, capacity, projects, research, cloud files, openDesk transcription), those routes answer 404 `feature_not_configured` instead of failing when used. A configured module is never gated. Which cards the interface shows follows `configured` alone, not the gate. Modules without routes of their own (Tika, Docling, SearXNG, Piper TTS, office conversion, local AI, Google AI, Higgsfield, TheHive, C2PA signer, chat artifacts) have no switch on the Features tab. | `MODULES.GATE_<ID>` | `FEATURE_MODULES_GATE_<ID>` | **On for new installs** for ids in `ModuleGateSeeder` (`DEFAULT_ON`); others **off**. Existing rows are never overwritten. | [#1815](https://github.com/metadist/synaplan/pull/1815), [#1816](https://github.com/metadist/synaplan/pull/1816), [#1817](https://github.com/metadist/synaplan/pull/1817) |
 
 Two related switches keep their previous defaults on purpose:
 
@@ -103,12 +103,12 @@ Two related switches keep their previous defaults on purpose:
 | Users & sharing | `FEATURE_IAM_GROUPS_ENABLED`, `FEATURE_IAM_SHARING_ENABLED`, `FEATURE_IAM_USER_SEARCH_ENABLED`, `FEATURE_IAM_GROUP_POLICIES_ENABLED`, `FEATURE_IAM_DIRECTORY_SYNC_ENABLED` |
 | Agents | `FEATURE_AGENTS_ENABLED`, `FEATURE_AGENTS_ROUTABLE_ENABLED`, `FEATURE_BUNDLE_ENABLED` |
 | Saved tasks & watched pages | `FEATURE_WORKFLOWS_BUILDER_ENABLED`, `FEATURE_MULTITASK_URL_FETCH_ENABLED` |
-| Tools & approvals | `FEATURE_TOOLS_REGISTRY_ENABLED`, `FEATURE_TOOLS_APPROVALS_ENABLED`, `FEATURE_TOOLS_CUSTOM_HTTP_ENABLED` |
+| Tools & approvals | `FEATURE_TOOLS_REGISTRY_ENABLED`, `FEATURE_TOOLS_APPROVALS_ENABLED`, `FEATURE_TOOLS_CUSTOM_HTTP_ENABLED`, `FEATURE_TOOLS_HUB_ENABLED` |
 | Office documents | `FEATURE_DOCUMENT_TOOLS_ENABLED` |
 | Search | `FEATURE_SEARCH_AI_ENABLED` |
 | Desktop & partner platforms | `FEATURE_DESKTOP_AGENT_ENABLED`, `FEATURE_PLATFORM_LINKS_ENABLED` |
 | Processing → File work | `FEATURE_COMPUTE_ENABLED`, `FEATURE_COMPUTE_WORKSPACES_ENABLED`, `FEATURE_COMPUTE_EGRESS_ENABLED` |
-| Optional modules | `FEATURE_MODULES_GATE_<ID>` for every declared module |
+| Optional modules | `FEATURE_MODULES_GATE_<ID>` for every declared module that owns API routes |
 
 The non-boolean companions (directory claim path, group display names,
 everyone-shares policy, tool policies per class, approval expiry) stay on the
@@ -140,6 +140,17 @@ is a different thing: it decides whether the chat starts a research on its own,
 not whether research exists. It has no environment pin and needs Research on.
 
 See `docs/RESEARCH.md`.
+
+## Hub
+
+The hub is **on** (`TOOLS.HUB_ENABLED`, `FEATURE_TOOLS_HUB_ENABLED`). A new
+install seeds the row as `1`; an existing install has no row and reads the code
+fallback, which is on too, so no migration is involved. It is a kill switch:
+off hides **Apps → Hub** and the hub choice on the API key form,
+`/api/v1/hub/*` answers 404, and the MCP server lists no hub tools. Turning it
+on shares nothing by itself: each person still chooses what their apps may
+use, and every key needs a `hub:read` or `hub:write` scope. A group policy can
+switch it off for a group. See [HUB.md](HUB.md).
 
 ## For developers
 

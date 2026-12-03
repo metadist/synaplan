@@ -9,9 +9,28 @@ use App\Service\Usage\CostCalculationService;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Clock\NativeClock;
 
 class ModelCatalogTest extends TestCase
 {
+    /**
+     * These tests pin the prices the catalog rows author. A dated step in
+     * {@see \App\Model\ScheduledPriceSteps} replaces an authored price once
+     * its date has passed, so the clock is held before every step.
+     * ScheduledPriceStepsTest covers the prices after each date.
+     */
+    protected function setUp(): void
+    {
+        Clock::set(new MockClock(new \DateTimeImmutable('2026-11-30 00:00:00', new \DateTimeZone('UTC'))));
+    }
+
+    protected function tearDown(): void
+    {
+        Clock::set(new NativeClock());
+    }
+
     public function testFindByServiceAndProviderId(): void
     {
         $results = ModelCatalog::find('groq:qwen/qwen3.6-27b:chat');
@@ -820,7 +839,7 @@ class ModelCatalogTest extends TestCase
             'mistral-large-3' => ['mistral:mistral-large-2512', 0.05],
             'mistral-large-4' => ['mistral:mistral-large-4', 0.07],
             'gemini-3.8-flash' => ['google:gemini-3.8-flash', 0.075],
-            'gemini-4-argon' => ['google:gemini-4-argon', 0.10],
+            'gemini-4-argon' => ['google:gemini-4-argon', 0.20],
             'gemini-4-carbon' => ['google:gemini-4-carbon', 0.10],
             'gemini-4-hydrogen' => ['google:gemini-4-hydrogen', 0.075],
             'gemini-4-neon' => ['google:gemini-4-neon', 0.15],
@@ -1965,10 +1984,11 @@ class ModelCatalogTest extends TestCase
     }
 
     /**
-     * Gemini 4 Argon intro price through 2026-11-30: $2 / $10 per 1M, cached
-     * input 95% off ($0.10). One rate for the whole 1M window.
+     * Gemini 4 Argon is retired (Google routes it to Carbon from 2026-12-15).
+     * Its rows stay in the catalog, switched off, at the standard price that
+     * applies since 2026-12-01: $4 / $20 per 1M, cached input $0.20.
      */
-    public function testGemini4ArgonIsCataloguedAtTheIntroPrice(): void
+    public function testGemini4ArgonIsRetiredAtTheStandardPrice(): void
     {
         $chat = ModelCatalog::find('google:gemini-4-argon:chat');
         $vision = ModelCatalog::find('google:gemini-4-argon:pic2text');
@@ -1980,17 +2000,14 @@ class ModelCatalogTest extends TestCase
 
         foreach ([$chat[0], $vision[0]] as $row) {
             $this->assertSame('gemini-4-argon', $row['providerId']);
+            $this->assertSame(0, $row['active']);
+            $this->assertSame(0, $row['selectable']);
             $this->assertSame('per1M', $row['inUnit']);
             $this->assertSame('per1M', $row['outUnit']);
-            $this->assertEqualsWithDelta(2.0, (float) $row['priceIn'], 1e-9);
-            $this->assertEqualsWithDelta(10.0, (float) $row['priceOut'], 1e-9);
-            $this->assertEqualsWithDelta(0.10, (float) ($row['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+            $this->assertEqualsWithDelta(4.0, (float) $row['priceIn'], 1e-9);
+            $this->assertEqualsWithDelta(20.0, (float) $row['priceOut'], 1e-9);
+            $this->assertEqualsWithDelta(0.20, (float) ($row['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
         }
-
-        $this->assertContains('tool_use', $chat[0]['json']['features'] ?? []);
-        $this->assertSame('1048576', $chat[0]['json']['meta']['context_window'] ?? null);
-        $this->assertSame('medium', $chat[0]['json']['meta']['reasoning_effort_default'] ?? null);
-        $this->assertSame(65536, $chat[0]['json']['max_tokens'] ?? null);
     }
 
     /**

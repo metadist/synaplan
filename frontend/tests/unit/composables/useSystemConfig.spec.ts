@@ -3,6 +3,7 @@ import { defineComponent } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import type { ConfigSchema } from '@/services/api/adminConfigApi'
+import { ApiError } from '@/services/api/httpClient'
 
 /**
  * Copilot on #2257: the Live badge must describe the fields the admin can
@@ -160,6 +161,33 @@ describe('useSystemConfig', () => {
     expect(showError).not.toHaveBeenCalledWith('Failed to save configuration')
     // Nested inside the harness return, so the ref is not auto-unwrapped.
     expect(wrapper.vm.config.values.value.FEATURE_X.isSet).toBe(true)
+  })
+
+  it('shows why the server refused a value instead of a bare failure', async () => {
+    updateConfigValue.mockRejectedValue(
+      new ApiError(400, 'SMART_MAILBOX_DOMAINS is invalid: expected comma-separated domains.')
+    )
+    const wrapper = mountConfig()
+    await wrapper.vm.config.load()
+
+    await wrapper.vm.config.update('FEATURE_X', 'localhost')
+    await flushPromises()
+
+    expect(showError).toHaveBeenCalledWith(
+      'SMART_MAILBOX_DOMAINS is invalid: expected comma-separated domains.'
+    )
+    expect(success).not.toHaveBeenCalled()
+  })
+
+  it('keeps the generic message when the server fails', async () => {
+    updateConfigValue.mockRejectedValue(new ApiError(500, 'Internal Server Error'))
+    const wrapper = mountConfig()
+    await wrapper.vm.config.load()
+
+    await wrapper.vm.config.update('FEATURE_X', 'true')
+    await flushPromises()
+
+    expect(showError).toHaveBeenCalledWith('Failed to save configuration')
   })
 
   it('resets the style with one outcome and applies the defaults live', async () => {

@@ -19,7 +19,43 @@ sidecar — PHP never talks to Docker.
 
 It is **not** a general coding agent, not the desktop client, and not a
 replacement for Saved Tasks. It is one capability: a named run with a time,
-memory and output cap.
+memory and output cap. An agent reaches it when that agent's tools include
+`code_run`. Chat and a saved task reach it the same way, through the planner.
+
+## How a run starts
+
+PHP never talks to Docker. It sends the run to the compute sidecar over
+HTTP (protocol 1, bearer token). The sidecar is the only process that
+creates containers.
+
+1. The caller names an image **key**: `python` or `node`. The key selects a
+   digest-pinned image in the sidecar's catalog. The request cannot carry
+   an image address, and the sidecar does not pull an image for the run.
+2. The entry is a program from that image's allow-list (`python` or `sh`
+   on the Python image, `node` or `sh` on the Node image) plus an argument
+   list. A script is a file in the sandbox. The API has no field for a
+   shell command string.
+3. The sidecar creates one container from the hardened host configuration
+   and starts it: read-only root filesystem, no network unless egress is
+   explicitly on for that run, all capabilities dropped, a non-root user,
+   and caps on pids, memory, and CPU. Copies of the files the person chose
+   are mounted for the run. Results are written to an output directory.
+   When workspaces are on, the person's folder can be mounted too.
+4. The container runs until the program exits, or until Docker enforces
+   the time, memory, or pid limit. The sidecar then removes the container.
+   An out-of-memory kill is recorded from the container state after it
+   stops.
+5. Output size is measured after the container is gone. The bytes in the
+   output directory and the working directory are added up. Over the limit,
+   the run fails with `output_limit`. That check does not stop the program
+   from filling disk while it is still running.
+6. Synaplan publishes result files only when the sidecar reports success.
+   They show up on the chat card and in **Files** (`source=compute`). A
+   failed run keeps the logs and the reason, and returns no result files.
+
+A default install leaves every run with no network
+(`NetworkMode=none`). Website fetches are a separate switch and stay off
+until the sidecar reports that it can enforce them.
 
 ## The feature flags
 

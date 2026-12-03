@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\InboundEmailAttachmentStore;
 use App\Service\Email\InboundEmailRelayAuth;
+use App\Service\Guard\InjectionScreen;
 use App\Service\Message\MessageProcessor;
 use App\Service\Notification\DiscordNotificationService;
 use App\Service\RateLimitService;
@@ -53,6 +54,12 @@ final class EmailTurnCharacterizationTest extends WebTestCase
 
     /** @var array<string, array<string, string>> */
     private array $placeholders = [];
+
+    /**
+     * Symfony 8.2 keeps every mail of the test. This counts the ones already
+     * recorded, so each delivery's snapshot stays the mails that delivery sent.
+     */
+    private int $mailsAlreadySeen = 0;
 
     protected function tearDown(): void
     {
@@ -152,6 +159,7 @@ final class EmailTurnCharacterizationTest extends WebTestCase
         $client->disableReboot();
         $this->log = ['processor' => [], 'usage' => [], 'speech' => [], 'attachments' => [], 'discord' => [], 'summaries' => 0, 'http' => []];
         $this->placeholders = [];
+        $this->mailsAlreadySeen = 0;
         $this->installDoubles($case);
         $this->writeFixtureFiles();
 
@@ -225,6 +233,9 @@ final class EmailTurnCharacterizationTest extends WebTestCase
             return ['relativePath' => self::FIXTURE_DIR.'/voice.mp3', 'provider' => 'test', 'model' => 'tts', 'model_id' => 3, 'text_length' => mb_strlen($text)];
         });
         $container->set(AiFacade::class, $ai);
+        // The guard picks its model from whatever the DB holds, which depends on
+        // test order; its own tests cover it. Here every message passes it.
+        $container->set(InjectionScreen::class, $this->createStub(InjectionScreen::class));
 
         $attachments = $this->createMock(InboundEmailAttachmentStore::class);
         $attachments->method('attach')->willReturnCallback(function (Message $message, User $user, array $items): array {
@@ -361,14 +372,19 @@ final class EmailTurnCharacterizationTest extends WebTestCase
     }
 
     /**
-     * The mails one delivery sent; the test client clears the log between requests.
+     * The mails one delivery sent. Symfony 8.2's mailer assertions also return
+     * the mails of earlier requests in this test, so those are skipped.
      *
      * @return list<array<string, mixed>>
      */
     private function mails(string $relayRecipient): array
     {
+        $sent = self::getMailerMessages();
+        $fresh = array_slice($sent, $this->mailsAlreadySeen);
+        $this->mailsAlreadySeen = count($sent);
+
         $mails = [];
-        foreach (self::getMailerMessages() as $mail) {
+        foreach ($fresh as $mail) {
             self::assertInstanceOf(Email::class, $mail);
             $mails[] = [
                 'to' => array_map(static fn ($address): string => $address->getAddress(), $mail->getTo()),

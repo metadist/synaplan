@@ -1,0 +1,19 @@
+From: =?utf-8?Q?J=C3=BCrgen_M=C3=BCller?= <juergen@example.org>
+To: =?iso-8859-1?Q?B=E4rbel?= <baerbel@example.net>
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: =?utf-8?B?w5xiZXJnYWJlIGRlciBTY2hsw7xzc2Vs?=
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-09"
+
+--mix-09
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Die Schlüssel liegen beim Hausmeister.
+--mix-09
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename*=utf-8''%C3%9Cbergabeprotokoll%20K%C3%BCche.pdf
+
+JVBERi0xLjQKMSAwIG9iajw8Pj5lbmRvYmoKdHJhaWxlcjw8Pj4KJSVFT0YK
+--mix-09--

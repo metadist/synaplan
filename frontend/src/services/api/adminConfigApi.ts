@@ -53,6 +53,8 @@ const ConfigValueZ = z.object({
   // value is inert until the operator removes it.
   envOverride: z.boolean().optional(),
   effectiveValue: z.string().optional(),
+  /** The variable that pins the setting (FEATURE_*, CONFIG_*, REGISTRATION_ENABLED, …). */
+  envVar: z.string().optional(),
   /** For managed provider keys: where the key in force comes from. */
   keySource: z.enum(['db', 'env', 'none']).optional(),
 })

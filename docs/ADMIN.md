@@ -256,7 +256,7 @@ not pass them through from `deploy/.env`):
 
 | Variable | Adds |
 |----------|------|
-| `SYNAPLAN_SCHEDULER_SMART_MAILBOX=1` | `app:process-emails` every minute: the operator smart mailbox (`GMAIL_USERNAME` / `GMAIL_PASSWORD`) |
+| `SYNAPLAN_SCHEDULER_SMART_MAILBOX=1` | `app:process-emails` every minute: the operator smart mailbox (`GMAIL_USERNAME` / `GMAIL_PASSWORD`; Gmail unless `SMART_MAILBOX_IMAP_HOST` points elsewhere, see [Email](EMAIL.md#smart-mailbox-poller-own-mailbox-and-domain)). It answers only senders the receiving server confirmed; see [Email](EMAIL.md#smart-mailbox-poller-which-emails-get-an-answer) |
 | `SYNAPLAN_SCHEDULER_PRICE_SYNC=1` | `app:sync-model-prices` daily: writes LiteLLM prices into the model table; read [Pricing maintenance](PRICING_MAINTENANCE.md) first |
 
 ---
@@ -798,6 +798,28 @@ locked in the connection's list. With tool approvals switched off
 Auto tools run. Existing connections moved to the new defaults (writes Auto,
 destructive Approve) and show a one-time notice to their owner.
 
+### The hub: connections used from other apps
+
+People can reach their own MCP connections and custom tools from scripts and
+AI clients through Synaplan ([Hub](HUB.md)). Each person decides what is shared
+under **Apps → Hub**, one service at a time; an administrator cannot share a
+service for someone. What an administrator controls:
+
+- **The switch.** `FEATURE_TOOLS_HUB_ENABLED` (Features → Tools & approvals)
+  is on by default and stops every hub call at once. A group policy can switch
+  it off for a group.
+- **The permissions.** Hub calls run through the same gate as chat, so the
+  instance default, group policies, and Block on a connection hold for the
+  hub too. While approvals are switched off, tools set to Approve are
+  not offered through the hub at all.
+- **The record.** Every call leaves the audit action `hub.tool_called` (Users
+  → Audit) with the service, the way in (`api` or `mcp`), the client, and the
+  outcome. Arguments are not written to the audit log.
+
+Connections an organisation shares with people and the paired cloud are never
+relayed through the hub. A key reaches the hub only with a `hub:read` or
+`hub:write` scope; full-access keys from before do not include it.
+
 ### Publishing an agent to a group
 
 1. Turn groups and sharing on (both flags above).
@@ -851,7 +873,8 @@ Features tab). Members see **Account → My groups**. Rollback is the same toggl
 the database.
 
 API keys: empty or legacy webhook-only scopes keep full access. A key that
-opts into `iam:read` or `iam:manage` is limited to those Users routes.
+opts into `iam:read` or `iam:manage` is limited to those Users routes. Full
+access never includes the [hub](HUB.md): it needs `hub:read` or `hub:write`.
 
 ---
 
@@ -996,6 +1019,60 @@ Names this Synaplan does not know are ignored, so a newer app and an older
 core still work together. Until that report has arrived, Synaplan offers no
 copy and no pickup: an older app is never left waiting for an answer. A
 restart keeps the report. Changing the cloud type starts it again.
+
+**The paired cloud's MCP server, for everyone, with nothing to set up.** Set
+`PLATFORM_LINKS_OIDC_CLOUD_MCP_URL` to the MCP endpoint of that cloud
+(opencloud-mcp, streamable HTTP) as Synaplan reaches it, for example
+`http://opencloud-mcp.cloud.svc.cluster.local:8090/mcp`. When that variable is
+empty, an administrator can save the same address on **Manage → Connections →
+MCP Servers**, or under System settings → Inbound Channels → MCP servers. The
+saved address is read on each call, so it applies with no restart. When the
+variable is set, both pages show it and the field cannot be changed. Every
+person signed in through the shared identity provider then finds the cloud
+under **Manage → Connections → MCP Servers** as a built-in connection and can
+ask in chat for their spaces and files. Empty is off; it only counts while
+`PLATFORM_LINKS_OIDC_CLOUD_TYPE`, `_URL` and `_CLIENT_ID` are set.
+
+- **Sign-in.** Synaplan sends the person's own identity provider access token
+  (the one their browser holds for Synaplan) as the bearer. Nothing is
+  registered, nothing is stored, and no other credential stands in for it. The
+  MCP server validates the token and exchanges it for a cloud token itself. So
+  the access tokens the identity provider issues to Synaplan's client
+  (`OIDC_CLIENT_ID`) must carry what the MCP server asks for in `aud`: its own
+  resource address (for example `https://cloud.example.com/mcp`) and, for the
+  token exchange, its client id. In Keycloak these are two audience mappers on
+  Synaplan's client; Keycloak does not act on the `resource` parameter.
+  Synaplan's own audience (`OIDC_BEARER_AUDIENCE`, else `OIDC_CLIENT_ID`) must
+  stay in `aud` as before.
+- **Address.** The address is yours, so it may be plain http and may sit in a
+  private network (same cluster, private ingress). Loopback and link-local
+  addresses are refused, and Synaplan sends the token to exactly this address
+  and follows no redirect. Servers that people add themselves keep the rule
+  for public addresses. With outbound enforcement on (`EGRESS_*`), put the
+  host on the allow list like the cloud's inbound address.
+- **Where it works.** In the browser: chat, the connection test and the tool
+  list run in the person's request, where the token is. Not in the background:
+  Saved Tasks on a schedule, approvals resumed by a worker, API keys, channels
+  (mail, WhatsApp, Telegram), people who signed in another way, and chat turns
+  handed to the stream pump (`RUNTIME.STREAM_PUMP`) have no token. There the
+  connection is not offered, or the call ends with "sign in again", and
+  nothing else is tried. That includes a tool set to **Approve** (the default
+  for destructive tools): the approved call is carried out by a worker, which
+  has no token, so it does not run. A token that expires during a turn is renewed once
+  with the browser's refresh token. A streamed chat answer cannot hand the
+  renewed tokens back to the browser, so leave "Revoke Refresh Token" off in
+  the Keycloak realm (its default) or people are signed out at their next
+  refresh after such a turn.
+- **What a person can change.** On or off, and the permissions of its tools.
+  Not the address and not the sign-in; the connection cannot be deleted and is
+  not part of an export. The list shows the cloud's public address, not the
+  one Synaplan calls.
+- **Switches.** The usual ones apply: `MCP.CLIENT_ENABLED`,
+  `MULTITASK.MCP_FETCH_ENABLED` (and `MCP_ACTION_ENABLED` for writes), and the
+  task's **MCP data sources** (on for General Chat on a new installation).
+- **Turning it off.** Empty the variable. The built-in connections are then
+  neither listed nor called; they come back, with the tool permissions people
+  chose, when the variable is set again.
 
 **What a user sees.** **Channels & integrations → Linked platforms** lists the
 user's own links (platform, host, external id) with *Disconnect*, which ends

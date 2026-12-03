@@ -43,8 +43,9 @@ env:
 # Caps sit well above observed medians so ordinary variance still passes.
 jobs:
   # Before every install. An armed checkout carries a payload and editor
-  # hooks, or a package that starts on install. This job is the root of
-  # the graph, so nothing else fetches dependencies from such a tree.
+  # hooks, or a package that starts on install. Every job that installs
+  # dependencies needs this job, or needs change-scope, which runs the same
+  # scan as its first step. So nothing fetches dependencies from such a tree.
   campaign-guard:
     name: Campaign guard
     runs-on: ubuntu-latest
@@ -72,9 +73,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-cancel-on-failure.sh
 
+  # Head of the critical path, so it does not wait for campaign-guard. It
+  # runs the same scan on its own checkout before it runs anything else from
+  # the tree, and every heavy job needs this job.
   change-scope:
     name: Classify Change Scope
-    needs: [campaign-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -97,6 +100,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-tags: true
+
+      - name: Scan the checkout
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_COMMIT_COUNT: ${{ github.event.pull_request.commits }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: bash scripts/campaign-guard.sh
 
       - name: Classify the run
         id: classify
@@ -773,9 +784,9 @@ jobs:
 
   backend:
     name: Backend (PHP/Symfony)
-    # Off the critical path (done around minute 2-3 while e2e runs until
-    # ~minute 7) and PHPUnit is single-process anyway, so more cores would not
-    # shorten the run. Revisit if this job ever becomes the longest one.
+    # PHPUnit is single-process and takes about four minutes, which makes this
+    # the longest job next to the E2E shards. PHPStan and deptrac therefore
+    # run beside it in backend-static, not in front of it.
     runs-on: ubuntu-latest
     timeout-minutes: 25
     needs: [change-scope]
@@ -787,7 +798,7 @@ jobs:
 
     services:
       mysql:
-        image: mariadb:13.0@sha256:54f493ea0d60b621a5bff84e5b20100f8b86b6efa6b79158e04756c5194a5e4d
+        image: mariadb:13.1@sha256:b7738e01f283ab4d79d96777a587bb8dc2ad057554a11231e7c8d363a5892e6d
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: synaplan_test
@@ -868,16 +879,6 @@ jobs:
           composer audit --no-dev --abandoned=report
           --ignore-severity=low --ignore-severity=medium --ignore-severity=moderate
 
-      - name: Run PHPStan
-        working-directory: backend
-        run: composer phpstan
-
-      - name: Run deptrac
-        working-directory: backend
-        # Layer rules in deptrac.yaml; deptrac.baseline.yaml freezes the
-        # violations that predate the gate and may only shrink.
-        run: composer deptrac
-
       - name: Setup database schema
         working-directory: backend
         # Migrations are the single source of truth. We deliberately do NOT run
@@ -909,9 +910,20 @@ jobs:
         # StorageQuotaService, MessageController, SummaryController, etc.
         run: php bin/console app:seed --no-interaction
 
+      # One database per ParaTest worker, copied from the one the steps above
+      # prepared. The script runs inside the service container, which has the
+      # client tools and the root password.
+      - name: Copy the test database for each worker
+        env:
+          DB_CONTAINER: ${{ job.services.mysql.id }}
+        run: docker exec -i "$DB_CONTAINER" sh -s -- 4 < scripts/clone-test-databases.sh
+
+      # Four workers for the runner's four cores. Each one gets TEST_TOKEN=1..4
+      # and doctrine.yaml appends it to the database name. `make -C backend
+      # test` runs the same split locally.
       - name: Run PHPUnit tests
         working-directory: backend
-        run: php bin/phpunit
+        run: php vendor/bin/paratest --processes=4
 
       - name: Run migrations-bootstrap bash tests
         run: bash _docker/backend/tests/test-migrations-bootstrap.sh
@@ -948,6 +960,141 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-cancel-on-failure.sh
 
+  # PHPStan and deptrac, beside PHPUnit instead of in front of it. Same PHP,
+  # extensions, dependencies and database service as the backend job, so the
+  # analysis sees what it saw there.
+  backend-static:
+    name: Backend Static Analysis (PHPStan/deptrac)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [change-scope]
+    if: needs.change-scope.outputs.mode == 'heavy'
+
+    env:
+      DATABASE_WRITE_URL: mysql://synaplan_test:synaplan_test@127.0.0.1:3306/synaplan?serverVersion=mariadb-12.2.2&charset=utf8mb4
+      DATABASE_READ_URL: mysql://synaplan_test:synaplan_test@127.0.0.1:3306/synaplan?serverVersion=mariadb-12.2.2&charset=utf8mb4
+
+    services:
+      mysql:
+        image: mariadb:13.1@sha256:b7738e01f283ab4d79d96777a587bb8dc2ad057554a11231e7c8d363a5892e6d
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: synaplan_test
+          MYSQL_USER: synaplan_test
+          MYSQL_PASSWORD: synaplan_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: "8.4"
+          # Same extension set as the backend job (see there for the rationale).
+          extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_mysql, zip, gd, curl, bcmath, exif, pcntl, opcache, readline, soap, sodium, ffi, imagick, grpc, redis
+          coverage: none
+
+      - name: Cache composer dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: backend/vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      # Same cached binary as frontend-build: `composer install` generates the
+      # gRPC classes that PHPStan analyses in lib/grpc.
+      - name: Resolve the backend base image
+        id: base-image
+        run: |
+          set -euo pipefail
+          ref="$(grep -oP 'FROM \K\S+' _docker/backend/Dockerfile | head -1)"
+          [ -n "$ref" ] || {
+            echo "::error::Could not resolve the backend base image from _docker/backend/Dockerfile"
+            exit 1
+          }
+          echo "Backend base image: ${ref}"
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+          echo "key=$(printf '%s' "$ref" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache protoc
+        id: protoc-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/protoc-bin
+          key: ${{ runner.os }}-protoc-${{ steps.base-image.outputs.key }}
+
+      - name: Extract protoc from the base image
+        if: steps.protoc-cache.outputs.cache-hit != 'true'
+        env:
+          BASE_IMAGE: ${{ steps.base-image.outputs.ref }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/protoc-bin
+          id="$(docker create "$BASE_IMAGE")"
+          trap 'docker rm "$id" >/dev/null' EXIT
+          docker cp "$id:/usr/local/bin/protoc" /tmp/protoc-bin/protoc
+
+      - name: Install protoc
+        run: |
+          set -euo pipefail
+          sudo install -m 0755 /tmp/protoc-bin/protoc /usr/local/bin/protoc
+          protoc --version
+
+      - name: Create .env file
+        working-directory: backend
+        run: cp .env.test .env
+
+      - name: Create plugins symlink
+        run: sudo ln -s ${{ github.workspace }}/plugins /plugins
+
+      - name: Install dependencies
+        working-directory: backend
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      # PHPStan keeps its result cache in the system temp directory. With it,
+      # a run analyses only the files that changed since the cache was written
+      # and the files that depend on them. PHPStan drops the cache by itself
+      # when its version, its configuration, the PHP version or composer.lock
+      # changes. Only main writes the cache, so a pull request can read it but
+      # cannot leave one behind for other runs.
+      - name: Restore the PHPStan result cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/phpstan
+          key: ${{ runner.os }}-phpstan-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-phpstan-
+
+      - name: Run PHPStan
+        working-directory: backend
+        run: composer phpstan
+
+      - name: Save the PHPStan result cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/phpstan
+          key: ${{ runner.os }}-phpstan-${{ github.sha }}
+
+      - name: Run deptrac
+        working-directory: backend
+        # Layer rules in deptrac.yaml; deptrac.baseline.yaml freezes the
+        # violations that predate the gate and may only shrink.
+        run: composer deptrac
+
+      - name: Stop the rest of this run
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-cancel-on-failure.sh
+
   # Intermezzo S4 (FM18): a second backend job, not a matrix on `backend`.
   # The full job must stay identical (C1). PHPUnit here is scoped so the
   # extra lane stays inside the +4 min budget.
@@ -964,7 +1111,7 @@ jobs:
 
     services:
       mysql:
-        image: mariadb:13.0@sha256:54f493ea0d60b621a5bff84e5b20100f8b86b6efa6b79158e04756c5194a5e4d
+        image: mariadb:13.1@sha256:b7738e01f283ab4d79d96777a587bb8dc2ad057554a11231e7c8d363a5892e6d
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: synaplan_test
@@ -1305,11 +1452,11 @@ jobs:
 
   frontend-checks:
     name: Frontend (Vue/TypeScript)
-    # Format check, lint, vue-tsc and Vitest — everything that gates merging
-    # but that docker-build/e2e don't need to wait for. Consumes the
-    # openapi-spec artifact from frontend-build; runs off the critical path
-    # (plenty of slack before the e2e jobs finish) and vue-tsc is
-    # single-threaded anyway, so more cores would not shorten the run.
+    # Security audit, format check, lint and vue-tsc — static gates that
+    # docker-build/e2e don't need to wait for. Consumes the openapi-spec
+    # artifact from frontend-build. Vitest runs beside this job in
+    # frontend-tests: one after the other they finished as late as the
+    # slowest E2E shard.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [frontend-build]
@@ -1399,6 +1546,52 @@ jobs:
         working-directory: frontend
         run: npm run check:types
 
+      - name: Stop the rest of this run
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-cancel-on-failure.sh
+
+  frontend-tests:
+    name: Frontend Unit Tests (Vitest)
+    # Vitest on its own runner, beside frontend-checks. It needs the generated
+    # Zod schemas (from the openapi-spec artifact) and the built bundles that
+    # bundleSplit.spec.ts asserts on.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [frontend-build]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Download OpenAPI spec artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: openapi-spec
+          path: frontend/src/generated/
+
+      - name: Generate Zod schemas from OpenAPI spec
+        working-directory: frontend
+        run: |
+          # Use OpenAPI spec from generated folder
+          npx openapi-zod-client src/generated/openapi-spec.json -o src/generated/api-schemas.ts --template schema-template.hbs
+          # Run post-processing to create readable aliases
+          node scripts/generate-schemas.js --skip-fetch
+          # Clean up the OpenAPI spec file (we only need the generated schemas)
+          rm src/generated/openapi-spec.json
+
       # bundleSplit.spec.ts asserts on the built bundles (admin strings stay
       # out of widget.js, config stays out of the app entry chunk) but skips
       # when dist/ is absent. frontend-build already uploads both artifacts —
@@ -1456,8 +1649,12 @@ jobs:
           name: widget-dist
           path: frontend/dist-widget/
 
+      # The E2E jobs wait for this job to end, post steps included. Removing
+      # the builder takes up to 20s and the runner is discarded right after.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          cleanup: false
 
       - name: Extract metadata (tags, labels)
         id: meta
@@ -1488,8 +1685,13 @@ jobs:
           # Scoped per architecture: the arm64 build in docker-push-arm64 has
           # entirely different layers, and sharing one scope means the two
           # builds evict each other from the 10 GB Actions cache.
+          #
+          # A pull request reads the cache main wrote and writes none. The
+          # export took about 12s in front of every E2E job, and a cache
+          # saved under a pull request ref is readable by that pull request
+          # alone while it counts against the same 10 GB.
           cache-from: type=gha,scope=amd64
-          cache-to: type=gha,mode=max,scope=amd64
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=amd64' || '' }}
           # Export to tar file for sharing between jobs
           outputs: type=docker,dest=/tmp/docker-image.tar
 
@@ -1511,26 +1713,35 @@ jobs:
     # E2E jobs run on free ubuntu-latest runners, which are unlimited for
     # public repositories: an extra shard costs nothing, so sharding trades
     # runner count for wall-clock time at no price. Chromium runs the full
-    # @ci suite sharded (--shard=N/M), and the free pool starts every shard
-    # immediately instead of queueing it. Firefox is a single unsharded
-    # @crossbrowser smoke.
+    # @ci suite in shards, and the free pool starts every shard immediately
+    # instead of queueing it. Firefox is a single unsharded @crossbrowser
+    # smoke.
     #
-    # Three shards, not more. Measured, slowest chromium job end to end: two
-    # shards 4.2 min, three shards 3.3 min.
+    # Five shards. Measured with three, slowest chromium job end to end:
+    # ~80s fixed setup (image download and load, stack start, browser
+    # dependencies) and ~245s running tests, so test time is what a shard
+    # divides.
     #
-    # What is left is no longer test time, which is the only thing a shard can
-    # divide. Of that slowest job, ~55s was running tests and ~145s was fixed
-    # setup — image download, stack start, browser install — paid once per job
-    # whatever it then runs. And the config sets no `fullyParallel`, so
-    # Playwright assigns whole FILES to shards: layout.spec.ts alone runs ~75s
-    # and cannot be split at all. A fourth shard cannot shorten either term, so
-    # it would add a full test stack for nothing.
+    # The shards are balanced by measured run time, not by Playwright's own
+    # --shard. That flag splits by test COUNT: with five shards one carried
+    # 606 test-seconds and another 256, and the heavy one set the wall clock
+    # of the whole run. frontend/scripts/e2e-shard-files.mjs asks Playwright
+    # which spec files the filters select and spreads them by the seconds in
+    # frontend/tests/e2e/shard-weights.json, about 390 test-seconds a shard.
+    # A spec missing from the weights gets the median, so a new file always
+    # runs; refresh the weights when the shards drift apart (the script's
+    # header says how).
     #
-    # If the E2E tail has to shrink again, the levers are those two terms: make
-    # the per-job setup cheaper, split the slowest spec file, or set
-    # `fullyParallel: true` in playwright.config.ts to shard per test rather
-    # than per file (that changes isolation semantics inside a file, so it needs
-    # its own flake review).
+    # The config sets no `fullyParallel`, so a file runs in one worker and the
+    # longest file is the floor for its shard: layout.spec.ts ran 180-190s on
+    # its own before its axe scans moved to layout-axe.spec.ts. Check the
+    # longest file before adding a shard; past it, a shard adds a full test
+    # stack for nothing.
+    #
+    # If the E2E tail has to shrink again: split the slowest spec file, make
+    # the per-job setup cheaper, or set `fullyParallel: true` in
+    # playwright.config.ts (that changes isolation semantics inside a file,
+    # so it needs its own flake review).
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [docker-build]
@@ -1541,28 +1752,42 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          # Standard password auth — chromium sharded into 3 parallel jobs
+          # Standard password auth — chromium sharded into 5 parallel jobs
           - browser: chromium
             variant: ""
             auth_method: password
             compose_profiles: ""
             npm_script: "test:e2e"
             grep_filter: "@ci"
-            shard: "1/3"
+            shard: "1/5"
           - browser: chromium
             variant: ""
             auth_method: password
             compose_profiles: ""
             npm_script: "test:e2e"
             grep_filter: "@ci"
-            shard: "2/3"
+            shard: "2/5"
           - browser: chromium
             variant: ""
             auth_method: password
             compose_profiles: ""
             npm_script: "test:e2e"
             grep_filter: "@ci"
-            shard: "3/3"
+            shard: "3/5"
+          - browser: chromium
+            variant: ""
+            auth_method: password
+            compose_profiles: ""
+            npm_script: "test:e2e"
+            grep_filter: "@ci"
+            shard: "4/5"
+          - browser: chromium
+            variant: ""
+            auth_method: password
+            compose_profiles: ""
+            npm_script: "test:e2e"
+            grep_filter: "@ci"
+            shard: "5/5"
           # Firefox cross-browser SMOKE — a single unsharded job. The firefox
           # project only runs @crossbrowser-tagged tests (engine-divergent flows:
           # SSE, widget Shadow DOM, upload), so the lean set needs no sharding.
@@ -1784,10 +2009,19 @@ jobs:
           echo "============================================"
           echo "Running E2E tests with ${{ matrix.browser }} (${{ matrix.auth_method }})${{ matrix.shard && format(' shard {0}', matrix.shard) || '' }}"
           echo "============================================"
-          EXTRA_ARGS="${{ matrix.grep_filter && format('--grep "{0}"', matrix.grep_filter) || '' }} ${{ matrix.shard && format('--shard={0}', matrix.shard) || '' }}"
+          EXTRA_ARGS="${{ matrix.grep_filter && format('--grep "{0}"', matrix.grep_filter) || '' }}"
           EXTRA_ARGS=$(echo "$EXTRA_ARGS" | xargs)
           PROJECT="${{ matrix.playwright_project }}"
-          if [ -n "$PROJECT" ]; then
+          SHARD="${{ matrix.shard }}"
+          if [ -n "$SHARD" ]; then
+            # Same filters as the `test:e2e` npm script, so the files listed
+            # for this shard are the files that script would run.
+            FILTERS=(--project=chromium --grep-invert '@plugin|@oidc' --grep '${{ matrix.grep_filter }}')
+            SHARD_FILES=$(node scripts/e2e-shard-files.mjs "$SHARD" -- "${FILTERS[@]}")
+            mapfile -t FILES <<< "$SHARD_FILES"
+            printf '  %s\n' "${FILES[@]}"
+            npx playwright test --config=tests/e2e/playwright.config.ts "${FILTERS[@]}" "${FILES[@]}"
+          elif [ -n "$PROJECT" ]; then
             npx playwright test --config=tests/e2e/playwright.config.ts --project="$PROJECT" $EXTRA_ARGS
           elif [ -n "$EXTRA_ARGS" ]; then
             npm run ${{ matrix.npm_script }} -- $EXTRA_ARGS
@@ -2102,7 +2336,7 @@ jobs:
     # On a promote tag the tar is already in GHCR as ci-<sha>-amd64 from the
     # main run; this job only inspects it. `always()` is required so a skipped
     # docker-build on that path does not skip the inspect.
-    needs: [change-scope, lint, mobile-tooling, compute-sidecar, watchdog-sidecar, backend, frontend-build, frontend-checks, docker-build, e2e, e2e-visual]
+    needs: [change-scope, lint, mobile-tooling, compute-sidecar, watchdog-sidecar, backend, backend-static, frontend-build, frontend-checks, frontend-tests, docker-build, e2e, e2e-visual]
     if: >-
       always() &&
       !cancelled() &&
@@ -2124,8 +2358,10 @@ jobs:
           needs.lint.result == 'success' &&
           needs.mobile-tooling.result == 'success' &&
           needs.backend.result == 'success' &&
+          needs.backend-static.result == 'success' &&
           needs.frontend-build.result == 'success' &&
           needs.frontend-checks.result == 'success' &&
+          needs.frontend-tests.result == 'success' &&
           needs.docker-build.result == 'success' &&
           needs.e2e.result == 'success' &&
           needs.e2e-visual.result == 'success'
@@ -2355,7 +2591,7 @@ jobs:
     # Waits for E2E even though arm64 started next to it: a failed test must
     # not move latest or a version tag. `always()` lets promote run when
     # docker-build / e2e were skipped.
-    needs: [change-scope, docker-build, docker-push-amd64, docker-push-arm64, lint, mobile-tooling, compute-sidecar, watchdog-sidecar, backend, frontend-checks, e2e, e2e-visual]
+    needs: [change-scope, docker-build, docker-push-amd64, docker-push-arm64, lint, mobile-tooling, compute-sidecar, watchdog-sidecar, backend, backend-static, frontend-checks, frontend-tests, e2e, e2e-visual]
     if: >-
       always() &&
       !cancelled() &&
@@ -2378,7 +2614,9 @@ jobs:
           needs.lint.result == 'success' &&
           needs.mobile-tooling.result == 'success' &&
           needs.backend.result == 'success' &&
+          needs.backend-static.result == 'success' &&
           needs.frontend-checks.result == 'success' &&
+          needs.frontend-tests.result == 'success' &&
           needs.docker-build.result == 'success' &&
           needs.e2e.result == 'success' &&
           needs.e2e-visual.result == 'success'
@@ -2902,7 +3140,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Same rationale as the publish jobs: never deploy while tests/checks fail.
-    needs: [e2e, backend, frontend-checks]
+    needs: [e2e, backend, backend-static, frontend-checks, frontend-tests]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
 
     steps:
@@ -2943,10 +3181,10 @@ jobs:
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        # No npm cache. This job runs on pull requests only, so main never
+        # saves one and every pull request stored its own 75 MB copy.
         with:
           node-version-file: .nvmrc
-          cache: "npm"
-          cache-dependency-path: cloudflare/package-lock.json
 
       - name: Install dependencies
         working-directory: cloudflare
@@ -2995,7 +3233,7 @@ jobs:
     name: All Checks Passed
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [campaign-guard, change-scope, lint, semgrep, deployment-templates, mobile-tooling, compute-sidecar, watchdog-sidecar, egress-sidecar, transcriber-sidecar, voice-sidecar, transcriber-push-amd64, transcriber-push-arm64, transcriber-manifest, backend, backend-minimal, openapi-identical, frontend-build, frontend-checks, docker-build, e2e, e2e-visual, deploy-smoke, docker-push-amd64, docker-push-arm64, docker-manifest, release-manifest, release-version-pin, cloudflare-deploy, cloudflare-check, openapi-promote]
+    needs: [campaign-guard, change-scope, lint, semgrep, deployment-templates, mobile-tooling, compute-sidecar, watchdog-sidecar, egress-sidecar, transcriber-sidecar, voice-sidecar, transcriber-push-amd64, transcriber-push-arm64, transcriber-manifest, backend, backend-static, backend-minimal, openapi-identical, frontend-build, frontend-checks, frontend-tests, docker-build, e2e, e2e-visual, deploy-smoke, docker-push-amd64, docker-push-arm64, docker-manifest, release-manifest, release-version-pin, cloudflare-deploy, cloudflare-check, openapi-promote]
     if: always()
     steps:
       - name: Checkout the gate rules
@@ -3027,10 +3265,12 @@ jobs:
           VOICE: ${{ needs.voice-sidecar.result }}
           VOICE_NEEDED: ${{ needs.change-scope.outputs.voice }}
           BACKEND: ${{ needs.backend.result }}
+          BACKEND_STATIC: ${{ needs.backend-static.result }}
           BACKEND_MINIMAL: ${{ needs.backend-minimal.result }}
           OPENAPI_IDENTICAL: ${{ needs.openapi-identical.result }}
           FRONTEND_BUILD: ${{ needs.frontend-build.result }}
           FRONTEND_CHECKS: ${{ needs.frontend-checks.result }}
+          FRONTEND_TESTS: ${{ needs.frontend-tests.result }}
           DOCKER_BUILD: ${{ needs.docker-build.result }}
           E2E: ${{ needs.e2e.result }}
           E2E_VISUAL: ${{ needs.e2e-visual.result }}
@@ -3076,10 +3316,12 @@ jobs:
           '
 
           allow_skip "Backend (PHP/Symfony)" "$BACKEND"
+          allow_skip "Backend Static Analysis (PHPStan/deptrac)" "$BACKEND_STATIC"
           allow_skip "Backend (minimal)" "$BACKEND_MINIMAL"
           allow_skip "OpenAPI identical (full vs minimal)" "$OPENAPI_IDENTICAL"
           allow_skip "Frontend Build" "$FRONTEND_BUILD"
           allow_skip "Frontend (Vue/TypeScript)" "$FRONTEND_CHECKS"
+          allow_skip "Frontend Unit Tests (Vitest)" "$FRONTEND_TESTS"
           allow_skip "Build Docker Image" "$DOCKER_BUILD"
           allow_skip "E2E Tests" "$E2E"
           allow_skip "E2E Visual Snapshots" "$E2E_VISUAL"
@@ -3100,10 +3342,12 @@ jobs:
             heavy)
               require "Transcriber Sidecar (Node)" "$TRANSCRIBER"
               require "Backend (PHP/Symfony)" "$BACKEND"
+              require "Backend Static Analysis (PHPStan/deptrac)" "$BACKEND_STATIC"
               require "Backend (minimal)" "$BACKEND_MINIMAL"
               require "OpenAPI identical (full vs minimal)" "$OPENAPI_IDENTICAL"
               require "Frontend Build" "$FRONTEND_BUILD"
               require "Frontend (Vue/TypeScript)" "$FRONTEND_CHECKS"
+              require "Frontend Unit Tests (Vitest)" "$FRONTEND_TESTS"
               require "Build Docker Image" "$DOCKER_BUILD"
               require "E2E Tests" "$E2E"
               require "E2E Visual Snapshots" "$E2E_VISUAL"

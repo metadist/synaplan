@@ -52,6 +52,7 @@ final readonly class ToolExecutionGate
      *                                                   always-allow rules or `allowUnattended`; Block still wins.
      *                                                   Meaningless while approvals are off: check
      *                                                   {@see approvalsEnabled} first and refuse.
+     * @param array<string, mixed>      $registryContext narrows the tools the call is looked up among
      *
      * @return array{outcome: PolicyOutcome, descriptor: ToolDescriptor, approval: Approval|null, refusal: string|null}
      */
@@ -70,8 +71,9 @@ final readonly class ToolExecutionGate
         ?array $resolvedRequest = null,
         bool $alreadyApproved = false,
         ?string $forcedRefusal = null,
+        array $registryContext = [],
     ): array {
-        $descriptor = $this->registry->get($userId, $toolName);
+        $descriptor = $this->registry->get($userId, $toolName, $registryContext);
         if (null === $descriptor && null !== $forcedRefusal && '' !== $forcedRefusal) {
             $descriptor = new ToolDescriptor($toolName, $toolName, '', [], SideEffect::Write, ToolSource::Mcp, $userId);
         }
@@ -90,6 +92,16 @@ final readonly class ToolExecutionGate
         $standing = $this->mcpStandingRefusal($descriptor, $args, $userId, $alreadyApproved);
         if (null !== $standing) {
             return $this->refused($descriptor, $standing);
+        }
+
+        // An approval spares asking again, never a Block that holds now (a
+        // group policy, the instance default or the agent changed since).
+        if ($alreadyApproved && PolicyOutcome::Block !== $nodeOverride) {
+            $deletesContent = $this->deletesContent($descriptor, $args);
+            $now = $this->approvalPolicy->decide($this->classedForCall($descriptor, $deletesContent), $userId, $context, $assistantTools, $allowUnattended, $assistantKey, $nodeOverride, $deletesContent);
+            if (PolicyOutcome::Block === $now) {
+                return $this->refused($descriptor, 'I cannot do that. An administrator has turned this off.');
+            }
         }
 
         if ($alreadyApproved || !$this->toolsConfig->isApprovalsEnabled($userId)) {

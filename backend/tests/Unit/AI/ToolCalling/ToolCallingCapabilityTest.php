@@ -50,6 +50,20 @@ final class ToolCallingCapabilityTest extends TestCase
     }
 
     /**
+     * The hand-off is one call whose tool call is read and never answered,
+     * so it is open to providers that are not on the chat loop.
+     */
+    public function testTheRoutingHandOffIsWiderThanTheChatLoop(): void
+    {
+        foreach (['anthropic', 'groq', 'openai', 'google', 'Google'] as $provider) {
+            self::assertTrue($this->capability->handsOff($provider), $provider);
+        }
+        foreach (['ollama', 'mistral', 'xai', 'openaicompatible', 'triton', 'unknown'] as $provider) {
+            self::assertFalse($this->capability->handsOff($provider), $provider);
+        }
+    }
+
+    /**
      * Both routing-wired providers conflict, for different reasons: Groq 400s
      * on the combination, and Anthropic's structured output IS a forced tool
      * call, so a caller's declarations would overwrite the schema's

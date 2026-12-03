@@ -25,10 +25,298 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| Release plan | open | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
-| PJ48–PJ54 (R1) | not started | — | next is PJ48; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
+| Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
+| PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
+| PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
+| PJ50a | open | — | Project files in groups, the table and the API: `BPROJECTFILES`, the list fields of `03` §20.5, moving a file, renaming a group. Gates G28, G29, G31. Behind `PROJECTS.ENABLED`. See "2026-12-02 — PJ50a" below. |
+| PJ50b | not started | — | The sorter (group and "Read:" line on `async_ai_low`), media read in the background with the budget as the brake (§0 #146, 2026-12-02), `…/sources/read`, the capture time, G27 with its corpus and live numbers |
+| PJ51–PJ54 (R1) | not started | — | after PJ50b; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
+
+---
+
+## 2026-12-02 — PJ50a
+
+**Split.** PJ50 would have been about 1,000 lines of product code, past the
+600 of `06` §7. It is split along its natural seam: **PJ50a** is the store
+and what a person does (this pull request); **PJ50b** is what the AI does
+(the sorter, the unread media, G27). Both are behind `PROJECTS.ENABLED`.
+
+**What PJ50a builds**
+
+- `BPROJECTFILES` (`Version20261202100000`, raw idempotent SQL, no foreign
+  keys) exactly as `03` §20.1. The migration gives every existing source
+  its row: origin from `BFILES.BSOURCE` (`project_link` → link,
+  `project_text` → text, `mail_attachment` → mail with its mail in
+  `BPARENTFILEID`, else upload). The join is on owner and folder, so a
+  file of another account never joins. Running it twice changes nothing.
+- `Entity/ProjectFile`, `Repository/ProjectFileRepository` (every query
+  names the project).
+- `Service/Project/File/`: `ProjectFileRows` (the row of a source added
+  through the project), `ProjectFileGroups` (move, undo, rename),
+  `ProjectGroupName` (one line, 64 characters, no control or format
+  characters; the sorter of PJ50b uses the same rule),
+  `ProjectSourcePresenter` (the list in two queries), `MailHead` (sender,
+  date and subject from the head of the text PJ49 stores),
+  `ProjectFileRowRemoval` (a Doctrine listener: the row goes with its file
+  wherever the file is deleted).
+- Routes: `PATCH …/sources/{fileId}` `{group}` (null takes the file out
+  of every group, the Undo of a sort; the row becomes `person`),
+  `POST …/groups/rename` `{from, to}` (onto an existing name the two
+  merge; an unknown group is 404). `GET …/sources` gains `group`,
+  `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`,
+  `thumbUrl`. A picture, film or recording is not read on upload; its
+  row is `unread` ("Not read yet" + "Read now") instead of "Reading…"
+  forever, and `POST …/sources/{fileId}/refresh` reads it (§0 #146 as
+  changed 2026-12-02). A failed file gets "Try again" the same way.
+- `PROJECTS.MAX_SOURCES` defaults to 500. A stored value can lower it,
+  never raise it above 500 (the number G31 is measured for). The room
+  check counts in the database instead of loading every file.
+- A file that reached the folder without a row (a mail's attachment,
+  unpacked after the upload) shows its origin and its mail from the file
+  itself; its row is made when a person moves it. PJ51 adds the chat path.
+
+**Gates.** G28 `ProjectAccessMatrixTest` (19 routes × owner, stranger,
+signed out, feature off; a route without a row fails). G29
+`ProjectErasureCoverageTest` (every `BPROJECT…` table named by the eraser;
+a full project with files on disk, index entries, a mail with attachments
+and items leaves nothing, deleted alone or with the account). G31
+`ProjectFilesLoadShapeTest` (500 files, at most 6 queries).
+
+## 2026-12-01 — everyone pays for their own use
+
+Owner: the creator of a project does not release budget for the other
+members. Every member's messages, runs and watches draw on their own
+budget, in a shared chat and in a shared project (§0 #160). #39 and #126
+are dropped, #40 falls away. Removed from `00`–`06`: PJ14, PJ15, PJ61, G11,
+G41, J-PJ-7 (kept as a dropped stub), `BCHATALLOWANCES`, `BPROJECTBUDGETS`,
+the "Who pays" block of the share dialog, the bar, their strings, the
+endpoints `/chats/{id}/allowance` and `/projects/{uuid}/budget`, the event
+`payer.changed` and the audit events `chat.allowance.*`. `03` §5 now says
+the sender pays, always.
+
+## 2026-12-01 — no guest link
+
+The owner dropped the guest link (§0 #161): only a person with an account is
+invited into a project. Removed from #127, #130, the later list of `00`,
+`05` §5 and its tables, `06` §5 and the handoff. People without an account
+stay contacts (PJ72) and are reached by mail.
+
+## 2026-12-01 — PJ49
+
+`feat(files): mails are files, with their attachments`, Gate G25 and the
+mail case of G30, contract `03` §20.3.
+
+### First hour: Tika against the pinned image
+
+Probed `apache/tika:3.4.0.0` (the digest in `docker-compose.yml`) from the
+backend container, with hand-written `.eml` files and two `.msg` files from
+Apache Tika's test documents.
+
+- **`/rmeta/text`** answers one JSON entry per part, the mail first. The
+  mail's entry has `Message-From`, `Message-To`, `Message-Cc`,
+  `dcterms:created`, `dc:title` (the subject) and the body as text; a
+  part has `X-TIKA:embedded_depth`, `X-TIKA:embedded_resource_path`,
+  `resourceName`, `Content-Type` and `embeddedResourceType`
+  (`ATTACHMENT` / `INLINE`). A mail inside a mail is a part of its own at
+  the next depth, for `.eml` and `.msg` alike. With `text/plain` and
+  `text/html` together Tika gives the plain part. Tika fetches nothing.
+- **`/unpack`** answers a zip of the parts at depth 1, as bytes. Names are
+  mostly the last segment (`../../etc/passwd.txt` arrives as `passwd.txt`),
+  but not always: `/var/www/html/shell.txt` arrives with its slashes, and a
+  repeated name gets a UUID prefix. A part without a name is numbered
+  (`0.eml` is `/embedded-1`). A mail inside an `.eml` comes back as `.eml`
+  bytes. So a zip name is only used to find the entry, never as a path.
+- Tika guesses the charset of a short text part and gets Latin-1 wrong
+  (`läuft` reads `lдuft`), even when the mail declares it. The plain body
+  of an `.eml` is therefore decoded by the reader in the declared charset.
+- **The gap:** a mail inside an Outlook mail is in `/rmeta` (headers and
+  text) but **not** in `/unpack` or `/unpack/all`. Decision: such a mail is
+  stored as a text file of its own (headers and body, from `/rmeta`), and
+  its own attachments are named as left out ("inside an Outlook mail in a
+  mail; Tika does not hand them out"). No config change and no other image
+  is needed, so the step card's stop does not trigger.
+- `resourceName` is the raw name from the mail. It never decides a path:
+  the attachment is stored under a cleaned name through the normal upload
+  path, which builds the path itself.
+- Tika prints an Outlook mail's header table and the subject into the
+  body text; the reader drops both, so `.msg` and `.eml` give the same
+  shape.
+
+### What was built
+
+- **Flag** `FILES.MAIL_ENABLED`, seeded `0` by migration
+  `Version20261201100000` with the limits `PROJECTS.MAIL_MAX_ATTACHMENTS`
+  (25) and `PROJECTS.MAIL_MAX_DEPTH` (2). Off, the upload list, the
+  pre-flight check and both pickers are exactly today's. On, they gain
+  `.eml` and `.msg` and nothing else (`features.mailFilesEnabled`).
+- **No FeatureModule.** A module would touch the module snapshots and
+  tests for one switch; the flag is a BCONFIG setting, and reading a mail
+  needs the existing Tika.
+- **Path:** `FileUploadService::extractText` hands an `.eml` / `.msg` to
+  `MailFileIntake`. `MailFileReader` asks Tika for `/rmeta/text` and
+  `/unpack` (streamed to temporary files, capped at 32 MB and 192 MB);
+  the pure `MailPartPlanner` decides headers, text, parts and left-outs;
+  each part is written to a fresh temporary file (capped at the upload
+  limit) and goes through `uploadBatch` like any upload: same type list,
+  same quota, same rate limit, same extraction. The attachment is
+  `BSOURCE = mail_attachment`, `BSOURCEID` = the mail's id, in the mail's
+  folder. `mail_attachment` is server-only (not in `UPLOAD_SOURCES`).
+- **The mail's text** is the headers (From, To, Cc, Date in UTC,
+  Subject), the body, then "Attachments:" and "Left out:" with the reason
+  for each (a logo under 10 KB, a signature, too deep, more than 25, more
+  than 100 files from one mail, file type not accepted, too large, Tika did
+  not hand it out, inside an Outlook mail in a mail). Repeats are counted
+  (`picture.jpg … ×11`).
+- **Fails with one sentence:** no Tika, encrypted, not a mail.
+- **Gate G25:** 28 mails (26 written for the test, two from Tika's test
+  documents, see `backend/tests/Fixtures/mail/NOTICE`), Tika's answers
+  recorded per SHA-256, one gold file per mail. The tests also check that
+  nothing is written outside the upload root, only Tika is called, no
+  stored text holds an HTML tag, and the temporary parts are gone.
+
+### Walked by hand, 2026-12-01
+
+On the branch's stack with the flag on, as a user would: the Files picker,
+upload, list, source filter, preview, "Make searchable", delete, and a mail
+attached in a chat. The walk found five faults the tests had not; each is
+fixed on the branch with a test:
+
+- Tika read every uploaded mail as plain text ("could not be read as a
+  mail"): the HTTP client sent a form content type. `TikaClient` now sends
+  `message/rfc822` or `application/vnd.ms-outlook`; the gold test checks
+  the header, and Tika's answers were recorded again with it. Sent as a
+  mail, Tika calls any bytes a mail, so a mail with no header and no part
+  is now unreadable (the broken fixture).
+- The Files list failed to load once an attachment existed: the frontend
+  source list lacked `mail_attachment`. It has it now, with the badge and
+  the filter entry "From a mail" in five languages.
+- The upload toast said "uploaded" and dropped the sentence of a mail that
+  could not be read; each such file now shows its sentence.
+- "Make searchable" and "Describe, vectorize & sort" read a mail with
+  FileProcessor (flat text, no attachments). All three re-read paths now go
+  through the mail intake; describe keeps a mail's text, so attachments
+  are never stored twice.
+- A mail attached in a chat was never read (`eml` / `msg` are in none of
+  the pre-processor's lists); the model saw it only through the library.
+  The pre-processor now reads a mail not read yet through the mail intake.
+
+A failed row said only "could not be made searchable, try again", even for
+an encrypted mail. `BFILES.BFAILURE` (owner approved, 2026-12-01) now keeps
+a short reason code while the file is failed; the row's tooltip says it in
+five languages (`files.failure.*`). Walking it found two more faults, both
+fixed: an empty "Make searchable" retry left the row "Not searchable"
+instead of failed, and the list was not reloaded after a failed retry.
+
+In a chat the model saw only the mail's text and its attachments' names; an
+attachment's text reached it only through the library search. The stored
+attachments the chat can read (with a text, or an image) now join the
+message, ten at most, the mail's own first; the chat shows them after a
+reload. Walking it found one more fault, fixed: a broken PDF in the mail
+stopped the whole turn ("couldn't read any text"), so a file without text
+does not join and stays named in the mail's text. A mail in an incognito
+chat stored its attachments as permanent library files; they are now as
+temporary as the mail (walked: `BEPHEMERAL = 1`, not on the Files page).
+A mail picked from the library was read at upload, so the chat skipped it
+and its attachments did not join. The chat now looks up a mail's stored
+attachments (`BSOURCE = mail_attachment`, `BSOURCEID` = the mail, down to
+the mail depth), for a mail read now or before, and never reads it twice
+(walked: `modal-test.eml` from the library, the forwarded mail linked to
+the message).
+
+### Known limits
+
+- Toasts after a failed read still carry the server's English sentence.
+- Deleting a mail does not ask about its attachments; they stay. The
+  question belongs to the project page (PJ52).
+- In a chat, attachments past the tenth, and attachments without text,
+  reach the model only through the library search.
+- `BORIGIN` / `BPARENTFILEID` do not exist yet; the link is
+  `BSOURCE` + `BSOURCEID` until PJ50 / PJ51.
+- A `.zip` attachment is refused by the list; a `.jar` is stored and never
+  unpacked.
+- Attachments are stored in the upload request. A mail with many large
+  attachments makes that request long.
+- Each attachment counts against the `FILE_ANALYSIS` rate limit; when it
+  runs out, the rest are named as left out with the reason.
+- The 20 MB mail is not in the corpus (a 20 MB fixture in the repository);
+  its bounds are the caps above.
+
+## 2026-11-30 — PJ48
+
+`feat(projects): a project chat keeps to the project` (#3358), Gate G24,
+contract `03` §19. No flag: the wall reads the data (`BCHATS.BPROJECTID`
+and the per-message meta `project`), so it also holds while
+`PROJECTS.ENABLED` is off.
+
+**Built.** `Service/Project/ProjectMemoryWall` is asked by the read path of
+a turn (`ChatMemoryContextLoader`: memories, feedback, digests, the tail),
+by the one place an extraction is built (`PendingMemoryExtraction`) and
+again by its worker, and by `FeedbackMessageGate` (409 for a project
+message). A Doctrine listener marks every message stored while its chat
+is in a project; a migration marks the messages of chats that are in a
+project today. Digest candidates, the "other chat" tail
+(`OtherChatTailRepository`, moved out of `MessageRepository`) and the
+digest confirmation query leave project messages out. The feedback
+actions are hidden in a project chat (§0 #159).
+
+**Owner walk, 2026-12-01.** In a project chat the model answered "I will
+remember that you are allergic to nuts" although nothing was stored. The
+system prompt of a project turn now tells the model that personal memory
+is closed there and that lasting facts belong in the project's
+instructions (`ChatPromptBlocks::projectMemoryNote`, asserted in the
+20-turn test of G24).
+
+**Owner, 2026-11-30.** Feedback stops at the wall too (#159). §0 #145,
+#146, #147 and the R1 part of #149 are ticked.
+
+**Second pass (🔒).** A fresh agent got the diff, the step card and `03`
+§19 and tried to get the marker out. Found and fixed in the same pull
+request:
+
+1. A chat that left its project handed its project messages to the
+   memory extraction through the thread snapshot. The snapshot now
+   leaves marked messages out.
+2. Digests made of project messages before this change were still found
+   by title. The confirmation query (`findActiveMatches`) now drops a
+   digest whose message is marked or whose chat is in a project.
+3. "Continue as copy" and "again" wrote the text of a project message
+   into a new, unmarked message. The mark now goes with the copy.
+4. The list test did not see direct access to the memory table and the
+   vector store, or grouped and aliased imports. It does now; four more
+   files are listed.
+
+**Known limits, not fixed here.**
+
+- The feedback actions are hidden from what the page has loaded about
+  projects. Before that list has loaded, or with `PROJECTS.ENABLED` off,
+  the "not correct" dialog can be opened in a project chat. Its feedback
+  branch is refused by the server (409). Its "save as memory" branch and
+  feedback sent without a message ID are not checked: they carry text
+  the person typed, no message. The chat payload needs an "in a project"
+  field for this; `ChatController` is on the size ledger, so it goes
+  with PJ52.
+- Memories, feedback examples and digests that were made from project
+  chats before this change stay stored. Digests are no longer found;
+  memories and feedback examples are. Whether to delete them is the
+  owner's call. Production has had `PROJECTS.ENABLED` off.
+- A chat that left its project before the migration ran cannot be
+  marked.
+- An answer that is stored after its chat was moved out in the middle of
+  the turn is not marked.
+- When every one of the last eight messages of the most recent other
+  chat is marked, the tail is empty; it does not fall back to an older
+  chat.
+- The 20 turns of G24 drive `ChatHandler` with a recording provider, not
+  the whole pipeline; the media turn and the `chat` run are covered
+  through the one loader and the one `build()` they share, and through
+  the list test.
+
+**Numbers** (2026-11-30, head `f2c530c58`). `make ci-local`: PHPUnit
+13811 tests, 65444 assertions, 0 failures; PHPStan no errors; Deptrac 0
+violations; Vitest 559 files, 3854 passed; `vue-tsc` clean.
+`make test-e2e`: 227 passed, 2 skipped. 17 product files, +403 −93.
 
 ---
 
@@ -71,9 +359,10 @@ on and wins where `00`–`05` differ.
 **Corrected in the table above:** PJ30 (#3307) and the plan review
 (#3284) are merged.
 
-**Waiting for a tick:** §0 #145–#147 and #149 (`BPROJECTFILES`) before
-PJ49–PJ51. The tabs of #137 before PJ52: the walk of the mockup (PJ54)
-is what ticks them. PJ48 and PJ54 need nothing more.
+**Waiting for a tick:** the tabs of #137 before PJ52: the walk of the
+mockup (PJ54) is what ticks them. §0 #145–#147 and the R1 part of #149
+(`BPROJECTFILES`) were ticked by the owner on 2026-11-30, so PJ49–PJ51
+need nothing more.
 
 **Review of this pull request (#3343).** Six points of the review were
 taken over: the mockup (PJ54) moved into release 1, before PJ52, and its
@@ -100,8 +389,8 @@ an event "the same", and an occurrence is kept in a column of its own
 beside the `UID`. A fourth pass: every `UID` is stored as its hash, so
 none is cut and none can pass for another.
 
-**Next:** PJ48, `feat(projects): a project chat keeps to the project`
-(`04`, Release 1).
+**Next:** PJ49, mails are files, with their attachments (`04`,
+Release 1).
 
 ---
 

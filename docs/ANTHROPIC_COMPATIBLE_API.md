@@ -88,6 +88,7 @@ Env fallback for local smoke tests: `MESSAGES_GATEWAY_UPSTREAM_URL` (DB value wi
 Per-request overrides:
 
 - `X-Synaplan-Context: on|off` — force context injection on/off for one request
+- `X-Synaplan-Memories: off` — keep the account's memories out of this request, also where context injection is on. The knowledge search stays, which `X-Synaplan-Context: off` would drop. Only `off` means something: a client can decline memories, never ask for ones the operator did not switch on. Meant for clients that work on local files, such as Synaplan Desktop.
 - `X-Synaplan-Debug: 1` — response header `x-synaplan-context-hash` (SHA-256 of the injected block)
 
 For Claude Code, prefer native MCP over server-side injection:
@@ -96,6 +97,12 @@ For Claude Code, prefer native MCP over server-side injection:
 claude mcp add --transport http synaplan https://your-synaplan-host/mcp \
   --header "Authorization: Bearer sk_your_synaplan_api_key"
 ```
+
+Give the key a hub scope (`hub:read` or `hub:write`) too, and the same MCP
+connection also lists the tools of the services you shared under **Apps →
+Hub**. Claude Code then calls your wiki or ticket system through Synaplan, as
+you, with your tool permissions. A key with a hub scope but without
+`desktop:mcp` lists only those. See [Hub](HUB.md#mcp).
 
 ## Tools
 

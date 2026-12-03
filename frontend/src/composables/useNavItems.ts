@@ -30,6 +30,7 @@ import { isApprovalsEnabled } from './useApprovalsFeature'
 import { isAgentsEnabled } from './useAgentsFeature'
 import { capacityNavEntries } from './useCapacityNav'
 import { adminUserNavEntries } from './useAdminUserNav'
+import { meetingNotesNavEntries } from './useMeetingNotesNav'
 
 export interface NavChild {
   /** Stable identifier used for data-testid — never derived from the route path */
@@ -382,6 +383,7 @@ export function useNavItems() {
           label: t('nav.adminSystemConfig'),
           icon: Cog6ToothIcon,
         },
+        ...meetingNotesNavEntries(t('nav.adminMeetingNotes')),
       ]
 
       items.push({

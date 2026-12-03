@@ -2,7 +2,6 @@
 
 namespace App\Repository;
 
-use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\MessageMeta;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -559,8 +558,9 @@ class MessageRepository extends ServiceEntityRepository
     /**
      * The content and source predicates of a digest candidate: owned by the
      * user, above the digest cursor, with some text to digest, not part of a
-     * failed turn, and NOT part of a widget/guest chat (those belong to
-     * anonymous visitors, not the account owner's own history).
+     * failed turn, NOT part of a widget/guest chat (those belong to
+     * anonymous visitors, not the account owner's own history), and neither
+     * in a project chat nor written in one (a project keeps to itself).
      */
     private function digestCandidates(int $userId, int $afterId): QueryBuilder
     {
@@ -571,50 +571,15 @@ class MessageRepository extends ServiceEntityRepository
             ->andWhere('m.topic != :failedTopic')
             ->andWhere(
                 'm.chatId IS NULL OR m.chatId NOT IN (
-                    SELECT c.id FROM App\Entity\Chat c WHERE c.source IN (:excludedSources)
+                    SELECT c.id FROM App\Entity\Chat c WHERE c.source IN (:excludedSources) OR c.projectId IS NOT NULL
                 )'
             )
+            ->andWhere('NOT EXISTS (SELECT pm.id FROM App\Entity\MessageMeta pm WHERE pm.message = m AND pm.metaKey = :projectMark)')
+            ->setParameter('projectMark', MessageMeta::KEY_PROJECT)
             ->setParameter('userId', $userId)
             ->setParameter('afterId', $afterId)
             ->setParameter('failedTopic', Message::FAILED_TOPIC)
             ->setParameter('excludedSources', ['widget', 'guest']);
-    }
-
-    /**
-     * Verbatim tail of the user's most recently updated other chat (not widget/guest).
-     *
-     * @return list<Message> chronological (oldest first)
-     */
-    public function findRecentOtherChatTail(
-        int $userId,
-        int $excludeChatId,
-        int $maxMessages = 8,
-        int $maxTotalChars = 4000,
-    ): array {
-        $otherChatId = $this->getEntityManager()->createQueryBuilder()
-            ->select('c.id')
-            ->from(Chat::class, 'c')
-            ->where('c.userId = :userId')
-            ->andWhere('c.id != :excludeChatId')
-            ->andWhere('c.source NOT IN (:excludedSources)')
-            ->setParameter('userId', $userId)
-            ->setParameter('excludeChatId', $excludeChatId)
-            ->setParameter('excludedSources', ['widget', 'guest'])
-            ->orderBy('c.updatedAt', 'DESC')
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult(\Doctrine\ORM\Query::HYDRATE_SINGLE_SCALAR);
-
-        if (null === $otherChatId) {
-            return [];
-        }
-
-        $chatId = (int) $otherChatId;
-        if ($chatId <= 0) {
-            return [];
-        }
-
-        return $this->findChatHistory($userId, $chatId, $maxMessages, $maxTotalChars);
     }
 
     /**

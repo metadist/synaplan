@@ -6,12 +6,14 @@ namespace App\Service\Admin\SystemConfig;
 
 use App\AI\Credential\ProviderKeyCatalog;
 use App\AI\Credential\ProviderKeyStore;
+use App\Model\ConfigEnvOverride;
 use App\Repository\ConfigRepository;
 use App\Service\Auth\RegistrationConfig;
 use App\Service\Auth\SignupPauseSwitch;
 use App\Service\Chat\ChatArtifactsConfig;
 use App\Service\Chat\GuestChatConfig;
 use App\Service\Feature\FeatureFlagEnv;
+use App\Service\Mcp\McpClientConfig;
 use App\Service\Multitask\MultitaskRoutingConfig;
 
 /**
@@ -21,7 +23,7 @@ use App\Service\Multitask\MultitaskRoutingConfig;
  * variable pins says so (`envOverride`), and the acting admin sees the
  * multi-task routing that applies to them.
  *
- * @phpstan-type SettingValue array{value: string, isSet: bool, isMasked: bool, effectiveForMe?: string, hasPersonalOverride?: bool, envOverride?: bool, effectiveValue?: string, locked?: bool, keySource?: string}
+ * @phpstan-type SettingValue array{value: string, isSet: bool, isMasked: bool, effectiveForMe?: string, hasPersonalOverride?: bool, envOverride?: bool, effectiveValue?: string, envVar?: string, locked?: bool, keySource?: string}
  */
 final readonly class SystemConfigValues
 {
@@ -165,10 +167,13 @@ final readonly class SystemConfigValues
      */
     private function withPinnedSwitches(array $values): array
     {
+        $values = $this->withConfigPins($values);
+
         // The access-surface flags are stored in BCONFIG but an explicit
         // environment variable still wins. Report that, otherwise the page shows
         // a toggle the operator can move while nothing changes — the exact kind
-        // of silent no-op that costs an afternoon of debugging.
+        // of silent no-op that costs an afternoon of debugging. These named
+        // variables win over a CONFIG_* pin of the same row.
         foreach ([
             'REGISTRATION_ENABLED' => $this->registrationConfig->envOverride(),
             'GUEST_CHAT_ENABLED' => $this->guestChatConfig->envOverride(),
@@ -181,6 +186,14 @@ final readonly class SystemConfigValues
 
             $values[$key]['envOverride'] = true;
             $values[$key]['effectiveValue'] = $envOverride ? 'true' : 'false';
+            $values[$key]['envVar'] = $key;
+        }
+
+        $pinnedCloud = McpClientConfig::pinnedOidcCloudMcpUrl();
+        if (null !== $pinnedCloud && isset($values[McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL])) {
+            $values[McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL]['envOverride'] = true;
+            $values[McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL]['effectiveValue'] = $pinnedCloud;
+            $values[McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL]['envVar'] = McpClientConfig::ENV_OIDC_CLOUD_MCP_URL;
         }
 
         // The registration mode is a select, not a toggle, but pinned the same way.
@@ -188,6 +201,7 @@ final readonly class SystemConfigValues
         if (null !== $modeOverride && isset($values['REGISTRATION_MODE'])) {
             $values['REGISTRATION_MODE']['envOverride'] = true;
             $values['REGISTRATION_MODE']['effectiveValue'] = $modeOverride;
+            $values['REGISTRATION_MODE']['envVar'] = RegistrationConfig::ENV_VAR_MODE;
         }
 
         // Same rule for every wave feature flag on the Features tab: an
@@ -203,6 +217,38 @@ final readonly class SystemConfigValues
             }
             $values[$key]['envOverride'] = true;
             $values[$key]['effectiveValue'] = $pinned ? 'true' : 'false';
+            $values[$key]['envVar'] = $key;
+        }
+
+        return $values;
+    }
+
+    /**
+     * Any database-backed setting can be pinned with CONFIG_<GROUP>_<SETTING>.
+     * The repository already returns the pinned value; the page must also
+     * say which variable set it and stop offering the field for editing.
+     *
+     * @param array<string, SettingValue> $values
+     *
+     * @return array<string, SettingValue>
+     */
+    private function withConfigPins(array $values): array
+    {
+        foreach ($this->schema->fields() as $key => $field) {
+            if (!$field->isStoredInDatabase() || null !== $field->managedBy || !isset($values[$key])) {
+                continue;
+            }
+            $group = $field->group();
+            $setting = $field->setting($key);
+            $pinned = $this->configRepository->pinned($group, $setting);
+            if (null === $pinned) {
+                continue;
+            }
+            $values[$key]['envOverride'] = true;
+            $values[$key]['effectiveValue'] = $field->sensitive
+                ? self::MASK
+                : ($this->normalizeStoredValue($field, $pinned) ?? $pinned);
+            $values[$key]['envVar'] = ConfigEnvOverride::envVarFor($group, $setting);
         }
 
         return $values;

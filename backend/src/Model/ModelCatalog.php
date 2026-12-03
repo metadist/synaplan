@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 use Doctrine\DBAL\Connection;
+use Symfony\Component\Clock\Clock;
 
 /**
  * Built-in catalog of AI models.
@@ -43,6 +44,9 @@ class ModelCatalog
         // PLAN: multi-task router model (gpt-oss-120b on Groq). Tuned
         // independently of SORT; resolves to a chat-tagged model.
         'PLAN' => 'chat',
+        // GUARD: prompt-injection check for senders without an account. A
+        // hidden slot like PLAN; PromptInjectionGuard falls back to SORT.
+        'GUARD' => 'chat',
         'SUMMARIZE' => 'chat',
         'ANALYZE' => 'chat',
         // Reading sources and fact-checking. No production binding until the
@@ -737,14 +741,37 @@ class ModelCatalog
             'successor' => 'anthropic:claude-haiku-5-5:pic2text',
             'reason' => 'Superseded by Claude Haiku 5.5.',
         ],
+
+        // --- 2026-12-03 (Gemini 4 Argon routes to Gemini 4 Carbon) ---
+        // Google deprecated gemini-4-argon (mail and deprecations page,
+        // 2026-12-02): from 2026-12-15 it leaves AI Studio and every API
+        // request to it is served and billed as gemini-4-carbon. Both share
+        // the request schema, 1M context, 65,536 output tokens, thinking
+        // levels low/medium/high, tools and the $4 / $20 price, so stored
+        // bindings move to Carbon now instead of silently answering with a
+        // different model under the Argon name. Carbon may spend more
+        // thinking tokens per turn; Gemini 4 Neon stays the faster choice.
+        400 => [
+            'providerId' => 'gemini-4-argon',
+            'retiredOn' => '2026-12-03',
+            'successor' => 'google:gemini-4-carbon:chat',
+            'reason' => 'Deprecated by Google; from 2026-12-15 requests route to gemini-4-carbon. Migrate to Gemini 4 Carbon.',
+        ],
+        401 => [
+            'providerId' => 'gemini-4-argon',
+            'retiredOn' => '2026-12-03',
+            'successor' => 'google:gemini-4-carbon:pic2text',
+            'reason' => 'Deprecated by Google; from 2026-12-15 requests route to gemini-4-carbon. Migrate to Gemini 4 Carbon.',
+        ],
     ];
 
     /**
-     * Memoised {@see rows()} result — MODELS with RETIREMENTS applied.
+     * Memoised {@see rows()} results — MODELS with RETIREMENTS and the price
+     * steps in force applied, keyed by {@see ScheduledPriceSteps::signature()}.
      *
-     * @var array[]|null
+     * @var array<string, array[]>
      */
-    private static ?array $rows = null;
+    private static array $rows = [];
 
     /**
      * Number of decimals used to normalise float fields before fingerprinting.
@@ -1189,7 +1216,8 @@ class ModelCatalog
     }
 
     /**
-     * The catalog rows with {@see RETIREMENTS} applied.
+     * The catalog rows with {@see RETIREMENTS} and the dated price steps of
+     * {@see ScheduledPriceSteps} applied.
      *
      * A retired model cannot serve a request, so `active` and `selectable` are
      * derived from the registry instead of being repeated on the row. Recording
@@ -1197,14 +1225,24 @@ class ModelCatalog
      * ship a fresh install a row it would offer, select and bill for a model the
      * provider had switched off.
      *
-     * The values are memoised because both inputs are compile-time constants,
-     * so the derivation can never go stale within a process.
+     * A price a provider announced for a fixed date is derived the same way:
+     * the row authors the earlier price and the step supplies the later one
+     * from its date on, so the seeder writes the price in force.
+     *
+     * The values are memoised per set of steps in force. The other inputs are
+     * compile-time constants, so a long-running process still picks up a step
+     * when its date arrives and never serves a stale derivation.
      *
      * @return array[]
      */
     private static function rows(): array
     {
-        return self::$rows ??= self::withRetirementsApplied(self::MODELS);
+        $now = Clock::get()->now();
+
+        return self::$rows[ScheduledPriceSteps::signature($now)] ??= ScheduledPriceSteps::applyToCatalogRows(
+            self::withRetirementsApplied(self::MODELS),
+            $now,
+        );
     }
 
     /**
@@ -3749,31 +3787,33 @@ class ModelCatalog
         ],
         // ----------------------------------------------------------------
         // Gemini 4 Argon. Developer guide 2026-10-13, model id gemini-4-argon.
-        // Intro through 2026-11-30: $2 input / $10 output per 1M, cached input
-        // 95% off ($0.10). From 2026-12-01: $4 / $20, cache $0.20. One rate for
-        // the whole 1M window. The catalog stores the price in force today;
-        // there is no automatic date switch.
+        // Retired 2026-12-03: Google routes it to Gemini 4 Carbon from
+        // 2026-12-15 (RETIREMENTS[400] / [401]).
+        // Standard price since 2026-12-01: $4 input / $20 output per 1M, cached
+        // input $0.20, one rate for the whole 1M window. The intro price step
+        // left ScheduledPriceSteps with the retirement.
         // ----------------------------------------------------------------
         [
             'id' => 400,
             'service' => 'Google',
             'name' => 'Gemini 4 Argon',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: Google routes it to Gemini 4 Carbon. See ModelCatalog::RETIREMENTS[400].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'gemini-4-argon',
-            'priceIn' => 2.0,
+            'priceIn' => 4.0,
             'inUnit' => 'per1M',
-            'priceOut' => 10.0,
+            'priceOut' => 20.0,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'Google Gemini 4 Argon - frontier model for long-horizon engineering, enterprise knowledge work, and security remediation. 1M token context, thinking levels low, medium (default), and high. Intro pricing $2 input / $10 output per 1M tokens through 2026-11-30, then $4 / $20. Cached input is 95% off ($0.10, then $0.20).',
+                'description' => 'Google Gemini 4 Argon - frontier model for long-horizon engineering, enterprise knowledge work, and security remediation. 1M token context, thinking levels low, medium (default), and high. $4 input / $20 output per 1M tokens, cached input $0.20. Retired: Google routes it to Gemini 4 Carbon from 2026-12-15.',
                 'max_tokens' => 65536,
                 'params' => ['model' => 'gemini-4-argon'],
                 'features' => ['reasoning', 'vision', 'audio', 'tool_use'],
-                'cache_read_price_per_1M' => 0.10,
+                'cache_read_price_per_1M' => 0.20,
                 'meta' => ['family' => 'google', 'jurisdiction' => 'US', 'context_window' => '1048576', 'max_output' => '65536', 'reasoning_effort_default' => 'medium'],
             ],
         ],
@@ -3782,21 +3822,22 @@ class ModelCatalog
             'service' => 'Google',
             'name' => 'Gemini 4 Argon (Vision)',
             'tag' => 'pic2text',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: Google routes it to Gemini 4 Carbon. See ModelCatalog::RETIREMENTS[401].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'gemini-4-argon',
-            'priceIn' => 2.0,
+            'priceIn' => 4.0,
             'inUnit' => 'per1M',
-            'priceOut' => 10.0,
+            'priceOut' => 20.0,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'Google Gemini 4 Argon for image analysis, video understanding, and multimodal tasks. Intro pricing $2 input / $10 output per 1M tokens through 2026-11-30, then $4 / $20 (cached input $0.10, then $0.20).',
+                'description' => 'Google Gemini 4 Argon for image analysis, video understanding, and multimodal tasks. $4 input / $20 output per 1M tokens (cached input $0.20). Retired: Google routes it to Gemini 4 Carbon from 2026-12-15.',
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'gemini-4-argon'],
                 'features' => ['vision'],
-                'cache_read_price_per_1M' => 0.10,
+                'cache_read_price_per_1M' => 0.20,
                 'meta' => ['supports_images' => true, 'supports_video' => true],
             ],
         ],
@@ -3805,8 +3846,8 @@ class ModelCatalog
         // Same introductory price as Argon (ai.google.dev/gemini-api/docs/pricing):
         // through 2026-11-30 $2 input / $10 output per 1M, cached input $0.10.
         // From 2026-12-01: $4 / $20, cache $0.20. One rate for the whole 1M
-        // window. The catalog stores the price in force today; there is no
-        // automatic date switch. Paid tier only. The public id is the only
+        // window. The row authors the intro price; ScheduledPriceSteps
+        // switches it on the date. Paid tier only. The public id is the only
         // one offered — permissive cyber variants are not catalogued.
         // ----------------------------------------------------------------
         [
@@ -3978,7 +4019,8 @@ class ModelCatalog
         // POST /v1beta/interactions. Prices from
         // https://ai.google.dev/gemini-api/docs/pricing (2026-09-11):
         // 3.6/3.7/3.8 Flash are promotional $0.75/$3.75 (cache $0.075)
-        // through 2026-12-31, then $1.50/$7.50.
+        // through 2026-12-31, then $1.50/$7.50. The 3.6 and 3.8 rows author
+        // the promotional price; ScheduledPriceSteps switches it on the date.
         // ----------------------------------------------------------------
         [
             'id' => 350,

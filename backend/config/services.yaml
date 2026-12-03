@@ -23,6 +23,10 @@ parameters:
     # The capacity watchdog runs unless SYNAPLAN_WATCHDOG is set to 0.
     synaplan_watchdog_default: '1'
 
+    # The smart mailbox answers confirmed senders only, unless
+    # SMART_MAILBOX_REQUIRE_AUTHENTICATED_SENDER is set to 0.
+    smart_mailbox_require_authenticated_sender_default: '1'
+
     # Deployment platform hint for the release-notice guide link. Optional and
     # additive: an unset (or unknown) value means the self-hosted guide, so
     # nothing breaks when a deployment does not set it. deploy/compose.yaml
@@ -118,6 +122,7 @@ parameters:
     env(JINA_API_KEY): ''
     env(COHERE_API_KEY): ''
     env(VOYAGE_API_KEY): ''
+    env(YDC_API_KEY): ''
     env(BRAVE_SEARCH_API_KEY): ''
     env(DISCORD_WEBHOOK_URL): ''
     # Ops-only new-model detection (app:models:discover). Default off so
@@ -125,6 +130,13 @@ parameters:
     env(MODEL_DISCOVERY_ENABLED): 'false'
     env(GMAIL_USERNAME): ''
     env(GMAIL_PASSWORD): ''
+    # Smart mailbox on another IMAP provider or domain; empty keeps Gmail and
+    # synaplan.net / synaplan.com (SmartMailboxConfig holds the defaults).
+    env(SMART_MAILBOX_IMAP_HOST): ''
+    env(SMART_MAILBOX_IMAP_PORT): ''
+    env(SMART_MAILBOX_IMAP_ENCRYPTION): ''
+    env(SMART_MAILBOX_DOMAINS): ''
+    env(SMART_MAILBOX_TRUSTED_AUTHSERV_ID): ''
     env(TIKA_HTTP_USER): ''
     env(TIKA_HTTP_PASS): ''
     env(VECTOR_STORAGE_PROVIDER): ''
@@ -144,6 +156,7 @@ parameters:
     env(PLATFORM_LINKS_OIDC_CLOUD_CLIENT_ID): ''
     env(PLATFORM_LINKS_OIDC_CLOUD_INTERNAL_URL): ''
     env(PLATFORM_LINKS_OIDC_CLOUD_USER_CLAIM): 'sub'
+    env(PLATFORM_LINKS_OIDC_CLOUD_MCP_URL): ''
     env(PLATFORM_LINKS_REGISTRATION): 'pending'
     env(PLATFORM_LINKS_REGISTRATION_TOKEN): ''
     env(OIDC_DISCOVERY_URL): ''
@@ -471,6 +484,7 @@ services:
                 jina: '%env(JINA_API_KEY)%'
                 cohere: '%env(COHERE_API_KEY)%'
                 voyage: '%env(VOYAGE_API_KEY)%'
+                you: '%env(YDC_API_KEY)%'
             # Keys plugins declare in provides.plugs (set by App\Kernel).
             $pluginProviders: '%plug.plugin_keys%'
 
@@ -741,6 +755,21 @@ services:
             $appUrl: '%env(APP_URL)%'
             $uploadsDir: '%kernel.project_dir%/var/uploads'
 
+    # Prompt-injection guard for senders without an account. The cat pictures
+    # ship with the code; WhatsApp gets a public copy, made once and reused.
+    App\Service\Guard\InjectionStrikes:
+        arguments:
+            $cache: '@cache.app'
+    App\Service\Guard\InjectionReplyCatalog:
+        arguments:
+            $imagesDir: '%kernel.project_dir%/resources/guard'
+            $frontendUrl: '%env(FRONTEND_URL)%'
+    App\Service\Guard\GuardCatImage:
+        arguments:
+            $cache: '@cache.app'
+            $uploadsDir: '%kernel.project_dir%/var/uploads'
+            $appUrl: '%env(APP_URL)%'
+
     # Meta signs the webhook body with the app secret; the GET handshake
     # carries the verify token.
     App\Service\WhatsApp\WhatsAppWebhookAuth:
@@ -869,12 +898,22 @@ services:
         arguments:
             $appSecret: '%env(APP_SECRET)%'
 
-    # Inbound Email Service (fetches emails from Gmail IMAP or Mailhog)
+    # Where the smart mailbox lives and which recipient domains it answers.
+    App\Service\Email\SmartMailboxConfig:
+        arguments:
+            $imapHost: '%env(SMART_MAILBOX_IMAP_HOST)%'
+            $imapPort: '%env(SMART_MAILBOX_IMAP_PORT)%'
+            $imapEncryption: '%env(SMART_MAILBOX_IMAP_ENCRYPTION)%'
+            $domains: '%env(SMART_MAILBOX_DOMAINS)%'
+            $trustedAuthservId: '%env(SMART_MAILBOX_TRUSTED_AUTHSERV_ID)%'
+
+    # Inbound Email Service (fetches emails from the IMAP smart mailbox or Mailhog)
     App\Service\Email\InboundEmailService:
         arguments:
             $mailhogApiUrl: 'http://mailhog:8025/api/v2'
             $gmailUsername: '%env(GMAIL_USERNAME)%'
             $gmailPassword: '%env(GMAIL_PASSWORD)%'
+            $requireAuthenticatedSender: '%env(bool:default:smart_mailbox_require_authenticated_sender_default:SMART_MAILBOX_REQUIRE_AUTHENTICATED_SENDER)%'
 
     # Process Emails Command
     App\Command\ProcessEmailsCommand:
@@ -944,9 +983,12 @@ services:
         arguments:
             $httpClient: '@mcp.http_client'
 
+    # $operatorHttpClient reaches only the paired cloud's MCP server, whose
+    # address the operator configured (it may sit in a private network).
     App\Service\Mcp\McpClient:
         arguments:
             $httpClient: '@mcp.http_client'
+            $operatorHttpClient: '@http_client'
 
     App\Service\Mcp\McpOAuthDiscovery:
         arguments:
@@ -1058,6 +1100,12 @@ services:
             $clientId: '%env(PLATFORM_LINKS_OIDC_CLOUD_CLIENT_ID)%'
             $internalUrl: '%env(PLATFORM_LINKS_OIDC_CLOUD_INTERNAL_URL)%'
             $userClaim: '%env(PLATFORM_LINKS_OIDC_CLOUD_USER_CLAIM)%'
+
+    # The paired cloud's MCP server, built in for everyone signed in through
+    # the shared identity provider.
+    App\Service\Mcp\OidcCloudMcp:
+        arguments:
+            $mcpUrl: '%env(PLATFORM_LINKS_OIDC_CLOUD_MCP_URL)%'
 
     App\Service\PlatformLink\SignedNotificationClient:
         arguments:
@@ -1611,10 +1659,6 @@ services:
             $officeCombineMaxFiles: '%env(int:OFFICE_COMBINE_MAX_FILES)%'
 
     App\Service\File\FileStorageService:
-        arguments:
-            $uploadDir: '%kernel.project_dir%/var/uploads'
-
-    App\Service\File\FileUploadService:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'
 

@@ -21,6 +21,13 @@ final readonly class EnvSettings
     private const BACKUPS_KEPT = 5;
     private const BACKUPS_LISTED = 10;
 
+    /**
+     * Backup id: the time of the backup to the microsecond, so two edits in
+     * the same second keep two backups. Older backups carry seconds only and
+     * stay listed and restorable.
+     */
+    public const BACKUP_ID_PATTERN = '\d{8}_\d{6}(?:_\d{6})?';
+
     public function __construct(
         #[Autowire('%kernel.project_dir%')]
         private string $projectDir,
@@ -63,7 +70,7 @@ final readonly class EnvSettings
         $pattern = '/^'.preg_quote($key, '/').'=.*$/m';
         $replacement = $key.'='.$this->escape($value);
         $updated = preg_match($pattern, $content)
-            ? preg_replace($pattern, $replacement, $content)
+            ? preg_replace_callback($pattern, static fn (): string => $replacement, $content)
             : rtrim($content)."\n".$replacement."\n";
 
         return $this->replace($envFile, (string) $updated);
@@ -116,8 +123,8 @@ final readonly class EnvSettings
 
         $backups = [];
         foreach ($files as $file) {
-            if (preg_match('/\.env\.backup\.(\d{8}_\d{6})$/', basename($file), $matches)) {
-                $dt = \DateTime::createFromFormat('Ymd_His', $matches[1]);
+            if (preg_match('/\.env\.backup\.('.self::BACKUP_ID_PATTERN.')$/', basename($file), $matches)) {
+                $dt = \DateTime::createFromFormat('Ymd_His', substr($matches[1], 0, 15));
                 $backups[] = [
                     'id' => $matches[1],
                     'timestamp' => false !== $dt ? $dt->format('Y-m-d H:i:s') : $matches[1],
@@ -132,7 +139,7 @@ final readonly class EnvSettings
     }
 
     /**
-     * Copies a backup over .env, after backing up the current file.
+     * Puts a backup's content into .env, after backing up the current file.
      *
      * @return array{success: bool, message: string}
      */
@@ -143,9 +150,18 @@ final readonly class EnvSettings
             return ['success' => false, 'message' => 'Backup not found'];
         }
 
-        $this->backup();
+        // Read before backing up: the new backup may push this one out of
+        // the five that are kept.
+        $content = file_get_contents($backupFile);
+        if (false === $content) {
+            return ['success' => false, 'message' => 'Failed to read the backup, nothing was restored'];
+        }
 
-        if (!copy($backupFile, $this->envFile())) {
+        if (file_exists($this->envFile()) && null === $this->backup()) {
+            return ['success' => false, 'message' => 'Failed to back up the current .env, nothing was restored'];
+        }
+
+        if (!$this->replace($this->envFile(), $content)['success']) {
             return ['success' => false, 'message' => 'Failed to restore backup'];
         }
 
@@ -213,8 +229,10 @@ final readonly class EnvSettings
             return null;
         }
 
-        $backupFile = $backupDir.'/.env.backup.'.date('Ymd_His');
-        if (!copy($envFile, $backupFile)) {
+        $backupFile = $backupDir.'/.env.backup.'.(new \DateTimeImmutable())->format('Ymd_His_u');
+        if (true !== $this->attempt(static fn () => copy($envFile, $backupFile))) {
+            $this->logger->warning('EnvSettings: could not back up .env', ['backup' => $backupFile]);
+
             return null;
         }
 
@@ -237,16 +255,24 @@ final readonly class EnvSettings
     }
 
     /**
-     * A value with whitespace, #, quotes or = is double-quoted, inner double
-     * quotes escaped.
+     * The file is read by Symfony Dotenv and by Docker Compose (`env_file`).
+     * Both expand `$NAME` in unquoted and double-quoted values; Dotenv also
+     * folds `\\` to `\` in unquoted values and turns `\n` into a line break
+     * inside double quotes, even after an escaped backslash. Single quotes
+     * are literal in both, so a value with a dollar or a backslash goes there
+     * unless it holds an apostrophe itself.
      */
     private function escape(string $value): string
     {
-        if (preg_match('/[\s#\'"]/', $value) || str_contains($value, '=')) {
-            return '"'.str_replace('"', '\\"', $value).'"';
+        if (!preg_match('/[\s#\'"=$\\\\]/', $value)) {
+            return $value;
         }
 
-        return $value;
+        if (!str_contains($value, "'") && preg_match('/[$\\\\]/', $value)) {
+            return "'".$value."'";
+        }
+
+        return '"'.strtr($value, ['\\' => '\\\\', '"' => '\\"', '$' => '\\$']).'"';
     }
 
     private function envFile(): string

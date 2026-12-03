@@ -9,7 +9,6 @@ const props = defineProps<{
   statusHint: string
   muted: boolean
   modelLabel: string
-  budgetLabel: string
   muteLabel: string
   endLabel: string
   warnBanner: string
@@ -88,7 +87,6 @@ function onKeydown(event: KeyboardEvent) {
       <div class="ml-auto flex min-w-0 items-center gap-3">
         <div class="hidden min-w-0 text-right min-[480px]:block">
           <p class="truncate text-sm txt-primary">{{ modelLabel }}</p>
-          <p v-if="budgetLabel" class="text-xs txt-secondary">{{ budgetLabel }}</p>
         </div>
         <button
           type="button"

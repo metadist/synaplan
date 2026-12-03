@@ -159,16 +159,33 @@ async function stubChatStream(page: Page, mode: 'research' | 'lookup') {
   })
 }
 
+/** A phase the stubbed run leaves only once the test has read it. */
+function phaseGate(): { left: Promise<void>; leave: () => void } {
+  let leave!: () => void
+  const left = new Promise<void>((resolve) => {
+    leave = resolve
+  })
+  return { left, leave }
+}
+
 /**
  * The research stubs. The chat's message history is stubbed too: once the
  * run is complete the reply that announced it carries the report and the
  * run id, exactly as the backend rewrites it — the stream above never
  * reaches the real backend, so nothing else would be there to reload.
  */
-async function stubResearch(page: Page, mode: 'off' | 'run' | 'answer_now') {
+async function stubResearch(
+  page: Page,
+  mode: 'off' | 'run' | 'answer_now',
+  options: { holdPhases?: boolean } = {}
+) {
   // The run gathers for three polls, writes on the fourth and ends on the
   // fifth. The fifth waits so the draft can be read before the report
   // replaces it. The history poll must not see the report during that wait.
+  // With `holdPhases` the fourth and fifth polls wait until the test says it
+  // has read the phase on screen, so a slow page cannot skip one.
+  const gathering = phaseGate()
+  const writing = phaseGate()
   let framesSent = 0
   let ended = false
   let reportSent = false
@@ -256,8 +273,11 @@ async function stubResearch(page: Page, mode: 'off' | 'run' | 'answer_now') {
         : framesSent === 4
           ? WRITE_FRAMES
           : CHECK_FRAMES
+    if (body === WRITE_FRAMES && options.holdPhases) await gathering.left
     if (body === CHECK_FRAMES && mode === 'run') {
-      await new Promise((resolve) => setTimeout(resolve, DRAFT_READABLE_MS))
+      await (options.holdPhases
+        ? writing.left
+        : new Promise((resolve) => setTimeout(resolve, DRAFT_READABLE_MS)))
     }
     if (body === CHECK_FRAMES) reportSent = true
     await route.fulfill({ status: 200, contentType: 'text/event-stream', body })
@@ -287,6 +307,7 @@ async function stubResearch(page: Page, mode: 'off' | 'run' | 'answer_now') {
       body: JSON.stringify(CAPABILITIES),
     })
   })
+  return { leaveGathering: gathering.leave, leaveWriting: writing.leave }
 }
 
 test.describe('@ci @research Research the chat starts on its own', () => {
@@ -309,7 +330,7 @@ test.describe('@ci @research Research the chat starts on its own', () => {
   test('a question that needs several sources shows the research working in the reply, then the report, and survives a reload', async ({
     page,
   }) => {
-    await stubResearch(page, 'run')
+    const run = await stubResearch(page, 'run', { holdPhases: true })
     await stubChatStream(page, 'research')
     await openApp(page)
     const chat = new ChatHelper(page)
@@ -355,6 +376,7 @@ test.describe('@ci @research Research the chat starts on its own', () => {
     )
     await expect(bubble).not.toContainText('about 6 minutes')
     await expect(page.locator(selectors.research.answerNow)).toBeVisible()
+    run.leaveGathering()
 
     // The writer's words arrive while it writes: the draft grows under the
     // phases and says the check comes next. One snapshot has to carry both.
@@ -362,6 +384,7 @@ test.describe('@ci @research Research the chat starts on its own', () => {
     const draft = bubble.locator(selectors.research.draft)
     const sentence = `${DRAFT_START}${DRAFT_END}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     await expect(draft).toContainText(new RegExp(`Draft of the answer[\\s\\S]*${sentence}`))
+    run.leaveWriting()
 
     // Once it is done, the report is the reply and one line stays below it.
     // Opening it lists the phases folded; each unfolds on a click.
@@ -567,5 +590,18 @@ test.describe('@ci @research Research the chat starts on its own', () => {
     await expect(section.locator('[data-testid="text-research-lead-note"]')).toContainText(
       'always use the model selected in your chat'
     )
+
+    // The slots open the same model menu as the default models above, without saving anything.
+    const reading = section.locator('[data-testid="select-research-reading-model"]')
+    await reading.click()
+    await expect(reading).toHaveAttribute('aria-expanded', 'true')
+    await expect(
+      section.locator('[data-testid="btn-select-research-reading-model-auto"]')
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(section.locator('[data-testid="menu-select-research-reading-model"]')).toHaveCount(
+      0
+    )
+    await expect(reading).toBeFocused()
   })
 })

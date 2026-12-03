@@ -10,6 +10,7 @@ use App\Entity\Model;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
+use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Model\RoutingModelsService;
 use App\Service\ModelConfigService;
 use App\Tests\Unit\Controller\Support\BuildsConfigController;
@@ -200,6 +201,54 @@ final class ConfigControllerPlannerModelTest extends TestCase
         $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
     }
 
+    public function testSaveRejectsModelThatIsNotAChatModel(): void
+    {
+        $this->configRepository->method('findOneBy')->willReturn(null);
+        $this->modelRepository->method('find')->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id, 'pic2text'));
+
+        $this->em->expects($this->never())->method('persist');
+
+        $response = $this->controller->savePlannerModel(
+            $this->makeRequest(['readingModelId' => 12]),
+            $this->makeUser(7),
+        );
+
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+        $this->assertSame('Model is not a chat model', $this->decode($response)['error']);
+    }
+
+    public function testSaveRejectsModelOutsideTheGroupAllowList(): void
+    {
+        $this->configRepository->method('findOneBy')->willReturn(null);
+        $this->modelRepository->method('find')->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id));
+
+        $groupPolicy = $this->createMock(GroupPolicyService::class);
+        $groupPolicy
+            ->expects($this->exactly(2))
+            ->method('isModelAllowed')
+            ->willReturnCallback(static fn (?int $userId, int $modelId): bool => 7 === $userId && 53 !== $modelId);
+        $controller = $this->buildConfigController(
+            routingModels: new RoutingModelsService(
+                $this->em,
+                $this->configRepository,
+                $this->modelRepository,
+                $this->modelConfigService,
+                groupPolicyService: $groupPolicy,
+            ),
+        );
+        $controller->setContainer(new Container());
+
+        $this->em->expects($this->never())->method('persist');
+
+        $response = $controller->savePlannerModel(
+            $this->makeRequest(['modelId' => 12, 'checkingModelId' => 53]),
+            $this->makeUser(7),
+        );
+
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+        $this->assertSame('Model is not allowed for this account', $this->decode($response)['error']);
+    }
+
     public function testSavePersistsResearchReadingAndCheckingOverrides(): void
     {
         $this->configRepository->method('findOneBy')->willReturn(null);
@@ -265,11 +314,12 @@ final class ConfigControllerPlannerModelTest extends TestCase
         return $config;
     }
 
-    private function makeActiveModel(int $id): Model
+    private function makeActiveModel(int $id, string $tag = 'chat'): Model
     {
         $model = $this->createStub(Model::class);
         $model->method('getId')->willReturn($id);
         $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn($tag);
 
         return $model;
     }

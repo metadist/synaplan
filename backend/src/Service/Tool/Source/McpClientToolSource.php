@@ -17,6 +17,12 @@ use App\Service\Tool\ToolSourceInterface;
 
 final readonly class McpClientToolSource implements ToolSourceInterface
 {
+    /**
+     * Context key: a list of connection ids. Only those of the person's own
+     * connections are asked for their tools, and none someone else shares.
+     */
+    public const CONTEXT_SERVER_IDS = 'mcpServerIds';
+
     public function __construct(
         private McpToolRegistry $mcpToolRegistry,
         private McpToolCatalogAdapter $catalogAdapter,
@@ -35,8 +41,11 @@ final readonly class McpClientToolSource implements ToolSourceInterface
             return [];
         }
 
+        $only = $context[self::CONTEXT_SERVER_IDS] ?? null;
+        $only = is_array($only) ? array_values(array_filter($only, 'is_int')) : null;
+
         $descriptors = [];
-        foreach ($this->mcpToolRegistry->catalogForUser($userId) as $entry) {
+        foreach ($this->mcpToolRegistry->catalogForUser($userId, $only) as $entry) {
             $server = $entry['server'];
             $serverId = (int) $server->getId();
             if ($serverId < 1) {
@@ -68,6 +77,9 @@ final readonly class McpClientToolSource implements ToolSourceInterface
                     ],
                 );
             }
+        }
+        if (null !== $only) {
+            return $descriptors;
         }
         foreach ($this->mcpToolRegistry->sharedCatalogFor($userId) as $entry) {
             array_push($descriptors, ...$this->sharedReads($userId, $entry['server'], $entry['tools']));

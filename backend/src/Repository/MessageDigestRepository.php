@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\Message;
 use App\Entity\MessageDigest;
+use App\Entity\MessageMeta;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -293,6 +294,8 @@ class MessageDigestRepository extends ServiceEntityRepository
      * Active message ids and digest ids for this user among the candidates.
      * One query, so a Qdrant hit whose row is inactive or gone, or whose
      * message is a failed turn, can be dropped before it reaches a prompt.
+     * A digest of a project message (made before the project wall, or before
+     * its chat joined a project) is never a match.
      *
      * @param list<int> $messageIds
      * @param list<int> $digestIds
@@ -310,7 +313,7 @@ class MessageDigestRepository extends ServiceEntityRepository
             return ['message_ids' => [], 'digest_ids' => []];
         }
 
-        $params = ['userId' => $userId, 'failedTopic' => Message::FAILED_TOPIC];
+        $params = ['userId' => $userId, 'failedTopic' => Message::FAILED_TOPIC, 'projectMark' => MessageMeta::KEY_PROJECT];
         $types = [];
         $clauses = [];
         if ([] !== $messageIds) {
@@ -329,6 +332,12 @@ class MessageDigestRepository extends ServiceEntityRepository
              LEFT JOIN BMESSAGES m ON m.BID = d.BMESSAGEID
              WHERE d.BUSERID = :userId AND d.BACTIVE = 1
                AND (m.BID IS NULL OR m.BTOPIC <> :failedTopic)
+               AND NOT EXISTS (
+                   SELECT 1 FROM BMESSAGEMETA pm WHERE pm.BMESSAGEID = d.BMESSAGEID AND pm.BMETAKEY = :projectMark
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM BCHATS pc WHERE pc.BID = m.BCHATID AND pc.BPROJECTID IS NOT NULL
+               )
                AND ('.implode(' OR ', $clauses).')',
             $params,
             $types,

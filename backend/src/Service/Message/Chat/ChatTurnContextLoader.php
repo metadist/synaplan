@@ -62,11 +62,19 @@ final readonly class ChatTurnContextLoader
 
         [$classification, $profile] = self::applyRuntimeProfile($classification, $options);
 
+        // The prompt bundle MessageProcessor resolved for this topic, when it
+        // is still the turn's topic (InferenceRouter drops it otherwise).
         $topic = $classification['topic'] ?? 'general';
-        $promptData = $this->promptService->getPromptWithMetadata($topic, $message->getUserId(), $classification['language'] ?? 'en');
+        $promptData = is_array($options['resolved_prompt_data'] ?? null)
+            ? $options['resolved_prompt_data']
+            : $this->promptService->getPromptWithMetadata($topic, $message->getUserId(), $classification['language'] ?? 'en');
 
         $searchResults = $options['search_results'] ?? null;
         unset($options['search_results']);
+
+        // One embedding of the question for the knowledge base, the memories
+        // and the feedback examples.
+        $resolveSharedVector = $this->memory->queryVectorResolver($message, $perfTimer);
 
         [$ragGroupKey, $ragLimit, $ragMinScore] = $this->knowledge->settings($profile, $classification, $options);
         $isRagQuery = Capability::RagQuery->value === ($classification['intent'] ?? '');
@@ -81,7 +89,7 @@ final readonly class ChatTurnContextLoader
         );
         $knowledge = ['context' => '', 'sources' => []];
         if ($searchKnowledge) {
-            $knowledge = $this->knowledge->load($message, $topic, $ragGroupKey, $ragLimit, $ragMinScore, $agentScopes, true);
+            $knowledge = $this->knowledge->load($message, $topic, $ragGroupKey, $ragLimit, $ragMinScore, $agentScopes, true, $resolveSharedVector);
         }
 
         $turn = new ChatTurn(
@@ -105,7 +113,6 @@ final readonly class ChatTurnContextLoader
         // path so every channel benefits from the user's stored
         // memories + feedback corrections.
         $user = $this->em->getRepository(User::class)->find($message->getUserId());
-        $resolveSharedVector = $this->memory->queryVectorResolver($message, $perfTimer);
 
         return $this->withPersonalContext($turn, $user, $progressCallback, $resolveSharedVector, false);
     }

@@ -63,6 +63,7 @@ final class UsageKind
         'EMAIL_ROUTING' => self::INTERNAL,
         'FEEDBACK' => self::INTERNAL,
         'MAIL_HANDLER_LOG' => self::INTERNAL,
+        'INJECTION_GUARD' => self::INTERNAL,
     ];
 
     public static function fromAction(string $action, bool $hasAgent = false): string

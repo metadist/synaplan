@@ -1,0 +1,73 @@
+From: fwd1@example.org
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Fwd level 1
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-13a"
+
+--mix-13a
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Weitergeleitet, Ebene 1.
+--mix-13a
+Content-Type: message/rfc822
+Content-Disposition: attachment
+
+From: fwd2@example.org
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Fwd level 2
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-13b"
+
+--mix-13b
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Weitergeleitet, Ebene 2.
+--mix-13b
+Content-Type: message/rfc822
+Content-Disposition: attachment
+
+From: fwd3@example.org
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Fwd level 3
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-13c"
+
+--mix-13c
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Weitergeleitet, Ebene 3.
+--mix-13c
+Content-Type: message/rfc822
+Content-Disposition: attachment
+
+From: Ursprung <ursprung@example.org>
+To: a@example.org
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Original
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-13d"
+
+--mix-13d
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Der innerste Text: Fliesen in Anthrazit.
+--mix-13d
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="innen.txt"
+
+aW5uZXJzdGUgRGF0ZWkK
+--mix-13d--
+
+--mix-13c--
+
+--mix-13b--
+
+--mix-13a--

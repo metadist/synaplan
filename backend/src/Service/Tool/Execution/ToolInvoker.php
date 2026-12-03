@@ -132,6 +132,7 @@ final readonly class ToolInvoker
             $requireApproval,
             $resolvedRequest,
             $alreadyApproved,
+            registryContext: $invocation->registryContext,
         );
         $effect = $decision['descriptor']->sideEffect;
         if (PolicyOutcome::Block === $decision['outcome']) {

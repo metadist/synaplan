@@ -8,8 +8,11 @@ use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\FileRepository;
+use App\Repository\ProjectFileRepository;
 use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileUploadService;
+use App\Service\Project\File\ProjectFileRows;
+use App\Service\Project\File\ProjectSourcePresenter;
 use App\Service\Research\UrlContentService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -23,6 +26,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * A link is a snapshot of the page when it was added. `refresh` fetches it
  * again into the same row. A link that cannot be read is kept as a `failed`
  * row with the reason, so the person sees it and can remove or retry it.
+ * A picture, film or recording is stored unread; `refresh` reads it.
  * Pages are read hop by hop, and every redirect target passes the SSRF guard.
  */
 final readonly class ProjectSourceService
@@ -43,6 +47,9 @@ final readonly class ProjectSourceService
         private FileGroupDeletionService $deletion,
         private ProjectsConfig $config,
         private EntityManagerInterface $em,
+        private ProjectFileRows $rows,
+        private ProjectFileRepository $projectFiles,
+        private ProjectSourcePresenter $presenter,
     ) {
     }
 
@@ -51,13 +58,7 @@ final readonly class ProjectSourceService
      */
     public function list(Project $project): array
     {
-        $out = [];
-        foreach ($this->files->findByUserAndGroupKey($project->getUserId(), $project->getGroupKey()) as $file) {
-            $out[] = $this->present($file);
-        }
-        usort($out, static fn (ProjectSource $a, ProjectSource $b): int => $b->createdAt <=> $a->createdAt);
-
-        return $out;
+        return $this->presenter->list($project);
     }
 
     /**
@@ -70,16 +71,17 @@ final readonly class ProjectSourceService
         $this->assertRoom($project, \count($uploaded));
         $result = $this->uploads->uploadBatch($uploaded, $user, $project->getGroupKey(), 'full');
 
-        $added = [];
+        $changed = [];
         foreach ($result['files'] as $row) {
             $id = \is_array($row) ? ($row['id'] ?? $row['file_id'] ?? null) : null;
             $file = \is_int($id) ? $this->files->find($id) : null;
             if ($file instanceof File && $file->getUserId() === $project->getUserId()) {
                 $file->setSource(self::SOURCE_FILE);
-                $added[] = $this->present($file);
+                $changed[] = [$file, $this->rows->record($project, $file, (int) $user->getId())];
             }
         }
         $this->em->flush();
+        $added = [] === $changed ? [] : $this->presenter->presentAll($project, $changed);
 
         $errors = [];
         foreach ($result['errors'] as $error) {
@@ -106,6 +108,8 @@ final readonly class ProjectSourceService
         $file = $this->newRow($project, $url, self::SOURCE_LINK, 'link')->setSourceId($url);
         $this->em->persist($file);
         $this->em->flush();
+        $this->rows->record($project, $file, (int) $user->getId());
+        $this->em->flush();
 
         return $this->fillLink($file, $user, $project);
     }
@@ -129,20 +133,43 @@ final readonly class ProjectSourceService
         $file = $this->newRow($project, $title, self::SOURCE_TEXT, 'text');
         $this->em->persist($file);
         $this->em->flush();
+        $this->rows->record($project, $file, (int) $user->getId());
+        $this->em->flush();
         $this->indexer->index($file, $user, $project, $text, $title);
 
-        return $this->present($file);
+        return $this->present($project, $file);
     }
 
+    /**
+     * Reads a source again: a link is fetched again; a file that was never
+     * read (a picture, film or recording) or could not be read is read now.
+     * Over the person's budget the file stays as it was (429).
+     */
     public function refresh(Project $project, User $user, int $fileId): ProjectSource
     {
         $file = $this->find($project, $fileId);
-        if (self::SOURCE_LINK !== $file->getSource()) {
-            throw ProjectException::invalid('Only a link can be refreshed');
-        }
-        $this->indexer->assertRate($user);
+        if (self::SOURCE_LINK === $file->getSource()) {
+            $this->indexer->assertRate($user);
 
-        return $this->fillLink($file, $user, $project);
+            return $this->fillLink($file, $user, $project);
+        }
+
+        $state = $this->present($project, $file)->state;
+        if (self::SOURCE_TEXT === $file->getSource()
+            || !\in_array($state, [ProjectSource::STATE_UNREAD, ProjectSource::STATE_FAILED], true)
+        ) {
+            throw ProjectException::invalid('Only a link, or a file that is unread or could not be read, can be read again');
+        }
+
+        $result = $this->uploads->describeVectorizeAndSort($file, $user);
+        if (!$result['success']) {
+            if ('rate_limited' === ($result['errorType'] ?? null)) {
+                throw ProjectException::rateLimited('Rate limit exceeded for file analysis');
+            }
+            $this->indexer->fail($file, $result['error'] ?? 'The file could not be read');
+        }
+
+        return $this->present($project, $file);
     }
 
     public function remove(Project $project, int $fileId): void
@@ -173,12 +200,12 @@ final readonly class ProjectSourceService
         $hasSnapshot = '' !== $file->getFilePath() && File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
         $page = $this->urls->fetchForReading((string) $file->getSourceId(), self::LINK_MAX_CHARS);
         if (!$page->success || '' === trim($page->extractedText)) {
-            return $this->failLink($file, $hasSnapshot, $page->error ?? 'The page has no readable text');
+            return $this->failLink($project, $file, $hasSnapshot, $page->error ?? 'The page has no readable text');
         }
         try {
             $this->indexer->assertStorage($user, \strlen($page->extractedText));
         } catch (ProjectException $e) {
-            return $this->failLink($file, $hasSnapshot, $e->getMessage(), $e);
+            return $this->failLink($project, $file, $hasSnapshot, $e->getMessage(), $e);
         }
 
         $title = '' !== trim($page->title) ? trim($page->title) : $page->hostname;
@@ -186,17 +213,17 @@ final readonly class ProjectSourceService
         $file->setOriginalName((string) $file->getSourceId());
         $this->indexer->index($file, $user, $project, $page->extractedText, $title);
 
-        return $this->present($file);
+        return $this->present($project, $file);
     }
 
-    private function failLink(File $file, bool $hasSnapshot, string $reason, ?ProjectException $cause = null): ProjectSource
+    private function failLink(Project $project, File $file, bool $hasSnapshot, string $reason, ?ProjectException $cause = null): ProjectSource
     {
         if ($hasSnapshot) {
             throw $cause ?? ProjectException::upstream($reason);
         }
         $this->indexer->fail($file, $reason);
 
-        return $this->present($file);
+        return $this->present($project, $file);
     }
 
     private function newRow(Project $project, string $name, string $source, string $kind): File
@@ -217,28 +244,14 @@ final readonly class ProjectSourceService
 
     private function assertRoom(Project $project, int $adding): void
     {
-        $have = \count($this->files->findByUserAndGroupKey($project->getUserId(), $project->getGroupKey()));
+        $have = $this->projectFiles->countFilesInFolder($project->getUserId(), $project->getGroupKey());
         if ($have + $adding > $this->config->maxSources()) {
             throw ProjectException::limit('A project holds at most '.$this->config->maxSources().' sources');
         }
     }
 
-    private function present(File $file): ProjectSource
+    private function present(Project $project, File $file): ProjectSource
     {
-        $failed = File::VECTOR_STATE_FAILED === $file->getVectorState() || 'failed' === $file->getStatus() || 'error' === $file->getStatus();
-        $ready = !$failed && File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
-        $source = $file->getSource();
-
-        return new ProjectSource(
-            (int) $file->getId(),
-            $file->getFileName(),
-            self::SOURCE_LINK === $source ? ProjectSource::KIND_LINK : (self::SOURCE_TEXT === $source ? ProjectSource::KIND_TEXT : ProjectSource::KIND_FILE),
-            $failed ? ProjectSource::STATE_FAILED : ($ready ? ProjectSource::STATE_READY : ProjectSource::STATE_READING),
-            $failed ? ('' !== $file->getFileText() ? $file->getFileText() : null) : null,
-            self::SOURCE_LINK === $source ? $file->getSourceId() : null,
-            self::SOURCE_LINK === $source && $ready ? $file->getUpdatedAt() : null,
-            $file->getFileSize(),
-            $file->getCreatedAt(),
-        );
+        return $this->presenter->present($file, $this->projectFiles->findInProject((int) $project->getId(), (int) $file->getId()));
     }
 }

@@ -1,36 +1,5 @@
-import { ref } from 'vue'
-
-const CAPTIONS_KEY = 'synaplan.liveVoice.captions'
 const VOICES_KEY = 'synaplan.liveVoice.voices'
 const MODELS_KEY = 'models'
-
-function readCaptionsPreferred(): boolean {
-  try {
-    return localStorage.getItem(CAPTIONS_KEY) !== '0'
-  } catch {
-    return true
-  }
-}
-
-/** Shared with the live conversation and the voice settings, so a change applies immediately. */
-const captionsOn = ref(readCaptionsPreferred())
-
-export function captionsPreferred(): boolean {
-  return captionsOn.value
-}
-
-export function captionsPreferredRef() {
-  return captionsOn
-}
-
-export function setCaptionsPreferred(on: boolean): void {
-  captionsOn.value = on
-  try {
-    localStorage.setItem(CAPTIONS_KEY, on ? '1' : '0')
-  } catch {
-    // A private window can refuse storage. The toggle still works for this visit.
-  }
-}
 
 function readVoiceStore(): Record<string, unknown> {
   try {
@@ -75,7 +44,7 @@ export function setPreferredVoice(modelId: number, voice: string): void {
     store[MODELS_KEY] = models
     localStorage.setItem(VOICES_KEY, JSON.stringify(store))
   } catch {
-    // Same as captions: the choice still applies to the conversation being started.
+    // A private window can refuse storage. The choice still applies to the conversation being started.
   }
 }
 

@@ -1,0 +1,229 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Entity\File;
+use App\Entity\Project;
+use App\Entity\ProjectItem;
+use App\Entity\User;
+use App\Repository\ConfigRepository;
+use App\Repository\ProjectFileRepository;
+use App\Service\Project\ProjectsConfig;
+use App\Service\Project\ProjectSourceService;
+use App\Tests\Support\RouteAccessProbe;
+use App\Tests\Trait\AuthenticatedTestTrait;
+use App\Tests\Trait\ProjectFixturesTrait;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Routing\RouteCollection;
+use Symfony\Component\Routing\RouterInterface;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * G28, fail closed: every route under `/api/v1/projects` has a row, and
+ * every row answers as written for the owner, another signed-in account,
+ * nobody signed in, and the feature switched off. A route without a row
+ * fails the build, so a new route cannot ship without saying who reaches it.
+ */
+final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessProbe
+{
+    use AuthenticatedTestTrait;
+    use ProjectFixturesTrait;
+
+    private const PREFIX = '/api/v1/projects';
+
+    /**
+     * Route name => method, path, JSON body, the owner's status, a stranger's
+     * status. Signed out is always 401, the feature off always 404.
+     *
+     * @var array<string, array{0: string, 1: string, 2: array<string, mixed>|null, 3: int, 4: int}>
+     */
+    private const MATRIX = [
+        'api_projects_list' => ['GET', '', null, 200, 200],
+        'api_projects_create' => ['POST', '', ['name' => 'Garden'], 201, 201],
+        'api_projects_get' => ['GET', '/{uuid}', null, 200, 404],
+        'api_projects_update' => ['PATCH', '/{uuid}', ['name' => 'Kitchen 2'], 200, 404],
+        'api_projects_delete' => ['DELETE', '/{uuid}?chats=keep', null, 200, 404],
+        'api_projects_sources_list' => ['GET', '/{uuid}/sources', null, 200, 404],
+        'api_projects_sources_add' => ['POST', '/{uuid}/sources', ['type' => 'text', 'title' => 'Note', 'text' => 'The niche is 560 mm'], 201, 404],
+        'api_projects_sources_refresh' => ['POST', '/{uuid}/sources/{linkId}/refresh', null, 200, 404],
+        'api_projects_sources_remove' => ['DELETE', '/{uuid}/sources/{fileId}', null, 200, 404],
+        'api_projects_sources_move' => ['PATCH', '/{uuid}/sources/{fileId}', ['group' => 'Plans'], 200, 404],
+        'api_projects_groups_rename' => ['POST', '/{uuid}/groups/rename', ['from' => 'Offers', 'to' => 'Quotes'], 200, 404],
+        'api_projects_chats_list' => ['GET', '/{uuid}/chats', null, 200, 404],
+        'api_projects_chats_create' => ['POST', '/{uuid}/chats', ['title' => 'Tiles'], 201, 404],
+        'api_projects_chats_join' => ['PUT', '/{uuid}/chats/{freeChatId}', null, 200, 404],
+        'api_projects_chats_leave' => ['DELETE', '/{uuid}/chats/{chatId}', null, 200, 404],
+        'api_projects_items_list' => ['GET', '/{uuid}/items', null, 200, 404],
+        'api_projects_items_create' => ['POST', '/{uuid}/items', ['kind' => 'task', 'title' => 'Measure'], 201, 404],
+        'api_projects_items_get' => ['GET', '/{uuid}/items/{itemId}', null, 200, 404],
+        'api_projects_items_update' => ['PATCH', '/{uuid}/items/{itemId}', ['title' => 'Measure twice'], 200, 404],
+    ];
+
+    private KernelBrowser $client;
+    private EntityManagerInterface $em;
+
+    protected function setUp(): void
+    {
+        self::ensureKernelShutdown();
+        $this->client = static::createClient();
+        $this->em = static::getContainer()->get('doctrine')->getManager();
+    }
+
+    protected function entityManager(): EntityManagerInterface
+    {
+        return $this->em;
+    }
+
+    public static function probedRoutes(RouteCollection $routes): array
+    {
+        return array_keys(self::MATRIX);
+    }
+
+    public function testEveryProjectRouteHasARow(): void
+    {
+        /** @var list<string> $routes */
+        $routes = [];
+        $router = static::getContainer()->get(RouterInterface::class);
+        \assert($router instanceof RouterInterface);
+        foreach ($router->getRouteCollection()->all() as $name => $route) {
+            if (str_starts_with($route->getPath(), self::PREFIX)) {
+                $routes[] = (string) $name;
+            }
+        }
+        sort($routes);
+        $rows = array_keys(self::MATRIX);
+        sort($rows);
+
+        self::assertSame([], array_values(array_diff($routes, $rows)), 'A project route has no row in the access matrix (G28).');
+        self::assertSame([], array_values(array_diff($rows, $routes)), 'The access matrix names a route that no longer exists.');
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string}>
+     */
+    public static function cells(): iterable
+    {
+        foreach (array_keys(self::MATRIX) as $route) {
+            foreach (['owner', 'stranger', 'signed out', 'feature off'] as $who) {
+                yield $route.' / '.$who => [$route, $who];
+            }
+        }
+    }
+
+    #[DataProvider('cells')]
+    public function testEachCellAnswersAsWritten(string $route, string $who): void
+    {
+        [$method, $path, $body, $ownerStatus, $strangerStatus] = self::MATRIX[$route];
+        $this->switchFeature('feature off' !== $who);
+        $owner = $this->newUser('project-matrix');
+        $url = self::PREFIX.strtr($path, $this->fixture($owner));
+
+        $expected = match ($who) {
+            'owner' => $ownerStatus,
+            'stranger' => $strangerStatus,
+            'signed out' => 401,
+            default => 404,
+        };
+        if ('stranger' === $who) {
+            $this->authenticateClient($this->client, $this->newUser('project-matrix-stranger'));
+        } elseif ('signed out' !== $who) {
+            $this->authenticateClient($this->client, $owner);
+        }
+
+        $this->send($route, $url);
+
+        self::assertSame($expected, $this->client->getResponse()->getStatusCode(), $method.' '.$url.' as '.$who.': '.$this->client->getResponse()->getContent());
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function rowsWithARecordInsideTheProject(): iterable
+    {
+        foreach (self::MATRIX as $route => [, $path]) {
+            if (1 === preg_match('/\{(?!uuid\})\w+\}/', $path)) {
+                yield $route => [$route];
+            }
+        }
+    }
+
+    /**
+     * The stranger's own project with the owner's file, chat or item: the
+     * project check passes, so only the check on the inner record refuses.
+     * The stranger's own record in the same call then succeeds.
+     */
+    #[DataProvider('rowsWithARecordInsideTheProject')]
+    public function testAStrangersOwnProjectDoesNotReachTheOwnersRecord(string $route): void
+    {
+        [, $path, , $ownerStatus] = self::MATRIX[$route];
+        $this->switchFeature(true);
+        $stranger = $this->newUser('project-matrix-stranger');
+        $theirs = $this->fixture($stranger);
+        $mixed = ['{uuid}' => $theirs['{uuid}']] + $this->fixture($this->newUser('project-matrix'));
+        $this->authenticateClient($this->client, $stranger);
+
+        $this->send($route, self::PREFIX.strtr($path, $mixed));
+        self::assertSame(404, $this->client->getResponse()->getStatusCode(), 'The owner\'s record answered inside the stranger\'s project: '.$this->client->getResponse()->getContent());
+
+        $this->send($route, self::PREFIX.strtr($path, $theirs));
+        self::assertSame($ownerStatus, $this->client->getResponse()->getStatusCode(), 'The stranger\'s own record failed, so the refusal proves nothing: '.$this->client->getResponse()->getContent());
+    }
+
+    private function send(string $route, string $url): void
+    {
+        [$method, , $body] = self::MATRIX[$route];
+        $this->client->request($method, $url, server: ['CONTENT_TYPE' => 'application/json'], content: null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR));
+
+        self::assertSame($route, $this->client->getRequest()->attributes->get('_route'), $method.' '.$url.' reached another route than its row.');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function fixture(User $owner): array
+    {
+        $project = $this->newProject($owner);
+        $file = $this->newProjectFile($project, 'offer.pdf');
+        $row = static::getContainer()->get(ProjectFileRepository::class)->findInProject((int) $project->getId(), (int) $file->getId());
+        $row?->placeByPerson('Offers');
+        $link = $this->link($project);
+        $chat = $this->newChat($owner, $project);
+        $free = $this->newChat($owner);
+        $item = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Measure', ProjectItem::SOURCE_MANUAL, (int) $owner->getId());
+        $this->em->persist($item);
+        $this->em->flush();
+
+        return [
+            '{uuid}' => $project->getUuid(),
+            '{fileId}' => (string) $file->getId(),
+            '{linkId}' => (string) $link->getId(),
+            '{chatId}' => (string) $chat->getId(),
+            '{freeChatId}' => (string) $free->getId(),
+            '{itemId}' => $item->getUuid(),
+        ];
+    }
+
+    /**
+     * A link whose first read failed: a refresh reads it again and answers
+     * with the row, failed again, without leaving the test network.
+     */
+    private function link(Project $project): File
+    {
+        $link = $this->newProjectFile($project, 'https://synaplan-matrix.invalid/', ProjectSourceService::SOURCE_LINK, 'https://synaplan-matrix.invalid/');
+        $link->setStatus('failed')->setVectorState(File::VECTOR_STATE_FAILED)->setFileText('not read');
+        $this->em->flush();
+
+        return $link;
+    }
+
+    private function switchFeature(bool $on): void
+    {
+        $flag = $on ? '1' : '0';
+        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), $flag, $flag));
+    }
+}

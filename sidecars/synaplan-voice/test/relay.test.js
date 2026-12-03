@@ -172,7 +172,10 @@ for (const dialect of ['mock-openai', 'mock-google']) {
     assert.equal(adapter.injects.some((item) => item.kind === kind && item.text === 'It is four.'), true)
     const closed = calls.find((call) => call.path.endsWith('/closed'))
     assert.equal(JSON.parse(closed.body).reason, 'network_lost')
-    assert.equal(verify(SECRET, closed.timestamp, closed.signature, closed.body), true)
+    assert.equal(verify(SECRET, closed.timestamp, closed.signature, 'POST', closed.path, closed.body), true)
+    const otherSession = closed.path.replace(/\/sessions\/[^/]+\//, '/sessions/999/')
+    assert.notEqual(otherSession, closed.path)
+    assert.equal(verify(SECRET, closed.timestamp, closed.signature, 'POST', otherSession, closed.body), false)
     const transcript = calls.find((call) => call.path.endsWith('/transcript'))
     assert.equal(JSON.parse(transcript.body).turns[0].text, 'What time is it?')
     assert.equal(logs.some((line) => JSON.stringify(line).includes('What time is it?')), false)
@@ -436,6 +439,54 @@ test('a session ended by an admin stops the provider on the next usage tick', as
   backend.close()
 })
 
+test('muting right after speaking still hands the turn to the provider', async () => {
+  const backend = redeemingBackend(23, { action: 'continue', allowedSeconds: 80, reason: '' })
+  await listen(backend)
+  let adapter
+  const gateway = createServer({
+    synaplanUrl: `http://127.0.0.1:${backend.address().port}`,
+    secret: SECRET,
+    tickSeconds: 0,
+    idleSeconds: 0,
+    muteTailMs: 40,
+    adapterFor: (provider) => {
+      adapter = createMockAdapter(provider)
+      adapter.heard = []
+      const ask = adapter.sendAudio
+      adapter.sendAudio = (chunk) => {
+        adapter.heard.push(chunk)
+        ask(chunk)
+      }
+      return adapter
+    },
+  })
+  await listen(gateway)
+
+  const client = new WebSocket(`ws://127.0.0.1:${gateway.address().port}/voice/ws?ticket=${TICKET}`)
+  const frames = []
+  client.on('message', (data, isBinary) => {
+    if (!isBinary) frames.push(JSON.parse(data.toString()))
+  })
+  await once(client, 'open')
+  await waitFor(() => frames.some((frame) => frame.type === 'ready'))
+
+  client.send(JSON.stringify({ type: 'mute' }))
+  await waitFor(() => adapter.asked)
+  assert.equal(adapter.heard[0].every((byte) => byte === 0), true)
+
+  client.send(Buffer.alloc(480, 7))
+  await new Promise((resolve) => setTimeout(resolve, 120))
+  assert.equal(adapter.heard.every((chunk) => chunk.every((byte) => byte === 0)), true)
+  const settled = adapter.heard.length
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  assert.equal(adapter.heard.length, settled)
+
+  client.close()
+  await waitFor(() => adapter.closed)
+  gateway.close()
+  backend.close()
+})
+
 function listen(server) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 }
@@ -451,3 +502,72 @@ async function waitFor(predicate) {
     await new Promise((resolve) => setTimeout(resolve, 15))
   }
 }
+
+test('a delegated answer is spoken sentence by sentence while Synaplan still writes it', async () => {
+  const bodies = []
+  const backend = http.createServer((req, res) => {
+    const chunks = []
+    req.on('data', (chunk) => chunks.push(chunk))
+    req.on('end', () => {
+      if (req.url === '/internal/voice/tickets/redeem') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({
+          sessionId: 11,
+          provider: 'mock-openai',
+          model: 'gpt-live-1',
+          voice: 'marin',
+          instructions: 'Ask Synaplan.',
+          allowedSeconds: 80,
+          audio: { format: 'pcm16', inRate: 24000, outRate: 24000 },
+        }))
+        return
+      }
+      if (String(req.url).endsWith('/delegate')) {
+        bodies.push(JSON.parse(Buffer.concat(chunks).toString()))
+        res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+        res.write('{"type":"say","text":"It is four."}\n{"type":"say","te')
+        res.write('xt":"The shops close at six."}\nnot json\n')
+        res.end('{"type":"done","text":"","facts":[],"artifact":null}\n')
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ action: 'continue', allowedSeconds: 80, reason: '', ok: true }))
+    })
+  })
+  await listen(backend)
+
+  let adapter
+  const gateway = createServer({
+    synaplanUrl: `http://127.0.0.1:${backend.address().port}`,
+    secret: SECRET,
+    tickSeconds: 0,
+    idleSeconds: 0,
+    adapterFor: (provider) => {
+      adapter = createMockAdapter(provider)
+      return adapter
+    },
+    log: () => {},
+  })
+  await listen(gateway)
+
+  const client = new WebSocket(`ws://127.0.0.1:${gateway.address().port}/voice/ws?ticket=${TICKET}`)
+  const frames = []
+  client.on('message', (data, isBinary) => {
+    frames.push(isBinary ? { binary: true } : JSON.parse(data.toString()))
+  })
+  await once(client, 'open')
+  await waitFor(() => frames.some((frame) => frame.type === 'ready'))
+  client.send(Buffer.from([0, 0, 1, 0]))
+  await waitFor(() => adapter.injects.filter((item) => item.kind === 'commentary').length === 2)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+
+  assert.deepEqual(bodies, [{ question: 'What time is it?', stream: true }])
+  assert.deepEqual(
+    adapter.injects.filter((item) => item.kind === 'commentary').map((item) => item.text),
+    ['It is four.', 'The shops close at six.'],
+  )
+
+  client.terminate()
+  gateway.close()
+  backend.close()
+})

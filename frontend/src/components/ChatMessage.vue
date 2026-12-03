@@ -1144,7 +1144,7 @@ import {
 import { useGuestStore } from '@/stores/guest'
 import { isChannelSource } from '@/utils/channelSource'
 import { useMemoriesStore } from '@/stores/userMemories'
-import { useFeedbackStore } from '@/stores/userFeedback'
+import { useMessageFeedback } from '@/composables/useMessageFeedback'
 import { useConfigStore } from '@/stores/config'
 import type { UserMemory } from '@/services/api/userMemoriesApi'
 import ChatErrorNotice from './ChatErrorNotice.vue'
@@ -1171,7 +1171,7 @@ import MediaJobStatus from '@/components/MediaJobStatus.vue'
 import ProcessingTimeline from '@/components/chat/ProcessingTimeline.vue'
 import {
   timelineFromStatus,
-  timelineFromStoredCards,
+  withMcpSteps,
   type TimelineModel,
   type TimelineStep,
 } from '@/utils/processingTimeline'
@@ -1566,10 +1566,8 @@ const openSourceCard = (index: number, url: string) => {
 const thinkingParts = computed(() => props.parts.filter((p) => p.type === 'thinking'))
 
 const memoriesStore = useMemoriesStore()
-const feedbackStore = useFeedbackStore()
+const { feedbackStore, isFeedbackServiceAvailable } = useMessageFeedback()
 const config = useConfigStore()
-
-const isFeedbackServiceAvailable = computed(() => config.features.memoryService)
 
 const memories = computed(() => {
   if (!props.memoryIds || props.memoryIds.length === 0) {
@@ -1679,8 +1677,7 @@ const visibleTimelineSteps = computed<TimelineStep[]>(() => {
 const collapsedTimelineSteps = computed<TimelineStep[]>(() => {
   if (!progressNarrationSwitches().steps) return []
   const live = allTimelineSteps.value.filter((step) => !step.afterAnswer && step.state === 'done')
-  if (live.length > 0) return live
-  return timelineFromStoredCards(props.taskPlan?.cards)
+  return withMcpSteps(live, props.taskPlan?.cards)
 })
 
 // Multitask routing, #1229 smart collapse: mark a task card's prose redundant

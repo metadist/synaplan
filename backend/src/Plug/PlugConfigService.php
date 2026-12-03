@@ -86,6 +86,7 @@ final readonly class PlugConfigService
         'firecrawl',
         'perplexity',
         'specstream',
+        'you',
     ];
 
     public const DEFAULT_RERANK_ENABLED = false;

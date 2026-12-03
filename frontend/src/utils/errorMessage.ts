@@ -33,3 +33,19 @@ export function getApiErrorMessage(error: unknown): string | null {
   }
   return getErrorMessage(error)
 }
+
+/**
+ * The server's reason when it refused a request (HTTP 4xx), e.g. which
+ * setting is invalid and what it expects; null for a server failure or a
+ * network error, whose text is not meant for the user.
+ */
+export function getRefusalMessage(error: unknown): string | null {
+  if (!(error instanceof Error) || !('status' in error)) {
+    return null
+  }
+  const { status } = error as Error & { status: unknown }
+  if (typeof status !== 'number' || status < 400 || status >= 500) {
+    return null
+  }
+  return error.message || null
+}

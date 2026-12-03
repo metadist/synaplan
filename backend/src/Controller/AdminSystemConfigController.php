@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\DTO\AdminConfigUpdateRequest;
 use App\Entity\User;
+use App\Service\Admin\SystemConfig\EnvSettings;
 use App\Service\Admin\SystemConfigService;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -135,13 +136,20 @@ final class AdminSystemConfigController extends AbstractController
                                 property: 'envOverride',
                                 type: 'boolean',
                                 nullable: true,
-                                description: 'True when an explicit environment variable pins this setting, so the stored value has no effect until the operator removes it (REGISTRATION_ENABLED, GUEST_CHAT_ENABLED)'
+                                description: 'True when an explicit environment variable pins this setting, so the stored value has no effect until the operator removes it (REGISTRATION_ENABLED, GUEST_CHAT_ENABLED, FEATURE_*, CONFIG_*)'
                             ),
                             new OA\Property(
                                 property: 'effectiveValue',
                                 type: 'string',
                                 nullable: true,
                                 description: 'The value actually in force when envOverride is true'
+                            ),
+                            new OA\Property(
+                                property: 'envVar',
+                                type: 'string',
+                                nullable: true,
+                                description: 'Name of the environment variable that pins this setting when envOverride is true',
+                                example: 'CONFIG_IAM_DIRECTORY_GROUPS_CLAIM'
                             ),
                             new OA\Property(
                                 property: 'keySource',
@@ -344,7 +352,7 @@ final class AdminSystemConfigController extends AbstractController
                     items: new OA\Items(
                         required: ['id', 'timestamp', 'size'],
                         properties: [
-                            new OA\Property(property: 'id', type: 'string', example: '20260129_143022'),
+                            new OA\Property(property: 'id', type: 'string', example: '20260129_143022_508113'),
                             new OA\Property(property: 'timestamp', type: 'string', example: '2026-01-29 14:30:22'),
                             new OA\Property(property: 'size', type: 'integer', example: 2048),
                         ]
@@ -376,10 +384,10 @@ final class AdminSystemConfigController extends AbstractController
     )]
     #[OA\Parameter(
         name: 'backupId',
-        description: 'Backup ID (timestamp)',
+        description: 'Backup ID: the backup time as YYYYMMDD_HHMMSS_microseconds; older backups have no microseconds',
         in: 'path',
         required: true,
-        schema: new OA\Schema(type: 'string', example: '20260129_143022')
+        schema: new OA\Schema(type: 'string', example: '20260129_143022_508113')
     )]
     #[OA\Response(
         response: 200,
@@ -397,8 +405,7 @@ final class AdminSystemConfigController extends AbstractController
     #[OA\Response(response: 404, description: 'Backup not found')]
     public function restoreBackup(string $backupId): JsonResponse
     {
-        // Validate backup ID format (timestamp: YYYYMMDD_HHMMSS)
-        if (!preg_match('/^\d{8}_\d{6}$/', $backupId)) {
+        if (!preg_match('/^'.EnvSettings::BACKUP_ID_PATTERN.'$/', $backupId)) {
             return $this->json(['error' => 'Invalid backup ID format'], Response::HTTP_BAD_REQUEST);
         }
 

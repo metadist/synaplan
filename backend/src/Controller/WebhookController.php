@@ -6,8 +6,7 @@ use App\DTO\WhatsApp\IncomingMessageDto;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Service\Email\EmailChatService;
-use App\Service\Email\Turn\EmailConversation;
-use App\Service\Email\Turn\EmailReply;
+use App\Service\Email\Turn\EmailTurn;
 use App\Service\Email\Turn\InboundEmailAnswered;
 use App\Service\Email\Turn\InboundEmailIntake;
 use App\Service\Message\ChatErrorPresenter;
@@ -40,8 +39,7 @@ class WebhookController extends AbstractController
         private WhatsAppWebhookAuth $whatsappAuth,
         private ChatErrorPresenter $chatErrorPresenter,
         private InboundEmailIntake $emailIntake,
-        private EmailConversation $emailConversation,
-        private EmailReply $emailReply,
+        private EmailTurn $emailTurn,
     ) {
     }
 
@@ -103,9 +101,9 @@ class WebhookController extends AbstractController
         }
 
         try {
-            return $this->json($this->emailReply->answer($email, $this->emailConversation->store($email)));
+            return $this->json($this->emailTurn->answer($email));
         } catch (\Exception $e) {
-            return $this->json($this->emailReply->failure($email, $e), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->json($this->emailTurn->failure($email, $e), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 

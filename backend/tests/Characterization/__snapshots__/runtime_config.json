@@ -77,6 +77,7 @@
                 "iamImpersonationDisabled": "bool",
                 "iamPolicies": "bool",
                 "iamSharing": "bool",
+                "mailFilesEnabled": "bool",
                 "memoryService": "bool",
                 "officeConvertEnabled": "bool",
                 "officeEditorEnabled": "bool",
@@ -86,6 +87,7 @@
                 "smartSearchAi": "bool",
                 "toolsApprovalsEnabled": "bool",
                 "toolsCustomHttpEnabled": "bool",
+                "toolsHubEnabled": "bool",
                 "toolsRegistryEnabled": "bool",
                 "workflowsBuilderEnabled": "bool"
             },
@@ -325,6 +327,7 @@
                 "iamImpersonationDisabled": "bool",
                 "iamPolicies": "bool",
                 "iamSharing": "bool",
+                "mailFilesEnabled": "bool",
                 "memoryService": "bool",
                 "officeConvertEnabled": "bool",
                 "officeEditorEnabled": "bool",
@@ -334,6 +337,7 @@
                 "smartSearchAi": "bool",
                 "toolsApprovalsEnabled": "bool",
                 "toolsCustomHttpEnabled": "bool",
+                "toolsHubEnabled": "bool",
                 "toolsRegistryEnabled": "bool",
                 "workflowsBuilderEnabled": "bool"
             },
@@ -573,6 +577,7 @@
                 "iamImpersonationDisabled": "bool",
                 "iamPolicies": "bool",
                 "iamSharing": "bool",
+                "mailFilesEnabled": "bool",
                 "memoryService": "bool",
                 "officeConvertEnabled": "bool",
                 "officeEditorEnabled": "bool",
@@ -582,6 +587,7 @@
                 "smartSearchAi": "bool",
                 "toolsApprovalsEnabled": "bool",
                 "toolsCustomHttpEnabled": "bool",
+                "toolsHubEnabled": "bool",
                 "toolsRegistryEnabled": "bool",
                 "workflowsBuilderEnabled": "bool"
             },

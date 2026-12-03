@@ -545,7 +545,7 @@ class ProfileController extends AbstractController
     #[OA\Get(
         path: '/api/v1/profile/email-keyword',
         summary: 'Get user email keyword',
-        description: 'Returns the user\'s email keyword for smart+keyword@synaplan.net',
+        description: 'Returns the user\'s email keyword for smart+keyword@DOMAIN and the smart addresses on the configured domain',
         security: [['Bearer' => []]],
         tags: ['Profile']
     )]
@@ -557,6 +557,7 @@ class ProfileController extends AbstractController
                 new OA\Property(property: 'success', type: 'boolean', example: true),
                 new OA\Property(property: 'keyword', type: 'string', nullable: true, example: 'myproject'),
                 new OA\Property(property: 'emailAddress', type: 'string', example: 'smart+myproject@synaplan.net'),
+                new OA\Property(property: 'baseAddress', type: 'string', example: 'smart@synaplan.net', description: 'The smart address without keyword on the configured domain (SMART_MAILBOX_DOMAINS)'),
             ]
         )
     )]
@@ -574,6 +575,7 @@ class ProfileController extends AbstractController
             'success' => true,
             'keyword' => $keyword,
             'emailAddress' => $emailAddress,
+            'baseAddress' => $this->emailChatService->getBaseEmailAddress(),
         ]);
     }
 
@@ -581,14 +583,14 @@ class ProfileController extends AbstractController
     #[OA\Post(
         path: '/api/v1/profile/email-keyword',
         summary: 'Set user email keyword',
-        description: 'Set or update the user\'s email keyword for smart+keyword@synaplan.net',
+        description: 'Set or update the user\'s email keyword for smart+keyword@DOMAIN',
         security: [['Bearer' => []]],
         tags: ['Profile']
     )]
     #[OA\Put(
         path: '/api/v1/profile/email-keyword',
         summary: 'Set user email keyword',
-        description: 'Set or update the user\'s email keyword for smart+keyword@synaplan.net',
+        description: 'Set or update the user\'s email keyword for smart+keyword@DOMAIN',
         security: [['Bearer' => []]],
         tags: ['Profile']
     )]
@@ -610,6 +612,7 @@ class ProfileController extends AbstractController
                 new OA\Property(property: 'message', type: 'string', example: 'Email keyword updated successfully'),
                 new OA\Property(property: 'keyword', type: 'string', nullable: true, example: 'myproject'),
                 new OA\Property(property: 'emailAddress', type: 'string', example: 'smart+myproject@synaplan.net'),
+                new OA\Property(property: 'baseAddress', type: 'string', example: 'smart@synaplan.net', description: 'The smart address without keyword on the configured domain (SMART_MAILBOX_DOMAINS)'),
             ]
         )
     )]
@@ -643,6 +646,7 @@ class ProfileController extends AbstractController
                 'message' => 'Email keyword removed successfully',
                 'keyword' => null,
                 'emailAddress' => $this->emailChatService->getUserPersonalEmailAddress($user),
+                'baseAddress' => $this->emailChatService->getBaseEmailAddress(),
             ]);
         }
 
@@ -655,6 +659,7 @@ class ProfileController extends AbstractController
                 'message' => 'Email keyword updated successfully',
                 'keyword' => $keyword,
                 'emailAddress' => $emailAddress,
+                'baseAddress' => $this->emailChatService->getBaseEmailAddress(),
             ]);
         } catch (\InvalidArgumentException $e) {
             return $this->json([

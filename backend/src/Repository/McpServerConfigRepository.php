@@ -49,6 +49,17 @@ class McpServerConfigRepository extends ServiceEntityRepository
         return $this->findOneBy(['userId' => $userId, 'name' => $name]);
     }
 
+    /**
+     * The built-in rows of a person (auth mode `oidc`), oldest first. There
+     * is one; a second can only come from two requests creating it at once.
+     *
+     * @return list<McpServerConfig>
+     */
+    public function findOidcByUser(int $userId): array
+    {
+        return $this->findBy(['userId' => $userId, 'authMode' => McpServerConfig::AUTH_MODE_OIDC], ['id' => 'ASC']);
+    }
+
     public function save(McpServerConfig $config, bool $flush = true): void
     {
         $this->getEntityManager()->persist($config);

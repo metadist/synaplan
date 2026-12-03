@@ -152,7 +152,7 @@ export function settingsLocationFor(
   if (!auth.isAuthenticated) {
     slug = 'appearance'
   } else if (slug === 'voice' && config.voiceLive.enabled) {
-    // Captions and permission now live with the voice model on AI settings.
+    // The live-voice permission lives with the voice model on AI settings.
     return { path: '/ai/models', query: { ...query, highlight: 'VOICE_LIVE' } }
   } else if (!allowed.has(slug)) {
     slug = 'profile'

@@ -144,6 +144,7 @@ export const NAMESPACE_KEYS: Record<I18nNamespace, readonly string[]> = {
     'channels',
     'compute',
     'customTools',
+    'hub',
     'jobs',
     'linkedPlatforms',
     'mail',

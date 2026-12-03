@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Bundle;
 
+use App\Bundle\BundleScope;
 use App\Bundle\ImportOptions;
 use App\Bundle\Section\McpServersBundleSection;
 use App\Entity\McpServerConfig;
@@ -57,6 +58,45 @@ final class McpServersBundleSectionTest extends TestCase
         );
         self::assertContains('addressDiffers:GitHub', $codes);
         self::assertNotContains('conflict:GitHub', $codes);
+    }
+
+    public function testTheBuiltInCloudServerIsNotExported(): void
+    {
+        $repo = $this->createStub(McpServerConfigRepository::class);
+        $repo->method('findByUser')->willReturn([
+            $this->existing('https://api.github.example/mcp'),
+            $this->builtIn(),
+        ]);
+
+        $items = $this->section($repo)->export(self::USER_ID, BundleScope::User);
+
+        self::assertSame(['GitHub'], array_column($items, 'name'));
+        self::assertStringNotContainsString('10.1.2.3', (string) json_encode($items));
+    }
+
+    public function testAnImportNeverRewritesTheBuiltInCloudServer(): void
+    {
+        $builtIn = $this->builtIn();
+        $repo = $this->repository([$builtIn]);
+        $repo->expects(self::never())->method('save');
+
+        $result = $this->section($repo)->apply(
+            [['key' => 'OpenCloud', 'name' => 'OpenCloud', 'url' => 'http://10.1.2.3:8090/mcp', 'authMode' => 'none']],
+            self::USER_ID,
+            new ImportOptions(ImportOptions::CONFLICT_OVERWRITE),
+        );
+
+        self::assertSame(['OpenCloud'], $result->toArray()['skipped']);
+        self::assertTrue($builtIn->isOidc());
+    }
+
+    private function builtIn(): McpServerConfig
+    {
+        return (new McpServerConfig())
+            ->setUserId(self::USER_ID)
+            ->setName('OpenCloud')
+            ->setUrl('http://10.1.2.3:8090/mcp')
+            ->setAuthMode(McpServerConfig::AUTH_MODE_OIDC);
     }
 
     /**

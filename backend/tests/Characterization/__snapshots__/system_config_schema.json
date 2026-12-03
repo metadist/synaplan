@@ -1105,6 +1105,17 @@
                 "tab": "features",
                 "type": "boolean"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "dbGroup": "TOOLS",
+                "dbKey": "HUB_ENABLED",
+                "default": "true",
+                "description": "Hub: let people reach the services they connected (MCP connections, custom tools) through Synaplan's API and MCP server, with their own tool permissions and approvals. Nothing is relayed until a person shares a service under Apps → Hub and uses a key with a hub scope.",
+                "section": "tools",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "dbGroup": "TOOLS",
                 "dbKey": "REGISTRY_ENABLED",
@@ -1145,7 +1156,7 @@
             },
             "GMAIL_PASSWORD": {
                 "default": "",
-                "description": "Gmail App Password",
+                "description": "Smart Mail mailbox password (Gmail: an App Password)",
                 "section": "gmail",
                 "sensitive": true,
                 "tab": "channels",
@@ -1153,7 +1164,7 @@
             },
             "GMAIL_USERNAME": {
                 "default": "",
-                "description": "Gmail address for Smart Mail",
+                "description": "Smart Mail mailbox login (a Gmail address unless an IMAP host is set below)",
                 "section": "gmail",
                 "sensitive": false,
                 "tab": "channels",
@@ -1729,6 +1740,18 @@
                 "tab": "auth",
                 "type": "boolean"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "dbGroup": "MCP",
+                "dbKey": "OIDC_CLOUD_MCP_URL",
+                "default": "",
+                "description": "MCP address of the cloud that shares this installation's sign-in (OpenCloud, Nextcloud). Used on the next call, with no restart. When PLATFORM_LINKS_OIDC_CLOUD_MCP_URL is set in the environment, that address is shown here and this field cannot change it. Leave empty to turn the paired cloud off. It only counts while the cloud itself is configured.",
+                "placeholder": "http://opencloud-mcp:8090/mcp",
+                "section": "mcp",
+                "sensitive": false,
+                "source": "database",
+                "tab": "channels",
+                "type": "text"
+            },
             "PROGRESS_SHOW_MODELS": {
                 "dbGroup": "PROGRESS_NARRATION",
                 "dbKey": "SHOW_MODELS",
@@ -1891,6 +1914,54 @@
                 "source": "database",
                 "tab": "auth",
                 "type": "boolean"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "default": "",
+                "description": "Domains of the smart@ address, comma-separated; the first one is used for replies",
+                "placeholder": "synaplan.net,synaplan.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "default": "ssl",
+                "description": "IMAP encryption; the server certificate is always checked",
+                "options": [
+                    "ssl",
+                    "starttls"
+                ],
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "select"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "default": "",
+                "description": "IMAP server of the Smart Mail mailbox; empty uses Gmail",
+                "placeholder": "imap.gmail.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "default": "",
+                "description": "IMAP port; empty uses 993 for SSL/TLS and 143 for STARTTLS",
+                "placeholder": "993",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "number"
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "default": "",
+                "description": "Server ID at the start of the Authentication-Results header your receiving mail server writes; only its sender verdict counts",
+                "placeholder": "mx.google.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
             },
             "SYNAPLAN_TTS_URL": {
                 "default": "http://localhost:10200",
@@ -2456,10 +2527,15 @@
                     {
                         "fields": [
                             "GMAIL_USERNAME",
-                            "GMAIL_PASSWORD"
+                            "GMAIL_PASSWORD",
+                            "SMART_MAILBOX_IMAP_HOST",
+                            "SMART_MAILBOX_IMAP_PORT",
+                            "SMART_MAILBOX_IMAP_ENCRYPTION",
+                            "SMART_MAILBOX_DOMAINS",
+                            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID"
                         ],
                         "id": "gmail",
-                        "label": "Smart Mail (Gmail IMAP)"
+                        "label": "Smart Mail (IMAP)"
                     },
                     {
                         "fields": [
@@ -2485,7 +2561,8 @@
                     {
                         "fields": [
                             "MCP_CLIENT_ENABLED",
-                            "MCP_OAUTH_CONNECTORS_ENABLED"
+                            "MCP_OAUTH_CONNECTORS_ENABLED",
+                            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL"
                         ],
                         "id": "mcp",
                         "label": "MCP servers"
@@ -2608,7 +2685,8 @@
                         "fields": [
                             "FEATURE_TOOLS_REGISTRY_ENABLED",
                             "FEATURE_TOOLS_APPROVALS_ENABLED",
-                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED"
+                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED",
+                            "FEATURE_TOOLS_HUB_ENABLED"
                         ],
                         "id": "tools",
                         "label": "Tools & approvals"
@@ -3409,6 +3487,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -3772,6 +3856,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
+            },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
                 "isSet": false,
@@ -3864,6 +3954,31 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
             },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
@@ -4231,6 +4346,7 @@
             "CHAT_ARTIFACTS_ENABLED": {
                 "effectiveValue": "false",
                 "envOverride": true,
+                "envVar": "CHAT_ARTIFACTS_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4533,6 +4649,7 @@
             "FEATURE_AGENTS_ENABLED": {
                 "effectiveValue": "true",
                 "envOverride": true,
+                "envVar": "FEATURE_AGENTS_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4592,19 +4709,7 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_C2PA_SIGNER": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "false"
-            },
             "FEATURE_MODULES_GATE_CAPACITY": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4622,12 +4727,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_DOCLING": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_FEDERATION": {
                 "isMasked": false,
                 "isSet": false,
@@ -4640,37 +4739,13 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_GOOGLE_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_HIGGSFIELD": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_LIVE_VOICE": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_LOCAL_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_MOBILE_IAP": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_OFFICE_CONVERT": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4688,12 +4763,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_PIPER_TTS": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_PROJECTS": {
                 "isMasked": false,
                 "isSet": false,
@@ -4706,12 +4775,6 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_SEARXNG": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_STRIPE_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -4719,18 +4782,6 @@
                 "value": "true"
             },
             "FEATURE_MODULES_GATE_TELEGRAM": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_THEHIVE": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_TIKA": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4772,6 +4823,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -4781,6 +4838,7 @@
             "FEATURE_WORKFLOWS_BUILDER_ENABLED": {
                 "effectiveValue": "false",
                 "envOverride": true,
+                "envVar": "FEATURE_WORKFLOWS_BUILDER_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4841,6 +4899,7 @@
             "GUEST_CHAT_ENABLED": {
                 "effectiveValue": "true",
                 "envOverride": true,
+                "envVar": "GUEST_CHAT_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -5139,6 +5198,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
+            },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
                 "isSet": false,
@@ -5205,6 +5270,7 @@
             "REGISTRATION_ENABLED": {
                 "effectiveValue": "false",
                 "envOverride": true,
+                "envVar": "REGISTRATION_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -5233,6 +5299,31 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
             },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
@@ -6435,33 +6526,11 @@
                 "tab": "features",
                 "type": "boolean"
             },
-            "FEATURE_MODULES_GATE_C2PA_SIGNER": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_C2PA_SIGNER",
-                "default": "false",
-                "description": "Hide the \"c2pa_signer\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. Off (the shipped default) keeps the module visible with a \"needs setup\" state. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
             "FEATURE_MODULES_GATE_CAPACITY": {
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_CAPACITY",
                 "default": "true",
-                "description": "Hide the \"capacity\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_CHAT_ARTIFACTS",
-                "default": "true",
-                "description": "Hide the \"chat_artifacts\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"capacity\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6472,7 +6541,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_CLOUD_FILES",
                 "default": "false",
-                "description": "Hide the \"cloud_files\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. Off (the shipped default) keeps the module visible with a \"needs setup\" state. Configure the module first — see Admin → System status.",
+                "description": "While the \"cloud_files\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. Off is the shipped default. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6483,18 +6552,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_COMPUTE",
                 "default": "true",
-                "description": "Hide the \"compute\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_DOCLING": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_DOCLING",
-                "default": "true",
-                "description": "Hide the \"docling\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"compute\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6505,7 +6563,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_FEDERATION",
                 "default": "true",
-                "description": "Hide the \"federation\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"federation\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6516,29 +6574,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_FREEAPI",
                 "default": "true",
-                "description": "Hide the \"freeapi\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_GOOGLE_AI": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_GOOGLE_AI",
-                "default": "true",
-                "description": "Hide the \"google_ai\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_HIGGSFIELD": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_HIGGSFIELD",
-                "default": "true",
-                "description": "Hide the \"higgsfield\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"freeapi\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6549,18 +6585,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_LIVE_VOICE",
                 "default": "true",
-                "description": "Hide the \"live_voice\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_LOCAL_AI": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_LOCAL_AI",
-                "default": "true",
-                "description": "Hide the \"local_ai\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"live_voice\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6571,18 +6596,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_MOBILE_IAP",
                 "default": "true",
-                "description": "Hide the \"mobile_iap\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_OFFICE_CONVERT": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_OFFICE_CONVERT",
-                "default": "true",
-                "description": "Hide the \"office_convert\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"mobile_iap\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6593,7 +6607,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_OFFICE_EDITOR",
                 "default": "true",
-                "description": "Hide the \"office_editor\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"office_editor\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6604,18 +6618,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_OPENDESK_STT",
                 "default": "true",
-                "description": "Hide the \"opendesk_stt\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_PIPER_TTS": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_PIPER_TTS",
-                "default": "true",
-                "description": "Hide the \"piper_tts\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"opendesk_stt\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6626,7 +6629,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_PROJECTS",
                 "default": "true",
-                "description": "Hide the \"projects\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"projects\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6637,18 +6640,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_RESEARCH",
                 "default": "false",
-                "description": "Hide the \"research\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. Off (the shipped default) keeps the module visible with a \"needs setup\" state. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_SEARXNG": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_SEARXNG",
-                "default": "true",
-                "description": "Hide the \"searxng\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"research\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. Off is the shipped default. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6659,7 +6651,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_STRIPE_BILLING",
                 "default": "true",
-                "description": "Hide the \"stripe_billing\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"stripe_billing\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6670,29 +6662,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_TELEGRAM",
                 "default": "true",
-                "description": "Hide the \"telegram\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_THEHIVE": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_THEHIVE",
-                "default": "true",
-                "description": "Hide the \"thehive\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
-                "section": "modules",
-                "sensitive": false,
-                "source": "database",
-                "tab": "features",
-                "type": "boolean"
-            },
-            "FEATURE_MODULES_GATE_TIKA": {
-                "dbGroup": "MODULES",
-                "dbKey": "GATE_TIKA",
-                "default": "true",
-                "description": "Hide the \"tika\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"telegram\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6703,7 +6673,7 @@
                 "dbGroup": "MODULES",
                 "dbKey": "GATE_WHATSAPP",
                 "default": "true",
-                "description": "Hide the \"whatsapp\" module while it is not configured: its API routes answer 404 and the interface shows no card for it. On is the shipped default for new installs. Configure the module first — see Admin → System status.",
+                "description": "While the \"whatsapp\" module is not configured, its API routes answer 404 (feature not configured) instead of failing when used. No effect once the module is configured. On is the shipped default for new installs. See Admin → System status for what the module needs.",
                 "section": "modules",
                 "sensitive": false,
                 "source": "database",
@@ -6765,6 +6735,17 @@
                 "tab": "features",
                 "type": "boolean"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "dbGroup": "TOOLS",
+                "dbKey": "HUB_ENABLED",
+                "default": "true",
+                "description": "Hub: let people reach the services they connected (MCP connections, custom tools) through Synaplan's API and MCP server, with their own tool permissions and approvals. Nothing is relayed until a person shares a service under Apps → Hub and uses a key with a hub scope.",
+                "section": "tools",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "dbGroup": "TOOLS",
                 "dbKey": "REGISTRY_ENABLED",
@@ -6805,7 +6786,7 @@
             },
             "GMAIL_PASSWORD": {
                 "default": "",
-                "description": "Gmail App Password",
+                "description": "Smart Mail mailbox password (Gmail: an App Password)",
                 "section": "gmail",
                 "sensitive": true,
                 "tab": "channels",
@@ -6813,7 +6794,7 @@
             },
             "GMAIL_USERNAME": {
                 "default": "",
-                "description": "Gmail address for Smart Mail",
+                "description": "Smart Mail mailbox login (a Gmail address unless an IMAP host is set below)",
                 "section": "gmail",
                 "sensitive": false,
                 "tab": "channels",
@@ -7389,6 +7370,18 @@
                 "tab": "auth",
                 "type": "boolean"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "dbGroup": "MCP",
+                "dbKey": "OIDC_CLOUD_MCP_URL",
+                "default": "",
+                "description": "MCP address of the cloud that shares this installation's sign-in (OpenCloud, Nextcloud). Used on the next call, with no restart. When PLATFORM_LINKS_OIDC_CLOUD_MCP_URL is set in the environment, that address is shown here and this field cannot change it. Leave empty to turn the paired cloud off. It only counts while the cloud itself is configured.",
+                "placeholder": "http://opencloud-mcp:8090/mcp",
+                "section": "mcp",
+                "sensitive": false,
+                "source": "database",
+                "tab": "channels",
+                "type": "text"
+            },
             "PROGRESS_SHOW_MODELS": {
                 "dbGroup": "PROGRESS_NARRATION",
                 "dbKey": "SHOW_MODELS",
@@ -7551,6 +7544,54 @@
                 "source": "database",
                 "tab": "auth",
                 "type": "boolean"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "default": "",
+                "description": "Domains of the smart@ address, comma-separated; the first one is used for replies",
+                "placeholder": "synaplan.net,synaplan.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "default": "ssl",
+                "description": "IMAP encryption; the server certificate is always checked",
+                "options": [
+                    "ssl",
+                    "starttls"
+                ],
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "select"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "default": "",
+                "description": "IMAP server of the Smart Mail mailbox; empty uses Gmail",
+                "placeholder": "imap.gmail.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "default": "",
+                "description": "IMAP port; empty uses 993 for SSL/TLS and 143 for STARTTLS",
+                "placeholder": "993",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "number"
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "default": "",
+                "description": "Server ID at the start of the Authentication-Results header your receiving mail server writes; only its sender verdict counts",
+                "placeholder": "mx.google.com",
+                "section": "gmail",
+                "sensitive": false,
+                "tab": "channels",
+                "type": "text"
             },
             "SYNAPLAN_TTS_URL": {
                 "default": "http://localhost:10200",
@@ -8116,10 +8157,15 @@
                     {
                         "fields": [
                             "GMAIL_USERNAME",
-                            "GMAIL_PASSWORD"
+                            "GMAIL_PASSWORD",
+                            "SMART_MAILBOX_IMAP_HOST",
+                            "SMART_MAILBOX_IMAP_PORT",
+                            "SMART_MAILBOX_IMAP_ENCRYPTION",
+                            "SMART_MAILBOX_DOMAINS",
+                            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID"
                         ],
                         "id": "gmail",
-                        "label": "Smart Mail (Gmail IMAP)"
+                        "label": "Smart Mail (IMAP)"
                     },
                     {
                         "fields": [
@@ -8145,7 +8191,8 @@
                     {
                         "fields": [
                             "MCP_CLIENT_ENABLED",
-                            "MCP_OAUTH_CONNECTORS_ENABLED"
+                            "MCP_OAUTH_CONNECTORS_ENABLED",
+                            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL"
                         ],
                         "id": "mcp",
                         "label": "MCP servers"
@@ -8268,7 +8315,8 @@
                         "fields": [
                             "FEATURE_TOOLS_REGISTRY_ENABLED",
                             "FEATURE_TOOLS_APPROVALS_ENABLED",
-                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED"
+                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED",
+                            "FEATURE_TOOLS_HUB_ENABLED"
                         ],
                         "id": "tools",
                         "label": "Tools & approvals"
@@ -8297,34 +8345,23 @@
                     },
                     {
                         "fields": [
-                            "FEATURE_MODULES_GATE_C2PA_SIGNER",
                             "FEATURE_MODULES_GATE_CAPACITY",
-                            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS",
                             "FEATURE_MODULES_GATE_CLOUD_FILES",
                             "FEATURE_MODULES_GATE_COMPUTE",
-                            "FEATURE_MODULES_GATE_DOCLING",
                             "FEATURE_MODULES_GATE_FEDERATION",
                             "FEATURE_MODULES_GATE_FREEAPI",
-                            "FEATURE_MODULES_GATE_GOOGLE_AI",
-                            "FEATURE_MODULES_GATE_HIGGSFIELD",
                             "FEATURE_MODULES_GATE_LIVE_VOICE",
-                            "FEATURE_MODULES_GATE_LOCAL_AI",
                             "FEATURE_MODULES_GATE_MOBILE_IAP",
-                            "FEATURE_MODULES_GATE_OFFICE_CONVERT",
                             "FEATURE_MODULES_GATE_OFFICE_EDITOR",
                             "FEATURE_MODULES_GATE_OPENDESK_STT",
-                            "FEATURE_MODULES_GATE_PIPER_TTS",
                             "FEATURE_MODULES_GATE_PROJECTS",
                             "FEATURE_MODULES_GATE_RESEARCH",
-                            "FEATURE_MODULES_GATE_SEARXNG",
                             "FEATURE_MODULES_GATE_STRIPE_BILLING",
                             "FEATURE_MODULES_GATE_TELEGRAM",
-                            "FEATURE_MODULES_GATE_THEHIVE",
-                            "FEATURE_MODULES_GATE_TIKA",
                             "FEATURE_MODULES_GATE_WHATSAPP"
                         ],
                         "id": "modules",
-                        "label": "Optional modules — hide what is not configured"
+                        "label": "Optional modules — refuse requests while not configured"
                     }
                 ]
             },
@@ -9070,19 +9107,7 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_C2PA_SIGNER": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "false"
-            },
             "FEATURE_MODULES_GATE_CAPACITY": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -9100,12 +9125,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_DOCLING": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_FEDERATION": {
                 "isMasked": false,
                 "isSet": false,
@@ -9118,37 +9137,13 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_GOOGLE_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_HIGGSFIELD": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_LIVE_VOICE": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_LOCAL_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_MOBILE_IAP": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_OFFICE_CONVERT": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -9166,12 +9161,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_PIPER_TTS": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_PROJECTS": {
                 "isMasked": false,
                 "isSet": false,
@@ -9184,12 +9173,6 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_SEARXNG": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_STRIPE_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -9197,18 +9180,6 @@
                 "value": "true"
             },
             "FEATURE_MODULES_GATE_TELEGRAM": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_THEHIVE": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_TIKA": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -9245,6 +9216,12 @@
                 "value": "true"
             },
             "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
+            "FEATURE_TOOLS_HUB_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -9613,6 +9590,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
+            },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
                 "isSet": false,
@@ -9705,6 +9688,31 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
             },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
@@ -10459,6 +10467,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -10822,6 +10836,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
+            },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
                 "isSet": false,
@@ -10914,6 +10934,31 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
             },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
@@ -11686,6 +11731,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -12049,6 +12100,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
+            },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
                 "isSet": false,
@@ -12141,6 +12198,31 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
             },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
@@ -12865,19 +12947,7 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_C2PA_SIGNER": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "false"
-            },
             "FEATURE_MODULES_GATE_CAPACITY": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -12895,12 +12965,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_DOCLING": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_FEDERATION": {
                 "isMasked": false,
                 "isSet": false,
@@ -12913,37 +12977,13 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_GOOGLE_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_HIGGSFIELD": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_LIVE_VOICE": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_LOCAL_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_MOBILE_IAP": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_OFFICE_CONVERT": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -12961,12 +13001,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_PIPER_TTS": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_PROJECTS": {
                 "isMasked": false,
                 "isSet": false,
@@ -12979,12 +13013,6 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_SEARXNG": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_STRIPE_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -12992,18 +13020,6 @@
                 "value": "true"
             },
             "FEATURE_MODULES_GATE_TELEGRAM": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_THEHIVE": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_TIKA": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -13040,6 +13056,12 @@
                 "value": "true"
             },
             "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
+            "FEATURE_TOOLS_HUB_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -13408,6 +13430,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
+            },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
                 "isSet": false,
@@ -13500,6 +13528,31 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
             },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,
@@ -14224,19 +14277,7 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_C2PA_SIGNER": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "false"
-            },
             "FEATURE_MODULES_GATE_CAPACITY": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_CHAT_ARTIFACTS": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -14254,12 +14295,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_DOCLING": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_FEDERATION": {
                 "isMasked": false,
                 "isSet": false,
@@ -14272,37 +14307,13 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_GOOGLE_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_HIGGSFIELD": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_LIVE_VOICE": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_LOCAL_AI": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_MOBILE_IAP": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_OFFICE_CONVERT": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -14320,12 +14331,6 @@
                 "locked": false,
                 "value": "true"
             },
-            "FEATURE_MODULES_GATE_PIPER_TTS": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_PROJECTS": {
                 "isMasked": false,
                 "isSet": false,
@@ -14338,12 +14343,6 @@
                 "locked": false,
                 "value": "false"
             },
-            "FEATURE_MODULES_GATE_SEARXNG": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
             "FEATURE_MODULES_GATE_STRIPE_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -14351,18 +14350,6 @@
                 "value": "true"
             },
             "FEATURE_MODULES_GATE_TELEGRAM": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_THEHIVE": {
-                "isMasked": false,
-                "isSet": false,
-                "locked": false,
-                "value": "true"
-            },
-            "FEATURE_MODULES_GATE_TIKA": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -14399,6 +14386,12 @@
                 "value": "true"
             },
             "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
+            "FEATURE_TOOLS_HUB_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -14767,6 +14760,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
+            },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
                 "isSet": false,
@@ -14859,6 +14858,31 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "SMART_MAILBOX_DOMAINS": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_ENCRYPTION": {
+                "isMasked": false,
+                "isSet": false,
+                "value": "ssl"
+            },
+            "SMART_MAILBOX_IMAP_HOST": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_IMAP_PORT": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
+            "SMART_MAILBOX_TRUSTED_AUTHSERV_ID": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
             },
             "SYNAPLAN_TTS_URL": {
                 "isMasked": false,

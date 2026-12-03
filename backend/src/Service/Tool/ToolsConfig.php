@@ -15,7 +15,9 @@ use App\Service\Tool\Policy\PolicyOutcome;
  * BCONFIG group {@see self::CONFIG_GROUP}. Per-user row overrides global,
  * which overrides the code default. Flags default OFF until an operator
  * enables them (roadmap principle 3). REGISTRY_ENABLED code default is ON
- * after the S1 parity proof (kill switch for one release).
+ * after the S1 parity proof (kill switch for one release). HUB_ENABLED code
+ * default is ON as a kill switch: the hub relays nothing until a person
+ * shares a service ({@see \App\Service\Hub\HubSharing}).
  */
 final readonly class ToolsConfig
 {
@@ -23,6 +25,7 @@ final readonly class ToolsConfig
     public const KEY_REGISTRY_ENABLED = 'REGISTRY_ENABLED';
     public const KEY_APPROVALS_ENABLED = 'APPROVALS_ENABLED';
     public const KEY_CUSTOM_HTTP_ENABLED = 'CUSTOM_HTTP_ENABLED';
+    public const KEY_HUB_ENABLED = 'HUB_ENABLED';
     public const KEY_POLICY_READ = 'POLICY.read';
     public const KEY_POLICY_WRITE = 'POLICY.write';
     public const KEY_POLICY_DESTRUCTIVE = 'POLICY.destructive';
@@ -38,6 +41,7 @@ final readonly class ToolsConfig
     private const DEFAULT_REGISTRY_ENABLED = true;
     private const DEFAULT_APPROVALS_ENABLED = false;
     private const DEFAULT_CUSTOM_HTTP_ENABLED = false;
+    private const DEFAULT_HUB_ENABLED = true;
     private const DEFAULT_EXPIRY_HOURS = 72;
     private const DEFAULT_MAX_RESPONSE_BYTES = 1048576;
 
@@ -61,6 +65,12 @@ final readonly class ToolsConfig
     public function isCustomHttpEnabled(?int $userId): bool
     {
         return $this->resolveFlag(self::KEY_CUSTOM_HTTP_ENABLED, $userId, self::DEFAULT_CUSTOM_HTTP_ENABLED);
+    }
+
+    /** Whether people may reach the services they shared through the API and the MCP server. */
+    public function isHubEnabled(?int $userId): bool
+    {
+        return $this->resolveFlag(self::KEY_HUB_ENABLED, $userId, self::DEFAULT_HUB_ENABLED);
     }
 
     public function allowPlainHttp(?int $userId): bool

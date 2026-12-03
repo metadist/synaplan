@@ -33,15 +33,18 @@ const props = withDefaults(
     state?: FileVectorState
     chunkCount?: number
     groupKey?: string | null
+    /** Why a failed file could not be read, as a `files.failure.*` code. */
+    failure?: string | null
   }>(),
   {
     state: 'none',
     chunkCount: 0,
     groupKey: null,
+    failure: null,
   }
 )
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const variant = computed(() => {
   switch (props.state) {
@@ -106,7 +109,9 @@ const tooltip = computed(() => {
     case 'pending':
       return t('files.help.processing')
     case 'failed':
-      return t('files.help.failed')
+      return props.failure && te(`files.failure.${props.failure}`)
+        ? t(`files.failure.${props.failure}`)
+        : t('files.help.failed')
     default:
       return t('files.help.notSearchable')
   }

@@ -1,6 +1,7 @@
 import { onBeforeUnmount, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { chatApi } from '@/services/api'
+import type { UserMemory } from '@/services/api/userMemoriesApi'
 import { useMemoriesStore } from '@/stores/userMemories'
 
 /** Cheap extractions show up almost at once; slow ones (a queue backlog) are still picked up. */
@@ -22,9 +23,13 @@ export interface ExtractedMemoryPoll {
  * writes, so an answer completes before its memories exist. This polls the
  * outcome on a backoff, adds what was saved to the memory store, so the
  * answer's `[Memory:ID]` badges resolve without a reload, and shows a short
- * notice. Every timer stops with the component.
+ * notice. The worker never deletes a memory the user asked to forget; each
+ * one goes to `offerDelete` so the user confirms it. Every timer stops with
+ * the component.
  */
-export function useExtractedMemoryPoll(): ExtractedMemoryPoll {
+export function useExtractedMemoryPoll(
+  offerDelete: (memory: UserMemory) => void
+): ExtractedMemoryPoll {
   const { t } = useI18n()
   const memoriesStore = useMemoriesStore()
   const memoryToastVisible = ref(false)
@@ -61,15 +66,10 @@ export function useExtractedMemoryPoll(): ExtractedMemoryPoll {
         known.add(memory.id)
         memoriesStore.memories.push(memory)
       }
-      if (result.saved.length > 0 || result.delete_suggestions.length > 0) {
-        showNotice(
-          t(
-            result.saved.length > 0
-              ? 'processing.memoriesCompleteTitle'
-              : 'processing.analyzingMemoriesTitle'
-          )
-        )
+      if (result.saved.length > 0) {
+        showNotice(t('processing.memoriesCompleteTitle'))
       }
+      for (const memory of result.delete_suggestions) offerDelete(memory)
       return true
     } catch (error) {
       console.warn('Memory extraction poll failed:', error)

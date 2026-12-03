@@ -1,0 +1,15 @@
+# Loaded after services.yaml, in the test environment only.
+#
+# The full suite runs in several ParaTest workers at once, and the workers
+# share one Redis when one is running. TEST_TOKEN is the worker number; with
+# it in the key prefix (`synaplan:test3:`), a worker's counters and rings are
+# its own. Outside ParaTest the variable is unset and the prefix is
+# `synaplan:test:`, as before. The database and the cache pools get the same
+# suffix in packages/doctrine.yaml and packages/cache.yaml.
+services:
+    App\Service\Infrastructure\RedisService:
+        autowire: true
+        autoconfigure: true
+        arguments:
+            $redisDsn: '%env(REDIS_DSN)%'
+            $environment: '%kernel.environment%%env(default::TEST_TOKEN)%'

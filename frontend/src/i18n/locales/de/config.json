@@ -811,6 +811,7 @@
       "plannerModelDesc": "Wählen Sie, welches KI-Modell komplexe Anfragen in Aufgabenkarten zerlegt. Wechseln Sie zu einem anderen Modell, wenn Ihr Standard nicht verfügbar ist (z. B. ratenbegrenzt).",
       "plannerModelLabel": "Modell",
       "plannerModelAuto": "Automatisch (Sortier-Modell verwenden)",
+      "agentModelUnavailable": "Gespeichertes Modell ist nicht mehr verfügbar",
       "plannerModelFallbackHint": "Kein Planer-Modell ausgewählt – der Planer verwendet Ihr Sortier-Modell.",
       "plannerModelSaved": "Planer-Modell gespeichert.",
       "plannerModelSaveFailed": "Planer-Modell konnte nicht gespeichert werden.",
@@ -976,10 +977,18 @@
       "planRequired": "API-Schlüssel gehören zu einem bezahlten Tarif.",
       "seePlans": "Tarife ansehen",
       "scopes": {
-        "hint": "Leer lassen für vollen Zugriff. Ein Häkchen bei Benutzer begrenzt diesen Schlüssel. Dateiarbeit fügt Chat- und Dateiberechtigungen hinzu, damit Skripte laufen können — kein Admin-Zugriff.",
+        "hint": "Leer lassen für vollen Zugriff. Ein Häkchen bei Benutzer begrenzt diesen Schlüssel. Dateiarbeit fügt Chat- und Dateiberechtigungen hinzu, damit Skripte laufen können — kein Admin-Zugriff. Der Hub gehört nie zum vollen Zugriff: Wähle ihn unten.",
         "iamRead": "Benutzer — Gruppen ansehen",
         "iamManage": "Benutzer — Gruppen verwalten",
-        "computeRun": "Dateiarbeit — kurze Skripte auf Kopien Ihrer Dateien ausführen"
+        "computeRun": "Dateiarbeit — kurze Skripte auf Kopien Ihrer Dateien ausführen",
+        "mcpServer": "MCP-Server — Chat, Wissen und Erinnerungen von Synaplan",
+        "hub": "Hub — die Dienste, die du unter Apps → Hub teilst",
+        "hubGrant": {
+          "none": "Kein Zugriff",
+          "read": "Nur lesen",
+          "write": "Lesen und schreiben"
+        },
+        "hubHint": "Nur mit einer Hub-Wahl erreicht der Schlüssel den Hub und sonst nichts. Wähle zusätzlich MCP-Server, um Synaplans eigene Tools in derselben MCP-Verbindung zu nutzen."
       }
     },
     "desktop": {
@@ -1006,7 +1015,7 @@
       "removeFailed": "Der Computer konnte nicht aus der Liste entfernt werden.",
       "pairing": {
         "title": "Diesen Computer verbinden",
-        "intro": "Öffne Synaplan Desktop auf dem Computer, den du verbinden möchtest, und gib diese Adresse und den Code ein.",
+        "intro": "Öffne Synaplan Desktop auf dem Computer, den du verbinden möchtest, und wähle „Stattdessen einen Verbindungscode eingeben“. Gib dann diese Adresse und den Code ein.",
         "addressLabel": "Serveradresse",
         "addressHint": "Diese Adresse in Synaplan Desktop eingeben. Lokal ist das die API (http://localhost:8000), nicht der Port der Web-Oberfläche.",
         "codeLabel": "Verbindungscode",
@@ -1019,6 +1028,34 @@
         "copyFailed": "Kopieren in die Zwischenablage fehlgeschlagen.",
         "paired": "„{name}“ wurde hinzugefügt. Er gilt als verbunden, sobald sich die App meldet.",
         "pairedOnline": "„{name}“ ist verbunden."
+      },
+      "connect": {
+        "title": "Synaplan Desktop verbinden",
+        "subtitle": "Synaplan Desktop möchte auf deinem Computer dieses Synaplan-Konto nutzen.",
+        "loading": "Sitzung wird geprüft…",
+        "handingOver": "Zurück zu Synaplan Desktop…",
+        "signedOut": "Melde dich an, um Synaplan Desktop zu verbinden. Noch kein Konto? Erstelle zuerst eines.",
+        "signIn": "Anmelden",
+        "createAccount": "Konto erstellen",
+        "thisComputer": "Dieser Computer",
+        "onlyFromApp": "Fahre nur fort, wenn du gerade selbst in Synaplan Desktop „Diesen Computer verbinden“ gedrückt hast.",
+        "connectButton": "Diesen Computer verbinden",
+        "scopeNote": "Die App erhält einen eigenen Schlüssel für dieses Konto. Du kannst den Computer jederzeit unter Apps → Synaplan Desktop trennen.",
+        "notYou": "Nicht du? Anderes Konto verwenden",
+        "planTitle": "Synaplan Desktop gehört zu einem bezahlten Tarif",
+        "planBody": "Wähle einen Tarif und komm dann zu diesem Tab zurück. Er macht von selbst weiter.",
+        "seePlans": "Tarife ansehen",
+        "unverifiedTitle": "Bestätige zuerst deine E-Mail-Adresse",
+        "unverifiedBody": "Öffne den Link, den wir an {email} geschickt haben, und komm dann zu diesem Tab zurück. Er macht von selbst weiter.",
+        "checkAgain": "Erneut prüfen",
+        "errorTitle": "Verbindung fehlgeschlagen",
+        "errorInvalid": "Diese Seite muss von Synaplan Desktop geöffnet werden. Drücke in der App „Diesen Computer verbinden“.",
+        "errorDisabled": "Synaplan Desktop ist für dieses Synaplan nicht eingeschaltet.",
+        "errorCode": "Die Verbindung konnte nicht vorbereitet werden. Versuche es erneut.",
+        "errorTooMany": "Zu viele Versuche. Warte einen Moment und versuche es dann erneut.",
+        "errorNoAnswer": "Synaplan Desktop hat nicht geantwortet. Drücke in der App „Seite erneut öffnen“.",
+        "retry": "Erneut versuchen",
+        "helpLine": "Diese Seite wurde von Synaplan Desktop auf deinem Computer geöffnet."
       },
       "devices": {
         "empty": "Es sind noch keine Computer verbunden.",
@@ -1090,8 +1127,8 @@
         "betaNote": "Es gibt noch kein Installationsprogramm. Im Repository steht, wie du Synaplan Desktop selbst baust.",
         "stepsTitle": "In drei Schritten verbinden",
         "step1": "Baue Synaplan Desktop aus dem Quell-Repository auf dem Computer, den du nutzen willst.",
-        "step2": "Klicke hier auf „Diesen Computer verbinden“ und kopiere Adresse und Code.",
-        "step3": "Gib beides in der App ein. Der Computer erscheint dann in der Liste unten.",
+        "step2": "Öffne die App. Als Server sollte dort {address} stehen. Steht dort ein anderer, klicke auf „Anderen Server verwenden“ und gib diese Adresse ein.",
+        "step3": "Klicke in der App auf „Diesen Computer verbinden“ und danach noch einmal auf der Seite, die dein Browser öffnet. Der Computer erscheint dann in der Liste unten.",
         "compact": "Es gibt noch kein Installationsprogramm. Baue Synaplan Desktop aus dem Quell-Repository."
       }
     },

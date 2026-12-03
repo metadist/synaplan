@@ -374,6 +374,14 @@
     "clientEnabledNotice": "The AI can now call connected MCP servers",
     "clientDisabledNotice": "MCP calls are off — saved servers stay in place",
     "clientUpdateFailed": "Could not update the MCP setting",
+    "cloudUrlTitle": "Paired cloud",
+    "cloudUrlHelp": "The MCP address of the cloud that shares this installation's sign-in. A saved address is used on the next call, with no restart.",
+    "cloudUrlEnv": "Set by the environment variable {name}. Remove that variable to change it here.",
+    "cloudUrlPlaceholder": "http://opencloud-mcp:8090/mcp",
+    "cloudUrlSave": "Save address",
+    "cloudUrlSaved": "The paired cloud uses this address on the next call",
+    "cloudUrlCleared": "The paired cloud is off until an address is saved",
+    "cloudUrlSaveFailed": "Could not save the paired cloud address",
     "listTitle": "Connected servers",
     "add": "Add server",
     "addTitle": "Connect a new server",
@@ -406,6 +414,9 @@
     "authMethodOffByAdmin": "An administrator has turned sign-in off. You can still disconnect or delete this server.",
     "saveAndSignIn": "Save and sign in",
     "signInHost": "Signs in at {host}",
+    "builtInHint": "Set up by your administrator. It uses your sign-in, there is nothing to connect.",
+    "turnOff": "Turn off",
+    "turnOn": "Turn on",
     "enabledLabel": "Enabled",
     "enabled": "Enabled",
     "disabled": "Disabled",
@@ -559,6 +570,77 @@
       "tabsLabel": "Connection sections",
       "reset": "Reset to default ({outcome})",
       "undone": "Change undone."
+    }
+  },
+  "hub": {
+    "title": "Hub",
+    "subtitle": "Reach the services you connected from other apps and AI clients — through Synaplan, as you.",
+    "loadFailed": "The hub could not be loaded. Nothing was changed.",
+    "retry": "Try again",
+    "sharing": {
+      "title": "What apps may use",
+      "intro": "Only you choose, service by service. Nothing is shared until you do, and an app also needs a key with a hub permission.",
+      "loading": "Loading your services…",
+      "empty": "You have not connected a service yet.",
+      "emptyHint": "Add a tool server (MCP) or a custom tool, then share it here.",
+      "addConnection": "Add a tool server",
+      "kindConnection": "Tool server (MCP)",
+      "kindCustomTool": "Custom tool",
+      "tools": "{count} tool | {count} tools",
+      "toolsUnknown": "Tools not read yet",
+      "note": {
+        "browser_only": "Only in the browser: it signs in with your sign-in here, which apps do not have",
+        "disabled": "Turned off: apps cannot use it until you turn it on"
+      },
+      "levelLabel": "What apps may do with {name}",
+      "level": {
+        "off": "Off",
+        "read": "Read only",
+        "all": "Read and write"
+      },
+      "consequence": {
+        "off": "Apps cannot use it.",
+        "read": "Apps can look things up. Tools that change something stay closed.",
+        "all": "Apps can also change things. Each tool keeps its permission: Approve asks you first, Block never runs."
+      },
+      "saved": "{name}: {level}",
+      "undo": "Undo",
+      "saveFailed": "The change was not saved. {name} stays at {level}. Try again."
+    },
+    "connect": {
+      "title": "Connect an app",
+      "step1": "Create a key under {link} and choose Hub: read only, or read and write.",
+      "step1Link": "API & developers",
+      "step2": "Give the app one of these addresses. The key goes into the X-API-Key header.",
+      "tools": "List the tools",
+      "call": "Call a tool",
+      "mcp": "MCP server (Claude, Cursor and other MCP clients)",
+      "example": "Example",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Could not copy. Select the text and copy it yourself.",
+      "rules": {
+        "asYou": "Every call runs as you, with the permission you set for the tool, and is listed in the audit log.",
+        "approvals": "A tool set to Approve waits for you under Approvals. The app gets its answer when it calls again after you approved.",
+        "stop": "To stop an app, set the service to Off here or revoke its key."
+      }
+    },
+    "preview": {
+      "title": "What an app with read and write sees",
+      "intro": "The tools a key with Hub: read and write reaches right now. A read-only key sees only the tools marked Read.",
+      "refresh": "Refresh",
+      "loading": "Loading the tools…",
+      "empty": "No app can reach a tool yet. Read only reaches only the tools a service marks as read-only; Read and write reaches the others too.",
+      "loadFailed": "The tools could not be loaded. Try Refresh.",
+      "class": {
+        "read": "Read",
+        "write": "Write",
+        "destructive": "Destructive"
+      },
+      "permission": {
+        "auto": "Runs without asking",
+        "approve": "Asks you first"
+      }
     }
   },
   "messagesGateway": {
@@ -1050,7 +1132,8 @@
       "copy": "Copy",
       "copied": "Address copied.",
       "copyFailed": "The address could not be copied. Select it and copy it by hand.",
-      "saveFailed": "The keyword was not saved. Try again."
+      "saveFailed": "The keyword was not saved. Try again.",
+      "loadFailed": "Your address could not be loaded. Reload the page."
     },
     "mailbox": {
       "loadFailed": "Your mailboxes could not be loaded. Reload the page.",
@@ -1159,10 +1242,16 @@
         "about": "Describe an HTTP call once (or import an OpenAPI file). The AI can then use it in chat.",
         "stop": "Delete the tool in the list below."
       },
+      "hub": {
+        "name": "Hub",
+        "tagline": "Use the services you connected from other apps, through Synaplan.",
+        "about": "Share a tool server or custom tool, then reach it from scripts and MCP clients with an API key. Every call runs as you, with each tool's permission.",
+        "stop": "Set the service to Off below, or revoke the key under API & developers."
+      },
       "desktop": {
         "name": "Synaplan Desktop",
         "tagline": "Let your agent work with files on your computer.",
-        "about": "Pair the desktop app with a code. It runs jobs you start from chat on your own machine.",
+        "about": "Connect the desktop app from its first screen, or with a code. It runs jobs you start from chat on your own machine.",
         "stop": "Remove the device below. Running jobs are cancelled."
       },
       "api": {

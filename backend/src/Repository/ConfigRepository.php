@@ -3,22 +3,33 @@
 namespace App\Repository;
 
 use App\Entity\Config;
+use App\Model\ConfigEnvOverride;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 class ConfigRepository extends ServiceEntityRepository
 {
-    public function __construct(ManagerRegistry $registry)
-    {
+    public function __construct(
+        ManagerRegistry $registry,
+        private readonly ?ConfigEnvOverride $envOverride = null,
+    ) {
         parent::__construct($registry, Config::class);
     }
 
     /**
      * Get configuration value.
+     *
+     * A CONFIG_<GROUP>_<SETTING> environment pin ({@see ConfigEnvOverride})
+     * wins over every row, per-user rows included.
      */
     public function getValue(int $ownerId, string $group, string $setting): ?string
     {
+        $pinned = $this->pinned($group, $setting);
+        if (null !== $pinned) {
+            return $pinned;
+        }
+
         $config = $this->findOneBy([
             'ownerId' => $ownerId,
             'group' => $group,
@@ -26,6 +37,14 @@ class ConfigRepository extends ServiceEntityRepository
         ]);
 
         return $config?->getValue();
+    }
+
+    /**
+     * The CONFIG_* pin for this setting, or null when the environment does not pin it.
+     */
+    public function pinned(string $group, string $setting): ?string
+    {
+        return $this->envOverride?->forced($group, $setting);
     }
 
     /**
@@ -58,6 +77,73 @@ class ConfigRepository extends ServiceEntityRepository
         );
 
         return $this->getValue($ownerId, $group, $setting);
+    }
+
+    /**
+     * Replace the value only while it is still the one the caller read. The
+     * stored value is returned, which belongs to another writer when that one
+     * was faster.
+     */
+    public function replaceIfUnchanged(int $ownerId, string $group, string $setting, string $expected, string $value): ?string
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BCONFIG SET BVALUE = :value
+             WHERE BOWNERID = :owner AND BGROUP = :group AND BSETTING = :setting AND BVALUE = :expected',
+        );
+        $statement->bindValue('value', $value);
+        $statement->bindValue('owner', $ownerId);
+        $statement->bindValue('group', $group);
+        $statement->bindValue('setting', $setting);
+        $statement->bindValue('expected', $expected);
+        $statement->executeStatement();
+
+        $config = $this->findByOwnerGroupAndSetting($ownerId, $group, $setting);
+        if (null === $config) {
+            return null;
+        }
+        // The row may already be loaded with the value from before the update.
+        $this->getEntityManager()->refresh($config);
+
+        return $config->getValue();
+    }
+
+    /**
+     * Writes one row in a single statement, so two requests that set the same
+     * setting at once both succeed and the later value stays.
+     */
+    public function upsertValue(int $ownerId, string $group, string $setting, string $value): void
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE, BLOCKED) VALUES (:owner, :group, :setting, :value, 0)
+             ON DUPLICATE KEY UPDATE BVALUE = VALUES(BVALUE)',
+        );
+        $statement->bindValue('owner', $ownerId);
+        $statement->bindValue('group', $group);
+        $statement->bindValue('setting', $setting);
+        $statement->bindValue('value', $value);
+        $statement->executeStatement();
+    }
+
+    /**
+     * The rows one owner has in a group, read from the database as they are
+     * now (no instance fallback, no entity cache).
+     *
+     * @return array<string, string> setting => value
+     */
+    public function ownValues(int $ownerId, string $group): array
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'SELECT BSETTING, BVALUE FROM BCONFIG WHERE BOWNERID = :owner AND BGROUP = :group',
+        );
+        $statement->bindValue('owner', $ownerId);
+        $statement->bindValue('group', $group);
+
+        $values = [];
+        foreach ($statement->executeQuery()->fetchAllAssociative() as $row) {
+            $values[(string) $row['BSETTING']] = (string) $row['BVALUE'];
+        }
+
+        return $values;
     }
 
     public function setValue(int $ownerId, string $group, string $setting, string $value): Config

@@ -10,7 +10,6 @@ defineProps<{
   outLevel: number
   muted: boolean
   captionText: string
-  showCaption: boolean
 }>()
 </script>
 
@@ -39,10 +38,10 @@ defineProps<{
       >
         {{ statusHint }}
       </p>
-      <!-- The spoken line follows "Show captions while you talk". Off hides it. -->
+      <!-- The spoken line always shows while there is one. -->
       <Transition name="live-caption">
         <p
-          v-if="showCaption && captionText"
+          v-if="captionText"
           class="max-w-md text-center text-sm txt-secondary line-clamp-2"
           data-testid="live-voice-caption"
         >

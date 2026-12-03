@@ -328,6 +328,7 @@
     "sourceLabel": {
       "web_upload": "Subida",
       "chat_attachment": "Chat",
+      "mail_attachment": "De un correo",
       "outlook": "Outlook",
       "nextcloud": "Nextcloud",
       "opencloud": "OpenCloud",
@@ -363,6 +364,13 @@
       "vectorizedYes": "Consultable por IA",
       "vectorizedNo": "No consultable",
       "noGroup": "Sin grupo"
+    },
+    "failure": {
+      "mail_no_reader": "Los correos se leen con Tika, que no está configurado en este servidor. Pide a tu administrador que lo configure.",
+      "mail_encrypted": "Este correo está cifrado y no se puede leer. Volver a intentarlo no cambiará eso.",
+      "mail_unreadable": "Este archivo no se pudo leer como correo. Puede que esté dañado.",
+      "no_text": "No se pudo leer texto de este archivo. Inténtalo de nuevo.",
+      "no_speech": "No se encontró voz en esta grabación. Puede que esté en silencio o en un formato que no se puede leer."
     },
     "help": {
       "vectorized": "Cuando un archivo es consultable por IA, su contenido se añade a tu base de conocimiento para que la IA pueda usarlo al responderte.",

@@ -8,7 +8,6 @@ export interface LiveVoiceStageState {
   outLevel: number
   muted: boolean
   captionText: string
-  showCaption: boolean
 }
 
 const REST_SCALE = 0.9

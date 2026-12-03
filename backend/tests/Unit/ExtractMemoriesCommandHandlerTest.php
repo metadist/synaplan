@@ -52,6 +52,7 @@ final class ExtractMemoriesCommandHandlerTest extends TestCase
             $this->memoryExtractionService,
             $this->memoryService,
             $this->logger,
+            \App\Tests\Support\ProjectWallStub::open(),
         );
 
         $this->user = $this->createConfiguredMock(User::class, [

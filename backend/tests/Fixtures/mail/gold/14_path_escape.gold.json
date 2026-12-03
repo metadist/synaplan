@@ -1,0 +1,24 @@
+{
+    "failure": null,
+    "text": "From: Unbekannt <x@example.com>\nTo: ben@example.net\nDate: 2026-11-30 09:15 UTC\nSubject: Dateien\n\nDrei Dateien.\n\nAttachments:\n- passwd.txt\n- shell.txt\n- windowswin.txt",
+    "files": [
+        {
+            "name": "passwd.txt",
+            "size": 11,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "shell.txt",
+            "size": 5,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "windowswin.txt",
+            "size": 5,
+            "depth": 1,
+            "parent": "100"
+        }
+    ]
+}

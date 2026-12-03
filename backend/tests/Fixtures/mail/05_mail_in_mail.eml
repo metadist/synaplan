@@ -1,0 +1,27 @@
+From: Anna <anna@example.org>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Fwd: Angebot Malerarbeiten
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-05"
+
+--mix-05
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Schau mal, das Angebot vom Maler.
+--mix-05
+Content-Type: message/rfc822
+Content-Disposition: attachment
+
+From: Maler <maler@example.org>
+To: anna@example.org
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Angebot Malerarbeiten
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Angebot: Wohnzimmer streichen, 800 Euro.
+
+--mix-05--

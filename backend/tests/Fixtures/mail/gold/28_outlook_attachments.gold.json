@@ -1,0 +1,18 @@
+{
+    "failure": null,
+    "text": "From: Nicolas1 23456 <nicolas1.23456@free.fr>\nTo: nicolas1.23456@free.fr\nDate: 2009-04-22 14:36 UTC\nSubject: test pièce jointe 1\n\ncontenu\n\nAttachments:\n- test-unicode.doc\n- pj1.txt",
+    "files": [
+        {
+            "name": "test-unicode.doc",
+            "size": 24064,
+            "depth": 1,
+            "parent": "100"
+        },
+        {
+            "name": "pj1.txt",
+            "size": 89,
+            "depth": 1,
+            "parent": "100"
+        }
+    ]
+}

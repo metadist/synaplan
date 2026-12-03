@@ -8,6 +8,7 @@ use App\Service\Exception\StreamCancelledException;
 use App\Service\Multitask\Execution\Parallel\MediaNodeDispatcher;
 use App\Service\Multitask\Execution\Parallel\MediaNodeRequest;
 use App\Service\Multitask\Execution\Recovery\SearchRecovery;
+use App\Service\Multitask\Execution\Recovery\ToolCallRecovery;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
@@ -58,6 +59,7 @@ final readonly class DagExecutor
         private MultitaskRoutingConfig $config,
         private LoggerInterface $logger,
         private SearchRecovery $searchRecovery,
+        private ?ToolCallRecovery $toolCallRecovery = null,
     ) {
     }
 
@@ -241,6 +243,14 @@ final readonly class DagExecutor
 
         try {
             $result = $runner->run($node, $context);
+            $result = $this->toolCallRecovery?->recover(
+                $runner,
+                $node,
+                $context,
+                $result,
+                fn () => $this->emitState($progressCallback, $node, 'running', ['retrying' => true]),
+                $plan,
+            ) ?? $result;
             $result = $this->searchRecovery->recover(
                 $runner,
                 $node,

@@ -4,169 +4,25 @@
  *
  * Layer 1: layout contracts (no horizontal overflow, accessible nav labels,
  *          touch targets, reachability, no menu collision).
- * Layer 2: axe-core a11y/contrast scans — REPORT-ONLY in phase 0.5 (staged
- *          rollout per §5.2: findings are triaged and fixed in phases 1–2,
- *          then the scan flips to blocking per surface).
+ * Layer 2: axe-core a11y/contrast scans, in layout-axe.spec.ts.
  *
  * Runs in the desktop `chromium` project (via @ci) AND the `chromium-mobile`
  * project (via @layout). Visual snapshots (Layer 3) live in visual.spec.ts.
  */
-import AxeBuilder from '@axe-core/playwright'
-import { test, expect, LOGGED_OUT, type Page } from '../test-setup'
+import { test, expect, LOGGED_OUT } from '../test-setup'
 import { openApp } from '../helpers/auth'
-import { ChatHelper } from '../helpers/chat'
+import {
+  NAV,
+  CHAT,
+  composerAction,
+  MIN_TARGET_PX,
+  isMobileViewport,
+  ensureAdvancedMode,
+  expectNoHorizontalOverflow,
+  expectInsideViewport,
+} from '../helpers/layout'
 import { selectors } from '../helpers/selectors'
 import { TIMEOUTS } from '../config/config'
-
-const NAV = selectors.nav
-const CHAT = selectors.chat
-/**
- * An empty composer puts live voice in the send slot. Typed text brings the
- * send button back. Either control is the primary action the layout guard
- * has to keep on screen.
- */
-const composerAction = `${CHAT.sendBtn}, [data-testid="btn-chat-live-voice"]`
-
-/**
- * Touch-target floor in px — §4.3 #1/#2: interactive nav targets are 44 px
- * minimum (desktop rail and the mobile push-drawer).
- */
-const MIN_TARGET_PX = 44
-
-/**
- * Phone chrome — matches `isPhoneChromeSize` in usePhoneChrome.ts: the
- * rail exists only when the viewport is both ≥768px wide AND ≥520px tall.
- * Landscape phones (wide but short) keep the push-drawer.
- */
-const MOBILE_MAX_WIDTH = 768
-const PHONE_CHROME_MAX_HEIGHT = 520
-
-function isMobileViewport(page: Page): boolean {
-  const size = page.viewportSize()
-  return size !== null && (size.width < MOBILE_MAX_WIDTH || size.height < PHONE_CHROME_MAX_HEIGHT)
-}
-
-/** App-mode switch, same mechanism navigation.spec.ts uses. */
-async function ensureAdvancedMode(page: Page) {
-  await page.evaluate(() => localStorage.setItem('app_mode', 'advanced'))
-  await page.reload()
-  await expect(page.locator(CHAT.textInput)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-}
-
-/** The #1 mobile breakage: horizontal page overflow. */
-async function expectNoHorizontalOverflow(page: Page, surface: string) {
-  const overflow = await page.evaluate(() => {
-    const el = document.documentElement
-    return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }
-  })
-  expect(
-    overflow.scrollWidth,
-    `${surface}: horizontal overflow (scrollWidth ${overflow.scrollWidth} > clientWidth ${overflow.clientWidth})`
-  ).toBeLessThanOrEqual(overflow.clientWidth + 1)
-}
-
-/**
- * Bounding box once it is stable across two consecutive frames — never
- * measure mid enter-transition (toBeVisible resolves on the FIRST frame,
- * before Vue's transition has even registered with getAnimations()).
- */
-async function stableBoundingBox(page: Page, selector: string) {
-  const locator = page.locator(selector)
-  let prev = await locator.boundingBox()
-  for (let i = 0; i < 20; i++) {
-    await page.waitForTimeout(100)
-    const cur = await locator.boundingBox()
-    if (
-      prev &&
-      cur &&
-      Math.abs(cur.x - prev.x) < 0.5 &&
-      Math.abs(cur.y - prev.y) < 0.5 &&
-      Math.abs(cur.width - prev.width) < 0.5 &&
-      Math.abs(cur.height - prev.height) < 0.5
-    ) {
-      return cur
-    }
-    prev = cur
-  }
-  return prev
-}
-
-/** Element must sit fully inside the viewport. */
-async function expectInsideViewport(page: Page, selector: string, label: string) {
-  const box = await stableBoundingBox(page, selector)
-  expect(box, `${label}: not rendered`).not.toBeNull()
-  const viewport = page.viewportSize()
-  expect(viewport).not.toBeNull()
-  if (!box || !viewport) return
-  expect(box.x, `${label}: clipped left`).toBeGreaterThanOrEqual(0)
-  expect(box.y, `${label}: clipped top`).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width, `${label}: clipped right`).toBeLessThanOrEqual(viewport.width + 1)
-  expect(box.y + box.height, `${label}: clipped bottom`).toBeLessThanOrEqual(viewport.height + 1)
-}
-
-/**
- * Layer 2 — axe scan, report-only (phase 0.5). Findings are attached to the
- * test report and annotated, but NEVER fail the run. Flip to expect() per
- * surface once it is clean (target: blocking by end of phase 2).
- */
-/**
- * axe composites ancestor opacity into the colors it measures, so scanning
- * mid-fade-in reports the half-transparent frame instead of the resting one
- * (the login entry animation alone produced seven phantom colour-contrast
- * violations). Wait for every finite animation and transition to reach its end
- * state first; infinite ones (background float, spinners) never finish and are
- * skipped.
- */
-async function waitForAnimationsSettled(page: Page) {
-  await page.evaluate(async () => {
-    const pending = document
-      .getAnimations()
-      .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
-      .map((animation) => animation.finished.catch(() => undefined))
-    await Promise.all(pending)
-  })
-}
-
-async function axeIn(page: Page, selector: string, surface: string) {
-  await waitForAnimationsSettled(page)
-  const results = await new AxeBuilder({ page })
-    .include(selector)
-    .withTags(['wcag2a', 'wcag2aa'])
-    .analyze()
-  const severe = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
-  expect(severe, `${surface}: ${severe.map((v) => v.id).join(', ')}`).toEqual([])
-}
-
-async function paintTheme(page: Page, mode: 'light' | 'dark') {
-  await page.evaluate((dark) => {
-    localStorage.setItem('theme', dark ? 'dark' : 'light')
-    document.documentElement.classList.toggle('dark', dark)
-    document.documentElement.classList.remove('theme-oled')
-  }, mode === 'dark')
-}
-
-async function axeBlocking(page: Page, surface: string) {
-  await waitForAnimationsSettled(page)
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
-  const severe = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
-  expect(severe, `${surface}: ${severe.map((v) => v.id).join(', ')}`).toEqual([])
-}
-
-async function axeReportOnly(page: Page, surface: string, colorScheme: 'light' | 'dark') {
-  await page.emulateMedia({ colorScheme })
-  await waitForAnimationsSettled(page)
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
-  const severe = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
-  await test.info().attach(`axe-${surface}-${colorScheme}.json`, {
-    body: JSON.stringify(severe, null, 2),
-    contentType: 'application/json',
-  })
-  test.info().annotations.push({
-    type: 'axe-report-only',
-    description: `${surface} (${colorScheme}): ${severe.length} serious/critical violation(s)`,
-  })
-  await page.emulateMedia({ colorScheme: 'light' })
-}
 
 test.describe('@ci @layout UI guard — chat surface', () => {
   test('landscape phone keeps the drawer and hides the clipped rail', async ({ page }) => {
@@ -543,100 +399,5 @@ test.describe('@ci @layout UI guard — key pages', () => {
       await expectNoHorizontalOverflow(page, 'login')
       await expectInsideViewport(page, selectors.login.submit, 'login submit')
     })
-  })
-})
-
-test.describe('@ci @layout UI guard — axe scans (report-only, phase 0.5)', () => {
-  test.describe('signed out', () => {
-    test.use(LOGGED_OUT)
-
-    test('login page — light and dark', async ({ page }) => {
-      await page.goto('/login')
-      await expect(page.locator(selectors.login.submit)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-      await axeReportOnly(page, 'login', 'light')
-      await axeReportOnly(page, 'login', 'dark')
-    })
-  })
-
-  test('chat and files — light and dark', async ({ page }) => {
-    await openApp(page)
-    await axeReportOnly(page, 'chat', 'light')
-    await axeReportOnly(page, 'chat', 'dark')
-
-    await page.goto('/files')
-    await expect(page.locator(selectors.files.page)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-    await axeReportOnly(page, 'files', 'light')
-    await axeReportOnly(page, 'files', 'dark')
-  })
-
-  test('login, empty chat and Manage panel — axe blocking', async ({ page }) => {
-    await openApp(page)
-    await expect(page.locator(CHAT.textInput)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-    if (!isMobileViewport(page)) {
-      // openApp reopens the worker account's last chat, which earlier tests
-      // filled; the empty-chat scan needs a chat that is actually empty.
-      await new ChatHelper(page).startNewChat()
-      await axeBlocking(page, 'empty-chat')
-      await page.locator(NAV.sidebarV2Assistants).click()
-      await expect(page.locator(NAV.panelGroup('assistants'))).toBeVisible({
-        timeout: TIMEOUTS.STANDARD,
-      })
-      // The click hides the rail tooltip, but the leave transition keeps the
-      // node mounted for a frame. axe folds that opacity into color-contrast,
-      // so scan only once the node is gone.
-      await expect(page.locator(NAV.sidebarRailTooltip)).toHaveCount(0, {
-        timeout: TIMEOUTS.SHORT,
-      })
-      await axeBlocking(page, 'manage-panel')
-    }
-  })
-
-  test.describe('signed out axe blocking', () => {
-    test.use(LOGGED_OUT)
-
-    test('login page — axe blocking', async ({ page }) => {
-      await page.goto('/login')
-      await expect(page.locator(selectors.login.submit)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-      await axeBlocking(page, 'login')
-    })
-  })
-
-  test('a sent message keeps its edit controls readable in light and dark', async ({ page }) => {
-    test.skip(
-      isMobileViewport(page),
-      'Phone chrome hides the desktop rail. The contrast scan runs on desktop.'
-    )
-    await openApp(page)
-    await expect(page.locator(CHAT.textInput)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-    const chat = new ChatHelper(page)
-    await chat.startNewChat()
-    const previous = await chat.sendMessage('Hello from the contrast check')
-    await chat.waitForAnswer(previous, true)
-    // Edit is shown once the message is stored. The optimistic row has no id.
-    await page.reload()
-    await expect(page.locator(CHAT.textInput)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-    const edit = page.getByTestId('btn-message-edit').last()
-    await expect(edit).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-
-    await paintTheme(page, 'light')
-    await axeIn(page, '[data-testid="user-message-bubble"]', 'user-message-light')
-    await paintTheme(page, 'dark')
-    await axeIn(page, '[data-testid="user-message-bubble"]', 'user-message-dark')
-
-    await edit.click()
-    await expect(page.getByTestId('message-edit-form')).toBeVisible()
-    await axeIn(page, '[data-testid="user-message-bubble"]', 'user-message-edit-dark')
-    await paintTheme(page, 'light')
-    await axeIn(page, '[data-testid="user-message-bubble"]', 'user-message-edit-light')
-    await page.getByTestId('btn-message-edit-cancel').click()
-    await expect(page.getByTestId('message-edit-form')).toBeHidden()
-  })
-
-  test('AI models — light and dark', async ({ page }) => {
-    await openApp(page)
-    await page.goto('/ai/models')
-    await expect(page.locator(selectors.models.page)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-    await axeReportOnly(page, 'ai-models', 'light')
-    await axeReportOnly(page, 'ai-models', 'dark')
   })
 })

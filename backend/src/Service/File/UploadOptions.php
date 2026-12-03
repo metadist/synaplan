@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\File;
 
 use App\Entity\File;
+use App\Service\File\Mail\MailLineage;
 
 /**
  * Provenance + lifecycle options for an upload (hosting-partner CORE-4).
@@ -19,6 +20,8 @@ use App\Entity\File;
  *  - retainSource           when false, discard the stored binary after a
  *                           successful vectorization (the external system stays
  *                           the source of truth; Synaplan keeps text + vectors).
+ *  - mail                   set for an attachment of a mail file: how deep it
+ *                           sits, and the file count the whole mail has left.
  */
 final readonly class UploadOptions
 {
@@ -32,6 +35,7 @@ final readonly class UploadOptions
         public ?int $vectorizeModelId = null,
         public ?string $sourceInstance = null,
         public ?bool $keepSynced = null,
+        public ?MailLineage $mail = null,
     ) {
     }
 

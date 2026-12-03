@@ -43,6 +43,20 @@ final class ChatKnowledgeLibraryGateTest extends TestCase
         self::assertFalse($this->loader()->shouldSearch(null, self::QUESTION, [], ['disable_knowledge' => true], false, 1));
     }
 
+    /**
+     * A caller without the sorter (live voice) asks for the user's library on
+     * every real question; a greeting, an assistant and the off switch win.
+     */
+    public function testACallerWithoutTheSorterSearchesTheLibraryOnARealQuestion(): void
+    {
+        $ask = [ChatKnowledgeContextLoader::SEARCH_USER_KNOWLEDGE => true];
+
+        self::assertTrue($this->loader()->shouldSearch(null, 'Wann endet mein Mietvertrag?', ['intent' => 'chat'], $ask, false, 1));
+        self::assertFalse($this->loader()->shouldSearch(null, 'Hallo, danke!', ['intent' => 'chat'], $ask, false, 1));
+        self::assertFalse($this->loader()->shouldSearch([new RagScope(1, '')], 'Wann endet mein Mietvertrag?', [], $ask, false, 1));
+        self::assertFalse($this->loader()->shouldSearch(null, 'Wann endet mein Mietvertrag?', [], $ask + ['disable_knowledge' => true], false, 1));
+    }
+
     private function loader(?LibraryFileNameQuery $names = null): ChatKnowledgeContextLoader
     {
         if (null === $names) {

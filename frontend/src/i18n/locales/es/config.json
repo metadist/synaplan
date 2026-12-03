@@ -567,6 +567,7 @@
       "plannerModelDesc": "Elige qué modelo de IA divide las solicitudes complejas en tarjetas de tareas. Cambia a otro modelo si tu modelo predeterminado no está disponible (p. ej. con límite de uso).",
       "plannerModelLabel": "Modelo",
       "plannerModelAuto": "Automático (usar modelo de clasificación)",
+      "agentModelUnavailable": "El modelo guardado ya no está disponible",
       "plannerModelFallbackHint": "No hay modelo del planificador seleccionado: el planificador usa tu modelo de clasificación.",
       "plannerModelSaved": "Modelo del planificador guardado.",
       "plannerModelSaveFailed": "No se pudo guardar el modelo del planificador.",
@@ -730,10 +731,18 @@
       "planRequired": "Las claves API forman parte de un plan de pago.",
       "seePlans": "Ver planes",
       "scopes": {
-        "hint": "Déjelo sin marcar para acceso completo. Marcar Usuarios limita esta clave. El trabajo con archivos añade ámbitos de chat y archivos para ejecutar scripts — no otorga acceso de administrador.",
+        "hint": "Déjelo sin marcar para acceso completo. Marcar Usuarios limita esta clave. El trabajo con archivos añade ámbitos de chat y archivos para ejecutar scripts — no otorga acceso de administrador. El hub nunca forma parte del acceso completo: elíjalo abajo.",
         "iamRead": "Usuarios — ver grupos",
         "iamManage": "Usuarios — administrar grupos",
-        "computeRun": "Trabajo con archivos — ejecutar scripts cortos sobre copias de tus archivos"
+        "computeRun": "Trabajo con archivos — ejecutar scripts cortos sobre copias de tus archivos",
+        "mcpServer": "Servidor MCP — chat, conocimiento y memorias de Synaplan",
+        "hub": "Hub — los servicios que compartes en Apps → Hub",
+        "hubGrant": {
+          "none": "Sin acceso",
+          "read": "Solo lectura",
+          "write": "Lectura y escritura"
+        },
+        "hubHint": "Con solo una opción de hub, la clave llega al hub y a nada más. Añade Servidor MCP para usar las herramientas propias de Synaplan en la misma conexión MCP."
       }
     },
     "desktop": {
@@ -760,7 +769,7 @@
       "removeFailed": "No se pudo quitar el equipo de la lista.",
       "pairing": {
         "title": "Vincular este equipo",
-        "intro": "Abre Synaplan Desktop en el equipo que quieres conectar e introduce esta dirección y este código.",
+        "intro": "Abre Synaplan Desktop en el equipo que quieres conectar y elige «Introducir un código de vinculación». Después introduce esta dirección y este código.",
         "addressLabel": "Dirección del servidor",
         "addressHint": "Escribe esta dirección en Synaplan Desktop. En local es la API (http://localhost:8000), no el puerto de la interfaz web.",
         "codeLabel": "Código de vinculación",
@@ -773,6 +782,34 @@
         "copyFailed": "No se pudo copiar al portapapeles.",
         "paired": "Se añadió «{name}». Se mostrará como conectado cuando la app se comunique.",
         "pairedOnline": "«{name}» está conectado."
+      },
+      "connect": {
+        "title": "Conectar Synaplan Desktop",
+        "subtitle": "Synaplan Desktop quiere usar esta cuenta de Synaplan en tu equipo.",
+        "loading": "Comprobando tu sesión…",
+        "handingOver": "Volviendo a Synaplan Desktop…",
+        "signedOut": "Inicia sesión para vincular Synaplan Desktop. ¿Aún no tienes cuenta? Crea una primero.",
+        "signIn": "Iniciar sesión",
+        "createAccount": "Crear una cuenta",
+        "thisComputer": "Este equipo",
+        "onlyFromApp": "Continúa solo si acabas de pulsar tú «Vincular este equipo» en Synaplan Desktop.",
+        "connectButton": "Vincular este equipo",
+        "scopeNote": "La app recibe su propia clave para esta cuenta. Puedes desconectar el equipo en cualquier momento en Apps → Synaplan Desktop.",
+        "notYou": "¿No eres tú? Usar otra cuenta",
+        "planTitle": "Synaplan Desktop forma parte de un plan de pago",
+        "planBody": "Elige un plan y vuelve a esta pestaña. Continúa sola.",
+        "seePlans": "Ver planes",
+        "unverifiedTitle": "Confirma primero tu dirección de correo",
+        "unverifiedBody": "Abre el enlace que enviamos a {email} y vuelve a esta pestaña. Continúa sola.",
+        "checkAgain": "Comprobar de nuevo",
+        "errorTitle": "No se pudo conectar",
+        "errorInvalid": "Esta página debe abrirla Synaplan Desktop. Pulsa «Vincular este equipo» en la app.",
+        "errorDisabled": "Synaplan Desktop no está activado en este Synaplan.",
+        "errorCode": "No se pudo preparar la conexión. Inténtalo de nuevo.",
+        "errorTooMany": "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
+        "errorNoAnswer": "Synaplan Desktop no respondió. En la app, pulsa «Abrir la página de nuevo».",
+        "retry": "Reintentar",
+        "helpLine": "Esta página la abrió Synaplan Desktop en tu equipo."
       },
       "devices": {
         "empty": "Aún no hay equipos conectados.",
@@ -844,8 +881,8 @@
         "betaNote": "Aún no hay instalador. El repositorio explica cómo compilar Synaplan Desktop tú mismo.",
         "stepsTitle": "Conectar en tres pasos",
         "step1": "Compila Synaplan Desktop desde el repositorio de código en el equipo que quieras usar.",
-        "step2": "Pulsa aquí «Vincular este equipo» y copia la dirección y el código.",
-        "step3": "Introduce ambos en la aplicación. El equipo aparecerá en la lista de abajo.",
+        "step2": "Abre la aplicación. El servidor que muestra debería ser {address}. Si muestra otro, pulsa «Usar otro servidor» e introduce esta dirección.",
+        "step3": "Pulsa «Vincular este equipo» en la aplicación y después otra vez en la página que abre tu navegador. El equipo aparecerá en la lista de abajo.",
         "compact": "Aún no hay instalador. Compila Synaplan Desktop desde el repositorio de código."
       }
     },

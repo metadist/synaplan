@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Service\Digest;
 
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Repository\MessageDigestRepository;
 use App\Repository\MessageRepository;
+use App\Repository\OtherChatTailRepository;
 use App\Service\VectorSearch\QdrantClientInterface;
 use Psr\Log\LoggerInterface;
 
@@ -30,6 +32,7 @@ final readonly class DigestSearchService
         private MessageDigestRepository $digestRepository,
         private MessageDigestConfig $config,
         private LoggerInterface $logger,
+        private OtherChatTailRepository $otherChatTail,
     ) {
     }
 
@@ -198,7 +201,7 @@ final readonly class DigestSearchService
             return [];
         }
 
-        $messages = $this->messageRepository->findRecentOtherChatTail($userId, $excludeChatId);
+        $messages = $this->otherChatTail->findRecentOtherChatTail($userId, $excludeChatId);
         $out = [];
         foreach ($messages as $msg) {
             $id = $msg->getId();
@@ -268,7 +271,7 @@ final readonly class DigestSearchService
             }
 
             $message = $this->messageRepository->find($hit['message_id']);
-            if (null === $message || $message->getUserId() !== $userId) {
+            if (null === $message || $message->getUserId() !== $userId || null !== $message->getMeta(MessageMeta::KEY_PROJECT)) {
                 continue;
             }
 

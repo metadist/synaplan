@@ -1,0 +1,32 @@
+From: Architekt <buero@example.org>
+To: ben@example.net
+Cc: Anna <anna@example.org>
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Unterlagen Umbau
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-04"
+
+--mix-04
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Anbei die drei Unterlagen.
+--mix-04
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="grundriss.pdf"
+
+JVBERi0xLjQKMSAwIG9iajw8Pj5lbmRvYmoKdHJhaWxlcjw8Pj4KJSVFT0YK
+--mix-04
+Content-Type: text/csv
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="kosten.csv"
+
+cG9zdGVuO2JldHJhZwpmbGllc2VuOzEyMDAKbWFsZXI7ODAwCg==
+--mix-04
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="notiz.txt"
+
+Qml0dGUgYmlzIEZyZWl0YWcgcHJ1ZWZlbi4K
+--mix-04--

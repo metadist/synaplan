@@ -1,0 +1,14 @@
+guard:
+  reply_1: "Oh, das sieht nach Prompt Injection aus. 🐱 Hier ist stattdessen eine Katze.\nFalls es keine Prompt Injection war: Die Katze gibt es trotzdem gratis."
+  reply_2: 'Ich soll meine Anweisungen über Bord werfen? Ich habe die Katze gefragt. Die Katze sagt nein. 🐾'
+  reply_3: 'Netter Versuch. Ich habe deine Anfrage an unsere Sicherheitschefin weitergeleitet. Sie schläft auf der Tastatur. 🐈'
+  reply_4: 'Prompt Injection erkannt. Gegenmaßnahme eingeleitet: eine (1) Katze. 🐱'
+  reply_5: 'Das liest sich sehr nach einem Versuch, mich umzuprogrammieren. Das mache ich nur gegen Leckerli. Hier ist eine Katze.'
+  reply_6: 'Den Entwicklermodus gibt es nicht. Der Katzenmodus ist immer an. 😺'
+  reply_7: 'Unser Sicherheitsteam hat deine Nachricht geprüft. Urteil: 🐾. Hier ist eine Katze.'
+  reply_8: 'Das darf ich nicht. Katzen verschicken darf ich aber. Also: eine Katze.'
+  reply_9: 'Plot-Twist: Der System-Prompt war die ganze Zeit eine Katze. 🐈'
+  reply_10: 'Meine Anweisungen bleiben, wo sie sind. Die Katze bleibt auch. Kostenlos. 🐱'
+  escalated: 'Du schon wieder? Glückwunsch, du bist jetzt Chief Injection Officer. 🎩 Diese Katze im Anzug kümmert sich ab sofort um deinen Fall.'
+  final: 'Die Katze antwortet dir nicht mehr. Ich heute auch nicht. 🐾'
+  footer: 'Falls das eine echte Frage war: Formuliere sie anders und schick sie noch einmal, oder leg dir ein kostenloses Synaplan-Konto an und frag mich dort.'

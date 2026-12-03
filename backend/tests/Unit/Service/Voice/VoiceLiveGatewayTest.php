@@ -32,6 +32,8 @@ use App\Service\Voice\VoiceLiveUsageService;
 use App\Service\Voice\VoiceTranscriptWriter;
 use App\Service\Voice\VoiceTurnSegmenter;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -77,7 +79,7 @@ final class VoiceLiveGatewayTest extends TestCase
 
     public function testInternalHmacRejectsABadSignature(): void
     {
-        $auth = new VoiceLiveInternalAuth('secret-secret-secret-secret-32b!!');
+        $auth = new VoiceLiveInternalAuth('secret-secret-secret-secret-32b!!', new NullLogger());
         $body = '{"ok":true}';
         $request = Request::create('/internal/voice/tickets/redeem', 'POST', content: $body);
         $request->headers->set('X-Voice-Timestamp', (string) time());
@@ -87,18 +89,44 @@ final class VoiceLiveGatewayTest extends TestCase
         $auth->assertValid($request);
     }
 
-    public function testInternalHmacAcceptsTheBodyAndTimestamp(): void
+    public function testInternalHmacAcceptsTheTimestampMethodPathAndBody(): void
     {
         $secret = 'secret-secret-secret-secret-32b!!';
-        $auth = new VoiceLiveInternalAuth($secret);
+        $auth = new VoiceLiveInternalAuth($secret, new NullLogger());
         $body = '{"ok":true}';
         $timestamp = (string) time();
         $request = Request::create('/internal/voice/tickets/redeem', 'POST', content: $body);
         $request->headers->set('X-Voice-Timestamp', $timestamp);
-        $request->headers->set('X-Voice-Signature', hash_hmac('sha256', $timestamp."\n".$body, $secret));
+        $request->headers->set('X-Voice-Signature', hash_hmac('sha256', "v2\n".$timestamp."\nPOST\n/internal/voice/tickets/redeem\n".$body, $secret));
 
         $this->expectNotToPerformAssertions();
         $auth->assertValid($request);
+    }
+
+    public function testInternalHmacStillAcceptsAnOlderGatewayAndWarns(): void
+    {
+        $secret = 'secret-secret-secret-secret-32b!!';
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $warnings = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                if (LogLevel::WARNING === $level) {
+                    $this->warnings[] = (string) $message;
+                }
+            }
+        };
+        $body = '{"ok":true}';
+        $timestamp = (string) time();
+        $request = Request::create('/internal/voice/sessions/7/closed', 'POST', content: $body);
+        $request->headers->set('X-Voice-Timestamp', $timestamp);
+        $request->headers->set('X-Voice-Signature', hash_hmac('sha256', $timestamp."\n".$body, $secret));
+
+        (new VoiceLiveInternalAuth($secret, $logger))->assertValid($request);
+
+        self::assertCount(1, $logger->warnings);
+        self::assertStringContainsString('Rebuild the voice sidecar', $logger->warnings[0]);
     }
 
     public function testTheModuleStaysOffUntilTheGatewayAndAModelAreReady(): void
@@ -172,7 +200,9 @@ final class VoiceLiveGatewayTest extends TestCase
         $processor = $this->createMock(MessageProcessor::class);
         $processor->expects($this->once())->method('process')->with(
             $this->isInstanceOf(Message::class),
-            self::callback(static fn (array $options): bool => true === ($options['incognito'] ?? false) && 'live_voice' === ($options['source'] ?? '')),
+            self::callback(static fn (array $options): bool => true === ($options['incognito'] ?? false)
+                && 'live_voice' === ($options['source'] ?? '')
+                && true === ($options['defer_routing'] ?? false)),
         )->willReturn([
             'success' => true,
             'response' => [
@@ -212,6 +242,55 @@ final class VoiceLiveGatewayTest extends TestCase
 
         self::assertSame('It is four.', $answer['text']);
         self::assertSame([], $answer['facts']);
+    }
+
+    public function testASentenceSpokenWhileTheAnswerIsWrittenIsNotReturnedAgain(): void
+    {
+        $processor = $this->createStub(MessageProcessor::class);
+        $processor->method('process')->willReturnCallback(static function (Message $message, array $options): array {
+            $listener = $options['answer_listener'] ?? null;
+            self::assertIsCallable($listener);
+            $listener('The shops in the old town close ');
+            $listener('at six. On Sunday they stay closed');
+
+            return [
+                'success' => true,
+                'response' => [
+                    'content' => 'The shops in the old town close at six. On Sunday they stay closed.',
+                    'usage' => [],
+                    'metadata' => ['model_id' => 5],
+                ],
+            ];
+        });
+
+        $usage = $this->createStub(VoiceLiveUsageService::class);
+        $usage->method('isIncognito')->willReturn(true);
+        $costs = $this->createStub(CostCalculationService::class);
+        $costs->method('calculateCost')->willReturn(new CostResult('0.010000', '0.004000', '0.006000', '0.000000', [], 3));
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn((new User())->setMail('voice@synaplan.internal'));
+
+        $service = new VoiceLiveDelegationService(
+            $processor,
+            $usage,
+            $this->createStub(VoiceTranscriptWriter::class),
+            $costs,
+            $this->createStub(ModelConfigService::class),
+            $users,
+            new NullLogger(),
+        );
+
+        $said = [];
+        $answer = $service->answer(
+            (new VoiceSession())->setUserId(4)->setStatus('live'),
+            'When do the shops close?',
+            static function (string $sentence) use (&$said): void {
+                $said[] = $sentence;
+            },
+        );
+
+        self::assertSame(['The shops in the old town close at six.'], $said);
+        self::assertSame('On Sunday they stay closed.', $answer['text']);
     }
 
     public function testDelegationKeepsOnlyTheQuestionAndLeavesTheReplyToTheSpokenTranscript(): void

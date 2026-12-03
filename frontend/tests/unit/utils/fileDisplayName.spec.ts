@@ -4,6 +4,7 @@ import {
   fileDisplayName,
   isVoiceMemoFilename,
   parseFileUploadedDate,
+  vectorPillOf,
   vectorStateOf,
 } from '@/utils/fileDisplayName'
 
@@ -71,5 +72,19 @@ describe('vectorStateOf', () => {
     expect(vectorStateOf({ vector_state: 'failed' })).toBe('failed')
     expect(vectorStateOf({ is_vectorized: true })).toBe('vectorized')
     expect(vectorStateOf({})).toBe('none')
+  })
+})
+
+describe('vectorPillOf', () => {
+  it('hands the pill its state, chunks, folder and why it failed', () => {
+    expect(
+      vectorPillOf({ vector_state: 'failed', chunks: 0, group_key: null, failure: 'no_text' })
+    ).toEqual({ state: 'failed', chunkCount: 0, groupKey: null, failure: 'no_text' })
+    expect(vectorPillOf({ is_vectorized: true, chunk_count: 3, group_key: 'Verträge' })).toEqual({
+      state: 'vectorized',
+      chunkCount: 3,
+      groupKey: 'Verträge',
+      failure: null,
+    })
   })
 })

@@ -27,6 +27,7 @@ final readonly class EmailChatService
         private UserRepository $userRepository,
         private ChatRepository $chatRepository,
         private LoggerInterface $logger,
+        private SmartEmailHelper $smartEmails = new SmartEmailHelper(),
     ) {
     }
 
@@ -37,7 +38,7 @@ final readonly class EmailChatService
      */
     public function parseEmailKeyword(string $toEmail): ?string
     {
-        return SmartEmailHelper::extractKeyword($toEmail);
+        return $this->smartEmails->extractKeyword($toEmail);
     }
 
     /**
@@ -359,6 +360,14 @@ final readonly class EmailChatService
      */
     public function getUserPersonalEmailAddress(User $user): string
     {
-        return SmartEmailHelper::buildAddress($this->getUserEmailKeyword($user));
+        return $this->smartEmails->buildAddress($this->getUserEmailKeyword($user));
+    }
+
+    /**
+     * The smart address without keyword on the canonical domain (SMART_MAILBOX_DOMAINS).
+     */
+    public function getBaseEmailAddress(): string
+    {
+        return $this->smartEmails->getBaseAddress();
     }
 }

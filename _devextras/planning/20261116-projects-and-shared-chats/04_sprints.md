@@ -122,7 +122,7 @@ their limits as profile input.
   cannot read `run:{uuid}:events` or re-attach (403/404); a unit after the
   chat was moved out of its project runs without the project's sources; a
   unit for a deleted or disabled account ends `interrupted`; a write tool
-  in a unit waits for approval and is never auto-approved; a payer whose
+  in a unit waits for approval and is never auto-approved; a sender whose
   monthly budget runs out between two calls stops before the next call
   (§0 #70); the checkpoint is gone after terminal + TTL and on account
   erasure. End of a run (§0 #68): a turn without `update_plan` ends on a
@@ -533,28 +533,12 @@ writing into calendars (§0 #103).
 
 ### PJ14 — who pays in a shared chat (API)
 
-- **Goal:** `03` §5.
-- **Reads:** `RateLimitService`, `UseLog`, row 23's plan.
-- **Tests first:** G11 as tests — the owner's usage is not counted; the
-  switch happens at the exact call; two parallel runs cannot overdraw by
-  more than one call each; an owner with an empty monthly budget counts as
-  used up; a sender without budget inside a run gets the wrap-up.
-- **Do:** `BCHATALLOWANCES`, `PayerResolver`, reserve and settle around
-  every model call, usage metadata, the notice line, the endpoints.
-- **Exit:** the tests.
-- **2026-11-29:** not built. PJ14 and PJ15 are replaced by PJ61, the
-  budget per project (§0 #126). Their tests and the resolver are the
-  model for it.
+- **Not built** (§0 #160): everyone pays for their own use. A shared
+  turn is checked and recorded against the sender's own budget (`03` §5).
 
 ### PJ15 — allowance bar
 
-- **Goal:** J-PJ-7 in the browser.
-- **Reads:** `UsageBudgetCard.vue` (extract the bar), `ShareDialog.vue`.
-- **Do:** "Who pays" in the share dialog; mode line and bar in the chat
-  header; amount for the owner only; the notice line.
-- **Tests first:** Vitest for both roles; Playwright: set an amount, a
-  member's message moves the bar, the owner's does not.
-- **Exit:** the five bullets.
+- **Not built** (§0 #160): with no amount for others there is no bar.
 
 ### PJ16 — my apps in this chat (API)
 
@@ -613,8 +597,11 @@ writing into calendars (§0 #103).
 - **Goal:** J-PJ-9, step 1; §0 #55.
 - **Reads:** IAM kinds (`KnowledgeFolderKind` as the model), `AccessGate`,
   `SharedInbox`, PJ4, PJ13.
-- **Tests first:** a member with `read` sees shared chats and sources and
-  cannot write; `edit` can add a source and create a chat; a private chat
+- **Tests first:** a member sees shared chats and sources, writes, adds a
+  source and creates a chat; a member removes and moves only their own
+  sources (403 on another's), the owner every source; a member who leaves
+  or is removed takes every file with their `BADDEDBY` with them and keeps
+  their messages; a private chat
   of one member and its items are invisible to the others, including the
   owner (G21); removing
   a member removes access to folder and chats at once.
@@ -625,7 +612,8 @@ writing into calendars (§0 #103).
 - **Exit:** the five bullets.
 - **2026-11-29:** release 3. The members live on the People tab (`06`
   §4): one row to invite through `ShareDialog` with kind `project`, the
-  list with the level in place, and the person's own reminders later.
+  list with "Remove" and "Leave project", and the person's own reminders
+  later. No level on a project (§0 #162).
   Files from a private chat are private like its items (`03` §23); the
   brief decides how the search leaves them out. Gates G21 and G38: the
   access matrix gets its roles, and the list of ways out of a project is
@@ -925,6 +913,12 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
 
 ### PJ50 — project files sort themselves into groups
 
+- **Split (2026-12-02):** PJ50a is the table, the list fields, moving and
+  renaming, tests 2 (the person half), 5, 6, 7, 8, and the `unread`
+  state with "Read now" for one row (§0 #146 as changed 2026-12-02).
+  PJ50b is the sorter, the background reading of media and
+  `…/sources/read`, the capture time, tests 1, 2 (the sorter half), 3, 4,
+  9. See `STATUS.md`.
 - **Release, class:** R1 · backend-only. Needs §0 #146 and #149 (schema).
 - **Goal:** G27, G28, G29, G31; `03` §20.1, §20.4, §20.5.
 - **Reads:** `Service/File/FileGroupSorter.php`,
@@ -942,11 +936,12 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
      marked `person`.
   3. No sort model, no text, no budget: the file keeps an empty group,
      nothing fails.
-  4. A selection of 150 photos, sent in requests of 20 with the same
-     `selection` and `selectionMedia`, leaves all 150 unread until
-     `…/sources/read`. A client that sends no such number gets 20 of
-     them read and the rest stored unread. A selection of 12 is read at
-     once.
+  4. 150 photos in one drop become 150 units on `async_ai_low`, read
+     one after another on the person's budget. When the rate limit
+     stops a unit, that file and the rest stay `unread`; `…/sources/read`
+     and "Read now" over the budget answer 429 and change nothing. A
+     picture that gives no text is `failed` with the reason (PJ50a ships
+     the state and "Read now" for one row).
   5. `ProjectAccessMatrixTest` (G28): every route under
      `/api/v1/projects` has a row. The routes that exist today get theirs
      in this step.
@@ -1033,9 +1028,8 @@ is walked before PJ52 starts. 🔒 means the second pass of `06` §7.
   `docs/FRONTEND_CONVENTIONS.md`.
 - **Tests first:** Vitest: the group sections, each state of a row, the
   move menu for one file and for several picked files, the empty state,
-  the sentence for a drop without a file, the "Read them now" line; a
-  drop of 150 photos goes out in requests of 20 that all carry the same
-  selection ID and the number 150. Playwright `@ci`: J-PJ-21 through the file chooser and through a made
+  the sentence for a drop without a file, a row "Not read yet" with
+  "Read now"; a drop of 150 photos goes out in requests of 20. Playwright `@ci`: J-PJ-21 through the file chooser and through a made
   drop event; the groups appear; move; Undo; a mail's row with its
   attachments; a web page the AI made and an SVG the test seeds as a
   project file open in the closed frame and cannot touch the page, and
@@ -1188,7 +1182,7 @@ The mockup, PJ54, is part of release 1.
 
 ## Release 3 — Together
 
-Order: PJ12 → PJ13 → PJ20 → PJ59 → PJ60 → PJ61 → PJ47 → PJ62. The briefs
+Order: PJ12 → PJ13 → PJ20 → PJ59 → PJ60 → PJ47 → PJ62. The briefs
 of PJ12, PJ13, PJ20 and PJ47 are above, each with its line of
 2026-11-29. Apps stay off in shared project chats (§0 #125).
 
@@ -1241,28 +1235,14 @@ of PJ12, PJ13, PJ20 and PJ47 are above, each with its line of
 
 ### PJ61 — a budget for the members of a project 🔒
 
-- **Release, class:** R3 · ota-candidate. Needs §0 #126 and #149
-  (`BPROJECTBUDGETS`), PJ20.
-- **Goal:** G41; `03` §24.3 and §5; `05` §5.
-- **Reads:** `Service/RateLimitService.php` (in the size ledger: add,
-  do not grow), the briefs of PJ14 and PJ15 above, roadmap row 23's
-  plan.
-- **Tests first:** G41: fifty reservations at once never overdraw by
-  more than one call; the owner's own turns are never counted; the
-  switch to the member's own budget happens at the call that uses the
-  amount up, also inside a run; a new month starts at zero; a member
-  without a budget of their own gets the sentence of `05` §5.
-- **Do:** the table; `PayerResolver` with the project as its key,
-  reserve and settle around every model call; the amount and the bar
-  under AI → Model; the notice line.
-- **Exit:** G41; the second pass tried to spend the owner's money
-  outside the project.
+- **Not built** (§0 #160): every member pays for their own use; the
+  creator sets no budget for the others. `BPROJECTBUDGETS` is not built.
 
 ### PJ62 — shared projects are on
 
 - **Release, class:** R3 · backend-only. Needs PJ12, PJ13, PJ20, PJ47
-  and PJ59–PJ61 merged.
-- **Do:** the gates G12, G21 and G38–G42 with numbers in `STATUS.md`; a
+  and PJ59, PJ60 merged.
+- **Do:** the gates G12, G21, G38–G40 and G42 with numbers in `STATUS.md`; a
   walk of "Flat in Hamburg" and "Project Falcon" with three accounts; a
   migration sets `PROJECTS.SHARING_ENABLED` to 1.
 - **Exit:** the gate table of R3 is green in `STATUS.md`.

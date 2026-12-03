@@ -10,6 +10,7 @@ use App\Repository\McpServerConfigRepository;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpClientException;
 use App\Service\Mcp\McpToolRegistry;
+use App\Service\Mcp\OidcCloudMcp;
 use App\Service\Security\EncryptionService;
 use App\Service\Security\SsrfGuard;
 use OpenApi\Attributes as OA;
@@ -26,6 +27,10 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * User-scoped CRUD for external MCP server connections plus live tool
  * discovery ("test connection"). Auth header values are encrypted at rest and
  * NEVER serialized back to the client — responses only carry `hasAuthToken`.
+ *
+ * The built-in server of the paired cloud (auth mode `oidc`) belongs to the
+ * installation: a person can turn it off and on and set its tool
+ * permissions, nothing else.
  */
 #[Route('/api/v1/mcp-servers', name: 'api_mcp_servers_')]
 #[OA\Tag(name: 'MCP Servers')]
@@ -37,6 +42,7 @@ final class McpServerConfigController extends AbstractController
         private readonly McpToolRegistry $toolRegistry,
         private readonly McpClientConfig $clientConfig,
         private readonly SsrfGuard $ssrfGuard,
+        private readonly OidcCloudMcp $oidcCloud,
     ) {
     }
 
@@ -62,7 +68,7 @@ final class McpServerConfigController extends AbstractController
                                 new OA\Property(property: 'url', type: 'string', example: 'https://crm.example.com/mcp'),
                                 new OA\Property(property: 'auth_header', type: 'string', example: 'Authorization'),
                                 new OA\Property(property: 'has_auth_token', type: 'boolean', example: true),
-                                new OA\Property(property: 'auth_mode', type: 'string', example: 'bearer', enum: ['none', 'bearer', 'oauth']),
+                                new OA\Property(property: 'auth_mode', type: 'string', example: 'bearer', enum: ['none', 'bearer', 'oauth', 'oidc'], description: 'oidc is the built-in server of the cloud that shares the identity provider: set up by the installation, only enabled can be changed'),
                                 new OA\Property(property: 'oauth_status', type: 'string', nullable: true, example: 'connected', enum: ['not_connected', 'connected', 'reauth_required']),
                                 new OA\Property(property: 'oauth_sign_in_host', type: 'string', nullable: true, example: 'auth.atlassian.com', description: 'Host of the page where this server signs people in; null before the first sign-in'),
                                 new OA\Property(property: 'enabled', type: 'boolean', example: true),
@@ -87,10 +93,7 @@ final class McpServerConfigController extends AbstractController
             'success' => true,
             'client_enabled' => $this->clientConfig->isClientEnabled($user->getId()),
             'oauth_connectors_enabled' => $this->clientConfig->isOAuthConnectorsEnabled(),
-            'servers' => array_map(
-                fn (McpServerConfig $s): array => $this->serialize($s),
-                $this->repository->findByUser($user->getId()),
-            ),
+            'servers' => array_map(fn (McpServerConfig $s): array => $this->serialize($s), $this->visibleServers($user)),
         ]);
     }
 
@@ -129,7 +132,7 @@ final class McpServerConfigController extends AbstractController
                                 new OA\Property(property: 'url', type: 'string', example: 'https://crm.example.com/mcp'),
                                 new OA\Property(property: 'auth_header', type: 'string', example: 'Authorization'),
                                 new OA\Property(property: 'has_auth_token', type: 'boolean', example: true),
-                                new OA\Property(property: 'auth_mode', type: 'string', example: 'bearer', enum: ['none', 'bearer', 'oauth']),
+                                new OA\Property(property: 'auth_mode', type: 'string', example: 'bearer', enum: ['none', 'bearer', 'oauth', 'oidc'], description: 'oidc is the built-in server of the cloud that shares the identity provider: set up by the installation, only enabled can be changed'),
                                 new OA\Property(property: 'oauth_status', type: 'string', nullable: true, example: 'not_connected', enum: ['not_connected', 'connected', 'reauth_required']),
                                 new OA\Property(property: 'oauth_sign_in_host', type: 'string', nullable: true, example: null),
                                 new OA\Property(property: 'enabled', type: 'boolean', example: true),
@@ -188,7 +191,7 @@ final class McpServerConfigController extends AbstractController
                                 new OA\Property(property: 'url', type: 'string', example: 'https://crm.example.com/mcp'),
                                 new OA\Property(property: 'auth_header', type: 'string', example: 'Authorization'),
                                 new OA\Property(property: 'has_auth_token', type: 'boolean', example: true),
-                                new OA\Property(property: 'auth_mode', type: 'string', example: 'bearer', enum: ['none', 'bearer', 'oauth']),
+                                new OA\Property(property: 'auth_mode', type: 'string', example: 'bearer', enum: ['none', 'bearer', 'oauth', 'oidc'], description: 'oidc is the built-in server of the cloud that shares the identity provider: set up by the installation, only enabled can be changed'),
                                 new OA\Property(property: 'oauth_status', type: 'string', nullable: true, example: 'not_connected', enum: ['not_connected', 'connected', 'reauth_required']),
                                 new OA\Property(property: 'oauth_sign_in_host', type: 'string', nullable: true, example: null),
                                 new OA\Property(property: 'enabled', type: 'boolean', example: true),
@@ -215,6 +218,9 @@ final class McpServerConfigController extends AbstractController
         }
 
         $data = $this->payload($request);
+        if ($server->isOidc()) {
+            $data = array_intersect_key($data, ['enabled' => true]);
+        }
         $error = $this->validate($data, requireAll: false, current: $server);
         if (null !== $error) {
             return $this->json(['success' => false, 'error' => $error], Response::HTTP_BAD_REQUEST);
@@ -239,6 +245,7 @@ final class McpServerConfigController extends AbstractController
                 description: 'Connection removed',
                 content: new OA\JsonContent(properties: [new OA\Property(property: 'success', type: 'boolean', example: true)])
             ),
+            new OA\Response(response: 400, description: 'The built-in server of the paired cloud cannot be removed'),
             new OA\Response(response: 404, description: 'Not found'),
         ]
     )]
@@ -251,6 +258,13 @@ final class McpServerConfigController extends AbstractController
         $server = $this->repository->findByIdAndUser($id, $user->getId());
         if (null === $server) {
             return $this->json(['success' => false, 'error' => 'Server not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if ($server->isOidc()) {
+            return $this->json(
+                ['success' => false, 'error' => 'This connection is set up by your administrator. You can turn it off instead.'],
+                Response::HTTP_BAD_REQUEST,
+            );
         }
 
         $this->repository->remove($server);
@@ -315,6 +329,24 @@ final class McpServerConfigController extends AbstractController
         }
 
         return $this->json(['success' => true, 'tools' => $this->publicTools($tools)]);
+    }
+
+    /**
+     * A person's servers. Someone signed in through the shared identity
+     * provider gets the paired cloud's built-in server here at the latest; a
+     * built-in row left from an earlier configuration is not shown.
+     *
+     * @return list<McpServerConfig>
+     */
+    private function visibleServers(User $user): array
+    {
+        $userId = (int) $user->getId();
+        $this->toolRegistry->ensureBuiltIn($userId);
+
+        return array_values(array_filter(
+            $this->repository->findByUser($userId),
+            fn (McpServerConfig $s): bool => !$s->isOidc() || $this->oidcCloud->manages($s),
+        ));
     }
 
     /**
@@ -409,7 +441,8 @@ final class McpServerConfigController extends AbstractController
         return [
             'id' => $server->getId(),
             'name' => $server->getName(),
-            'url' => $server->getUrl(),
+            // The built-in server may be called at an internal address; people see the cloud's own.
+            'url' => $server->isOidc() ? $this->oidcCloud->publicUrl() : $server->getUrl(),
             'auth_header' => $server->getAuthHeader(),
             'has_auth_token' => $server->hasAuthToken(),
             'auth_mode' => $server->getAuthMode(),

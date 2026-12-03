@@ -6,6 +6,7 @@ namespace App\Service\Multitask;
 
 use App\AI\Provider\ConnectedSystemSortVote;
 use App\Entity\McpServerConfig;
+use App\Entity\Message;
 use App\Repository\McpServerConfigRepository;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Message\Processing\PromptToolFlag;
@@ -14,11 +15,14 @@ use App\Service\Runtime\RuntimeProfile;
 use Psr\Log\LoggerInterface;
 
 /**
- * Whether a message names one of the user's enabled MCP connections.
+ * Whether a message names one of the user's enabled MCP connections, or
+ * follows a turn that used one.
  *
  * A single-step sorter vote skips the planner, and only the planner can call
  * a connection. When the message names a connection the topic is allowed to
- * use, that vote is ignored and the turn is planned. The same gate as
+ * use, that vote is ignored and the turn is planned. So is a follow-up to a
+ * turn that read or wrote through a connection ("and sorted by playing
+ * time?"): it rarely names the connection again. The same gate as
  * {@see \App\Service\Message\ConnectedSystemsHint}: MCP client on, mcp_fetch
  * on, server enabled. No network call — a disconnected OAuth token still
  * counts, and the runner reports that failure itself.
@@ -33,7 +37,36 @@ final readonly class ConnectedSystemMention
         private MultitaskRoutingConfig $routingConfig,
         private PromptService $prompts,
         private LoggerInterface $logger,
+        private ?TaskPlanStore $plans = null,
     ) {
+    }
+
+    /**
+     * {@see mentioned()}, or the message follows a turn of its chat that used
+     * a connection.
+     *
+     * @param array<string, mixed> $classification
+     */
+    public function namedOrContinued(?int $userId, Message $message, array $classification): bool
+    {
+        if ($this->mentioned($userId, (string) $message->getText(), $classification)) {
+            return true;
+        }
+        $chatId = $message->getChatId();
+        $messageId = $message->getId();
+        if (null === $this->plans || null === $chatId || null === $messageId || [] === $this->enabledServers($userId)) {
+            return false;
+        }
+        if (!$this->topicGate($userId, $classification)[0] || !$this->plans->previousTurnUsedConnection($chatId, (int) $messageId)) {
+            return false;
+        }
+
+        $this->logger->info('ConnectedSystemMention: message follows a turn that used a connection, planning anyway', [
+            'user_id' => $userId,
+            'chat_id' => $chatId,
+        ]);
+
+        return true;
     }
 
     /**

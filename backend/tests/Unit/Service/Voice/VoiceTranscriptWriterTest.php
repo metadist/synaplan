@@ -63,11 +63,32 @@ final class VoiceTranscriptWriterTest extends TestCase
     }
 
     /**
+     * Naming a chat is a model call. The request that fetches the spoken
+     * answer skips it; the transcript callback of the same turn names it.
+     */
+    public function testTheChatIsNamedByTheTranscriptCallbackAndNotWhileTheCallerWaits(): void
+    {
+        $question = (new Message())->setUserId(4)->setDirection('IN')->setText('Draw a fox in the snow');
+        $question->setMeta('voice_session_id', '77');
+        $turn = [['role' => 'user', 'text' => 'Draw a fox in the snow', 'startMs' => 0, 'endMs' => 0]];
+
+        $waiting = $this->createMock(ChatTitleService::class);
+        $waiting->expects($this->never())->method('titleWebChatIfNeeded');
+        [$writer] = $this->writer([$question], $waiting);
+        self::assertSame($question, $writer->record($this->session(), $turn, title: false));
+
+        $callback = $this->createMock(ChatTitleService::class);
+        $callback->expects($this->once())->method('titleWebChatIfNeeded');
+        [$writer] = $this->writer([$question], $callback);
+        self::assertSame($question, $writer->record($this->session(), $turn));
+    }
+
+    /**
      * @param list<Message> $recent newest first
      *
      * @return array{0: VoiceTranscriptWriter, 1: EntityManagerInterface&\PHPUnit\Framework\MockObject\MockObject}
      */
-    private function writer(array $recent): array
+    private function writer(array $recent, ?ChatTitleService $titles = null): array
     {
         $chat = (new Chat())->setUserId(4);
         $this->setId($chat, 12);
@@ -91,7 +112,7 @@ final class VoiceTranscriptWriterTest extends TestCase
             $users,
             $usage,
             new VoiceTurnSegmenter(),
-            $this->createStub(ChatTitleService::class),
+            $titles ?? $this->createStub(ChatTitleService::class),
             new NullLogger(),
         );
 

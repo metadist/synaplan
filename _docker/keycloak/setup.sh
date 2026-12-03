@@ -235,6 +235,77 @@ echo "OpenCloud integration clients provisioned"
 echo "  OpenCloud client: ${OC_CLIENT_ID}"
 echo "  Token exchange client: ${EXCHANGE_CLIENT_ID}"
 
+# --- OpenCloud's MCP server (PLATFORM_LINKS_OIDC_CLOUD_MCP_URL) ---
+# Synaplan sends the server the identity provider token of the person who is
+# signed in. The server takes a token that names its own address, and
+# exchanges it for a token for OpenCloud with its own client (opencloud-mcp,
+# standard token exchange, RFC 8693).
+#
+# MCP names the server a token is for with the `resource` parameter (RFC 8707).
+# Keycloak ignores it unless the experimental feature resource-indicators is
+# on, so the audiences are fixed by mappers on Synaplan's client: the server's
+# address, which the server checks, and the server's client, which Keycloak
+# wants before that client may exchange the token.
+#
+# opencloud-mcp then runs with:
+#   OPENCLOUD_MCP_OIDC_CLIENT_ID=opencloud-mcp
+#   OPENCLOUD_MCP_OIDC_CLIENT_SECRET=<KC_OC_MCP_CLIENT_SECRET>
+#   OPENCLOUD_MCP_RESOURCE=<KC_OC_MCP_RESOURCE>
+#   OPENCLOUD_MCP_OIDC_EXCHANGE_AUDIENCE=opencloud
+#   OPENCLOUD_MCP_OIDC_EXCHANGE_SCOPE="openid profile email"
+# The scope matters: without openid in the exchanged token Keycloak's userinfo
+# endpoint answers 403, and OpenCloud's proxy, which asks there who a token
+# belongs to, refuses the sign-in.
+
+OC_MCP_CLIENT_ID="${KC_OC_MCP_CLIENT_ID:-opencloud-mcp}"
+OC_MCP_CLIENT_SECRET="${KC_OC_MCP_CLIENT_SECRET:-opencloud-mcp-secret}"
+OC_MCP_RESOURCE="${KC_OC_MCP_RESOURCE:-${OC_ORIGIN}/mcp}"
+
+if [ -z "$($KCADM get "clients?clientId=${OC_MCP_CLIENT_ID}" -r synaplan --fields id | json_field id)" ]; then
+  # Nobody signs in at this client; it only exchanges tokens.
+  $KCADM create clients -r synaplan \
+    -s clientId="${OC_MCP_CLIENT_ID}" \
+    -s enabled=true \
+    -s publicClient=false \
+    -s secret="${OC_MCP_CLIENT_SECRET}" \
+    -s standardFlowEnabled=false \
+    -s directAccessGrantsEnabled=false \
+    -s serviceAccountsEnabled=false \
+    -s 'attributes={"standard.token.exchange.enabled":"true"}'
+
+  OC_MCP_CLIENT_UUID=$($KCADM get "clients?clientId=${OC_MCP_CLIENT_ID}" -r synaplan --fields id | json_field id)
+
+  # The exchanged token is built from this client's mappers: OpenCloud's
+  # client has to be an audience it can name.
+  $KCADM create "clients/${OC_MCP_CLIENT_UUID}/protocol-mappers/models" -r synaplan \
+    -s name=opencloud-audience \
+    -s protocol=openid-connect \
+    -s protocolMapper=oidc-audience-mapper \
+    -s 'config."included.client.audience"='"${OC_CLIENT_ID}" \
+    -s 'config."access.token.claim"=true' \
+    -s 'config."id.token.claim"=false'
+
+  $KCADM create "clients/${SYNAPLAN_CLIENT_UUID}/protocol-mappers/models" -r synaplan \
+    -s name=opencloud-mcp-resource \
+    -s protocol=openid-connect \
+    -s protocolMapper=oidc-audience-mapper \
+    -s 'config."included.custom.audience"='"${OC_MCP_RESOURCE}" \
+    -s 'config."access.token.claim"=true' \
+    -s 'config."id.token.claim"=false'
+
+  $KCADM create "clients/${SYNAPLAN_CLIENT_UUID}/protocol-mappers/models" -r synaplan \
+    -s name=opencloud-mcp-audience \
+    -s protocol=openid-connect \
+    -s protocolMapper=oidc-audience-mapper \
+    -s 'config."included.client.audience"='"${OC_MCP_CLIENT_ID}" \
+    -s 'config."access.token.claim"=true' \
+    -s 'config."id.token.claim"=false'
+fi
+
+echo "OpenCloud MCP server provisioned"
+echo "  Token exchange client: ${OC_MCP_CLIENT_ID}"
+echo "  Resource in Synaplan's tokens: ${OC_MCP_RESOURCE}"
+
 # --- Cloud apps (cloud file sharing plan, E-3) ---
 # The people the cloud journeys use, the same in every cloud, and the client
 # Nextcloud's user_oidc app signs people in with. Each create checks first, so

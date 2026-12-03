@@ -5,6 +5,7 @@ import { z } from 'zod'
 export const fileSourceSchema = z.enum([
   'web_upload',
   'chat_attachment',
+  'mail_attachment',
   'outlook',
   'nextcloud',
   'opencloud',

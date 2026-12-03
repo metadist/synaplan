@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\File;
 
+use App\Entity\File;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\File\FileListService;
@@ -59,6 +60,27 @@ final class FileListServiceGroupKeyTest extends TestCase
         $service->buildListing(9, '', 0, 20, []);
 
         self::assertSame([null, ''], $seen);
+    }
+
+    /**
+     * The row carries why a failed file could not be read, after the
+     * fix-on-read sync has run over it.
+     */
+    public function testAFailedRowSaysWhy(): void
+    {
+        $file = new File();
+        $file->setStatus('error');
+        $file->setVectorState(File::VECTOR_STATE_FAILED, 'mail_encrypted');
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 4);
+        $files = $this->createStub(FileRepository::class);
+        $files->method('findByUserPaginated')->willReturn(['files' => [$file], 'total' => 1]);
+        $vectors = $this->createStub(VectorStorageFacade::class);
+        $vectors->method('getFilesWithChunks')->willReturn([]);
+
+        $row = $this->service($files, $vectors)->buildListing(9, null, 0, 20, [])['files'][0];
+
+        self::assertSame('failed', $row['vector_state']);
+        self::assertSame('mail_encrypted', $row['failure']);
     }
 
     private function service(FileRepository $files, VectorStorageFacade $vectors): FileListService

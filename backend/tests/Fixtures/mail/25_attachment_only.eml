@@ -1,0 +1,14 @@
+From: Jan <jan@example.org>
+To: ben@example.net
+Date: Mon, 30 Nov 2026 09:15:00 +0000
+Subject: Scan
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-25"
+
+--mix-25
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="scan.pdf"
+
+JVBERi0xLjQKMSAwIG9iajw8Pj5lbmRvYmoKdHJhaWxlcjw8Pj4KJSVFT0YK
+--mix-25--

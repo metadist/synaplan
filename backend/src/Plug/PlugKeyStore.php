@@ -34,6 +34,7 @@ final class PlugKeyStore
         'jina',
         'cohere',
         'voyage',
+        'you',
     ];
 
     private const MEMO_TTL_SECONDS = 15;

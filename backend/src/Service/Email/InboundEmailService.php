@@ -8,8 +8,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * Inbound Email Service.
  *
- * Handles fetching emails from Mailhog (development) or Gmail IMAP (production)
- * and forwarding them to the email webhook for smart@synaplan.net processing.
+ * Handles fetching emails from Mailhog (development) or the smart mailbox over
+ * IMAP (production; Gmail unless SMART_MAILBOX_IMAP_* says otherwise) and
+ * forwarding them to the email webhook for smart-address processing.
  */
 final readonly class InboundEmailService
 {
@@ -20,6 +21,10 @@ final readonly class InboundEmailService
         private string $mailhogApiUrl = 'http://mailhog:8025/api/v2',
         private ?string $gmailUsername = null,
         private ?string $gmailPassword = null,
+        private bool $requireAuthenticatedSender = true,
+        private SmartMailboxScreen $screen = new SmartMailboxScreen(),
+        private SmartMailboxConfig $config = new SmartMailboxConfig(),
+        private SmartEmailHelper $smartEmails = new SmartEmailHelper(),
     ) {
     }
 
@@ -160,20 +165,16 @@ final readonly class InboundEmailService
     }
 
     /**
-     * Process all pending emails from Mailhog (development) or Gmail IMAP (production).
+     * Process all pending emails from Mailhog (development) or the IMAP smart mailbox (production).
      */
     public function processMailhogEmails(string $webhookUrl, bool $deleteAfterProcessing = true): array
     {
-        // Try Gmail IMAP first if credentials are available
+        // Use the IMAP mailbox first if credentials are available
         if (!empty($this->gmailUsername) && !empty($this->gmailPassword)) {
-            $this->logger->info('Using Gmail IMAP for email processing', [
-                'username' => $this->gmailUsername,
-            ]);
-
-            return $this->processGmailImapEmails($webhookUrl, $deleteAfterProcessing);
+            return $this->processImapEmails($webhookUrl, $deleteAfterProcessing);
         }
 
-        $this->logger->debug('Gmail credentials not available, using Mailhog', [
+        $this->logger->debug('Smart mailbox credentials not available, using Mailhog', [
             'has_username' => !empty($this->gmailUsername),
             'has_password' => !empty($this->gmailPassword),
         ]);
@@ -190,8 +191,7 @@ final readonly class InboundEmailService
         foreach ($messages as $message) {
             $emailData = $this->parseMailhogMessage($message);
 
-            // Only process emails to smart@synaplan.net or smart+*@synaplan.net
-            // (accept legacy synaplan.com too)
+            // Only process emails to smart@ or smart+*@ an accepted domain
             if (!$this->isValidDestination($emailData['to'])) {
                 $this->logger->debug('Skipping email to invalid destination', [
                     'to' => $emailData['to'],
@@ -228,9 +228,10 @@ final readonly class InboundEmailService
     }
 
     /**
-     * Fetch and process emails from Gmail IMAP.
+     * Fetch and process emails from the smart mailbox over IMAP
+     * (SMART_MAILBOX_IMAP_*, Gmail by default).
      */
-    private function processGmailImapEmails(string $webhookUrl, bool $deleteAfterProcessing = true): array
+    private function processImapEmails(string $webhookUrl, bool $deleteAfterProcessing = true): array
     {
         if (!function_exists('imap_open')) {
             $this->logger->error('IMAP extension not available');
@@ -247,129 +248,40 @@ final readonly class InboundEmailService
             'total' => 0,
             'processed' => 0,
             'failed' => 0,
+            'refused' => 0,
+            'unverified' => 0,
+            'authserv_ids_found' => [],
             'errors' => [],
         ];
 
         $connection = null;
 
         try {
-            $server = '{imap.gmail.com:993/imap/ssl}INBOX';
-            $connection = @imap_open($server, $this->gmailUsername, $this->gmailPassword, 0);
+            // Settle every setting before the first email is touched, so a typo never marks mail as read.
+            $mailbox = $this->config->imapMailbox();
+            $this->config->domains();
+            $this->config->trustedAuthservId();
+            $this->logger->info('Using IMAP for the smart mailbox', ['host' => $this->config->imapHost(), 'username' => $this->gmailUsername]);
+
+            $connection = @imap_open($mailbox, (string) $this->gmailUsername, (string) $this->gmailPassword, 0);
 
             if (!$connection) {
                 $errors = imap_errors();
                 throw new \Exception('IMAP connection failed: '.implode(', ', $errors ?: ['Unknown error']));
             }
 
-            // Search for unread emails to smart@synaplan.net or smart+*@synaplan.net
-            $searchCriteria = 'UNSEEN TO "smart@synaplan.net"';
-            $messages = imap_search($connection, $searchCriteria);
-
-            if (!$messages) {
-                return $results;
-            }
-
+            $messages = $this->unseenSmartMessages($connection);
             $results['total'] = count($messages);
 
             foreach ($messages as $msgNumber) {
-                try {
-                    $header = imap_headerinfo($connection, $msgNumber);
-                    $body = $this->extractEmailBody($connection, $msgNumber);
-
-                    // Validate from header exists
-                    if (!isset($header->from[0]) || !isset($header->from[0]->mailbox) || !isset($header->from[0]->host)) {
-                        $this->logger->warning('Skipping email - invalid FROM header', [
-                            'message_number' => $msgNumber,
-                        ]);
-                        continue;
-                    }
-
-                    $fromEmail = $header->from[0]->mailbox.'@'.$header->from[0]->host;
-                    $toAddresses = [];
-                    if (isset($header->to)) {
-                        foreach ($header->to as $to) {
-                            if (isset($to->mailbox) && isset($to->host)) {
-                                $toAddresses[] = $to->mailbox.'@'.$to->host;
-                            }
-                        }
-                    }
-
-                    // Find the smart@synaplan.net address in TO field
-                    $toEmail = null;
-                    foreach ($toAddresses as $toAddr) {
-                        if (SmartEmailHelper::isValidSmartAddress($toAddr)) {
-                            $toEmail = $toAddr;
-                            break;
-                        }
-                    }
-
-                    if (!$toEmail) {
-                        $this->logger->debug('Skipping email - not to smart address', [
-                            'to' => $toAddresses,
-                        ]);
-                        continue;
-                    }
-
-                    $subject = $header->subject ?? '(no subject)';
-                    $messageId = $header->message_id ?? null;
-                    $inReplyTo = $header->in_reply_to ?? null;
-
-                    $emailData = [
-                        'id' => (string) $msgNumber,
-                        'from' => $fromEmail,
-                        'to' => $toEmail,
-                        'subject' => $subject,
-                        'body' => $body,
-                        'message_id' => $messageId,
-                        'in_reply_to' => $inReplyTo,
-                    ];
-
-                    $this->logger->info('Processing email from Gmail IMAP', [
-                        'from' => $fromEmail,
-                        'to' => $toEmail,
-                        'subject' => $subject,
-                    ]);
-
-                    $result = $this->forwardToWebhook($emailData, $webhookUrl);
-
-                    if ($result['success']) {
-                        ++$results['processed'];
-
-                        // Mark as read (or delete if configured)
-                        if ($deleteAfterProcessing) {
-                            imap_delete($connection, $msgNumber);
-                        } else {
-                            imap_setflag_full($connection, $msgNumber, '\\Seen');
-                        }
-                    } else {
-                        ++$results['failed'];
-                        $results['errors'][] = [
-                            'email' => $fromEmail,
-                            'error' => $result['error'] ?? 'Unknown error',
-                        ];
-                        // Mark as read anyway to prevent infinite retry loops
-                        imap_setflag_full($connection, $msgNumber, '\\Seen');
-                    }
-                } catch (\Exception $e) {
-                    ++$results['failed'];
-                    $results['errors'][] = [
-                        'email' => 'unknown',
-                        'error' => $e->getMessage(),
-                    ];
-                    $this->logger->error('Failed to process email from IMAP', [
-                        'message_number' => $msgNumber,
-                        'error' => $e->getMessage(),
-                    ]);
-                    // Mark as read to prevent infinite retry loops
-                    imap_setflag_full($connection, $msgNumber, '\\Seen');
-                }
+                $this->processImapMessage($connection, $msgNumber, $webhookUrl, $deleteAfterProcessing, $results);
             }
 
-            if ($deleteAfterProcessing) {
+            if ($deleteAfterProcessing && [] !== $messages) {
                 imap_expunge($connection);
             }
         } catch (\Exception $e) {
-            $this->logger->error('Failed to process Gmail IMAP emails', [
+            $this->logger->error('Failed to process smart mailbox emails', [
                 'error' => $e->getMessage(),
             ]);
             $results['errors'][] = [
@@ -384,6 +296,168 @@ final readonly class InboundEmailService
         }
 
         return $results;
+    }
+
+    /**
+     * Unread messages to a smart address, oldest first.
+     *
+     * IMAP matches TO as a substring, so `smart@DOMAIN` misses
+     * `smart+keyword@DOMAIN`; a second search for `smart+` finds those. The
+     * c-client search has no OR, so every term is its own search.
+     * smartRecipient() drops what does not match exactly.
+     *
+     * @return list<int>
+     */
+    private function unseenSmartMessages(\IMAP\Connection $connection): array
+    {
+        $terms = [...$this->smartEmails->baseAddresses(), SmartEmailHelper::LOCAL_PART.'+'];
+
+        $messages = [];
+        foreach ($terms as $term) {
+            foreach (imap_search($connection, 'UNSEEN TO "'.$term.'"') ?: [] as $msgNumber) {
+                $messages[$msgNumber] = $msgNumber;
+            }
+        }
+        ksort($messages);
+
+        return array_values($messages);
+    }
+
+    /**
+     * Screens one message and forwards it to the webhook when it may be answered.
+     *
+     * @param array<string, mixed> $results counters of the current run
+     */
+    private function processImapMessage(\IMAP\Connection $connection, int $msgNumber, string $webhookUrl, bool $deleteAfterProcessing, array &$results): void
+    {
+        try {
+            $header = imap_headerinfo($connection, $msgNumber);
+
+            // Validate from header exists
+            if (false === $header || !isset($header->from[0]->mailbox, $header->from[0]->host)) {
+                $this->logger->warning('Skipping email - invalid FROM header', [
+                    'message_number' => $msgNumber,
+                ]);
+
+                return;
+            }
+
+            // Mail to another address stays untouched: the mailbox may serve more than Synaplan.
+            $toEmail = $this->smartRecipient($header);
+            if (null === $toEmail) {
+                $this->logger->debug('Skipping email - not to smart address');
+
+                return;
+            }
+
+            $fromEmail = $header->from[0]->mailbox.'@'.$header->from[0]->host;
+            $rawHeaders = (string) imap_fetchheader($connection, $msgNumber);
+            $refusal = $this->screen->refusal($rawHeaders, $fromEmail, $this->requireAuthenticatedSender);
+            if (null !== $refusal) {
+                $this->recordRefusal($refusal, $fromEmail, $rawHeaders, $results);
+                // No answer goes out: it would reach a forged address or feed a mail loop.
+                imap_setflag_full($connection, (string) $msgNumber, '\\Seen');
+
+                return;
+            }
+
+            $emailData = [
+                'id' => (string) $msgNumber,
+                'from' => $fromEmail,
+                'to' => $toEmail,
+                'subject' => $header->subject ?? '(no subject)',
+                'body' => $this->extractEmailBody($connection, $msgNumber),
+                'message_id' => $header->message_id ?? null,
+                'in_reply_to' => $header->in_reply_to ?? null,
+            ];
+
+            $this->logger->info('Processing email from the smart mailbox', [
+                'from' => $fromEmail,
+                'to' => $toEmail,
+                'subject' => $emailData['subject'],
+            ]);
+
+            $result = $this->forwardToWebhook($emailData, $webhookUrl);
+
+            if ($result['success']) {
+                ++$results['processed'];
+
+                // Mark as read (or delete if configured)
+                if ($deleteAfterProcessing) {
+                    imap_delete($connection, (string) $msgNumber);
+                } else {
+                    imap_setflag_full($connection, (string) $msgNumber, '\\Seen');
+                }
+
+                return;
+            }
+
+            ++$results['failed'];
+            $results['errors'][] = [
+                'email' => $fromEmail,
+                'error' => $result['error'] ?? 'Unknown error',
+            ];
+            // Mark as read anyway to prevent infinite retry loops
+            imap_setflag_full($connection, (string) $msgNumber, '\\Seen');
+        } catch (\Exception $e) {
+            ++$results['failed'];
+            $results['errors'][] = [
+                'email' => 'unknown',
+                'error' => $e->getMessage(),
+            ];
+            $this->logger->error('Failed to process email from IMAP', [
+                'message_number' => $msgNumber,
+                'error' => $e->getMessage(),
+            ]);
+            // Mark as read to prevent infinite retry loops
+            imap_setflag_full($connection, (string) $msgNumber, '\\Seen');
+        }
+    }
+
+    /**
+     * Counts and logs an email the smart mailbox leaves unanswered. A missing
+     * verdict of the trusted server is most often a wrong setting, so its
+     * log names the setting and the server IDs the email carried.
+     *
+     * @param array<string, mixed> $results counters of the current run
+     */
+    private function recordRefusal(SmartMailboxRefusal $refusal, string $fromEmail, string $rawHeaders, array &$results): void
+    {
+        ++$results['refused'];
+
+        if (SmartMailboxRefusal::NoTrustedVerdict !== $refusal) {
+            $this->logger->warning('Smart mailbox left an email unanswered', ['from' => $fromEmail, 'reason' => $refusal->value]);
+
+            return;
+        }
+
+        $found = $this->screen->authservIds($rawHeaders);
+        ++$results['unverified'];
+        $results['authserv_ids_found'] = array_values(array_unique([...$results['authserv_ids_found'], ...$found]));
+        $this->logger->warning('Smart mailbox left an email unanswered: no Authentication-Results header from the trusted mail server. Set SMART_MAILBOX_TRUSTED_AUTHSERV_ID to the server ID your receiving mail server writes; a server that writes no Authentication-Results header cannot be used with the sender check.', [
+            'from' => $fromEmail,
+            'reason' => $refusal->value,
+            'trusted_authserv_id' => $this->config->trustedAuthservId(),
+            'authserv_ids_found' => $found,
+        ]);
+    }
+
+    /**
+     * The first smart address among the To recipients, or null when there is none.
+     */
+    private function smartRecipient(object $header): ?string
+    {
+        foreach ($header->to ?? [] as $to) {
+            if (!isset($to->mailbox, $to->host)) {
+                continue;
+            }
+            $address = $to->mailbox.'@'.$to->host;
+            if ($this->smartEmails->isValidSmartAddress($address)) {
+                return $address;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -480,6 +554,6 @@ final readonly class InboundEmailService
      */
     private function isValidDestination(string $email): bool
     {
-        return SmartEmailHelper::isValidSmartAddress($email);
+        return $this->smartEmails->isValidSmartAddress($email);
     }
 }

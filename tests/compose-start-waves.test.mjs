@@ -16,7 +16,7 @@ const WAVE_1 = new Set(['db', 'redis', 'centrifugo', 'backend', 'worker', 'sched
 const WAVE_2 = new Set([
   'ollama', 'qdrant', 'whisper-models', 'tts', 'docling', 'c2pa-signer', 'searxng', 'collabora',
   'compute', 'compute-node', 'compute-python', 'voice', 'transcriber', 'pump',
-  'phpmyadmin', 'mailhog', 'keycloak', 'keycloak_certs',
+  'phpmyadmin', 'mailhog', 'keycloak', 'keycloak_certs', 'opencloud', 'opencloud-mcp',
 ])
 
 const DEV_FILES = ['docker-compose.yml', 'docker-compose-minimal.yml']

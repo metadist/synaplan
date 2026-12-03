@@ -16,6 +16,7 @@ use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Message\Chat\ConversationHistoryRenderer;
 use App\Service\Message\ProgressCallback;
 use App\Service\ModelConfigService;
+use App\Service\Project\ProjectMemoryWall;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -36,6 +37,7 @@ final readonly class ChatMemoryContextLoader
         private MessageDigestConfig $digestConfig,
         private ConversationHistoryRenderer $history,
         private LoggerInterface $logger,
+        private ProjectMemoryWall $wall,
     ) {
     }
 
@@ -213,7 +215,7 @@ final readonly class ChatMemoryContextLoader
         \Closure $resolveMemoryVector,
         PerfTimer $perfTimer,
     ): array {
-        $disabledByRequest = self::disabledByRequest($options, $classification);
+        $disabledByRequest = $this->disabledByRequest($message, $options, $classification);
 
         $disabledByUser = !($user?->isMemoriesEnabled() ?? true);
 
@@ -227,6 +229,7 @@ final readonly class ChatMemoryContextLoader
             'channel' => $options['channel'] ?? null,
             'classification_source' => $classification['source'] ?? null,
             'disable_memories_flag' => !empty($options['disable_memories']),
+            'reason' => $this->wall->holds($message) ? ProjectMemoryWall::REASON : null,
         ];
 
         $loadedMemories = [];
@@ -302,7 +305,7 @@ final readonly class ChatMemoryContextLoader
         \Closure $resolveMemoryVector,
         PerfTimer $perfTimer,
     ): array {
-        $disabledByRequest = self::disabledByRequest($options, $classification);
+        $disabledByRequest = $this->disabledByRequest($message, $options, $classification);
 
         $disabledByUser = !($user?->isMemoriesEnabled() ?? true);
 
@@ -399,7 +402,7 @@ final readonly class ChatMemoryContextLoader
         PerfTimer $perfTimer,
         bool $promptIncludesFileText,
     ): array {
-        $disabledByRequest = self::disabledByRequest($options, $classification);
+        $disabledByRequest = $this->disabledByRequest($message, $options, $classification);
         $disabledByUser = !($user?->isMemoriesEnabled() ?? true);
 
         if ($disabledByRequest || $disabledByUser || !$this->digestConfig->isEnabled()) {
@@ -599,15 +602,17 @@ final readonly class ChatMemoryContextLoader
     }
 
     /**
-     * Widget conversations and an explicit `disable_memories` never read or
-     * write memories.
+     * Widget conversations, an explicit `disable_memories` and a message
+     * behind the project wall never read or write memories, feedback or
+     * digests.
      *
      * @param array<string, mixed> $options
      * @param array<string, mixed> $classification
      */
-    private static function disabledByRequest(array $options, array $classification): bool
+    private function disabledByRequest(Message $message, array $options, array $classification): bool
     {
-        return !empty($options['disable_memories'])
+        return $this->wall->holds($message)
+            || !empty($options['disable_memories'])
             || ('WIDGET' === ($options['channel'] ?? null))
             || ('widget' === ($classification['source'] ?? null));
     }

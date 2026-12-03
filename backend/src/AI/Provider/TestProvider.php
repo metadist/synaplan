@@ -203,15 +203,15 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
 
         $systemContent = 'system' === $messages[0]['role'] ? ($messages[0]['content'] ?? '') : '';
 
-        // Schema-aware structured-output path: every real call-site that
-        // expects JSON back (MessageSorter, TaskPlanner, MemoryExtractionService,
-        // …) now unconditionally attaches a StructuredOutputSchema, the same
-        // way a real provider would receive one. Marker detection below still
-        // decides WHICH mock generator runs — this only makes the generator
-        // itself schema-conformant (real booleans, schema-derived enums) and
-        // self-validating instead of a schema-oblivious guess.
+        // JSON call-sites attach a StructuredOutputSchema as with a real
+        // provider. Markers below pick the mock; the schema keeps it conformant.
         $schema = $options['structured_output'] ?? null;
         $schema = $schema instanceof StructuredOutputSchema ? $schema : null;
+
+        // Prompt-injection guard (tools:injection_guard): benign unless marked.
+        if (str_starts_with($userContent, TestInjectionVerdict::PROMPT_START)) {
+            return TestInjectionVerdict::answer($userContent);
+        }
 
         // Sort/classification prompt (tools:sort): return realistic JSON
         if (str_contains($systemContent, 'BTOPIC') && str_contains($systemContent, 'BWEBSEARCH')) {
@@ -557,13 +557,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
     }
 
     /**
-     * Mock memory extraction: deterministic contract for E2E tests.
-     *
-     * The current user message may contain an explicit instruction of the
-     * form `memorize: some_key = some value` — exactly that becomes a
-     * `create` action (category `preferences`). Everything else returns no
-     * actions so ordinary E2E chat turns never pollute the user's memory
-     * list.
+     * Mock memory extraction: the actions come from {@see TestMemoryExtraction}.
      *
      * Schema-aware: {@see \App\AI\StructuredOutput\Schema\MemoryExtractionSchema}
      * wraps the action list under a `memories` key (OpenAI-dialect structured
@@ -576,21 +570,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
      */
     private function mockMemoryExtraction(string $userContent, ?StructuredOutputSchema $schema): string
     {
-        $currentMessage = '';
-        if (preg_match('/Current Message \(from the user\):\n(.*?)(?:\n\n|$)/s', $userContent, $m)) {
-            $currentMessage = $m[1];
-        }
-
-        $memories = [];
-        if (preg_match('/memorize:\s*([a-z0-9_]+)\s*=\s*([^\n]+)/i', $currentMessage, $m)) {
-            $memories[] = [
-                'action' => 'create',
-                'memory_id' => null,
-                'category' => 'preferences',
-                'key' => strtolower($m[1]),
-                'value' => trim($m[2]),
-            ];
-        }
+        $memories = TestMemoryExtraction::actions($userContent);
 
         if (null !== $schema) {
             $wrapped = ['memories' => $memories];

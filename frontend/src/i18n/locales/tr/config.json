@@ -567,6 +567,7 @@
       "plannerModelDesc": "Karmaşık istekleri görev kartlarına ayıran yapay zeka modelini seçin. Varsayılanınız kullanılamıyorsa (ör. hız sınırı) başka bir modele geçin.",
       "plannerModelLabel": "Model",
       "plannerModelAuto": "Otomatik (Sıralama modelini kullan)",
+      "agentModelUnavailable": "Kaydedilen model artık kullanılamıyor",
       "plannerModelFallbackHint": "Planlayıcı modeli seçilmedi — planlayıcı Sıralama modelinizi kullanır.",
       "plannerModelSaved": "Planlayıcı modeli kaydedildi.",
       "plannerModelSaveFailed": "Planlayıcı modeli kaydedilemedi.",
@@ -730,10 +731,18 @@
       "planRequired": "API anahtarları ücretli bir plana dahildir.",
       "seePlans": "Planları gör",
       "scopes": {
-        "hint": "Tam erişim için işaretlemeyin. Kullanıcılar kutusu bu anahtarı sınırlar. Dosya işi, betik çalıştırabilmek için sohbet ve dosya kapsamları ekler — yönetici erişimi vermez.",
+        "hint": "Tam erişim için işaretlemeyin. Kullanıcılar kutusu bu anahtarı sınırlar. Dosya işi, betik çalıştırabilmek için sohbet ve dosya kapsamları ekler — yönetici erişimi vermez. Hub hiçbir zaman tam erişimin parçası değildir: aşağıdan seçin.",
         "iamRead": "Kullanıcılar — grupları görüntüle",
         "iamManage": "Kullanıcılar — grupları yönet",
-        "computeRun": "Dosya işi — dosyalarınızın kopyalarında kısa betikler çalıştır"
+        "computeRun": "Dosya işi — dosyalarınızın kopyalarında kısa betikler çalıştır",
+        "mcpServer": "MCP sunucusu — Synaplan'ın sohbeti, bilgisi ve anıları",
+        "hub": "Hub — Uygulamalar → Hub altında paylaştığınız hizmetler",
+        "hubGrant": {
+          "none": "Erişim yok",
+          "read": "Yalnızca okuma",
+          "write": "Okuma ve yazma"
+        },
+        "hubHint": "Yalnızca hub seçimiyle anahtar hub'a ulaşır, başka hiçbir şeye ulaşmaz. Aynı MCP bağlantısında Synaplan'ın kendi araçlarını kullanmak için MCP sunucusunu da ekleyin."
       }
     },
     "desktop": {
@@ -760,7 +769,7 @@
       "removeFailed": "Bilgisayar listeden kaldırılamadı.",
       "pairing": {
         "title": "Bu bilgisayarı bağla",
-        "intro": "Bağlamak istediğiniz bilgisayarda Synaplan Desktop'ı açın, ardından bu adresi ve kodu girin.",
+        "intro": "Bağlamak istediğiniz bilgisayarda Synaplan Desktop'ı açın ve “Bunun yerine eşleme kodu gir”i seçin. Ardından bu adresi ve kodu girin.",
         "addressLabel": "Sunucu adresi",
         "addressHint": "Bu adresi Synaplan Desktop’a yazın. Yerelde bu API’dir (http://localhost:8000), web arayüzü bağlantı noktası değil.",
         "codeLabel": "Eşleme kodu",
@@ -773,6 +782,34 @@
         "copyFailed": "Panoya kopyalanamadı.",
         "paired": "„{name}” eklendi. Uygulama haber verdikten sonra bağlı olarak görünür.",
         "pairedOnline": "„{name}” bağlı."
+      },
+      "connect": {
+        "title": "Synaplan Desktop’ı bağla",
+        "subtitle": "Synaplan Desktop, bilgisayarınızda bu Synaplan hesabını kullanmak istiyor.",
+        "loading": "Oturumunuz kontrol ediliyor…",
+        "handingOver": "Synaplan Desktop’a dönülüyor…",
+        "signedOut": "Synaplan Desktop’ı bağlamak için giriş yapın. Henüz hesabınız yok mu? Önce bir hesap oluşturun.",
+        "signIn": "Giriş yap",
+        "createAccount": "Hesap oluştur",
+        "thisComputer": "Bu bilgisayar",
+        "onlyFromApp": "Yalnızca az önce Synaplan Desktop’ta “Bu bilgisayarı bağla” düğmesine kendiniz bastıysanız devam edin.",
+        "connectButton": "Bu bilgisayarı bağla",
+        "scopeNote": "Uygulama bu hesap için kendi anahtarını alır. Bilgisayarın bağlantısını istediğiniz zaman Uygulamalar → Synaplan Desktop altından kesebilirsiniz.",
+        "notYou": "Siz değil misiniz? Başka bir hesap kullanın",
+        "planTitle": "Synaplan Desktop ücretli bir plana dahildir",
+        "planBody": "Bir plan seçin, ardından bu sekmeye dönün. Kendiliğinden devam eder.",
+        "seePlans": "Planları gör",
+        "unverifiedTitle": "Önce e-posta adresinizi onaylayın",
+        "unverifiedBody": "{email} adresine gönderdiğimiz bağlantıyı açın, ardından bu sekmeye dönün. Kendiliğinden devam eder.",
+        "checkAgain": "Yeniden kontrol et",
+        "errorTitle": "Bağlanılamadı",
+        "errorInvalid": "Bu sayfayı Synaplan Desktop açmalıdır. Uygulamada “Bu bilgisayarı bağla” düğmesine basın.",
+        "errorDisabled": "Synaplan Desktop bu Synaplan’da açık değil.",
+        "errorCode": "Bağlantı hazırlanamadı. Yeniden deneyin.",
+        "errorTooMany": "Çok fazla deneme yapıldı. Biraz bekleyip yeniden deneyin.",
+        "errorNoAnswer": "Synaplan Desktop yanıt vermedi. Uygulamada “Sayfayı yeniden aç” düğmesine basın.",
+        "retry": "Yeniden dene",
+        "helpLine": "Bu sayfayı bilgisayarınızdaki Synaplan Desktop açtı."
       },
       "devices": {
         "empty": "Henüz bağlı bilgisayar yok.",
@@ -844,8 +881,8 @@
         "betaNote": "Henüz bir yükleyici yok. Depo, Synaplan Desktop'u kendiniz nasıl derleyeceğinizi anlatır.",
         "stepsTitle": "Üç adımda bağlan",
         "step1": "Kullanmak istediğiniz bilgisayarda Synaplan Desktop'u kaynak depodan derleyin.",
-        "step2": "Burada “Bu bilgisayarı bağla”ya tıklayın ve adres ile kodu kopyalayın.",
-        "step3": "İkisini de uygulamaya girin. Bilgisayar ardından aşağıdaki listede görünür.",
+        "step2": "Uygulamayı açın. Gösterdiği sunucu {address} olmalıdır. Başka bir sunucu gösteriyorsa “Başka bir sunucu kullan”a tıklayın ve bu adresi girin.",
+        "step3": "Uygulamada “Bu bilgisayarı bağla”ya tıklayın, ardından tarayıcınızın açtığı sayfada bir kez daha tıklayın. Bilgisayar ardından aşağıdaki listede görünür.",
         "compact": "Henüz bir yükleyici yok. Synaplan Desktop'u kaynak depodan derleyin."
       }
     },

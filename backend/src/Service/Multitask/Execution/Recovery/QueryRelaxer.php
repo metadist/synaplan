@@ -4,16 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Recovery;
 
-use App\AI\Service\AiFacade;
-use App\Entity\User;
-use App\Prompt\PromptCatalog;
-use App\Repository\PromptRepository;
-use App\Repository\UserRepository;
-use App\Service\Exception\StreamCancelledException;
-use App\Service\ModelConfigService;
-use App\Service\RateLimitService;
-use Psr\Log\LoggerInterface;
-
 /**
  * Two ways to widen a search that found nothing, each used at most once.
  *
@@ -46,12 +36,7 @@ final readonly class QueryRelaxer
     ];
 
     public function __construct(
-        private AiFacade $aiFacade,
-        private PromptRepository $prompts,
-        private ModelConfigService $models,
-        private UserRepository $users,
-        private RateLimitService $rateLimits,
-        private LoggerInterface $logger,
+        private RecoveryModelCall $model,
     ) {
     }
 
@@ -63,17 +48,6 @@ final readonly class QueryRelaxer
      */
     public function suggest(string $userText, string $tool, array $arguments, array $tried, ?int $userId): ?array
     {
-        $instructions = $this->instructions();
-        $modelId = $this->models->getDefaultModel('SORT', $userId);
-        if (null === $instructions || null === $modelId) {
-            return null;
-        }
-        $provider = $this->models->getProviderForModel($modelId);
-        $modelName = $this->models->getModelName($modelId);
-        if (null === $provider || null === $modelName) {
-            return null;
-        }
-
         $payload = json_encode([
             'question' => mb_substr($userText, 0, 500),
             'tool' => $tool,
@@ -85,27 +59,7 @@ final readonly class QueryRelaxer
             return null;
         }
 
-        try {
-            $response = $this->aiFacade->chat([
-                ['role' => 'system', 'content' => $instructions],
-                ['role' => 'user', 'content' => $payload],
-            ], $userId, [
-                'provider' => $provider,
-                'model' => $modelName,
-                'temperature' => 0,
-                'max_tokens' => self::MAX_TOKENS,
-                'disable_thinking' => true,
-            ]);
-            $this->record($userId, $modelId, $response);
-        } catch (StreamCancelledException $e) {
-            throw $e;
-        } catch (\Throwable $e) {
-            $this->logger->info('QueryRelaxer: suggestion skipped', ['error' => $e->getMessage()]);
-
-            return null;
-        }
-
-        return $this->accept($arguments, $this->decode((string) ($response['content'] ?? '')), $tried);
+        return $this->accept($arguments, $this->model->json('tools:query_relax', ['SORT'], $payload, $userId, self::MAX_TOKENS), $tried);
     }
 
     /**
@@ -184,18 +138,6 @@ final readonly class QueryRelaxer
         return $clean;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function decode(string $raw): array
-    {
-        $raw = trim($raw);
-        $raw = (string) preg_replace('/^```(?:json)?\s*|\s*```$/i', '', $raw);
-        $decoded = json_decode($raw, true);
-
-        return is_array($decoded) ? $decoded : [];
-    }
-
     private function strongestTerm(string $query): string
     {
         $tokens = preg_split('/[^\p{L}\p{N}]+/u', $query, -1, \PREG_SPLIT_NO_EMPTY);
@@ -252,52 +194,6 @@ final readonly class QueryRelaxer
         }
 
         return $out;
-    }
-
-    private function instructions(): ?string
-    {
-        try {
-            $row = $this->prompts->findByTopic('tools:query_relax', 0);
-        } catch (\Throwable) {
-            $row = null;
-        }
-        if (null !== $row && '' !== trim($row->getPrompt())) {
-            return $row->getPrompt();
-        }
-        foreach (PromptCatalog::all() as $entry) {
-            if ('tools:query_relax' === $entry['topic']) {
-                return $entry['prompt'];
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @param array<string, mixed> $response
-     */
-    private function record(?int $userId, int $modelId, array $response): void
-    {
-        if (null === $userId || $userId <= 0) {
-            return;
-        }
-
-        try {
-            $user = $this->users->find($userId);
-            if (!$user instanceof User) {
-                return;
-            }
-            \App\Service\Usage\LegacyUsageWriter::record($this->rateLimits, $user, 'PLANNING', [
-                'usage' => $response['usage'] ?? [],
-                'model_id' => $modelId,
-                'provider' => $response['provider'] ?? '',
-                'model' => $response['model'] ?? '',
-                'input_text' => '',
-                'response_text' => is_string($response['content'] ?? null) ? $response['content'] : '',
-            ]);
-        } catch (\Throwable $e) {
-            $this->logger->warning('QueryRelaxer: failed to record usage', ['error' => $e->getMessage()]);
-        }
     }
 
     /**

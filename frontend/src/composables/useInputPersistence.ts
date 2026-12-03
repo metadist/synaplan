@@ -23,6 +23,55 @@ interface PersistedFiles {
 const STORAGE_KEY_PREFIX = 'synaplan_input_'
 const MAX_AGE_MS = 30 * 60 * 1000 // 30 minutes
 
+/** Drops a storage slot; a storage that refuses is treated as already empty. */
+function forgetSlot(key: string): void {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Storage key of one chat's slot, or the bare prefix while no chat is open. */
+function chatSlotKey(
+  prefix: string,
+  chatId: Ref<number | null> | undefined,
+  idOverride?: number | null
+): string {
+  const id = idOverride !== undefined ? idOverride : chatId?.value
+  return id !== undefined && id !== null ? `${prefix}_${id}` : prefix
+}
+
+interface DraftHandover {
+  filled: () => boolean
+  /** Store the composer's content as the draft of the chat on screen, then empty it. */
+  leave: () => void
+  /** Make the composer's content the draft of the chat now on screen. */
+  keep: () => void
+  /** Load the draft of the chat now on screen. */
+  restore: () => void
+}
+
+/**
+ * When `held` turns true, what the composer holds stays the draft of the chat
+ * being left, and the composer empties for the chat being opened. When `held`
+ * turns false, what was typed meanwhile becomes the draft of the chat now on
+ * screen; an empty composer gets that chat's own draft instead.
+ */
+function onDraftHandover(
+  held: Ref<boolean> | undefined,
+  isDisabled: () => boolean,
+  handover: DraftHandover
+): void {
+  if (!held) return
+  watch(held, (now, before) => {
+    if (now === before || isDisabled()) return
+    if (now) handover.leave()
+    else if (handover.filled()) handover.keep()
+    else handover.restore()
+  })
+}
+
 /**
  * Persist chat input message
  * Uses chat-specific storage key to prevent drafts appearing in wrong chats
@@ -187,20 +236,27 @@ export function useFilePersistence(storageKey: string) {
  *                 is written to localStorage — drafts must not survive the
  *                 session. Reads keep working so a pre-existing draft is
  *                 restored once persistence is re-enabled.
+ * @param held     when true, the app is replacing the chat on screen with an
+ *                 empty one (Start chat, New Chat). Text typed meanwhile is
+ *                 meant for the chat being opened: it stays in the composer,
+ *                 no chat's draft is written or loaded, and on release it
+ *                 becomes the draft of the chat then on screen.
  */
 export function useAutoPersist(
   inputRef: Ref<string>,
   baseKey: string,
   chatId?: Ref<number | null>,
-  disabled?: Ref<boolean>
+  disabled?: Ref<boolean>,
+  held?: Ref<boolean>
 ) {
   const { saveInput, loadInput, clearInput } = useInputPersistence(baseKey, chatId)
 
   const isDisabled = () => disabled?.value === true
+  const isHeld = () => held?.value === true
 
   // Load persisted input on mount
   const persisted = loadInput()
-  if (persisted && !inputRef.value && !isDisabled()) {
+  if (persisted && !inputRef.value && !isDisabled() && !isHeld()) {
     inputRef.value = persisted
   }
 
@@ -210,7 +266,7 @@ export function useAutoPersist(
       chatId,
       (newId, oldId) => {
         if (newId === oldId) return
-        if (isDisabled()) return
+        if (isDisabled() || isHeld()) return
 
         // Flush the current text into the slot we are leaving so it is not lost.
         saveInput(inputRef.value, oldId)
@@ -238,22 +294,34 @@ export function useAutoPersist(
     inputRef,
     (newValue) => {
       if (saveTimeout) clearTimeout(saveTimeout)
-      if (isDisabled()) return
+      if (isDisabled() || isHeld()) return
 
       saveTimeout = setTimeout(() => {
-        if (isDisabled()) return
+        if (isDisabled() || isHeld()) return
         saveInput(newValue)
       }, 500) // Debounce 500ms
     },
     { immediate: false }
   )
 
+  onDraftHandover(held, isDisabled, {
+    filled: () => inputRef.value.trim() !== '',
+    leave: () => {
+      saveInput(inputRef.value)
+      inputRef.value = ''
+    },
+    keep: () => saveInput(inputRef.value),
+    restore: () => {
+      inputRef.value = loadInput() || ''
+    },
+  })
+
   // Flush on leave. The debounced save has not run yet when someone types
   // in a new chat and opens Library immediately; cancelling the timer
   // without writing would drop that draft.
   onBeforeUnmount(() => {
     if (saveTimeout) clearTimeout(saveTimeout)
-    if (isDisabled()) return
+    if (isDisabled() || isHeld()) return
     if (inputRef.value.trim()) {
       saveInput(inputRef.value)
       return
@@ -280,37 +348,46 @@ interface PersistedAttachments {
   timestamp: number
 }
 
+function toPersisted(files: PersistedChatAttachment[]): PersistedChatAttachment[] {
+  return files
+    .filter((f) => f.file_id > 0)
+    .map((f) => ({
+      file_id: f.file_id,
+      filename: f.filename,
+      file_type: f.file_type,
+      name: f.name,
+      staged: Boolean(f.staged),
+    }))
+}
+
+function fromPersisted<T extends PersistedChatAttachment>(files: PersistedChatAttachment[]): T[] {
+  return files.map((f) => ({ ...f, processing: false }) as unknown as T)
+}
+
 /**
  * Persist already-uploaded chat attachments across navigation (#1345).
- * Scoped per chat ID; skipped when `disabled` (incognito).
+ * Scoped per chat ID; skipped when `disabled` (incognito). While `held`, the
+ * attachments stay in the composer for the chat being opened, as in
+ * {@link useAutoPersist}.
  * Accepts richer upload rows (e.g. `processing`); only stable fields are saved.
  */
 export function useAttachmentPersist<T extends PersistedChatAttachment>(
   filesRef: Ref<T[]>,
   baseKey: string,
   chatId?: Ref<number | null>,
-  disabled?: Ref<boolean>
+  disabled?: Ref<boolean>,
+  held?: Ref<boolean>
 ) {
   const ATTACH_PREFIX = `${STORAGE_KEY_PREFIX}attach_${baseKey}`
-
-  function storageKey(idOverride?: number | null): string {
-    const id = idOverride !== undefined ? idOverride : chatId?.value
-    if (id !== undefined && id !== null) {
-      return `${ATTACH_PREFIX}_${id}`
-    }
-    return ATTACH_PREFIX
-  }
+  const storageKey = (id?: number | null) => chatSlotKey(ATTACH_PREFIX, chatId, id)
 
   const isDisabled = () => disabled?.value === true
+  const isHeld = () => held?.value === true
 
   function save(files: PersistedChatAttachment[], idOverride?: number | null) {
     const key = storageKey(idOverride)
     if (files.length === 0) {
-      try {
-        localStorage.removeItem(key)
-      } catch {
-        /* ignore */
-      }
+      forgetSlot(key)
       return
     }
     const data: PersistedAttachments = { files, timestamp: Date.now() }
@@ -337,34 +414,14 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
   }
 
   function clear(idOverride?: number | null) {
-    try {
-      localStorage.removeItem(storageKey(idOverride))
-    } catch {
-      /* ignore */
-    }
-  }
-
-  function toPersisted(files: T[]): PersistedChatAttachment[] {
-    return files
-      .filter((f) => f.file_id > 0)
-      .map((f) => ({
-        file_id: f.file_id,
-        filename: f.filename,
-        file_type: f.file_type,
-        name: f.name,
-        staged: Boolean(f.staged),
-      }))
-  }
-
-  function fromPersisted(files: PersistedChatAttachment[]): T[] {
-    return files.map((f) => ({ ...f, processing: false }) as unknown as T)
+    forgetSlot(storageKey(idOverride))
   }
 
   // Restore on mount for the current chat.
-  if (!isDisabled()) {
+  if (!isDisabled() && !isHeld()) {
     const restored = load()
     if (restored.length > 0 && filesRef.value.length === 0) {
-      filesRef.value = fromPersisted(restored)
+      filesRef.value = fromPersisted<T>(restored)
     }
   }
 
@@ -377,6 +434,7 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
           filesRef.value = []
           return
         }
+        if (isHeld()) return
         const incoming = load(newId)
         // null → realId: a new chat got its server id, or the boot opened a
         // chat, while the composer already held attachments (uploads still
@@ -387,7 +445,7 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
           return
         }
         save(toPersisted(filesRef.value), oldId)
-        filesRef.value = fromPersisted(incoming)
+        filesRef.value = fromPersisted<T>(incoming)
       },
       { immediate: false }
     )
@@ -396,14 +454,26 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
   watch(
     filesRef,
     (files) => {
-      if (isDisabled()) return
+      if (isDisabled() || isHeld()) return
       save(toPersisted(files))
     },
     { deep: true }
   )
 
+  onDraftHandover(held, isDisabled, {
+    filled: () => filesRef.value.length > 0,
+    leave: () => {
+      save(toPersisted(filesRef.value))
+      filesRef.value = []
+    },
+    keep: () => save(toPersisted(filesRef.value)),
+    restore: () => {
+      filesRef.value = fromPersisted<T>(load())
+    },
+  })
+
   onBeforeUnmount(() => {
-    if (isDisabled()) return
+    if (isDisabled() || isHeld()) return
     save(toPersisted(filesRef.value))
   })
 
@@ -417,40 +487,40 @@ interface PersistedPastedBlocks {
   timestamp: number
 }
 
+function payloadBytes(blocks: Array<{ id: string; content: string }>): number {
+  return new Blob([JSON.stringify(blocks)]).size
+}
+
+function isPastedBlock(block: unknown): block is { id: string; content: string } {
+  const candidate = block as { id?: unknown; content?: unknown } | null
+  return Boolean(
+    candidate && typeof candidate.id === 'string' && typeof candidate.content === 'string'
+  )
+}
+
 /**
- * Persist composer pasted-text blocks per chat. Skipped in incognito.
+ * Persist composer pasted-text blocks per chat. Skipped in incognito. While
+ * `held`, the blocks stay in the composer for the chat being opened, as in
+ * {@link useAutoPersist}.
  * Caps payload size so a multi-megabyte paste cannot blow localStorage.
  */
 export function usePastedBlocksPersist(
   blocksRef: Ref<Array<{ id: string; content: string }>>,
   baseKey: string,
   chatId?: Ref<number | null>,
-  disabled?: Ref<boolean>
+  disabled?: Ref<boolean>,
+  held?: Ref<boolean>
 ) {
   const PASTED_PREFIX = `${STORAGE_KEY_PREFIX}pasted_${baseKey}`
-
-  function storageKey(idOverride?: number | null): string {
-    const id = idOverride !== undefined ? idOverride : chatId?.value
-    if (id !== undefined && id !== null) {
-      return `${PASTED_PREFIX}_${id}`
-    }
-    return PASTED_PREFIX
-  }
+  const storageKey = (id?: number | null) => chatSlotKey(PASTED_PREFIX, chatId, id)
 
   const isDisabled = () => disabled?.value === true
-
-  function payloadBytes(blocks: Array<{ id: string; content: string }>): number {
-    return new Blob([JSON.stringify(blocks)]).size
-  }
+  const isHeld = () => held?.value === true
 
   function save(blocks: Array<{ id: string; content: string }>, idOverride?: number | null) {
     const key = storageKey(idOverride)
     if (blocks.length === 0 || payloadBytes(blocks) > PASTED_BLOCKS_MAX_BYTES) {
-      try {
-        localStorage.removeItem(key)
-      } catch {
-        /* ignore */
-      }
+      forgetSlot(key)
       return
     }
     const data: PersistedPastedBlocks = { blocks, timestamp: Date.now() }
@@ -458,11 +528,7 @@ export function usePastedBlocksPersist(
       localStorage.setItem(key, JSON.stringify(data))
     } catch (error) {
       if (error instanceof DOMException && error.name === 'QuotaExceededError') {
-        try {
-          localStorage.removeItem(key)
-        } catch {
-          /* ignore */
-        }
+        forgetSlot(key)
         return
       }
       console.error('Failed to save pasted text blocks:', error)
@@ -479,23 +545,17 @@ export function usePastedBlocksPersist(
         return []
       }
       if (!Array.isArray(data.blocks)) return []
-      return data.blocks.filter((block): block is { id: string; content: string } =>
-        Boolean(block && typeof block.id === 'string' && typeof block.content === 'string')
-      )
+      return data.blocks.filter(isPastedBlock)
     } catch {
       return []
     }
   }
 
   function clear(idOverride?: number | null) {
-    try {
-      localStorage.removeItem(storageKey(idOverride))
-    } catch {
-      /* ignore */
-    }
+    forgetSlot(storageKey(idOverride))
   }
 
-  if (!isDisabled()) {
+  if (!isDisabled() && !isHeld()) {
     const restored = load()
     if (restored.length > 0 && blocksRef.value.length === 0) {
       blocksRef.value = restored
@@ -511,6 +571,7 @@ export function usePastedBlocksPersist(
           blocksRef.value = []
           return
         }
+        if (isHeld()) return
         const incoming = load(newId)
         if (oldId == null && incoming.length === 0 && blocksRef.value.length > 0) {
           clear(oldId)
@@ -527,14 +588,26 @@ export function usePastedBlocksPersist(
   watch(
     blocksRef,
     (blocks) => {
-      if (isDisabled()) return
+      if (isDisabled() || isHeld()) return
       save(blocks)
     },
     { deep: true }
   )
 
+  onDraftHandover(held, isDisabled, {
+    filled: () => blocksRef.value.length > 0,
+    leave: () => {
+      save(blocksRef.value)
+      blocksRef.value = []
+    },
+    keep: () => save(blocksRef.value),
+    restore: () => {
+      blocksRef.value = load()
+    },
+  })
+
   onBeforeUnmount(() => {
-    if (isDisabled()) return
+    if (isDisabled() || isHeld()) return
     save(blocksRef.value)
   })
 

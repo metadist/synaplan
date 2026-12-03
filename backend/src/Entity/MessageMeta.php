@@ -11,6 +11,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['BMETAKEY'], name: 'idx_messagemeta_key')]
 class MessageMeta
 {
+    /** Set on a message written while its chat was in a project; the value is the project id. */
+    public const KEY_PROJECT = 'project';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]

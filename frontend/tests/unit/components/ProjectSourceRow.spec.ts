@@ -12,6 +12,8 @@ const messages = {
         ready: 'Ready',
         failed: 'Could not be read',
         retry: 'Try again',
+        unread: 'Not read yet',
+        readNow: 'Read now',
         remove: 'Remove',
       },
     },
@@ -29,6 +31,14 @@ function source(overrides: Partial<ProjectSourceItem> = {}): ProjectSourceItem {
     fetchedAt: null,
     size: 2048,
     createdAt: 1,
+    group: null,
+    summary: null,
+    origin: 'upload',
+    parentId: null,
+    attachments: 0,
+    mail: null,
+    takenAt: null,
+    thumbUrl: null,
     ...overrides,
   }
 }
@@ -71,8 +81,26 @@ describe('ProjectSourceRow', () => {
     expect(wrapper.emitted('retry')).toEqual([[7]])
   })
 
-  it('offers no retry for a failed file, only remove', async () => {
-    const wrapper = mountRow(source({ state: 'failed', reason: 'Unsupported file' }))
+  it('shows "Not read yet" and "Read now" for a picture nobody read, and emits retry', async () => {
+    const wrapper = mountRow(source({ name: 'plan.png', state: 'unread' }))
+    expect(wrapper.find('[data-testid="text-project-source-unread"]').text()).toContain(
+      'Not read yet'
+    )
+    expect(wrapper.find('[data-testid="text-project-source-reading"]').exists()).toBe(false)
+    const read = wrapper.find('[data-testid="btn-project-source-read"]')
+    expect(read.text()).toBe('Read now')
+    await read.trigger('click')
+    expect(wrapper.emitted('retry')).toEqual([[7]])
+  })
+
+  it('offers "Try again" for a failed file', async () => {
+    const wrapper = mountRow(source({ state: 'failed', reason: null }))
+    await wrapper.find('[data-testid="btn-project-source-retry"]').trigger('click')
+    expect(wrapper.emitted('retry')).toEqual([[7]])
+  })
+
+  it('offers no retry for failed pasted text, only remove', async () => {
+    const wrapper = mountRow(source({ kind: 'text', state: 'failed', reason: null }))
     expect(wrapper.find('[data-testid="btn-project-source-retry"]').exists()).toBe(false)
     await wrapper.find('[data-testid="btn-project-source-remove"]').trigger('click')
     expect(wrapper.emitted('remove')).toEqual([[7]])

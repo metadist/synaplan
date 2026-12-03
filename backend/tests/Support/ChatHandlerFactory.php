@@ -57,6 +57,7 @@ use App\Service\ModelConfigService;
 use App\Service\Multitask\Execution\InputFileText;
 use App\Service\PlatformLink\PickupService;
 use App\Service\Plugin\PluginContextProviderInterface;
+use App\Service\Project\ProjectMemoryWall;
 use App\Service\Prompt\ChatSystemPromptBuilder;
 use App\Service\Prompt\PromptService;
 use App\Service\Prompt\TimeContextBuilder;
@@ -168,6 +169,7 @@ final class ChatHandlerFactory
         ?UnreadSourceGuard $unreadSourceGuard = null,
         ?SlashCommandCopy $slashCommandCopy = null,
         ?ChatLoopTurn $chatLoop = null,
+        ?ProjectMemoryWall $wall = null,
     ): ChatHandler {
         $history = new ConversationHistoryRenderer($conversationFileCatalog);
         $vision = new VisionAttachmentEncoder($uploadDir, $conversationFileCatalog, $generatedImageVisionFlag, $modelRepository, $visionModelResolver, $logger);
@@ -197,7 +199,7 @@ final class ChatHandlerFactory
             new ChatTurnContextLoader(
                 $promptService,
                 new ChatKnowledgeContextLoader($vectorSearchService, $knowledgeContextFormatter, $logger),
-                new ChatMemoryContextLoader($memoryService, $modelConfigService, $feedbackConfig, $knowledgeContextFormatter, $digestSearchService, $digestConfig, $history, $logger),
+                new ChatMemoryContextLoader($memoryService, $modelConfigService, $feedbackConfig, $knowledgeContextFormatter, $digestSearchService, $digestConfig, $history, $logger, $wall ?? ProjectWallStub::open()),
                 new SlashCommandReplies($slashCommandCopy),
                 $em,
                 $logger,
@@ -209,7 +211,7 @@ final class ChatHandlerFactory
             new ChatReplyGenerator($aiFacade, $documents, $logger, new ProviderTranscriptCapture(), new DatabaseConnectionRelease(new StubConnectionRegistry(), $logger)),
             $documents,
             new RoutingHandoffResolver($toolCallingTranslator, $toolCallParser, $routingToolset, $logger),
-            new PendingMemoryExtraction($memoryExtractionDispatcher, $perfPipelineFlag, $logger),
+            new PendingMemoryExtraction($memoryExtractionDispatcher, $perfPipelineFlag, $logger, $wall ?? ProjectWallStub::open()),
             $chatLoop,
         );
     }
