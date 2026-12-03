@@ -74,13 +74,15 @@ final readonly class McpToolExecutor implements ToolExecutorInterface
             );
         }
 
+        // `meta` is the result's `_meta`, for the tool's view. It is never
+        // part of the text a model reads.
         return new ToolExecution($this->format($invocation->caller->channel, $content), $toolError, 'mcp', $tool->sideEffect->value, details: [
             'content' => $content,
             'structured' => $call['structuredContent'] ?? null,
             'toolError' => $toolError,
             'ref' => 'mcp:'.$serverId.':'.$mcpTool,
             'summary' => $this->plain($content),
-        ]);
+        ] + (isset($call['meta']) ? ['meta' => $call['meta']] : []));
     }
 
     /**

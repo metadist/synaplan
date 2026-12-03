@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Mcp;
 
 use App\Entity\McpServerConfig;
+use App\Model\Mcp\McpToolUi;
 use App\Service\Egress\EgressCall;
+use App\Service\Mcp\Apps\McpUiResourceParser;
 use App\Service\Mcp\Notion\NotionActivityLog;
 use App\Service\Mcp\Notion\NotionWriteGuard;
 use App\Service\Mcp\Permissions\McpToolPermissions;
@@ -30,6 +32,11 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * {@see McpClientException} — callers degrade gracefully, nothing hangs a
  * user turn.
  *
+ * Views (MCP Apps): with `$views` the server is told, in `initialize` and in
+ * the `_meta` of every request, that Synaplan shows its views; otherwise the
+ * request says it shows none. A stateless server never sees `initialize`
+ * again and reads only the `_meta`.
+ *
  * The one exception to the address guard is the built-in server of the
  * paired cloud ({@see OidcCloudMcp}): its address comes from this
  * installation's configuration, so it is checked under the operator rule and
@@ -39,11 +46,11 @@ final readonly class McpClient
 {
     public const PROTOCOL_VERSION = '2025-11-25';
 
-    /** Cap on a single JSON-RPC response body (tool results can be huge). */
-    private const MAX_RESPONSE_BYTES = 524288; // 512 KiB
+    public const UI_EXTENSION = 'io.modelcontextprotocol/ui';
+    public const CLIENT_CAPABILITIES_META = 'io.modelcontextprotocol/clientCapabilities';
 
     /** Atlassian returns tools in pages of 50; the page reader is not on page one. */
-    private const MAX_TOOL_LIST_PAGES = 20;
+    private const MAX_LIST_PAGES = 20;
 
     private const MAX_ERROR_DETAIL_CHARS = 500;
 
@@ -57,61 +64,121 @@ final readonly class McpClient
         private ?NotionActivityLog $notionActivity = null,
         private ?OidcCloudMcp $oidcCloud = null,
         private ?HttpClientInterface $operatorHttpClient = null,
+        private McpResponseCap $responseCap = new McpResponseCap(),
     ) {
     }
 
     /**
-     * Discover the server's tools.
+     * Discover the server's tools. `ui` is there only for a tool that says
+     * something about views.
      *
-     * @return list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}>
+     * @return list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>, ui?: array{resourceUri: string|null, visibility: list<string>}}>
      */
-    public function listTools(McpServerConfig $server): array
+    public function listTools(McpServerConfig $server, bool $views = false): array
     {
-        $tools = [];
-        $this->withSession($server, function (string $url, array $headers, array $pin) use (&$tools): array {
-            $seen = [];
-            $cursor = null;
-            for ($page = 0; $page < self::MAX_TOOL_LIST_PAGES; ++$page) {
-                $params = null !== $cursor ? ['cursor' => $cursor] : [];
-                $listed = $this->request($url, $headers, 'tools/list', $params, $pin);
-                foreach ((array) ($listed['tools'] ?? []) as $tool) {
-                    if (!is_array($tool) || !is_string($tool['name'] ?? null) || isset($seen[$tool['name']])) {
-                        continue;
-                    }
-                    $seen[$tool['name']] = true;
-                    $tools[] = [
-                        'name' => $tool['name'],
-                        'description' => is_string($tool['description'] ?? null) ? $tool['description'] : '',
-                        'inputSchema' => is_array($tool['inputSchema'] ?? null) ? $tool['inputSchema'] : [],
-                        // Spec tool annotations (readOnlyHint/destructiveHint/…) — the
-                        // pull-only guard in McpFetchRunner refuses tools that declare
-                        // themselves mutating (plan 09 §2.4).
-                        'annotations' => is_array($tool['annotations'] ?? null) ? $tool['annotations'] : [],
-                    ];
-                }
-                $next = $listed['nextCursor'] ?? null;
-                if (!is_string($next) || '' === $next || $next === $cursor) {
-                    break;
-                }
-                $cursor = $next;
-            }
+        $listed = $this->withSession(
+            $server,
+            $views,
+            fn (string $url, array $headers, array $pin): array => ['items' => $this->listAll($url, $headers, 'tools/list', 'tools', $views, $pin)],
+        )['items'];
 
-            return ['tools' => $tools];
-        });
+        $tools = [];
+        $seen = [];
+        foreach ($listed as $tool) {
+            if (!is_string($tool['name'] ?? null) || isset($seen[$tool['name']])) {
+                continue;
+            }
+            $seen[$tool['name']] = true;
+            $entry = [
+                'name' => $tool['name'],
+                'description' => is_string($tool['description'] ?? null) ? $tool['description'] : '',
+                'inputSchema' => is_array($tool['inputSchema'] ?? null) ? $tool['inputSchema'] : [],
+                // Spec tool annotations (readOnlyHint/destructiveHint/…) — the
+                // pull-only guard in McpFetchRunner refuses tools that declare
+                // themselves mutating (plan 09 §2.4).
+                'annotations' => is_array($tool['annotations'] ?? null) ? $tool['annotations'] : [],
+            ];
+            $ui = McpToolUi::fromToolMeta($tool['_meta'] ?? null);
+            if (null !== $ui) {
+                $entry['ui'] = $ui->toArray();
+            }
+            $tools[] = $entry;
+        }
 
         return $tools;
     }
 
     /**
+     * The server's resources, every page.
+     *
+     * @return list<array{uri: string, name: string, mimeType: string, meta: array<string, mixed>}>
+     */
+    public function listResources(McpServerConfig $server, bool $views = false): array
+    {
+        $listed = $this->withSession(
+            $server,
+            $views,
+            fn (string $url, array $headers, array $pin): array => ['items' => $this->listAll($url, $headers, 'resources/list', 'resources', $views, $pin)],
+        )['items'];
+
+        $resources = [];
+        $seen = [];
+        foreach ($listed as $resource) {
+            if (!is_string($resource['uri'] ?? null) || isset($seen[$resource['uri']])) {
+                continue;
+            }
+            $seen[$resource['uri']] = true;
+            $resources[] = [
+                'uri' => $resource['uri'],
+                'name' => is_string($resource['name'] ?? null) ? $resource['name'] : '',
+                'mimeType' => is_string($resource['mimeType'] ?? null) ? $resource['mimeType'] : '',
+                'meta' => is_array($resource['_meta'] ?? null) ? $resource['_meta'] : [],
+            ];
+        }
+
+        return $resources;
+    }
+
+    /**
+     * Read one resource of this server and return its `contents` unchanged.
+     * {@see McpUiResourceParser} reads a view out of them.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function readResource(McpServerConfig $server, string $uri, bool $views = false): array
+    {
+        if ('' === trim($uri)) {
+            throw new McpClientException('A resource address is required.');
+        }
+        $result = $this->withSession(
+            $server,
+            $views,
+            fn (string $url, array $headers, array $pin): array => $this->request($url, $headers, 'resources/read', ['uri' => $uri], $views, $pin),
+        );
+
+        $contents = [];
+        foreach ((array) ($result['contents'] ?? []) as $item) {
+            if (is_array($item)) {
+                $contents[] = $item;
+            }
+        }
+
+        return $contents;
+    }
+
+    /**
      * Call one tool and return its result block.
+     *
+     * `meta` is the result's `_meta`, for the tool's view only. It never
+     * reaches a model.
      *
      * @param bool                 $contentDeletionApproved true only when a person approved this call
      *                                                      and its arguments delete content
      * @param array<string, mixed> $arguments
      *
-     * @return array{content: list<array<string, mixed>>, isError: bool, structuredContent?: array<mixed>}
+     * @return array{content: list<array<string, mixed>>, isError: bool, structuredContent?: array<mixed>, meta?: array<string, mixed>}
      */
-    public function callTool(McpServerConfig $server, string $tool, array $arguments, bool $contentDeletionApproved = false): array
+    public function callTool(McpServerConfig $server, string $tool, array $arguments, bool $contentDeletionApproved = false, bool $views = false): array
     {
         // Last line of defence for every caller, also those outside the gate
         // (Notion app actions, linked-page readers): a tool the owner set to
@@ -129,10 +196,11 @@ final readonly class McpClient
 
         $result = $this->withSession(
             $server,
+            $views,
             fn (string $url, array $headers, array $pin): array => $this->request($url, $headers, 'tools/call', [
                 'name' => $tool,
                 'arguments' => (object) $arguments,
-            ], $pin),
+            ], $views, $pin),
         );
 
         $content = [];
@@ -152,6 +220,9 @@ final readonly class McpClient
         if (is_array($result['structuredContent'] ?? null)) {
             $answer['structuredContent'] = $result['structuredContent'];
         }
+        if (is_array($result['_meta'] ?? null) && [] !== $result['_meta']) {
+            $answer['meta'] = $result['_meta'];
+        }
 
         return $answer;
     }
@@ -163,18 +234,18 @@ final readonly class McpClient
      *
      * @return array<string, mixed>
      */
-    private function withSession(McpServerConfig $server, callable $operation): array
+    private function withSession(McpServerConfig $server, bool $views, callable $operation): array
     {
         $url = trim($server->getUrl());
         if ($server->isOidc()) {
-            return $this->withOidcSession($server, $url, $operation);
+            return $this->withOidcSession($server, $url, $views, $operation);
         }
         if ($this->ssrfGuard->isBlockedUrl($url)) {
             throw new McpClientException('MCP server URL is not allowed (private or invalid target)');
         }
 
         try {
-            return $this->runSession($url, $this->requestHeaders($server), $operation);
+            return $this->runSession($url, $this->requestHeaders($server), $views, $operation);
         } catch (McpClientException $e) {
             if (401 !== $e->httpStatus || !$server->isOAuth() || null === $this->oauthTokens) {
                 throw $e;
@@ -182,7 +253,7 @@ final readonly class McpClient
 
             $this->oauthTokens->accessToken($server, forceRefresh: true);
 
-            return $this->runSession($url, $this->requestHeaders($server), $operation);
+            return $this->runSession($url, $this->requestHeaders($server), $views, $operation);
         }
     }
 
@@ -195,7 +266,7 @@ final readonly class McpClient
      *
      * @return array<string, mixed>
      */
-    private function withOidcSession(McpServerConfig $server, string $url, callable $operation): array
+    private function withOidcSession(McpServerConfig $server, string $url, bool $views, callable $operation): array
     {
         $address = $this->oidcCloud?->pinnedAddress($server);
         if (null === $this->oidcCloud || null === $this->operatorHttpClient || null === $address) {
@@ -205,7 +276,7 @@ final readonly class McpClient
         $pin = [$host => $address];
 
         try {
-            return $this->runSession($url, $this->oidcHeaders($this->oidcCloud->bearer($server)), $operation, $pin);
+            return $this->runSession($url, $this->oidcHeaders($this->oidcCloud->bearer($server)), $views, $operation, $pin);
         } catch (McpClientException $e) {
             if (401 !== $e->httpStatus) {
                 throw $e;
@@ -213,7 +284,7 @@ final readonly class McpClient
         }
 
         try {
-            return $this->runSession($url, $this->oidcHeaders($this->oidcCloud->bearer($server, renew: true)), $operation, $pin);
+            return $this->runSession($url, $this->oidcHeaders($this->oidcCloud->bearer($server, renew: true)), $views, $operation, $pin);
         } catch (McpClientException $e) {
             if (401 !== $e->httpStatus) {
                 throw $e;
@@ -239,7 +310,7 @@ final readonly class McpClient
      *
      * @return array<string, mixed>
      */
-    private function runSession(string $url, array $headers, callable $operation, array $pin = []): array
+    private function runSession(string $url, array $headers, bool $views, callable $operation, array $pin = []): array
     {
         // 1. initialize — negotiates the session; the server may hand back a
         //    session id header every subsequent request must carry.
@@ -249,11 +320,11 @@ final readonly class McpClient
             'method' => 'initialize',
             'params' => [
                 'protocolVersion' => self::PROTOCOL_VERSION,
-                'capabilities' => new \stdClass(),
+                'capabilities' => $this->capabilities($views),
                 'clientInfo' => ['name' => 'synaplan-mcp-client', 'version' => '1.0'],
             ],
         ], $pin);
-        $this->decodeRpcResult($initResponse);
+        $this->decodeRpcResult($initResponse, McpResponseCap::DEFAULT_BYTES);
 
         $sessionId = $initResponse->getHeaders(false)['mcp-session-id'][0] ?? null;
         if (is_string($sessionId) && '' !== $sessionId) {
@@ -333,16 +404,62 @@ final readonly class McpClient
      *
      * @return array<string, mixed>
      */
-    private function request(string $url, array $headers, string $method, array $params, array $pin = []): array
+    private function request(string $url, array $headers, string $method, array $params, bool $views, array $pin = []): array
     {
+        $meta = is_array($params['_meta'] ?? null) ? $params['_meta'] : [];
+        $params['_meta'] = [self::CLIENT_CAPABILITIES_META => $this->capabilities($views)] + $meta;
         $response = $this->post($url, $headers, [
             'jsonrpc' => '2.0',
             'id' => 2,
             'method' => $method,
-            'params' => [] === $params ? new \stdClass() : $params,
+            'params' => $params,
         ], $pin);
 
-        return $this->decodeRpcResult($response);
+        return $this->decodeRpcResult($response, $this->responseCap->bytesFor($method));
+    }
+
+    /**
+     * Every page of a paginated list (`tools/list`, `resources/list`).
+     *
+     * @param array<string, string> $headers
+     * @param array<string, string> $pin
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function listAll(string $url, array $headers, string $method, string $key, bool $views, array $pin): array
+    {
+        $items = [];
+        $cursor = null;
+        for ($page = 0; $page < self::MAX_LIST_PAGES; ++$page) {
+            $params = null !== $cursor ? ['cursor' => $cursor] : [];
+            $listed = $this->request($url, $headers, $method, $params, $views, $pin);
+            foreach ((array) ($listed[$key] ?? []) as $item) {
+                if (is_array($item)) {
+                    $items[] = $item;
+                }
+            }
+            $next = $listed['nextCursor'] ?? null;
+            if (!is_string($next) || '' === $next || $next === $cursor) {
+                break;
+            }
+            $cursor = $next;
+        }
+
+        return $items;
+    }
+
+    /**
+     * The client capabilities: the views extension, or nothing.
+     *
+     * @return array{extensions: array<string, array{mimeTypes: list<string>}>}|\stdClass
+     */
+    private function capabilities(bool $views): array|\stdClass
+    {
+        if (!$views) {
+            return new \stdClass();
+        }
+
+        return ['extensions' => [self::UI_EXTENSION => ['mimeTypes' => [McpUiResourceParser::MIME_TYPE]]]];
     }
 
     /**
@@ -390,11 +507,18 @@ final readonly class McpClient
      *
      * @return array<string, mixed>
      */
-    private function decodeRpcResult(ResponseInterface $response): array
+    private function decodeRpcResult(ResponseInterface $response, int $maxBytes): array
     {
         try {
             $status = $response->getStatusCode();
+            // A declared length over the cap is refused before the body is read.
+            $length = $status < 400 ? ($response->getHeaders(false)['content-length'][0] ?? null) : null;
+            if (is_numeric($length) && (int) $length > $maxBytes) {
+                throw new McpClientException('MCP response exceeds the size limit');
+            }
             $body = $response->getContent(false);
+        } catch (McpClientException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             throw new McpClientException('MCP response could not be read: '.$e->getMessage(), 0, $e);
         }
@@ -406,7 +530,7 @@ final readonly class McpClient
             // Notifications legitimately return 202/empty bodies.
             return [];
         }
-        if (strlen($body) > self::MAX_RESPONSE_BYTES) {
+        if (strlen($body) > $maxBytes) {
             throw new McpClientException('MCP response exceeds the size limit');
         }
 

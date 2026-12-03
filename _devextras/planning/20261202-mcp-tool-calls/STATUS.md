@@ -6,14 +6,14 @@ measurements). This file logs S3 on.
 | Step | State | Pull request | Journey walked |
 | ---- | ----- | ------------ | -------------- |
 | S3 | planned | | |
-| S4 decisions | open: #1–#7 unticked | – | – |
-| S4.1 | planned | | – |
-| S4.2 | planned, ask first (#3) | | – |
+| S4 decisions | #1–#4 and #6 approved 2026-12-03; #5 and #7 open; pass-through decided (S7) | – | – |
+| S4.1 | in review | | – |
+| S4.2 | planned (#3 approved) | | – |
 | S4.3 | planned, after the connection hub merged | | – |
-| S4.4 | planned, ask first (#2) | | – |
-| S4.5 | planned, ask first (#1) | | |
+| S4.4 | planned (#2 approved) | | – |
+| S4.5 | planned (#1 approved) | | |
 | S4.6 | planned, after the connection hub's approvals | | |
-| S4.7 | planned, ask first (#3) | | |
+| S4.7 | planned (#3 approved) | | |
 | S4.8 | planned (`synaplan-charts` and `synaplan`) | | – |
 | S4.9 | proposed upstream (opencloud-mcp) | | |
 | S4.10 | planned, ask first (compose profile) | | |
@@ -61,6 +61,31 @@ measurements). This file logs S3 on.
   handler; Grafana fixture with `dsquery` and its token in the server's
   environment; download links through the link check; S3 shows every
   media file on the card, live and after reload.
+
+- **2026-12-03** — S4 decisions recorded: #1 to #4 and #6 approved by
+  the owner, #5 and #7 stay open. Pass-through decided: Synaplan's `/mcp`
+  relays the views of a person's connections; tools answered from
+  Synaplan's own API get none (S7).
+- **2026-12-03 (S4.1)** — The client tells every server whether it shows
+  views, in `initialize` and in each request's `_meta`; it keeps
+  `_meta.ui`, the result's `_meta` and reads resources; a view-only tool is
+  in no model-facing list. Measured on the local stack against
+  opencloud-mcp `feat/mcp-apps` (642babf): a `tools/list` without
+  capabilities in `_meta` gets 47 of 57 descriptions saying the user sees
+  the result "in a view"; with `{}` none does and no tool has `_meta.ui`.
+  mcp-grafana 2.5.0 (`--enable-query`, category `dsquery`) lists
+  `grafana_app_viz_renderer` (`visibility: ["app"]`) only to a client that
+  names the extension. Both recorded as fixtures. Not in this step: no
+  caller asks with views yet (S4.4 wires the chat when the card can show
+  one); `McpAppsConfig::viewsShownFor` already reads the person's switch
+  row, S4.3 adds its endpoint and the other settings; `McpResponseCap`
+  uses the defaults until S4.3; `MCP_APPS_ENABLED` is wired in
+  `services.yaml` in S4.3 with `McpAppsModule`, which owns it
+  (`ModuleOwnershipTest` wants every optional variable owned by a
+  module), so until then the `MCP_APPS.ENABLED` row decides. Found on the way: opencloud-mcp merged
+  PR 20 on 2026-12-03 and deleted `feat/graph-search-aggregations`, the
+  ref `docker-compose.yml` builds by default; and `feat/mcp-apps` builds
+  only after `mise run ui`, its Dockerfile does not build the views.
 
 ## Open housekeeping
 
