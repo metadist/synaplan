@@ -1,0 +1,3 @@
+# Written by setup.sh: they hold secrets.
+synaplan.env
+controller-section.toml
