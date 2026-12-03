@@ -37,6 +37,7 @@ use App\Service\Compute\ComputeClient;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Feature\FeatureFlagEnv;
 use App\Service\Security\EncryptionService;
+use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -68,6 +69,12 @@ final class SystemConfigServiceFactory
     public static function build(array $doubles): SystemConfigService
     {
         $repository = $doubles['configRepository'];
+        if (isset($doubles['configEnvOverride']) && $repository instanceof MockObject) {
+            $pin = $doubles['configEnvOverride'];
+            $repository->method('pinned')->willReturnCallback(
+                static fn (string $group, string $setting): ?string => $pin->forced($group, $setting),
+            );
+        }
         $logger = $doubles['logger'] ?? new NullLogger();
         $encryption = $doubles['encryption'] ?? new EncryptionService('test-secret', new NullLogger());
         $schema = self::schema($repository, $doubles['modules'] ?? null);
@@ -85,8 +92,6 @@ final class SystemConfigServiceFactory
                 new ProviderKeyCatalog(ProviderCatalog::builtIn()),
                 $doubles['featureFlagEnv'] ?? new FeatureFlagEnv(),
                 $doubles['chatArtifactsConfig'] ?? null,
-                null,
-                $doubles['configEnvOverride'] ?? new ConfigEnvOverride(),
             ),
             writer: new SystemConfigWriter(
                 $schema,
@@ -96,7 +101,6 @@ final class SystemConfigServiceFactory
                 new ComputeSettingGuard($repository, $doubles['computeClient'] ?? null),
                 $logger,
                 $doubles['layeredConfigResolver'] ?? null,
-                $doubles['configEnvOverride'] ?? new ConfigEnvOverride(),
             ),
             env: $env,
             http: $doubles['http'] ?? new \Symfony\Component\HttpClient\MockHttpClient(),

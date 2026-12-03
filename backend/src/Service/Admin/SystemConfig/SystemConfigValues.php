@@ -40,7 +40,6 @@ final readonly class SystemConfigValues
         private FeatureFlagEnv $featureFlagEnv = new FeatureFlagEnv(),
         private ?ChatArtifactsConfig $chatArtifactsConfig = null,
         private ?SignupPauseSwitch $signupPauseSwitch = null,
-        private ConfigEnvOverride $configEnvOverride = new ConfigEnvOverride(),
     ) {
     }
 
@@ -241,7 +240,7 @@ final readonly class SystemConfigValues
             }
             $group = $field->group();
             $setting = $field->setting($key);
-            $pinned = $this->configEnvOverride->forced($group, $setting);
+            $pinned = $this->configRepository->pinned($group, $setting);
             if (null === $pinned) {
                 continue;
             }

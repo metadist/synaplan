@@ -4346,6 +4346,7 @@
             "CHAT_ARTIFACTS_ENABLED": {
                 "effectiveValue": "false",
                 "envOverride": true,
+                "envVar": "CHAT_ARTIFACTS_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4648,6 +4649,7 @@
             "FEATURE_AGENTS_ENABLED": {
                 "effectiveValue": "true",
                 "envOverride": true,
+                "envVar": "FEATURE_AGENTS_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4836,6 +4838,7 @@
             "FEATURE_WORKFLOWS_BUILDER_ENABLED": {
                 "effectiveValue": "false",
                 "envOverride": true,
+                "envVar": "FEATURE_WORKFLOWS_BUILDER_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4896,6 +4899,7 @@
             "GUEST_CHAT_ENABLED": {
                 "effectiveValue": "true",
                 "envOverride": true,
+                "envVar": "GUEST_CHAT_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -5266,6 +5270,7 @@
             "REGISTRATION_ENABLED": {
                 "effectiveValue": "false",
                 "envOverride": true,
+                "envVar": "REGISTRATION_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
