@@ -117,7 +117,7 @@ Synaplan writes live subtitles for [Jitsi](docs/OPENDESK_MEETING_NOTES.md) and [
 
 An agent, a chat, or a saved task can ask for a short program: a chart, a cleaned spreadsheet, a change to files the person already picked. PHP hands that run to the [compute sidecar](docs/COMPUTE.md). The sidecar is the process that starts one container and removes it when the run ends.
 
-The model picks a runtime by key, `python` or `node`. Each key is a pinned image. The request is that key, a program from the image's allow-list (`python`, `node`, or `sh`), and an argument list. A script is a file inside the sandbox. The container then runs with a read-only root filesystem, no network on a default install, every Linux capability dropped, and a non-root user. It sees copies of the chosen files, writes results to an output directory, and can keep one folder per person between runs (**Files → Workspace**). Time, memory, and output size are capped. The result files come back on the chat card.
+The model picks a runtime by key, `python` or `node`. Each key is a pinned image. The request is that key, a program from the image's allow-list (`python`, `node`, or `sh`), and an argument list. A script is a file inside the sandbox. The container then runs with a read-only root filesystem, no network on a default install, every Linux capability dropped, and a non-root user. It sees copies of the chosen files, writes results to an output directory, and can keep one folder per person between runs (**Files → Workspace**). Time, memory, and the process limit apply while the container runs. Output size is checked after it stops. Result files come back on the chat card when the run succeeded.
 
 An agent uses this when its tools include `code_run`.
 
@@ -125,7 +125,7 @@ An agent uses this when its tools include `code_run`.
 
 Synaplan consumes MCP, provides an MCP server, and bridges the servers you connect into one place you call.
 
-- **Consume.** Connect the MCP servers you already run: a wiki, a ticket system, OpenCloud, your own. Chat, saved tasks, and agents call their tools. A write waits for approval. [Connections.](docs/CONNECTIONS.md)
+- **Consume.** Connect the MCP servers you already run: a wiki, a ticket system, OpenCloud, your own. Chat, saved tasks, and agents call their tools. Whether a tool runs immediately or asks first follows the permission on that connection. A tool the server does not mark read-only or non-destructive asks before it runs. Reads, and writes the server marks non-destructive, run immediately until you set them to ask or block. [Connections.](docs/CONNECTIONS.md)
 - **Provide.** Synaplan is an MCP server at `POST /mcp`. Claude Code, Cursor, and any other client reach your knowledge, your chats, and your memories with your key. [MCP.](https://docs.synaplan.com/mcp)
 - **Bridge.** Call your own Synaplan and you reach every MCP service you connected. One key, one address: Synaplan's MCP server, or `POST /api/v1/hub/call`. Synaplan calls each service as you, with the permission you set on that tool, and writes the call to the audit log. Service credentials stay in Synaplan. [Hub.](docs/HUB.md)
 

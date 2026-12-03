@@ -18,7 +18,7 @@ and AI clients, through Synaplan and as you: see [Hub](HUB.md).
 
 | Connection | Auth Mechanism | Channel Word / Tool | Direction |
 | ---------- | -------------- | ------------------- | --------- |
-| **[File apps](#file-apps-opencloud-nextcloud-owncloudonline)** | Sign-in in the file app, linked to a Synaplan person, or one shared key | watches, knowledge folders | Read files into RAG; optional task on new files |
+| **[File apps](#file-apps-opencloud-nextcloud-owncloudonline)** | A Synaplan account per person. One shared key does not include watches | watches, knowledge folders | Read files into RAG; optional task on new files |
 | **[Nextcloud / ownCloud / WebDAV](#nextcloud--owncloud--generic-webdav-folder-delivery)** | App password | `nextcloud` / `folder` | Write (deliver generated files) |
 | **[CalDAV Calendar](#caldav-calendar-event-delivery)** | App password | `calendar` | Write (idempotent `.ics` event delivery) |
 | **[Dropbox](#dropbox-folder-delivery)** | OAuth 2.0 (offline refresh) | `dropbox` | Write (deliver generated files) |
@@ -52,6 +52,12 @@ picked. The same dialog can instead run one of their saved tasks on new
 files. Synaplan stores the watch (`cloud:watch`). The app notices changes
 and uploads what Synaplan asks for. Each person also chooses a read ceiling:
 only what they watch, also folders they allow, or all of their files.
+
+A watch belongs to one Synaplan person. OpenCloud refuses the watch routes
+when the installation uses one shared key (`403`, `watch_shared_key`):
+watching needs each person signed in to Synaplan. Nextcloud and
+ownCloud.online hide watches in that mode as well. Summarize, translate,
+and chat can still use the shared key.
 
 The WebDAV connection in the next section delivers a file Synaplan generated
 into a folder. Watches and search live in these apps.

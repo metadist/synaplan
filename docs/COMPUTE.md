@@ -41,9 +41,17 @@ creates containers.
    and caps on pids, memory, and CPU. Copies of the files the person chose
    are mounted for the run. Results are written to an output directory.
    When workspaces are on, the person's folder can be mounted too.
-4. When the process exits — or the time, memory, or output cap is hit —
-   the sidecar removes the container and returns the output files. They
-   show up on the chat card and in **Files** (`source=compute`).
+4. The container runs until the program exits, or until Docker enforces
+   the time, memory, or pid limit. The sidecar then removes the container.
+   An out-of-memory kill is recorded from the container state after it
+   stops.
+5. Output size is measured after the container is gone. The bytes in the
+   output directory and the working directory are added up. Over the limit,
+   the run fails with `output_limit`. That check does not stop the program
+   from filling disk while it is still running.
+6. Synaplan publishes result files only when the sidecar reports success.
+   They show up on the chat card and in **Files** (`source=compute`). A
+   failed run keeps the logs and the reason, and returns no result files.
 
 A default install leaves every run with no network
 (`NetworkMode=none`). Website fetches are a separate switch and stay off
