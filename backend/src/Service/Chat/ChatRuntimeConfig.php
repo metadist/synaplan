@@ -49,6 +49,7 @@ final readonly class ChatRuntimeConfig implements RuntimeConfigContributorInterf
                 'toolsRegistryEnabled' => null !== $this->toolsConfig && $this->toolsConfig->isRegistryEnabled($user?->getId()),
                 'toolsApprovalsEnabled' => null !== $this->toolsConfig && $this->toolsConfig->isApprovalsEnabled($user?->getId()),
                 'toolsCustomHttpEnabled' => null !== $this->toolsConfig && $this->toolsConfig->isCustomHttpEnabled($user?->getId()),
+                'toolsHubEnabled' => null !== $this->toolsConfig && $this->toolsConfig->isHubEnabled($user?->getId()),
                 'workflowsBuilderEnabled' => null !== $this->workflowsConfig && $this->workflowsConfig->isBuilderEnabled($user?->getId()),
                 'smartSearchAi' => null !== $user && null !== $this->searchInterpreter && $this->searchInterpreter->isAvailable($user),
             ],

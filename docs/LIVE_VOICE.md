@@ -110,7 +110,9 @@ Billing uses the same usage mapping as the relay. A stop from the budget or an a
 
 ## Gateway callbacks
 
-The sidecar signs every callback. Headers are `X-Voice-Timestamp` (unix seconds) and `X-Voice-Signature` (`hex(hmac_sha256(secret, timestamp + "\n" + rawBody))`). A timestamp older than a minute is rejected. The routes are:
+The sidecar signs every callback. Headers are `X-Voice-Timestamp` (unix seconds) and `X-Voice-Signature` (`hex(hmac_sha256(secret, "v2\n" + timestamp + "\n" + method + "\n" + path + "\n" + rawBody))`). The path is the request path without the query string. Signing it means a callback cannot be sent again to another session's address. A timestamp older than a minute is rejected.
+
+Synaplan still accepts the older form, `hex(hmac_sha256(secret, timestamp + "\n" + rawBody))`, from a sidecar built before the path was signed, and logs a warning each time. Rebuild the voice sidecar to clear it: a callback in the older form can still be sent to another session within that minute. The routes are:
 
 - `POST /internal/voice/tickets/redeem`
 - `POST /internal/voice/sessions/{id}/usage`

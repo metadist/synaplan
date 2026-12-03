@@ -142,6 +142,7 @@ const ACTION_KEYS: Record<string, string> = {
   'egress.allow_added': 'people.audit.action.egress_allow_added',
   'egress.allow_removed': 'people.audit.action.egress_allow_removed',
   'tool.executed': 'people.audit.action.tool_executed',
+  'hub.tool_called': 'people.audit.action.hub_tool_called',
 }
 
 const selectedAction = ref<string | undefined>(undefined)

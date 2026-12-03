@@ -38,6 +38,35 @@ function str(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined
 }
 
+/** Server, tool and the arguments that were actually sent. */
+function mcpRequest(meta: TimelineStep['metadata'], t: Translate): StepCopy {
+  const query = str(meta.query)
+  const parts = query ? query.split(' · ') : []
+  let server = parts[0]
+  let tool = parts[1]
+  let detail = str(meta.request)
+  if (detail) {
+    try {
+      const parsed = JSON.parse(detail) as unknown
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const record = parsed as Record<string, unknown>
+        server = server || str(record.server) || ''
+        tool = tool || str(record.tool) || ''
+        detail = JSON.stringify('arguments' in record ? record.arguments : record, null, 2)
+      }
+    } catch {
+      // The stored step input is already plain text.
+    }
+  }
+  return {
+    title: server
+      ? t('processing.timeline.askedServer', { server })
+      : t('processing.timeline.askedConnection'),
+    chip: tool || undefined,
+    detail,
+  }
+}
+
 function num(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
@@ -179,7 +208,6 @@ export function describeStep(
       }
       return { title: t('processing.fetchingUrlsTitle'), detail: t('processing.fetchingUrlsDesc') }
     }
-
     case 'web':
       return webStepCopy(step, done, t)
 
@@ -211,7 +239,6 @@ export function describeStep(
         chip: total !== undefined ? `${read}/${total}` : undefined,
       }
     }
-
     case 'plan':
       return done
         ? { title: t('processing.timeline.plannedDone') }
@@ -267,6 +294,8 @@ export function describeStep(
       }
     }
 
+    case 'mcp':
+      return mcpRequest(meta, t)
     case 'generate': {
       const label = showModels ? modelWithProvider(step, model, t) : undefined
       const mediaKey = MEDIA_TYPE_KEYS[str(meta.media_type) ?? '']

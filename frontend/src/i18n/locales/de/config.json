@@ -977,10 +977,18 @@
       "planRequired": "API-Schlüssel gehören zu einem bezahlten Tarif.",
       "seePlans": "Tarife ansehen",
       "scopes": {
-        "hint": "Leer lassen für vollen Zugriff. Ein Häkchen bei Benutzer begrenzt diesen Schlüssel. Dateiarbeit fügt Chat- und Dateiberechtigungen hinzu, damit Skripte laufen können — kein Admin-Zugriff.",
+        "hint": "Leer lassen für vollen Zugriff. Ein Häkchen bei Benutzer begrenzt diesen Schlüssel. Dateiarbeit fügt Chat- und Dateiberechtigungen hinzu, damit Skripte laufen können — kein Admin-Zugriff. Der Hub gehört nie zum vollen Zugriff: Wähle ihn unten.",
         "iamRead": "Benutzer — Gruppen ansehen",
         "iamManage": "Benutzer — Gruppen verwalten",
-        "computeRun": "Dateiarbeit — kurze Skripte auf Kopien Ihrer Dateien ausführen"
+        "computeRun": "Dateiarbeit — kurze Skripte auf Kopien Ihrer Dateien ausführen",
+        "mcpServer": "MCP-Server — Chat, Wissen und Erinnerungen von Synaplan",
+        "hub": "Hub — die Dienste, die du unter Apps → Hub teilst",
+        "hubGrant": {
+          "none": "Kein Zugriff",
+          "read": "Nur lesen",
+          "write": "Lesen und schreiben"
+        },
+        "hubHint": "Nur mit einer Hub-Wahl erreicht der Schlüssel den Hub und sonst nichts. Wähle zusätzlich MCP-Server, um Synaplans eigene Tools in derselben MCP-Verbindung zu nutzen."
       }
     },
     "desktop": {

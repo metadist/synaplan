@@ -33,7 +33,7 @@
         <li
           v-for="row in doneRows"
           :key="row.step.id"
-          class="flex items-center gap-2 text-xs txt-tertiary min-w-0"
+          class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs txt-tertiary min-w-0"
         >
           <CheckIcon class="w-3.5 h-3.5 txt-brand flex-shrink-0" aria-hidden="true" />
           <span class="truncate">{{ row.copy.title }}</span>
@@ -43,9 +43,16 @@
           >
             {{ row.copy.chip }}
           </span>
-          <span v-if="row.copy.detail" class="truncate opacity-70">{{ row.copy.detail }}</span>
           <span v-if="row.duration" class="ml-auto tabular-nums opacity-70 flex-shrink-0">
             {{ row.duration }}
+          </span>
+          <span
+            v-if="row.copy.detail"
+            class="basis-full whitespace-pre-wrap break-words pl-5 opacity-80"
+            :class="{ 'font-mono': row.copy.detail.includes('\n') }"
+            data-testid="timeline-step-detail"
+          >
+            {{ row.copy.detail }}
           </span>
         </li>
       </ol>
@@ -56,7 +63,7 @@
         <li
           v-for="row in doneRows"
           :key="row.step.id"
-          class="flex items-center gap-2 text-xs txt-tertiary min-w-0 processing-enter"
+          class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs txt-tertiary min-w-0 processing-enter"
         >
           <CheckIcon class="w-3.5 h-3.5 txt-brand flex-shrink-0" aria-hidden="true" />
           <span class="truncate">{{ row.copy.title }}</span>
@@ -66,9 +73,15 @@
           >
             {{ row.copy.chip }}
           </span>
-          <span v-if="row.copy.detail" class="truncate opacity-70">{{ row.copy.detail }}</span>
           <span v-if="row.duration" class="ml-auto tabular-nums opacity-70 flex-shrink-0">
             {{ row.duration }}
+          </span>
+          <span
+            v-if="row.copy.detail"
+            class="basis-full whitespace-pre-wrap break-words pl-5 opacity-80"
+            :class="{ 'font-mono': row.copy.detail.includes('\n') }"
+          >
+            {{ row.copy.detail }}
           </span>
         </li>
       </ol>

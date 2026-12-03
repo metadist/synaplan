@@ -160,6 +160,31 @@ final class ModelCatalogRetirementTest extends TestCase
     }
 
     /**
+     * Google routes every gemini-4-argon request to gemini-4-carbon from
+     * 2026-12-15 and bills it as Carbon. Stored Argon bindings follow Carbon
+     * for chat and vision, the Argon rows are off, and Carbon stays live.
+     */
+    public function testTheGemini4ArgonRowsRetireToGemini4Carbon(): void
+    {
+        foreach ([
+            400 => 'google:gemini-4-carbon:chat',
+            401 => 'google:gemini-4-carbon:pic2text',
+        ] as $bid => $successor) {
+            $record = ModelCatalog::retirement($bid);
+            self::assertNotNull($record, 'BID '.$bid);
+            self::assertSame('gemini-4-argon', $record['providerId']);
+            self::assertSame($successor, $record['successor']);
+
+            $successorBid = ModelCatalog::successorBid($bid);
+            self::assertNotNull($successorBid);
+            self::assertFalse(ModelCatalog::isRetired($successorBid));
+        }
+
+        self::assertTrue(ModelCatalog::isFullyRetired('gemini-4-argon'));
+        self::assertFalse(ModelCatalog::isFullyRetired('gemini-4-carbon'));
+    }
+
+    /**
      * A retirement whose row is still active is worse than no retirement: the
      * registry claims the model is dead while the seeder keeps shipping it as
      * usable. The catalog derives the flags from the registry, so this asserts

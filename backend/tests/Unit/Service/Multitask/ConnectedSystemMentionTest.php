@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Multitask;
 
 use App\Entity\McpServerConfig;
+use App\Entity\Message;
 use App\Repository\McpServerConfigRepository;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Multitask\ConnectedSystemMention;
 use App\Service\Multitask\MultitaskRoutingConfig;
+use App\Service\Multitask\TaskPlanStore;
 use App\Service\Prompt\PromptService;
 use App\Service\Runtime\RuntimeProfile;
 use PHPUnit\Framework\TestCase;
@@ -119,6 +121,45 @@ final class ConnectedSystemMentionTest extends TestCase
         self::assertFalse($this->mention([3 => 'Notion'], $servers)->mentioned(null, 'Look in Notion', ['topic' => 'general']));
     }
 
+    public function testAFollowUpToATurnThatUsedAConnectionIsPlanned(): void
+    {
+        $plans = $this->createMock(TaskPlanStore::class);
+        $plans->expects(self::once())->method('previousTurnUsedConnection')->with(31, 512)->willReturn(true);
+
+        self::assertTrue($this->mention([95 => 'OpenCloud'], plans: $plans)->namedOrContinued(1, $this->message('And sorted by playing time?'), ['topic' => 'general']));
+    }
+
+    public function testANamedConnectionNeedsNoLookBack(): void
+    {
+        $plans = $this->createMock(TaskPlanStore::class);
+        $plans->expects(self::never())->method('previousTurnUsedConnection');
+
+        self::assertTrue($this->mention([95 => 'OpenCloud'], plans: $plans)->namedOrContinued(1, $this->message('Which artists are in OpenCloud?'), ['topic' => 'general']));
+    }
+
+    public function testAFollowUpIsRoutedAsUsualWithoutAConnectionTurnOrTopicOrServer(): void
+    {
+        $unused = $this->createMock(TaskPlanStore::class);
+        $unused->method('previousTurnUsedConnection')->willReturn(false);
+        self::assertFalse($this->mention([95 => 'OpenCloud'], plans: $unused)->namedOrContinued(1, $this->message('And sorted?'), ['topic' => 'general']));
+
+        $used = $this->createMock(TaskPlanStore::class);
+        $used->method('previousTurnUsedConnection')->willReturn(true);
+        self::assertFalse($this->mention([95 => 'OpenCloud'], metadata: [], plans: $used)->namedOrContinued(1, $this->message('And sorted?'), ['topic' => 'general']));
+        self::assertFalse($this->mention([], plans: $used)->namedOrContinued(1, $this->message('And sorted?'), ['topic' => 'general']));
+        self::assertFalse($this->mention([95 => 'OpenCloud'])->namedOrContinued(1, $this->message('And sorted?'), ['topic' => 'general']));
+    }
+
+    private function message(string $text): Message
+    {
+        $message = $this->createMock(Message::class);
+        $message->method('getText')->willReturn($text);
+        $message->method('getChatId')->willReturn(31);
+        $message->method('getId')->willReturn(512);
+
+        return $message;
+    }
+
     /**
      * @param array<int, string> $serversById
      */
@@ -130,6 +171,7 @@ final class ConnectedSystemMentionTest extends TestCase
         array $metadata = ['tool_mcp' => true],
         ?PromptService $prompts = null,
         ?LoggerInterface $logger = null,
+        ?TaskPlanStore $plans = null,
     ): ConnectedSystemMention {
         if (null === $servers) {
             $servers = $this->createStub(McpServerConfigRepository::class);
@@ -151,7 +193,7 @@ final class ConnectedSystemMentionTest extends TestCase
             $prompts->method('getPromptWithMetadata')->willReturn(['metadata' => $metadata]);
         }
 
-        return new ConnectedSystemMention($servers, $client, $routing, $prompts, $logger ?? $this->createStub(LoggerInterface::class));
+        return new ConnectedSystemMention($servers, $client, $routing, $prompts, $logger ?? $this->createStub(LoggerInterface::class), $plans);
     }
 
     private function server(int $id, string $name): McpServerConfig

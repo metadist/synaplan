@@ -58,6 +58,7 @@ use App\Service\Iam\AuditLogWriter;
 use App\Service\Mcp\AtlassianToolArguments;
 use App\Service\Mcp\McpClient;
 use App\Service\Mcp\McpClientConfig;
+use App\Service\Mcp\McpFetchArguments;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Notion\NotionFetchArguments;
 use App\Service\Mcp\Notion\NotionImageAttach;
@@ -1339,7 +1340,7 @@ final class ToolLoopHarness
         $images->method('applies')->willReturn(false);
         $atlassian = new AtlassianToolArguments($mcp, $logger);
         $notion = new NotionFetchArguments($logger);
-        $this->mcpFetch = new McpFetchRunner($mcp, $discovery, $servers, $clientConfig, $routing, $prompts, $logger, $atlassian, $notion, $images);
+        $this->mcpFetch = new McpFetchRunner($mcp, $discovery, $servers, $clientConfig, $routing, $prompts, $logger, new McpFetchArguments($atlassian, $notion), $images);
         $this->mcpAction = new McpActionRunner($mcp, $discovery, $servers, $clientConfig, $routing, $prompts, $logger, $atlassian, $this->gate, $users);
 
         $compute = $this->double(ComputeClient::class);

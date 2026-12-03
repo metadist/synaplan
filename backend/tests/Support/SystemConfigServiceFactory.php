@@ -7,6 +7,7 @@ namespace App\Tests\Support;
 use App\AI\Catalog\ProviderCatalog;
 use App\AI\Credential\ProviderKeyCatalog;
 use App\AI\Credential\ProviderKeyStore;
+use App\Model\ConfigEnvOverride;
 use App\Module\ModuleRegistry;
 use App\Repository\ConfigRepository;
 use App\Service\Admin\SystemConfig\ComputeSettingGuard;
@@ -36,6 +37,7 @@ use App\Service\Compute\ComputeClient;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Feature\FeatureFlagEnv;
 use App\Service\Security\EncryptionService;
+use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -56,6 +58,7 @@ final class SystemConfigServiceFactory
      *     encryption?: EncryptionService,
      *     providerKeyStore?: ProviderKeyStore,
      *     featureFlagEnv?: FeatureFlagEnv,
+     *     configEnvOverride?: ConfigEnvOverride,
      *     modules?: ?ModuleRegistry,
      *     layeredConfigResolver?: ?LayeredConfigResolver,
      *     computeClient?: ?ComputeClient,
@@ -66,6 +69,12 @@ final class SystemConfigServiceFactory
     public static function build(array $doubles): SystemConfigService
     {
         $repository = $doubles['configRepository'];
+        if (isset($doubles['configEnvOverride']) && $repository instanceof MockObject) {
+            $pin = $doubles['configEnvOverride'];
+            $repository->method('pinned')->willReturnCallback(
+                static fn (string $group, string $setting): ?string => $pin->forced($group, $setting),
+            );
+        }
         $logger = $doubles['logger'] ?? new NullLogger();
         $encryption = $doubles['encryption'] ?? new EncryptionService('test-secret', new NullLogger());
         $schema = self::schema($repository, $doubles['modules'] ?? null);

@@ -8,12 +8,14 @@ use App\AI\Catalog\ProviderCatalog;
 use App\AI\Credential\ProviderKeyCatalog;
 use App\AI\Credential\ProviderKeyStore;
 use App\Entity\Config;
+use App\Model\ConfigEnvOverride;
 use App\Model\SecretPlace;
 use App\Module\Contract\FeatureModuleInterface;
 use App\Module\Gate\ModuleGateConfig;
 use App\Module\ModuleRegistry;
 use App\Repository\ConfigRepository;
 use App\Seed\ModuleGateSeeder;
+use App\Service\Admin\SystemConfig\DatabaseRow;
 use App\Service\Admin\SystemConfigService;
 use App\Service\Digest\MessageDigestConfig;
 use App\Service\Feature\FeatureFlagEnv;
@@ -22,6 +24,7 @@ use App\Service\Microsoft\MicrosoftOAuthConfig;
 use App\Service\Security\EncryptionService;
 use App\Tests\Support\SystemConfigServiceFactory;
 use App\Tests\Unit\Module\Fixture\BuildsAllModules;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -967,5 +970,82 @@ final class SystemConfigServiceTest extends TestCase
         $this->assertSame(['BRAND_FONT_URL'], $result['failed']);
         $this->assertCount(8, $result['reset']);
         $this->assertNotContains('BRAND_FONT_URL', $result['reset']);
+    }
+
+    public function testSettingPinnedByConfigEnvIsReportedAsLockedWithItsVariable(): void
+    {
+        $this->configRepository->expects($this->atLeastOnce())->method('getValue')->willReturn(null);
+        $service = $this->serviceWithEnv(new ConfigEnvOverride([
+            'CONFIG_IAM_DIRECTORY_GROUPS_CLAIM' => 'roles',
+            'CONFIG_TOOLS_POLICY_WRITE' => 'block',
+        ]));
+
+        $values = $service->getValues();
+
+        $this->assertTrue($values['IAM_DIRECTORY_GROUPS_CLAIM']['envOverride']);
+        $this->assertSame('roles', $values['IAM_DIRECTORY_GROUPS_CLAIM']['effectiveValue']);
+        $this->assertSame('CONFIG_IAM_DIRECTORY_GROUPS_CLAIM', $values['IAM_DIRECTORY_GROUPS_CLAIM']['envVar']);
+        $this->assertSame('block', $values['TOOLS_POLICY_WRITE']['effectiveValue']);
+        $this->assertSame('CONFIG_TOOLS_POLICY_WRITE', $values['TOOLS_POLICY_WRITE']['envVar']);
+        $this->assertArrayNotHasKey('envOverride', $values['IAM_EVERYONE_SHARES']);
+    }
+
+    public function testWritingASettingPinnedByConfigEnvIsRefusedAndNamesTheVariable(): void
+    {
+        $this->configRepository->expects($this->never())->method('setValue');
+        $service = $this->serviceWithEnv(new ConfigEnvOverride(['CONFIG_BRANDING_BRAND_NAME' => 'VS-AP']));
+
+        $result = $service->setValue('BRAND_NAME', 'Something else');
+
+        $this->assertFalse($result['success']);
+        $this->assertFalse($result['requiresRestart']);
+        $this->assertStringContainsString('CONFIG_BRANDING_BRAND_NAME', $result['message'] ?? '');
+        $this->assertStringContainsString('not saved', $result['message'] ?? '');
+    }
+
+    public function testFeaturePinWinsOverConfigPinOnTheFeaturesTab(): void
+    {
+        $this->configRepository->expects($this->atLeastOnce())->method('getValue')->willReturn(null);
+        $service = $this->serviceWithEnv(
+            new ConfigEnvOverride(['CONFIG_WORKFLOWS_BUILDER_ENABLED' => 'true']),
+            new FeatureFlagEnv(['FEATURE_WORKFLOWS_BUILDER_ENABLED' => 'false']),
+        );
+
+        $values = $service->getValues();
+
+        $this->assertSame('false', $values['FEATURE_WORKFLOWS_BUILDER_ENABLED']['effectiveValue']);
+        $this->assertSame('FEATURE_WORKFLOWS_BUILDER_ENABLED', $values['FEATURE_WORKFLOWS_BUILDER_ENABLED']['envVar']);
+    }
+
+    /**
+     * The promise to operators is "every setting on this page can come from the
+     * environment". A new database-backed field in a group ConfigEnvOverride
+     * does not know would silently break it.
+     */
+    #[AllowMockObjectsWithoutExpectations]
+    public function testEveryDatabaseFieldOnThePageCanBePinnedExceptEncryptedSecrets(): void
+    {
+        foreach ($this->service->getSchema()['fields'] as $key => $field) {
+            if ('database' !== ($field['source'] ?? 'env') || isset($field['managedBy'])) {
+                continue;
+            }
+            $group = $field['dbGroup'] ?? DatabaseRow::DEFAULT_GROUP;
+            $setting = $field['dbKey'] ?? $key;
+
+            if (true === ($field['encrypted'] ?? false)) {
+                $this->assertFalse(ConfigEnvOverride::isOverridable($group, $setting), $key.' is stored encrypted');
+                continue;
+            }
+            $this->assertTrue(ConfigEnvOverride::isOverridable($group, $setting), $key.' ('.$group.'.'.$setting.') cannot be pinned');
+        }
+    }
+
+    private function serviceWithEnv(ConfigEnvOverride $configEnv, ?FeatureFlagEnv $featureEnv = null): SystemConfigService
+    {
+        return SystemConfigServiceFactory::build([
+            'configRepository' => $this->configRepository,
+            'configEnvOverride' => $configEnv,
+            'featureFlagEnv' => $featureEnv ?? new FeatureFlagEnv([]),
+        ]);
     }
 }

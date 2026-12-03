@@ -186,6 +186,125 @@ final class MemoryEmbeddingModelResolverTest extends TestCase
         $this->resolver->rememberModel(99);
     }
 
+    public function testFirstPinIsOneAtomicInsertAndNoSecondWrite(): void
+    {
+        $this->configRepository
+            ->expects($this->once())
+            ->method('insertIfAbsent')
+            ->with(0, 'MEMORIES', 'EMBEDDING_MODEL_ID', '99')
+            ->willReturn('99');
+        $this->configRepository->expects($this->never())->method('setValue');
+
+        $this->resolver->rememberModel(99);
+    }
+
+    public function testPinOverwritesARowThatAlreadyHoldsAnotherValue(): void
+    {
+        // The row exists (cleared marker, or an older model): the insert
+        // leaves it alone and reports what is stored, so the pointer is
+        // updated in place.
+        $this->configRepository->method('insertIfAbsent')->willReturn('');
+        $this->configRepository
+            ->expects($this->once())
+            ->method('setValue')
+            ->with(0, 'MEMORIES', 'EMBEDDING_MODEL_ID', '99');
+
+        $this->resolver->rememberModel(99);
+    }
+
+    public function testARequestThatLosesTheFirstPinTakesTheWinnersModel(): void
+    {
+        // Fresh install, two chats at once: this request resolved model 7,
+        // another one pinned model 9 a moment earlier. Both fit the (still
+        // missing) collection, so the stored pointer stays and is answered.
+        $this->configRepository->method('getValue')->willReturn(null);
+        $this->qdrantClient->method('getMemoriesCollectionInfo')->willReturn([
+            'exists' => false,
+            'vector_dim' => null,
+            'points_count' => null,
+            'distance' => null,
+        ]);
+        $this->qdrantClient->method('scrollAllMemoriesForReindex')->willReturn([]);
+        $this->modelConfigService->method('getDefaultModel')->willReturn(7);
+        $this->modelConfigService->method('getProviderForModel')->willReturnMap([[7, 'ollama'], [9, 'openai']]);
+        $this->modelConfigService->method('getModelName')->willReturnMap([[7, 'nomic-embed-text'], [9, 'text-embedding-3-small']]);
+        $this->modelConfigService->method('getVectorDimForModel')->willReturnMap([[7, 768], [9, 1536]]);
+
+        $this->configRepository
+            ->expects($this->once())
+            ->method('insertIfAbsent')
+            ->with(0, 'MEMORIES', 'EMBEDDING_MODEL_ID', '7')
+            ->willReturn('9');
+        $this->configRepository->expects($this->never())->method('setValue');
+
+        $info = $this->resolver->resolve();
+
+        $this->assertSame(9, $info['model_id']);
+        $this->assertSame('text-embedding-3-small', $info['model']);
+        $this->assertSame(1536, $info['vector_dim']);
+    }
+
+    public function testAStoredModelThatDoesNotFitTheCollectionIsReplaced(): void
+    {
+        // The row holds a model of another dimension than the collection:
+        // taking it over would break every embed, so this request's model
+        // is written in place.
+        $this->configRepository->method('getValue')->willReturn(null);
+        $this->qdrantClient->method('getMemoriesCollectionInfo')->willReturn([
+            'exists' => true,
+            'vector_dim' => 768,
+            'points_count' => 0,
+            'distance' => 'Cosine',
+        ]);
+        $this->qdrantClient->method('scrollAllMemoriesForReindex')->willReturn([]);
+        $this->modelConfigService->method('getDefaultModel')->willReturn(7);
+        $this->modelConfigService->method('getProviderForModel')->willReturnMap([[7, 'ollama'], [9, 'openai']]);
+        $this->modelConfigService->method('getModelName')->willReturnMap([[7, 'nomic-embed-text'], [9, 'text-embedding-3-small']]);
+        $this->modelConfigService->method('getVectorDimForModel')->willReturnMap([[7, 768], [9, 1536]]);
+
+        $this->configRepository->method('insertIfAbsent')->willReturn('9');
+        $this->configRepository
+            ->expects($this->once())
+            ->method('replaceIfUnchanged')
+            ->with(0, 'MEMORIES', 'EMBEDDING_MODEL_ID', '9', '7')
+            ->willReturn('7');
+        $this->configRepository->expects($this->never())->method('setValue');
+
+        $this->assertSame(7, $this->resolver->resolve()['model_id']);
+    }
+
+    public function testTwoRequestsReplacingTheClearedMarkerEndOnTheSameModel(): void
+    {
+        // Both read the cleared marker. The other request replaced it first
+        // with model 9 (same dimension as the collection), so this one's
+        // conditional update changes nothing and it answers with model 9.
+        $this->configRepository->method('getValue')->willReturn(null);
+        $this->qdrantClient->method('getMemoriesCollectionInfo')->willReturn([
+            'exists' => true,
+            'vector_dim' => 768,
+            'points_count' => 0,
+            'distance' => 'Cosine',
+        ]);
+        $this->qdrantClient->method('scrollAllMemoriesForReindex')->willReturn([]);
+        $this->modelConfigService->method('getDefaultModel')->willReturn(7);
+        $this->modelConfigService->method('getProviderForModel')->willReturnMap([[7, 'ollama'], [9, 'ollama']]);
+        $this->modelConfigService->method('getModelName')->willReturnMap([[7, 'nomic-embed-text'], [9, 'bge-base']]);
+        $this->modelConfigService->method('getVectorDimForModel')->willReturnMap([[7, 768], [9, 768]]);
+
+        $this->configRepository->method('insertIfAbsent')->willReturn('');
+        $this->configRepository
+            ->expects($this->once())
+            ->method('replaceIfUnchanged')
+            ->with(0, 'MEMORIES', 'EMBEDDING_MODEL_ID', '', '7')
+            ->willReturn('9');
+        $this->configRepository->expects($this->never())->method('setValue');
+
+        $info = $this->resolver->resolve();
+
+        $this->assertSame(9, $info['model_id']);
+        $this->assertSame('bge-base', $info['model']);
+    }
+
     public function testResolvesAreCachedInProcess(): void
     {
         // Cheapest correctness signal: two consecutive resolves must

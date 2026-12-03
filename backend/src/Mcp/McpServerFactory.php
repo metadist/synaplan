@@ -93,6 +93,9 @@ final class McpServerFactory
     private const DISCOVERY_INSTRUCTIONS = 'This session is not signed in: it lists the tools only. '
         .'Connect with a Synaplan API key or your Synaplan account to call them.';
 
+    private const HUB_INSTRUCTIONS = ' Tools named mcp__… and custom__… are services the person shared through Synaplan\'s hub: '
+        .'Synaplan calls them as the person, with their permissions; a call that needs their approval says so.';
+
     /** Cap resource bodies so a single large document can't produce a huge MCP response. */
     private const MAX_RESOURCE_CHARS = 100000;
 
@@ -141,10 +144,20 @@ final class McpServerFactory
      * `agent_report_result` (return a result). They are the ONLY way a device
      * pulls jobs; there is no push and no server-supplied shell command.
      * A normal MCP client (Claude/Cursor, or a non-desktop key) never sees them.
+     * The services the person shared come with $hub (see {@see McpHubSession});
+     * a key that holds nothing but hub scopes sees them and nothing else.
      */
-    public function build(User $user, ?DesktopDevice $device = null): Server
+    public function build(User $user, ?DesktopDevice $device = null, ?McpHubSession $hub = null): Server
     {
-        $builder = $this->newBuilder();
+        $withHub = true === $hub?->access->any();
+        $onlyHub = true === $hub?->access->onlyHub;
+        $builder = $this->newBuilder($onlyHub ? trim(self::HUB_INSTRUCTIONS) : self::INSTRUCTIONS.($withHub ? self::HUB_INSTRUCTIONS : ''));
+        if (null !== $hub && $withHub) {
+            $hub->register($builder, $user);
+        }
+        if ($onlyHub) {
+            return $builder->build();
+        }
         $this->registerPublicTools($builder, $this->authenticatedHandlers($user, $device));
 
         $builder

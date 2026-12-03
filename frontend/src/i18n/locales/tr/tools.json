@@ -300,6 +300,14 @@
     "clientEnabledNotice": "Yapay zekâ artık bağlı MCP sunucularını çağırabilir",
     "clientDisabledNotice": "MCP çağrıları kapalı — kayıtlı sunucular yerinde kalır",
     "clientUpdateFailed": "MCP ayarı güncellenemedi",
+    "cloudUrlTitle": "Eşleşmiş bulut",
+    "cloudUrlHelp": "Bu kurulumla aynı oturumu paylaşan bulutun MCP adresi. Kaydedilen adres bir sonraki çağrıda, yeniden başlatmadan kullanılır.",
+    "cloudUrlEnv": "{name} ortam değişkeniyle ayarlı. Buradan değiştirmek için o değişkeni kaldırın.",
+    "cloudUrlPlaceholder": "http://opencloud-mcp:8090/mcp",
+    "cloudUrlSave": "Adresi kaydet",
+    "cloudUrlSaved": "Eşleşmiş bulut bu adresi bir sonraki çağrıda kullanır",
+    "cloudUrlCleared": "Bir adres kaydedilene kadar eşleşmiş bulut kapalıdır",
+    "cloudUrlSaveFailed": "Eşleşmiş bulut adresi kaydedilemedi",
     "listTitle": "Bağlı sunucular",
     "add": "Sunucu ekle",
     "addTitle": "Yeni sunucu bağla",
@@ -332,6 +340,9 @@
     "authMethodOffByAdmin": "Bir yönetici oturum açmayı kapattı. Bu sunucunun bağlantısını yine de kesebilir veya silebilirsiniz.",
     "saveAndSignIn": "Kaydet ve oturum aç",
     "signInHost": "{host} adresinde oturum açar",
+    "builtInHint": "Yöneticiniz tarafından kuruldu. Oturumunuzu kullanır, bağlamanız gereken bir şey yok.",
+    "turnOff": "Kapat",
+    "turnOn": "Aç",
     "enabledLabel": "Etkin",
     "enabled": "Etkin",
     "disabled": "Devre dışı",
@@ -485,6 +496,77 @@
       "tabsLabel": "Bağlantı bölümleri",
       "reset": "Varsayılana sıfırla ({outcome})",
       "undone": "Değişiklik geri alındı."
+    }
+  },
+  "hub": {
+    "title": "Hub",
+    "subtitle": "Bağladığınız hizmetlere diğer uygulamalardan ve yapay zeka istemcilerinden ulaşın — Synaplan üzerinden, sizin adınıza.",
+    "loadFailed": "Hub yüklenemedi. Hiçbir şey değiştirilmedi.",
+    "retry": "Tekrar dene",
+    "sharing": {
+      "title": "Uygulamaların kullanabilecekleri",
+      "intro": "Hizmet hizmet yalnızca siz karar verirsiniz. Siz seçene kadar hiçbir şey paylaşılmaz ve bir uygulamanın ayrıca hub izni olan bir anahtara ihtiyacı vardır.",
+      "loading": "Hizmetleriniz yükleniyor…",
+      "empty": "Henüz bir hizmet bağlamadınız.",
+      "emptyHint": "Bir araç sunucusu (MCP) veya özel araç ekleyin, ardından burada paylaşın.",
+      "addConnection": "Araç sunucusu ekle",
+      "kindConnection": "Araç sunucusu (MCP)",
+      "kindCustomTool": "Özel araç",
+      "tools": "{count} araç | {count} araç",
+      "toolsUnknown": "Araçlar henüz okunmadı",
+      "note": {
+        "browser_only": "Yalnızca tarayıcıda: buradaki oturumunuzla giriş yapar, uygulamalarda bu yoktur",
+        "disabled": "Kapalı: siz açana kadar uygulamalar kullanamaz"
+      },
+      "levelLabel": "Uygulamaların {name} ile neler yapabileceği",
+      "level": {
+        "off": "Kapalı",
+        "read": "Yalnızca okuma",
+        "all": "Okuma ve yazma"
+      },
+      "consequence": {
+        "off": "Uygulamalar kullanamaz.",
+        "read": "Uygulamalar bilgi arayabilir. Bir şeyi değiştiren araçlar kapalı kalır.",
+        "all": "Uygulamalar bir şeyleri değiştirebilir de. Her araç kendi iznini korur: Onay önce size sorar, Engelle hiç çalışmaz."
+      },
+      "saved": "{name}: {level}",
+      "undo": "Geri al",
+      "saveFailed": "Değişiklik kaydedilmedi. {name} {level} olarak kalıyor. Tekrar deneyin."
+    },
+    "connect": {
+      "title": "Bir uygulama bağlayın",
+      "step1": "{link} bölümünde bir anahtar oluşturun ve Hub: yalnızca okuma veya okuma ve yazma seçin.",
+      "step1Link": "API ve geliştiriciler",
+      "step2": "Uygulamaya bu adreslerden birini verin. Anahtar X-API-Key başlığına girer.",
+      "tools": "Araçları listele",
+      "call": "Bir araç çağır",
+      "mcp": "MCP sunucusu (Claude, Cursor ve diğer MCP istemcileri)",
+      "example": "Örnek",
+      "copy": "Kopyala",
+      "copied": "Kopyalandı",
+      "copyFailed": "Kopyalanamadı. Metni seçip kendiniz kopyalayın.",
+      "rules": {
+        "asYou": "Her çağrı sizin adınıza, araç için seçtiğiniz izinle çalışır ve denetim günlüğünde yer alır.",
+        "approvals": "Onay'a ayarlı bir araç Onaylar bölümünde sizi bekler. Uygulama, siz onayladıktan sonra tekrar çağırdığında yanıtı alır.",
+        "stop": "Bir uygulamayı durdurmak için hizmeti burada Kapalı yapın veya anahtarını iptal edin."
+      }
+    },
+    "preview": {
+      "title": "Okuma ve yazma izni olan bir uygulamanın gördükleri",
+      "intro": "Hub: okuma ve yazma izni olan bir anahtarın şu anda ulaştığı araçlar. Yalnızca okuma anahtarı yalnızca Okuma olarak işaretli araçları görür.",
+      "refresh": "Yenile",
+      "loading": "Araçlar yükleniyor…",
+      "empty": "Henüz hiçbir uygulama bir araca ulaşmıyor. Yalnızca okuma, yalnızca bir hizmetin okuma olarak işaretlediği araçlara ulaşır; Okuma ve yazma diğerlerine de ulaşır.",
+      "loadFailed": "Araçlar yüklenemedi. Yenile'yi deneyin.",
+      "class": {
+        "read": "Okuma",
+        "write": "Yazma",
+        "destructive": "Yıkıcı"
+      },
+      "permission": {
+        "auto": "Sormadan çalışır",
+        "approve": "Önce size sorar"
+      }
     }
   },
   "messagesGateway": {
@@ -1085,6 +1167,12 @@
         "tagline": "Herhangi bir web API'sini araç olarak bağlayın.",
         "about": "Bir HTTP çağrısını bir kez tanımlayın (veya bir OpenAPI dosyası içe aktarın). Yapay zekâ bunu sohbette kullanabilir.",
         "stop": "Aşağıdaki listede aracı silin."
+      },
+      "hub": {
+        "name": "Hub",
+        "tagline": "Bağladığınız hizmetleri diğer uygulamalardan Synaplan üzerinden kullanın.",
+        "about": "Bir araç sunucusunu veya özel aracı paylaşın, ardından betiklerden ve MCP istemcilerinden bir API anahtarıyla ona ulaşın. Her çağrı sizin adınıza ve her aracın izniyle çalışır.",
+        "stop": "Hizmeti aşağıda Kapalı yapın veya anahtarı API ve geliştiriciler bölümünde iptal edin."
       },
       "desktop": {
         "name": "Synaplan Desktop",

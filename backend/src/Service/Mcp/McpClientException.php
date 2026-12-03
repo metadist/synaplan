@@ -12,12 +12,26 @@ namespace App\Service\Mcp;
  */
 class McpClientException extends \RuntimeException
 {
+    /** The JSON-RPC code of a server that refused the parameters of a call. */
+    public const INVALID_PARAMS = -32602;
+
     public function __construct(
         string $message,
         int $code = 0,
         ?\Throwable $previous = null,
         public readonly ?int $httpStatus = null,
+        public readonly ?int $rpcCode = null,
     ) {
         parent::__construct($message, $code, $previous);
+    }
+
+    /**
+     * The server read the call and refused its arguments. A caller can
+     * correct them, as after a tool error; nothing about the connection
+     * is wrong.
+     */
+    public function refusedArguments(): bool
+    {
+        return self::INVALID_PARAMS === $this->rpcCode;
     }
 }

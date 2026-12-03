@@ -815,6 +815,8 @@
       "fileDone": "Dosya oluşturuldu",
       "sentTo": "İstek {model} modeline gönderildi",
       "sentGeneric": "İstek modele gönderildi",
+      "askedServer": "{server} hizmetine soruldu",
+      "askedConnection": "Bağlı bir hizmete soruldu",
       "sendingTo": "İsteğiniz {model} modeline gönderiliyor…",
       "waitingFor": "{model} yanıtı bekleniyor",
       "generatingMediaWith": "{model} ile {type} oluşturuluyor…",

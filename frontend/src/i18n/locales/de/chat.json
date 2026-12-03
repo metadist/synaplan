@@ -799,6 +799,8 @@
       "fileDone": "Datei erstellt",
       "sentTo": "Anfrage an {model} gesendet",
       "sentGeneric": "Anfrage an das Modell gesendet",
+      "askedServer": "Anfrage an {server}",
+      "askedConnection": "Anfrage an einen verbundenen Dienst",
       "sendingTo": "Sende deine Anfrage an {model}…",
       "waitingFor": "Warte auf die Antwort von {model}",
       "generatingMediaWith": "Erstelle dein {type} mit {model}…",

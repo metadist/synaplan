@@ -10,7 +10,6 @@ use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Plan\TaskPlan;
-use App\Service\Tool\Source\SkillToolSource;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -43,9 +42,18 @@ final readonly class SearchRecovery
         if (!in_array($node->capability, self::READS, true) || !$this->detector->isEmpty($result)) {
             return $result;
         }
+        // Its arguments were rewritten once already; widening them again
+        // would search for something the plan did not ask for.
+        if (true === ($result->metadata[ToolCallRecovery::META_CORRECTED] ?? false)) {
+            return $result;
+        }
         // A wider query can match a different item. When a write step uses
         // this result, that would change the wrong page, ticket or file.
-        if (null !== $plan && self::feedsWrite($plan, $node->id)) {
+        if (null !== $plan && WriteDependency::feedsWrite($plan, $node->id)) {
+            return $result;
+        }
+        // The person approved the query they saw, not a wider one.
+        if ($context->isApproved($node->id)) {
             return $result;
         }
         $empty = $result;
@@ -102,31 +110,6 @@ final readonly class SearchRecovery
         }
 
         return $this->finishEmpty($empty, $attempts);
-    }
-
-    /**
-     * Whether a write step depends on this node, directly or through steps
-     * in between.
-     */
-    private static function feedsWrite(TaskPlan $plan, string $nodeId): bool
-    {
-        $sources = [$nodeId => true];
-        $changed = true;
-        while ($changed) {
-            $changed = false;
-            foreach ($plan->nodes as $candidate) {
-                if (isset($sources[$candidate->id]) || [] === array_intersect($candidate->dependsOn, array_keys($sources))) {
-                    continue;
-                }
-                if (in_array($candidate->capability->value, SkillToolSource::WRITE_CAPABILITIES, true)) {
-                    return true;
-                }
-                $sources[$candidate->id] = true;
-                $changed = true;
-            }
-        }
-
-        return false;
     }
 
     /**

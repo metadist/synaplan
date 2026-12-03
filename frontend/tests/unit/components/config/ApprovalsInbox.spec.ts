@@ -563,6 +563,43 @@ describe('ApprovalsInbox', () => {
     )
   })
 
+  it('opens the hub for a call an app asked for through it', async () => {
+    const fromHub = {
+      id: 9,
+      tool: 'mcp:96:create_issue',
+      preview: 'create_issue — title: Printer jam',
+      status: 'executed',
+      expiresAt: 1,
+      created: 1,
+      requestedBy: { kind: 'hub' as const },
+      sideEffect: 'write' as const,
+      canAlwaysAllow: false,
+      canDecide: true,
+    }
+    mockGetOne.mockResolvedValue(fromHub)
+    mockList.mockImplementation(async (status: string) => ({
+      pendingCount: 0,
+      approvals: status === 'decided' ? [fromHub] : [],
+    }))
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/approvals', component: { template: '<div />' } },
+        { path: '/apps/hub', component: { template: '<div />' } },
+      ],
+    })
+    await router.push('/approvals?approval=9')
+    const wrapper = mount(ApprovalsInbox, {
+      global: { plugins: [router], stubs: { Icon: true } },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="approval-open-context"]').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/apps/hub')
+  })
+
   it('keeps a finished approval when an older read arrives later', async () => {
     const approved = {
       id: 4,

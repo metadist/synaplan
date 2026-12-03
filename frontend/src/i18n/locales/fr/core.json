@@ -176,6 +176,7 @@
     "adminFeatureStatus": "État du système",
     "adminCapacity": "Charge des serveurs",
     "adminSystemConfig": "Configuration système",
+    "adminMeetingNotes": "Notes de réunion",
     "adminProviderSetup": "Infrastructure IA",
     "adminPeople": "Utilisateurs",
     "adminPartners": "Partenaires",

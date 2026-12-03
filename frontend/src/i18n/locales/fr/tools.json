@@ -374,6 +374,14 @@
     "clientEnabledNotice": "L’IA peut maintenant appeler les serveurs MCP connectés",
     "clientDisabledNotice": "Les appels MCP sont désactivés — les serveurs enregistrés restent en place",
     "clientUpdateFailed": "Impossible de mettre à jour le réglage MCP",
+    "cloudUrlTitle": "Cloud associé",
+    "cloudUrlHelp": "L'adresse MCP du cloud qui partage la connexion de cette installation. Une adresse enregistrée est utilisée à l'appel suivant, sans redémarrage.",
+    "cloudUrlEnv": "Définie par la variable d'environnement {name}. Retirez cette variable pour la modifier ici.",
+    "cloudUrlPlaceholder": "http://opencloud-mcp:8090/mcp",
+    "cloudUrlSave": "Enregistrer l'adresse",
+    "cloudUrlSaved": "Le cloud associé utilise cette adresse au prochain appel",
+    "cloudUrlCleared": "Le cloud associé reste désactivé tant qu'aucune adresse n'est enregistrée",
+    "cloudUrlSaveFailed": "Impossible d'enregistrer l'adresse du cloud associé",
     "listTitle": "Serveurs connectés",
     "add": "Ajouter un serveur",
     "addTitle": "Connecter un nouveau serveur",
@@ -406,6 +414,9 @@
     "authMethodOffByAdmin": "Un administrateur a désactivé la connexion. Vous pouvez toujours déconnecter ou supprimer ce serveur.",
     "saveAndSignIn": "Enregistrer et se connecter",
     "signInHost": "Connexion sur {host}",
+    "builtInHint": "Configuré par votre administrateur. Il utilise votre connexion, il n'y a rien à connecter.",
+    "turnOff": "Désactiver",
+    "turnOn": "Activer",
     "enabledLabel": "Activé",
     "enabled": "Activé",
     "disabled": "Désactivé",
@@ -559,6 +570,77 @@
       "tabsLabel": "Sections de la connexion",
       "reset": "Rétablir la valeur par défaut ({outcome})",
       "undone": "Modification annulée."
+    }
+  },
+  "hub": {
+    "title": "Hub",
+    "subtitle": "Accédez aux services que vous avez connectés depuis d'autres apps et clients d'IA — via Synaplan, en votre nom.",
+    "loadFailed": "Le hub n'a pas pu être chargé. Rien n'a été modifié.",
+    "retry": "Réessayer",
+    "sharing": {
+      "title": "Ce que les apps peuvent utiliser",
+      "intro": "Vous seul décidez, service par service. Rien n'est partagé tant que vous ne l'avez pas choisi, et une app a aussi besoin d'une clé avec une autorisation hub.",
+      "loading": "Chargement de vos services…",
+      "empty": "Vous n'avez encore connecté aucun service.",
+      "emptyHint": "Ajoutez un serveur d'outils (MCP) ou un outil personnalisé, puis partagez-le ici.",
+      "addConnection": "Ajouter un serveur d'outils",
+      "kindConnection": "Serveur d'outils (MCP)",
+      "kindCustomTool": "Outil personnalisé",
+      "tools": "{count} outil | {count} outils",
+      "toolsUnknown": "Outils pas encore lus",
+      "note": {
+        "browser_only": "Seulement dans le navigateur : il se connecte avec votre connexion ici, que les apps n'ont pas",
+        "disabled": "Désactivé : les apps ne peuvent pas l'utiliser tant que vous ne l'activez pas"
+      },
+      "levelLabel": "Ce que les apps peuvent faire avec {name}",
+      "level": {
+        "off": "Désactivé",
+        "read": "Lecture seule",
+        "all": "Lecture et écriture"
+      },
+      "consequence": {
+        "off": "Les apps ne peuvent pas l'utiliser.",
+        "read": "Les apps peuvent consulter. Les outils qui modifient quelque chose restent fermés.",
+        "all": "Les apps peuvent aussi modifier. Chaque outil garde son autorisation : Approbation vous demande d'abord, Bloqué ne s'exécute jamais."
+      },
+      "saved": "{name} : {level}",
+      "undo": "Annuler",
+      "saveFailed": "La modification n'a pas été enregistrée. {name} reste sur {level}. Réessayez."
+    },
+    "connect": {
+      "title": "Connecter une app",
+      "step1": "Créez une clé dans {link} et choisissez Hub : lecture seule, ou lecture et écriture.",
+      "step1Link": "API et développeurs",
+      "step2": "Donnez à l'app l'une de ces adresses. La clé va dans l'en-tête X-API-Key.",
+      "tools": "Lister les outils",
+      "call": "Appeler un outil",
+      "mcp": "Serveur MCP (Claude, Cursor et autres clients MCP)",
+      "example": "Exemple",
+      "copy": "Copier",
+      "copied": "Copié",
+      "copyFailed": "La copie a échoué. Sélectionnez le texte et copiez-le vous-même.",
+      "rules": {
+        "asYou": "Chaque appel s'exécute en votre nom, avec l'autorisation choisie pour l'outil, et figure dans le journal d'audit.",
+        "approvals": "Un outil sur Approbation vous attend dans Approbations. L'app reçoit la réponse quand elle rappelle après votre approbation.",
+        "stop": "Pour arrêter une app, mettez le service sur Désactivé ici ou révoquez sa clé."
+      }
+    },
+    "preview": {
+      "title": "Ce que voit une app en lecture et écriture",
+      "intro": "Les outils qu'atteint actuellement une clé avec Hub : lecture et écriture. Une clé en lecture seule ne voit que les outils marqués Lecture.",
+      "refresh": "Actualiser",
+      "loading": "Chargement des outils…",
+      "empty": "Aucune app n'atteint encore d'outil. Lecture seule n'atteint que les outils qu'un service marque en lecture ; Lecture et écriture atteint aussi les autres.",
+      "loadFailed": "Les outils n'ont pas pu être chargés. Essayez Actualiser.",
+      "class": {
+        "read": "Lecture",
+        "write": "Écriture",
+        "destructive": "Destructif"
+      },
+      "permission": {
+        "auto": "S'exécute sans demander",
+        "approve": "Vous demande d'abord"
+      }
     }
   },
   "messagesGateway": {
@@ -1159,6 +1241,12 @@
         "tagline": "Connectez n'importe quelle API web comme outil.",
         "about": "Décrivez un appel HTTP une fois (ou importez un fichier OpenAPI). L'IA peut ensuite l'utiliser dans le chat.",
         "stop": "Supprimez l'outil dans la liste ci-dessous."
+      },
+      "hub": {
+        "name": "Hub",
+        "tagline": "Utilisez les services que vous avez connectés depuis d'autres apps, via Synaplan.",
+        "about": "Partagez un serveur d'outils ou un outil personnalisé, puis accédez-y depuis des scripts et des clients MCP avec une clé d'API. Chaque appel s'exécute en votre nom, avec l'autorisation de chaque outil.",
+        "stop": "Mettez le service sur Désactivé ci-dessous ou révoquez la clé dans API et développeurs."
       },
       "desktop": {
         "name": "Synaplan Desktop",

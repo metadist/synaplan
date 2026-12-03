@@ -11,6 +11,7 @@ use App\Service\Mcp\McpClientException;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolSource;
+use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
 
 /**
  * One outbound MCP tool call. The result text matches the caller that
@@ -49,11 +50,16 @@ final readonly class McpToolExecutor implements ToolExecutorInterface
                 $this->approvedByPerson($invocation),
             );
         } catch (McpClientException $e) {
-            return new ToolExecution($e->getMessage(), true, 'mcp', $tool->sideEffect->value, details: [
-                'transport' => true,
-                'httpStatus' => $e->httpStatus,
-                'content' => [],
-            ]);
+            if (!$e->refusedArguments()) {
+                return new ToolExecution($e->getMessage(), true, 'mcp', $tool->sideEffect->value, details: [
+                    'transport' => true,
+                    'httpStatus' => $e->httpStatus,
+                    'content' => [],
+                ] + ($e->getPrevious() instanceof TimeoutExceptionInterface ? ['timedOut' => true] : []));
+            }
+            // Servers built before MCP 2025-11-25 refuse arguments as a
+            // protocol error; to every caller it is the tool's error.
+            $call = ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true];
         }
 
         $content = $call['content'];
@@ -70,6 +76,7 @@ final readonly class McpToolExecutor implements ToolExecutorInterface
 
         return new ToolExecution($this->format($invocation->caller->channel, $content), $toolError, 'mcp', $tool->sideEffect->value, details: [
             'content' => $content,
+            'structured' => $call['structuredContent'] ?? null,
             'toolError' => $toolError,
             'ref' => 'mcp:'.$serverId.':'.$mcpTool,
             'summary' => $this->plain($content),

@@ -11,6 +11,7 @@ use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\Recovery\EmptyResultDetector;
 use App\Service\Multitask\Execution\Recovery\QueryRelaxer;
 use App\Service\Multitask\Execution\Recovery\SearchRecovery;
+use App\Service\Multitask\Execution\Recovery\ToolCallRecovery;
 use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
@@ -51,6 +52,42 @@ final class SearchRecoveryTest extends TestCase
         self::assertFalse($result->metadata['recovery']['empty'] ?? true);
         self::assertSame(0, $result->metadata['recovery']['attempts'][0]['hits'] ?? null);
         self::assertGreaterThan(0, $result->metadata['recovery']['attempts'][1]['hits'] ?? 0);
+    }
+
+    public function testACorrectedCallThatFindsNothingIsNotWidened(): void
+    {
+        $relaxer = $this->createMock(QueryRelaxer::class);
+        $relaxer->expects(self::never())->method('suggest');
+        $relaxer->expects(self::never())->method('broaden');
+        $corrected = NodeResult::ok('{"results":[]}', [], [ToolCallRecovery::META_CORRECTED => true]);
+
+        $result = $this->recovery($relaxer)->recover(
+            $this->runner(static fn (): NodeResult => NodeResult::ok('{"results":[{"title":"x"}]}')),
+            $this->mcpNode('Metadsit'),
+            $this->context('Find Metadsit'),
+            $corrected,
+        );
+
+        self::assertSame($corrected, $result);
+    }
+
+    public function testAnApprovedReadIsNotWidened(): void
+    {
+        $relaxer = $this->createMock(QueryRelaxer::class);
+        $relaxer->expects(self::never())->method('suggest');
+        $relaxer->expects(self::never())->method('broaden');
+        $context = $this->context('Find Metadsit');
+        $context->grantApproval('n1', 41);
+        $empty = NodeResult::ok('{"results":[]}');
+
+        $result = $this->recovery($relaxer)->recover(
+            $this->runner(static fn (): NodeResult => NodeResult::ok('{"results":[{"title":"x"}]}')),
+            $this->mcpNode('Metadsit'),
+            $context,
+            $empty,
+        );
+
+        self::assertSame($empty, $result);
     }
 
     public function testTwoEmptyTriesThenStopAndATurnBudgetIsShared(): void

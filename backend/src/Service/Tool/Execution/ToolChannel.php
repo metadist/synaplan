@@ -19,4 +19,6 @@ final class ToolChannel
     public const RESUME = 'resume';
     public const MCP_SERVER = 'mcp_server';
     public const CODE_RUN = 'code_run';
+    /** A client relays a call through Synaplan ({@see \App\Service\Hub\HubCallService}). */
+    public const HUB = 'hub';
 }

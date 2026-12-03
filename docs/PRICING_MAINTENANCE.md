@@ -309,6 +309,17 @@ Google's [deprecations page](https://ai.google.dev/gemini-api/docs/deprecations)
 
 Retired ahead of the redirect, via the registry, no migration. A stored binding follows `BSUCCESSORID`. The long-context tier for `gemini-2.5-pro` left `CONTEXT_PRICING` with the last live row. A request that already ran keeps the cost stored on its usage row; new requests follow the successor. The image-comparison fallback in `GoogleVision` moved to `gemini-3.8-flash`.
 
+### Gemini 4 Argon (redirect 2026-12-15)
+
+Google deprecated `gemini-4-argon` by mail on 2026-12-02 and on its [deprecations page](https://aistudio.google.com/docs/deprecations#gemini-4-models). From **2026-12-15** it is no longer selectable in AI Studio, and every API request to `gemini-4-argon` routes to `gemini-4-carbon`, billed at Carbon's rates. Both share the request schema, the 1M context, 65,536 output tokens, thinking levels low / medium / high, the tools and the $4 / $20 price (cache $0.20). Carbon can spend more thinking tokens per turn; Google names Gemini 4 Neon for faster, cheaper turns.
+
+| BID | Model | `providerId` | Successor |
+| --- | ----- | ------------ | --------- |
+| 400 | Gemini 4 Argon | `gemini-4-argon` | `google:gemini-4-carbon:chat` (BID 433) |
+| 401 | Gemini 4 Argon (Vision) | `gemini-4-argon` | `google:gemini-4-carbon:pic2text` (BID 434) |
+
+Retired ahead of the redirect, via the registry, no migration. A stored binding follows `BSUCCESSORID`, so a chat that ran on Argon keeps working on Carbon without a settings change, and nobody sees Carbon answers under the Argon name. The Argon price step left `ScheduledPriceSteps`, because a step needs a live row. The retired rows carry the standard price in force since 2026-12-01 ($4 / $20, cache $0.20), so the seeder writes that price, and a request that still reaches Argon is billed at the price Google charges.
+
 ## Maintenance links
 
 **Official provider price pages** (use these first — step 2 of the playbook):
@@ -605,7 +616,7 @@ You can run the same check locally: `docker compose exec -T backend php bin/cons
 ## Time-boxed / reminders
 
 - **GPT-5.6 Sol — re-verify on/after 2026-11-22 (#1561).** OpenAI's 2026-08-21 cut to $4/$20 (long-context $8/$30, cached $0.40) is labelled promotional "at least through 2026-11-21"; OpenAI has published no rate for after that, and third-party trackers flag a possible lapse back to $5/$30. On or after 2026-11-22, re-check the [official pricing page](https://openai.com/api/pricing/): if it reverted, roll the old rate back into `ModelCatalog.php` (rows 251/252 + `CONTEXT_PRICING`) + a data migration; if the promo was extended/made permanent, just refresh this note. The daily drift check is blind to a time-boxed revert (it only diffs against LiteLLM), so this reminder is the only guard.
-- **Gemini 4 Argon / Carbon (2026-12-01) and Gemini 3.6 / 3.8 Flash (2027-01-01) — switch by themselves.** Both steps are entries in `ScheduledPriceSteps` (see "Dated price steps"). After each date, fold the step into the catalog rows and delete the entry.
+- **Gemini 4 Carbon (2026-12-01) and Gemini 3.6 / 3.8 Flash (2027-01-01) — switch by themselves.** Both steps are entries in `ScheduledPriceSteps` (see "Dated price steps"). After each date, fold the step into the catalog rows and delete the entry.
 - **Gemini 3.8 TTS — raise the rate on 2027-01-01.** Google lists `gemini-3.8-flash-tts` at $9 and `gemini-3.8-flash-lite-tts` at $6 per 1M audio tokens through 2026-12-31, then $18 and $12. The catalog carries the 2026 rate ($0.000015 and $0.00001 per character, BIDs 449 / 450). On 2027-01-01 double both in `ModelCatalog.php` (row and `mode_prices`) and ship a data migration with a refreshed fingerprint (see "Production rollout to existing installs"). The drift check does not see a dated price step.
 - _(cancelled)_ — the Claude Sonnet 5 "revert to $3/$15 after 2026-08-31" reminder was **cancelled** on 2026-08-12 (Anthropic made the $2/$10 rate permanent; see the drift-log note below). Do not reintroduce it.
 
@@ -677,10 +688,10 @@ A provider sometimes publishes both sides of a price change in advance ("$2.00 t
 
 | Model | Until | Before in/out (cache) | From | After in/out (cache) |
 | ----- | ----- | --------------------- | ---- | -------------------- |
-| `gemini-4-argon`, `gemini-4-carbon` | 2026-11-30 | 2.00 / 10 (0.10) | 2026-12-01 | 4.00 / 20 (0.20) |
+| `gemini-4-carbon` | 2026-11-30 | 2.00 / 10 (0.10) | 2026-12-01 | 4.00 / 20 (0.20) |
 | `gemini-3.8-flash`, `gemini-3.6-flash` | 2026-12-31 | 0.75 / 3.75 (0.075) | 2027-01-01 | 1.50 / 7.50 (0.15) |
 
-Read from Google's [pricing page](https://aistudio.google.com/docs/pricing) on 2026-11-30. Gemini 4 Neon and Hydrogen have no dated price.
+Read from Google's [pricing page](https://aistudio.google.com/docs/pricing) on 2026-11-30. Gemini 4 Neon and Hydrogen have no dated price. The Gemini 4 Argon step was folded into its retired rows ($4 / $20, cache $0.20) on 2026-12-03.
 
 - **Billing** switches at the date by the request's own time. `CostCalculationService` asks the registry for every per-token request, so no deploy is needed, and a usage row billed off the stored price records the step's date as `scheduled_step` in its price snapshot. The chat-run budget check (`ChatRunRates`) estimates with the same price in force.
 - **`BMODELS`** follows on the next `app:seed` (every container start): `ModelCatalog::all()` hands out the price in force, so the seeder writes it like any other catalog price change, and a fresh install starts on it. Until that seed the admin list still shows the earlier price while billing already uses the later one.

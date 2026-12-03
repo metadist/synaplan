@@ -36,6 +36,7 @@
 #                    docling  (layout-aware extraction in front of Tika)
 #                    searxng  (self-hosted web search)
 #                    oidc     (Keycloak, SSO test realm)
+#                    opencloud (OpenCloud and its MCP server; with oidc)
 #                    transcriber (Meeting notes for Jitsi and Element)
 #                    -> COMPOSE_PROFILES=local-ai docker compose up -d
 # The boot page is http://localhost:<SYNAPLAN_FRONTEND_PORT> (5173 when unset).
@@ -175,7 +176,7 @@ services:
 
   # Vue.js Frontend
   frontend:
-    image: node:26@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996
+    image: node:26@sha256:6d0ae40489ede3f88e546051a5cfb39e4f84390909f8966590da1956b37ad65c
     container_name: synaplan-frontend
     working_dir: /app
     entrypoint: ["/usr/local/bin/docker-entrypoint.sh"]
@@ -259,7 +260,7 @@ services:
   # rendering chunks (native binary + JS heap), which OOM-killed every build
   # and left dist-widget without widget.js.
   frontend-widgets:
-    image: node:26@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996
+    image: node:26@sha256:6d0ae40489ede3f88e546051a5cfb39e4f84390909f8966590da1956b37ad65c
     container_name: synaplan-frontend-widgets
     working_dir: /app
     # Wait for the generated Zod schemas before the first build: src/generated/
@@ -1177,7 +1178,7 @@ services:
   # then set FREEAPI_BASE_URL=http://freeapi-fake:8787 and FEATURE_FREEAPI_ENABLED=true.
   # Canned answers, in-memory state; see _devextras/freeapi-fake/README.md.
   freeapi-fake:
-    image: node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+    image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
     container_name: synaplan-freeapi-fake
     profiles: [freeapi-fake]
     restart: unless-stopped
@@ -1254,7 +1255,7 @@ services:
   # and point TELEGRAM_API_BASE_URL at http://telegram-stub:3998 on backend and worker.
   telegram-stub:
     profiles: [telegram-stub]
-    image: node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+    image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
     container_name: synaplan-telegram-stub
     user: node
     working_dir: /app
@@ -1353,10 +1354,129 @@ services:
       KC_ORIGIN: http://localhost:${SYNAPLAN_BACKEND_PORT:-8000}
       KC_CLIENT_ID: ${OIDC_CLIENT_ID:-synaplan-app}
       KC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-test-oidc-secret}
+      # The OpenCloud of the opencloud profile, when its port is not the default.
+      KC_OC_ORIGIN: https://host.docker.internal:${SYNAPLAN_OPENCLOUD_PORT:-9200}
+      KC_OC_CALLBACK: https://host.docker.internal:${SYNAPLAN_OPENCLOUD_PORT:-9200}/oidc-callback.html
     volumes:
       - ./_docker/keycloak/setup.sh:/setup/setup.sh:ro
     profiles: [oidc]
     restart: "no"
+    networks:
+      - synaplan-network
+
+  # OpenCloud for PLATFORM_LINKS_OIDC_CLOUD_MCP_URL (optional - activated with
+  # --profile opencloud, together with --profile oidc): one container, signed in
+  # through the Keycloak above, with its own self-signed certificate. For the
+  # Synaplan plugin of OpenCloud use the stack of the synaplan-opencloud
+  # repository instead; the two do not run side by side (same port).
+  # The daily build: the search with aggregations over the Graph API
+  # (opencloud-eu/opencloud#3211) is in no release yet.
+  # Docs: docs/DEVELOPMENT.md ("OpenCloud and its MCP server")
+  opencloud:
+    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:c47c54db95037c57656973f04a3bf5d455a5a457a2e5ca99b7dd7560694abae2}
+    # The tag moves: without this an image pulled long ago stays in use, and
+    # an old one does not have the search route.
+    pull_policy: always
+    container_name: synaplan-opencloud
+    entrypoint: /bin/sh
+    command: ["-c", "opencloud init || true; exec opencloud server"]
+    environment:
+      OC_URL: https://host.docker.internal:${SYNAPLAN_OPENCLOUD_PORT:-9200}
+      OC_INSECURE: "true"
+      OC_LOG_LEVEL: warn
+      IDM_ADMIN_PASSWORD: admin
+      # People sign in at Keycloak, not at OpenCloud's built-in provider.
+      OC_EXCLUDE_RUN_SERVICES: idp
+      OC_OIDC_ISSUER: ${KC_HOSTNAME:-https://host.docker.internal:${SYNAPLAN_KEYCLOAK_HTTPS_PORT:-8443}}/realms/synaplan
+      PROXY_OIDC_REWRITE_WELLKNOWN: "true"
+      WEB_OIDC_CLIENT_ID: opencloud
+      WEB_OIDC_SCOPE: openid profile email
+      # An account is made at a person's first sign-in, named after their
+      # Keycloak user name.
+      PROXY_AUTOPROVISION_ACCOUNTS: "true"
+      PROXY_USER_OIDC_CLAIM: preferred_username
+      PROXY_USER_CS3_CLAIM: username
+      PROXY_AUTOPROVISION_CLAIM_USERNAME: preferred_username
+      PROXY_ROLE_ASSIGNMENT_DRIVER: default
+      GRAPH_ASSIGN_DEFAULT_USER_ROLE: "true"
+      GRAPH_USERNAME_MATCH: none
+      # App tokens, for a client without OpenID Connect
+      # (_devextras/mcp-tool-loop-probe.mjs).
+      PROXY_ENABLE_APP_AUTH: "true"
+      # Synaplan's Tika reads the tags of audio files and photos. Without it
+      # the index has names only, and an aggregation on audio.artist is empty.
+      SEARCH_EXTRACTOR_TYPE: tika
+      SEARCH_EXTRACTOR_TIKA_TIKA_URL: http://tika:9998
+      PROXY_CSP_CONFIG_FILE_LOCATION: /etc/opencloud-dev/csp.yaml
+      # The Keycloak of OC_OIDC_ISSUER, for csp.yaml.
+      SYNAPLAN_KEYCLOAK_ORIGIN: ${KC_HOSTNAME:-https://host.docker.internal:${SYNAPLAN_KEYCLOAK_HTTPS_PORT:-8443}}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Published beyond loopback like Keycloak: the MCP server reaches OpenCloud
+    # through host.docker.internal, the address its tokens are valid for.
+    ports:
+      - "${SYNAPLAN_OPENCLOUD_BIND:-0.0.0.0}:${SYNAPLAN_OPENCLOUD_PORT:-9200}:9200"
+    volumes:
+      - opencloud_config:/etc/opencloud
+      - opencloud_data:/var/lib/opencloud
+      - ./_docker/opencloud/csp.yaml:/etc/opencloud-dev/csp.yaml:ro
+    # Healthy, not just started: the search service asks Tika for its version
+    # once when it starts and stays down when Tika does not answer yet.
+    depends_on:
+      tika:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    profiles: [opencloud]
+    restart: "no"
+    networks:
+      - synaplan-network
+
+  # OpenCloud's MCP server. Synaplan sends it the Keycloak token of the person
+  # who is signed in; it exchanges that for a token for OpenCloud.
+  # Built from a branch, for two reasons. The audience and the scope of the
+  # token exchange, which Keycloak needs, came after 0.2.0; the next release
+  # has them. The search with aggregations is opencloud-eu/opencloud-mcp#20,
+  # the branch named here.
+  opencloud-mcp:
+    build:
+      context: https://github.com/opencloud-eu/opencloud-mcp.git#${SYNAPLAN_OPENCLOUD_MCP_REF:-feat/graph-search-aggregations}
+    container_name: synaplan-opencloud-mcp
+    environment:
+      # Every call with a person's token goes to this address and nowhere else.
+      OPENCLOUD_URL: https://host.docker.internal:${SYNAPLAN_OPENCLOUD_PORT:-9200}
+      # OpenCloud and Keycloak have self-signed certificates here.
+      OPENCLOUD_INSECURE_TLS: "true"
+      OPENCLOUD_MCP_LISTEN: ":8090"
+      # Exactly as Keycloak's discovery names it.
+      OPENCLOUD_MCP_OIDC_ISSUER: ${KC_HOSTNAME:-https://host.docker.internal:${SYNAPLAN_KEYCLOAK_HTTPS_PORT:-8443}}/realms/synaplan
+      # The audience a token has to carry. A name, nobody calls this address:
+      # _docker/keycloak/setup.sh puts the same value into Synaplan's tokens.
+      OPENCLOUD_MCP_RESOURCE: https://host.docker.internal:${SYNAPLAN_OPENCLOUD_PORT:-9200}/mcp
+      OPENCLOUD_MCP_OIDC_CLIENT_ID: opencloud-mcp
+      OPENCLOUD_MCP_OIDC_CLIENT_SECRET: opencloud-mcp-secret
+      # Keycloak takes the target of an exchange as a client id, and leaves
+      # openid out of the exchanged token unless asked for it. Without that
+      # scope its userinfo endpoint answers 403 and OpenCloud refuses the token.
+      OPENCLOUD_MCP_OIDC_EXCHANGE_AUDIENCE: opencloud
+      OPENCLOUD_MCP_OIDC_EXCHANGE_SCOPE: openid profile email
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Synaplan reaches it on the compose network (http://opencloud-mcp:8090/mcp);
+    # the published port is for tools on this machine.
+    ports:
+      - "${SYNAPLAN_BIND:-127.0.0.1}:${SYNAPLAN_OPENCLOUD_MCP_PORT:-8090}:8090"
+    # It reads the realm's discovery document when it starts and gives up
+    # without it, so it tries again until keycloak_setup has created the realm.
+    # (Waiting for keycloak_setup to finish would fail every later start: the
+    # setup is not made to run twice against one Keycloak.)
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    profiles: [opencloud]
+    restart: on-failure:30
     networks:
       - synaplan-network
 
@@ -1498,7 +1618,8 @@ services:
   # jitsi plus SYNAPLAN_TRANSCRIBER_SECRET is the plugin. The default mode
   # opendesk is the older path and also needs OPENDESK_STT_URL plus
   # SYNAPLAN_API_KEY. OpenTalk is TRANSCRIBER_MODE=opentalk on this service
-  # or on a second one. See docs/OPENDESK_MEETING_NOTES.md.
+  # or on a second one. See docs/OPENDESK_MEETING_NOTES.md and
+  # docs/OPENTALK_MEETING_NOTES.md. One process cannot do both.
   transcriber:
     profiles: [transcriber]
     pull_policy: build
@@ -1584,6 +1705,8 @@ volumes:
   whisper_models:
   qdrant_storage:
   keycloak_certs:
+  opencloud_config:
+  opencloud_data:
   tts_extra_voices:
 
 networks:

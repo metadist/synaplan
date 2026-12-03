@@ -7,10 +7,13 @@ namespace App\Tests\Unit\Service\Mcp;
 use App\Entity\McpServerConfig;
 use App\Repository\ConfigRepository;
 use App\Repository\McpServerConfigRepository;
+use App\Service\Auth\OidcRequestToken;
 use App\Service\Mcp\McpClient;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpClientException;
 use App\Service\Mcp\McpToolRegistry;
+use App\Service\Mcp\OidcCloudMcp;
+use App\Service\PlatformLink\OidcCloud;
 use App\Service\Security\EncryptionService;
 use App\Service\Security\SsrfGuard;
 use PHPUnit\Framework\TestCase;
@@ -175,6 +178,49 @@ final class McpToolRegistryTest extends TestCase
 
         self::assertCount(1, $catalog);
         self::assertSame(42, $catalog[0]['server']->getId());
+        self::assertSame('lookup', $catalog[0]['tools'][0]['name']);
+    }
+
+    public function testTheBuiltInCloudServerIsOfferedOnlyWithItsOwnersSignIn(): void
+    {
+        $url = 'http://10.1.2.3:8090/mcp';
+        $builtIn = (new McpServerConfig())->setUserId(7)->setName('OpenCloud')->setUrl($url)->setAuthMode(McpServerConfig::AUTH_MODE_OIDC);
+        (new \ReflectionProperty($builtIn, 'id'))->setValue($builtIn, 43);
+        $servers = $this->createStub(McpServerConfigRepository::class);
+        $servers->method('findEnabledByUser')->willReturn([$builtIn]);
+
+        $registryWith = function (?string $token) use ($servers, $url): McpToolRegistry {
+            $tokens = $this->createStub(OidcRequestToken::class);
+            $tokens->method('accessTokenFor')->willReturn($token);
+            $cloudMcp = new OidcCloudMcp(
+                new OidcCloud('opencloud', 'https://cloud.example.com', 'synaplan-opencloud'),
+                new SsrfGuard(),
+                $tokens,
+                $url,
+            );
+            $configRepo = $this->createStub(ConfigRepository::class);
+            $configRepo->method('getValue')->willReturn(null);
+            $http = new MockHttpClient(function (string $method, string $target, array $options): MockResponse {
+                ++$this->httpCalls;
+
+                return ($this->happySession())($method, $target, $options);
+            });
+            $client = new McpClient($http, new SsrfGuard(), new EncryptionService('test-secret', new NullLogger()), new McpClientConfig($configRepo), new NullLogger(), null, null, $cloudMcp, $http);
+
+            return new McpToolRegistry($client, $servers, new ArrayAdapter(), new NullLogger(), oidcCloud: $cloudMcp);
+        };
+
+        // A background run: the server is not in the catalog, the sorter is
+        // not told about it, and nothing is sent.
+        self::assertSame([], $registryWith(null)->catalogForUser(7));
+        self::assertSame([], $registryWith(null)->availableServersFor(7));
+        self::assertSame(0, $this->httpCalls);
+
+        self::assertSame([$builtIn], $registryWith('idp-token')->availableServersFor(7));
+        self::assertSame(0, $this->httpCalls, 'the servers that can be used are known without asking one');
+        $catalog = $registryWith('idp-token')->catalogForUser(7);
+        self::assertCount(1, $catalog);
+        self::assertSame($builtIn, $catalog[0]['server']);
         self::assertSame('lookup', $catalog[0]['tools'][0]['name']);
     }
 }

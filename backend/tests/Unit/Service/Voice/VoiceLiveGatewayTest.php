@@ -32,6 +32,8 @@ use App\Service\Voice\VoiceLiveUsageService;
 use App\Service\Voice\VoiceTranscriptWriter;
 use App\Service\Voice\VoiceTurnSegmenter;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -77,7 +79,7 @@ final class VoiceLiveGatewayTest extends TestCase
 
     public function testInternalHmacRejectsABadSignature(): void
     {
-        $auth = new VoiceLiveInternalAuth('secret-secret-secret-secret-32b!!');
+        $auth = new VoiceLiveInternalAuth('secret-secret-secret-secret-32b!!', new NullLogger());
         $body = '{"ok":true}';
         $request = Request::create('/internal/voice/tickets/redeem', 'POST', content: $body);
         $request->headers->set('X-Voice-Timestamp', (string) time());
@@ -87,18 +89,44 @@ final class VoiceLiveGatewayTest extends TestCase
         $auth->assertValid($request);
     }
 
-    public function testInternalHmacAcceptsTheBodyAndTimestamp(): void
+    public function testInternalHmacAcceptsTheTimestampMethodPathAndBody(): void
     {
         $secret = 'secret-secret-secret-secret-32b!!';
-        $auth = new VoiceLiveInternalAuth($secret);
+        $auth = new VoiceLiveInternalAuth($secret, new NullLogger());
         $body = '{"ok":true}';
         $timestamp = (string) time();
         $request = Request::create('/internal/voice/tickets/redeem', 'POST', content: $body);
         $request->headers->set('X-Voice-Timestamp', $timestamp);
-        $request->headers->set('X-Voice-Signature', hash_hmac('sha256', $timestamp."\n".$body, $secret));
+        $request->headers->set('X-Voice-Signature', hash_hmac('sha256', "v2\n".$timestamp."\nPOST\n/internal/voice/tickets/redeem\n".$body, $secret));
 
         $this->expectNotToPerformAssertions();
         $auth->assertValid($request);
+    }
+
+    public function testInternalHmacStillAcceptsAnOlderGatewayAndWarns(): void
+    {
+        $secret = 'secret-secret-secret-secret-32b!!';
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $warnings = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                if (LogLevel::WARNING === $level) {
+                    $this->warnings[] = (string) $message;
+                }
+            }
+        };
+        $body = '{"ok":true}';
+        $timestamp = (string) time();
+        $request = Request::create('/internal/voice/sessions/7/closed', 'POST', content: $body);
+        $request->headers->set('X-Voice-Timestamp', $timestamp);
+        $request->headers->set('X-Voice-Signature', hash_hmac('sha256', $timestamp."\n".$body, $secret));
+
+        (new VoiceLiveInternalAuth($secret, $logger))->assertValid($request);
+
+        self::assertCount(1, $logger->warnings);
+        self::assertStringContainsString('Rebuild the voice sidecar', $logger->warnings[0]);
     }
 
     public function testTheModuleStaysOffUntilTheGatewayAndAModelAreReady(): void

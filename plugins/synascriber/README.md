@@ -1,6 +1,6 @@
 # Meeting subtitles
 
-This plugin is Synaplan's side of subtitles for **Jitsi** and for **OpenTalk**.
+This plugin is Synaplan's side of subtitles for **Jitsi** and for **OpenTalk**. **Nextcloud Talk** and **BigBlueButton** follow. An administrator opens **Admin → Meeting notes**. The page is **Speech**, then **Jitsi**, then **OpenTalk**, then **Next**.
 
 An administrator installs it by starting one small program and telling the meeting app where that program is. Jitsi and OpenTalk each need their own program.
 
@@ -10,7 +10,7 @@ An administrator installs it by starting one small program and telling the meeti
 
 Jitsi on openDesk, with the Helm charts: add the block in the Jitsi page and apply. The **Meeting notes** button appears. You do not edit Jitsi by hand.
 
-OpenTalk: turn on **OpenTalk meetings** on this plugin's page, start a second program, and paste its address into the OpenTalk controller. A moderator then uses **More options → Enable subtitles**. When the lines stop, the transcript is saved the same way as a Jitsi meeting.
+OpenTalk: turn on **OpenTalk meetings: Synaplan writes the subtitles** on this plugin's page, set the speech server and the transcriber secret, start a second program, and paste its address into the OpenTalk controller. The page lists each saved meeting as OpenTalk. A moderator then uses **More options → Enable subtitles**. When the lines stop, the transcript is saved the same way as a Jitsi meeting.
 
 ## For people changing this plugin
 
@@ -24,7 +24,7 @@ How a Jitsi meeting moves from the button to the saved file: [ARCHITECTURE.md](A
 | `mod_synascriber.lua` | [the subtitles image](../../sidecars/synaplan-transcriber/prosody/) | Jitsi's Prosody |
 | subtitles service | [sidecars/synaplan-transcriber](../../sidecars/synaplan-transcriber/) | its own container |
 
-Deployment for Jitsi on openDesk: [synaplan-charts](https://github.com/metadist/synaplan-charts), `technical.synaplan.synascriber`. That chart does not start the OpenTalk service.
+Deployment: [synaplan-charts](https://github.com/metadist/synaplan-charts), `technical.synaplan.synascriber`. The chart starts the OpenTalk service when `synascriber.opentalk.enabled` is true. The openDesk Jitsi snippet on the Jitsi page does not turn that on. Jitsi and OpenTalk stay two services.
 
 Tests: `backend/tests/Plugin/SynaScriber/`.
 

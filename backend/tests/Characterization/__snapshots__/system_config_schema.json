@@ -1105,6 +1105,17 @@
                 "tab": "features",
                 "type": "boolean"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "dbGroup": "TOOLS",
+                "dbKey": "HUB_ENABLED",
+                "default": "true",
+                "description": "Hub: let people reach the services they connected (MCP connections, custom tools) through Synaplan's API and MCP server, with their own tool permissions and approvals. Nothing is relayed until a person shares a service under Apps → Hub and uses a key with a hub scope.",
+                "section": "tools",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "dbGroup": "TOOLS",
                 "dbKey": "REGISTRY_ENABLED",
@@ -1728,6 +1739,18 @@
                 "source": "database",
                 "tab": "auth",
                 "type": "boolean"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "dbGroup": "MCP",
+                "dbKey": "OIDC_CLOUD_MCP_URL",
+                "default": "",
+                "description": "MCP address of the cloud that shares this installation's sign-in (OpenCloud, Nextcloud). Used on the next call, with no restart. When PLATFORM_LINKS_OIDC_CLOUD_MCP_URL is set in the environment, that address is shown here and this field cannot change it. Leave empty to turn the paired cloud off. It only counts while the cloud itself is configured.",
+                "placeholder": "http://opencloud-mcp:8090/mcp",
+                "section": "mcp",
+                "sensitive": false,
+                "source": "database",
+                "tab": "channels",
+                "type": "text"
             },
             "PROGRESS_SHOW_MODELS": {
                 "dbGroup": "PROGRESS_NARRATION",
@@ -2538,7 +2561,8 @@
                     {
                         "fields": [
                             "MCP_CLIENT_ENABLED",
-                            "MCP_OAUTH_CONNECTORS_ENABLED"
+                            "MCP_OAUTH_CONNECTORS_ENABLED",
+                            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL"
                         ],
                         "id": "mcp",
                         "label": "MCP servers"
@@ -2661,7 +2685,8 @@
                         "fields": [
                             "FEATURE_TOOLS_REGISTRY_ENABLED",
                             "FEATURE_TOOLS_APPROVALS_ENABLED",
-                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED"
+                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED",
+                            "FEATURE_TOOLS_HUB_ENABLED"
                         ],
                         "id": "tools",
                         "label": "Tools & approvals"
@@ -3462,6 +3487,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -3824,6 +3855,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
             },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
@@ -4309,6 +4346,7 @@
             "CHAT_ARTIFACTS_ENABLED": {
                 "effectiveValue": "false",
                 "envOverride": true,
+                "envVar": "CHAT_ARTIFACTS_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4611,6 +4649,7 @@
             "FEATURE_AGENTS_ENABLED": {
                 "effectiveValue": "true",
                 "envOverride": true,
+                "envVar": "FEATURE_AGENTS_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4784,6 +4823,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -4793,6 +4838,7 @@
             "FEATURE_WORKFLOWS_BUILDER_ENABLED": {
                 "effectiveValue": "false",
                 "envOverride": true,
+                "envVar": "FEATURE_WORKFLOWS_BUILDER_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4853,6 +4899,7 @@
             "GUEST_CHAT_ENABLED": {
                 "effectiveValue": "true",
                 "envOverride": true,
+                "envVar": "GUEST_CHAT_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -5151,6 +5198,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
+            },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
                 "isSet": false,
@@ -5217,6 +5270,7 @@
             "REGISTRATION_ENABLED": {
                 "effectiveValue": "false",
                 "envOverride": true,
+                "envVar": "REGISTRATION_ENABLED",
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -6681,6 +6735,17 @@
                 "tab": "features",
                 "type": "boolean"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "dbGroup": "TOOLS",
+                "dbKey": "HUB_ENABLED",
+                "default": "true",
+                "description": "Hub: let people reach the services they connected (MCP connections, custom tools) through Synaplan's API and MCP server, with their own tool permissions and approvals. Nothing is relayed until a person shares a service under Apps → Hub and uses a key with a hub scope.",
+                "section": "tools",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "dbGroup": "TOOLS",
                 "dbKey": "REGISTRY_ENABLED",
@@ -7304,6 +7369,18 @@
                 "source": "database",
                 "tab": "auth",
                 "type": "boolean"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "dbGroup": "MCP",
+                "dbKey": "OIDC_CLOUD_MCP_URL",
+                "default": "",
+                "description": "MCP address of the cloud that shares this installation's sign-in (OpenCloud, Nextcloud). Used on the next call, with no restart. When PLATFORM_LINKS_OIDC_CLOUD_MCP_URL is set in the environment, that address is shown here and this field cannot change it. Leave empty to turn the paired cloud off. It only counts while the cloud itself is configured.",
+                "placeholder": "http://opencloud-mcp:8090/mcp",
+                "section": "mcp",
+                "sensitive": false,
+                "source": "database",
+                "tab": "channels",
+                "type": "text"
             },
             "PROGRESS_SHOW_MODELS": {
                 "dbGroup": "PROGRESS_NARRATION",
@@ -8114,7 +8191,8 @@
                     {
                         "fields": [
                             "MCP_CLIENT_ENABLED",
-                            "MCP_OAUTH_CONNECTORS_ENABLED"
+                            "MCP_OAUTH_CONNECTORS_ENABLED",
+                            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL"
                         ],
                         "id": "mcp",
                         "label": "MCP servers"
@@ -8237,7 +8315,8 @@
                         "fields": [
                             "FEATURE_TOOLS_REGISTRY_ENABLED",
                             "FEATURE_TOOLS_APPROVALS_ENABLED",
-                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED"
+                            "FEATURE_TOOLS_CUSTOM_HTTP_ENABLED",
+                            "FEATURE_TOOLS_HUB_ENABLED"
                         ],
                         "id": "tools",
                         "label": "Tools & approvals"
@@ -9142,6 +9221,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -9504,6 +9589,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
             },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
@@ -10376,6 +10467,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -10738,6 +10835,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
             },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
@@ -11628,6 +11731,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -11990,6 +12099,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
             },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
@@ -12946,6 +13061,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -13308,6 +13429,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
             },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,
@@ -14264,6 +14391,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_TOOLS_HUB_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "FEATURE_TOOLS_REGISTRY_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -14626,6 +14759,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "false"
+            },
+            "PLATFORM_LINKS_OIDC_CLOUD_MCP_URL": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": ""
             },
             "PROGRESS_SHOW_MODELS": {
                 "isMasked": false,

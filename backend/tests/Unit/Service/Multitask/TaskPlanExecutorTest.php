@@ -1199,8 +1199,8 @@ final class TaskPlanExecutorTest extends TestCase
     {
         $mentions = $this->createMock(ConnectedSystemMention::class);
         $mentions->expects(self::once())
-            ->method('mentioned')
-            ->with(7, 'Finde die Notion Seite', self::callback(static fn (array $classification): bool => 'general' === ($classification['topic'] ?? null)))
+            ->method('namedOrContinued')
+            ->with(7, self::callback(static fn (Message $message): bool => 'Finde die Notion Seite' === $message->getText()), self::callback(static fn (array $classification): bool => 'general' === ($classification['topic'] ?? null)))
             ->willReturn(true);
         $this->modelConfigService->method('getEffectiveUserIdForMessage')->willReturn(7);
 

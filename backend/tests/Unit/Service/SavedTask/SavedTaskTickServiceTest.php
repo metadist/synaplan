@@ -6,7 +6,6 @@ namespace App\Tests\Unit\Service\SavedTask;
 
 use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
-use App\Repository\ConfigRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Service\SavedTask\SavedTaskConfig;
@@ -91,7 +90,6 @@ final class SavedTaskTickServiceTest extends TestCase
 
         return new SavedTaskTickService(
             $config,
-            $this->createStub(ConfigRepository::class),
             $tasks,
             $runs,
             $runner,

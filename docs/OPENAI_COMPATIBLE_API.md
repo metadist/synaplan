@@ -428,11 +428,12 @@ scopes existed, and any key you create without choosing scopes) keeps **full
 access**, exactly as before, and so does a webhook-only key. Your current
 integrations are unaffected — nothing that worked yesterday stops working.
 
-The only keys that are restricted today are the ones minted when a user pairs a
-[Synaplan Desktop](./DESKTOP.md) computer: those are limited to a small
-`desktop:*` scope set (chat, MCP, files, jobs) so a lost laptop can be revoked
-without exposing the whole account. If you never pair a desktop computer, you
-never see a scoped key.
+A key is restricted when it was minted for one purpose: pairing a
+[Synaplan Desktop](./DESKTOP.md) computer limits it to a small `desktop:*`
+scope set (chat, MCP, files, jobs) so a lost laptop can be revoked without
+exposing the whole account, and the choices on the key form (**Apps → API &
+developers**) limit it to what you ticked. Full access never includes the
+[hub](./HUB.md), which needs `hub:read` or `hub:write`.
 
 ## Error Format
 

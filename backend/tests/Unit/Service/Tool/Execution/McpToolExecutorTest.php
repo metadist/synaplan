@@ -23,6 +23,7 @@ use App\Service\Tool\ToolSource;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\HttpClient\Exception\TimeoutException;
 
 final class McpToolExecutorTest extends TestCase
 {
@@ -83,6 +84,36 @@ final class McpToolExecutorTest extends TestCase
         self::assertSame('timed out', $result->text);
         self::assertSame(504, $result->details['httpStatus']);
         self::assertTrue($result->details['transport']);
+        self::assertArrayNotHasKey('timedOut', $result->details, 'a status from the server is not our timeout');
+    }
+
+    public function testAClientTimeoutIsMarkedAsOne(): void
+    {
+        $client = $this->createStub(McpClient::class);
+        $client->method('callTool')->willThrowException(new McpClientException('MCP request failed: Idle timeout reached', 0, new TimeoutException('Idle timeout reached')));
+        $result = (new McpToolExecutor($client, $this->servers($this->server())))->execute(
+            $this->descriptor(ToolSource::Mcp, 'search', ['serverId' => 1, 'tool' => 'search']),
+            $this->invocation(ToolChannel::HUB, 'search'),
+        );
+
+        self::assertTrue($result->isError);
+        self::assertSame([true, true], [$result->details['transport'], $result->details['timedOut']]);
+    }
+
+    public function testArgumentsTheServerRefusedAreTheToolsErrorNotTheConnections(): void
+    {
+        $client = $this->createStub(McpClient::class);
+        $client->method('callTool')->willThrowException(new McpClientException('Invalid params: limit must be at most 100', rpcCode: McpClientException::INVALID_PARAMS));
+        $executor = new McpToolExecutor($client, $this->servers($this->server()));
+        $result = $executor->execute(
+            $this->descriptor(ToolSource::Mcp, 'search', ['serverId' => 1, 'tool' => 'search']),
+            $this->invocation(ToolChannel::MCP_FETCH, 'search'),
+        );
+
+        self::assertTrue($result->isError);
+        self::assertSame('Invalid params: limit must be at most 100', $result->text);
+        self::assertTrue($result->details['toolError']);
+        self::assertArrayNotHasKey('transport', $result->details);
     }
 
     public function testResumeTurnsAToolErrorIntoTheOldSentence(): void

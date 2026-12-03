@@ -42,12 +42,14 @@ use Symfony\Contracts\Service\Attribute\Required;
  * Runs an approved tool call under the owner's identity.
  *
  * Saved Task runs are handed to {@see ResumeSavedTaskRunCommandHandler}, which
- * re-executes the waiting node inside the DAG. Interactive requests are
- * executed here directly (custom HTTP and MCP tools); the outcome is written to
- * BRESULTREF and published on the owner's realtime channel so the inbox and the
- * chat card can show it. Chat approvals additionally continue the thread with
- * a one-sentence follow-up ({@see ChatApprovalContinuationService}, Q1).
- * Every failure marks the row `failed` — an approved row must never stay
+ * re-executes the waiting node inside the DAG. Hub calls stay approved until
+ * their client asks again ({@see \App\Service\Hub\HubApprovals}); the expiry
+ * sweep ends the ones nobody asked for again. Interactive requests are
+ * executed here directly (custom HTTP and MCP tools); the outcome is written
+ * to BRESULTREF and published on the owner's realtime channel so the inbox
+ * and the chat card can show it. Chat approvals additionally continue the
+ * thread with a one-sentence follow-up ({@see ChatApprovalContinuationService},
+ * Q1). Every failure marks the row `failed` — an approved row must never stay
  * `approved` forever, and a chat row must never claim `executed` for a tool
  * this handler cannot run.
  */
@@ -95,6 +97,11 @@ final readonly class ResumeApprovalCommandHandler
         }
 
         $reference = ApprovalReference::parse($approval->getRequestedBy());
+        // The client that asked through the hub holds the real arguments (the
+        // row keeps them redacted) and runs the call when it asks again.
+        if (ApprovalReference::KIND_HUB === $reference->kind) {
+            return;
+        }
         if (ApprovalReference::KIND_TASK_RUN === $reference->kind && null !== $reference->runId && null !== $reference->nodeId) {
             $this->bus->dispatch(new ResumeSavedTaskRunCommand($reference->runId, $reference->nodeId, (int) $approval->getId()));
 
@@ -204,8 +211,9 @@ final readonly class ResumeApprovalCommandHandler
      */
     private function finish(ToolOutcome $outcome): array
     {
-        if (ToolOutcomeKind::Failed === $outcome->kind) {
-            throw new \RuntimeException($outcome->resultText);
+        // Only a call that ran is executed: a refusal (a Block that came after the approval) did not run.
+        if (ToolOutcomeKind::Done !== $outcome->kind) {
+            throw new \RuntimeException('' !== $outcome->resultText ? $outcome->resultText : 'The tool did not run.');
         }
         $ref = $outcome->details['ref'] ?? '';
         $summary = $outcome->details['summary'] ?? '';

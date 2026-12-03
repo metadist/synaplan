@@ -3,7 +3,7 @@
 
 # External Connections
 
-> **In this guide:** How to connect external cloud storage, calendars, mailboxes, and issue trackers so Synaplan's multi-task planner and Saved Tasks can read live data (`email_search`, `mcp_fetch`) and deliver generated files, emails, and calendar events (`nextcloud`, `folder`, `calendar`, `dropbox`, `outlook`, `mcp_action`).
+> **In this guide:** The file apps for OpenCloud, Nextcloud, and ownCloud.online (watches and RAG), and how to connect calendars, mailboxes, and issue trackers so the planner and Saved Tasks can read live data (`email_search`, `mcp_fetch`) and deliver generated files, emails, and calendar events (`nextcloud`, `folder`, `calendar`, `dropbox`, `outlook`, `mcp_action`).
 
 Connections let Synaplan reach systems you own — to read from them (Microsoft 365
 mail, IMAP mailboxes, MCP servers) or to deliver results into them (a cloud
@@ -13,21 +13,60 @@ chat plans, saved tasks, and file delivery then use it.
 Credentials are stored in Synaplan's encrypted credential vault (`BCREDENTIALS`) and are never
 returned by the API. Deleting a connection also deletes its credential.
 
+Your MCP connections and custom tools can also be reached from your own apps
+and AI clients, through Synaplan and as you: see [Hub](HUB.md).
+
 | Connection | Auth Mechanism | Channel Word / Tool | Direction |
 | ---------- | -------------- | ------------------- | --------- |
+| **[File apps](#file-apps-opencloud-nextcloud-owncloudonline)** | A Synaplan account per person. One shared key does not include watches | watches, knowledge folders | Read files into RAG; optional task on new files |
 | **[Nextcloud / ownCloud / WebDAV](#nextcloud--owncloud--generic-webdav-folder-delivery)** | App password | `nextcloud` / `folder` | Write (deliver generated files) |
 | **[CalDAV Calendar](#caldav-calendar-event-delivery)** | App password | `calendar` | Write (idempotent `.ics` event delivery) |
 | **[Dropbox](#dropbox-folder-delivery)** | OAuth 2.0 (offline refresh) | `dropbox` | Write (deliver generated files) |
 | **[Microsoft 365](#microsoft-365)** | OAuth 2.0 (Microsoft Graph) | `email_search`, `outlook`, `Mail.Send` | Read mail + Write calendar events + Send mail |
 | **[Jira & Confluence](#jira--confluence-via-mcp)** | Atlassian OAuth (hosted MCP) | `mcp_fetch`, `mcp_action` | Read pages/tickets + Opt-in write |
+| **[Paired cloud (OpenCloud)](#the-paired-cloud-built-in-mcp-connection)** | Your Synaplan sign-in (shared identity provider), set up by the administrator | `mcp_fetch`, `mcp_action` | Read spaces/files + Opt-in write |
 
 ---
 
+## File apps (OpenCloud, Nextcloud, ownCloud.online)
+
+These three apps are how Synaplan works inside the file store. The files
+stay there. Synaplan receives a copy when the person asks, and keeps a
+knowledge folder searchable (RAG) when they watch a folder or a file.
+
+| App | Where it runs | Repository |
+| --- | ------------- | ---------- |
+| OpenCloud | OpenCloud 8.1 or newer (shared login, or one API key) | [synaplan-opencloud](https://github.com/metadist/synaplan-opencloud) |
+| Nextcloud | Nextcloud 33–35 | [synaplan-nextcloud](https://github.com/metadist/synaplan-nextcloud) |
+| ownCloud.online | ownCloud.online 11.0 | [synaplan-owncloud-online](https://github.com/metadist/synaplan-owncloud-online) |
+
+From a file, a person can summarize, translate, or ask a question. Adding
+the file to a knowledge folder (Nextcloud: **Add to Knowledge**; OpenCloud
+and ownCloud.online: **Make searchable by AI**) is what makes chat able to find
+it. Chat in Synaplan, and chat inside the file app, search that folder.
+Extraction, embeddings, and search are the pipeline in [RAG.md](RAG.md).
+
+**Watch** a folder or a file and the app keeps that knowledge up to date.
+New and changed files become searchable in the knowledge folder the person
+picked. The same dialog can instead run one of their saved tasks on new
+files. Synaplan stores the watch (`cloud:watch`). The app notices changes
+and uploads what Synaplan asks for. Each person also chooses a read ceiling:
+only what they watch, also folders they allow, or all of their files.
+
+A watch belongs to one Synaplan person. OpenCloud refuses the watch routes
+when the installation uses one shared key (`403`, `watch_shared_key`):
+watching needs each person signed in to Synaplan. Nextcloud and
+ownCloud.online hide watches in that mode as well. Summarize, translate,
+and chat can still use the shared key.
+
+The WebDAV connection in the next section delivers a file Synaplan generated
+into a folder. Watches and search live in these apps.
+
 ## Nextcloud / ownCloud / generic WebDAV (folder delivery)
 
-Delivers files into a folder on your own cloud. One adapter covers Nextcloud,
+Delivers a generated file into a folder on your own cloud. One adapter covers Nextcloud,
 ownCloud and any WebDAV server — Nextcloud is a preset, not a separate
-integration.
+integration. Search and watches are the [file apps](#file-apps-opencloud-nextcloud-owncloudonline) above.
 
 **Setup (Nextcloud preset):**
 
@@ -211,6 +250,51 @@ connections it may use, does not call Atlassian.
   ticket for this bug" — governed by the tool permissions of the connection
   (below).
 
+## The paired cloud (built-in MCP connection)
+
+When your administrator runs a cloud (OpenCloud) on the same sign-in as
+Synaplan and has set its MCP address, the cloud is already there under
+**Manage → Connections → MCP Servers**: marked as set up by your administrator,
+with no address, key or sign-in to enter. Synaplan calls it with your own
+sign-in, so you see exactly what you may see in the cloud.
+
+- Ask in chat: "list my OpenCloud spaces", "what is in the Marketing space?".
+- You can turn the connection off and on and set its tool permissions (below).
+  You cannot edit or delete it.
+- It works while you are signed in in the browser. A Saved Task on a schedule,
+  an API key or a messaging channel does not carry your sign-in: the cloud is
+  not offered there. If chat says to sign in again, do that and repeat the
+  request.
+- A tool set to **Approve** does not run on this connection yet: the approved
+  call is carried out outside your browser session. Set a tool you trust to
+  **Auto**, or leave it blocked.
+
+Operators set the address with `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`, or,
+when that variable is empty, on **Manage → Connections → MCP Servers** (and
+under Admin → System settings → Inbound Channels → MCP servers). A saved
+address is used on the next call, with no restart. When the variable is set,
+the page shows that address and does not offer another. See
+[Administration](ADMIN.md) ("A cloud that shares Synaplan's identity
+provider").
+
+## How chat calls a connection's tools (every MCP connection)
+
+- The planner reads each tool as the server describes it: every argument with
+  its type, and the full input schema (nested fields, allowed values) for the
+  connection your message names and for tools with nested arguments.
+- When the server refuses a call because of its arguments, Synaplan reads the
+  server's error, corrects the arguments once with the model for tool work
+  (default model **TOOLS**, else **PLAN**) and asks again. The step's card
+  shows "Searching again…"; its details show the call that ran. A write
+  (`mcp_action`) is never repeated.
+- The same happens when a server answers but ignores fields its schema does
+  not have, since that answer may not be the one you asked for.
+- When a server sends structured data with its answer, the answer step reads
+  it too, not only the server's text summary.
+- A follow-up in the same chat ("and sorted by playing time?") is planned
+  with the connection the turn before used, and the planner sees the calls
+  that answered it.
+
 ## Tool permissions (every MCP connection)
 
 Open a connection's **Permissions** (Notion: **Apps → Notion → Permissions**;
@@ -248,6 +332,9 @@ you made; tools you had left untouched on such a server now ask.
   **Auto** runs.
 - Arguments that delete page content escalate to **Approve** for that call,
   whatever the tool is set to.
+- An approval does not outlast a **Block**: if the tool is blocked (on the
+  connection, by a group policy or by the instance default) by the time the
+  approved call runs, it does not run.
 - A **Save to Notion** step follows the permission of Notion's `create-pages`
   tool: Block refuses it before any file is uploaded, Approve makes a saved
   task wait for approval (even when the step allows unattended runs) and
@@ -262,6 +349,17 @@ you made; tools you had left untouched on such a server now ask.
 the instance default for its tools. A group policy and an agent policy can
 only tighten it: a tool a group blocks shows as locked in the list and cannot
 be raised there.
+
+## Use a connection from other apps (Hub)
+
+Your own MCP connections and custom tools can also be used from your scripts
+and AI clients, through Synaplan: open **Apps → Hub**, choose **Read only** or
+**Read and write** for a service, and create a key with a hub choice under
+**Apps → API & developers**. Synaplan then calls the service as you, with the
+permissions above: Block never runs, Approve waits for you under
+**Approvals**. Connections someone shares with you and the paired cloud are
+not shared this way. The whole flow, the REST and MCP addresses and the
+limits are in [Hub](HUB.md).
 
 ## Status of a connection
 

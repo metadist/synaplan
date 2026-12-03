@@ -10,6 +10,31 @@ use PHPUnit\Framework\TestCase;
 
 final class McpClientConfigTest extends TestCase
 {
+    private string|false $savedGetenv = false;
+
+    private mixed $savedEnv = null;
+
+    private bool $hadEnv = false;
+
+    protected function setUp(): void
+    {
+        $key = McpClientConfig::ENV_OIDC_CLOUD_MCP_URL;
+        $this->savedGetenv = getenv($key);
+        $this->hadEnv = \array_key_exists($key, $_ENV);
+        $this->savedEnv = $_ENV[$key] ?? null;
+    }
+
+    protected function tearDown(): void
+    {
+        $key = McpClientConfig::ENV_OIDC_CLOUD_MCP_URL;
+        if ($this->hadEnv) {
+            $_ENV[$key] = $this->savedEnv;
+        } else {
+            unset($_ENV[$key]);
+        }
+        putenv(false === $this->savedGetenv ? $key : $key.'='.$this->savedGetenv);
+    }
+
     public function testOAuthConnectorsDefaultOffAndSurviveAnOperatorOverride(): void
     {
         $repo = $this->createMock(ConfigRepository::class);
@@ -28,5 +53,34 @@ final class McpClientConfigTest extends TestCase
             static fn (int $owner, string $group, string $key): ?string => 0 === $owner && 'OAUTH_CONNECTORS_ENABLED' === $key ? '0' : null
         );
         self::assertFalse((new McpClientConfig($off))->isOAuthConnectorsEnabled());
+    }
+
+    public function testABlankOrInvalidPairedCloudAddressIsRefusedAndARealOneIsKept(): void
+    {
+        $this->withoutPinnedAddress();
+
+        self::assertNull(McpClientConfig::problemWith(McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL, ''));
+        self::assertNull(McpClientConfig::problemWith(McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL, 'http://opencloud-mcp:8090/mcp'));
+        self::assertNotNull(McpClientConfig::problemWith(McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL, 'not a url'));
+        self::assertNull(McpClientConfig::problemWith('MCP_CLIENT_ENABLED', 'true'));
+    }
+
+    public function testTheEnvironmentAddressBlocksAManualSave(): void
+    {
+        $this->withoutPinnedAddress();
+        putenv(McpClientConfig::ENV_OIDC_CLOUD_MCP_URL.'=http://opencloud-mcp:8090/mcp');
+
+        try {
+            self::assertSame('http://opencloud-mcp:8090/mcp', McpClientConfig::pinnedOidcCloudMcpUrl());
+            self::assertNotNull(McpClientConfig::problemWith(McpClientConfig::FIELD_OIDC_CLOUD_MCP_URL, 'http://10.1.2.3:8090/mcp'));
+        } finally {
+            $this->withoutPinnedAddress();
+        }
+    }
+
+    private function withoutPinnedAddress(): void
+    {
+        unset($_ENV[McpClientConfig::ENV_OIDC_CLOUD_MCP_URL], $_SERVER[McpClientConfig::ENV_OIDC_CLOUD_MCP_URL]);
+        putenv(McpClientConfig::ENV_OIDC_CLOUD_MCP_URL);
     }
 }
