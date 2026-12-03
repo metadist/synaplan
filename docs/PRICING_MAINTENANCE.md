@@ -309,6 +309,17 @@ Google's [deprecations page](https://ai.google.dev/gemini-api/docs/deprecations)
 
 Retired ahead of the redirect, via the registry, no migration. A stored binding follows `BSUCCESSORID`. The long-context tier for `gemini-2.5-pro` left `CONTEXT_PRICING` with the last live row. A request that already ran keeps the cost stored on its usage row; new requests follow the successor. The image-comparison fallback in `GoogleVision` moved to `gemini-3.8-flash`.
 
+### Gemini 4 Argon (redirect 2026-12-15)
+
+Google deprecated `gemini-4-argon` by mail on 2026-12-02 and on its [deprecations page](https://aistudio.google.com/docs/deprecations#gemini-4-models). From **2026-12-15** it is no longer selectable in AI Studio, and every API request to `gemini-4-argon` routes to `gemini-4-carbon`, billed at Carbon's rates. Both share the request schema, the 1M context, 65,536 output tokens, thinking levels low / medium / high, the tools and the $4 / $20 price (cache $0.20). Carbon can spend more thinking tokens per turn; Google names Gemini 4 Neon for faster, cheaper turns.
+
+| BID | Model | `providerId` | Successor |
+| --- | ----- | ------------ | --------- |
+| 400 | Gemini 4 Argon | `gemini-4-argon` | `google:gemini-4-carbon:chat` (BID 433) |
+| 401 | Gemini 4 Argon (Vision) | `gemini-4-argon` | `google:gemini-4-carbon:pic2text` (BID 434) |
+
+Retired ahead of the redirect, via the registry, no migration. A stored binding follows `BSUCCESSORID`, so a chat that ran on Argon keeps working on Carbon without a settings change, and nobody sees Carbon answers under the Argon name. The Argon entry in `ScheduledPriceSteps` stays until the step is folded in, so a usage row billed off the stored Argon price is still priced correctly.
+
 ## Maintenance links
 
 **Official provider price pages** (use these first — step 2 of the playbook):
