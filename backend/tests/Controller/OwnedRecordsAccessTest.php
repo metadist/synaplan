@@ -82,7 +82,8 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
         'api_saved_prompts_delete' => ['DELETE', '/api/v1/saved-prompts/{saved}', null, 200, false],
         'api_mcp_servers_update' => ['PATCH', '/api/v1/mcp-servers/{server}', '{"enabled":false}', 200, true],
         'api_mcp_servers_test' => ['POST', '/api/v1/mcp-servers/{server}/test', null, 200, false],
-        // 403: OAuth connectors are off for the installation; the server is looked up first, a stranger gets 404.
+        // 403: OAuth connectors are off for the installation, or MCP calls are off for the account (the fixture turns
+        // them off); the server is looked up first, a stranger gets 404.
         'api_mcp_servers_oauth_start' => ['POST', '/api/v1/mcp-servers/{server}/oauth/start', '{}', 403, false, [404]],
         'api_mcp_servers_oauth_disconnect' => ['POST', '/api/v1/mcp-servers/{server}/oauth/disconnect', null, 200, false],
         'api_mcp_tool_permissions_list' => ['GET', '/api/v1/mcp-servers/{server}/tools', null, 200, false],
@@ -93,6 +94,9 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
         'app_usermemory_updatememory' => ['PUT', '/api/v1/user/memories/{memory}', '{"value":"Changed value"}', 200, false, [400, 404]],
         'app_usermemory_deletememory' => ['DELETE', '/api/v1/user/memories/{memory}', null, 200, false, [400, 404]],
     ];
+
+    /** Statuses that refuse a stranger unless a row names its own. */
+    private const REFUSED = [403, 404];
 
     /**
      * Placeholders that name a record of the account, not a number inside it.
@@ -135,12 +139,12 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
     public function testAStrangerIsRefusedAndTheOwnerIsNot(string $route): void
     {
         $row = self::MATRIX[$route];
-        self::assertNotContains($row[3], $row[5] ?? [403, 404], 'The owner\'s status is also a refusal, so the row proves nothing.');
+        self::assertNotContains($row[3], $row[5] ?? self::REFUSED, 'The owner\'s status is also a refusal, so the row proves nothing.');
         $owner = $this->account('owner');
         $stranger = $this->account('stranger');
 
         $this->send($route, $owner['ids'], $stranger['user']);
-        $this->assertRefused($row[5] ?? [403, 404], $owner['marker']);
+        $this->assertRefused($row[5] ?? self::REFUSED, $owner['marker']);
 
         $this->send($route, $owner['ids'], $owner['user']);
         $this->assertAnswered($row[3], $row[4] ? $owner['marker'] : null);
@@ -167,7 +171,7 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
         $outer = self::recordIds($row[1])[0];
 
         $this->send($route, [$outer => $stranger['ids'][$outer]] + $owner['ids'], $stranger['user']);
-        $this->assertRefused($row[5] ?? [403, 404], $owner['marker']);
+        $this->assertRefused($row[5] ?? self::REFUSED, $owner['marker']);
 
         $this->send($route, $stranger['ids'], $stranger['user']);
         $this->assertAnswered($row[3], null);
@@ -229,6 +233,9 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
         $body = $this->client->getInternalResponse()->getContent();
 
         self::assertContains($status, $statuses, 'The stranger was not refused: '.$status.' '.$body);
+        if (400 === $status) {
+            self::assertStringContainsString('not found', $body, 'A 400 counts as a refusal only when it says the record was not found.');
+        }
         self::assertStringNotContainsString($ownersText, $body, 'The refusal shows the owner\'s text.');
     }
 
@@ -270,8 +277,9 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
         $definition = AgentDefinition::defaults()->toArray();
         $agent = $this->persistEntity(new Agent($userId, (int) $agentPrompt->getId(), 'probe-'.bin2hex(random_bytes(5)), 'Agent '.$marker, $definition));
         $version = $this->persistEntity(new AgentVersion((int) $agent->getId(), 1, $definition, 'Published instruction '.$marker, $userId));
-        // Published but not shared: clone and export then reach the access
-        // check, which a draft would never pass for a stranger.
+        // Published but not shared: only the access check stops a stranger's
+        // clone. A draft is also refused after that check, so a dropped check
+        // would go unnoticed. Export answers the owner 200 only when published.
         $agent->setPublishedVersionId($version->getId())->setStatus(Agent::STATUS_PUBLISHED);
         $this->em->flush();
 
