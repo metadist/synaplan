@@ -151,6 +151,36 @@ final class WhisperClientTest extends PluginTestCase
         self::assertStringNotContainsString('name="prompt"', $sent[1]);
     }
 
+    public function testASegmentOfOnlyListedWordsIsAskedAgainEvenInALongAnswer(): void
+    {
+        [$result, $sent] = $this->exchange(['stt_words' => 'Synaplan, OpenTalk, Jitsi'], [
+            self::body([[0.0, 2.0, ' Wir testen heute'], [2.0, 4.0, ' Synaplan, OpenTalk, Jitsi.'], [4.0, 9.0, ' und das klappt richtig gut mit allen.']]) + ['duration' => 9.0],
+            self::body([[0.0, 2.0, ' Wir testen heute'], [2.0, 4.0, ' Sinaplan, Open Talk, Jitsi.'], [4.0, 9.0, ' und das klappt richtig gut mit allen.']]) + ['duration' => 9.0],
+        ]);
+
+        self::assertCount(2, $sent, 'Ten words in nine seconds pass the rate, but a dropped echo may have been said.');
+        self::assertSame('Wir testen heute Sinaplan, Open Talk, Jitsi. und das klappt richtig gut mit allen.', $result['text']);
+    }
+
+    public function testAServerTypedOnThePageGetsTheKeyOnlyOnTheSavedHost(): void
+    {
+        $sent = [];
+        $http = new MockHttpClient(function (string $method, string $url, array $options) use (&$sent): MockResponse {
+            $sent[] = ['url' => $url, 'key' => in_array('Authorization: Bearer k-123', $options['headers'], true)];
+
+            return new MockResponse((string) json_encode(self::body([[0.0, 1.0, ' Hallo']])));
+        });
+        $client = new WhisperClient($http, $this->settings(['stt_api_key' => 'k-123']), new NullLogger());
+
+        foreach (['http://STT.test:80', 'http://other.test', 'https://stt.test', 'http://stt.test:8080', 'not a url'] as $url) {
+            $client->recognize('OggS', 'de', null, $url);
+        }
+        $client->recognize('OggS', 'de');
+
+        self::assertSame([true, false, false, false, false, true], array_column($sent, 'key'));
+        self::assertSame('http://other.test/v1/audio/transcriptions', $sent[1]['url']);
+    }
+
     public function testTheLengthOfAWavWindowCountsWhenTheServerDoesNotSayIt(): void
     {
         $wav = 'RIFF'.pack('V', 36 + 224000).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 16000, 32000, 2, 16).'data'.pack('V', 224000).str_repeat("\0", 224000);

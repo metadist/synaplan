@@ -216,7 +216,11 @@ function adminCard(base, status, onSaved, kit, speechUi, notice = '') {
     h,
     base,
     t,
-    () => ({ language: picker.values().default_language || 'auto', ...sttFields.values() }),
+    () => ({
+      language: picker.values().default_language || 'auto',
+      stt_url: stt.input.value,
+      ...sttFields.values(),
+    }),
     languageName
   )
   const folder = textField('syn-folder', t('default_folder'), s.default_folder, '')

@@ -30,7 +30,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 final class AdminController extends AbstractController
 {
     /** The speech settings "Try it" takes from the page, saved or not. */
-    private const TRY_FIELDS = ['stt_server', 'stt_model', 'stt_quality', 'stt_words'];
+    private const TRY_FIELDS = ['stt_url', 'stt_server', 'stt_model', 'stt_quality', 'stt_words'];
 
     public function __construct(
         private readonly Settings $settings,
@@ -103,6 +103,7 @@ final class AdminController extends AbstractController
         properties: [
             new OA\Property(property: 'audio', type: 'string', format: 'binary', description: 'At most 2 MiB; the plugin page sends 16 kHz mono WAV'),
             new OA\Property(property: 'language', type: 'string', example: 'auto'),
+            new OA\Property(property: 'stt_url', type: 'string', example: 'http://stt.example:8080', description: 'The saved API key goes along only when this has the saved server\'s scheme, host and port'),
             new OA\Property(property: 'stt_server', type: 'string', enum: SpeechOptions::SERVERS),
             new OA\Property(property: 'stt_model', type: 'string', example: 'whisper'),
             new OA\Property(property: 'stt_quality', type: 'string', enum: SpeechOptions::QUALITIES),

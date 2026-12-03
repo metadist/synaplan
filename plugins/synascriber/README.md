@@ -24,10 +24,10 @@ Under **Speech** on **Admin → Meeting notes**:
 | **Server type** | **whisper.cpp** (the openDesk speech server) or **OpenAI-compatible API** (vLLM or a cloud service). An install from before plugin 0.5.0 keeps working: a model name other than `whisper` counts as an API. |
 | **Model name** | For an API only. whisper.cpp loads its model when it starts. |
 | **Quality** | For whisper.cpp only: **Fast**, **Balanced** or **Accurate**. Accurate is about twice the work, so on a server without a graphics card, captions can lag. On an API, the model sets the quality. |
-| **Words to recognise** | Names, products and terms, separated by commas, at most 600 characters, so the server spells them right. Whisper sometimes leaves out speech that repeats these words. When an answer comes back empty, as only these words, or much shorter than the speech, Synaplan asks once more without them and keeps the longer answer. |
+| **Words to recognise** | Names, products and terms, separated by commas, at most 600 characters, so the server spells them right. Whisper sometimes leaves out speech that repeats these words. When an answer comes back empty, with a part that is only these words, or much shorter than the speech, Synaplan asks once more without them and keeps the longer answer. |
 | **Offered languages** | Any of Whisper's 100 languages, found by name, and **Detect automatically**. How well a language works depends on the model. The openDesk model is tuned for German. |
 | **Default language** | One of the offered languages. |
-| **Try it** | Records 10 seconds or takes an audio file. It sends the recording with the values on the page, saved or not, in the default language. It shows the text, how long the answer took, and the language the server heard. It saves nothing. |
+| **Try it** | Records 10 seconds or takes an audio file. It sends the recording with the values on the page, saved or not, in the default language, to the server address on the page. It shows the text, how long the answer took, and the language the server heard. It saves nothing. The saved API key goes only to the saved server, not to a new address you have typed. |
 
 **Detect automatically** lets the server pick the language for every short window. That is less reliable than a set language, so offer it for meetings in more than one language. whisper.cpp gets `language=auto`. Without it, the openDesk server would assume German. An API gets no language and detects one itself.
 

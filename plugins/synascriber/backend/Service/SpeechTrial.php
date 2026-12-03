@@ -21,7 +21,7 @@ final readonly class SpeechTrial
     }
 
     /**
-     * @param array<string, mixed> $values unsaved stt_server, stt_model, stt_quality, stt_words
+     * @param array<string, mixed> $values unsaved stt_url, stt_server, stt_model, stt_quality, stt_words
      *
      * @return array{text: string, dropped: string|null, language: string|null, ms: int}
      *
@@ -35,9 +35,10 @@ final readonly class SpeechTrial
             throw new \InvalidArgumentException(sprintf('Language "%s" is not supported.', $language));
         }
         $options = SpeechOptions::fromSettings($this->settings)->with($values);
+        $url = array_key_exists('stt_url', $values) ? Settings::url((string) $values['stt_url'], 'stt_url') : null;
 
         $started = hrtime(true);
-        $result = $this->whisper->recognize($audio, $language, $options);
+        $result = $this->whisper->recognize($audio, $language, $options, $url);
 
         return [
             'text' => $result['text'],

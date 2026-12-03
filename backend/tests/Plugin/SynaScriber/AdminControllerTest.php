@@ -29,6 +29,8 @@ final class AdminControllerTest extends PluginTestCase
     /** @var list<string> bodies of the requests to the speech server */
     private array $sent = [];
     /** @var list<string> */
+    private array $urls = [];
+    /** @var list<string> */
     private array $files = [];
     private Settings $saved;
 
@@ -51,6 +53,7 @@ final class AdminControllerTest extends PluginTestCase
         $http = new MockHttpClient(function (string $method, string $url, array $options) use ($speechStatus): MockResponse {
             if (str_ends_with($url, '/v1/audio/transcriptions')) {
                 $this->sent[] = self::drain($options['body'] ?? '');
+                $this->urls[] = $url;
             }
             $heard = ['language' => 'de', 'segments' => [['text' => ' Guten Tag', 'end' => 1.0, 'no_speech_prob' => 0.0, 'avg_logprob' => -0.2]]];
 
@@ -137,6 +140,23 @@ final class AdminControllerTest extends PluginTestCase
         $this->controller()->trySpeech($this->recording([]), self::admin());
 
         self::assertStringContainsString('name="language"'."\r\n\r\n".'auto'."\r\n", $this->sent[0]);
+    }
+
+    public function testAServerAddressTypedButNotSavedIsTried(): void
+    {
+        $response = $this->controller(['stt_url' => ''])->trySpeech($this->recording(['stt_url' => 'http://new.test/']), self::admin());
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['http://new.test/v1/audio/transcriptions'], $this->urls);
+        self::assertSame('', $this->saved->sttUrl(), 'Trying saves nothing.');
+    }
+
+    public function testATypedAddressThatIsNoUrlIsRefused(): void
+    {
+        $response = $this->controller()->trySpeech($this->recording(['stt_url' => 'ftp://stt.test']), self::admin());
+
+        self::assertSame(422, $response->getStatusCode());
+        self::assertSame([], $this->sent);
     }
 
     public function testWithoutARecordingNothingIsSent(): void

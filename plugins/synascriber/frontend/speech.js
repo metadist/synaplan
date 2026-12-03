@@ -306,20 +306,29 @@ export function tryCard(h, base, t, read, name) {
   }
 
   let recorder = null
+  // While the browser asks for the microphone, a second click must not
+  // open a second one.
+  let asking = false
   const stop = () => {
     if (recorder && recorder.state === 'recording') recorder.stop()
   }
   record.addEventListener('click', async () => {
+    if (asking) return
     if (recorder) {
       stop()
       return
     }
+    asking = true
+    record.disabled = true
     let stream
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch {
       say(t('try_mic_denied'), true)
       return
+    } finally {
+      asking = false
+      record.disabled = false
     }
     const chunks = []
     recorder = new MediaRecorder(stream)

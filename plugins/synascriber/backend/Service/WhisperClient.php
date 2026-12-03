@@ -55,28 +55,33 @@ final readonly class WhisperClient
      * and the language the server names, if it does.
      *
      * @param SpeechOptions|null $options null: the saved settings
+     * @param string|null        $url     null: the saved server; else a server typed on the admin page,
+     *                                    which gets the saved API key only on the saved server's host
      *
      * @return array{text: string, dropped: string|null, speechEndMs: int|null, segmentEndsMs: list<int>, language: string|null}
      */
-    public function recognize(string $audio, string $language, ?SpeechOptions $options = null): array
+    public function recognize(string $audio, string $language, ?SpeechOptions $options = null, ?string $url = null): array
     {
-        $base = $this->settings->sttUrl();
+        $saved = $this->settings->sttUrl();
+        $base = $url ?? $saved;
         if ('' === $base) {
             throw new SessionException('not_configured', 'No speech-to-text server is set.', 503);
         }
+        $headers = null === $url || self::sameServer($url, $saved) ? $this->authorization() : [];
         $options ??= SpeechOptions::fromSettings($this->settings);
 
-        $body = $this->transcribe($base, $audio, $options->fields($language));
-        $result = $this->filter($body, $options);
-        if (!$options->lostSpeech($result['text'], self::seconds($body, $audio))) {
+        $body = $this->transcribe($base, $headers, $audio, $options->fields($language));
+        [$result, $echoed] = $this->filter($body, $options);
+        if (!$echoed && !$options->lostSpeech($result['text'], self::seconds($body, $audio))) {
             return $result;
         }
 
-        // The words to recognise can make Whisper skip what was said: ask once
-        // without them, and keep whichever answer holds more speech.
+        // The words to recognise can make Whisper skip what was said, and a
+        // segment dropped as their echo may have been said: ask once without
+        // them, and keep whichever answer holds more speech.
         $plain = $options->withoutWords();
         try {
-            $retry = $this->filter($this->transcribe($base, $audio, $plain->fields($language)), $plain);
+            [$retry] = $this->filter($this->transcribe($base, $headers, $audio, $plain->fields($language)), $plain);
         } catch (SessionException) {
             return $result;
         }
@@ -89,11 +94,12 @@ final readonly class WhisperClient
     }
 
     /**
+     * @param list<string>          $headers
      * @param array<string, string> $fields
      *
      * @return array<mixed>
      */
-    private function transcribe(string $base, string $audio, array $fields): array
+    private function transcribe(string $base, array $headers, string $audio, array $fields): array
     {
         $wav = str_starts_with($audio, 'RIFF');
         $form = new FormDataPart([
@@ -104,7 +110,7 @@ final readonly class WhisperClient
         try {
             $response = $this->http->request('POST', $base.'/v1/audio/transcriptions', [
                 'timeout' => self::TIMEOUT_SECONDS,
-                'headers' => [...$form->getPreparedHeaders()->toArray(), ...$this->authorization()],
+                'headers' => [...$form->getPreparedHeaders()->toArray(), ...$headers],
                 'body' => $form->bodyToIterable(),
             ]);
             $body = $response->toArray(false);
@@ -158,6 +164,24 @@ final readonly class WhisperClient
     }
 
     /**
+     * Same scheme, host and port: the saved API key may go there.
+     */
+    private static function sameServer(string $url, string $saved): bool
+    {
+        $origin = static function (string $address): ?string {
+            $parts = parse_url($address);
+            if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
+                return null;
+            }
+            $scheme = strtolower($parts['scheme']);
+
+            return sprintf('%s://%s:%d', $scheme, strtolower($parts['host']), $parts['port'] ?? ('https' === $scheme ? 443 : 80));
+        };
+
+        return null !== $origin($url) && $origin($url) === $origin($saved);
+    }
+
+    /**
      * @return list<string>
      */
     private function authorization(): array
@@ -168,15 +192,18 @@ final readonly class WhisperClient
     }
 
     /**
+     * The kept text, and whether a segment went as an echo of the words.
+     *
      * @param array<mixed> $body
      *
-     * @return array{text: string, dropped: string|null, speechEndMs: int|null, segmentEndsMs: list<int>, language: string|null}
+     * @return array{0: array{text: string, dropped: string|null, speechEndMs: int|null, segmentEndsMs: list<int>, language: string|null}, 1: bool}
      */
     private function filter(array $body, SpeechOptions $options): array
     {
         $segments = is_array($body['segments'] ?? null) ? $body['segments'] : [['text' => $body['text'] ?? '']];
         $kept = '';
         $heard = false;
+        $echoed = false;
         $ends = [];
         foreach ($segments as $segment) {
             if (!is_array($segment)) {
@@ -192,7 +219,12 @@ final readonly class WhisperClient
                 continue;
             }
             $heard = true;
-            if ($this->isHallucination($text) || $this->isRepetition($text) || $options->echoesWords($text)) {
+            if ($this->isHallucination($text) || $this->isRepetition($text)) {
+                continue;
+            }
+            if ($options->echoesWords($text)) {
+                $echoed = true;
+
                 continue;
             }
             $kept .= $raw;
@@ -210,13 +242,13 @@ final readonly class WhisperClient
 
         $language = $body['language'] ?? null;
 
-        return [
+        return [[
             'text' => $kept,
             'dropped' => $dropped,
             'speechEndMs' => [] !== $ends ? max($ends) : null,
             'segmentEndsMs' => $ends,
             'language' => is_string($language) && '' !== $language ? $language : null,
-        ];
+        ], $echoed];
     }
 
     private function isHallucination(string $text): bool

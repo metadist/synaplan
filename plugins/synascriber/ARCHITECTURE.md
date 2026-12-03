@@ -185,11 +185,12 @@ with the words as a comma list, one clip came back as only the listed words.
 With the terms set apart by full stops, one came back empty and another as
 the first two words of its sentence. No form of the prompt avoided it.
 
-So `WhisperClient` checks every answer to a request with the words
-(`SpeechOptions::lostSpeech`). An empty answer, an answer made only of
-listed words, or fewer than one word per second in a window of four seconds
-or more counts as lost speech. Then it asks once more without the words and
-keeps whichever answer has more words. In Chinese, Japanese, Thai and other
+So `WhisperClient` checks every answer to a request with the words. It
+asks once more without them when the answer is empty, when a segment of
+only listed words was dropped as an echo (someone may have said them), or
+when it has fewer than one word per second in a window of four seconds or
+more (`SpeechOptions::lostSpeech`). It keeps whichever answer has more
+words. In Chinese, Japanese, Thai and other
 scripts without spaces, two letters count as one word. The length comes
 from `duration` in `verbose_json`, or from a WAV header. Windows are cut at
 pauses, so they are mostly speech, and the second request is rare. If it
@@ -198,7 +199,10 @@ fails, the first answer stays.
 An empty `stt_server` falls back to the model name: `whisper` means
 whisper.cpp, anything else an API. That keeps installs from before 0.5.0
 unchanged. **Try it** posts at most 2 MB of 16 kHz mono WAV, at most 30 s,
-to `POST …/admin/speech/try` and stores nothing.
+to `POST …/admin/speech/try` and stores nothing. It uses the server address
+typed on the page, saved or not. The saved API key goes along only when
+that address has the saved server's scheme, host and port, so a typed
+address never receives it.
 
 **Captions.** One final caption per window, labelled with the speaker, the
 moment the text returns; previews update the same caption while someone is

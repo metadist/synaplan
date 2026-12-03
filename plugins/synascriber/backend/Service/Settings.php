@@ -265,7 +265,7 @@ final readonly class Settings
             'default_language' => $this->language((string) $value),
             'languages' => implode(',', array_unique(array_map(fn ($l) => $this->language((string) $l), is_array($value) ? $value : explode(',', (string) $value)))),
             'default_folder' => $this->sanitizeFolder((string) $value),
-            'stt_url', 'prosody_url', 'jitsi_url' => $this->url((string) $value, $key),
+            'stt_url', 'prosody_url', 'jitsi_url' => self::url((string) $value, $key),
             'stt_model' => SpeechOptions::model((string) $value),
             'stt_server' => '' === trim((string) $value) ? '' : SpeechOptions::server((string) $value),
             'stt_quality' => SpeechOptions::quality((string) $value),
@@ -314,7 +314,10 @@ final readonly class Settings
         return $value;
     }
 
-    private function url(string $value, string $key): string
+    /**
+     * An http(s) address without the trailing slash; empty stays empty.
+     */
+    public static function url(string $value, string $key): string
     {
         $value = trim($value);
         if ('' !== $value && !preg_match('#^https?://[^\s/]+#', $value)) {
