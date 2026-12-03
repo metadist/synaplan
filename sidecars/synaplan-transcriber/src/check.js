@@ -5,8 +5,11 @@
  */
 const CHECK_ROUTE = '/api/v1/plugins/synascriber/public/transcriber/check'
 const SECRET_HEADER = 'X-Transcriber-Secret'
-const TIMEOUT_MS = 10000
+// Synaplan probes Prosody and then the speech server, up to 5 s each, before
+// it answers; a shorter wait would blame Synaplan for a slow Prosody.
+const TIMEOUT_MS = 15000
 const ANSWER_TTL_MS = 10000
+const WATCH_EVERY_MS = 10 * 60 * 1000
 
 /**
  * Remembers when a meeting app last called with a key this service refused.
@@ -66,8 +69,9 @@ function meetingApp(config) {
 }
 
 async function askSynaplan(config, fetchImpl) {
+  const app = meetingApp(config)
   try {
-    const response = await fetchImpl(`${config.synaplanUrl}${CHECK_ROUTE}`, {
+    const response = await fetchImpl(`${config.synaplanUrl}${CHECK_ROUTE}?app=${app}`, {
       headers: { [SECRET_HEADER]: config.transcriberSecret, Accept: 'application/json' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
@@ -146,4 +150,33 @@ export async function checkConnection(config, { refusals = createRefusals(), fet
 
   body.ok = problems.length === 0
   return { status: body.ok ? 200 : 503, body }
+}
+
+/**
+ * Asks Synaplan when the service starts and every few minutes after. The log
+ * says right away whether the setup works, and Synaplan's plugin page shows
+ * when this service last reported in. A result is logged when it changes.
+ */
+export function watchConnection(config, { check = () => checkConnection(config), log, everyMs = WATCH_EVERY_MS, schedule = setInterval } = {}) {
+  if (!meetingApp(config) || !config.transcriberSecret) {
+    return { run: async () => {}, stop: () => {} }
+  }
+  let last = null
+  const run = async () => {
+    const { body } = await check()
+    const lines = body.ok
+      ? [`Synaplan check: OK. Synaplan at ${config.synaplanUrl} accepts this service.`]
+      : body.problems.map((problem) => `Synaplan check: ${problem}`)
+    const text = lines.join('\n')
+    if (text !== last) {
+      last = text
+      lines.forEach((line) => log(line))
+    }
+  }
+  const timer = schedule(() => {
+    run().catch(() => {})
+  }, everyMs)
+  timer?.unref?.()
+  run().catch(() => {})
+  return { run, stop: () => clearInterval(timer) }
 }

@@ -3,6 +3,9 @@
 
 let translate = (key) => key
 let currentLocale = 'en'
+// The transcriber secret typed or generated on this visit. Synaplan never
+// shows a stored secret again, so the handoff text keeps it after a save.
+let typedSecret = ''
 
 function lang() {
   return currentLocale
@@ -23,7 +26,7 @@ function copyKey(flags, which) {
 }
 const LANGUAGES = { de: 'Deutsch', en: 'English', es: 'Español', fr: 'Français', tr: 'Türkçe' }
 const FIELD =
-  'mt-1 w-full px-3 py-2 rounded-lg surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]'
+  'mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]'
 
 function h(tag, attrs = {}, children = []) {
   const node = document.createElement(tag)
@@ -155,8 +158,9 @@ function anchor(id, label) {
   return h('a', { href: `#${id}`, class: 'txt-primary text-sm underline', text: label })
 }
 
-function adminCard(base, status, onSaved) {
+function adminCard(base, status, onSaved, kit, notice = '') {
   const s = status.settings
+  const contacts = status.contacts || {}
   const card = h('section', { class: 'surface-card rounded-lg p-4 grid gap-4' }, [
     h('h2', { class: 'txt-primary text-base font-semibold', text: t('admin') }),
     h('p', { class: 'txt-secondary text-sm', text: t('offer') }),
@@ -172,6 +176,18 @@ function adminCard(base, status, onSaved) {
   const stt = textField('syn-stt', t('stt_url'), s.stt_url, 'http://stt.example:8080')
   const sttModel = textField('syn-stt-model', t('stt_model'), s.stt_model, 'whisper')
   const transcriberSecret = passwordField('syn-transcriber-secret', t('transcriber_secret'))
+  const generatedNote = h('p', { class: 'txt-secondary text-sm', role: 'status' })
+  const generate = h('button', {
+    type: 'button',
+    class: 'btn-secondary px-4 py-2.5 text-sm font-medium',
+    text: t('secret_generate'),
+    onclick: () => {
+      transcriberSecret.input.type = 'text'
+      transcriberSecret.input.value = kit.randomSecret()
+      transcriberSecret.input.dispatchEvent(new Event('input'))
+      generatedNote.textContent = t('secret_generated')
+    },
+  })
   const share = checkBox('syn-share', t('share'), !!s.share_with_participants)
   const captions = checkBox('syn-captions', t('captions'), s.captions !== false)
   const langs = Object.keys(LANGUAGES).map((code) => {
@@ -200,7 +216,28 @@ function adminCard(base, status, onSaved) {
   const prosody = textField('syn-prosody', t('prosody_url'), s.prosody_url, 'http://prosody:5280')
   const prosodySecret = passwordField('syn-prosody-secret', t('secret'))
 
+  const read = () => ({
+    synaplanUrl: (base || window.location.origin).replace(/\/+$/, ''),
+    secret: transcriberSecret.input.value || typedSecret,
+    jitsiUrl: jitsi.input.value.trim().replace(/\/+$/, ''),
+    setup: status.setup || {},
+  })
+  const jitsiHandoff = kit.handoffCard(h, 'jitsi', read, t)
+  const opentalkHandoff = kit.handoffCard(h, 'opentalk', read, t)
+  const showHandoffs = () => {
+    jitsiHandoff.node.style.display = enabled.input.checked ? '' : 'none'
+    opentalkHandoff.node.style.display = opentalk.input.checked ? '' : 'none'
+  }
+  for (const field of [transcriberSecret.input, jitsi.input]) {
+    field.addEventListener('input', () => {
+      jitsiHandoff.refresh()
+      opentalkHandoff.refresh()
+    })
+  }
+
   const opentalk = checkBox('syn-opentalk-on', t('opentalk'), !!s.opentalk_enabled)
+  enabled.input.addEventListener('change', showHandoffs)
+  opentalk.input.addEventListener('change', showHandoffs)
   const opentalkMissing = []
   if (!status.checks.speech) opentalkMissing.push(t('opentalk_missing_speech'))
   if (!status.checks.transcriber) opentalkMissing.push(t('opentalk_missing_secret'))
@@ -214,7 +251,8 @@ function adminCard(base, status, onSaved) {
       })
     : h('p', { class: 'txt-secondary text-sm', text: t('off') })
 
-  const message = h('p', { class: 'text-sm', role: 'status' })
+  // A save redraws this card, so the new card carries the confirmation.
+  const message = h('p', { class: 'txt-primary text-sm', role: 'status', text: notice })
   const form = h('form', { class: 'grid gap-6' }, [
     h('section', { id: 'syn-speech', class: 'grid gap-3' }, [
       h('h3', { class: 'txt-primary text-sm font-semibold', text: t('section_speech') }),
@@ -228,6 +266,7 @@ function adminCard(base, status, onSaved) {
       }),
       secretLine(!!s.transcriber_secret, t('transcriber_secret')),
       transcriberSecret.node,
+      h('div', { class: 'flex flex-wrap items-center gap-3' }, [generate, generatedNote]),
       h('div', {}, [
         h('div', { class: 'txt-secondary text-sm', text: t('languages') }),
         h('div', { class: 'mt-1' }, langs),
@@ -259,6 +298,8 @@ function adminCard(base, status, onSaved) {
         prosody.node,
         secretLine(!!s.prosody_secret, t('secret')),
         prosodySecret.node,
+        s.enabled ? kit.contactLine(h, contacts.jitsi, t, lang()) : null,
+        jitsiHandoff.node,
       ]
     ),
     h(
@@ -272,6 +313,8 @@ function adminCard(base, status, onSaved) {
         h('p', { class: 'txt-secondary text-sm', text: t('opentalk_hint') }),
         opentalk.node,
         opentalkStatus,
+        s.opentalk_enabled ? kit.contactLine(h, contacts.opentalk, t, lang()) : null,
+        opentalkHandoff.node,
       ]
     ),
     h(
@@ -318,12 +361,24 @@ function adminCard(base, status, onSaved) {
       body.transcriber_secret = transcriberSecret.input.value
     if (prosodySecret.input.value !== '') body.prosody_secret = prosodySecret.input.value
     const res = await call(base, 'PUT', '/admin/settings', body)
-    message.className = res.ok ? 'txt-primary text-sm' : 'text-sm text-red-600 dark:text-red-400'
-    message.textContent = res.ok ? t('saved') : res.data.message || t('error')
-    if (res.ok) onSaved(res.data)
+    if (!res.ok) {
+      message.className = 'text-sm text-red-600 dark:text-red-400'
+      message.textContent = res.data.message || t('error')
+      return
+    }
+    if (body.transcriber_secret) typedSecret = body.transcriber_secret
+    onSaved(res.data, t('saved'))
   })
+  showHandoffs()
   card.appendChild(form)
   return card
+}
+
+/** setup.js, at the same version as this file, so a cached copy never mixes in. */
+async function loadKit() {
+  const url = new URL('./setup.js', import.meta.url)
+  url.search = new URL(import.meta.url).search
+  return import(url.href)
 }
 
 export default {
@@ -358,16 +413,16 @@ export default {
     root.appendChild(list)
 
     if (mine.data.admin) {
-      const status = await call(base, 'GET', '/admin/status')
+      const [status, kit] = await Promise.all([call(base, 'GET', '/admin/status'), loadKit()])
       if (status.ok) {
         const slot = h('div')
-        const draw = (data) => {
+        const draw = (data, notice = '') => {
           const settings = data.settings || {}
           flags.enabled = !!settings.enabled
           flags.opentalk = !!settings.opentalk_enabled
           showList()
           slot.innerHTML = ''
-          slot.appendChild(adminCard(base, data, draw))
+          slot.appendChild(adminCard(base, data, draw, kit, notice))
         }
         draw(status.data)
         root.appendChild(slot)

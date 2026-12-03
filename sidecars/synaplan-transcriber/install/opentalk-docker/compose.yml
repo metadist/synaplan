@@ -2,11 +2,12 @@
 #
 # Next to your OpenTalk compose file, or on its own:
 #
+#   ./setup.sh synaplan-setup.txt
 #   docker compose -f compose.yml --env-file synaplan.env up -d
 #
-# Then paste controller.toml's section into OpenTalk's controller config and
-# restart the controller. Guide: docs/OPENTALK_MEETING_NOTES.md in
-# github.com/metadist/synaplan
+# setup.sh writes synaplan.env and controller-section.toml; paste the latter
+# into OpenTalk's controller config and restart the controller. Guide:
+# docs/OPENTALK_MEETING_NOTES.md in github.com/metadist/synaplan
 services:
   synaplan-transcriber:
     image: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6}

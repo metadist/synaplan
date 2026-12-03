@@ -1,3 +1,4 @@
+import { watchConnection } from './check.js'
 import { loadConfig } from './config.js'
 import { createElementBot } from './elementBot.js'
 import { createOpenTalkBridge } from './opentalk.js'
@@ -40,6 +41,7 @@ if (config.element) {
 }
 server.listen(config.port, config.host, () => {
   log(`Meeting notes listening on ${config.host}:${config.port} (${config.mode}): ${armed.length > 0 ? armed.join('; ') : 'no path is armed'}.`)
+  watchConnection(config, { log })
 })
 
 if (config.element) {

@@ -34,6 +34,15 @@ abstract class PluginTestCase extends TestCase
     protected function settings(array $values = []): Settings
     {
         $this->config = $values + ['transcriber_secret' => self::SECRET, 'enabled' => '1', 'stt_url' => 'http://stt.test'];
+
+        return new Settings($this->configRepository());
+    }
+
+    /**
+     * The config table behind settings(): what one writes, the other reads.
+     */
+    protected function configRepository(): ConfigRepository
+    {
         $repository = $this->createStub(ConfigRepository::class);
         $repository->method('getValue')->willReturnCallback(
             fn (int $owner, string $group, string $setting): ?string => $this->config[$setting] ?? null,
@@ -46,7 +55,7 @@ abstract class PluginTestCase extends TestCase
             },
         );
 
-        return new Settings($repository);
+        return $repository;
     }
 
     /**

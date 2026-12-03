@@ -6,7 +6,9 @@ namespace Plugin\SynaScriber\Controller;
 
 use App\Entity\User;
 use OpenApi\Attributes as OA;
+use Plugin\SynaScriber\Service\PartnerSetup;
 use Plugin\SynaScriber\Service\ProsodyClient;
+use Plugin\SynaScriber\Service\ServiceContacts;
 use Plugin\SynaScriber\Service\Settings;
 use Plugin\SynaScriber\Service\WhisperClient;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -26,11 +28,13 @@ final class AdminController extends AbstractController
         private readonly Settings $settings,
         private readonly ProsodyClient $prosody,
         private readonly WhisperClient $whisper,
+        private readonly ServiceContacts $contacts,
+        private readonly PartnerSetup $setup,
     ) {
     }
 
     #[Route('/status', name: 'status', methods: ['GET'])]
-    #[OA\Get(summary: 'Settings (secrets as set / not set) and connection checks')]
+    #[OA\Get(summary: 'Settings (secrets as set / not set), connection checks, the last contact of each subtitles service, and what the meeting app administrators need')]
     #[OA\Response(response: 200, description: 'Settings and checks')]
     public function status(#[CurrentUser] ?User $user): JsonResponse
     {
@@ -93,6 +97,8 @@ final class AdminController extends AbstractController
                 'secret' => '' !== $this->settings->prosodySecret(),
                 'transcriber' => '' !== $this->settings->transcriberSecret(),
             ],
+            'contacts' => $this->contacts->all(),
+            'setup' => $this->setup->view(),
         ];
     }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { WebSocket } from 'ws'
-import { checkConnection, createAnswerCache, createRefusals } from '../src/check.js'
+import { checkConnection, createAnswerCache, createRefusals, watchConnection } from '../src/check.js'
 import { loadConfig } from '../src/config.js'
 import { createApp } from '../src/server.js'
 
@@ -43,7 +43,7 @@ test('Jitsi with everything in place passes and asks the check route with the se
   assert.equal(result.status, 200)
   assert.equal(result.body.ok, true)
   assert.deepEqual(result.body.problems, [])
-  assert.equal(seen[0].url, 'http://synaplan.test/api/v1/plugins/synascriber/public/transcriber/check')
+  assert.equal(seen[0].url, 'http://synaplan.test/api/v1/plugins/synascriber/public/transcriber/check?app=jitsi')
   assert.equal(seen[0].secret, SECRET)
   assert.doesNotMatch(JSON.stringify(result.body), new RegExp(SECRET))
 })
@@ -202,4 +202,64 @@ test('a refused key shows at once even while the answer from Synaplan is kept', 
   const after = await checkConnection(config(), { fetchImpl, refusals, answers })
   assert.equal(after.body.ok, false)
   assert.equal(seen.length, 1)
+})
+
+test('OpenTalk tells Synaplan which meeting app asks', async () => {
+  const { seen, fetchImpl } = synaplanAnswers(200, ALL_ON)
+  await checkConnection(config(OPENTALK), { fetchImpl })
+
+  assert.match(seen[0].url, /\/transcriber\/check\?app=opentalk$/)
+})
+
+function watched(results) {
+  const lines = []
+  let tick = null
+  const answers = [...results]
+  const watch = watchConnection(config(), {
+    check: async () => answers.shift(),
+    log: (line) => lines.push(line),
+    schedule: (fn) => {
+      tick = fn
+      return { unref() {} }
+    },
+  })
+  return { lines, watch, tick: () => tick() }
+}
+
+test('the service logs the check when it starts, and again only when the result changes', async () => {
+  const ok = { body: { ok: true, problems: [] } }
+  const off = { body: { ok: false, problems: ['In Synaplan the Jitsi part is off.'] } }
+  const { lines, watch } = watched([ok, ok, off, off, ok])
+
+  await new Promise((resolve) => setImmediate(resolve))
+  await watch.run()
+  await watch.run()
+  await watch.run()
+  await watch.run()
+
+  assert.deepEqual(lines, [
+    'Synaplan check: OK. Synaplan at http://synaplan.test accepts this service.',
+    'Synaplan check: In Synaplan the Jitsi part is off.',
+    'Synaplan check: OK. Synaplan at http://synaplan.test accepts this service.',
+  ])
+})
+
+test('without a secret or a meeting app nothing is watched', async () => {
+  const configs = [
+    loadConfig({ SYNAPLAN_URL: 'http://synaplan.test', SYNAPLAN_API_KEY: 'sk', TRANSCRIBER_MODE: 'element' }),
+    loadConfig({ SYNAPLAN_URL: 'http://synaplan.test', SYNAPLAN_API_KEY: 'sk', TRANSCRIBER_MODE: 'jitsi', TRANSCRIBER_AUTH_TOKEN: 't' }),
+  ]
+  for (const quiet of configs) {
+    let asked = false
+    const watch = watchConnection(quiet, {
+      check: async () => {
+        asked = true
+        return { body: { ok: true, problems: [] } }
+      },
+      log: () => {},
+      schedule: () => assert.fail('nothing to schedule'),
+    })
+    await watch.run()
+    assert.equal(asked, false)
+  }
 })

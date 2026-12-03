@@ -7,6 +7,7 @@ namespace App\Tests\Plugin\SynaScriber;
 use Plugin\SynaScriber\Controller\TranscriberCheckController;
 use Plugin\SynaScriber\Controller\TranscriberController;
 use Plugin\SynaScriber\Service\ProsodyClient;
+use Plugin\SynaScriber\Service\ServiceContacts;
 use Plugin\SynaScriber\Service\WhisperClient;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\Container;
@@ -49,15 +50,16 @@ final class TranscriberCheckControllerTest extends PluginTestCase
             $values,
             new ProsodyClient($http, $values, new NullLogger()),
             new WhisperClient($http, $values, new NullLogger()),
+            new ServiceContacts($this->configRepository()),
         );
         $controller->setContainer(new Container());
 
         return $controller;
     }
 
-    private static function signed(string $secret = self::SECRET): Request
+    private static function signed(string $secret = self::SECRET, string $app = ''): Request
     {
-        $request = Request::create('/api/v1/plugins/synascriber/public/transcriber/check');
+        $request = Request::create('/api/v1/plugins/synascriber/public/transcriber/check', 'GET', '' === $app ? [] : ['app' => $app]);
         $request->headers->set(TranscriberController::SECRET_HEADER, $secret);
 
         return $request;
@@ -134,5 +136,26 @@ final class TranscriberCheckControllerTest extends PluginTestCase
         self::assertFalse($body['speechConfigured']);
         self::assertFalse($body['speech']);
         self::assertSame([], array_filter($this->calls, static fn (string $url): bool => !str_starts_with($url, self::PROSODY)));
+    }
+
+    public function testAnAcceptedCheckIsNotedAsThatMeetingAppsLastContact(): void
+    {
+        $controller = $this->controller();
+
+        self::assertSame(200, $controller->check(self::signed(self::SECRET, 'opentalk'))->getStatusCode());
+
+        self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/', $this->config['contact_opentalk'] ?? '');
+        self::assertArrayNotHasKey('contact_jitsi', $this->config);
+    }
+
+    public function testARefusedOrUnnamedCheckLeavesNoContact(): void
+    {
+        $controller = $this->controller();
+
+        $controller->check(self::signed('wrong-secret', 'jitsi'));
+        $controller->check(self::signed(self::SECRET, 'element'));
+        $controller->check(self::signed(self::SECRET));
+
+        self::assertSame([], array_filter(array_keys($this->config), static fn (string $key): bool => str_starts_with($key, 'contact_')));
     }
 }

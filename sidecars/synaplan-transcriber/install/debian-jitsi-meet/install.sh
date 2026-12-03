@@ -2,11 +2,17 @@
 # Adds Synaplan's meeting notes to Jitsi Meet installed from the Debian or
 # Ubuntu packages (jitsi-meet, jitsi-meet-prosody, jicofo, nginx).
 #
+#   sudo install/debian-jitsi-meet/install.sh --from synaplan-setup.txt
+#
+#   sudo install/debian-jitsi-meet/install.sh remove
+#
+# synaplan-setup.txt is the text Synaplan's administrator copied for you
+# (Admin → Meeting notes → Jitsi → "Setup for your Jitsi administrator"). The
+# settings below can also come from the environment, which wins:
+#
 #   sudo SYNAPLAN_URL=https://synaplan.example.com \
 #        SYNAPLAN_OIDC_ISSUER=https://id.example.com/realms/main \
 #        install/debian-jitsi-meet/install.sh
-#
-#   sudo install/debian-jitsi-meet/install.sh remove
 #
 # Run it from a copy of sidecars/synaplan-transcriber at the version of your
 # Synaplan. Running it again updates the Prosody module and the subtitles
@@ -26,6 +32,7 @@
 #   SYNAPLAN_TRANSCRIBER_WS   the subtitles service as Jitsi's bridge reaches it,
 #                             when it does not run on this machine; then also
 #                             TRANSCRIBER_AUTH_TOKEN, the token that service expects
+#                             (a later run reads it back from jicofo.conf)
 set -euo pipefail
 
 MARK='synaplan meeting notes'
@@ -36,22 +43,54 @@ ETC=/etc/synaplan-transcriber
 SAVED=$ETC/jitsi-meet.conf
 PLUGINS=/usr/share/jitsi-meet/prosody-plugins
 SNIPPET=/etc/nginx/snippets/synaplan-meeting-notes.conf
-ACTION=${1:-install}
+FROM_TEXT='SYNAPLAN_URL SYNAPLAN_TRANSCRIBER_SECRET SYNAPLAN_OIDC_ISSUER SYNAPLAN_OIDC_CLIENT_ID SYNAPLAN_ALLOW_FROM'
 
 fail() {
   echo "install.sh: $*" >&2
   exit 1
 }
 
-case "$ACTION" in
-  install | remove) ;;
-  *) fail "unknown action '$ACTION': use install.sh, or install.sh remove" ;;
-esac
+ACTION=install
+SETUP_TEXT=''
+while [ $# -gt 0 ]; do
+  case "$1" in
+    install | remove) ACTION=$1 ;;
+    --from)
+      SETUP_TEXT=${2:-}
+      [ -n "$SETUP_TEXT" ] || fail "--from needs the file with the setup text"
+      shift
+      ;;
+    *) fail "unknown argument '$1': use install.sh [--from synaplan-setup.txt], or install.sh remove" ;;
+  esac
+  shift
+done
 [ "$(id -u)" = 0 ] || fail "run it as root (sudo)"
 
 # --- Which Jitsi ------------------------------------------------------------
 
-# Values given now win; the rest come from the last run.
+# Values given now win: the environment, then the setup text. The rest come
+# from the last run.
+# The SYNAPLAN_ lines of the setup text from Synaplan's admin page; every
+# other line is skipped, and so is a value in <angle brackets>, a placeholder
+# still to be sent. A name set in the environment wins.
+read_setup_text() {
+  local line name value
+  [ -r "$1" ] || fail "cannot read $1"
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    [[ "$line" =~ ^(SYNAPLAN_[A-Z_]+)=(.*)$ ]] || continue
+    name=${BASH_REMATCH[1]}
+    value=${BASH_REMATCH[2]}
+    [[ " $FROM_TEXT " == *" $name "* ]] || continue
+    [[ "$value" == \<*\> ]] && continue
+    if [ -z "${!name+x}" ]; then
+      printf -v "$name" '%s' "$value"
+      export "${name?}"
+    fi
+  done <"$1"
+}
+
+if [ -n "$SETUP_TEXT" ]; then read_setup_text "$SETUP_TEXT"; fi
 SETTINGS='SYNAPLAN_URL SYNAPLAN_OIDC_ISSUER SYNAPLAN_OIDC_CLIENT_ID SYNAPLAN_ALLOW_FROM JITSI_DOMAIN SYNAPLAN_TRANSCRIBER_WS'
 if [ -f "$SAVED" ]; then
   while IFS='=' read -r name value; do
@@ -199,10 +238,20 @@ fi
 [ -n "$PROSODY_SECRET" ] || PROSODY_SECRET=$(openssl rand -hex 24)
 PROSODY_SECRET=$(secret SYNASCRIBER_SECRET "$PROSODY_SECRET")
 
+# The token Jicofo sends, from the block an earlier run wrote into jicofo.conf.
+saved_token() {
+  [ -f "$JICOFO_CONF" ] || return 0
+  awk -v begin="# $BEGIN" -v end="# $END" '
+    index($0, begin) { inside = 1 }
+    index($0, end) { inside = 0 }
+    inside && match($0, /"Bearer [^"]*"/) { print substr($0, RSTART + 8, RLENGTH - 9); exit }
+  ' "$JICOFO_CONF"
+}
+
 # The subtitles service: on this machine unless SYNAPLAN_TRANSCRIBER_WS says otherwise.
 TRANSCRIBER_WS=${SYNAPLAN_TRANSCRIBER_WS:-}
 if [ -z "$TRANSCRIBER_WS" ]; then
-  "$SOURCE/install/systemd/install.sh" jitsi
+  SYNAPLAN_KIT=debian-jitsi-meet "$SOURCE/install/systemd/install.sh" jitsi
   env_file=$ETC/jitsi.env
   port=$(sed -n 's/^TRANSCRIBER_PORT=//p' "$env_file" | tail -n1)
   TRANSCRIBER_WS="ws://127.0.0.1:${port:-8095}"
@@ -210,7 +259,8 @@ if [ -z "$TRANSCRIBER_WS" ]; then
 else
   ws_address='^wss?://[][A-Za-z0-9.:-]+$'
   [[ "$TRANSCRIBER_WS" =~ $ws_address ]] || fail "SYNAPLAN_TRANSCRIBER_WS must look like ws://host:8095"
-  TOKEN=${TRANSCRIBER_AUTH_TOKEN:-}
+  TOKEN=${TRANSCRIBER_AUTH_TOKEN:-$(saved_token)}
+  [ -n "$TOKEN" ] || fail "with SYNAPLAN_TRANSCRIBER_WS, set TRANSCRIBER_AUTH_TOKEN: the token the subtitles service at $TRANSCRIBER_WS expects"
   install -d -m 0750 "$ETC"
 fi
 TOKEN=$(secret TRANSCRIBER_AUTH_TOKEN "$TOKEN")
@@ -347,14 +397,11 @@ fi
 if changed "$SNIPPET" "$NGINX_SITE"; then
   systemd_do reload nginx
 fi
-# The subtitles service on this machine runs once it has Synaplan's secret.
+# install/systemd/install.sh started the subtitles service on this machine
+# once it had Synaplan's secret, and restarted it when its program changed.
 STARTED=''
-if [ -z "${SYNAPLAN_TRANSCRIBER_WS:-}" ] && grep -q '^SYNAPLAN_TRANSCRIBER_SECRET=.' "$ETC/jitsi.env"; then
-  if [ -d /run/systemd/system ]; then
-    systemctl enable synaplan-transcriber@jitsi >/dev/null 2>&1
-    systemctl restart synaplan-transcriber@jitsi
-    STARTED=yes
-  fi
+if [ -z "${SYNAPLAN_TRANSCRIBER_WS:-}" ] && [ -d /run/systemd/system ] && systemctl is-active --quiet synaplan-transcriber@jitsi; then
+  STARTED=yes
 fi
 
 cat <<EOF
@@ -372,7 +419,8 @@ if [ -n "${SYNAPLAN_TRANSCRIBER_WS:-}" ]; then
   echo "Jicofo sends the audio to $TRANSCRIBER_WS."
 elif [ -n "$STARTED" ]; then
   cat <<EOF
-The subtitles service runs (settings: $ETC/jitsi.env). Check it:
+The subtitles service runs. Its settings are in $ETC/jitsi.env; after a change
+there: systemctl restart synaplan-transcriber@jitsi. Check it:
   curl -s http://127.0.0.1:${TRANSCRIBER_WS##*:}/check
 EOF
 elif grep -q '^SYNAPLAN_TRANSCRIBER_SECRET=.' "$ETC/jitsi.env"; then

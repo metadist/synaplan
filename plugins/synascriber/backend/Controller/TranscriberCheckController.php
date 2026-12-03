@@ -6,6 +6,7 @@ namespace Plugin\SynaScriber\Controller;
 
 use OpenApi\Attributes as OA;
 use Plugin\SynaScriber\Service\ProsodyClient;
+use Plugin\SynaScriber\Service\ServiceContacts;
 use Plugin\SynaScriber\Service\Settings;
 use Plugin\SynaScriber\Service\WhisperClient;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -17,6 +18,8 @@ use Symfony\Component\Routing\Attribute\Route;
  * The transcriber's connection check. An administrator of Jitsi or OpenTalk
  * opens the transcriber's /check page; the transcriber asks here, with the
  * shared secret, whether Synaplan accepts it and which meeting apps are on.
+ * The transcriber also asks when it starts and every few minutes after; each
+ * accepted call is noted as that meeting app's last contact.
  */
 #[OA\Tag(name: 'synaScriber Plugin')]
 final class TranscriberCheckController extends AbstractController
@@ -25,12 +28,14 @@ final class TranscriberCheckController extends AbstractController
         private readonly Settings $settings,
         private readonly ProsodyClient $prosody,
         private readonly WhisperClient $whisper,
+        private readonly ServiceContacts $contacts,
     ) {
     }
 
     #[Route('/api/v1/plugins/synascriber/public/transcriber/check', name: 'api_plugin_synascriber_transcriber_check', methods: ['GET'])]
     #[OA\Get(summary: 'Connection check of a transcriber: the secret is accepted, which meeting apps are on, whether speech and Jitsi answer')]
     #[OA\Parameter(name: 'X-Transcriber-Secret', in: 'header', required: true, schema: new OA\Schema(type: 'string'))]
+    #[OA\Parameter(name: 'app', in: 'query', required: false, description: 'The meeting app the transcriber serves; noted as its last contact', schema: new OA\Schema(type: 'string', enum: ['jitsi', 'opentalk']), example: 'jitsi')]
     #[OA\Response(response: 200, description: 'The secret matches', content: new OA\JsonContent(
         required: ['jitsi', 'jitsiConnected', 'opentalk', 'speechConfigured', 'speech'],
         properties: [
@@ -59,6 +64,7 @@ final class TranscriberCheckController extends AbstractController
             return $this->json(['error' => 'not_allowed', 'message' => 'Only the transcriber may call these routes; the transcriber secret does not match.'], 403);
         }
 
+        $this->contacts->note((string) $request->query->get('app', ''), new \DateTimeImmutable());
         $jitsi = $this->settings->isEnabled();
         $speechConfigured = '' !== $this->settings->sttUrl();
 

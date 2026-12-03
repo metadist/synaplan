@@ -1,7 +1,8 @@
 # Synaplan meeting notes for docker-jitsi-meet.
 #
-# Copy this folder into your docker-jitsi-meet folder as `synaplan`, add the
-# lines of synaplan/env.example to your .env, then start Jitsi with:
+# Copy this folder into your docker-jitsi-meet folder as `synaplan`, run
+# ./synaplan/setup.sh with the setup text from Synaplan's administrator, then
+# start Jitsi with:
 #
 #   docker compose -f docker-compose.yml -f synaplan/compose.yml up -d
 #
@@ -38,7 +39,7 @@ services:
       TRANSCRIBER_MODE: jitsi
       SYNAPLAN_URL: ${SYNAPLAN_INTERNAL_URL:-${SYNAPLAN_URL:?Set SYNAPLAN_URL in .env}}
       SYNAPLAN_TRANSCRIBER_SECRET: ${SYNAPLAN_TRANSCRIBER_SECRET:?Set SYNAPLAN_TRANSCRIBER_SECRET in .env}
-      TRANSCRIBER_AUTH_TOKEN: ${SYNASCRIBER_TRANSCRIBER_TOKEN:?Set SYNASCRIBER_TRANSCRIBER_TOKEN in .env, or run synaplan/gen-secrets.sh}
+      TRANSCRIBER_AUTH_TOKEN: ${SYNASCRIBER_TRANSCRIBER_TOKEN:?Set SYNASCRIBER_TRANSCRIBER_TOKEN in .env, or run synaplan/setup.sh}
       TRANSCRIBER_LANGUAGE: ${SYNAPLAN_LANGUAGE:-auto}
     ports:
       # /health and /check, for you only
@@ -52,7 +53,7 @@ services:
   # on them end).
   prosody:
     environment:
-      SYNASCRIBER_SECRET: ${SYNASCRIBER_SECRET:?Set SYNASCRIBER_SECRET in .env, or run synaplan/gen-secrets.sh}
+      SYNASCRIBER_SECRET: ${SYNASCRIBER_SECRET:?Set SYNASCRIBER_SECRET in .env, or run synaplan/setup.sh}
       SYNAPLAN_KIT_IMAGE: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6}
     depends_on:
       synaplan-files:
