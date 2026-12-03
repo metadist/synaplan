@@ -85,6 +85,55 @@ final class ApiKeyScopeTest extends TestCase
         self::assertFalse(\in_array(ApiKeyScope::COMPUTE_RUN, ApiKeyScope::pairingScopes(), true));
     }
 
+    public function testTheHubIsAnExplicitGrantThatLegacyKeysDoNotInherit(): void
+    {
+        self::assertNull(ApiKeyScope::hubGrant([]));
+        self::assertNull(ApiKeyScope::hubGrant(['webhooks:*']));
+        self::assertNull(ApiKeyScope::hubGrant(ApiKeyScope::pairingScopes()));
+        self::assertSame('read', ApiKeyScope::hubGrant(['hub:read']));
+        self::assertSame('write', ApiKeyScope::hubGrant(['hub:write']));
+        self::assertSame('write', ApiKeyScope::hubGrant(['hub:read', 'hub:write']));
+        self::assertSame('write', ApiKeyScope::hubGrant(['*']));
+
+        self::assertTrue(ApiKeyScope::isHubOnly(['hub:read']));
+        self::assertTrue(ApiKeyScope::isHubOnly(['hub:read', 'hub:write']));
+        self::assertFalse(ApiKeyScope::isHubOnly(['hub:read', 'desktop:mcp']));
+        self::assertFalse(ApiKeyScope::isHubOnly(['*']));
+        self::assertFalse(ApiKeyScope::isHubOnly([]));
+    }
+
+    public function testOnlyAnMcpGrantOpensSynaplansOwnToolsNextToTheHub(): void
+    {
+        self::assertTrue(ApiKeyScope::grantsMcpServer([]), 'legacy full access');
+        self::assertTrue(ApiKeyScope::grantsMcpServer(['*']));
+        self::assertTrue(ApiKeyScope::grantsMcpServer(['desktop:mcp', 'hub:read']));
+        self::assertTrue(ApiKeyScope::grantsMcpServer(['desktop:*']));
+        self::assertFalse(ApiKeyScope::grantsMcpServer(['hub:write']));
+
+        foreach ([['hub:read', 'iam:read'], ['hub:write', 'compute:run', 'desktop:messages'], ['hub:read', 'messages:*']] as $scopes) {
+            self::assertFalse(ApiKeyScope::grantsMcpServer($scopes), implode(' ', $scopes));
+            self::assertTrue(ApiKeyScope::isHubOnly($scopes), 'another scope does not open the MCP server: '.implode(' ', $scopes));
+        }
+    }
+
+    public function testAHubKeyReachesTheHubAndTheMcpServerButNeverTheSharingChoice(): void
+    {
+        foreach (['hub:read', 'hub:write'] as $scope) {
+            self::assertTrue(ApiKeyScope::allows([$scope], '/api/v1/hub/tools', 'GET'));
+            self::assertTrue(ApiKeyScope::allows([$scope], '/api/v1/hub/call', 'POST'));
+            self::assertTrue(ApiKeyScope::allows([$scope], '/api/v1/hub/approvals/41', 'GET'));
+            self::assertTrue(ApiKeyScope::allows([$scope], '/mcp', 'POST'));
+            self::assertFalse(ApiKeyScope::allows([$scope], '/api/v1/hub/sharing', 'GET'));
+            self::assertFalse(ApiKeyScope::allows([$scope], '/api/v1/hub/sharing/mcp/95', 'PUT'));
+            self::assertFalse(ApiKeyScope::allows([$scope], '/api/v1/chats', 'GET'));
+            self::assertFalse(ApiKeyScope::allows([$scope], '/v1/chat/completions', 'POST'));
+        }
+        self::assertTrue(ApiKeyScope::isSessionOnly('PUT', '/api/v1/hub/sharing/custom/3'));
+        self::assertTrue(ApiKeyScope::isSessionOnly('GET', '/api/v1/hub/%73haring'), 'an encoded path is still the sharing choice');
+        self::assertFalse(ApiKeyScope::allows(['*'], '/api/v1/hub/sharing', 'GET'), 'not even a full-access key chooses what is shared');
+        self::assertFalse(ApiKeyScope::allows(['desktop:mcp'], '/api/v1/hub/tools', 'GET'));
+    }
+
     public function testWildcardAllowsEverything(): void
     {
         self::assertTrue(ApiKeyScope::allows(['*'], '/api/v1/admin/config/values'));

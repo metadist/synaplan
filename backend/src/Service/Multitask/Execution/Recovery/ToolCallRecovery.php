@@ -111,7 +111,8 @@ final readonly class ToolCallRecovery
         }
         $metadata = $retried->metadata;
         unset($metadata[self::META]);
-        $metadata['trace_input'] = ['arguments' => $corrected];
+        $recorded = is_array($metadata['trace_input'] ?? null) ? $metadata['trace_input'] : [];
+        $metadata['trace_input'] = ['arguments' => $corrected] + $recorded;
         $metadata[self::META_CORRECTED] = true;
 
         return new NodeResult($retried->status, $retried->text, $retried->files, $metadata, $retried->error);

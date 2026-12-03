@@ -12,6 +12,8 @@ final readonly class ApprovalReference
     public const KIND_CHAT = 'chat';
     public const KIND_TASK_RUN = 'task_run';
     public const KIND_AGENT_PUBLISH = 'agent_publish';
+    /** A client asked through the hub ({@see \App\Service\Hub\HubApprovals}). */
+    public const KIND_HUB = 'hub';
 
     public function __construct(
         public string $kind,
@@ -49,6 +51,9 @@ final readonly class ApprovalReference
             $nodeId = $parts[1] ?? null;
 
             return new self(self::KIND_TASK_RUN, $requestedBy, runId: $runId, nodeId: $nodeId);
+        }
+        if (str_starts_with($requestedBy, 'hub:')) {
+            return new self(self::KIND_HUB, $requestedBy);
         }
         if (str_starts_with($requestedBy, 'agent_publish:')) {
             $id = substr($requestedBy, strlen('agent_publish:'));

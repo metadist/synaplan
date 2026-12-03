@@ -169,6 +169,12 @@ final readonly class FeaturesTab implements SystemConfigTab
                 default: 'true',
                 row: new DatabaseRow(ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_CUSTOM_HTTP_ENABLED),
             ),
+            'FEATURE_TOOLS_HUB_ENABLED' => new FieldDefinition(
+                type: 'boolean',
+                description: 'Hub: let people reach the services they connected (MCP connections, custom tools) through Synaplan\'s API and MCP server, with their own tool permissions and approvals. Nothing is relayed until a person shares a service under Apps → Hub and uses a key with a hub scope.',
+                default: 'true',
+                row: new DatabaseRow(ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_HUB_ENABLED),
+            ),
         ]);
     }
 

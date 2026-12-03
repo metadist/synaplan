@@ -13,6 +13,9 @@ chat plans, saved tasks, and file delivery then use it.
 Credentials are stored in Synaplan's encrypted credential vault (`BCREDENTIALS`) and are never
 returned by the API. Deleting a connection also deletes its credential.
 
+Your MCP connections and custom tools can also be reached from your own apps
+and AI clients, through Synaplan and as you: see [Hub](HUB.md).
+
 | Connection | Auth Mechanism | Channel Word / Tool | Direction |
 | ---------- | -------------- | ------------------- | --------- |
 | **[Nextcloud / ownCloud / WebDAV](#nextcloud--owncloud--generic-webdav-folder-delivery)** | App password | `nextcloud` / `folder` | Write (deliver generated files) |
@@ -231,7 +234,11 @@ sign-in, so you see exactly what you may see in the cloud.
   call is carried out outside your browser session. Set a tool you trust to
   **Auto**, or leave it blocked.
 
-Operators: `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`, see
+Operators set the address with `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`, or,
+when that variable is empty, on **Manage → Connections → MCP Servers** (and
+under Admin → System settings → Inbound Channels → MCP servers). A saved
+address is used on the next call, with no restart. When the variable is set,
+the page shows that address and does not offer another. See
 [Administration](ADMIN.md) ("A cloud that shares Synaplan's identity
 provider").
 
@@ -290,6 +297,9 @@ you made; tools you had left untouched on such a server now ask.
   **Auto** runs.
 - Arguments that delete page content escalate to **Approve** for that call,
   whatever the tool is set to.
+- An approval does not outlast a **Block**: if the tool is blocked (on the
+  connection, by a group policy or by the instance default) by the time the
+  approved call runs, it does not run.
 - A **Save to Notion** step follows the permission of Notion's `create-pages`
   tool: Block refuses it before any file is uploaded, Approve makes a saved
   task wait for approval (even when the step allows unattended runs) and
@@ -304,6 +314,17 @@ you made; tools you had left untouched on such a server now ask.
 the instance default for its tools. A group policy and an agent policy can
 only tighten it: a tool a group blocks shows as locked in the list and cannot
 be raised there.
+
+## Use a connection from other apps (Hub)
+
+Your own MCP connections and custom tools can also be used from your scripts
+and AI clients, through Synaplan: open **Apps → Hub**, choose **Read only** or
+**Read and write** for a service, and create a key with a hub choice under
+**Apps → API & developers**. Synaplan then calls the service as you, with the
+permissions above: Block never runs, Approve waits for you under
+**Approvals**. Connections someone shares with you and the paired cloud are
+not shared this way. The whole flow, the REST and MCP addresses and the
+limits are in [Hub](HUB.md).
 
 ## Status of a connection
 

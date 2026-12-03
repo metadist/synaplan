@@ -96,6 +96,7 @@ const navMessages = {
     adminFeatureStatus: 'System status',
     adminProviderSetup: 'AI infrastructure',
     adminSystemConfig: 'System configuration',
+    adminMeetingNotes: 'Meeting notes',
     adminPeople: 'Users',
     adminPartners: 'Partners',
   },
@@ -301,6 +302,7 @@ describe('useNavItems rail', () => {
       'admin-usage',
       'admin-setup',
       'admin-config',
+      'admin-meeting-notes',
     ])
     expect(children.find((child) => child.key === 'admin-features')?.label).toBe('System status')
     expect(children.some((child) => child.path === '/admin/model-status')).toBe(false)

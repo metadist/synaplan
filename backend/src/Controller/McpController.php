@@ -8,6 +8,7 @@ use App\Entity\ApiKey;
 use App\Entity\DesktopDevice;
 use App\Entity\User;
 use App\Mcp\McpAnonymousAccess;
+use App\Mcp\McpHubTools;
 use App\Mcp\McpServerFactory;
 use App\Repository\DesktopDeviceRepository;
 use App\Service\Http\ClientAddress;
@@ -52,6 +53,7 @@ class McpController extends AbstractController
         private readonly McpAnonymousAccess $anonymousAccess,
         private readonly RateLimiterFactoryInterface $mcpDiscoveryAnonLimiter,
         string $mcpAllowedHosts,
+        private readonly McpHubTools $hubTools,
     ) {
         $this->extraAllowedHosts = array_values(array_filter(array_map(
             'trim',
@@ -88,10 +90,8 @@ class McpController extends AbstractController
             ],
         );
 
-        $device = $user instanceof User ? $this->resolveDesktopDevice($request) : null;
-
         try {
-            $psrResponse = $this->serverFor($user, $device)->run($transport);
+            $psrResponse = $this->serverFor($user, $request)->run($transport);
         } catch (\InvalidArgumentException $e) {
             // A malformed / unknown `Mcp-Session-Id` makes the SDK throw while
             // parsing the header (Uuid::fromString) instead of producing a
@@ -111,10 +111,10 @@ class McpController extends AbstractController
         return $this->toSymfonyResponse($psrResponse);
     }
 
-    private function serverFor(?User $user, ?DesktopDevice $device): Server
+    private function serverFor(?User $user, Request $request): Server
     {
         if ($user instanceof User) {
-            return $this->serverFactory->build($user, $device);
+            return $this->serverFactory->build($user, $this->resolveDesktopDevice($request), $this->hubTools->sessionFor($request));
         }
 
         return $this->serverFactory->buildDiscovery();

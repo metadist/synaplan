@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Routing;
+
+use App\Tests\Controller\AdminRoutesRequireAdminTest;
+use App\Tests\Controller\CrossAccountAccessTest;
+use App\Tests\Controller\InternalVoiceCallbackSignatureTest;
+use App\Tests\Controller\ProjectAccessMatrixTest;
+use App\Tests\Support\RouteAccessProbe;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Routing\RouteCollection;
+
+/**
+ * A path variable names a record, and a record belongs to someone. Every
+ * route with one is called as a second account by a RouteAccessProbe, exempt
+ * for a stated reason, or still listed in routeIsolationPendingBaseline.json.
+ * The pending list only shrinks: a new route ships with a probe row or an
+ * exemption, and a probed route leaves the list.
+ *
+ * Pending does not mean unguarded. It means no test calls the route as
+ * someone else yet, so nothing stops a later change from dropping the check.
+ */
+final class RouteIsolationLedgerTest extends KernelTestCase
+{
+    private const PENDING = __DIR__.'/routeIsolationPendingBaseline.json';
+
+    /** @var list<class-string<RouteAccessProbe>> */
+    private const PROBES = [
+        AdminRoutesRequireAdminTest::class,
+        CrossAccountAccessTest::class,
+        InternalVoiceCallbackSignatureTest::class,
+        ProjectAccessMatrixTest::class,
+    ];
+
+    /** Route name => why no account owns what its path variable names. */
+    private const EXEMPT = [
+        'api_doc' => 'API Platform documentation; the variable is the output format.',
+        'api_entrypoint' => 'API Platform entry point; the variables are the index name and format.',
+        'api_jsonld_context' => 'API Platform JSON-LD context of a resource class, the same for everyone.',
+        'api_genid' => 'API Platform placeholder that always answers 404.',
+        'api_validation_errors' => 'API Platform placeholder that always answers 404.',
+        'shared_chat_page' => 'Public by design: whoever holds the share token reads the shared chat.',
+        'shared_chat_page_lang' => 'Public by design: whoever holds the share token reads the shared chat.',
+        'api_chats_shared' => 'Public by design: whoever holds the share token reads the shared chat.',
+    ];
+
+    public function testEveryRouteWithAPathVariableIsProbedExemptOrPending(): void
+    {
+        $covered = array_merge($this->probed(), array_keys(self::EXEMPT), $this->pending());
+
+        $unclassified = array_values(array_diff($this->routesWithPathVariables(), $covered));
+
+        self::assertSame([], $unclassified, "Routes with a path variable that no test calls as another account. Add a row to a RouteAccessProbe (owner succeeds, a stranger is refused), or an exemption with its reason:\n  ".implode("\n  ", $unclassified));
+    }
+
+    public function testThePendingListOnlyShrinks(): void
+    {
+        $pending = $this->pending();
+        $stale = array_values(array_diff($pending, $this->routesWithPathVariables()));
+        $settled = array_values(array_intersect($pending, array_merge($this->probed(), array_keys(self::EXEMPT))));
+
+        self::assertSame([], $stale, "These routes no longer exist or lost their path variable. Delete them from routeIsolationPendingBaseline.json:\n  ".implode("\n  ", $stale));
+        self::assertSame([], $settled, "These routes are probed or exempt now. Delete them from routeIsolationPendingBaseline.json:\n  ".implode("\n  ", $settled));
+        self::assertSame(array_values(array_unique($pending)), $pending, 'routeIsolationPendingBaseline.json lists a route twice.');
+    }
+
+    public function testEveryProbeAndExemptionNamesARealRoute(): void
+    {
+        $names = array_keys($this->routes()->all());
+
+        self::assertSame([], array_values(array_diff($this->probed(), $names)), 'A RouteAccessProbe names a route that does not exist.');
+        self::assertSame([], array_values(array_diff(array_keys(self::EXEMPT), $names)), 'An exemption names a route that does not exist.');
+        self::assertSame([], array_values(array_intersect($this->probed(), array_keys(self::EXEMPT))), 'A probed route is also exempt; drop the exemption.');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function routesWithPathVariables(): array
+    {
+        $names = [];
+        foreach ($this->routes()->all() as $name => $route) {
+            if (!str_starts_with($name, '_') && [] !== $route->compile()->getPathVariables()) {
+                $names[] = $name;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function probed(): array
+    {
+        $routes = $this->routes();
+        $names = [];
+        foreach (self::PROBES as $probe) {
+            $names = array_merge($names, $probe::probedRoutes($routes));
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function pending(): array
+    {
+        $decoded = json_decode((string) file_get_contents(self::PENDING), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($decoded);
+
+        /* @var list<string> $decoded */
+        return $decoded;
+    }
+
+    private function routes(): RouteCollection
+    {
+        self::bootKernel();
+
+        return static::getContainer()->get('router')->getRouteCollection();
+    }
+}

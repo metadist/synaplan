@@ -125,6 +125,43 @@ describe('ConfigField — select pinned by an environment variable', () => {
   })
 })
 
+describe('ConfigField — text pinned by an environment variable', () => {
+  const textSchema: ConfigFieldSchema = {
+    tab: 'channels',
+    section: 'mcp',
+    type: 'text',
+    sensitive: false,
+    description: 'MCP address of the paired cloud.',
+    default: '',
+    source: 'database',
+  }
+
+  const mountAddress = (value: Partial<ConfigValue> = {}) =>
+    mount(ConfigField, {
+      props: {
+        fieldKey: 'PLATFORM_LINKS_OIDC_CLOUD_MCP_URL',
+        schema: textSchema,
+        value: { value: '', isSet: false, isMasked: false, ...value } as ConfigValue,
+      },
+      global: { plugins: [createPinia()] },
+    })
+
+  it('shows the pinned address, locks the field, and does not call it disabled', () => {
+    const wrapper = mountAddress({
+      envOverride: true,
+      effectiveValue: 'http://opencloud-mcp:8090/mcp',
+    })
+    const input = wrapper.get('input')
+
+    expect(input.attributes('disabled')).toBeDefined()
+    expect((input.element as HTMLInputElement).value).toBe('http://opencloud-mcp:8090/mcp')
+    const hint = wrapper.get('[data-testid="config-field-env-override-hint"]').text()
+    expect(hint).toContain('PLATFORM_LINKS_OIDC_CLOUD_MCP_URL')
+    expect(hint).toContain('http://opencloud-mcp:8090/mcp')
+    expect(hint).not.toContain('Disabled')
+  })
+})
+
 describe('ConfigField — clearing a saved value', () => {
   const textSchema: ConfigFieldSchema = {
     tab: 'branding',

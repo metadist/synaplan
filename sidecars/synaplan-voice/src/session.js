@@ -181,7 +181,7 @@ export function handleConnection(socket, request, deps) {
 
   const post = async (path, payload, timeoutMs = CALLBACK_TIMEOUT_MS, onLine = null) => {
     const body = JSON.stringify(payload)
-    const { timestamp, signature } = sign(deps.secret, body)
+    const { timestamp, signature } = sign(deps.secret, 'POST', path, body)
     const response = await deps.fetch(`${deps.synaplanUrl}${path}`, {
       method: 'POST',
       headers: {

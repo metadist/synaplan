@@ -731,10 +731,18 @@
       "planRequired": "API anahtarları ücretli bir plana dahildir.",
       "seePlans": "Planları gör",
       "scopes": {
-        "hint": "Tam erişim için işaretlemeyin. Kullanıcılar kutusu bu anahtarı sınırlar. Dosya işi, betik çalıştırabilmek için sohbet ve dosya kapsamları ekler — yönetici erişimi vermez.",
+        "hint": "Tam erişim için işaretlemeyin. Kullanıcılar kutusu bu anahtarı sınırlar. Dosya işi, betik çalıştırabilmek için sohbet ve dosya kapsamları ekler — yönetici erişimi vermez. Hub hiçbir zaman tam erişimin parçası değildir: aşağıdan seçin.",
         "iamRead": "Kullanıcılar — grupları görüntüle",
         "iamManage": "Kullanıcılar — grupları yönet",
-        "computeRun": "Dosya işi — dosyalarınızın kopyalarında kısa betikler çalıştır"
+        "computeRun": "Dosya işi — dosyalarınızın kopyalarında kısa betikler çalıştır",
+        "mcpServer": "MCP sunucusu — Synaplan'ın sohbeti, bilgisi ve anıları",
+        "hub": "Hub — Uygulamalar → Hub altında paylaştığınız hizmetler",
+        "hubGrant": {
+          "none": "Erişim yok",
+          "read": "Yalnızca okuma",
+          "write": "Okuma ve yazma"
+        },
+        "hubHint": "Yalnızca hub seçimiyle anahtar hub'a ulaşır, başka hiçbir şeye ulaşmaz. Aynı MCP bağlantısında Synaplan'ın kendi araçlarını kullanmak için MCP sunucusunu da ekleyin."
       }
     },
     "desktop": {

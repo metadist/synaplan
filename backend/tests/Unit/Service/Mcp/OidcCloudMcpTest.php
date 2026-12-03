@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Mcp;
 
 use App\Entity\McpServerConfig;
+use App\Repository\ConfigRepository;
 use App\Service\Auth\OidcRequestToken;
+use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpClientException;
 use App\Service\Mcp\OidcCloudMcp;
 use App\Service\PlatformLink\OidcCloud;
@@ -21,6 +23,58 @@ use PHPUnit\Framework\TestCase;
 final class OidcCloudMcpTest extends TestCase
 {
     private const URL = 'http://10.1.2.3:8090/mcp';
+
+    private string|false $savedGetenv = false;
+
+    private mixed $savedEnv = null;
+
+    private bool $hadEnv = false;
+
+    protected function setUp(): void
+    {
+        $key = McpClientConfig::ENV_OIDC_CLOUD_MCP_URL;
+        $this->savedGetenv = getenv($key);
+        $this->hadEnv = \array_key_exists($key, $_ENV);
+        $this->savedEnv = $_ENV[$key] ?? null;
+    }
+
+    protected function tearDown(): void
+    {
+        $key = McpClientConfig::ENV_OIDC_CLOUD_MCP_URL;
+        if ($this->hadEnv) {
+            $_ENV[$key] = $this->savedEnv;
+        } else {
+            unset($_ENV[$key]);
+        }
+        putenv(false === $this->savedGetenv ? $key : $key.'='.$this->savedGetenv);
+    }
+
+    public function testASavedAddressIsUsedOnTheNextCallWhenTheEnvironmentDoesNotPinOne(): void
+    {
+        $this->withoutPinnedAddress();
+        $config = $this->createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturn('http://10.9.9.9:8090/mcp');
+        $cloudMcp = new OidcCloudMcp(self::cloud(), new SsrfGuard(), $this->tokens(null), '', $config);
+
+        self::assertSame('http://10.9.9.9:8090/mcp', $cloudMcp->url());
+        self::assertTrue($cloudMcp->isEnabled());
+        self::assertTrue($cloudMcp->manages(self::server('http://10.9.9.9:8090/mcp')));
+    }
+
+    public function testTheEnvironmentAddressWinsOverASavedOne(): void
+    {
+        $this->withoutPinnedAddress();
+        putenv(McpClientConfig::ENV_OIDC_CLOUD_MCP_URL.'=http://10.1.2.3:8090/mcp');
+        try {
+            $config = $this->createStub(ConfigRepository::class);
+            $config->method('getValue')->willReturn('http://10.9.9.9:8090/mcp');
+            $cloudMcp = new OidcCloudMcp(self::cloud(), new SsrfGuard(), $this->tokens(null), '', $config);
+
+            self::assertSame('http://10.1.2.3:8090/mcp', $cloudMcp->url());
+        } finally {
+            $this->withoutPinnedAddress();
+        }
+    }
 
     public function testItIsOffWithoutAnAddressOrWithoutTheCloud(): void
     {
@@ -102,6 +156,12 @@ final class OidcCloudMcpTest extends TestCase
 
         $this->expectException(McpClientException::class);
         $cloudMcp->bearer(self::server('https://8.8.8.8/mcp'));
+    }
+
+    private function withoutPinnedAddress(): void
+    {
+        unset($_ENV[McpClientConfig::ENV_OIDC_CLOUD_MCP_URL], $_SERVER[McpClientConfig::ENV_OIDC_CLOUD_MCP_URL]);
+        putenv(McpClientConfig::ENV_OIDC_CLOUD_MCP_URL);
     }
 
     private function cloudMcp(string $url, ?string $token = null): OidcCloudMcp

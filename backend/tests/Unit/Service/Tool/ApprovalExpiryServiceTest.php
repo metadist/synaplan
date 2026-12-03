@@ -85,6 +85,25 @@ final class ApprovalExpiryServiceTest extends TestCase
         $this->assertSame(SavedTaskRun::STATUS_WAITING_APPROVAL, $run->getStatus());
     }
 
+    public function testAnApprovedHubCallNobodyAskedForAgainExpires(): void
+    {
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $approvals = $this->createMock(ApprovalRepository::class);
+        $approvals->method('findExpiredPending')->willReturn([]);
+        $approvals->expects($this->once())->method('expireApproved')->with('hub:', $now->getTimestamp())->willReturn(2);
+        $approvals->expects($this->once())->method('flush');
+
+        $service = new ApprovalExpiryService(
+            $approvals,
+            $this->createStub(SavedTaskRunRepository::class),
+            $this->createStub(SavedTaskRepository::class),
+            $this->createStub(UserRepository::class),
+            new NullLogger(),
+        );
+
+        $this->assertSame(2, $service->sweep($now));
+    }
+
     private function approvalWithId(int $id): Approval
     {
         $approval = new Approval(7, 'task_run:44:n2', 'mcp:1:create', 'write', time() - 10);

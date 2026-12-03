@@ -126,6 +126,7 @@ Learn how to connect external cloud storage, mailboxes, calendars, automation we
 | Step | Guide | What you will learn |
 | ---- | ----- | ------------------- |
 | **4.1** | **[External Connections](CONNECTIONS.md)** | Setting up Microsoft 365 (Graph mail & calendar), Dropbox, Nextcloud / ownCloud / WebDAV, CalDAV, and Jira & Confluence (MCP). |
+| | **[Hub: your connected services, through Synaplan](HUB.md)** | Sharing your MCP connections and custom tools with your own apps and AI clients: `hub:read` / `hub:write` keys, `/api/v1/hub` and the MCP server, approvals without a chat, limits, and audit. |
 | **4.2** | **[Saved Tasks & n8n Webhooks](N8N.md)** | Starting a Saved Task from n8n via HMAC-signed inbound webhooks and posting step results out to external HTTPS endpoints. |
 | **4.3** | **[OpenAI-Compatible API (`/v1`)](OPENAI_COMPATIBLE_API.md)** | Using Synaplan with any OpenAI SDK for `/v1/chat/completions`, client & server tool calling, and one-shot or streaming `/v1/audio/transcriptions`. |
 | **4.4** | **[Anthropic-Compatible Messages API (`/v1/messages`)](ANTHROPIC_COMPATIBLE_API.md)** | Connecting Claude Code and coding clients, the server-tool vs. client-tool funnel, `web_search`, `web_fetch`, vision routing, and model aliases. |
@@ -135,7 +136,7 @@ Learn how to connect external cloud storage, mailboxes, calendars, automation we
 | **4.8** | **[Email Channel & Smart Addressing](EMAIL.md)** | Routing inbound emails (`smart+keyword@`), configuring IMAP mailbox handlers, and percent-encoding `MAILER_DSN` for SMTP. |
 | **4.9** | **[Live Voice (Full-Duplex Speech)](LIVE_VOICE.md)** | Running the speech-to-speech voice sidecar over WebSocket relay or OpenAI WebRTC, with factual chat delegation and media artifact cards. |
 | **4.10** | **[Self-Hosted Live Voice Endpoints](LIVE_VOICE_SELF_HOSTED.md)** | Pointing the live voice sidecar at your own OpenAI-Realtime-compatible server (vLLM-Omni / Qwen3-Omni, Azure Realtime, Qwen Cloud). |
-| **4.11** | **[Meeting subtitles in Jitsi](OPENDESK_MEETING_NOTES.md)** | Start Synaplan's subtitles service and tell Jitsi where it is. |
+| **4.11** | **[Meeting subtitles in Jitsi](OPENDESK_MEETING_NOTES.md)** | Jitsi and OpenTalk today. Nextcloud Talk and BigBlueButton follow. Speech is set once under Admin → Meeting notes. |
 | **4.12** | **[Meeting subtitles in OpenTalk](OPENTALK_MEETING_NOTES.md)** | Start a second service, paste its address into OpenTalk, and keep the transcript when the meeting ends. |
 
 ---
@@ -171,6 +172,7 @@ Everything you need to develop, test, and ship changes to Synaplan while keeping
 | Set up OIDC / Enterprise SSO | [Configuration — SSO-Only Instances](CONFIGURATION.md#sso-only-instances-no-local-accounts) |
 | Connect Microsoft 365, Dropbox, or Nextcloud | [External Connections](CONNECTIONS.md) |
 | Point Claude Code or Cursor at Synaplan | [Anthropic-Compatible API](ANTHROPIC_COMPATIBLE_API.md) · [OpenAI-Compatible API](OPENAI_COMPATIBLE_API.md) |
+| Use my connected services from a script or another AI client | [Hub](HUB.md) |
 | Add a new AI provider in PHP | [Adding an AI Provider](PROVIDERS.md) |
 | Trace how a chat message or tool call executes | [Backend Architecture](ARCHITECTURE.md) |
 | Add a database column or catalog model | [Database Migrations & Seeders](MIGRATIONS.md) |

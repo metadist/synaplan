@@ -6,6 +6,7 @@ namespace App\Service\Mcp;
 
 use App\Entity\McpServerConfig;
 use App\Entity\PlatformInstance;
+use App\Repository\ConfigRepository;
 use App\Service\Auth\OidcRequestToken;
 use App\Service\PlatformLink\DeliveryOriginPolicy;
 use App\Service\PlatformLink\OidcCloud;
@@ -14,12 +15,15 @@ use App\Service\Security\SsrfGuard;
 /**
  * The MCP server of the cloud that shares this installation's identity
  * provider ({@see OidcCloud}), offered to every person signed in through that
- * provider as a built-in server (auth mode `oidc`). Set up by environment
- * only:
+ * provider as a built-in server (auth mode `oidc`). The address is read on
+ * each call, so a change applies without a restart:
  *
- * - PLATFORM_LINKS_OIDC_CLOUD_MCP_URL: the MCP endpoint as Synaplan reaches
- *   it, for example http://opencloud-mcp.cloud.svc.cluster.local:8090/mcp.
- *   Empty is off. It only counts while the cloud itself is configured.
+ * - PLATFORM_LINKS_OIDC_CLOUD_MCP_URL, when it is non-empty, pins the
+ *   endpoint. The admin page shows it and cannot change it.
+ * - Otherwise the address saved under Admin → System settings (BCONFIG
+ *   group MCP, setting OIDC_CLOUD_MCP_URL).
+ *
+ * Empty is off. It only counts while the cloud itself is configured.
  *
  * Sign-in: the bearer is the person's own identity provider access token of
  * the running request ({@see OidcRequestToken}). Nothing is stored and no
@@ -38,33 +42,52 @@ final readonly class OidcCloudMcp
         PlatformInstance::CLIENT_NEXTCLOUD => 'Nextcloud',
     ];
 
-    private string $url;
+    private string $compiledUrl;
 
     public function __construct(
         private OidcCloud $cloud,
         private SsrfGuard $ssrfGuard,
         private OidcRequestToken $tokens,
         string $mcpUrl,
+        private ?ConfigRepository $config = null,
     ) {
-        $this->url = trim($mcpUrl);
+        $this->compiledUrl = trim($mcpUrl);
     }
 
     public function isEnabled(): bool
     {
-        if ('' === $this->url || !$this->cloud->isEnabled()) {
+        if ('' === $this->url() || !$this->cloud->isEnabled()) {
             return false;
         }
-        $parts = parse_url($this->url);
+        $parts = parse_url($this->url());
 
         return is_array($parts)
             && in_array(strtolower((string) ($parts['scheme'] ?? '')), ['http', 'https'], true)
             && '' !== (string) ($parts['host'] ?? '');
     }
 
-    /** The address Synaplan calls. */
+    /**
+     * The address Synaplan calls right now. The environment wins, then the
+     * address an administrator saved, then the value compiled at start.
+     */
     public function url(): string
     {
-        return $this->url;
+        if (null !== $this->config) {
+            $pinned = McpClientConfig::pinnedOidcCloudMcpUrl();
+            if (null !== $pinned) {
+                return $pinned;
+            }
+            $stored = trim((string) $this->config->getValue(
+                0,
+                McpClientConfig::CONFIG_GROUP,
+                McpClientConfig::KEY_OIDC_CLOUD_MCP_URL,
+            ));
+            if ('' !== $stored) {
+                return $stored;
+            }
+        }
+
+        return $this->compiledUrl;
     }
 
     /** The address people know the cloud by. The MCP address may be an internal one. */
@@ -81,7 +104,7 @@ final readonly class OidcCloudMcp
     /** True for a built-in row that points at the configured address, and only then. */
     public function manages(McpServerConfig $server): bool
     {
-        return $this->isEnabled() && $server->isOidc() && $server->getUrl() === $this->url;
+        return $this->isEnabled() && $server->isOidc() && $server->getUrl() === $this->url();
     }
 
     /**
@@ -126,7 +149,7 @@ final readonly class OidcCloudMcp
         if (!$this->manages($server)) {
             return null;
         }
-        $host = strtolower(trim((string) parse_url($this->url, \PHP_URL_HOST), '[]'));
+        $host = strtolower(trim((string) parse_url($this->url(), \PHP_URL_HOST), '[]'));
         if ('' === $host || 'localhost' === $host || str_ends_with($host, '.localhost')) {
             return null;
         }

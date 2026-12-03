@@ -246,14 +246,14 @@ final readonly class McpFetchRunner implements TaskRunner
         if (true === ($outcome->details['transport'] ?? false)) {
             $status = $outcome->details['httpStatus'] ?? null;
 
-            return $this->requestFailed($serverId, $server->getName(), $tool, $outcome->resultText, is_int($status) ? $status : null);
+            return $this->requestFailed($serverId, $server->getName(), $tool, $arguments, $outcome->resultText, is_int($status) ? $status : null);
         }
 
         /** @var list<array<string, mixed>> $content */
         $content = is_array($outcome->details['content'] ?? null) ? $outcome->details['content'] : [];
         $text = $this->formatContent($content, is_array($outcome->details['structured'] ?? null) ? $outcome->details['structured'] : null);
         if (true === ($outcome->details['toolError'] ?? false)) {
-            $failure = $this->reportedError($serverId, $server->getName(), $tool, $text);
+            $failure = $this->reportedError($serverId, $server->getName(), $tool, $arguments, $text);
 
             return new NodeResult($failure->status, $failure->text, $failure->files, $failure->metadata + [
                 ToolCallRecovery::META => ['arguments' => $arguments, 'error' => mb_substr($text, 0, self::MAX_TOOL_ERROR_CHARS), 'problems' => $problems],
@@ -265,7 +265,7 @@ final readonly class McpFetchRunner implements TaskRunner
                 $serverId,
                 $tool,
                 sprintf('%s returned no content.', $server->getName()),
-                $this->callMetadata($serverId, $server->getName(), $tool),
+                $this->callMetadata($serverId, $server->getName(), $tool, $arguments),
             );
         }
 
@@ -279,7 +279,7 @@ final readonly class McpFetchRunner implements TaskRunner
         // answers a different question than the one asked.
         $ignored = array_values(array_filter($problems, static fn (array $problem): bool => McpArgumentCheck::UNKNOWN_FIELD === $problem['kind']));
 
-        return NodeResult::ok($text, [], $this->callMetadata($serverId, $server->getName(), $tool) + ([] === $ignored ? [] : [
+        return NodeResult::ok($text, [], $this->callMetadata($serverId, $server->getName(), $tool, $arguments) + ([] === $ignored ? [] : [
             ToolCallRecovery::META => ['arguments' => $arguments, 'problems' => $ignored],
         ]));
     }
@@ -287,22 +287,27 @@ final readonly class McpFetchRunner implements TaskRunner
     /**
      * The tool answered with isError. Answer steps still run; the card stays failed.
      */
-    private function reportedError(int $serverId, string $serverName, string $tool, string $detail): NodeResult
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    private function reportedError(int $serverId, string $serverName, string $tool, array $arguments, string $detail): NodeResult
     {
         return $this->failReported(
             'McpFetchRunner: tool reported an error',
             $serverId,
             $tool,
             $this->reportedSentence($serverName, $detail),
-            $this->callMetadata($serverId, $serverName, $tool),
+            $this->callMetadata($serverId, $serverName, $tool, $arguments),
         );
     }
 
     /**
      * The call never produced a tool result (blocked URL, auth, HTTP error,
      * unreadable body). That is not the server reporting a tool error.
+     *
+     * @param array<string, mixed> $arguments
      */
-    private function requestFailed(int $serverId, string $serverName, string $tool, string $detail, ?int $httpStatus = null): NodeResult
+    private function requestFailed(int $serverId, string $serverName, string $tool, array $arguments, string $detail, ?int $httpStatus = null): NodeResult
     {
         $detail = trim($detail);
         $error = '' === $detail
@@ -314,7 +319,7 @@ final readonly class McpFetchRunner implements TaskRunner
             $serverId,
             $tool,
             $error,
-            $this->callMetadata($serverId, $serverName, $tool),
+            $this->callMetadata($serverId, $serverName, $tool, $arguments),
             $httpStatus,
         );
     }
@@ -347,13 +352,16 @@ final readonly class McpFetchRunner implements TaskRunner
     }
 
     /**
-     * @return array{mcp: array{server_id: int, server: string, tool: string}, query: string}
+     * @param array<string, mixed> $arguments
+     *
+     * @return array{mcp: array{server_id: int, server: string, tool: string}, query: string, trace_input: array{server: string, tool: string, arguments: array<string, mixed>}}
      */
-    private function callMetadata(int $serverId, string $serverName, string $tool): array
+    private function callMetadata(int $serverId, string $serverName, string $tool, array $arguments = []): array
     {
         return [
             'mcp' => ['server_id' => $serverId, 'server' => $serverName, 'tool' => $tool],
             'query' => $serverName.' · '.$tool,
+            'trace_input' => ['server' => $serverName, 'tool' => $tool, 'arguments' => $arguments],
         ];
     }
 

@@ -208,6 +208,11 @@ final class McpFetchRunnerTest extends TestCase
         self::assertStringContainsString('Acme GmbH, last order #42', (string) $result->text);
         self::assertSame('Company CRM · search_customers', $result->metadata['query']);
         self::assertSame(3, $result->metadata['mcp']['server_id']);
+        self::assertSame([
+            'server' => 'Company CRM',
+            'tool' => 'search_customers',
+            'arguments' => ['query' => 'Acme GmbH'],
+        ], $result->metadata['trace_input']);
     }
 
     public function testEmptyOptionalArgumentsAreNotSent(): void

@@ -60,6 +60,45 @@ class ConfigRepository extends ServiceEntityRepository
         return $this->getValue($ownerId, $group, $setting);
     }
 
+    /**
+     * Writes one row in a single statement, so two requests that set the same
+     * setting at once both succeed and the later value stays.
+     */
+    public function upsertValue(int $ownerId, string $group, string $setting, string $value): void
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE, BLOCKED) VALUES (:owner, :group, :setting, :value, 0)
+             ON DUPLICATE KEY UPDATE BVALUE = VALUES(BVALUE)',
+        );
+        $statement->bindValue('owner', $ownerId);
+        $statement->bindValue('group', $group);
+        $statement->bindValue('setting', $setting);
+        $statement->bindValue('value', $value);
+        $statement->executeStatement();
+    }
+
+    /**
+     * The rows one owner has in a group, read from the database as they are
+     * now (no instance fallback, no entity cache).
+     *
+     * @return array<string, string> setting => value
+     */
+    public function ownValues(int $ownerId, string $group): array
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'SELECT BSETTING, BVALUE FROM BCONFIG WHERE BOWNERID = :owner AND BGROUP = :group',
+        );
+        $statement->bindValue('owner', $ownerId);
+        $statement->bindValue('group', $group);
+
+        $values = [];
+        foreach ($statement->executeQuery()->fetchAllAssociative() as $row) {
+            $values[(string) $row['BSETTING']] = (string) $row['BVALUE'];
+        }
+
+        return $values;
+    }
+
     public function setValue(int $ownerId, string $group, string $setting, string $value): Config
     {
         $config = $this->findOneBy([

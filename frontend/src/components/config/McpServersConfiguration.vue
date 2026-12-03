@@ -78,6 +78,8 @@
           </span>
         </label>
       </div>
+
+      <McpCloudAddress />
     </div>
 
     <!-- Server list -->
@@ -354,6 +356,7 @@ import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
 import { useMcpSignInStart } from '@/composables/useMcpSignInStart'
 import { updateConfigValue } from '@/services/api/adminConfigApi'
+import McpCloudAddress from '@/components/config/McpCloudAddress.vue'
 import McpTemplatePicker from '@/components/config/McpTemplatePicker.vue'
 import McpServerUrlField from '@/components/config/McpServerUrlField.vue'
 import McpServerAuthFields from '@/components/config/McpServerAuthFields.vue'
