@@ -192,6 +192,48 @@ final class McpClientViewsTest extends TestCase
         self::assertSame($audio, $result['content'][0]['data']);
     }
 
+    public function testJsonWrappedInOneLongTextIsRefusedBeforeACallerDecodesIt(): void
+    {
+        // A runner decodes the text again when structuredContent is there.
+        $text = '['.rtrim(str_repeat('{},', 700_000), ',').']';
+        $body = (string) json_encode(['jsonrpc' => '2.0', 'id' => 2, 'result' => [
+            'content' => [['type' => 'text', 'text' => $text]],
+            'structuredContent' => new \stdClass(),
+        ]]);
+        self::assertLessThan((new McpResponseCap())->bytesFor('tools/call'), strlen($body));
+
+        $this->expectException(McpClientException::class);
+        $this->expectExceptionMessage('tool result exceeds the size limit');
+        $this->client($this->session([new MockResponse($body, ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']])]))->callTool($this->server(), 'search', []);
+    }
+
+    public function testMediaDoesNotCountTowardsTheResultBudget(): void
+    {
+        $blob = base64_encode(str_repeat('p', 2 * 1024 * 1024));
+
+        $result = $this->client($this->session([self::rpc(['content' => [
+            ['type' => 'text', 'text' => str_repeat('t', 512 * 1024)],
+            ['type' => 'image', 'mimeType' => 'image/png', 'data' => $blob],
+            ['type' => 'resource', 'resource' => ['uri' => 'file:///a.pdf', 'mimeType' => 'application/pdf', 'blob' => $blob]],
+        ]])]))->callTool($this->server(), 'export', []);
+
+        self::assertCount(3, $result['content']);
+    }
+
+    public function testALongEventStreamIsReadWithoutSplittingItIntoLines(): void
+    {
+        $body = str_repeat(":x\n", 2_000_000)."event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"contents\":[{\"uri\":\"ui://a/b\",\"text\":\"late\"}]}}\r\n\r\n";
+        $client = $this->client($this->session([new MockResponse($body, ['http_code' => 200, 'response_headers' => ['content-type' => 'text/event-stream']])]));
+
+        $before = memory_get_usage();
+        memory_reset_peak_usage();
+        $contents = $client->readResource($this->server(), 'ui://a/b');
+
+        self::assertSame('late', $contents[0]['text'] ?? null);
+        // Two million lines as an array would take about 100 MiB.
+        self::assertLessThan(48 * 1024 * 1024, memory_get_peak_usage() - $before);
+    }
+
     public function testAResourceReadAtTheCapPassesAndOneByteMoreIsRefused(): void
     {
         $cap = new McpResponseCap(maxHtmlKb: 64, maxResourceKb: 64, maxResultKb: 64, maxMediaMb: 1);

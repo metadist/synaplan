@@ -202,6 +202,11 @@ final readonly class McpClient
                 'arguments' => (object) $arguments,
             ], $views, $pin),
         );
+        // Callers read a result's text as JSON once more; only media may be
+        // larger than the result a view gets.
+        if (McpResponseCap::resultTextBytes($result) > $this->responseCap->resultBytes()) {
+            throw new McpClientException('MCP tool result exceeds the size limit');
+        }
 
         $content = [];
         foreach ((array) ($result['content'] ?? []) as $block) {
@@ -575,11 +580,14 @@ final readonly class McpClient
      */
     private function extractLastSseData(string $body): string
     {
+        // Searched from the end, so a stream of many short lines is never
+        // split into an array.
+        $start = strrpos($body, "\ndata:");
+        $start = false !== $start ? $start + 1 : (str_starts_with($body, 'data:') ? 0 : null);
         $last = '';
-        foreach (preg_split('/\r?\n/', $body) ?: [] as $line) {
-            if (str_starts_with($line, 'data:')) {
-                $last = trim(substr($line, 5));
-            }
+        if (null !== $start) {
+            $end = strpos($body, "\n", $start);
+            $last = trim(substr($body, $start + 5, false === $end ? null : $end - $start - 5));
         }
 
         if ('' === $last) {

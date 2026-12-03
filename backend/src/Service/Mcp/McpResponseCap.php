@@ -19,7 +19,10 @@ namespace App\Service\Mcp;
  * outside string literals, and their quotes) stays within
  * {@see structureBytesFor()}: 512 KiB as before, and for a tool result the
  * result a view gets. A million tiny values would otherwise decode into
- * more PHP arrays than a worker has memory for.
+ * more PHP arrays than a worker has memory for. And of a decoded tool
+ * result only media may be large: everything else stays within
+ * {@see resultBytes()} ({@see resultTextBytes()}), because callers decode
+ * a result's text as JSON once more.
  */
 final readonly class McpResponseCap
 {
@@ -93,6 +96,43 @@ final readonly class McpResponseCap
         }
 
         return true;
+    }
+
+    /** The most a decoded tool result may hold besides media. */
+    public function resultBytes(): int
+    {
+        return $this->maxResultKb * 1024;
+    }
+
+    /**
+     * The bytes of the strings in a decoded `tools/call` result, without the
+     * base64 of image and audio blocks and of embedded resource blobs.
+     *
+     * @param array<string, mixed> $result
+     */
+    public static function resultTextBytes(array $result): int
+    {
+        $bytes = 0;
+        array_walk_recursive($result, static function (mixed $value) use (&$bytes): void {
+            if (is_string($value)) {
+                $bytes += strlen($value);
+            }
+        });
+        foreach ((array) ($result['content'] ?? []) as $block) {
+            if (!is_array($block)) {
+                continue;
+            }
+            $type = $block['type'] ?? null;
+            if (in_array($type, ['image', 'audio'], true) && is_string($block['data'] ?? null)) {
+                $bytes -= strlen($block['data']);
+            }
+            $resource = $block['resource'] ?? null;
+            if ('resource' === $type && is_array($resource) && is_string($resource['blob'] ?? null)) {
+                $bytes -= strlen($resource['blob']);
+            }
+        }
+
+        return $bytes;
     }
 
     /** The largest view HTML, decoded. */

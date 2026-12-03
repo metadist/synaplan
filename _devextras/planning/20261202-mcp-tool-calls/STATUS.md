@@ -91,6 +91,10 @@ measurements). This file logs S3 on.
   bytes a byte and base64 at 8/3 (contracts §2). Second review: those
   caps let in a million tiny values; the JSON outside strings now has its
   own budget, checked before decoding (29 ms over a 34 MiB media reply).
+  Third review: an event stream was split into lines first (108 MiB for
+  two million short lines), and JSON wrapped in one long text reached the
+  runners' second decode; the stream is now searched from the end, and
+  a tool result's text stays within `MAX_RESULT_KB`.
 
 ## Open housekeeping
 
