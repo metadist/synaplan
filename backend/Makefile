@@ -95,15 +95,25 @@ shell: ## Open bash shell in backend container
 cache-clear: ## Clear Symfony cache
 	docker compose -f ../docker-compose.yml exec -T backend php bin/console cache:clear
 
-test: ## Run all PHPUnit tests
+# One PHP process per core would be the fastest, but four is what the CI
+# runner has, and the same number here means the same split of the suite.
+TEST_PROCESSES ?= 4
+
+test: ## Run all PHPUnit tests in parallel (TEST_PROCESSES workers, default 4)
+	# ParaTest runs the suite in TEST_PROCESSES worker processes. Each worker
+	# gets TEST_TOKEN=1..N and doctrine.yaml appends it to the database name,
+	# so the first step gives every worker its own copy of the test database.
+	# A single file or a filter still runs with bin/phpunit on the original.
+	docker compose -f ../docker-compose.yml exec -T db sh -s -- $(TEST_PROCESSES) < ../scripts/clone-test-databases.sh
 	# The backend's HTTP timeout also applies to CLI in the container. The full
 	# suite legitimately exceeds it, so disable only the CLI execution limit.
 	#
-	# memory_limit likewise: one PHP process runs all ~5000 tests, several of
+	# memory_limit likewise: a worker runs a few thousand tests, several of
 	# which boot the kernel, and the peak is past the container's 512M. CI does
 	# not hit this because shivammathur/setup-php ships memory_limit=-1, so
 	# without this the local gate would fail on a suite that is green in CI.
-	docker compose -f ../docker-compose.yml exec -T backend php -d max_execution_time=0 -d memory_limit=-1 bin/phpunit
+	docker compose -f ../docker-compose.yml exec -T backend php -d max_execution_time=0 -d memory_limit=-1 vendor/bin/paratest \
+		--processes=$(TEST_PROCESSES) --passthru-php="-d max_execution_time=0 -d memory_limit=-1"
 
 plan-eval: ## Evaluate the multitask planner against the golden corpus (LIVE model — not part of the CI gate)
 	docker compose -f ../docker-compose.yml exec -T backend php bin/console app:multitask:plan-eval

@@ -183,7 +183,10 @@ const effectiveValueLabel = computed(() => {
   if (props.schema.type === 'select') {
     return optionLabel(props.value.effectiveValue ?? localValue.value)
   }
-  return props.value.effectiveValue === 'true' ? t('common.enabled') : t('common.disabled')
+  if (props.schema.type === 'boolean') {
+    return props.value.effectiveValue === 'true' ? t('common.enabled') : t('common.disabled')
+  }
+  return props.value.effectiveValue ?? localValue.value
 })
 
 const providerCatalog = useProviderCatalogStore()
@@ -319,9 +322,9 @@ const isHighlighted = computed(() => route.query.highlight === props.fieldKey)
         <input
           :id="fieldKey"
           :type="inputType"
-          :value="localValue"
+          :value="displayedValue"
           :placeholder="placeholder"
-          :disabled="disabled"
+          :disabled="disabled || isPinnedByEnv"
           :autocomplete="schema.type === 'password' ? 'new-password' : 'off'"
           data-1p-ignore
           data-lpignore="true"
@@ -329,7 +332,7 @@ const isHighlighted = computed(() => route.query.highlight === props.fieldKey)
           :class="[
             'w-full px-3 py-2 rounded-xl bg-chat border border-light-border/30 dark:border-dark-border/20 txt-primary focus:ring-2 focus:ring-[var(--brand)] focus:outline-none',
             schema.type === 'password' && 'pr-10',
-            disabled && 'opacity-50 cursor-not-allowed',
+            (disabled || isPinnedByEnv) && 'opacity-50 cursor-not-allowed',
           ]"
           @input="handleInput"
           @keyup.enter="saveChanges"

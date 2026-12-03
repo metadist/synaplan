@@ -1373,7 +1373,7 @@ services:
   # (opencloud-eu/opencloud#3211) is in no release yet.
   # Docs: docs/DEVELOPMENT.md ("OpenCloud and its MCP server")
   opencloud:
-    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:f0a45f9bf5b4ee8fdd9e24c01a56310d3657315f7643325715af142ca5e96303}
+    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:74f5101813e7770af14709e0efee1b91ad97a2f2fb263190c6f454cb0bcd0a23}
     # The tag moves: without this an image pulled long ago stays in use, and
     # an old one does not have the search route.
     pull_policy: always
@@ -1618,7 +1618,8 @@ services:
   # jitsi plus SYNAPLAN_TRANSCRIBER_SECRET is the plugin. The default mode
   # opendesk is the older path and also needs OPENDESK_STT_URL plus
   # SYNAPLAN_API_KEY. OpenTalk is TRANSCRIBER_MODE=opentalk on this service
-  # or on a second one. See docs/OPENDESK_MEETING_NOTES.md.
+  # or on a second one. See docs/OPENDESK_MEETING_NOTES.md and
+  # docs/OPENTALK_MEETING_NOTES.md. One process cannot do both.
   transcriber:
     profiles: [transcriber]
     pull_policy: build

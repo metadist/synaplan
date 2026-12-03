@@ -170,7 +170,10 @@ final class RedisIntegrationTest extends KernelTestCase
             ['parameters' => ['read_write_timeout' => 2.5, 'timeout' => 2.5]],
         );
 
-        $prefixedKey = 'synaplan:test:'.$key;
+        // A ParaTest worker adds its number to the environment part of the
+        // prefix (config/services_test.yaml), so workers do not share keys.
+        $workerToken = $_SERVER['TEST_TOKEN'] ?? $_ENV['TEST_TOKEN'] ?? '';
+        $prefixedKey = sprintf('synaplan:test%s:%s', \is_string($workerToken) ? $workerToken : '', $key);
         $rawValue = $rawClient->get($prefixedKey);
 
         self::assertSame('prefixed', $rawValue, 'Key must be stored with synaplan:{env}: prefix');

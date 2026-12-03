@@ -186,7 +186,7 @@ journeys are in
 | 3 | Docker and CI | a view-host block in the Caddyfile, the host derived in `docker-entrypoint.sh`, `MCP_APPS_VIEW_ORIGIN` and the opencloud-mcp ref in `docker-compose.yml`, an `mcp-apps-stub` in `docker-compose.test.yml` |
 | 4 | Words | "interactive view" in all five locales; "app" collides with the Apps menu |
 | 5 | Domain of the hosted platform | views on a registrable domain of their own, with wildcard DNS and TLS; a view on a subdomain could set cookies for the app's domain. Private platform repository |
-| 6 | Default | `MCP_APPS_ENABLED` stays off until S4.7 is walked; then a migration `UPDATE` |
+| 6 | Default | `MCP_APPS_ENABLED` stays off until S4.7 is walked; the enabling release then ships a migration that inserts the row as on where it is missing (insert-if-missing) and never overwrites an administrator's explicit off. A plain `UPDATE` would miss installs that never created the row |
 | 7 | Mobile app | text only in the native shell until S8, a store release |
 
 **Steps** (one pull request each; cards in
@@ -283,7 +283,10 @@ under App Store guideline 4.7, never over the air. After S4.7. Card S8.
   window back as a follow-up question (`ui/message`), and reports its
   state as model context (`ui/update-model-context`). Its views need no
   outside domains. Transport for Synaplan: `--transport streamable-http`,
-  a Grafana service-account token as the connection's bearer.
+  a Grafana service-account token in the fixture server's own environment
+  (`GRAFANA_SERVICE_ACCOUNT_TOKEN`, its credential to Grafana); a bearer on
+  Synaplan's connection is only MCP caller auth (`--server-auth-token`) and
+  is separate.
 - Grafana has the same stateless trap as opencloud-mcp: "A request with no
   client capabilities, such as a stateless HTTP request of an older
   protocol, keeps the view." S4.1's capabilities on every request answer

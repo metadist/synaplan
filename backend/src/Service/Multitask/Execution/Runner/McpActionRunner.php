@@ -173,7 +173,7 @@ final readonly class McpActionRunner implements TaskRunner
         if (StructuredField::hasUnresolved($arguments)) {
             return NodeResult::reportableFailure(
                 sprintf('The earlier step did not say which item to change, so nothing was sent to %s and nothing was changed.', $server->getName()),
-                $this->callMetadata($serverId, $server->getName(), $tool),
+                $this->callMetadata($serverId, $server->getName(), $tool, $arguments),
             );
         }
 
@@ -257,7 +257,7 @@ final readonly class McpActionRunner implements TaskRunner
             'argument_keys' => array_keys($arguments),
         ]);
 
-        return NodeResult::ok($text, [], $this->callMetadata($serverId, $server->getName(), $tool));
+        return NodeResult::ok($text, [], $this->callMetadata($serverId, $server->getName(), $tool, $arguments));
     }
 
     /**
@@ -272,7 +272,7 @@ final readonly class McpActionRunner implements TaskRunner
             ? sprintf('%s reported an error and gave no details.', $serverName)
             : sprintf('%s reported an error: %s', $serverName, mb_substr($detail, 0, 300));
 
-        return $this->failReported($userId, $serverId, $tool, $arguments, 'McpActionRunner: write action reported an error', $error, $this->callMetadata($serverId, $serverName, $tool));
+        return $this->failReported($userId, $serverId, $tool, $arguments, 'McpActionRunner: write action reported an error', $error, $this->callMetadata($serverId, $serverName, $tool, $arguments));
     }
 
     /**
@@ -294,7 +294,7 @@ final readonly class McpActionRunner implements TaskRunner
             $error .= ' '.mb_substr($detail, 0, 300);
         }
 
-        return $this->failReported($userId, $serverId, $tool, $arguments, 'McpActionRunner: write action was not confirmed', $error, $this->callMetadata($serverId, $serverName, $tool));
+        return $this->failReported($userId, $serverId, $tool, $arguments, 'McpActionRunner: write action was not confirmed', $error, $this->callMetadata($serverId, $serverName, $tool, $arguments));
     }
 
     /**
@@ -315,13 +315,16 @@ final readonly class McpActionRunner implements TaskRunner
     }
 
     /**
-     * @return array{mcp: array{server_id: int, server: string, tool: string, write: true}, query: string}
+     * @param array<string, mixed> $arguments
+     *
+     * @return array{mcp: array{server_id: int, server: string, tool: string, write: true}, query: string, trace_input: array{server: string, tool: string, arguments: array<string, mixed>}}
      */
-    private function callMetadata(int $serverId, string $serverName, string $tool): array
+    private function callMetadata(int $serverId, string $serverName, string $tool, array $arguments = []): array
     {
         return [
             'mcp' => ['server_id' => $serverId, 'server' => $serverName, 'tool' => $tool, 'write' => true],
             'query' => $serverName.' · '.$tool,
+            'trace_input' => ['server' => $serverName, 'tool' => $tool, 'arguments' => $arguments],
         ];
     }
 

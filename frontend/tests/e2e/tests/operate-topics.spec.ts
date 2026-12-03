@@ -53,6 +53,7 @@ test.describe('@ci Operate topics', () => {
         'link-sidebar-v2-admin-usage',
         'link-sidebar-v2-admin-setup',
         'link-sidebar-v2-admin-config',
+        'link-sidebar-v2-admin-meeting-notes',
       ])
       await flyout.locator(NAV.flyoutLinkAdminSetup).click()
       await expect(page).toHaveURL(/\/admin\/setup/, { timeout: TIMEOUTS.STANDARD })

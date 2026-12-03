@@ -799,6 +799,8 @@
       "fileDone": "Fichier créé",
       "sentTo": "Demande envoyée à {model}",
       "sentGeneric": "Demande envoyée au modèle",
+      "askedServer": "Demande à {server}",
+      "askedConnection": "Demande à un service connecté",
       "sendingTo": "Envoi de votre demande à {model}…",
       "waitingFor": "En attente de la réponse de {model}",
       "generatingMediaWith": "Création de votre {type} avec {model}…",

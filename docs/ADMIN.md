@@ -1023,10 +1023,14 @@ restart keeps the report. Changing the cloud type starts it again.
 **The paired cloud's MCP server, for everyone, with nothing to set up.** Set
 `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL` to the MCP endpoint of that cloud
 (opencloud-mcp, streamable HTTP) as Synaplan reaches it, for example
-`http://opencloud-mcp.cloud.svc.cluster.local:8090/mcp`. Every person signed in
-through the shared identity provider then finds the cloud under **Manage →
-Connections → MCP Servers** as a built-in connection and can ask in chat for
-their spaces and files. Empty is off; it only counts while
+`http://opencloud-mcp.cloud.svc.cluster.local:8090/mcp`. When that variable is
+empty, an administrator can save the same address on **Manage → Connections →
+MCP Servers**, or under System settings → Inbound Channels → MCP servers. The
+saved address is read on each call, so it applies with no restart. When the
+variable is set, both pages show it and the field cannot be changed. Every
+person signed in through the shared identity provider then finds the cloud
+under **Manage → Connections → MCP Servers** as a built-in connection and can
+ask in chat for their spaces and files. Empty is off; it only counts while
 `PLATFORM_LINKS_OIDC_CLOUD_TYPE`, `_URL` and `_CLIENT_ID` are set.
 
 - **Sign-in.** Synaplan sends the person's own identity provider access token

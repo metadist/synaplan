@@ -6,12 +6,14 @@ namespace App\Tests\Controller;
 
 use App\Entity\User;
 use App\Module\Http\ModuleGateListener;
+use App\Tests\Support\RouteAccessProbe;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Route;
+use Symfony\Component\Routing\RouteCollection;
 
 /**
  * Every administrator route refuses everyone else.
@@ -21,7 +23,7 @@ use Symfony\Component\Routing\Route;
  * or an `*Admin*` controller class; there is no firewall rule for them, each
  * controller checks the role itself.
  */
-final class AdminRoutesRequireAdminTest extends WebTestCase
+final class AdminRoutesRequireAdminTest extends WebTestCase implements RouteAccessProbe
 {
     use AuthenticatedTestTrait;
 
@@ -113,13 +115,26 @@ final class AdminRoutesRequireAdminTest extends WebTestCase
         return $failures;
     }
 
+    public static function probedRoutes(RouteCollection $routes): array
+    {
+        return array_keys(self::selectAdminRoutes($routes));
+    }
+
     /**
      * @return array<string, Route>
      */
     private function adminRoutes(): array
     {
+        return self::selectAdminRoutes(static::getContainer()->get('router')->getRouteCollection());
+    }
+
+    /**
+     * @return array<string, Route>
+     */
+    private static function selectAdminRoutes(RouteCollection $collection): array
+    {
         $routes = [];
-        foreach (static::getContainer()->get('router')->getRouteCollection() as $name => $route) {
+        foreach ($collection as $name => $route) {
             if (isset(self::NOT_ADMIN_ONLY[$name])) {
                 continue;
             }

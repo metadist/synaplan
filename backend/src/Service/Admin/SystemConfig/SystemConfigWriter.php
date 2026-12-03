@@ -79,6 +79,11 @@ final readonly class SystemConfigWriter
             ];
         }
 
+        $blocked = McpClientConfig::problemWith($key, $value);
+        if (null !== $blocked) {
+            return ['success' => false, 'requiresRestart' => false, 'message' => $blocked];
+        }
+
         // An empty value deletes the stored override. Booleans and selects
         // always have a choice, so blank is a mistake rather than a clear.
         if ('' === $value) {

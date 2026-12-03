@@ -175,6 +175,7 @@
     "adminFeatureStatus": "System status",
     "adminCapacity": "Server load",
     "adminSystemConfig": "System configuration",
+    "adminMeetingNotes": "Meeting notes",
     "adminProviderSetup": "AI infrastructure",
     "adminPeople": "Users",
     "adminPartners": "Partners",

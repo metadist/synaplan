@@ -258,6 +258,11 @@ PLATFORM_LINKS_OIDC_CLOUD_CLIENT_ID=synaplan-opencloud
 PLATFORM_LINKS_OIDC_CLOUD_MCP_URL=http://opencloud-mcp:8090/mcp
 ```
 
+When that variable is empty, an administrator can save the same address on
+**Manage → Connections → MCP Servers**. The saved address is used on the next
+call, with no restart. A non-empty variable is shown there and cannot be
+changed on the page.
+
 OpenCloud is at `https://host.docker.internal:9200` (self-signed, like
 Keycloak; `SYNAPLAN_OPENCLOUD_PORT` moves it, before `keycloak_setup` runs).
 OpenCloud makes a person's account at their first request, also one that
@@ -405,6 +410,17 @@ make -C backend phpstan
 # Run specific test
 docker compose exec backend php bin/phpunit tests/Controller/SomeTest.php
 ```
+
+`make -C backend test` runs the full suite with ParaTest in four worker
+processes, as CI does. Each worker gets its own copy of the test database
+(`synaplan_test1` … `synaplan_test4`, rebuilt by
+`scripts/clone-test-databases.sh` on every run), so tests do not see each
+other's rows. Anything else a test writes is shared between workers: a file
+under `var/` or `/tmp`, a Redis key, a port. Give such a resource a unique
+name per test (`tempnam()`, `uniqid()`) instead of a fixed one. A single
+file or a `--filter` still runs with `bin/phpunit` on `synaplan_test`. If a
+test fails only in the full run, `TEST_PROCESSES=1 make -C backend test`
+shows whether the order or the parallelism is the cause.
 
 ---
 
