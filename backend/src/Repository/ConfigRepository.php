@@ -80,6 +80,34 @@ class ConfigRepository extends ServiceEntityRepository
     }
 
     /**
+     * Replace the value only while it is still the one the caller read. The
+     * stored value is returned, which belongs to another writer when that one
+     * was faster.
+     */
+    public function replaceIfUnchanged(int $ownerId, string $group, string $setting, string $expected, string $value): ?string
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BCONFIG SET BVALUE = :value
+             WHERE BOWNERID = :owner AND BGROUP = :group AND BSETTING = :setting AND BVALUE = :expected',
+        );
+        $statement->bindValue('value', $value);
+        $statement->bindValue('owner', $ownerId);
+        $statement->bindValue('group', $group);
+        $statement->bindValue('setting', $setting);
+        $statement->bindValue('expected', $expected);
+        $statement->executeStatement();
+
+        $config = $this->findByOwnerGroupAndSetting($ownerId, $group, $setting);
+        if (null === $config) {
+            return null;
+        }
+        // The row may already be loaded with the value from before the update.
+        $this->getEntityManager()->refresh($config);
+
+        return $config->getValue();
+    }
+
+    /**
      * Writes one row in a single statement, so two requests that set the same
      * setting at once both succeed and the later value stays.
      */
