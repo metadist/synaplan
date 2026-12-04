@@ -77,7 +77,10 @@
     })
   }
 
-  var LANGUAGE_NAMES = { de: 'Deutsch', en: 'English', es: 'Español', fr: 'Français', tr: 'Türkçe' }
+  // Whisper says "jw" for Javanese; the browser names it by its ISO code.
+  var NAME_CODES = { jw: 'jv' }
+  // Chromium has no names for these two.
+  var MISSING_NAMES = { ba: 'Bashkir', bo: 'Tibetan' }
 
   function locale() {
     var candidates = []
@@ -101,6 +104,22 @@
       }
     }
     return 'en'
+  }
+
+  /** A language's name in the meeting's language; "auto" has a name of its own. */
+  function languageName(code) {
+    if (code === 'auto') {
+      return t('language_auto')
+    }
+    try {
+      var name =
+        new Intl.DisplayNames([locale(), 'en'], { type: 'language', fallback: 'none' }).of(
+          NAME_CODES[code] || code
+        ) || MISSING_NAMES[code]
+      return name ? name.charAt(0).toLocaleUpperCase(locale()) + name.slice(1) : code
+    } catch {
+      return code
+    }
   }
 
   function t(key, vars) {
@@ -479,7 +498,7 @@
     var info = view.info || {}
     var select = el('select', { id: 'syn-language' })
     ;(info.languages || ['de']).forEach(function (code) {
-      var option = el('option', { value: code, text: LANGUAGE_NAMES[code] || code })
+      var option = el('option', { value: code, text: languageName(code) })
       if (code === info.defaultLanguage) {
         option.setAttribute('selected', 'selected')
       }

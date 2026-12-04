@@ -37,7 +37,7 @@ php bin/console app:plugin:install-verified-users synascriber
 
 Open **Admin → Meeting notes**.
 
-1. Under **Speech**, set **Speech-to-text server**.
+1. Under **Speech**, set **Speech-to-text server**. Check **Server type**, pick the languages, and press **Try it** to hear what the server makes of you. The other settings there are explained in the [plugin's README](../plugins/synascriber/README.md#speech-settings).
 2. Press **Generate a secret** under **Shared secret with the transcriber**. You can also type a long password of your own.
 3. Under **OpenTalk**, turn on **OpenTalk meetings: Synaplan writes the subtitles**. Save.
 4. Under **Setup for your OpenTalk administrator**, press **Copy the setup** and send the text.

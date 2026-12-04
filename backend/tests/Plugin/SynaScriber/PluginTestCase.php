@@ -153,4 +153,32 @@ abstract class PluginTestCase extends TestCase
 
         return $session;
     }
+
+    /**
+     * The multipart body reaches the client as chunks behind a closure.
+     */
+    protected static function drain(mixed $body): string
+    {
+        if (is_string($body)) {
+            return $body;
+        }
+        if (is_iterable($body)) {
+            $out = '';
+            foreach ($body as $chunk) {
+                $out .= $chunk;
+            }
+
+            return $out;
+        }
+        if (is_callable($body)) {
+            $out = '';
+            while ('' !== $chunk = (string) $body(16384)) {
+                $out .= $chunk;
+            }
+
+            return $out;
+        }
+
+        return '';
+    }
 }
