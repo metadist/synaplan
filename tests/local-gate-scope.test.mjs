@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import {
   carriesOpenApi,
   classifyLocalGate,
+  contentBefore,
   e2eGrep,
   runCli,
   sideOf,
@@ -73,6 +74,25 @@ test('OpenAPI is detected from the file, and a missing file counts', () => {
   assert.equal(carriesOpenApi('backend/src/Service/Deleted.php', root), true)
   assert.equal(carriesOpenApi('backend/tests/Unit/ATest.php', root), false)
   assert.equal(carriesOpenApi('frontend/src/App.vue', root), false)
+})
+
+test('a file that lost its OpenAPI attributes still counts for both sides', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gate-scope-'))
+  const git = (...args) => execFileSync('git', args, { cwd: root, stdio: 'ignore' })
+  const file = join(root, 'backend/src/Controller/A.php')
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, '<?php\nuse OpenApi\\Attributes as OA;\n')
+  git('init', '-q', '-b', 'main')
+  git('add', '.')
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-q', '-m', 'base')
+  writeFileSync(file, '<?php\nfinal class A {}\n')
+  writeFileSync(join(root, 'backend/src/Controller/New.php'), '<?php\nfinal class N {}\n')
+
+  const before = contentBefore('main', root)
+  assert.equal(carriesOpenApi('backend/src/Controller/A.php', root), false)
+  assert.equal(carriesOpenApi('backend/src/Controller/A.php', root, before), true)
+  assert.equal(carriesOpenApi('backend/src/Controller/New.php', root, before), false)
+  assert.equal(contentBefore('no-such-ref', root)('backend/src/Controller/A.php'), '')
 })
 
 test('backend tests alone need no browser run', () => {

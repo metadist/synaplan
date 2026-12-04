@@ -77,15 +77,23 @@ const normalize = (files) => [
 /** Backend paths that shape the OpenAPI document whatever their content. */
 const OPENAPI_CONFIG = /^backend\/config\/packages\/nelmio_api_doc\./
 
+const OPENAPI_IMPORT = 'OpenApi\\'
+
 /**
- * True for a backend source file that imports the OpenAPI attributes. A file
- * that is gone (deleted or renamed away) may have carried them, so it counts.
+ * True for a backend source file that imports the OpenAPI attributes, now or
+ * in the version the change started from: taking the last attribute out of a
+ * file changes the document as much as adding one. A file that is gone
+ * (deleted or renamed away) may have carried them, so it counts.
+ *
+ * @param {string} path
+ * @param {string} root
+ * @param {(path: string) => string} before content at the merge base, '' for a new file
  */
-export const carriesOpenApi = (path, root = process.cwd()) => {
+export const carriesOpenApi = (path, root = process.cwd(), before = () => '') => {
   if (!/^backend\/src\/.+\.php$/.test(path)) return false
   const file = resolve(root, path)
   if (!existsSync(file)) return true
-  return readFileSync(file, 'utf8').includes('OpenApi\\')
+  return readFileSync(file, 'utf8').includes(OPENAPI_IMPORT) || before(path).includes(OPENAPI_IMPORT)
 }
 
 /**
@@ -176,12 +184,15 @@ export const e2eGrep = (scope, extraSpecs = []) => {
   return ''
 }
 
-const git = (args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+const git = (args, cwd = process.cwd()) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+
+const mergeBaseOf = (base, cwd) => git(['merge-base', base, 'HEAD'], cwd).trim()
 
 /** Committed, staged, unstaged and untracked paths against the merge base. */
 export const changedFiles = (base = 'origin/main') => {
   try {
-    const mergeBase = git(['merge-base', base, 'HEAD']).trim()
+    const mergeBase = mergeBaseOf(base)
     if (!mergeBase) return []
     return normalize([
       ...git(['diff', '--name-only', '--no-renames', mergeBase]).split('\n'),
@@ -192,6 +203,24 @@ export const changedFiles = (base = 'origin/main') => {
   }
 }
 
+/** Reads a path as it was at the merge base; '' when it did not exist there. */
+export const contentBefore = (base = 'origin/main', root = process.cwd()) => {
+  let mergeBase = ''
+  try {
+    mergeBase = mergeBaseOf(base, root)
+  } catch {
+    mergeBase = ''
+  }
+  return (path) => {
+    if (!mergeBase) return ''
+    try {
+      return git(['show', `${mergeBase}:${path}`], root)
+    } catch {
+      return ''
+    }
+  }
+}
+
 const readOption = (arguments_, name) => {
   const index = arguments_.indexOf(name)
   return index >= 0 ? arguments_[index + 1] : undefined
@@ -199,11 +228,15 @@ const readOption = (arguments_, name) => {
 
 export const runCli = (arguments_ = [], env = process.env) => {
   const from = readOption(arguments_, '--files-from')
+  const base = readOption(arguments_, '--base')
   const files =
     from === undefined
-      ? changedFiles(readOption(arguments_, '--base'))
+      ? changedFiles(base)
       : readFileSync(from === '-' ? 0 : from, 'utf8').split(/\r?\n/)
-  const scope = classifyLocalGate(files, { touchesOpenApi: (path) => carriesOpenApi(path) })
+  const before = contentBefore(base)
+  const scope = classifyLocalGate(files, {
+    touchesOpenApi: (path) => carriesOpenApi(path, process.cwd(), before),
+  })
   const extra = String(env.E2E_SPECS ?? '').split(/[\s,]+/)
   return [
     `backend=${scope.backend}`,
