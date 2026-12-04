@@ -649,6 +649,41 @@ class ModelConfigServiceTest extends TestCase
     }
 
     /**
+     * Speech, research and the gateway read the stored binding without the
+     * quality fallback. A retired binding there still means its successor:
+     * whisper-1 moved to GPT Transcribe, not to the next layer's model.
+     */
+    public function testGetConfiguredDefaultModelFollowsTheSuccessorOfARetiredBinding(): void
+    {
+        $this->givenModels(
+            [82 => 'OpenAI', 454 => 'OpenAI', 255 => 'OpenAI'],
+            inactiveModelIds: [82],
+            successorByModelId: [82 => 454],
+        );
+        $this->givenUsableProviders(['openai']);
+        $this->givenDefaultModelRows([1 => 82, 0 => 255]);
+
+        self::assertSame(454, $this->service->getConfiguredDefaultModel('SOUND2TEXT', 1));
+    }
+
+    /**
+     * A successor whose provider has no key cannot answer, so the next stored
+     * binding does, exactly as for a retirement without a successor.
+     */
+    public function testGetConfiguredDefaultModelSkipsASuccessorWithoutAKey(): void
+    {
+        $this->givenModels(
+            [41 => 'OpenAI', 451 => 'Google', 255 => 'OpenAI'],
+            inactiveModelIds: [41],
+            successorByModelId: [41 => 451],
+        );
+        $this->givenUsableProviders(['openai']);
+        $this->givenDefaultModelRows([1 => 41, 0 => 255]);
+
+        self::assertSame(255, $this->service->getConfiguredDefaultModel('TEXT2SOUND', 1));
+    }
+
+    /**
      * #2413: a user who picked gpt-image-1.5 for image edits lands on the
      * successor the retirement records, GPT Image 2.5 Flare.
      */
