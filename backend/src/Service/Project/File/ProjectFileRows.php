@@ -9,6 +9,8 @@ use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\Mail\MailFileIntake;
+use App\Service\Project\ProjectException;
+use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectSourceService;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -23,7 +25,19 @@ final readonly class ProjectFileRows
     public function __construct(
         private ProjectFileRepository $rows,
         private EntityManagerInterface $em,
+        private ProjectsConfig $config,
     ) {
+    }
+
+    /**
+     * A project holds at most `MAX_SOURCES` files, counted in the database.
+     */
+    public function assertRoom(Project $project, int $adding): void
+    {
+        $have = $this->rows->countFilesInFolder($project->getUserId(), $project->getGroupKey());
+        if ($have + $adding > $this->config->maxSources()) {
+            throw ProjectException::limit('A project holds at most '.$this->config->maxSources().' sources');
+        }
     }
 
     /**

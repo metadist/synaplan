@@ -32,6 +32,8 @@ class ProjectFile
 
     public const VISIBILITY_PROJECT = 'project';
 
+    private const META_READ_QUEUED = 'readQueuedAt';
+
     #[ORM\Id]
     #[ORM\Column(name: 'BFILEID', type: 'bigint')]
     private int $fileId;
@@ -115,9 +117,54 @@ class ProjectFile
         return $this;
     }
 
+    /**
+     * A group and "Read:" line nobody typed: an attachment takes the group
+     * of its mail. A row a person placed is never changed (`03` §20.4).
+     */
+    public function sortByAi(?string $group, ?string $summary): self
+    {
+        if (self::BY_AI === $this->groupBy) {
+            $this->group = $group;
+            $this->summary = $summary;
+        }
+
+        return $this;
+    }
+
     public function getSummary(): ?string
     {
         return $this->summary;
+    }
+
+    public function setTakenAt(?\DateTimeImmutable $takenAt): self
+    {
+        $this->takenAt = $takenAt;
+
+        return $this;
+    }
+
+    /**
+     * When the file was handed to the background reader, or null. Kept in
+     * `BMETA` so the file's own status stays what every other path expects.
+     */
+    public function getReadQueuedAt(): ?int
+    {
+        $at = $this->meta[self::META_READ_QUEUED] ?? null;
+
+        return \is_int($at) ? $at : null;
+    }
+
+    public function setReadQueuedAt(?int $at): self
+    {
+        $meta = $this->meta ?? [];
+        if (null === $at) {
+            unset($meta[self::META_READ_QUEUED]);
+        } else {
+            $meta[self::META_READ_QUEUED] = $at;
+        }
+        $this->meta = [] === $meta ? null : $meta;
+
+        return $this;
     }
 
     public function getOrigin(): string
