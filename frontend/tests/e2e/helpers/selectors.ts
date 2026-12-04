@@ -171,6 +171,8 @@ export const selectors = {
     page: '[data-testid="page-rag-search"]',
     queryInput: '[data-testid="input-query"]',
     searchButton: '[data-testid="btn-search"]',
+    /** Folder filter: searches only the files of the knowledge folder with this name */
+    groupKeyInput: '[data-testid="input-group-key"]',
     searchSummary: '[data-testid="text-search-summary"]',
     resultsSection: '[data-testid="section-results"]',
     resultItem: '[data-testid="item-result"]',
@@ -221,6 +223,8 @@ export const selectors = {
     citation: '[data-source-index]',
     /** The reply's sources, open after the Sources toggle or a citation click */
     sourcesList: '[data-testid="message-sources-list"]',
+    /** Documents from the user's library that the reply drew on, listed by file name under the answer */
+    knowledgeSources: '[data-testid="knowledge-sources"]',
     /** Classes the KaTeX library puts on its own output inside a message */
     katexFormula: '.katex',
     katexDisplay: '.katex-display',
