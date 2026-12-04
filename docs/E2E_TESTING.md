@@ -577,8 +577,10 @@ cites the fixture page, survives a reload and downloads as HTML. It needs the
 test stack: the dev stack has neither the fixture search nor the seeded
 research model. Research switched off needs no browser test: `ResearchRunTest`
 sends the admin page's save and checks that a member's next request is refused,
-the research store counts a refused answer as off (`stores/research.spec.ts`),
-and Look deeper stays hidden while research is off (`LookDeeperAction.spec.ts`). A run is
+the research store counts a refused answer as off and keeps no capabilities
+from it (`stores/research.spec.ts`), so on a fresh load Look deeper stays
+hidden (`LookDeeperAction.spec.ts`), and the chat's own automatic start is
+refused server-side (`AutoResearchGateTest`). A run is
 finished before the page sees it, so the working reply (step of, Answer now,
 draft) is covered by Vitest (`ResearchTurn.spec.ts`).
 

@@ -176,13 +176,15 @@ describe('research store · what the server says about research', () => {
 
     await research.ensureCapabilities()
     expect(research.available).toBe(false)
+    expect(research.capabilities).toBeNull()
 
     vi.mocked(fetchResearchCapabilities).mockResolvedValueOnce({
       enabled: true,
-      automatic: false,
+      automatic: true,
     } as ResearchCapabilities)
     research.forgetCapabilities()
     await research.ensureCapabilities()
     expect(research.available).toBe(true)
+    expect(research.capabilities?.automatic).toBe(true)
   })
 })
