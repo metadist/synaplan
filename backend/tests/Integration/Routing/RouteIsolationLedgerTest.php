@@ -28,6 +28,9 @@ final class RouteIsolationLedgerTest extends KernelTestCase
 {
     private const PENDING = __DIR__.'/routeIsolationPendingBaseline.json';
 
+    /** How many routes the pending list may hold. Lower it when the list shrinks; never raise it. */
+    private const PENDING_CEILING = 191;
+
     /** @var list<class-string<RouteAccessProbe>> */
     private const PROBES = [
         AdminRoutesRequireAdminTest::class,
@@ -63,7 +66,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
 
         $unclassified = array_values(array_diff($this->routesWithPathVariables(), $covered));
 
-        self::assertSame([], $unclassified, "Routes with a path variable that no test calls as another account. Add a row to a RouteAccessProbe (owner succeeds, a stranger is refused), or an exemption with its reason:\n  ".implode("\n  ", $unclassified));
+        self::assertSame([], $unclassified, 'Routes with a path variable that no test calls as another account. Add a row to one of the RouteAccessProbe tests ('.self::probeNames().'; the owner succeeds, a stranger is refused), or an exemption with its reason in RouteIsolationLedgerTest::EXEMPT:'."\n  ".implode("\n  ", $unclassified));
     }
 
     public function testThePendingListOnlyShrinks(): void
@@ -75,6 +78,13 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         self::assertSame([], $stale, "These routes no longer exist or lost their path variable. Delete them from routeIsolationPendingBaseline.json:\n  ".implode("\n  ", $stale));
         self::assertSame([], $settled, "These routes are probed or exempt now. Delete them from routeIsolationPendingBaseline.json:\n  ".implode("\n  ", $settled));
         self::assertSame(array_values(array_unique($pending)), $pending, 'routeIsolationPendingBaseline.json lists a route twice.');
+        self::assertLessThanOrEqual(self::PENDING_CEILING, \count($pending), 'routeIsolationPendingBaseline.json only shrinks. Probe the new route in one of the RouteAccessProbe tests ('.self::probeNames().') or exempt it with a reason in RouteIsolationLedgerTest::EXEMPT.');
+        self::assertSame(self::PENDING_CEILING, \count($pending), 'The pending list shrank. Lower RouteIsolationLedgerTest::PENDING_CEILING to '.\count($pending).'.');
+    }
+
+    private static function probeNames(): string
+    {
+        return implode(', ', array_map(static fn (string $probe): string => substr(strrchr($probe, '\\') ?: $probe, 1), self::PROBES));
     }
 
     public function testEveryProbeAndExemptionNamesARealRoute(): void

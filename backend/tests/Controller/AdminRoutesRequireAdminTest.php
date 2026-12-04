@@ -14,13 +14,16 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * Every administrator route refuses everyone else.
  *
  * The routes are read from the router, so a new admin endpoint is covered the
  * moment it exists. An admin route is any route with an `admin` path segment
- * or an `*Admin*` controller class; there is no firewall rule for them, each
+ * or an `*Admin*` controller class, plus the admin-only routes listed in
+ * ADMIN_ONLY_ELSEWHERE (a route behind #[IsGranted('ROLE_ADMIN')] elsewhere
+ * must be listed there); there is no firewall rule for them, each
  * controller checks the role itself.
  */
 final class AdminRoutesRequireAdminTest extends WebTestCase implements RouteAccessProbe
@@ -33,6 +36,16 @@ final class AdminRoutesRequireAdminTest extends WebTestCase implements RouteAcce
      */
     private const NOT_ADMIN_ONLY = [
         'api_setup_admin' => 'First-run setup creates the first administrator; public until any account exists, 409 afterwards.',
+    ];
+
+    /**
+     * Admin-only routes outside `/admin` and `*Admin*` controllers. Listed by
+     * name, so a route whose role check is dropped stays in the test and fails
+     * there instead of silently leaving the selection.
+     */
+    private const ADMIN_ONLY_ELSEWHERE = [
+        'api_setup_complete',
+        'api_config_features_status',
     ];
 
     private const MIN_ADMIN_ROUTES = 120;
@@ -73,6 +86,19 @@ final class AdminRoutesRequireAdminTest extends WebTestCase implements RouteAcce
         $names = array_keys(iterator_to_array(static::getContainer()->get('router')->getRouteCollection()));
 
         self::assertSame([], array_values(array_diff(array_keys(self::NOT_ADMIN_ONLY), $names)));
+        self::assertSame([], array_values(array_diff(self::ADMIN_ONLY_ELSEWHERE, $names)), 'ADMIN_ONLY_ELSEWHERE names a route that does not exist.');
+    }
+
+    public function testEveryRouteBehindTheAdminRoleIsInTheSelection(): void
+    {
+        $unlisted = [];
+        foreach (static::getContainer()->get('router')->getRouteCollection() as $name => $route) {
+            if (self::requiresAdminRole((string) $route->getDefault('_controller')) && !self::isAdminByLocation($route) && !\in_array($name, self::ADMIN_ONLY_ELSEWHERE, true)) {
+                $unlisted[] = $name;
+            }
+        }
+
+        self::assertSame([], $unlisted, "Routes behind #[IsGranted('ROLE_ADMIN')] outside /admin. Add them to AdminRoutesRequireAdminTest::ADMIN_ONLY_ELSEWHERE so they stay checked if the attribute is ever dropped:\n  ".implode("\n  ", $unlisted));
     }
 
     /**
@@ -138,14 +164,43 @@ final class AdminRoutesRequireAdminTest extends WebTestCase implements RouteAcce
             if (isset(self::NOT_ADMIN_ONLY[$name])) {
                 continue;
             }
-            $controller = (string) $route->getDefault('_controller');
-            $class = substr(strrchr('\\'.strstr($controller.'::', '::', true), '\\') ?: '', 1);
-            if (preg_match('#/admin(/|$)#', $route->getPath()) || str_contains($class, 'Admin')) {
+            if (self::isAdminByLocation($route) || \in_array($name, self::ADMIN_ONLY_ELSEWHERE, true)) {
                 $routes[$name] = $route;
             }
         }
 
         return $routes;
+    }
+
+    private static function isAdminByLocation(Route $route): bool
+    {
+        $controller = (string) $route->getDefault('_controller');
+        $class = substr(strrchr('\\'.strstr($controller.'::', '::', true), '\\') ?: '', 1);
+
+        return 1 === preg_match('#/admin(/|$)#', $route->getPath()) || str_contains($class, 'Admin');
+    }
+
+    /**
+     * A controller or action that declares #[IsGranted('ROLE_ADMIN')].
+     */
+    private static function requiresAdminRole(string $controller): bool
+    {
+        [$class, $method] = array_pad(explode('::', $controller, 2), 2, '__invoke');
+        if (!class_exists($class)) {
+            return false;
+        }
+        $reflection = new \ReflectionClass($class);
+        $attributes = $reflection->getAttributes(IsGranted::class);
+        if ($reflection->hasMethod($method)) {
+            $attributes = array_merge($attributes, $reflection->getMethod($method)->getAttributes(IsGranted::class));
+        }
+        foreach ($attributes as $attribute) {
+            if ('ROLE_ADMIN' === ($attribute->getArguments()[0] ?? $attribute->getArguments()['attribute'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
