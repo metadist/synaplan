@@ -832,6 +832,7 @@ import {
 import type { Contradiction } from '@/services/api/feedbackApi'
 import MemoryFormDialog from '@/components/MemoryFormDialog.vue'
 import MemoryDeleteDialog from '@/components/memories/MemoryDeleteDialog.vue'
+import { useMemoryDeleteQueue } from '@/composables/useMemoryDeleteQueue'
 import PromoTipBanner from '@/components/PromoTipBanner.vue'
 import GuestBanner from '@/components/guest/GuestBanner.vue'
 import PendingPurchaseBanner from '@/components/guest/PendingPurchaseBanner.vue'
@@ -1621,6 +1622,13 @@ const ingestTimeline = (data: StreamUpdatePayload) => {
   message.processingModel = cloneTimelineModel(processingTimeline.value.model)
 }
 
+const {
+  isOpen: isMemoryDeleteDialogOpen,
+  current: deletingMemory,
+  ask: openMemoryDeleteDialog,
+  keep: closeMemoryDeleteDialog,
+  remove: confirmMemoryDelete,
+} = useMemoryDeleteQueue((id) => memoriesStore.removeMemory(id))
 // Memory suggestion toasts
 const activeMemoryToasts = ref<Array<UserMemory & { toastId: number }>>([])
 let memoryToastIdCounter = 0
@@ -1628,9 +1636,8 @@ let memoryToastIdCounter = 0
 // Phase 3e: non-blocking pill that surfaces when backgrounded memory
 // extraction (Phase 2) completes after the assistant message has already
 // landed. Lives outside the bubble so it can never push content around.
-const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } = useExtractedMemoryPoll(
-  (memory) => openMemoryDeleteDialog({ ...memory, toastId: memoryToastIdCounter++ })
-)
+const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } =
+  useExtractedMemoryPoll(openMemoryDeleteDialog)
 
 // Content report modal (Apple Guideline 1.2)
 const reportModalOpen = ref(false)
@@ -1674,13 +1681,6 @@ const {
   const index = activeMemoryToasts.value.findIndex((memory) => memory.toastId === toastId)
   if (index !== -1) activeMemoryToasts.value.splice(index, 1)
 })
-
-// Memory delete dialog state
-const isMemoryDeleteDialogOpen = ref(false)
-const deletingMemory = ref<(UserMemory & { toastId: number }) | null>(null)
-let deleteDialogTimer: number | null = null
-const deleteDialogAutoConfirmMs = 8000
-const deleteDialogQueue = ref<Array<UserMemory & { toastId: number }>>([])
 
 // Use mock data in development or when API is not available
 const useMockData = import.meta.env.VITE_USE_MOCK_DATA === 'true' || false
@@ -2245,7 +2245,6 @@ onBeforeUnmount(() => {
   }
   window.removeEventListener('focus', prefetchSseToken)
   document.removeEventListener('visibilitychange', handleVisibilityChangeForToken)
-  clearDeleteDialogTimer()
 })
 
 // Incognito session lifecycle: the toggle (MainLayout on mobile, floating
@@ -3158,8 +3157,7 @@ function memberTurnFor(
       digests: messageDigestsStore,
       suggest: (memory) =>
         activeMemoryToasts.value.push({ ...memory, toastId: memoryToastIdCounter++ }),
-      offerDelete: (memory) =>
-        openMemoryDeleteDialog({ ...memory, toastId: memoryToastIdCounter++ }),
+      offerDelete: openMemoryDeleteDialog,
     },
     chats: {
       applyChatTitle: (id, title) => chatsStore.applyChatTitle(id, title),
@@ -4318,57 +4316,6 @@ async function regenerateFalsePositiveSummary(data: { summary: string; correctio
     showErrorToast(errorMsg)
   } finally {
     falsePositivePreviewLoading.value = false
-  }
-}
-
-function closeMemoryDeleteDialog() {
-  clearDeleteDialogTimer()
-  isMemoryDeleteDialogOpen.value = false
-  deletingMemory.value = null
-  openNextDeleteDialogFromQueue()
-}
-
-async function confirmMemoryDelete(memory: UserMemory) {
-  try {
-    await memoriesStore.removeMemory(memory.id)
-  } catch {
-    // Store shows error notification
-  } finally {
-    closeMemoryDeleteDialog()
-  }
-}
-
-function openMemoryDeleteDialog(memory: UserMemory & { toastId: number }) {
-  if (isMemoryDeleteDialogOpen.value) {
-    deleteDialogQueue.value.push(memory)
-    return
-  }
-  deletingMemory.value = memory
-  isMemoryDeleteDialogOpen.value = true
-  startDeleteDialogTimer(memory.id)
-}
-
-function startDeleteDialogTimer(memoryId: number) {
-  clearDeleteDialogTimer()
-  deleteDialogTimer = window.setTimeout(() => {
-    if (deletingMemory.value?.id === memoryId) {
-      confirmMemoryDelete(deletingMemory.value)
-    }
-  }, deleteDialogAutoConfirmMs)
-}
-
-function clearDeleteDialogTimer() {
-  if (deleteDialogTimer) {
-    clearTimeout(deleteDialogTimer)
-    deleteDialogTimer = null
-  }
-}
-
-function openNextDeleteDialogFromQueue() {
-  if (isMemoryDeleteDialogOpen.value || deleteDialogQueue.value.length === 0) return
-  const next = deleteDialogQueue.value.shift()
-  if (next) {
-    openMemoryDeleteDialog(next)
   }
 }
 </script>

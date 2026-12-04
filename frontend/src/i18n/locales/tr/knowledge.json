@@ -246,7 +246,7 @@
     "deleteDialog": {
       "title": "Anı silinsin mi?",
       "message": "Bu, anıyı kayıtlı verilerinizden kaldıracak.",
-      "undo": "Geri Al",
+      "keep": "Sakla",
       "confirm": "Sil",
       "memoryLabel": "Seçili anı"
     },

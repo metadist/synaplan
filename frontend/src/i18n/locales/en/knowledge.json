@@ -247,7 +247,7 @@
     "deleteDialog": {
       "title": "Delete memory?",
       "message": "This will remove the memory from your saved data.",
-      "undo": "Undo",
+      "keep": "Keep",
       "confirm": "Delete",
       "memoryLabel": "Selected memory"
     },
