@@ -3367,6 +3367,11 @@ jobs:
               ;;
             thin)
               ;;
+            docs)
+              # Only a pull request may skip the tests for documentation.
+              # On main or a tag the same mode would publish nothing.
+              [ "$EVENT" = pull_request ] || fail "docs scope on a ${EVENT} run"
+              ;;
             promote)
               require "Publish Transcriber amd64 Image" "$TRANSCRIBER_PUSH_AMD64"
               require "Publish Transcriber arm64 Image" "$TRANSCRIBER_PUSH_ARM64"

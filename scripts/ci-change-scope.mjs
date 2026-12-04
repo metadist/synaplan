@@ -2,12 +2,19 @@
 
 // Decides how much of CI a run actually needs.
 //
-// Three modes, fail-closed to `heavy` whenever the diff is empty, unreadable
-// or contains anything outside the deployment catalog:
+// Four modes, fail-closed to `heavy` whenever the diff is empty, unreadable
+// or contains anything outside the deployment catalog or the documentation:
 //
 //   thin     — only catalog pins changed. Lint the templates, skip the image
 //              and E2E path. Used for the bot's "install X in new deployments"
 //              pull request and the merge that follows it.
+//   docs     — a pull request that changes only documentation: `docs/`, a
+//              Markdown file in the repository root, or `LICENSE`. None of
+//              them is copied into an image or read by a backend, frontend
+//              or E2E job, so those are skipped. The guards, lint, Semgrep,
+//              the template checks and the root tooling tests still run.
+//              The push to main that follows the merge stays `heavy`: it
+//              publishes the `ci-<sha>` images a release tag promotes.
 //   promote  — a plain release tag whose commit already published
 //              `ci-<sha>-amd64` / `ci-<sha>-arm64` from main. Retag those
 //              images; do not rebuild or retest the same tree.
@@ -19,7 +26,7 @@
 // new path and the previous path. A file list that hits the GitHub cap
 // (3,000 on a pull request, 300 on a compare) is treated as unknown.
 // A thin or promote run skips
-// them: those trees were already tested. The Go suite itself is not reduced.
+// them: those trees were already tested. A docs run names no sidecar path. The Go suite itself is not reduced.
 // A sidecar this diff asked for must succeed. A skip is accepted only when
 // it was not asked for. The socket guard stays in the lint job, because it
 // scans every file.
@@ -163,6 +170,39 @@ export const sidecarResultOk = (needed, result) => {
   return result === 'success' || result === 'skipped'
 }
 
+/** A directory whose files are documentation only. */
+export const DOCS_PATH_PREFIXES = ['docs/']
+
+/** Root files without the `.md` suffix that are documentation only. */
+export const DOCS_ROOT_FILES = ['LICENSE']
+
+/**
+ * True for a path no test job reads: anything under `docs/`, a Markdown
+ * file in the repository root, or `LICENSE`. Markdown below another
+ * directory is not listed, because a README next to code can be read by it
+ * (deployment guides, prompt files, fixtures).
+ */
+export const isDocsPath = (path) => {
+  const normalized = String(path ?? '').replace(/^\.\//, '')
+  if (normalized === '' || normalized === UNKNOWN_CHANGE || normalized.includes('..')) {
+    return false
+  }
+  if (DOCS_PATH_PREFIXES.some((prefix) => normalized.startsWith(prefix))) {
+    return true
+  }
+  if (normalized.includes('/')) {
+    return false
+  }
+
+  return DOCS_ROOT_FILES.includes(normalized) || normalized.endsWith('.md')
+}
+
+/** Every listed path, a rename's previous name included, is documentation. */
+export const isDocsOnlyChange = (files) => {
+  const paths = normalizeFiles(files)
+  return paths.length > 0 && paths.every((path) => isDocsPath(path))
+}
+
 export const isPinOnlyChange = (files) => {
   const paths = [...new Set((files ?? []).map((file) => String(file).trim()).filter(Boolean))]
   return paths.length > 0 && paths.every((path) => isPinPath(path))
@@ -194,6 +234,13 @@ export const classifyCiChangeScope = ({ eventName, ref, files = [], canPromote =
     return {
       mode: 'thin',
       reason: 'only deployment catalog pins changed',
+    }
+  }
+
+  if (eventName === 'pull_request' && isDocsOnlyChange(files)) {
+    return {
+      mode: 'docs',
+      reason: 'only documentation changed in this pull request',
     }
   }
 
