@@ -99,6 +99,21 @@ measurements). This file logs S3 on.
   every raw item of up to 20 pages; items are now mapped as each page
   arrives, and a list stops at 50,000 kept values (OpenCloud's 57 tools
   keep about 1,400).
+- 2026-12-04 — S4.1 walked with OpenCloud in text mode (testuser, files in
+  `Projects/Apollo` and `Documents`): "what's in my home folder", "list the
+  action items of the Apollo meeting notes", "total of
+  Projects/Apollo/budget-2026.csv", "hotel limit of the travel policy".
+  Four faults on the way, fixed in the same PR: an `ask_user` whose
+  question the planner wrote into `inputs` failed as empty; a reply of a
+  read (or a `compose_reply` of one) showed the raw output with its
+  structured JSON; the planner cannot know OpenCloud's space names, so a
+  read without a space or with a folder as the space was refused
+  (`OpenCloudSpaceArguments` fills the personal space from `list_spaces`
+  and moves the folder into the path; the planner reads that it may leave
+  `space` out); and `$n1.path` of a read never resolved, because the
+  structured result follows the text. The chat also cut a list of bold
+  folder links into link cards (`responseParser`). Planner variance stays:
+  now and then it answers a named connection from chat alone.
 
 ## Open housekeeping
 
