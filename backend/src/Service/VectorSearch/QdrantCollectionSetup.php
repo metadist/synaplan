@@ -11,8 +11,8 @@ use Psr\Log\LoggerInterface;
  * process.
  *
  * Two requests can both find the collection missing and both try to create
- * it. Qdrant answers the second one with "already exists". That request must
- * go on and write its point: the collection it asked for is there.
+ * it. Qdrant refuses the second create. That request looks again, finds the
+ * collection, and goes on to write its point.
  */
 final class QdrantCollectionSetup
 {
@@ -105,7 +105,9 @@ final class QdrantCollectionSetup
 
             return true;
         } catch (\Throwable $e) {
-            if (self::isAlreadyExists($e)) {
+            // Whatever Qdrant answered, the collection is the proof: it is
+            // there only when another request created it in the meantime.
+            if ($this->exists($collection)) {
                 $this->logger->info("Qdrant {$label} collection was created by another request", ['collection' => $collection]);
 
                 return false;
@@ -114,11 +116,6 @@ final class QdrantCollectionSetup
 
             throw $e;
         }
-    }
-
-    private static function isAlreadyExists(\Throwable $e): bool
-    {
-        return str_contains($e->getMessage(), 'HTTP 409') || str_contains($e->getMessage(), 'already exists');
     }
 
     private function logFailure(string $collection, string $label, \Throwable $e): void

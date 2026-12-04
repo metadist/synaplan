@@ -70,8 +70,11 @@ final class QdrantCollectionSetupTest extends TestCase
 
     public function testARequestThatLosesTheCreateRaceGoesOn(): void
     {
+        $lookups = 0;
         $setup = $this->collections([
-            'GET /collections/digests' => 404,
+            'GET /collections/digests' => static function () use (&$lookups): MockResponse {
+                return self::answer(1 === ++$lookups ? 404 : 200);
+            },
             'PUT /collections/digests' => static fn (): MockResponse => self::answer(
                 409,
                 'Wrong input: Collection `digests` already exists!',
@@ -84,9 +87,26 @@ final class QdrantCollectionSetupTest extends TestCase
         self::assertSame([
             'GET /collections/digests',
             'PUT /collections/digests',
+            'GET /collections/digests',
             'PUT /collections/digests/index',
             'PUT /collections/digests/index',
-        ], $this->calls, 'the loser adds the indexes and does not ask again');
+        ], $this->calls, 'the loser finds the collection, adds the indexes and does not ask again');
+    }
+
+    public function testARefusedCreateIsAFailureWhileTheCollectionIsStillMissing(): void
+    {
+        $setup = $this->collections([
+            'GET /collections/digests' => 404,
+            'PUT /collections/digests' => static fn (): MockResponse => self::answer(
+                400,
+                'Wrong input: an alias with this name already exists',
+            ),
+        ]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('HTTP 400');
+
+        $setup->ensure('digests', self::VECTORS, self::INDEXES, 'digests');
     }
 
     public function testAnExistingCollectionOnlyGetsItsIndexes(): void
@@ -121,7 +141,10 @@ final class QdrantCollectionSetupTest extends TestCase
             $setup->ensure('digests', self::VECTORS, self::INDEXES, 'digests');
         } catch (\RuntimeException) {
         }
-        self::assertSame(['GET /collections/digests', 'PUT /collections/digests'], $this->calls);
+        self::assertSame(
+            ['GET /collections/digests', 'PUT /collections/digests', 'GET /collections/digests'],
+            $this->calls,
+        );
     }
 
     public function testRecreateDropsCreatesAndIndexes(): void
