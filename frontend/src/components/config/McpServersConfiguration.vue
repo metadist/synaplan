@@ -70,7 +70,7 @@
               @change="setClientEnabled(!clientEnabled)"
             />
             <span
-              class="w-11 h-6 bg-gray-300 dark:bg-gray-700 rounded-full peer-checked:bg-[var(--brand)] peer-disabled:opacity-50 transition-colors"
+              class="w-11 h-6 bg-[var(--status-neutral)] rounded-full peer-checked:bg-[var(--brand)] peer-disabled:opacity-50 transition-colors"
             ></span>
             <span
               class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5"
@@ -247,7 +247,7 @@
                 @change="toggleTopicMcp(prompt)"
               />
               <span
-                class="w-11 h-6 bg-gray-300 dark:bg-gray-700 rounded-full peer-checked:bg-[var(--brand)] peer-disabled:opacity-50 transition-colors"
+                class="w-11 h-6 bg-[var(--status-neutral)] rounded-full peer-checked:bg-[var(--brand)] peer-disabled:opacity-50 transition-colors"
               ></span>
               <span
                 class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5"
