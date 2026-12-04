@@ -82,11 +82,6 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         self::assertSame(self::PENDING_CEILING, \count($pending), 'The pending list shrank. Lower RouteIsolationLedgerTest::PENDING_CEILING to '.\count($pending).'.');
     }
 
-    private static function probeNames(): string
-    {
-        return implode(', ', array_map(static fn (string $probe): string => substr(strrchr($probe, '\\') ?: $probe, 1), self::PROBES));
-    }
-
     public function testEveryProbeAndExemptionNamesARealRoute(): void
     {
         $names = array_keys($this->routes()->all());
@@ -142,5 +137,10 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         self::bootKernel();
 
         return static::getContainer()->get('router')->getRouteCollection();
+    }
+
+    private static function probeNames(): string
+    {
+        return implode(', ', array_map(static fn (string $probe): string => substr(strrchr($probe, '\\') ?: $probe, 1), self::PROBES));
     }
 }

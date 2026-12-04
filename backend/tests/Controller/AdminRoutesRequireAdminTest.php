@@ -41,11 +41,18 @@ final class AdminRoutesRequireAdminTest extends WebTestCase implements RouteAcce
     /**
      * Admin-only routes outside `/admin` and `*Admin*` controllers. Listed by
      * name, so a route whose role check is dropped stays in the test and fails
-     * there instead of silently leaving the selection.
+     * there instead of silently leaving the selection. A route behind
+     * #[IsGranted('ROLE_ADMIN')] is caught when it is missing here; a route
+     * that checks the role inside the action must be added by hand.
      */
     private const ADMIN_ONLY_ELSEWHERE = [
         'api_setup_complete',
         'api_config_features_status',
+        'api_config_routing_summary_model_get',
+        'api_config_routing_summary_model_save',
+        'api_messages_gateway_put_upstream',
+        'api_messages_gateway_put_aliases',
+        'api_messages_gateway_put_flags',
     ];
 
     private const MIN_ADMIN_ROUTES = 120;
