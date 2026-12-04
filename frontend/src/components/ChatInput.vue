@@ -415,6 +415,7 @@
                 @gate="emit('guestFeatureGate', 'models')"
               />
 
+              <LiveEndButton v-if="liveCall && liveDraft" quiet @click="liveEnd()" />
               <!-- In a live conversation this is the mute switch, red while muted. -->
               <button
                 v-if="showMicrophoneButton || liveCall"
@@ -436,18 +437,18 @@
                 <MicrophoneIcon v-else class="w-5 h-5" />
               </button>
 
-              <!-- The same button starts a live conversation and ends it. -->
+              <!-- One action slot: end the call, or send once something is typed. -->
+              <LiveEndButton v-if="liveCall && !liveDraft" @click="liveEnd()" />
               <button
-                v-if="showLiveInSendSlot || liveCall"
+                v-else-if="showLiveInSendSlot && !liveCall"
                 type="button"
                 class="h-[44px] min-w-[44px] flex items-center justify-center btn-primary !rounded-xl flex-shrink-0 transition-all"
-                :aria-label="liveButtonLabel"
-                :title="liveButtonLabel"
+                :aria-label="$t('chatInput.liveVoice.button')"
+                :title="$t('chatInput.liveVoice.button')"
                 data-testid="btn-chat-live-voice"
-                @click="liveCall ? liveEnd() : onLivePress()"
+                @click="onLivePress()"
               >
-                <div v-if="liveCall" class="w-4 h-4 bg-current rounded-sm"></div>
-                <Icon v-else icon="mdi:waveform" class="w-5 h-5" />
+                <Icon icon="mdi:waveform" class="w-5 h-5" />
               </button>
               <button
                 v-if="liveCall ? liveDraft : !showLiveInSendSlot"
@@ -563,6 +564,7 @@ import { useComposerStop } from '@/composables/useComposerStop'
 import { liveCostBudget, type LiveVoiceCostBudget } from '@/services/api/liveVoiceApi'
 import type { LimitCheckResult } from '@/composables/useLimitCheck'
 import LiveVoicePanel from '@/components/chat/LiveVoicePanel.vue'
+import LiveEndButton from '@/components/chat/LiveEndButton.vue'
 import LiveMuteIcon from '@/components/chat/LiveMuteIcon.vue'
 import type { LiveVoiceStageState } from '@/services/liveVoice/orb'
 import { liveShownPhase, liveStatusKeys } from '@/services/liveVoice/status'
@@ -2173,7 +2175,7 @@ const liveStage = computed<LiveVoiceStageState | null>(() => {
 /** A call is running: the microphone button mutes it and the live button ends it. */
 const liveCall = computed(() => liveStage.value !== null)
 useLivePlaybackHold(liveCall, liveMuted, liveToggleMute, () => !liveBudgetWrap.value)
-/** Something typed or attached during a call: the send button joins the end button. */
+/** Something typed or attached during a call: Send takes the slot of the end button. */
 const liveDraft = computed(
   () => message.value.trim() !== '' || uploadedFiles.value.length + pastedBlocks.value.length > 0
 )
@@ -2192,9 +2194,6 @@ const micTitle = computed(() => {
   if (liveCall.value) return micLabel.value
   return t(useWebSpeech.value ? 'chatInput.voiceRealtime' : 'chatInput.voiceWhisper')
 })
-const liveButtonLabel = computed(() =>
-  t(liveCall.value ? 'chatInput.liveVoice.end' : 'chatInput.liveVoice.button')
-)
 
 /** A private conversation stores nothing, so its copy must not claim a saved transcript. */
 function liveLine(key: string): string {

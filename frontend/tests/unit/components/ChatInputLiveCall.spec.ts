@@ -193,11 +193,22 @@ describe('ChatInput in a live conversation', () => {
     )
   })
 
-  it('sends what is typed into the call and keeps the end button next to it', async () => {
+  it('gives the action slot to Send once something is typed and keeps a quiet end button', async () => {
     const wrapper = await call()
+    expect(wrapper.get(LIVE_BUTTON).classes()).toContain('btn-danger')
+
     await wrapper.get(INPUT).setValue('What is in my notes?')
 
-    expect(wrapper.get(LIVE_BUTTON).attributes('aria-label')).toBe('chatInput.liveVoice.end')
+    const end = wrapper.get(LIVE_BUTTON)
+    expect(wrapper.findAll(LIVE_BUTTON)).toHaveLength(1)
+    expect(end.attributes('aria-label')).toBe('chatInput.liveVoice.end')
+    expect(end.classes()).toContain('live-end--quiet')
+    expect(end.classes()).not.toContain('btn-danger')
+    // Send is the last control; the end button stands before the microphone.
+    const order = wrapper
+      .findAll('[data-testid="section-chat-primary-actions"] button')
+      .map((button) => button.attributes('data-testid'))
+    expect(order.slice(-3)).toEqual(['btn-chat-live-voice', 'btn-chat-voice', 'btn-chat-send'])
     await wrapper.get(SEND_BUTTON).trigger('click')
     await flushPromises()
 
@@ -210,6 +221,18 @@ describe('ChatInput in a live conversation', () => {
     expect(wrapper.emitted('send')).toBeUndefined()
     expect((wrapper.get(INPUT).element as HTMLTextAreaElement).value).toBe('')
     expect(live.end).not.toHaveBeenCalled()
+    // The field is empty again: the slot is the end button once more.
+    expect(wrapper.find(SEND_BUTTON).exists()).toBe(false)
+    expect(wrapper.get(LIVE_BUTTON).classes()).toContain('btn-danger')
+  })
+
+  it('ends the call from the quiet button while a draft is open', async () => {
+    const wrapper = await call()
+    await wrapper.get(INPUT).setValue('Draft')
+    await wrapper.get(LIVE_BUTTON).trigger('click')
+
+    expect(live.end).toHaveBeenCalledTimes(1)
+    expect(live.sendTyped).not.toHaveBeenCalled()
   })
 
   it('still sends while the open transcript bubble of the call streams', async () => {

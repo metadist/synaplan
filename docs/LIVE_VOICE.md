@@ -116,7 +116,7 @@ Playing an audio file or a video during a call closes the microphone until it st
 
 ## Typing in a call
 
-The composer stays usable while a call runs. A message typed there, with or without files, is answered by Synaplan like a spoken question and the voice says the answer. The page uploads a file the usual way first and sends only its id.
+The composer stays usable while a call runs. Its action slot holds one button: it ends the call (red, `PhoneXMarkIcon`) while the field is empty and sends once something is typed or attached. With a draft the end button moves next to the microphone as a quiet red icon, so the two never stand side by side as equal buttons. A message typed there, with or without files, is answered by Synaplan like a spoken question and the voice says the answer. The page uploads a file the usual way first and sends only its id.
 
 The page sends `text` with a handle of its own (`id`, up to 64 letters, digits, `-` or `_`). The sidecar answers `text_result` at once. It refuses a frame it cannot use (`invalid`: no text and no file, an id that is not a positive whole number, more than 10 files), a text over 32,000 characters (`too_long`), and a second message while the first one is still being answered (`busy`). The page clears the composer and draws the person's bubble only after `accepted: true`; a refused message stays in the field and a notice says why.
 

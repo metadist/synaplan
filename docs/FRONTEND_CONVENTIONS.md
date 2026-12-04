@@ -97,6 +97,7 @@ and the live-conversation waveform.
 | Share | `ShareIcon` |
 | Folder / new folder | `FolderIcon` / `FolderPlusIcon` |
 | Live conversation | `mdi:waveform` (Heroicons has no waveform; `MicrophoneIcon` stays dictation, `SpeakerWaveIcon` stays spoken replies) |
+| End a live conversation | `PhoneXMarkIcon` (`LiveEndButton.vue`; the square stays "stop the answer") |
 
 File rows never hand-roll buttons: `frontend/src/components/files/FileRowActions.vue`
 owns the glyphs, order (chat → preview → download → Notion → delete), density (`p-1.5`,
