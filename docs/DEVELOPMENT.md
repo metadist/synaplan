@@ -237,8 +237,8 @@ For `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`: a person signed in to Synaplan
 through Keycloak asks in the chat and Synaplan looks into their OpenCloud,
 without a second sign-in. The `opencloud` profile adds an OpenCloud and its
 MCP server ([opencloud-mcp](https://github.com/opencloud-eu/opencloud-mcp),
-built from the branch `feat/audience-client-id`: Keycloak needs a version
-after 0.2.0 that takes a token naming its client) to the Keycloak of the
+built from a commit of its main branch: Keycloak needs a version after 0.2.0
+that takes a token naming its client, opencloud-eu/opencloud-mcp#38) to the Keycloak of the
 `oidc` profile:
 
 ```bash

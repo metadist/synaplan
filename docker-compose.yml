@@ -1438,14 +1438,15 @@ services:
 
   # OpenCloud's MCP server. Synaplan sends it the Keycloak token of the person
   # who is signed in; it exchanges that for a token for OpenCloud.
-  # Built from a branch: 0.2.0 has neither the audience and scope of the token
+  # Built from a commit: 0.2.0 has neither the audience and scope of the token
   # exchange nor the search with aggregations, and it takes only a token that
-  # names its address. The branch takes a token that names its client
-  # (opencloud-eu/opencloud-mcp, feat/audience-client-id), which is what
-  # Keycloak puts there without an audience mapper (_docker/keycloak/setup.sh).
+  # names its address. The commit (opencloud-eu/opencloud-mcp#38) takes a token
+  # that names its client, which is what Keycloak puts there without an
+  # audience mapper (_docker/keycloak/setup.sh). Pinned, so that a later
+  # commit on main does not change the stack; the next release replaces it.
   opencloud-mcp:
     build:
-      context: https://github.com/opencloud-eu/opencloud-mcp.git#${SYNAPLAN_OPENCLOUD_MCP_REF:-feat/audience-client-id}
+      context: https://github.com/opencloud-eu/opencloud-mcp.git#${SYNAPLAN_OPENCLOUD_MCP_REF:-fe46dea731cc9834727a0b755dfd37efd0ddddef}
     container_name: synaplan-opencloud-mcp
     environment:
       # Every call with a person's token goes to this address and nowhere else.

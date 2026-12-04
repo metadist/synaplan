@@ -67,12 +67,12 @@ services:
     networks:
       - synaplan-test-network
 
-  # Built from a branch until a release takes a token that names the server's
+  # Built from a commit until a release takes a token that names the server's
   # client (opencloud-eu/opencloud-mcp#38); see the opencloud-mcp service of
   # docker-compose.yml.
   opencloud_mcp_test:
     build:
-      context: https://github.com/opencloud-eu/opencloud-mcp.git#${SYNAPLAN_OPENCLOUD_MCP_REF:-feat/audience-client-id}
+      context: https://github.com/opencloud-eu/opencloud-mcp.git#${SYNAPLAN_OPENCLOUD_MCP_REF:-fe46dea731cc9834727a0b755dfd37efd0ddddef}
     container_name: synaplan-opencloud-mcp-test
     environment:
       OPENCLOUD_URL: https://host.docker.internal:${OPENCLOUD_TEST_PORT:-9201}
