@@ -247,7 +247,7 @@
     "deleteDialog": {
       "title": "Erinnerung löschen?",
       "message": "Diese Erinnerung wird aus deinen gespeicherten Daten entfernt.",
-      "undo": "Rückgängig",
+      "keep": "Behalten",
       "confirm": "Löschen",
       "memoryLabel": "Ausgewählte Erinnerung"
     },

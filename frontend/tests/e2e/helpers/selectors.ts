@@ -837,7 +837,7 @@ export const selectors = {
     btnSave: '[data-testid="btn-memory-save"]',
     /** Chat: confirm a memory the user asked to forget */
     deleteModal: '[data-testid="modal-memory-delete"]',
-    btnDeleteUndo: '[data-testid="btn-memory-delete-undo"]',
+    btnDeleteKeep: '[data-testid="btn-memory-delete-keep"]',
     btnDeleteConfirm: '[data-testid="btn-memory-delete-confirm"]',
     btnViewLongTerm: '[data-testid="btn-memories-view-long-term"]',
     sectionLongTerm: '[data-testid="section-long-term-memory"]',
