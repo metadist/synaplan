@@ -1346,3 +1346,26 @@ phone, nothing in the browser.
 
 - The message runs on `async_index`. `async_ai_low` of the brief does not
   exist, and a new transport is a container change.
+
+**Gate**
+
+- `make ci-local` green (lint, PHPStan, deptrac, PHPUnit 14,795, Vitest
+  4,007, vue-tsc). `make test-e2e` green (241 passed, 2 skipped).
+
+**Walk (2026-12-04, running stack, flags on, signed in as administrator)**
+
+- Sources tab → "Add source" → three files in one drop (a text, a JPEG
+  with EXIF, a mail with one attachment). All rows appear without a
+  reload and end in "Ready".
+- The JPEG is read by the worker within seconds and carries its capture
+  time (`takenAt` 2026-11-14T09:22:33+00:00); the mark in `BMETA` is gone
+  after the read.
+- The mail shows sender, date and subject; its attachment has its own
+  row with origin `mail` and the mail as parent.
+- `POST …/sources/read` answers 202 `{queued: 0}` when nothing waits,
+  404 for an unknown project, 405 on GET.
+- Deleting the project through its dialog removes the rows; the route
+  answers 404 afterwards.
+- Not seen by hand: the "Reading…" label itself (the read finished
+  before the next poll) and the 429 over budget; both are covered by
+  `ProjectSourceServiceTest` and `ProjectFileQueueTest`.
