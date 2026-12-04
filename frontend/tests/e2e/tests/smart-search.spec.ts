@@ -62,6 +62,26 @@ test.describe('@ci Smart Search', () => {
     })
   })
 
+  test('a word for a setting opens the settings page that holds it', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator(S.openSidebar)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+
+    await openPalette(page)
+    // German for "light": synonyms match in every locale, and a bare
+    // /settings would land on Profile, where there is no theme picker.
+    await search(page, 'hell')
+    await page
+      .locator(S.group('page'))
+      .locator(S.row('page'))
+      .filter({ hasText: 'Language & appearance' })
+      .click()
+
+    await expect(page).toHaveURL(/\/settings\/appearance$/, { timeout: TIMEOUTS.STANDARD })
+    await expect(page.locator(selectors.settings.themeSection)).toBeVisible({
+      timeout: TIMEOUTS.STANDARD,
+    })
+  })
+
   test.describe('settings', () => {
     test.beforeEach(async ({ page }) => {
       await login(page, CREDENTIALS.getAdminCredentials())

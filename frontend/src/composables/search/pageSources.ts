@@ -1,9 +1,8 @@
 import { computed, type Component } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, type Router } from 'vue-router'
 import {
   ChartBarIcon,
   ChatBubbleLeftRightIcon,
-  Cog6ToothIcon,
   DocumentMagnifyingGlassIcon,
   InboxArrowDownIcon,
   UserGroupIcon,
@@ -12,8 +11,10 @@ import {
 import { i18n } from '@/i18n/instance'
 import { allLocaleTexts } from './localeTexts'
 import { useNavItems } from '@/composables/useNavItems'
+import { useSettingsSections } from '@/composables/useSettingsSections'
 import { useConfigStore } from '@/stores/config'
 import { isIamGroupsEnabled, isIamSharingEnabled } from '@/composables/useIamFeature'
+import { settingsDestinations } from './settingsDestinations'
 import type { LocalSearchDoc, SearchResult } from './types'
 
 export interface LocalEntry {
@@ -21,16 +22,30 @@ export interface LocalEntry {
   doc: LocalSearchDoc
 }
 
-interface Destination {
+export interface Destination {
   path: string
   label: string
   breadcrumb: string
   icon: Component
   /** i18n key of extra search words (all locales) for a section inside a page. */
   synonymsKey?: string
+  /** Skip the route's title, synonyms and path: other entries share that route. */
+  ownWordsOnly?: boolean
 }
 
 const AI_SETUP_PATH = '/admin/setup'
+
+/** Search words a page gets from its route: title and synonyms in every locale, and the path. */
+function routeWords(router: Router, path: string): string[] {
+  const resolved = router.resolve(path)
+  const titleKey = typeof resolved.meta.titleKey === 'string' ? resolved.meta.titleKey : null
+  const routeName = typeof resolved.name === 'string' ? resolved.name : ''
+  return [
+    ...(titleKey ? allLocaleTexts(titleKey) : []),
+    ...(routeName ? allLocaleTexts(`search.palette.synonyms.${routeName.replace(/-/g, '_')}`) : []),
+    path.replace(/[/-]/g, ' '),
+  ]
+}
 
 /**
  * Destinations the palette can open. Primary navigation comes from
@@ -41,6 +56,7 @@ export function usePageSources() {
   const router = useRouter()
   const configStore = useConfigStore()
   const { navItems, signedIn } = useNavItems()
+  const { sections: settingsSections } = useSettingsSections()
   const t = i18n.global.t
 
   const destinations = computed<Destination[]>(() => {
@@ -76,12 +92,7 @@ export function usePageSources() {
     const account = String(t('search.palette.breadcrumb.account'))
     const files = String(t('nav.files'))
     list.push(
-      {
-        path: '/settings',
-        label: String(t('nav.preferences')),
-        breadcrumb: account,
-        icon: Cog6ToothIcon,
-      },
+      ...settingsDestinations(settingsSections.value, account),
       {
         path: '/statistics',
         label: String(t('nav.statistics')),
@@ -130,16 +141,9 @@ export function usePageSources() {
 
   const entries = computed<LocalEntry[]>(() =>
     destinations.value.map((dest) => {
-      const resolved = router.resolve(dest.path)
-      const titleKey = typeof resolved.meta.titleKey === 'string' ? resolved.meta.titleKey : null
-      const routeName = typeof resolved.name === 'string' ? resolved.name : ''
       const keywords = [
-        ...(titleKey ? allLocaleTexts(titleKey) : []),
-        ...(routeName
-          ? allLocaleTexts(`search.palette.synonyms.${routeName.replace(/-/g, '_')}`)
-          : []),
         ...(dest.synonymsKey ? allLocaleTexts(dest.synonymsKey) : []),
-        dest.path.replace(/[/-]/g, ' '),
+        ...(dest.ownWordsOnly ? [] : routeWords(router, dest.path)),
       ]
       const id = `page:${dest.path}`
       return {
