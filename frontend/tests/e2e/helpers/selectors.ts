@@ -857,6 +857,16 @@ export const selectors = {
     stateLongTermError: '[data-testid="state-long-term-error"]',
     btnLongTermRetry: '[data-testid="btn-long-term-retry"]',
     btnLongTermFromOverlay: '[data-testid="btn-long-term-from-overlay"]',
+    /** Overlay on /memories while the person has memories switched off */
+    btnEnable: '[data-testid="btn-memories-enable"]',
+    /** Settings → Chat: the person's own memories switch (label around the checkbox) */
+    toggleEnabled: '[data-testid="toggle-memories-enabled"]',
+    /** Under an answer: the memories that answer used ("N memories used") */
+    sectionUsed: '[data-testid="section-used-memories"]',
+    btnUsedToggle: '[data-testid="btn-used-memories-toggle"]',
+    itemUsed: '[data-testid="item-used-memory"]',
+    btnUsedEdit: '[data-testid="btn-used-memory-edit"]',
+    btnUsedDelete: '[data-testid="btn-used-memory-delete"]',
   },
   /** UnsavedChangesBar.vue (profile & config pages) */
   unsavedBar: {
