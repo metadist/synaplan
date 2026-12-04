@@ -13,9 +13,12 @@ permissions:
   # still receive a read-only token; the cancel step warns and that run continues.
   actions: write
 
-# Three run modes (scripts/ci-change-scope.mjs), fail-closed to `heavy`:
+# Four run modes (scripts/ci-change-scope.mjs), fail-closed to `heavy`:
 #   heavy   — application change: full tests, and on main/tags the publish path
 #   thin    — catalog-pin-only: templates + lint, no image/E2E/republish
+#   docs    — pull request that changes only docs/, root Markdown or LICENSE:
+#             guards, lint, Semgrep, templates and tooling tests, no
+#             backend/frontend/image/E2E. Never on a push to main or a tag
 #   promote — plain release tag whose main CI already published ci-<sha>-*:
 #             retag those images, do not rebuild or retest the same tree
 #
@@ -3366,6 +3369,11 @@ jobs:
               fi
               ;;
             thin)
+              ;;
+            docs)
+              # Only a pull request may skip the tests for documentation.
+              # On main or a tag the same mode would publish nothing.
+              [ "$EVENT" = pull_request ] || fail "docs scope on a ${EVENT} run"
               ;;
             promote)
               require "Publish Transcriber amd64 Image" "$TRANSCRIBER_PUSH_AMD64"

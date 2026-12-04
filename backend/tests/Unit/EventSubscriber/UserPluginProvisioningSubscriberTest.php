@@ -7,11 +7,13 @@ namespace App\Tests\Unit\EventSubscriber;
 use App\Entity\User;
 use App\EventSubscriber\UserPluginProvisioningSubscriber;
 use App\Message\ProvisionDefaultUserPluginsMessage;
+use App\Service\Auth\SignupDoor;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Event\PostPersistEventArgs;
 use Doctrine\ORM\Event\PostUpdateEventArgs;
 use Doctrine\ORM\UnitOfWork;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -35,9 +37,25 @@ final class UserPluginProvisioningSubscriberTest extends TestCase
         $this->entityManager->method('getUnitOfWork')->willReturn($this->unitOfWork);
     }
 
-    public function testQueuesProvisioningForVerifiedSocialSignup(): void
+    /**
+     * Every sign-up door except the email form, and OIDC single sign-on.
+     *
+     * @return iterable<string, array{0: string}>
+     */
+    public static function socialProviders(): iterable
     {
-        $user = $this->createUser(5, 'google', true);
+        foreach (SignupDoor::cases() as $door) {
+            if (SignupDoor::Email !== $door) {
+                yield $door->value => [$door->value];
+            }
+        }
+        yield 'keycloak' => ['keycloak'];
+    }
+
+    #[DataProvider('socialProviders')]
+    public function testQueuesProvisioningForVerifiedSocialSignup(string $provider): void
+    {
+        $user = $this->createUser(5, $provider, true);
         $subscriber = new UserPluginProvisioningSubscriber($this->messageBus, $this->logger);
 
         $this->messageBus->expects($this->once())

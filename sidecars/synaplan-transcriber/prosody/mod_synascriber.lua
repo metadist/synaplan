@@ -2,6 +2,9 @@
 -- bridge transcription on and off per room. Load it on the main VirtualHost
 -- (docker-jitsi-meet: XMPP_MODULES=synascriber). The shared secret comes from
 -- the environment variable SYNASCRIBER_SECRET (or option synascriber_secret).
+-- The conference component is option synascriber_muc, else docker-jitsi-meet's
+-- XMPP_MUC_DOMAIN, else muc.<host>. The Debian packages call it
+-- conference.<domain>: set synascriber_muc there.
 --
 -- HTTP API (JSON; every route except health needs "Authorization: Bearer <secret>"):
 --   GET  /synascriber/health
@@ -23,8 +26,8 @@ local is_jibri = util.is_jibri;
 local is_transcriber = util.is_transcriber;
 local process_host_module = util.process_host_module;
 
-local VERSION = '0.3.0';
-local muc_domain = module:get_option_string('synascriber_muc', 'muc.' .. module.host);
+local VERSION = '0.4.0';
+local muc_domain = module:get_option_string('synascriber_muc', os.getenv('XMPP_MUC_DOMAIN') or ('muc.' .. module.host));
 local secret = os.getenv('SYNASCRIBER_SECRET') or module:get_option_string('synascriber_secret', '');
 
 if secret == '' then

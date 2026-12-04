@@ -14,12 +14,10 @@
       <!-- Reset applies to the default-model choices, so it only shows on that tab.
            v-if on the template keeps PageHeader's actions wrapper (and its flex gap)
            from rendering empty on the other tabs.
-           The suggested selection spans the key-based cloud providers, so the
-           button is hidden unless every requiresKey provider has credentials —
-           otherwise it would point defaults at models this install cannot use.
-           URL/local providers (Ollama, custom endpoints) do not count. -->
+           The reset writes only suggestions whose provider is usable, so the
+           button shows as soon as any provider can answer. -->
       <template
-        v-if="activeTab === 'choice' && allProvidersAvailable && defaultsScope === 'user'"
+        v-if="activeTab === 'choice' && anyProviderAvailable && defaultsScope === 'user'"
         #actions
       >
         <button
@@ -1019,15 +1017,11 @@ const groupLimitText = computed(() => {
 })
 const providers = ref<ProviderAvailability[]>([])
 
-// "Select suggested models" applies the seeded recommendation, which spans
-// the cloud providers. Only offer it when ALL key-based providers have keys
-// (empty = not loaded yet, treat as unavailable). URL/local providers like
-// Ollama or custom endpoints don't count: they are optional extras that most
-// installations never configure, and the suggestion does not depend on them.
-const allProvidersAvailable = computed(() => {
-  const keyProviders = providers.value.filter((p) => p.requiresKey)
-  return keyProviders.length > 0 && keyProviders.every((p) => p.available)
-})
+// "Select suggested models" applies the seeded recommendation. The backend
+// skips every suggestion whose provider has no key or URL, so one missing
+// provider must not hide the button. It stays hidden only while nothing can
+// answer (empty = not loaded yet), where the reset would apply no model.
+const anyProviderAvailable = computed(() => providers.value.some((p) => p.available))
 const defaultLocked = ref<Partial<Record<Capability, boolean>>>({})
 const defaultSources = ref<Partial<Record<Capability, 'admin' | 'group' | 'user'>>>({})
 

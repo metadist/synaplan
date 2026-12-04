@@ -152,6 +152,16 @@ export const selectors = {
   },
   models: {
     page: '[data-testid="page-config-ai-models"]',
+    /** Fine-tuning under the default models: planner, reading and fact-checking */
+    plannerSection: '[data-testid="section-routing-planner-model"]',
+    agentModelsToggle: '[data-testid="btn-toggle-agent-models"]',
+    agentModelsSummary: '[data-testid="badge-agent-models-summary"]',
+    plannerSelect: '[data-testid="select-planner-model"]',
+    researchReadingSelect: '[data-testid="select-research-reading-model"]',
+    researchReadingAuto: '[data-testid="btn-select-research-reading-model-auto"]',
+    researchReadingMenu: '[data-testid="menu-select-research-reading-model"]',
+    researchCheckingSelect: '[data-testid="select-research-checking-model"]',
+    researchLeadNote: '[data-testid="text-research-lead-note"]',
     capabilityItem: '[data-testid="item-capability"]',
     capabilityDropdown: '[data-testid="btn-model-dropdown"]',
     capabilityOption: '[data-testid="btn-model-option"]',
@@ -207,6 +217,10 @@ export const selectors = {
     /** Wrapper that contains only the generated answer body (no timestamp, no footer). Use this for asserting reply text. */
     assistantAnswerBody: '[data-testid="section-message-text"]',
     messageText: '[data-testid="message-text"]',
+    /** A numbered citation in a reply; a click opens the reply's source list at that source */
+    citation: '[data-source-index]',
+    /** The reply's sources, open after the Sources toggle or a citation click */
+    sourcesList: '[data-testid="message-sources-list"]',
     /** Classes the KaTeX library puts on its own output inside a message */
     katexFormula: '.katex',
     katexDisplay: '.katex-display',
@@ -252,50 +266,22 @@ export const selectors = {
     banner: '[data-testid="banner-incognito"]',
   },
   research: {
-    /** Removed with automatic research; asserted absent. */
-    menu: '[data-testid="btn-tool-research"]',
-    /** Gone from the card; Stop is the composer's send button while a run works. */
-    stop: '[data-testid="btn-research-stop"]',
-    answerNow: '[data-testid="btn-research-answer-now"]',
-    answerNowConsequence: '[data-testid="text-research-answer-now-consequence"]',
     /** The research inside the reply bubble; `data-status` carries the run status */
     turn: '[data-testid="research-turn"]',
-    working: '[data-testid="research-turn-working"]',
-    /** "Step 3 of 5" beside the headline while the run works */
-    stepOf: '[data-testid="text-research-step-of"]',
-    /** The row of the open phase that is happening right now */
-    activity: '[data-testid="text-research-activity"]',
+    /** The one line under a finished run; a click opens its phases */
     stepsToggle: '[data-testid="btn-research-steps"]',
-    summary: '[data-testid="text-research-summary"]',
     /** One phase of the run; `data-phase` names it, `data-state` is done, active or upcoming */
     phase: (id: 'understand' | 'plan' | 'gather' | 'write' | 'check') =>
       `[data-testid="research-phase"][data-phase="${id}"]`,
     phaseToggle: '[data-testid="btn-research-phase"]',
     phaseSummary: '[data-testid="text-research-phase-summary"]',
     steps: '[data-testid="list-research-steps"]',
-    /** The model's own sentence under a step: why a source was picked, what it said */
-    stepAside: '[data-testid="text-research-step-aside"]',
-    /** A done step folded to one line; a click opens it */
-    stepToggle: '[data-testid="btn-research-step"]',
-    /** The answer as the writer streams it, under the phases while the run works */
-    draft: '[data-testid="research-draft"]',
-    draftNote: '[data-testid="text-research-draft-note"]',
     lookDeeper: '[data-testid="btn-look-deeper"]',
     download: '[data-testid="btn-research-download"]',
     downloadFormat: (format: 'docx' | 'html' | 'md') =>
       `[data-testid="btn-research-download-${format}"]`,
-    lookDeeperSection: '[data-testid="section-look-deeper"]',
-    /** Admin tab: the automatic-research switch under the research switch */
-    adminAuto: '[data-testid="research-admin-auto"]',
-    adminAutoTurnOff: '[data-testid="research-admin-auto-switch"]',
-    adminAutoTurnOn: '[data-testid="research-admin-auto-switch"]',
-    adminAutoConsequence: '[data-testid="research-admin-auto-consequence"]',
-    adminAutoNeedsResearch: '[data-testid="research-admin-auto-needs-research"]',
-    /** Stays in the page. A research edit must not mount the fixed unsaved bar. */
-    adminSaveRow: '[data-testid="research-admin-save-row"]',
-    adminSave: '[data-testid="research-admin-save"]',
-    adminSaveStatus: '[data-testid="research-admin-save-status"]',
-    adminUnsaved: '[data-testid="section-unsaved-bar"]',
+    /** Admin tab: research on or off for the installation; `aria-checked` is the state */
+    adminEnabled: '[data-testid="research-admin-enabled"]',
   },
   multitask: {
     /** Task-plan block inside the assistant bubble (multi-node DAG turns) */
@@ -850,7 +836,7 @@ export const selectors = {
     btnSave: '[data-testid="btn-memory-save"]',
     /** Chat: confirm a memory the user asked to forget */
     deleteModal: '[data-testid="modal-memory-delete"]',
-    btnDeleteUndo: '[data-testid="btn-memory-delete-undo"]',
+    btnDeleteKeep: '[data-testid="btn-memory-delete-keep"]',
     btnDeleteConfirm: '[data-testid="btn-memory-delete-confirm"]',
     btnViewLongTerm: '[data-testid="btn-memories-view-long-term"]',
     sectionLongTerm: '[data-testid="section-long-term-memory"]',
@@ -870,6 +856,16 @@ export const selectors = {
     stateLongTermError: '[data-testid="state-long-term-error"]',
     btnLongTermRetry: '[data-testid="btn-long-term-retry"]',
     btnLongTermFromOverlay: '[data-testid="btn-long-term-from-overlay"]',
+    /** Overlay on /memories while the person has memories switched off */
+    btnEnable: '[data-testid="btn-memories-enable"]',
+    /** Settings → Chat: the person's own memories switch (label around the checkbox) */
+    toggleEnabled: '[data-testid="toggle-memories-enabled"]',
+    /** Under an answer: the memories that answer used ("N memories used") */
+    sectionUsed: '[data-testid="section-used-memories"]',
+    btnUsedToggle: '[data-testid="btn-used-memories-toggle"]',
+    itemUsed: '[data-testid="item-used-memory"]',
+    btnUsedEdit: '[data-testid="btn-used-memory-edit"]',
+    btnUsedDelete: '[data-testid="btn-used-memory-delete"]',
   },
   /** UnsavedChangesBar.vue (profile & config pages) */
   unsavedBar: {

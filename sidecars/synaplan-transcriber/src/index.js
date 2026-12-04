@@ -1,3 +1,4 @@
+import { createRefusals, watchConnection } from './check.js'
 import { loadConfig } from './config.js'
 import { createElementBot } from './elementBot.js'
 import { createOpenTalkBridge } from './opentalk.js'
@@ -24,7 +25,9 @@ const opentalk = config.opentalk
     log,
   })
   : null
-const server = createApp(config, { synaplan, plugin, opentalk, log })
+// One tracker: a key the server refuses shows on /check and in the watched check.
+const refusals = createRefusals()
+const server = createApp(config, { synaplan, plugin, opentalk, log, refusals })
 const armed = []
 if (config.jitsi && plugin) {
   armed.push('Jitsi meeting notes')
@@ -40,6 +43,7 @@ if (config.element) {
 }
 server.listen(config.port, config.host, () => {
   log(`Meeting notes listening on ${config.host}:${config.port} (${config.mode}): ${armed.length > 0 ? armed.join('; ') : 'no path is armed'}.`)
+  watchConnection(config, { refusals, log })
 })
 
 if (config.element) {

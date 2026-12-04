@@ -47,6 +47,19 @@ final readonly class SignupAdmission
     }
 
     /**
+     * Self-sign-up switched off closes the invitation door too: a code passes
+     * the operator's pause, never this switch ({@see RegistrationConfig::isSignupPaused()}).
+     *
+     * @throws SignupBlockedException
+     */
+    public function assertSignupEnabled(): void
+    {
+        if (!$this->registration->isEnabled()) {
+            throw SignupBlockedException::closed();
+        }
+    }
+
+    /**
      * @return Admission|null null while registration is open
      *
      * @throws SignupBlockedException

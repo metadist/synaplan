@@ -26,6 +26,10 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * The request is queued for every valid code, so the answer takes the same
  * time whether or not the address already has an account. An address that
  * already has one is signed in by the link; the code is not spent.
+ *
+ * Self-sign-up switched off refuses a new account here as at every other
+ * door; the operator's pause does not, because an administrator issued the
+ * code.
  */
 final readonly class CodeSignup
 {
@@ -145,6 +149,10 @@ final readonly class CodeSignup
             return null;
         }
 
+        // Asking for a link needs sign-up on (PayFirstConfig::isActive()), but
+        // a link mailed just before it was switched off would still open an
+        // account. It stays valid in case sign-up is switched on again in time.
+        $this->admission->assertSignupEnabled();
         SignupEdge::assertRequest($request);
         $this->cache->deleteItem($key);
 

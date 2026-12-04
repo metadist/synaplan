@@ -1,4 +1,4 @@
-.PHONY: help up lint format test build deps audit semgrep test-stack-build ci-local test-e2e-minimal perf-runtime
+.PHONY: help up lint format test build deps audit semgrep test-stack-build ci-local ci-local-full ci-local-backend ci-local-frontend ci-local-root test-e2e-scope test-e2e-minimal perf-runtime
 
 up: ## Start the stack (status page first, then remaining images)
 	./scripts/compose-up.sh
@@ -31,12 +31,32 @@ test: ## Run all tests (backend + frontend unit tests)
 	$(MAKE) -C backend test
 	$(MAKE) -C frontend test
 
-ci-local: ## Unit/static CI mirror (lint, phpstan, deptrac, tests, vue-tsc). Not E2E — run make test-e2e before push.
-	$(MAKE) lint
+# The local gate runs the side a change touches. scripts/local-gate-scope.mjs
+# decides from the changed paths and fails closed: a path it does not know,
+# or no git data to compare with, runs everything. All Checks Passed on the
+# pull request always runs everything.
+ci-local: ## Unit/static gate for this change: the backend side, the frontend side, or both side by side. Not E2E — run make test-e2e-scope before push.
+	@MAKE="$(MAKE)" bash scripts/local-gate.sh ci
+
+ci-local-full: ## The whole unit/static gate, whatever changed
+	@MAKE="$(MAKE)" SCOPE=all bash scripts/local-gate.sh ci
+
+ci-local-backend: ## Backend side of the gate: PSR-12, PHPStan, deptrac, PHPUnit
+	$(MAKE) -C backend lint
 	$(MAKE) -C backend phpstan
 	$(MAKE) -C backend deptrac
-	$(MAKE) test
-	docker compose exec -T frontend npm run check:types
+	$(MAKE) -C backend test
+
+ci-local-frontend: ## Frontend side of the gate: Prettier, ESLint, Vitest, vue-tsc
+	$(MAKE) -C frontend lint
+	$(MAKE) -C frontend test
+	$(MAKE) -C frontend check-types
+
+ci-local-root: ## Tests of the workflows, compose files and scripts (Node on the host)
+	node --test "tests/*.test.mjs"
+
+test-e2e-scope: ## Playwright for this change: nothing, the changed specs, the smoke tests plus specs (E2E_SPECS=a.spec.ts,b.spec.ts adds some), or the full suite
+	@MAKE="$(MAKE)" bash scripts/local-gate.sh e2e
 
 # Restart Vite first so a stale optimize-deps cache can't serve 504s (blank app
 # -> openApp timeout), then wait until it actually re-serves a core module —
@@ -56,7 +76,7 @@ test-e2e: ## Run e2e tests headless (fast loop, dev stack :5173 or BASE_URL). HE
 			&& ! printf '%s' "$$headers" | grep -qi '^x-synaplan-boot:'; do \
 			i=$$((i+1)); [ $$i -ge 120 ] && { echo "frontend :$$port not ready after 120s" >&2; exit 1; }; \
 			sleep 1; done; }
-	$(MAKE) -C frontend test-e2e
+	$(MAKE) -C frontend test-e2e E2E_GREP='$(E2E_GREP)'
 
 test-e2e-full: ## Build test stack + run all E2E tests (CI-like, port 8001)
 	$(MAKE) test-stack-build

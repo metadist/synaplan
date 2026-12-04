@@ -51,6 +51,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         'api_projects_sources_list' => ['GET', '/{uuid}/sources', null, 200, 404],
         'api_projects_sources_add' => ['POST', '/{uuid}/sources', ['type' => 'text', 'title' => 'Note', 'text' => 'The niche is 560 mm'], 201, 404],
         'api_projects_sources_refresh' => ['POST', '/{uuid}/sources/{linkId}/refresh', null, 200, 404],
+        'api_projects_sources_read' => ['POST', '/{uuid}/sources/read', null, 202, 404],
         'api_projects_sources_remove' => ['DELETE', '/{uuid}/sources/{fileId}', null, 200, 404],
         'api_projects_sources_move' => ['PATCH', '/{uuid}/sources/{fileId}', ['group' => 'Plans'], 200, 404],
         'api_projects_groups_rename' => ['POST', '/{uuid}/groups/rename', ['from' => 'Offers', 'to' => 'Quotes'], 200, 404],

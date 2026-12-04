@@ -9,8 +9,10 @@ use App\Entity\User;
 use App\Message\ProvisionDefaultUserPluginsMessage;
 use App\Repository\ConfigRepository;
 use App\Repository\SignupCodeRepository;
+use App\Service\Auth\RegistrationConfig;
 use App\Service\Auth\SignupBlockedException;
 use App\Service\Auth\SignupEdge;
+use App\Service\Auth\SignupPauseSwitch;
 use App\Service\Auth\TokenService;
 use App\Service\Billing\PayFirst\PayFirstConfig;
 use App\Service\Iam\UserDeletionService;
@@ -79,7 +81,9 @@ final class CodeSignupControllerTest extends WebTestCase
         } else {
             $_ENV['MAILER_DSN'] = $this->previousMailerDsn;
         }
-        $conn->executeStatement('DELETE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = ? AND BSETTING = ?', [PayFirstConfig::CONFIG_GROUP, PayFirstConfig::KEY]);
+        foreach ([[PayFirstConfig::CONFIG_GROUP, PayFirstConfig::KEY], [RegistrationConfig::CONFIG_GROUP, RegistrationConfig::KEY_ENABLED], [SignupPauseSwitch::CONFIG_GROUP, SignupPauseSwitch::KEY_PAUSED]] as [$group, $setting]) {
+            $conn->executeStatement('DELETE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = ? AND BSETTING = ?', [$group, $setting]);
+        }
         parent::tearDown();
     }
 
@@ -269,9 +273,80 @@ final class CodeSignupControllerTest extends WebTestCase
         self::assertSame(0, $this->uses($secondCodeId));
     }
 
+    public function testSignUpSwitchedOffRefusesTheCodeAndALinkMailedBeforeOpensNoAccount(): void
+    {
+        $this->switchOn();
+        [$plain, $codeId] = $this->code('PRO', 2);
+        $mailed = $this->address();
+        $this->post(['email' => $mailed, 'code' => $plain]);
+        $secret = $this->secretFromMail();
+
+        $this->setting(RegistrationConfig::CONFIG_GROUP, RegistrationConfig::KEY_ENABLED, 'false');
+
+        $this->post(['email' => $this->address(), 'code' => $plain]);
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame('CODE_SIGNUP_OFF', $this->json()['code']);
+
+        $this->postConsume($secret);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(SignupBlockedException::CODE_CLOSED, $this->json()['code']);
+        self::assertSame(0, $this->countUsers($mailed));
+        self::assertSame(0, $this->uses($codeId));
+
+        // Switched on again while the link is still valid, the same link opens the account.
+        $this->setting(RegistrationConfig::CONFIG_GROUP, RegistrationConfig::KEY_ENABLED, 'true');
+        $this->postConsume($secret);
+        self::assertResponseIsSuccessful();
+        self::assertTrue($this->json()['created']);
+        self::assertSame(1, $this->uses($codeId));
+    }
+
+    public function testSignUpSwitchedOffStillSignsInAnAddressThatHasAnAccount(): void
+    {
+        $this->switchOn();
+        [$plain, $codeId] = $this->code('TEAM', 1);
+        $email = $this->address();
+        $this->user($email);
+        $this->post(['email' => $email, 'code' => $plain]);
+        $secret = $this->secretFromMail();
+        $this->setting(RegistrationConfig::CONFIG_GROUP, RegistrationConfig::KEY_ENABLED, 'false');
+
+        $this->postConsume($secret);
+
+        self::assertResponseIsSuccessful();
+        self::assertFalse($this->json()['created']);
+        self::assertSame(0, $this->uses($codeId));
+    }
+
+    /**
+     * The operator's pause stops strangers, not a person an administrator
+     * invited (712bf3704); only switching sign-up off closes this door.
+     */
+    public function testAPauseDoesNotStopAnInvitationCode(): void
+    {
+        $this->switchOn();
+        $this->setting(SignupPauseSwitch::CONFIG_GROUP, SignupPauseSwitch::KEY_PAUSED, 'true');
+        [$plain, $codeId] = $this->code('PRO', 1);
+        $email = $this->address();
+
+        $this->post(['email' => $email, 'code' => $plain]);
+        self::assertResponseIsSuccessful();
+        $this->postConsume($this->secretFromMail());
+
+        self::assertResponseIsSuccessful();
+        self::assertTrue($this->json()['created']);
+        self::assertSame(1, $this->uses($codeId));
+    }
+
     private function switchOn(): void
     {
         static::getContainer()->get(ConfigRepository::class)->setValue(0, PayFirstConfig::CONFIG_GROUP, PayFirstConfig::KEY, 'true');
+        $this->em->flush();
+    }
+
+    private function setting(string $group, string $key, string $value): void
+    {
+        static::getContainer()->get(ConfigRepository::class)->setValue(0, $group, $key, $value);
         $this->em->flush();
     }
 

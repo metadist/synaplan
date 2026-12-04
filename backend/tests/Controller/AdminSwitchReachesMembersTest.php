@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\Chat;
+use App\Entity\Prompt;
+use App\Entity\SavedTask;
 use App\Entity\User;
 use App\Service\Admin\SystemConfig\SystemConfigSchema;
 use App\Tests\Trait\AuthenticatedTestTrait;
@@ -57,7 +59,7 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
         'FEATURE_TOOLS_HUB_ENABLED' => ['request' => ['GET', '/api/v1/hub/tools', []], 'off' => [404, ['success' => false]], 'on' => [200, ['tools' => []]], 'runtime' => 'features.toolsHubEnabled'],
         'FEATURE_DESKTOP_AGENT_ENABLED' => ['request' => ['GET', '/api/v1/desktop/devices', []], 'off' => [404, []], 'on' => [200, ['devices' => []]], 'runtime' => 'features.desktopAgentEnabled'],
         'FEATURE_PLATFORM_LINKS_ENABLED' => ['request' => ['GET', '/api/v1/me/platform-links', []], 'off' => [404, []], 'on' => [200, ['links' => []]], 'runtime' => 'features.platformLinksEnabled'],
-        'FEATURE_WORKFLOWS_BUILDER_ENABLED' => ['runtime' => 'features.workflowsBuilderEnabled'],
+        'FEATURE_WORKFLOWS_BUILDER_ENABLED' => ['request' => ['PATCH', '/api/v1/saved-tasks/{task}', ['triggerType' => 'webhook']], 'off' => [400, ['error' => 'Letting another system start this is turned off']], 'on' => [200, ['task' => ['triggerType' => 'webhook']]], 'runtime' => 'features.workflowsBuilderEnabled'],
         'FEATURE_DOCUMENT_TOOLS_ENABLED' => ['runtime' => 'features.documentToolsEnabled'],
         'CHAT_EXPORT_ENABLED' => ['request' => ['GET', '/api/v1/chats/{chat}/export?format=json', []], 'off' => [403, []], 'on' => [200, []], 'runtime' => 'chatActions.export'],
         'CHAT_SHARE_ENABLED' => ['request' => ['POST', '/api/v1/chats/{chat}/share', ['enable' => 'true']], 'off' => [403, []], 'on' => [200, ['success' => true]], 'runtime' => 'chatActions.share'],
@@ -148,6 +150,7 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
         $this->admin = $this->createUser('ADMIN');
         $this->member = $this->createUser('PRO');
         $chatId = $this->createChat($this->member);
+        $taskId = str_contains($probe['request'][1] ?? '', '{task}') ? $this->createSavedTask($this->member) : 0;
 
         foreach ($probe['needs'] ?? [] as $needed => $value) {
             $this->save($needed, $value);
@@ -159,7 +162,7 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
             $visitor = 'visitor' === ($probe['caller'] ?? null);
 
             if (isset($probe['request'], $expected)) {
-                [$status, $body] = $this->ask($probe['request'], $visitor, $chatId);
+                [$status, $body] = $this->ask($probe['request'], $visitor, $chatId, $taskId);
                 self::assertSame($expected[0], $status, sprintf('%s=%s: %s %s answered %d %s', $key, $stored, $probe['request'][0], $probe['request'][1], $status, json_encode($body)));
                 self::assertTrue([] === $expected[1] || self::contains($expected[1], $body), sprintf('%s=%s: body %s does not contain %s', $key, $stored, json_encode($body), json_encode($expected[1])));
             }
@@ -198,11 +201,11 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
      *
      * @return array{int, mixed}
      */
-    private function ask(array $request, bool $visitor, int $chatId): array
+    private function ask(array $request, bool $visitor, int $chatId, int $taskId): array
     {
         [$method, $path, $body] = $request;
         $visitor ? $this->client->getCookieJar()->clear() : $this->signIn($this->member);
-        $fill = ['{chat}' => (string) $chatId, '{uuid}' => sprintf('%08x-0000-4000-8000-%012x', random_int(0, 0xFFFFFFF), random_int(0, 0xFFFFFFFFFF)), '{email}' => (string) $this->member->getMail()];
+        $fill = ['{chat}' => (string) $chatId, '{task}' => (string) $taskId, '{uuid}' => sprintf('%08x-0000-4000-8000-%012x', random_int(0, 0xFFFFFFF), random_int(0, 0xFFFFFFFFFF)), '{email}' => (string) $this->member->getMail()];
         $json = array_map(static fn (string $value): string|bool => 'true' === $value ? true : strtr($value, $fill), $body);
 
         $this->client->request($method, strtr($path, $fill), [], [], ['CONTENT_TYPE' => 'application/json'], [] === $json ? null : json_encode($json, \JSON_THROW_ON_ERROR));
@@ -262,6 +265,30 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
         $em->flush();
 
         return $user;
+    }
+
+    /**
+     * A saved task of the member's own, on the default trigger, for the probes
+     * that change one.
+     */
+    private function createSavedTask(User $owner): int
+    {
+        /** @var EntityManagerInterface $em */
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $prompt = new Prompt();
+        $prompt->setOwnerId((int) $owner->getId());
+        $prompt->setLanguage('en');
+        $prompt->setTopic('switch-probe-'.uniqid());
+        $prompt->setShortDescription('Switch probe');
+        $prompt->setPrompt('You help with the switch probe.');
+        $em->persist($prompt);
+        $em->flush();
+
+        $task = new SavedTask((int) $owner->getId(), (int) $prompt->getId(), 'Switch probe');
+        $em->persist($task);
+        $em->flush();
+
+        return (int) $task->getId();
     }
 
     private function createChat(User $owner): int

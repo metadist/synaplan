@@ -48,10 +48,10 @@
               <button
                 type="button"
                 class="flex-1 btn-secondary px-4 py-2.5 rounded-xl font-medium transition-all"
-                data-testid="btn-memory-delete-undo"
+                data-testid="btn-memory-delete-keep"
                 @click="close"
               >
-                {{ t('memories.deleteDialog.undo') }}
+                {{ t('memories.deleteDialog.keep') }}
               </button>
               <button
                 type="button"

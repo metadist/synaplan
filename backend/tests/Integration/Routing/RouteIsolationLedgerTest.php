@@ -7,8 +7,10 @@ namespace App\Tests\Integration\Routing;
 use App\Tests\Controller\AdminRoutesRequireAdminTest;
 use App\Tests\Controller\CrossAccountAccessTest;
 use App\Tests\Controller\InternalVoiceCallbackSignatureTest;
+use App\Tests\Controller\OwnedRecordsAccessTest;
 use App\Tests\Controller\ProjectAccessMatrixTest;
 use App\Tests\Controller\WidgetOwnerAccessTest;
+use App\Tests\Integration\Controller\Research\ResearchRunAccessTest;
 use App\Tests\Support\RouteAccessProbe;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Routing\RouteCollection;
@@ -27,12 +29,17 @@ final class RouteIsolationLedgerTest extends KernelTestCase
 {
     private const PENDING = __DIR__.'/routeIsolationPendingBaseline.json';
 
+    /** How many routes the pending list may hold. Lower it when the list shrinks; never raise it. */
+    private const PENDING_CEILING = 179;
+
     /** @var list<class-string<RouteAccessProbe>> */
     private const PROBES = [
         AdminRoutesRequireAdminTest::class,
         CrossAccountAccessTest::class,
         InternalVoiceCallbackSignatureTest::class,
+        OwnedRecordsAccessTest::class,
         ProjectAccessMatrixTest::class,
+        ResearchRunAccessTest::class,
         WidgetOwnerAccessTest::class,
     ];
 
@@ -48,6 +55,11 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         'api_chats_shared' => 'Public by design: whoever holds the share token reads the shared chat.',
         'api_widget_export_formats' => 'Answers the fixed list of export formats and never reads the widget.',
         'api_widget_sessions_typing' => 'Retired no-op kept for old dashboard bundles; reads and writes nothing.',
+        'api_agent_templates_diff' => "The id names a catalog template, the same for everyone; the action finds only the caller's own install.",
+        'api_agent_templates_install' => "The id names a catalog template, the same for everyone; the action finds only the caller's own install.",
+        'api_agent_templates_update' => "The id names a catalog template, the same for everyone; the action finds only the caller's own install.",
+        'api_agent_templates_withdraw_review' => "The id names a catalog template, the same for everyone; the action finds only the caller's own install.",
+        'api_prompts_link_file' => 'The topic only names a folder; the action links only a file the caller owns.',
     ];
 
     public function testEveryRouteWithAPathVariableIsProbedExemptOrPending(): void
@@ -56,7 +68,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
 
         $unclassified = array_values(array_diff($this->routesWithPathVariables(), $covered));
 
-        self::assertSame([], $unclassified, "Routes with a path variable that no test calls as another account. Add a row to a RouteAccessProbe (owner succeeds, a stranger is refused), or an exemption with its reason:\n  ".implode("\n  ", $unclassified));
+        self::assertSame([], $unclassified, 'Routes with a path variable that no test calls as another account. Add a row to one of the RouteAccessProbe tests ('.self::probeNames().'; the owner succeeds, a stranger is refused), or an exemption with its reason in RouteIsolationLedgerTest::EXEMPT:'."\n  ".implode("\n  ", $unclassified));
     }
 
     public function testThePendingListOnlyShrinks(): void
@@ -68,6 +80,8 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         self::assertSame([], $stale, "These routes no longer exist or lost their path variable. Delete them from routeIsolationPendingBaseline.json:\n  ".implode("\n  ", $stale));
         self::assertSame([], $settled, "These routes are probed or exempt now. Delete them from routeIsolationPendingBaseline.json:\n  ".implode("\n  ", $settled));
         self::assertSame(array_values(array_unique($pending)), $pending, 'routeIsolationPendingBaseline.json lists a route twice.');
+        self::assertLessThanOrEqual(self::PENDING_CEILING, \count($pending), 'routeIsolationPendingBaseline.json only shrinks. Probe the new route in one of the RouteAccessProbe tests ('.self::probeNames().') or exempt it with a reason in RouteIsolationLedgerTest::EXEMPT.');
+        self::assertSame(self::PENDING_CEILING, \count($pending), 'The pending list shrank. Lower RouteIsolationLedgerTest::PENDING_CEILING to '.\count($pending).'.');
     }
 
     public function testEveryProbeAndExemptionNamesARealRoute(): void
@@ -125,5 +139,10 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         self::bootKernel();
 
         return static::getContainer()->get('router')->getRouteCollection();
+    }
+
+    private static function probeNames(): string
+    {
+        return implode(', ', array_map(static fn (string $probe): string => substr(strrchr($probe, '\\') ?: $probe, 1), self::PROBES));
     }
 }

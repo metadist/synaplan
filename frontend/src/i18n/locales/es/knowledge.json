@@ -246,7 +246,7 @@
     "deleteDialog": {
       "title": "¿Eliminar recuerdo?",
       "message": "Esto eliminará el recuerdo de tus datos guardados.",
-      "undo": "Deshacer",
+      "keep": "Conservar",
       "confirm": "Eliminar",
       "memoryLabel": "Recuerdo seleccionado"
     },

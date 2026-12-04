@@ -46,8 +46,9 @@ final class QdrantClientDirect implements QdrantClientInterface
     private const DIGEST_SCROLL_PAGE_SIZE = 256;
     private const DIGEST_SCROLL_MAX_PAGES = 200;
 
-    /** @var array<string, bool> tracks which collections have been verified/created */
-    private array $ensuredCollections = [];
+    private const MEMORY_INDEXES = ['user_id' => 'integer', 'category' => 'keyword', 'active' => 'bool', '_point_id' => 'keyword'];
+
+    private readonly QdrantCollectionSetup $collections;
 
     private readonly QdrantRest $rest;
 
@@ -70,6 +71,7 @@ final class QdrantClientDirect implements QdrantClientInterface
         string $qdrantApiKey = '',
     ) {
         $this->rest = new QdrantRest($httpClient, $qdrantUrl, new QdrantApiKey($qdrantApiKey));
+        $this->collections = new QdrantCollectionSetup($this->rest, $logger);
         $this->memoriesCollection = (null !== $memoriesCollection && '' !== $memoriesCollection)
             ? $memoriesCollection
             : self::DEFAULT_MEMORIES_COLLECTION;
@@ -1519,32 +1521,7 @@ final class QdrantClientDirect implements QdrantClientInterface
         $collection = $this->resolveMemoriesCollection($namespace);
 
         try {
-            $this->qdrantRequest('DELETE', "/collections/{$collection}");
-            unset($this->ensuredCollections[$collection]);
-            $this->logger->info('Dropped existing memories collection', [
-                'collection' => $collection,
-            ]);
-        } catch (\Throwable $e) {
-            $this->logger->debug('recreateMemoriesCollection: drop skipped', [
-                'collection' => $collection,
-                'error' => $e->getMessage(),
-            ]);
-        }
-
-        try {
-            $this->qdrantRequest('PUT', "/collections/{$collection}", [
-                'vectors' => [
-                    'size' => $vectorDimension,
-                    'distance' => 'Cosine',
-                ],
-            ]);
-
-            $this->createPayloadIndex($collection, 'user_id', 'integer');
-            $this->createPayloadIndex($collection, 'category', 'keyword');
-            $this->createPayloadIndex($collection, 'active', 'bool');
-            $this->createPayloadIndex($collection, '_point_id', 'keyword');
-
-            $this->ensuredCollections[$collection] = true;
+            $this->collections->recreate($collection, $this->cosineVectors($vectorDimension), self::MEMORY_INDEXES);
 
             $this->logger->info('Recreated Qdrant memories collection', [
                 'collection' => $collection,
@@ -1585,231 +1562,49 @@ final class QdrantClientDirect implements QdrantClientInterface
         return "{$this->memoriesCollection}_{$sanitized}";
     }
 
+    /** @return array<string, mixed> */
+    private function cosineVectors(?int $size = null): array
+    {
+        return ['size' => $size ?? $this->vectorDimension, 'distance' => 'Cosine'];
+    }
+
     private function ensureMemoriesCollection(string $collection): void
     {
-        if (isset($this->ensuredCollections[$collection])) {
-            return;
-        }
-
-        try {
-            $this->qdrantRequest('GET', "/collections/{$collection}");
-            // Idempotently ensure payload indexes exist even on a pre-existing
-            // collection. Qdrant's PUT /collections/{c}/index is a no-op when
-            // the index already exists. This is what upgrades long-lived prod
-            // collections to have `_point_id` indexed without a schema migration.
-            $this->ensurePayloadIndexes($collection, [
-                'user_id' => 'integer',
-                'category' => 'keyword',
-                'active' => 'bool',
-                '_point_id' => 'keyword',
-            ]);
-            $this->ensuredCollections[$collection] = true;
-
-            return;
-        } catch (\Throwable) {
-            // Collection doesn't exist, create it
-        }
-
-        try {
-            $this->qdrantRequest('PUT', "/collections/{$collection}", [
-                'vectors' => [
-                    'size' => $this->vectorDimension,
-                    'distance' => 'Cosine',
-                ],
-            ]);
-
-            $this->createPayloadIndex($collection, 'user_id', 'integer');
-            $this->createPayloadIndex($collection, 'category', 'keyword');
-            $this->createPayloadIndex($collection, 'active', 'bool');
-            $this->createPayloadIndex($collection, '_point_id', 'keyword');
-
-            $this->ensuredCollections[$collection] = true;
-
-            $this->logger->info('Created Qdrant memories collection with indices', ['collection' => $collection]);
-        } catch (\Throwable $e) {
-            $this->logger->error('Failed to create memories collection', [
-                'collection' => $collection,
-                'error' => $e->getMessage(),
-            ]);
-            throw $e;
-        }
+        $this->collections->ensure($collection, $this->cosineVectors(), self::MEMORY_INDEXES, 'memories');
     }
 
     private function ensureDigestsCollection(): void
     {
-        $collection = $this->digestsCollection;
-
-        if (isset($this->ensuredCollections[$collection])) {
-            return;
-        }
-
-        try {
-            $this->qdrantRequest('GET', "/collections/{$collection}");
-            // See ensureMemoriesCollection() — idempotent payload-index
-            // backfill for pre-existing collections.
-            $this->ensurePayloadIndexes($collection, [
-                'user_id' => 'integer',
-                'active' => 'bool',
-                'source_date' => 'integer',
-                '_point_id' => 'keyword',
-            ]);
-            $this->ensuredCollections[$collection] = true;
-
-            return;
-        } catch (\Throwable) {
-            // Collection doesn't exist, create it
-        }
-
-        try {
-            $this->qdrantRequest('PUT', "/collections/{$collection}", [
-                'vectors' => [
-                    'size' => $this->vectorDimension,
-                    'distance' => 'Cosine',
-                ],
-            ]);
-
-            $this->createPayloadIndex($collection, 'user_id', 'integer');
-            $this->createPayloadIndex($collection, 'active', 'bool');
-            $this->createPayloadIndex($collection, 'source_date', 'integer');
-            $this->createPayloadIndex($collection, '_point_id', 'keyword');
-
-            $this->ensuredCollections[$collection] = true;
-
-            $this->logger->info('Created Qdrant digests collection with indices', ['collection' => $collection]);
-        } catch (\Throwable $e) {
-            $this->logger->error('Failed to create digests collection', [
-                'collection' => $collection,
-                'error' => $e->getMessage(),
-            ]);
-            throw $e;
-        }
+        $this->collections->ensure($this->digestsCollection, $this->cosineVectors(), [
+            'user_id' => 'integer',
+            'active' => 'bool',
+            'source_date' => 'integer',
+            '_point_id' => 'keyword',
+        ], 'digests');
     }
 
     private function ensureRoutingAnchorsCollection(): void
     {
-        $collection = $this->routingAnchorsCollection;
-
-        if (isset($this->ensuredCollections[$collection])) {
-            return;
-        }
-
-        try {
-            $this->qdrantRequest('GET', "/collections/{$collection}");
-            // See ensureMemoriesCollection() — idempotent payload-index
-            // backfill for pre-existing collections.
-            $this->ensurePayloadIndexes($collection, [
-                'topic' => 'keyword',
-                '_point_id' => 'keyword',
-            ]);
-            $this->ensuredCollections[$collection] = true;
-
-            return;
-        } catch (\Throwable) {
-            // Collection doesn't exist, create it
-        }
-
-        try {
-            $this->qdrantRequest('PUT', "/collections/{$collection}", [
-                'vectors' => [
-                    'size' => $this->vectorDimension,
-                    'distance' => 'Cosine',
-                ],
-            ]);
-
-            $this->createPayloadIndex($collection, 'topic', 'keyword');
-            $this->createPayloadIndex($collection, '_point_id', 'keyword');
-
-            $this->ensuredCollections[$collection] = true;
-
-            $this->logger->info('Created Qdrant routing-anchors collection with indices', ['collection' => $collection]);
-        } catch (\Throwable $e) {
-            $this->logger->error('Failed to create routing-anchors collection', [
-                'collection' => $collection,
-                'error' => $e->getMessage(),
-            ]);
-            throw $e;
-        }
+        $this->collections->ensure($this->routingAnchorsCollection, $this->cosineVectors(), [
+            'topic' => 'keyword',
+            '_point_id' => 'keyword',
+        ], 'routing-anchors');
     }
 
     private function ensureDocumentsCollection(): void
     {
-        $collection = $this->documentsCollection;
-
-        if (isset($this->ensuredCollections[$collection])) {
-            return;
-        }
-
-        try {
-            $this->qdrantRequest('GET', "/collections/{$collection}");
-            $this->ensurePayloadIndexes($collection, [
+        $this->collections->ensure(
+            $this->documentsCollection,
+            [...$this->cosineVectors(), 'hnsw_config' => ['m' => 16, 'ef_construct' => 100]],
+            [
                 'user_id' => 'integer',
                 'file_id' => 'integer',
                 'group_key' => 'keyword',
                 '_point_id' => 'keyword',
                 'text' => QdrantTextSearch::SCHEMA,
-            ]);
-            $this->ensuredCollections[$collection] = true;
-
-            return;
-        } catch (\Throwable) {
-            // Collection doesn't exist, create it
-        }
-
-        try {
-            $this->qdrantRequest('PUT', "/collections/{$collection}", [
-                'vectors' => [
-                    'size' => $this->vectorDimension,
-                    'distance' => 'Cosine',
-                    'hnsw_config' => [
-                        'm' => 16,
-                        'ef_construct' => 100,
-                    ],
-                ],
-            ]);
-
-            $this->createPayloadIndex($collection, 'user_id', 'integer');
-            $this->createPayloadIndex($collection, 'file_id', 'integer');
-            $this->createPayloadIndex($collection, 'group_key', 'keyword');
-            $this->createPayloadIndex($collection, '_point_id', 'keyword');
-            $this->createPayloadIndex($collection, 'text', QdrantTextSearch::SCHEMA);
-
-            $this->ensuredCollections[$collection] = true;
-
-            $this->logger->info('Created Qdrant documents collection with indices', [
-                'collection' => $collection,
-            ]);
-        } catch (\Throwable $e) {
-            $this->logger->error('Failed to create documents collection', [
-                'collection' => $collection,
-                'error' => $e->getMessage(),
-            ]);
-            throw $e;
-        }
-    }
-
-    private function createPayloadIndex(string $collection, string $field, string|array $type): void
-    {
-        $this->qdrantRequest('PUT', "/collections/{$collection}/index", [
-            'field_name' => $field,
-            'field_schema' => $type,
-        ]);
-    }
-
-    /** @param array<string, string|array<string, mixed>> $fields */
-    private function ensurePayloadIndexes(string $collection, array $fields): void
-    {
-        foreach ($fields as $field => $type) {
-            try {
-                $this->createPayloadIndex($collection, $field, $type);
-            } catch (\Throwable $e) {
-                $this->logger->warning('Failed to ensure payload index', [
-                    'collection' => $collection,
-                    'field' => $field,
-                    'type' => $type,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
+            ],
+            'documents',
+        );
     }
 
     /**
