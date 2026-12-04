@@ -430,6 +430,74 @@ describe('useLiveVoice hang-up', () => {
     }
   })
 
+  it('dials again when the provider ends a running call, three times per call', async () => {
+    const track = fakeTrack()
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }) },
+    })
+    startLiveVoiceSession.mockResolvedValue(session)
+    let handlers: {
+      onReady: () => void
+      onEnded: (reason: string) => void
+      onTranscript: (role: 'user' | 'assistant', text: string, final: boolean) => void
+    }
+    openLiveVoiceAudio.mockImplementation(async (input: { handlers: typeof handlers }) => {
+      handlers = input.handlers
+      return { close: vi.fn(), sendEnd: vi.fn(), setMuted: vi.fn() }
+    })
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(Harness)
+      await wrapper.vm.press()
+      await flushPromises()
+      handlers!.onReady()
+
+      for (let drop = 0; drop < 3; drop += 1) {
+        handlers!.onEnded('provider_error')
+        expect(wrapper.vm.phase).toBe('connecting')
+        expect(wrapper.vm.redialing).toBe(true)
+        await vi.advanceTimersByTimeAsync(600)
+        await flushPromises()
+        handlers!.onReady()
+        // A turn refills the tries in a row, not the drops this call may take.
+        handlers!.onTranscript('user', 'Still there?', true)
+      }
+      expect(startLiveVoiceSession).toHaveBeenCalledTimes(4)
+
+      handlers!.onEnded('provider_error')
+      expect(wrapper.vm.phase).toBe('ended')
+      expect(wrapper.vm.reason).toBe('provider_error')
+      expect(wrapper.vm.redialing).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not dial again when the call ended on its limit', async () => {
+    const track = fakeTrack()
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }) },
+    })
+    startLiveVoiceSession.mockResolvedValue(session)
+    let handlers: { onReady: () => void; onEnded: (reason: string) => void }
+    openLiveVoiceAudio.mockImplementation(async (input: { handlers: typeof handlers }) => {
+      handlers = input.handlers
+      return { close: vi.fn(), sendEnd: vi.fn(), setMuted: vi.fn() }
+    })
+
+    const wrapper = mount(Harness)
+    await wrapper.vm.press()
+    await flushPromises()
+    handlers!.onReady()
+    handlers!.onEnded('max_duration')
+
+    expect(wrapper.vm.phase).toBe('ended')
+    expect(wrapper.vm.reason).toBe('max_duration')
+    expect(startLiveVoiceSession).toHaveBeenCalledTimes(1)
+  })
+
   it('maps a 409 VOICE_BUSY response to the busy terminal state instead of provider_error', async () => {
     const track = fakeTrack()
     Object.defineProperty(navigator, 'mediaDevices', {

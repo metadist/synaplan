@@ -198,6 +198,13 @@ test('a refused GPT-Live announcement does not end the call', () => {
   assert.deepEqual(seen, ['error'])
 })
 
+test('audio the provider dropped for arriving too fast does not end the call', () => {
+  const seen = []
+  const emit = (name, payload) => seen.push([name, payload])
+  applyLiveServerEvent({ type: 'error', error: { code: 'input_audio_rate_limit_exceeded', message: 'too quickly' } }, {}, emit)
+  assert.deepEqual(seen, [['notice', 'input_audio_rate_limit_exceeded']])
+})
+
 test('Realtime says an announcement between turns and survives a refusal', async () => {
   let socket = null
   const got = []
@@ -232,6 +239,13 @@ test('Realtime says an announcement between turns and survives a refusal', async
 
   socket.send(JSON.stringify({ type: 'error', error: { event_id: 'announce_1', code: 'conversation_already_has_active_response' } }))
   await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.deepEqual(errors, [])
+
+  const notices = []
+  adapter.on('notice', (code) => notices.push(code))
+  socket.send(JSON.stringify({ type: 'error', error: { code: 'input_audio_rate_limit_exceeded' } }))
+  await waitFor(() => notices.length === 1)
+  assert.deepEqual(notices, ['input_audio_rate_limit_exceeded'])
   assert.deepEqual(errors, [])
 
   adapter.close()

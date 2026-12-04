@@ -558,6 +558,13 @@ export function handleConnection(socket, request, deps) {
         callerTurn.spokeOver()
         spoken.callerSpoke()
       })
+      // The provider repeats a notice for every dropped chunk; one line per call is enough.
+      const noticed = new Set()
+      adapter.on('notice', (code) => {
+        if (noticed.has(code)) return
+        noticed.add(code)
+        log({ event: 'provider_notice', code })
+      })
       adapter.on('error', (error) => {
         log({ event: 'provider_error', code: error?.code ?? '', detail: error?.detail ?? '' })
         void finish('provider_error')

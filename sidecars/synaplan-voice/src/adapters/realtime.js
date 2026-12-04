@@ -1,6 +1,7 @@
 import WebSocket from 'ws'
 import { watchProvider } from '../liveness.js'
 import { createTurnAssembler } from '../turns.js'
+import { isDroppedAudio } from './providerNotice.js'
 
 function listen(map, event, fn) {
   const list = map.get(event) ?? []
@@ -174,6 +175,10 @@ export function createRealtimeAdapter({
             // A refused announcement is not worth the call: only that sentence is lost.
             if (String(event.error?.event_id ?? '').startsWith(ANNOUNCE_EVENT_PREFIX)) {
               responding = false
+              return
+            }
+            if (isDroppedAudio(event.error)) {
+              emit(listeners, 'notice', String(event.error.code))
               return
             }
             emit(listeners, 'error', new Error('provider_error'))

@@ -1,6 +1,7 @@
 import WebSocket from 'ws'
 import { watchProvider } from '../liveness.js'
 import { createTurnAssembler } from '../turns.js'
+import { isDroppedAudio } from './providerNotice.js'
 
 function listen(map, event, fn) {
   const list = map.get(event) ?? []
@@ -236,6 +237,10 @@ export function applyLiveServerEvent(event, state, emit) {
   }
   // A refused announcement is not worth the call: only that sentence is lost.
   if (event.type === 'error' && isAnnouncementError(event)) return
+  if (event.type === 'error' && isDroppedAudio(event.error)) {
+    emit('notice', String(event.error.code))
+    return
+  }
   if (event.type === 'error') emit('error', providerError(event.error))
   if (event.type === 'session.closed') {
     turns.commitAll()

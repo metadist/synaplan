@@ -26,7 +26,7 @@ import { dropTakenBackTurn } from '@/services/liveVoice/takenBack'
 import { bindTyped, createTypedTurns, showTyped } from '@/services/liveVoice/typedTurns'
 import { LIVE_MIC_CONSTRAINTS } from '@/services/liveVoice/micGuard'
 import { keepScreenAwake } from '@/services/liveVoice/wakeLock'
-import { MAX_REDIALS, redialDelay } from '@/services/liveVoice/redial'
+import { createRedialBudget } from '@/services/liveVoice/redial'
 import { liveVoiceSocketUrl } from '@/services/liveVoice/socket-url'
 import { openDirectVoice } from '@/services/liveVoice/webrtc'
 import { voiceCompany } from '@/services/liveVoice/company'
@@ -89,9 +89,8 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   let audioContext: AudioContext | null = null
   let captureAbort: AbortController | null = null
   let releaseScreen: (() => void) | null = null
-  let redials = 0
+  const dials = createRedialBudget()
   let connected = false
-  let redialTimer: ReturnType<typeof setTimeout> | undefined
   let sessionId: number | null = null
   let sessionChatId: number | null = null
   let adoptingChat = false
@@ -138,7 +137,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
 
   /** Dials a dropped call again in the same chat; MAX_REDIALS tries in a row, then it is lost. */
   function redial(extraId: number | null = null): boolean {
-    if (redials >= MAX_REDIALS) return false
+    if (!dials.left()) return false
     const id = sessionId ?? extraId
     sessionId = null
     liveRun += 1
@@ -147,7 +146,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     if (id !== null) void endLiveVoiceSession(id, 'provider_error').catch(() => undefined)
     redialing.value = true
     apply({ type: 'start' })
-    redialTimer = setTimeout(() => void begin(), redialDelay(redials++))
+    dials.later(() => void begin())
     return true
   }
 
@@ -172,7 +171,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   }
 
   function showTurn(role: 'user' | 'assistant', text: string, final: boolean, answer = false) {
-    redials = 0
+    dials.turnArrived()
     if (incognito.active || dropTakenBackTurn(liveTurns, role, text, history.removeMessage)) return
     const id = liveTurns[role] ?? history.addStreamingMessage(role)
     spokenLocalIds.add(id)
@@ -254,7 +253,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     clearTimeout(connectTimer)
     shownArtifacts.stop()
     typed.reset()
-    clearTimeout(redialTimer)
+    dials.cancel()
     closeLiveTurns()
     const current = audio
     audio = null
@@ -396,6 +395,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
           apply({ type: 'wrap_up' })
         },
         onEnded: (next) => {
+          if (dials.takeDrop(liveEndReason(next), connected) && redial()) return
           reason.value = liveEndReason(next)
           apply({ type: 'ended' })
           teardown()
@@ -487,7 +487,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   function returnToComposer(): void {
     phase.value = 'idle'
     redialing.value = false
-    redials = 0
+    dials.reset()
     connected = false
     sessionId = null
     sessionChatId = null
