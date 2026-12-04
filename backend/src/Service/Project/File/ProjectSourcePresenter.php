@@ -20,6 +20,9 @@ use App\Service\Project\ProjectSourceService;
  */
 final readonly class ProjectSourcePresenter
 {
+    /** A hand-over to the reader older than this shows as unread again. */
+    public const QUEUE_STALE_SECONDS = 6 * 3600;
+
     public function __construct(
         private FileRepository $files,
         private ProjectFileRepository $rows,
@@ -88,7 +91,7 @@ final readonly class ProjectSourcePresenter
             $id,
             $file->getFileName(),
             $isLink ? ProjectSource::KIND_LINK : (ProjectSourceService::SOURCE_TEXT === $source ? ProjectSource::KIND_TEXT : ProjectSource::KIND_FILE),
-            $failed ? ProjectSource::STATE_FAILED : ($ready ? ProjectSource::STATE_READY : self::waiting($file)),
+            self::state($file, $row, $failed, $ready),
             $failed ? ('' !== $file->getFileText() ? $file->getFileText() : null) : null,
             $isLink ? $file->getSourceId() : null,
             $isLink && $ready ? $file->getUpdatedAt() : null,
@@ -126,14 +129,31 @@ final readonly class ProjectSourcePresenter
         return $out;
     }
 
-    /**
-     * A picture, film or recording is not read on upload: until someone reads
-     * it, it waits as `unread`, so the row never spins on "Reading…" forever.
-     */
-    private static function waiting(File $file): string
+    private static function state(File $file, ?ProjectFile $row, bool $failed, bool $ready): string
     {
-        return $file->isMedia() && 'uploaded' === $file->getStatus()
-            ? ProjectSource::STATE_UNREAD
-            : ProjectSource::STATE_READING;
+        if ($failed) {
+            return ProjectSource::STATE_FAILED;
+        }
+        if ($ready) {
+            return ProjectSource::STATE_READY;
+        }
+
+        return self::isUnread($file, $row) ? ProjectSource::STATE_UNREAD : ProjectSource::STATE_READING;
+    }
+
+    /**
+     * A picture, film or recording is not read on upload. While it waits for
+     * the background reader it shows "Reading…"; when nothing will read it
+     * (the budget stopped it, or the hand-over is older than a reader can
+     * take) it is `unread` with "Read now", so a row never spins forever.
+     */
+    public static function isUnread(File $file, ?ProjectFile $row): bool
+    {
+        if (!$file->isMedia() || 'uploaded' !== $file->getStatus()) {
+            return false;
+        }
+        $queuedAt = $row?->getReadQueuedAt();
+
+        return null === $queuedAt || $queuedAt < time() - self::QUEUE_STALE_SECONDS;
     }
 }

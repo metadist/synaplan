@@ -67,6 +67,33 @@ final class ProjectFileRepository extends ServiceEntityRepository
     }
 
     /**
+     * The attachments of one mail that sit in the project's folder: owner,
+     * folder and mail are all named, so a file of another account or another
+     * folder never comes back.
+     *
+     * @return list<File>
+     */
+    public function attachmentsInFolder(int $userId, string $groupKey, int $mailFileId, string $source): array
+    {
+        /** @var list<File> $files */
+        $files = $this->getEntityManager()->createQueryBuilder()
+            ->select('f')
+            ->from(File::class, 'f')
+            ->where('f.userId = :user')
+            ->andWhere('f.groupKey = :folder')
+            ->andWhere('f.source = :source')
+            ->andWhere('f.sourceId = :mail')
+            ->setParameter('user', $userId)
+            ->setParameter('folder', $groupKey)
+            ->setParameter('source', $source)
+            ->setParameter('mail', (string) $mailFileId)
+            ->getQuery()
+            ->getResult();
+
+        return $files;
+    }
+
+    /**
      * The files of the project's folder, counted in the database.
      */
     public function countFilesInFolder(int $userId, string $groupKey): int

@@ -12,10 +12,10 @@ use App\Repository\ProjectFileRepository;
 use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileUploadService;
 use App\Service\File\Mail\MailFileIntake;
+use App\Service\Project\File\ProjectFileQueue;
 use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\File\ProjectSourcePresenter;
 use App\Service\Project\ProjectException;
-use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectSource;
 use App\Service\Project\ProjectSourceIndexer;
 use App\Service\Project\ProjectSourceService;
@@ -260,8 +260,6 @@ final class ProjectSourceServiceTest extends TestCase
             $files = $this->createStub(FileRepository::class);
             $files->method('findByUserAndGroupKey')->willReturn([]);
         }
-        $config = $this->createStub(ProjectsConfig::class);
-        $config->method('maxSources')->willReturn(50);
         $projectFiles = $this->createStub(ProjectFileRepository::class);
         $projectFiles->method('countFilesInFolder')->willReturn(0);
 
@@ -271,11 +269,11 @@ final class ProjectSourceServiceTest extends TestCase
             $urls,
             $indexer,
             $this->createStub(FileGroupDeletionService::class),
-            $config,
             $em ?? $this->createStub(EntityManagerInterface::class),
             $this->createStub(ProjectFileRows::class),
             $projectFiles,
             new ProjectSourcePresenter($files, $projectFiles),
+            $this->createStub(ProjectFileQueue::class),
         );
     }
 }
