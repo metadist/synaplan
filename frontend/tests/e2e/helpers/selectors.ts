@@ -489,6 +489,19 @@ export const selectors = {
       saveButton: '[data-testid="btn-save"]',
       closeButton: '[data-testid="btn-close"]',
     },
+    /** Operator view of one widget's chats: /channels/widgets/:widgetId/chats */
+    sessions: {
+      page: '[data-testid="page-widget-sessions"]',
+      item: '[data-testid="item-widget-session"]',
+      /** Header counters (desktop row); the number is in data-count */
+      statTotal: '[data-testid="widget-sessions-stat-total"]',
+      statAi: '[data-testid="widget-sessions-stat-ai"]',
+      statHuman: '[data-testid="widget-sessions-stat-human"]',
+      takeOverButton: '[data-testid="btn-widget-session-takeover"]',
+      handBackButton: '[data-testid="btn-widget-session-handback"]',
+      userMessage: '[data-testid="widget-session-message"][data-sender="user"]',
+      systemMessage: '[data-testid="widget-session-message"][data-sender="system"]',
+    },
   },
   widget: {
     // Shadow DOM Host: The widget creates a shadow root inside this element
