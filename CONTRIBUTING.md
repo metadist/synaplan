@@ -24,6 +24,8 @@ Code, comments, and commit messages stay in English. Subjects follow [Convention
 
 Run `make ci-local` before you push. That is the unit and lint check CI runs, sized to the paths you changed; `make ci-local-full` runs all of it. A translation-only change can skip it and run the locale check below instead.
 
+CI sizes its run the same way. A pull request that changes only `docs/`, a Markdown file in the repository root, or `LICENSE` runs the guards, lint, Semgrep, the template checks, and the tooling tests, and skips the backend, frontend, image, and E2E jobs. One path outside those places, or Markdown in any other directory, gets the full run. **All Checks Passed** is the required check in both cases.
+
 ## Translations
 
 Locales are German, English, Spanish, French, and Turkish, under `frontend/src/i18n/locales/`. English is the source. A missing translation is shown in English, so the screen does not tell you anything is missing.
