@@ -61,8 +61,12 @@ export function createTurnAssembler(emit, { now = () => Date.now(), settleMs = T
     const at = now()
     if (autoCommit) {
       const them = otherRole(role)
+      const ownEnds = open.has(role) && spokeAfter(them, role) && quietSince(role, at)
+      // Both turns end at once when a reply was talked over. The one that
+      // started first is stored first.
+      if (ownEnds && open.has(them) && open.get(role).at < open.get(them).at) commit(role)
       if (open.has(them) && quietSince(them, at)) commit(them)
-      if (open.has(role) && spokeAfter(them, role) && quietSince(role, at)) commit(role)
+      if (ownEnds && open.has(role)) commit(role)
     }
     const pending = open.get(role)
     const text = nextText(pending?.text ?? '')
@@ -86,6 +90,9 @@ export function createTurnAssembler(emit, { now = () => Date.now(), settleMs = T
     /** Ends the speaker's turn; a provider's final text wins over the pieces. */
     commit,
     commitAll() {
+      const reply = open.get('assistant')
+      const caller = open.get('user')
+      if (reply && caller && reply.at < caller.at) commit('assistant')
       commit('user')
       commit('assistant')
     },

@@ -45,7 +45,7 @@ Connect to `wsUrl`. Send PCM16 mono as binary frames at `audio.inRate`. Send tex
 | --- | --- |
 | `{ "type": "mute" }` | Stop listening. What was said before it is still answered: the provider gets two seconds of silence first, so the open turn closes |
 | `{ "type": "unmute" }` | Send audio again |
-| `{ "type": "interrupt" }` | Barge in |
+| `{ "type": "interrupt" }` | Barge in. GPT-Realtime cancels its response. GPT-Live has no such command and ignores the frame: it is full duplex and yields by itself when the caller talks over it |
 | `{ "type": "artifact_shown", "messageId" }` | The result of a render is on the screen; the voice may say it is ready |
 | `{ "type": "text", "id", "text", "fileIds", "quote", "folder" }` | A message the person typed into the call, with the ids of files they uploaded first. `quote` (`text`, `messageId`) and `folder` are optional. See "Typing in a call" |
 | `{ "type": "end" }` | The person hung up |
@@ -59,7 +59,7 @@ The server sends:
 | `{ "type": "pong" }` | The answer to `ping`, at most one per 500 ms |
 | `{ "type": "transcript", "role", "text", "final" }` | What was said. It becomes the chat messages; the call screen shows no caption line. Everything the caller says is one message until the assistant answers: pauses do not split it, and `final` comes when the reply starts, ends, or Synaplan is asked. An assistant frame with an empty `text` and `final: true` takes back the assistant's open message. An assistant frame with `answer: true` holds what Synaplan answered; a reply the voice gave on its own carries no such field |
 | binary | PCM16 from the provider at `audio.outRate` |
-| `{ "type": "interrupted" }` | The model stopped speaking |
+| `{ "type": "interrupted" }` | The model stopped speaking. GPT-Live never sends it |
 | `{ "type": "usage", "seconds", "secondsLeft" }` | Cumulative time |
 | `{ "type": "warn", "secondsLeft" }` | About a minute of budget left |
 | `{ "type": "wrap_up" }` | One goodbye sentence, then the socket closes |

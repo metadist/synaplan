@@ -90,9 +90,9 @@ export function createOpenAiAdapter({
     sendAudio(chunk) {
       send({ type: 'session.input_audio.append', audio: Buffer.from(chunk).toString('base64') })
     },
-    interrupt() {
-      send({ type: 'session.interrupt' })
-    },
+    // GPT-Live has no interrupt command and closes the session on an unknown
+    // event type. The model yields by itself when the caller talks over it.
+    interrupt() {},
     inject(payload) {
       lastInjectAt = Date.now()
       if (payload.kind === 'thinking') {
@@ -172,9 +172,9 @@ export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket, pin
       })
     },
     sendAudio() {},
-    interrupt() {
-      send({ type: 'session.interrupt' })
-    },
+    // GPT-Live has no interrupt command and closes the session on an unknown
+    // event type. The model yields by itself when the caller talks over it.
+    interrupt() {},
     mute() {
       send({ type: 'session.input_audio.mute' })
     },
@@ -210,8 +210,9 @@ export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket, pin
 
 /**
  * GPT-Live sends transcript deltas for both speakers on one full-duplex
- * stream and no turn-complete event, so the turn assembler decides where a
- * turn ends. state.now can pin the clock in tests.
+ * stream. It has no transcript-done, turn-complete or interrupted event, so
+ * the turn assembler decides where a turn ends. state.now can pin the clock
+ * in tests.
  */
 export function applyLiveServerEvent(event, state, emit) {
   state.emitTranscript = (turn) => emit('transcript', turn)
@@ -219,22 +220,16 @@ export function applyLiveServerEvent(event, state, emit) {
   const turns = state.turns
 
   if (event.type === 'session.input_transcript.delta') turns.append('user', event.delta)
-  if (event.type === 'session.input_transcript.done') turns.commit('user', event.transcript)
   if (event.type === 'session.output_audio.delta' && event.delta) {
     emit('audio', Buffer.from(event.delta, 'base64'))
   }
   if (event.type === 'session.output_transcript.delta') turns.append('assistant', event.delta ?? event.transcript)
-  if (event.type === 'session.output_transcript.done') turns.commit('assistant', event.transcript)
   if (event.type === 'session.delegation.created' && event.delegation?.target === 'client') {
     emit('delegate', { id: event.delegation.id, question: turns.text('user') || String(event.delegation.task ?? '') })
   }
   if (event.type === 'session.usage.updated') emit('usage', mapOpenAiUsage(event.usage))
   if (event.type === 'session.paused') emit('standby', true)
   if (event.type === 'session.resumed') emit('standby', false)
-  if (event.type === 'session.interrupted') {
-    emit('interrupted')
-    turns.commit('assistant')
-  }
   // A refused announcement is not worth the call: only that sentence is lost.
   if (event.type === 'error' && isAnnouncementError(event)) return
   if (event.type === 'error' && isDroppedAudio(event.error)) {

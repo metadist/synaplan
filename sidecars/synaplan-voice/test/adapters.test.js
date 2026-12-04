@@ -78,7 +78,6 @@ test('GPT-Live keeps one message per speaker when their words interleave', () =>
     clock += 120
   }
   assert.deepEqual(finals, [])
-  applyLiveServerEvent({ type: 'session.interrupted' }, state, emit)
   applyLiveServerEvent({ type: 'session.closed' }, state, emit)
   assert.deepEqual(finals, [
     ['assistant', 'Sure, here is the plan.'],
