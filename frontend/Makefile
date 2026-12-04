@@ -31,8 +31,9 @@ generate-schemas: ## Generate Zod schemas from OpenAPI spec
 test: ## Run unit tests
 	docker compose -f ../docker-compose.yml exec -T frontend npm run test -- --run
 
+# E2E_GREP narrows the run to the tests whose file name or title matches it.
 test-e2e: ## Run e2e tests (headless; HEADED=1 to watch)
-	npm run test:e2e
+	npm run test:e2e $(if $(E2E_GREP),-- --grep '$(E2E_GREP)')
 
 test-e2e-layout: ## Run layout UI guard on mobile viewport (inner dev loop)
 	npm run test:e2e:mobile -- layout
