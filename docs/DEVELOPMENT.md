@@ -237,8 +237,8 @@ For `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`: a person signed in to Synaplan
 through Keycloak asks in the chat and Synaplan looks into their OpenCloud,
 without a second sign-in. The `opencloud` profile adds an OpenCloud and its
 MCP server ([opencloud-mcp](https://github.com/opencloud-eu/opencloud-mcp),
-built from the branch of its pull request 20: Keycloak needs a version after
-0.2.0, the search with aggregations needs that branch) to the Keycloak of the
+built from the branch `feat/audience-client-id`: Keycloak needs a version
+after 0.2.0 that takes a token naming its client) to the Keycloak of the
 `oidc` profile:
 
 ```bash
@@ -246,8 +246,14 @@ docker compose --profile oidc --profile opencloud up -d --build \
   keycloak_certs keycloak keycloak_setup opencloud opencloud-mcp
 ```
 
-`keycloak_setup` creates the client `opencloud-mcp` and two audience mappers
-on Synaplan's client; a realm from before does not have them, so remove the
+`keycloak_setup` creates the client `opencloud-mcp` and sets the realm up
+strictly, like a production one: no audience mappers for the MCP server, and
+no client that sees every role of a person (Full Scope Allowed off for
+Synaplan's client, OpenCloud's and the MCP server's). The roles
+`opencloud/user` and `opencloud-mcp/user` (default roles here) reach a client
+through the client scopes `opencloud` and `opencloud-mcp`, and Keycloak names
+their clients as audiences by them. OpenCloud takes only tokens for itself
+(`PROXY_OIDC_AUDIENCES`). A realm from before has none of this, so remove the
 Keycloak container first. Then, besides the OIDC lines above, in
 `backend/.env`, followed by `docker compose up -d backend worker scheduler`:
 
