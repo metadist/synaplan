@@ -124,6 +124,14 @@ These ledgers only shrink. Do not add a row to hide a new violation.
   → Entity → Shared. An entity does not import a service. A repository does
   not import `App\AI`. Move the value to `App\Model\` or pass it in.
   `deptrac.baseline.yaml` shrinks via `make -C backend deptrac-baseline`.
+- **Route access.** A new route with a path variable is called as another
+  account in a `RouteAccessProbe` test, or exempt with its reason in
+  `RouteIsolationLedgerTest::EXEMPT`. `routeIsolationPendingBaseline.json`
+  only shrinks: lower `PENDING_CEILING` when it does. An admin-only route
+  outside `/admin` goes into `AdminRoutesRequireAdminTest::ADMIN_ONLY_ELSEWHERE`.
+- **Admin switches.** A new boolean setting gets a member probe in
+  `AdminSwitchReachesMembersTest` or a reason it has none. A new group policy
+  switch goes into `FeatureFlagChainTest`.
 - **Routing snapshots.** Changes to `MessageClassifier`, `MessageSorter`, or
   the sorter response drift `backend/tests/Characterization/`. Re-record
   with `UPDATE_ROUTING_SNAPSHOTS=1` and review every line.
