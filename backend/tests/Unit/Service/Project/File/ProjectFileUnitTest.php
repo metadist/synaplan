@@ -20,6 +20,8 @@ use App\Service\Project\File\ProjectFileUnit;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 /**
  * One file in the background: read when it waits unread, a person's group
@@ -36,6 +38,23 @@ final class ProjectFileUnitTest extends TestCase
         $reader->expects(self::once())->method('release')->with($row);
 
         $this->unit($picture, $row, $reader)->run(1, 2);
+    }
+
+    public function testAFileAnotherWorkerHoldsIsLeftAlone(): void
+    {
+        $picture = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('jpg')->setStatus('uploaded');
+        $row = new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7);
+        $row->setReadQueuedAt(time());
+        $store = new InMemoryStore();
+        $held = (new LockFactory($store))->createLock('project-file-unit-2');
+        self::assertTrue($held->acquire());
+        $reader = $this->createMock(ProjectFileReader::class);
+        $reader->expects(self::never())->method('read');
+        $reader->expects(self::never())->method('release');
+
+        $this->unit($picture, $row, $reader, null, null, null, new LockFactory($store))->run(1, 2);
+
+        self::assertNotNull($row->getReadQueuedAt());
     }
 
     public function testAReadFileIsNotReadAgain(): void
@@ -119,6 +138,7 @@ final class ProjectFileUnitTest extends TestCase
         ?ProjectFileRows $recorder = null,
         ?ProjectFileRepository $rows = null,
         ?ProjectFileQueue $queue = null,
+        ?LockFactory $locks = null,
     ): ProjectFileUnit {
         $projects = $this->createStub(ProjectRepository::class);
         $projects->method('find')->willReturn(new Project(7, 'Flat', 'u-1', 'project:u-1'));
@@ -145,6 +165,7 @@ final class ProjectFileUnitTest extends TestCase
             $queue ?? $this->createStub(ProjectFileQueue::class),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
+            $locks ?? new LockFactory(new InMemoryStore()),
         );
     }
 }

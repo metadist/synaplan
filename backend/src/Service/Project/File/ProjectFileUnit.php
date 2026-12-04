@@ -16,16 +16,22 @@ use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\Mail\MailFilesConfig;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Lock\LockFactory;
 
 /**
  * One project file in the background (`03` §20.4): read it if it waits
  * unread. The attachments of a mail get their rows and follow the mail into
  * its group. A row a person placed is never changed. The file is looked up
  * by owner and folder of the project, so a stale or forged message reaches
- * nothing else.
+ * nothing else. One file is never worked on by two workers at once: a second
+ * message for it waits for nothing and leaves, so nobody pays twice for one
+ * read.
  */
 final readonly class ProjectFileUnit
 {
+    private const LOCK_PREFIX = 'project-file-unit-';
+    private const LOCK_SECONDS = 900;
+
     public function __construct(
         private ProjectRepository $projects,
         private FileRepository $files,
@@ -36,6 +42,7 @@ final readonly class ProjectFileUnit
         private ProjectFileQueue $queue,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
+        private LockFactory $locks,
     ) {
     }
 
@@ -49,6 +56,20 @@ final readonly class ProjectFileUnit
         ) {
             return;
         }
+        $lock = $this->locks->createLock(self::LOCK_PREFIX.$fileId, self::LOCK_SECONDS);
+        if (!$lock->acquire()) {
+            return;
+        }
+        try {
+            $this->em->refresh($file);
+            $this->hold($project, $file);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function hold(Project $project, File $file): void
+    {
         $row = $this->recorder->record($project, $file, $project->getUserId());
         $this->em->flush();
         $user = $this->users->find($row->getAddedBy()) ?? $this->users->find($project->getUserId());
@@ -61,7 +82,7 @@ final readonly class ProjectFileUnit
         try {
             $this->work($project, $file, $row, $user);
         } catch (\Throwable $e) {
-            $this->logger->warning('ProjectFileUnit: the file was left as it was', ['file' => $fileId, 'error' => $e->getMessage()]);
+            $this->logger->warning('ProjectFileUnit: the file was left as it was', ['file' => $file->getId(), 'error' => $e->getMessage()]);
         } finally {
             $this->reader->release($row);
         }
