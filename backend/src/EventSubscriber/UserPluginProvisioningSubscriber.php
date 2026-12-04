@@ -6,7 +6,7 @@ namespace App\EventSubscriber;
 
 use App\Entity\User;
 use App\Message\ProvisionDefaultUserPluginsMessage;
-use App\Service\Auth\SignupDoor;
+use App\Service\Auth\SocialSignup;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Event\PostPersistEventArgs;
@@ -20,9 +20,6 @@ use Symfony\Component\Messenger\MessageBusInterface;
 #[AsDoctrineListener(event: Events::postFlush)]
 final class UserPluginProvisioningSubscriber
 {
-    /** Single sign-on that is no {@see SignupDoor}: the provider id OIDC accounts get. */
-    private const OIDC_PROVIDER = 'keycloak';
-
     /** @var array<string, array{user_id: int, reason: string}> */
     private array $queuedUsers = [];
 
@@ -98,16 +95,7 @@ final class UserPluginProvisioningSubscriber
 
     private function shouldQueueForSocialSignup(User $user): bool
     {
-        if (!$user->isEmailVerified()) {
-            return false;
-        }
-        $provider = $user->getProviderId();
-        if (self::OIDC_PROVIDER === $provider) {
-            return true;
-        }
-        $door = SignupDoor::tryFrom($provider);
-
-        return null !== $door && SignupDoor::Email !== $door;
+        return $user->isEmailVerified() && SocialSignup::isSocialProvider($user->getProviderId());
     }
 
     private function queueUser(?int $userId, string $reason): void
