@@ -18,6 +18,9 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
 {
     private const FAKE_TOKENS_PER_EMBED = 8;
 
+    /** `mcp:<tool>` and optional JSON arguments on the same line, see {@see mcpFetchPlan()}. */
+    private const MCP_FETCH_MARKER = '/\bmcp:([a-z0-9_.-]+)(?:[ \t]+(\{[^\n]*\}))?/i';
+
     public function __construct(
         private readonly string $uploadDir = '/var/www/backend/var/uploads',
     ) {
@@ -221,7 +224,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
         // Multi-task planner prompt (tools:plan): return a schema-valid task plan.
         // Deterministic so E2E can exercise the multi-node DAG + task cards.
         if (str_contains($systemContent, 'Multi-Task Planner')) {
-            return $this->mockTaskPlan($userContent, $schema);
+            return $this->mockTaskPlan($userContent, $schema, $systemContent);
         }
 
         // Search palette AI tier (tools:smart_search). Checked before the
@@ -490,12 +493,15 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
      * is needed here — only the self-validation of the required top-level
      * keys before returning.
      */
-    private function mockTaskPlan(string $userContent, ?StructuredOutputSchema $schema): string
+    private function mockTaskPlan(string $userContent, ?StructuredOutputSchema $schema, string $systemContent = ''): string
     {
         $data = json_decode($userContent, true);
-        $text = is_array($data) ? strtolower((string) ($data['BTEXT'] ?? '')) : strtolower($userContent);
+        $original = is_array($data) ? (string) ($data['BTEXT'] ?? '') : $userContent;
+        $text = strtolower($original);
 
-        if ($this->isSummarizeTranslateRequest($text)) {
+        if (null !== ($mcp = $this->mcpFetchPlan($original, $systemContent))) {
+            $plan = $mcp;
+        } elseif ($this->isSummarizeTranslateRequest($text)) {
             $plan = [
                 'version' => 1,
                 'language' => 'en',
@@ -543,7 +549,60 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
      */
     private function needsMultiStepPlan(string $text, string $systemContent = ''): bool
     {
-        return $this->isSummarizeTranslateRequest($text) || $this->isWebSearchPlanRequest($text) || ConnectedSystemSortVote::matches($text, $systemContent);
+        return $this->isSummarizeTranslateRequest($text) || $this->isWebSearchPlanRequest($text) || $this->isMcpFetchRequest($text) || ConnectedSystemSortVote::matches($text, $systemContent);
+    }
+
+    /**
+     * `mcp:<tool> <JSON arguments>` in a message asks for one MCP call: used by
+     * E2E tests that need Synaplan to call a connection deterministically.
+     */
+    private function isMcpFetchRequest(string $text): bool
+    {
+        return 1 === preg_match(self::MCP_FETCH_MARKER, $text);
+    }
+
+    /**
+     * The plan for an `mcp:<tool> {...}` message: mcp_fetch on the connection
+     * the planner prompt lists with that tool, its text as the reply. Null
+     * without the marker, or when no listed connection offers the tool.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function mcpFetchPlan(string $text, string $systemContent): ?array
+    {
+        if (1 !== preg_match(self::MCP_FETCH_MARKER, $text, $m)) {
+            return null;
+        }
+        $tool = $m[1];
+        $arguments = json_decode($m[2] ?? '', true);
+        $arguments = is_array($arguments) ? $arguments : [];
+
+        // "    • server_id 3 "OpenCloud" — tools:" followed by "      - <tool>..." lines
+        $serverId = null;
+        $current = null;
+        foreach (preg_split('/\R/', $systemContent) ?: [] as $line) {
+            if (1 === preg_match('/server_id (\d+) "/', $line, $server)) {
+                $current = (int) $server[1];
+                continue;
+            }
+            if (null !== $current && 1 === preg_match('/^\s+- '.preg_quote($tool, '/').'\b/', $line)) {
+                $serverId = $current;
+                break;
+            }
+        }
+        if (null === $serverId) {
+            return null;
+        }
+
+        return [
+            'version' => 1,
+            'language' => 'en',
+            'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'mcp_fetch', 'inputs' => ['arguments' => $arguments], 'params' => ['server_id' => $serverId, 'tool' => $tool]],
+                ['id' => 'n2', 'capability' => 'compose_reply', 'depends_on' => ['n1'], 'inputs' => ['text' => '$n1.text']],
+            ],
+        ];
     }
 
     private function isSummarizeTranslateRequest(string $text): bool

@@ -333,6 +333,55 @@ PROMPT;
         $this->assertSame(true, $result['BMULTI']);
     }
 
+    public function testVotesMultiStepForTheMcpFetchMarker(): void
+    {
+        $result = $this->classifyMessage('Which folders are in my cloud? mcp:list_folder {"path":"/"}');
+
+        $this->assertSame(true, $result['BMULTI']);
+    }
+
+    public function testTheMcpFetchMarkerPlansOneCallOnTheConnectionWithThatTool(): void
+    {
+        $plan = $this->planFor('Which folders? mcp:list_folder {"space":"Ada Example","path":"/"}');
+
+        $this->assertSame('n2', $plan['reply_node']);
+        $this->assertSame('mcp_fetch', $plan['tasks'][0]['capability']);
+        $this->assertSame(['server_id' => 7, 'tool' => 'list_folder'], $plan['tasks'][0]['params']);
+        // the arguments keep their case: space names and ids are not lowercased
+        $this->assertSame(['arguments' => ['space' => 'Ada Example', 'path' => '/']], $plan['tasks'][0]['inputs']);
+        $this->assertSame(['text' => '$n1.text'], $plan['tasks'][1]['inputs']);
+    }
+
+    public function testTheMcpFetchMarkerFallsBackToChatWhenNoConnectionOffersTheTool(): void
+    {
+        $plan = $this->planFor('mcp:delete_everything {}');
+
+        $this->assertSame([['id' => 'n1', 'capability' => 'chat', 'inputs' => ['text' => '$message.text']]], $plan['tasks']);
+    }
+
+    /** @return array<string, mixed> */
+    private function planFor(string $text): array
+    {
+        $system = <<<'PROMPT'
+# Multi-Task Planner
+  Available connections for this user:
+    • server_id 3 "Calendar" — tools:
+      - list_events(from, to)
+    • server_id 7 "OpenCloud" — tools:
+      - list_spaces()
+      - list_folder(space, path)
+PROMPT;
+        $result = $this->provider->chat([
+            ['role' => 'system', 'content' => $system],
+            ['role' => 'user', 'content' => json_encode(['BTEXT' => $text], JSON_UNESCAPED_UNICODE)],
+        ]);
+
+        $plan = json_decode($result['content'], true);
+        $this->assertIsArray($plan, 'Plan must be valid JSON, got: '.$result['content']);
+
+        return $plan;
+    }
+
     public function testDoesNotTriggerSortForNormalChat(): void
     {
         $messages = [
