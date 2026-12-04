@@ -103,7 +103,7 @@ final class McpToolPermissionController extends AbstractController
         if ($found[1]) {
             return $this->json(['success' => false, 'error' => 'This connection is shared with you; only its owner can change permissions'], Response::HTTP_FORBIDDEN);
         }
-        $classes = $this->view->classes($this->registry->toolsFor($found[0]));
+        $classes = $this->view->classes($this->registry->allToolsFor($found[0]));
 
         try {
             $this->apply($found[0], $this->body($request), $classes);
@@ -140,7 +140,7 @@ final class McpToolPermissionController extends AbstractController
         if ($found[1]) {
             return $this->json(['success' => false, 'error' => 'This connection is shared with you'], Response::HTTP_FORBIDDEN);
         }
-        $this->store->markSeen($found[0], $this->view->classes($this->registry->toolsFor($found[0])));
+        $this->store->markSeen($found[0], $this->view->classes($this->registry->allToolsFor($found[0])));
 
         return $this->json($this->listing($found[0], $user, false));
     }
@@ -200,7 +200,7 @@ final class McpToolPermissionController extends AbstractController
         if (!$this->clientConfig->isClientEnabled((int) $user->getId())) {
             return ['success' => false, 'error' => 'The outbound MCP client is disabled', 'can_edit' => !$shared, 'notice' => false, 'tools' => []];
         }
-        $tools = $this->registry->toolsFor($server);
+        $tools = $this->registry->allToolsFor($server);
         if ($shared) {
             $tools = array_values(array_filter($tools, static fn (array $t): bool => true === ($t['annotations']['readOnlyHint'] ?? null)));
         }

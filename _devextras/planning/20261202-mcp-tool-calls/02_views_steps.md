@@ -202,7 +202,7 @@ allowance for this one host (the operator rule `OidcCloudMcp` uses), never
 in a production configuration. A Playwright helper `mcpAppsStub.ts` adds
 the stub as a connection of a test user.
 
-**Ask first.** S4 decision #3 (compose, CI).
+**Approved** 2026-12-03: S4 decision #3 (compose, CI).
 
 **Done when** the helper connects the stub for a seeded user and the
 connection's tool list shows all five tools.
@@ -275,7 +275,7 @@ spec's, declared domains meet the policy, invalid entries are dropped,
 `none` empties all four lists, `worker-src` carries `blob:`. `CardTraceTest` (the view field).
 `McpViewControllerTest`: owner only, 404 while off.
 
-**Ask first.** S4 decision #2 (schema).
+**Approved** 2026-12-03: S4 decision #2 (schema).
 
 **Done when** a chat turn against opencloud-mcp `feat/mcp-apps` (local) and
 against the stub (CI) stores one row, and reloading the chat returns the
@@ -328,7 +328,7 @@ clamped, `_meta` passed); `McpViewCard` (fallback, flag off, collapsed).
 Playwright `mcp-views.spec.ts` against the stub: the player plays the tone,
 survives a reload, and the switch turns it into text.
 
-**Ask first.** S4 decision #1 (dependency).
+**Approved** 2026-12-03: S4 decision #1 (dependency).
 
 **Exit (UX contract §6).**
 1. J-S4-1 (up to the table) and J-S4-4 walked in the browser.
@@ -421,7 +421,7 @@ once, in `McpViewCsp`, for both modes.
 Caddy through `make test-e2e-full`. Playwright: the player on the view
 host, the admin Test.
 
-**Ask first.** S4 decision #3 (Caddyfile, entrypoint, compose).
+**Approved** 2026-12-03: S4 decision #3 (Caddyfile, entrypoint, compose).
 
 **Exit (UX contract §6).**
 1. J-S4-1 and J-S4-4 walked on the view host.
@@ -613,9 +613,18 @@ module is on:
   the S6 prompt section, stores it and returns it like `open_view`. Usage is
   counted as for today's MCP chat tool.
 
-**Rules.** In other hosts `callTool` is not offered: no relay to the
-person's connections (the hub may add it later). A client without the
-extension sees neither tool.
+**Relay** (owner, 2026-12-03). A connection's tool that the hub offers
+keeps its `_meta.ui`, and its view is read through `resources/read` on
+Synaplan's `/mcp` (MCP client → Synaplan → the connection), with the
+connection's own checks: only a `ui://` resource one of its tools
+declares, the size caps of contracts §2, the person's switch for that
+connection. Synaplan asks the connection with the views extension only for
+a client that names it. Tools Synaplan answers from its own API carry no
+view.
+
+**Rules.** A view's `callTool` reaches only the tools of its own
+connection, through the same approvals as a chat. A client without the
+extension sees neither tool and no relayed view.
 
 **Tests.** `McpViewToolsTest`: registered only with the extension, the
 result shape, owner only. A protocol test with `mcp/sdk`'s client.

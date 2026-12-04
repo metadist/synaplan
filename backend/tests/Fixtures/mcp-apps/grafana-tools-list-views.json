@@ -1,0 +1,384 @@
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "tools": [
+      {
+        "_meta": {
+          "grafana.com/requiredPermissions": [
+            "datasources:query",
+            "datasources:read"
+          ],
+          "ui": {
+            "resourceUri": "ui://grafana/app.html"
+          }
+        },
+        "annotations": {
+          "destructiveHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": false,
+          "title": "Show Grafana App"
+        },
+        "description": "Run a query tool and display its result in the interactive Grafana App. Use for an explicit visualization request; call the query tool directly for analysis. Supply the selected tool's inputs in arguments. The view is derived from the returned data.",
+        "inputSchema": {
+          "properties": {
+            "arguments": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "datasourceUid": {
+                      "type": "string",
+                      "description": "The UID of the datasource to query"
+                    },
+                    "endTime": {
+                      "type": "string",
+                      "description": "The end time (default: now). Supported formats are RFC3339 or relative to now (e.g. 'now', 'now-1.5h', 'now-2h45m'). Valid time units are 'ns', 'us' (or 'µs'), 'ms', 's', 'm', 'h', 'd'."
+                    },
+                    "expr": {
+                      "type": "string",
+                      "description": "The PromQL expression to query"
+                    },
+                    "projectName": {
+                      "type": "string",
+                      "description": "GCP project name to query (Cloud Monitoring datasources only). Overrides or substitutes the defaultProject configured on the datasource."
+                    },
+                    "queryType": {
+                      "type": "string",
+                      "description": "The type of query to use. Either 'range' or 'instant'"
+                    },
+                    "startTime": {
+                      "type": "string",
+                      "description": "The start time. Required if queryType is 'range', ignored if queryType is 'instant' Supported formats are RFC3339 or relative to now (e.g. 'now', 'now-1.5h', 'now-2h45m'). Valid time units are 'ns', 'us' (or 'µs'), 'ms', 's', 'm', 'h', 'd'."
+                    },
+                    "stepSeconds": {
+                      "type": "integer",
+                      "description": "The time series step size in seconds. Required if queryType is 'range', ignored if queryType is 'instant'"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "datasourceUid",
+                    "expr"
+                  ],
+                  "title": "query_prometheus",
+                  "description": "Query a PromQL-compatible datasource (Prometheus, Thanos, Mimir, Cloud Monitoring, etc.) using a PromQL expression. Returns data without opening a chart. Supports instant and range queries. Time: RFC3339 or relative expressions like 'now', 'now-1h'."
+                },
+                {
+                  "properties": {
+                    "datasourceUid": {
+                      "type": "string",
+                      "description": "UID of the data source. All queries use this data source."
+                    },
+                    "from": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "integer"
+                        }
+                      ],
+                      "description": "Start of the time range, in a format that /api/ds/query accepts, for example now-6h or epoch milliseconds. Defaults to now-1h."
+                    },
+                    "queries": {
+                      "items": {
+                        "type": "object"
+                      },
+                      "type": "array",
+                      "description": "The queries of /api/ds/query: a unique refId and the fields of the data source, for example expr and legendFormat for Prometheus."
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 100,
+                      "pattern": "\\S",
+                      "description": "Optional title of the chart, for example HTTP requests by handler. The chart shows it as a panel title."
+                    },
+                    "to": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "integer"
+                        }
+                      ],
+                      "description": "End of the time range, in a format that /api/ds/query accepts, for example now or epoch milliseconds. Defaults to now."
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "timeseries",
+                        "barchart",
+                        "histogram",
+                        "candlestick",
+                        "boxplot",
+                        "piechart",
+                        "funnel",
+                        "heatmap",
+                        "geomap",
+                        "state-timeline",
+                        "status-history",
+                        "nodeGraph",
+                        "sankey",
+                        "chord",
+                        "treemap",
+                        "sunburst",
+                        "radar",
+                        "parallel",
+                        "streamgraph",
+                        "bubble",
+                        "gauge",
+                        "stat"
+                      ],
+                      "description": "Optional chart to draw. With no type, the chart comes from the data. Each chart needs: timeseries (a time field and number fields), barchart (number fields, with a string or time field for the categories), histogram (number fields), candlestick (number fields named open, high, low and close), boxplot (number fields named min, q1, median, q3 and max), piechart (a number field, with a string field for the names of the parts), funnel (a number field, with a string field for the names of the stages), heatmap (heatmap cells, or a time field and number fields for the buckets), geomap (a geo field, a geohash field, or latitude and longitude fields), state-timeline (a time field and string, boolean or number fields), status-history (a time field and string, boolean or number fields), nodeGraph (node graph frames, or source and target fields), sankey (source, target and value fields), chord (source, target and value fields), treemap (string fields for the levels and a number field), sunburst (string fields for the levels and a number field), radar (three or more number fields), parallel (two or more number fields), streamgraph (a time field and number fields), bubble (a time field and number fields), gauge (1 to 10 number fields; a reducer gives one value for each field, by default the last value), stat (1 to 10 number fields; a reducer gives one value for each field, by default the last value)."
+                    },
+                    "unit": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Optional Grafana unit ID for all values, for example bytes, percent or reqps."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "datasourceUid",
+                    "queries"
+                  ],
+                  "title": "query_datasource",
+                  "description": "Query any Grafana data source with /api/ds/query queries and return the frames for the Grafana App."
+                }
+              ],
+              "type": "object",
+              "description": "Inputs for the selected query tool: the schema whose title is toolName"
+            },
+            "toolName": {
+              "type": "string",
+              "enum": [
+                "query_prometheus",
+                "query_datasource"
+              ],
+              "description": "The query tool whose result to display"
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "toolName",
+            "arguments"
+          ]
+        },
+        "name": "render_grafana_app"
+      },
+      {
+        "_meta": {
+          "grafana.com/requiredPermissions": [
+            "dashboards:read",
+            "datasources:explore",
+            "datasources:query",
+            "datasources:read",
+            "provisioning.repositories:read"
+          ],
+          "ui": {
+            "resourceUri": "ui://mcp-grafana/panel-viewer.html"
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true,
+          "title": "Get panel or dashboard image"
+        },
+        "description": "Render a Grafana dashboard panel, full dashboard or Explore view as a PNG image. Returns the image as base64 encoded data. Requires the Grafana Image Renderer service to be installed. Exactly one of dashboardUid (for stored dashboards), provisioningPreview (for dashboards staged on a provisioning repository branch, e.g. a git-sync PR) or explore (an ad-hoc datasource query rendered in Explore, no saved dashboard needed) must be supplied. Defaults in CSS pixels: panel 1000x750, dashboard 1200x900, Explore 1000x1000. Scale defaults to 1 for all views and is clamped to 1-3. Use this for generating visual snapshots of dashboards for reports, alerts, or presentations.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "dashboardUid": {
+              "type": "string",
+              "description": "The UID of a stored dashboard containing the panel. Required unless provisioningPreview is provided."
+            },
+            "explore": {
+              "properties": {
+                "datasourceUid": {
+                  "type": "string",
+                  "description": "Datasource UID to query"
+                },
+                "queries": {
+                  "items": {
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "description": "List of query objects (e.g. [{\"refId\":\"A\", \"expr\":\"up\"}])"
+                }
+              },
+              "type": "object",
+              "required": [
+                "datasourceUid"
+              ],
+              "description": "Render an ad-hoc Explore view for a datasource and queries instead of a stored dashboard. Mutually exclusive with dashboardUid and provisioningPreview. Requires Grafana 10.2 or later."
+            },
+            "height": {
+              "type": "integer",
+              "description": "Positive viewport height in CSS pixels, or -1 for full-page rendering. See tool description for per-view defaults. Positive heights are capped so height times scale is at most 3000. The renderer may raise values below its configured minimum (500 by default)."
+            },
+            "panelId": {
+              "type": "integer",
+              "description": "The ID of the panel to render. If omitted, the entire dashboard is rendered"
+            },
+            "provisioningPreview": {
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "Provisioning repository slug. List repositories via /apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories if unknown."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Path to the dashboard file within the repository, relative to its root."
+                },
+                "ref": {
+                  "type": "string",
+                  "description": "Branch or commit SHA to render from. Defaults to the repository's main branch when omitted."
+                }
+              },
+              "type": "object",
+              "required": [
+                "repo",
+                "path"
+              ],
+              "description": "Render a dashboard from a provisioning repository branch (e.g. a git-sync PR preview). Mutually exclusive with dashboardUid."
+            },
+            "scale": {
+              "type": "integer",
+              "description": "Image scale factor. See tool description for default and limits. Higher scales reduce the maximum allowed viewport dimensions."
+            },
+            "theme": {
+              "type": "string",
+              "description": "Theme for the rendered image: light or dark. Defaults to dark"
+            },
+            "timeRange": {
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "Start time (e.g., 'now-1h', '2024-01-01T00:00:00Z')"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "End time (e.g., 'now', '2024-01-01T12:00:00Z')"
+                }
+              },
+              "type": "object",
+              "description": "Time range for the rendered image"
+            },
+            "timeout": {
+              "type": "integer",
+              "description": "Rendering timeout in seconds. Defaults to 60, capped at 120"
+            },
+            "variables": {
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object",
+              "description": "Dashboard variables to apply. Values can be a single string or an array of strings for multi-value variables (e.g., {\"var-datasource\": \"prometheus\", \"var-instance\": [\"server1\", \"server2\"]})"
+            },
+            "width": {
+              "type": "integer",
+              "description": "Positive viewport width in CSS pixels. See tool description for per-view defaults. Capped so width times scale is at most 3000. The renderer may raise values below its configured minimum (1000 by default)."
+            }
+          },
+          "additionalProperties": false
+        },
+        "name": "get_panel_image"
+      },
+      {
+        "_meta": {
+          "ui": {
+            "resourceUri": "ui://grafana/viz-renderer-eb36f22bc80e6b22.js",
+            "visibility": [
+              "app"
+            ]
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Declares the chart script of the Grafana App as a UI resource, so that a host lets the App read it. It is for the App, not for the chat, and it returns no data.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        },
+        "name": "grafana_app_viz_renderer",
+        "title": "Grafana App viz Renderer"
+      },
+      {
+        "_meta": {
+          "grafana.com/requiredPermissions": [
+            "datasources:query",
+            "datasources:read"
+          ]
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true,
+          "title": "Query Prometheus metrics"
+        },
+        "description": "Query a PromQL-compatible datasource (Prometheus, Thanos, Mimir, Cloud Monitoring, etc.) using a PromQL expression. Returns data without opening a chart. Supports instant and range queries. Time: RFC3339 or relative expressions like 'now', 'now-1h'.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "datasourceUid": {
+              "type": "string",
+              "description": "The UID of the datasource to query"
+            },
+            "endTime": {
+              "type": "string",
+              "description": "The end time (default: now). Supported formats are RFC3339 or relative to now (e.g. 'now', 'now-1.5h', 'now-2h45m'). Valid time units are 'ns', 'us' (or 'µs'), 'ms', 's', 'm', 'h', 'd'."
+            },
+            "expr": {
+              "type": "string",
+              "description": "The PromQL expression to query"
+            },
+            "projectName": {
+              "type": "string",
+              "description": "GCP project name to query (Cloud Monitoring datasources only). Overrides or substitutes the defaultProject configured on the datasource."
+            },
+            "queryType": {
+              "type": "string",
+              "description": "The type of query to use. Either 'range' or 'instant'"
+            },
+            "startTime": {
+              "type": "string",
+              "description": "The start time. Required if queryType is 'range', ignored if queryType is 'instant' Supported formats are RFC3339 or relative to now (e.g. 'now', 'now-1.5h', 'now-2h45m'). Valid time units are 'ns', 'us' (or 'µs'), 'ms', 's', 'm', 'h', 'd'."
+            },
+            "stepSeconds": {
+              "type": "integer",
+              "description": "The time series step size in seconds. Required if queryType is 'range', ignored if queryType is 'instant'"
+            }
+          },
+          "required": [
+            "datasourceUid",
+            "expr"
+          ],
+          "additionalProperties": false
+        },
+        "name": "query_prometheus"
+      }
+    ]
+  }
+}

@@ -24,6 +24,7 @@ use App\Service\Mcp\Permissions\McpToolPermissions;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\Recovery\ToolCallRecovery;
+use App\Service\Multitask\Execution\StructuredField;
 use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
@@ -430,10 +431,13 @@ final readonly class McpFetchRunner implements TaskRunner
             }
             $lines[] = sprintf('    • server_id %d "%s" — tools:', $serverId, $server->getName());
             if (in_array($serverId, $named, true)) {
-                $lines[] = '      (the message names this connection: read what it asks about here, not with web_search)';
+                $lines[] = '      (the message names this connection: plan a fresh mcp_fetch of it for what it asks about, even when the thread seems to hold the answer; never only chat, never web_search)';
             }
             foreach ($toolLines[$serverId] as $toolLine) {
                 $lines[] = '      - '.$toolLine;
+            }
+            foreach ([] === $toolLines[$serverId] ? [] : $this->fetchArguments->serverHints($offered[$serverId]) as $hint) {
+                $lines[] = '      '.$hint;
             }
             if ([] !== $blocked[$serverId]) {
                 $lines[] = sprintf(
@@ -721,7 +725,7 @@ final readonly class McpFetchRunner implements TaskRunner
         if (null !== $structured && [] !== $structured && !$repeated) {
             $json = json_encode($structured, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE);
             if (is_string($json)) {
-                $parts[] = "Structured result:\n".$json;
+                $parts[] = StructuredField::STRUCTURED_MARKER.$json;
             }
         }
 
