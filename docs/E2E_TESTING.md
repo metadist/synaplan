@@ -87,6 +87,7 @@ fixtures) is fixed instead.
   - `subscription*.spec.ts`: need the fake Stripe secret and price IDs from `backend/.env.test`; real Stripe values in `backend/.env` fail the webhook signature or the level mapping.
   - `workspace-tab.spec.ts` "flag off": compute is on in the dev stack.
   - `admin-panel.spec.ts` "users: server-side search": once the dev database holds more than 50 users (guest sessions and E2E workers pile up), the admin row is no longer on the first page of the unfiltered list.
+  - `research.spec.ts`: the fixture search and pages (`when@test`) and the research test model (`ModelSeeder::RESEARCH_TEST_MODEL`) exist only in the test stack; on the dev stack Look deeper searches the live web.
   - `mcp-config.spec.ts`: the save answers 400 `This server URL is not allowed`. The spec's `crm.example.com` exists nowhere, and the SSRF guard refuses a name without an address. Only the test stack (`when@test`) swaps in `FixtureHostResolver`, which answers such names with a public address.
 - **`multitask.spec.ts`: `task-plan` never appears.** The planner uses `DEFAULTMODEL.PLAN`, not the sorter. A dev database seeded outside `APP_ENV=test` binds PLAN to a real model (for example Claude Haiku); without a working key for it the planner falls back to one chat node and no plan is drawn. The test stack seeds PLAN to the test model (`DefaultModelConfigSeeder::TEST_DEFAULTS`). Set the global PLAN default to the test model to run the spec locally.
 - **Admin specs that expect English text** (`account-doors`, `admin-panel` "admin tour", `admin-signup-codes`, `capacity`, `feature-status`, `ux-surfaces` J-UX-8) receive another language, for example `Sie sind mit diesem Server verbunden.` The seeded admin of the dev database has a stored interface language, because someone used that account in a browser set to it, and the app applies the account language after sign-in. CI seeds a fresh admin. To run them locally, set the admin's language to English under Settings → Language & appearance.
@@ -565,19 +566,21 @@ answers.
 A research run takes only a model with an id above 0 for its jobs, and the
 seeded test model has id -1. The tests give the account a second row of the
 test model for chat and sorting: `ResearchRunTest` persists one, and
-`helpers/research.ts` binds `test-model-research` to the worker account and
-gives it its models back afterwards.
+`ModelSeeder::RESEARCH_TEST_MODEL` seeds `test-model-research` at id 900001 in
+the `test` environment only, far above the catalog range.
+`helpers/research.ts` binds it to the worker account and gives the account its
+models back afterwards. No run creates a model row.
 
-`frontend/tests/e2e/tests/research.spec.ts` (`@ci`) walks real runs with
+`frontend/tests/e2e/tests/research.spec.ts` (`@ci`) walks a real run with
 nothing of ours stubbed: Look deeper turns a short answer into a report that
-cites the fixture page, survives a reload and downloads as HTML; and the
-admin switches research off (no Look deeper, a research question gets a plain
-answer) and on again. That switch holds for the whole installation, so both
-tests stay in one file, which one worker runs in order; `--repeat-each` with
-more than one worker runs copies of the file side by side and lets one copy
-switch research off under another. The dev and test stacks seed research
-on. A run is finished before the page sees it, so the working reply (step of,
-Answer now, draft) is covered by Vitest (`ResearchTurn.spec.ts`).
+cites the fixture page, survives a reload and downloads as HTML. It needs the
+test stack: the dev stack has neither the fixture search nor the seeded
+research model. That research switched off is gone is proven by
+`ResearchRunTest` over HTTP and by Vitest for Look deeper; switching it off in
+a browser test changes the whole installation and needs a job of its own (see
+"Tests that change installation-wide state need their own project"). A run is
+finished before the page sees it, so the working reply (step of, Answer now,
+draft) is covered by Vitest (`ResearchTurn.spec.ts`).
 
 ---
 
