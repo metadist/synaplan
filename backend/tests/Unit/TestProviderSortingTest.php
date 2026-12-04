@@ -362,12 +362,13 @@ PROMPT;
     /** @return array<string, mixed> */
     private function planFor(string $text): array
     {
-        $system = <<<'PROMPT'
+        // the format of McpFetchRunner, whose separator is an em dash (U+2014)
+        $system = <<<PROMPT
 # Multi-Task Planner
   Available connections for this user:
-    • server_id 3 "Calendar" — tools:
+    • server_id 3 "Calendar" \u{2014} tools:
       - list_events(from, to)
-    • server_id 7 "OpenCloud" — tools:
+    • server_id 7 "OpenCloud" \u{2014} tools:
       - list_spaces()
       - list_folder(space, path)
 PROMPT;

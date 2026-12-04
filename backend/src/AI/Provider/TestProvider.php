@@ -577,7 +577,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
         $arguments = json_decode($m[2] ?? '', true);
         $arguments = is_array($arguments) ? $arguments : [];
 
-        // "    • server_id 3 "OpenCloud" — tools:" followed by "      - <tool>..." lines
+        // a line with `server_id 3 "OpenCloud"`, then one `      - <tool>(...)` line per tool
         $serverId = null;
         $current = null;
         foreach (preg_split('/\R/', $systemContent) ?: [] as $line) {
