@@ -30,6 +30,14 @@
   ignorePaths: [
     '_devextras/mail-handler-test/**',
   ],
+  // The Coolify service file does not match the default compose file names,
+  // but tests/coolify-compose.test.mjs requires its third-party tags to equal
+  // deploy/quickstart/compose.yaml, so both must move in the same PR.
+  'docker-compose': {
+    managerFilePatterns: [
+      'deploy/coolify/synaplan.yaml',
+    ],
+  },
   vulnerabilityAlerts: {
     labels: [
       'dependencies',
@@ -177,6 +185,23 @@
       matchPackageNames: [
         'ghcr.io/metadist/**',
       ],
+    },
+    {
+      description: 'Coolify service file pins tags only: no Coolify template pins a digest (_devextras/planning/20261118-coolify-service, U1)',
+      matchFileNames: [
+        'deploy/coolify/synaplan.yaml',
+      ],
+      pinDigests: false,
+    },
+    {
+      description: 'Our own images in the Coolify service file follow the release (scripts/set-release-version.mjs) and the published TTS tag, not Renovate',
+      matchFileNames: [
+        'deploy/coolify/synaplan.yaml',
+      ],
+      matchPackageNames: [
+        'ghcr.io/metadist/**',
+      ],
+      enabled: false,
     },
     {
       description: 'GitHub Actions digest bumps grouped -- no changelog, CI is the review',
