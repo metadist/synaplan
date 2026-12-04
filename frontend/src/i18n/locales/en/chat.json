@@ -350,6 +350,7 @@
       "listening": "Listening…",
       "mediaList": "Pictures and videos from this conversation",
       "thinking": "Checking your notes…",
+      "working": "Working on your message…",
       "speaking": "Speaking…",
       "micInterrupted": "Microphone interrupted",
       "micInterruptedHint": "Nothing you say is heard right now. The microphone comes back by itself.",

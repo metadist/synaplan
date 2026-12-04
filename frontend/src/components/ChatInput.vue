@@ -565,7 +565,7 @@ import type { LimitCheckResult } from '@/composables/useLimitCheck'
 import LiveVoicePanel from '@/components/chat/LiveVoicePanel.vue'
 import LiveMuteIcon from '@/components/chat/LiveMuteIcon.vue'
 import type { LiveVoiceStageState } from '@/services/liveVoice/orb'
-import { liveStatusKeys } from '@/services/liveVoice/status'
+import { liveShownPhase, liveStatusKeys } from '@/services/liveVoice/status'
 import { composeTyped } from '@/services/liveVoice/typedTurns'
 import LiveVoiceConsentDialog from '@/components/chat/LiveVoiceConsentDialog.vue'
 import { speechFailureMessageKey } from '@/utils/speechFailure'
@@ -2151,6 +2151,7 @@ const liveCopy = computed(() =>
     micInterrupted: liveMicInterrupted.value,
     redialing: liveRedialing.value,
     terminalKey: liveTerminalMessageKey.value,
+    working: liveTyping.value,
   })
 )
 const liveStatus = computed(() => t(liveCopy.value.status))
@@ -2160,7 +2161,7 @@ const liveStatusHint = computed(() => (liveCopy.value.hint ? t(liveCopy.value.hi
 const liveStage = computed<LiveVoiceStageState | null>(() => {
   if (!liveActive.value || livePhase.value === 'ended') return null
   return {
-    phase: livePhase.value,
+    phase: liveShownPhase(livePhase.value, liveTyping.value),
     status: liveStatus.value,
     statusHint: liveStatusHint.value,
     micLevel: liveLevel.value,

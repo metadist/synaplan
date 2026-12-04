@@ -118,6 +118,8 @@ An accepted message goes to `POST /internal/voice/sessions/{id}/delegate` with `
 
 The answer is handed to the voice to say: GPT-Live gets `session.commentary.append` with `delegation_id: null`, GPT-Realtime a system item and `response.create`. Gemini Live, xAI and compatible endpoints cannot be handed a sentence, so the sidecar writes the answer into the chat as an assistant transcript (`answer: true`) and the call keeps listening. A typed message does not interrupt a reply that is being spoken.
 
+From the send until `text_done` the page shows that the message is worked on: the line under the circle reads "Working on your message…" and the circle thinks. Audio that still arrives in that time does not change the line; an interrupted microphone, a connecting call and an ending call keep their own.
+
 Three choices of the composer travel with a typed message:
 
 - A tool badge (web search, picture, video) is sent as the command in front of the text (`/search`, `/pic`, `/vid`), the way the chat sends it.
