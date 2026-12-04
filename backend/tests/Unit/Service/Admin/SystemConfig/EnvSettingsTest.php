@@ -170,11 +170,14 @@ final class EnvSettingsTest extends TestCase
         file_put_contents($this->projectDir.'/var/env-backups', 'not a directory');
         $before = $this->envFile();
 
-        $refused = ['success' => false, 'requiresRestart' => false, 'message' => 'Failed to create backup'];
-        self::assertSame($refused, $this->quietly(fn (): array => $this->settings()->write('APP_ENV', 'dev')));
-        self::assertSame($refused, $this->quietly(fn (): array => $this->settings()->remove('OLLAMA_BASE_URL')));
-        self::assertSame($before, $this->envFile());
-        unlink($this->projectDir.'/var/env-backups');
+        try {
+            $refused = ['success' => false, 'requiresRestart' => false, 'message' => 'Failed to create backup'];
+            self::assertSame($refused, $this->quietly(fn (): array => $this->settings()->write('APP_ENV', 'dev')));
+            self::assertSame($refused, $this->quietly(fn (): array => $this->settings()->remove('OLLAMA_BASE_URL')));
+            self::assertSame($before, $this->envFile());
+        } finally {
+            unlink($this->projectDir.'/var/env-backups');
+        }
     }
 
     public function testRemovingALineBacksTheFileUpFirst(): void
