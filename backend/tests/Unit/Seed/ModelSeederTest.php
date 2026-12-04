@@ -8,6 +8,7 @@ use App\Model\CatalogPriceOwnership;
 use App\Model\ModelCatalog;
 use App\Seed\ModelSeeder;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -44,6 +45,42 @@ final class ModelSeederTest extends TestCase
         $this->assertSame(0, $result->updated);
         $this->assertSame(0, $result->preserved);
         $this->assertSame(0, $result->skipped);
+    }
+
+    /**
+     * @return iterable<string, array{string, int, bool}>
+     */
+    public static function environments(): iterable
+    {
+        $catalog = count(ModelCatalog::all());
+        $testModels = count(ModelSeeder::TEST_MODELS);
+
+        // test: the research row and the statement that makes test models selectable.
+        yield 'test' => ['test', $catalog + $testModels + 2, true];
+        yield 'dev' => ['dev', $catalog + $testModels, false];
+        yield 'prod' => ['prod', $catalog, false];
+    }
+
+    #[DataProvider('environments')]
+    public function testSeedsTheResearchTestModelInTheTestEnvironmentOnly(string $environment, int $writes, bool $seeded): void
+    {
+        $ids = [];
+        $connection = $this->buildConnection([], $writes, function (array $params) use (&$ids): void {
+            if (isset($params[0])) {
+                $ids[] = (int) $params[0];
+            }
+        });
+
+        (new ModelSeeder($connection, $environment))->seed();
+
+        $this->assertSame($seeded, in_array(ModelSeeder::RESEARCH_TEST_MODEL['id'], $ids, true));
+    }
+
+    public function testTheResearchTestModelCannotMeetACatalogRow(): void
+    {
+        $highest = max(array_map(static fn (array $row): int => (int) $row['id'], ModelCatalog::all()));
+
+        $this->assertGreaterThan($highest + 100_000, ModelSeeder::RESEARCH_TEST_MODEL['id']);
     }
 
     public function testSkipsRowsAlreadyInSyncWithStoredFingerprint(): void

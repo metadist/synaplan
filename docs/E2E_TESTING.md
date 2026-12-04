@@ -87,9 +87,10 @@ fixtures) is fixed instead.
   - `subscription*.spec.ts`: need the fake Stripe secret and price IDs from `backend/.env.test`; real Stripe values in `backend/.env` fail the webhook signature or the level mapping.
   - `workspace-tab.spec.ts` "flag off": compute is on in the dev stack.
   - `admin-panel.spec.ts` "users: server-side search": once the dev database holds more than 50 users (guest sessions and E2E workers pile up), the admin row is no longer on the first page of the unfiltered list.
+  - `research.spec.ts`: the fixture search and pages (`when@test`) and the research test model (`ModelSeeder::RESEARCH_TEST_MODEL`) exist only in the test stack; on the dev stack Look deeper searches the live web.
   - `mcp-config.spec.ts`: the save answers 400 `This server URL is not allowed`. The spec's `crm.example.com` exists nowhere, and the SSRF guard refuses a name without an address. Only the test stack (`when@test`) swaps in `FixtureHostResolver`, which answers such names with a public address.
 - **`multitask.spec.ts`: `task-plan` never appears.** The planner uses `DEFAULTMODEL.PLAN`, not the sorter. A dev database seeded outside `APP_ENV=test` binds PLAN to a real model (for example Claude Haiku); without a working key for it the planner falls back to one chat node and no plan is drawn. The test stack seeds PLAN to the test model (`DefaultModelConfigSeeder::TEST_DEFAULTS`). Set the global PLAN default to the test model to run the spec locally.
-- **Admin specs that expect English text** (`account-doors`, `admin-panel` "admin tour", `admin-signup-codes`, `capacity`, `feature-status`, `research-admin`, `ux-surfaces` J-UX-8) receive another language, for example `Sie sind mit diesem Server verbunden.` The seeded admin of the dev database has a stored interface language, because someone used that account in a browser set to it, and the app applies the account language after sign-in. CI seeds a fresh admin. To run them locally, set the admin's language to English under Settings → Language & appearance.
+- **Admin specs that expect English text** (`account-doors`, `admin-panel` "admin tour", `admin-signup-codes`, `capacity`, `feature-status`, `ux-surfaces` J-UX-8) receive another language, for example `Sie sind mit diesem Server verbunden.` The seeded admin of the dev database has a stored interface language, because someone used that account in a browser set to it, and the app applies the account language after sign-in. CI seeds a fresh admin. To run them locally, set the admin's language to English under Settings → Language & appearance.
 - **Tests that reset mid-test after a file under `frontend/` was saved** during the run: Vite HMR reloaded the page (the trace shows module requests with `?t=<timestamp>`). Never save frontend files while Playwright runs against `:5173`; rerun the affected specs.
 - **`widget.spec.ts`: `Widget load error: Failed to fetch dynamically imported module: http://localhost:8000/widget.js`.** The `frontend-widgets` watcher was rebuilding `dist-widget/` after a change under `frontend/src/` (a rebuild takes over a minute; `docker compose logs frontend-widgets` ends with `built in …ms` when done). Rerun once the build has finished.
 - **`Generated API schemas do not match the backend OpenAPI spec`** from `globalSetup`: the backend spec changed since the frontend generated `src/generated/api-schemas.ts`. Run `make -C frontend generate-schemas`. The Vite dev server also regenerates them on a page load (at most every 30 s).
@@ -523,25 +524,63 @@ Tests import `test` from `../test-setup`, which provides worker-scoped auth:
 
 ## 13. Research fixtures
 
-PHPUnit never calls the live web for research. Two doubles exist only in the
-`test` environment:
+A research run never calls the live web in the `test` environment, in
+PHPUnit or on the test stack. Three doubles exist only there:
 
 * `TestWebSearchAdapter` answers from `backend/tests/Fixtures/research/search/<slug>.json`.
   Each file has a `query` and a `results` list. Result URLs use
   `https://fixture.synaplan.test/<page>`. An unknown query is an empty set.
+  A research run searches through it; the chat's own web search keeps the
+  provider the installation configured.
 * `FixtureSourceReader` serves `backend/tests/Fixtures/research/pages/<page>`
   for that host and refuses every other host without a network call.
+* `FixtureResearchPageSource` is what a research run opens: the fixture page
+  as text.
 
 To add a page: drop the HTML or text file in `pages/`, and add a search JSON
 whose result URL ends with that file name. The synthetic knowledge files for
 the eval corpus come from `app:research:eval --write-documents=DIR`. Upload
 those into the evaluation account; the command does not upload them.
 
-`frontend/tests/e2e/tests/research.spec.ts` (`@ci`, J-RQ-8) does not start a
-research run and does not call a model. The dev stack keeps research off.
-The spec stubs `GET /api/v1/research/capabilities`, start, events and cancel
-with `page.route`, including a 320 px viewport. A 404 from capabilities hides
-the menu entry.
+### The test model in a research run
+
+`TestProvider` answers the steps of a run (`TestResearchStages`):
+
+| Step | The test model answers |
+|------|------------------------|
+| Brief | The goal is the question. A question written as `<instruction>: <topic>` has the topic as goal. English, a report, no question back. |
+| Plan | One point, titled and searched with the goal. Only `eu artificial intelligence act` (any case) finds a result: `search/eu-ai-act.json`. |
+| Triage | Every result is read. |
+| Read | One finding from the page's first passage, quoted word for word. |
+| Next step | Every point is answered; the run finishes. |
+| Write | One sentence per finding, cited with its id. |
+| Check | Every statement is supported. |
+
+So `Research this: EU artificial intelligence act` (the sorter hands it to
+research) and Look deeper under `Latest news: EU artificial intelligence act`
+(the sorter keeps it short) both end in a report that cites
+`https://fixture.synaplan.test/ai-act.html`. The run's units go through the
+sync transport, so the run is finished when the request that started it
+answers.
+
+A research run takes only a model with an id above 0 for its jobs, and the
+seeded test model has id -1. The tests give the account a second row of the
+test model for chat and sorting: `ResearchRunTest` persists one, and
+`ModelSeeder::RESEARCH_TEST_MODEL` seeds `test-model-research` at id 900001 in
+the `test` environment only, far above the catalog range.
+`helpers/research.ts` binds it to the worker account and gives the account its
+models back afterwards. No run creates a model row.
+
+`frontend/tests/e2e/tests/research.spec.ts` (`@ci`) walks a real run with
+nothing of ours stubbed: Look deeper turns a short answer into a report that
+cites the fixture page, survives a reload and downloads as HTML. It needs the
+test stack: the dev stack has neither the fixture search nor the seeded
+research model. That research switched off is gone is proven by
+`ResearchRunTest` over HTTP and by Vitest for Look deeper; switching it off in
+a browser test changes the whole installation and needs a job of its own (see
+"Tests that change installation-wide state need their own project"). A run is
+finished before the page sees it, so the working reply (step of, Answer now,
+draft) is covered by Vitest (`ResearchTurn.spec.ts`).
 
 ---
 

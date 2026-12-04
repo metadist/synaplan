@@ -60,7 +60,6 @@
   "redirects.spec.ts": 59,
   "registration-closed.spec.ts": 3,
   "registration.spec.ts": 14,
-  "research-admin.spec.ts": 30,
   "research.spec.ts": 80,
   "saved-prompts.spec.ts": 30,
   "saved-task-roundtrip.spec.ts": 17,

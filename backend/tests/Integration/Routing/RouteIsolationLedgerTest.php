@@ -10,6 +10,7 @@ use App\Tests\Controller\InternalVoiceCallbackSignatureTest;
 use App\Tests\Controller\OwnedRecordsAccessTest;
 use App\Tests\Controller\ProjectAccessMatrixTest;
 use App\Tests\Controller\WidgetOwnerAccessTest;
+use App\Tests\Integration\Controller\Research\ResearchRunAccessTest;
 use App\Tests\Support\RouteAccessProbe;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Routing\RouteCollection;
@@ -29,7 +30,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
     private const PENDING = __DIR__.'/routeIsolationPendingBaseline.json';
 
     /** How many routes the pending list may hold. Lower it when the list shrinks; never raise it. */
-    private const PENDING_CEILING = 191;
+    private const PENDING_CEILING = 179;
 
     /** @var list<class-string<RouteAccessProbe>> */
     private const PROBES = [
@@ -38,6 +39,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         InternalVoiceCallbackSignatureTest::class,
         OwnedRecordsAccessTest::class,
         ProjectAccessMatrixTest::class,
+        ResearchRunAccessTest::class,
         WidgetOwnerAccessTest::class,
     ];
 

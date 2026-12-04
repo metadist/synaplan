@@ -66,6 +66,13 @@ final readonly class ModelSeeder implements SeederInterface
         ['id' => -11, 'service' => 'ollama', 'name' => 'stub-embed-model', 'tag' => 'vectorize', 'providerId' => 'stub-embed-model'],
     ];
 
+    /**
+     * Research refuses a model id below 1, so its E2E needs a test chat model
+     * with a positive id. Seeded in `test` only, far above the catalog range so
+     * a later catalog row can never land on it, and offered in no model menu.
+     */
+    public const RESEARCH_TEST_MODEL = ['id' => 900001, 'service' => 'test', 'name' => 'test-model-research', 'tag' => 'chat', 'providerId' => 'test-model-research'];
+
     private const ACTION_INSERT = 'insert';
     private const ACTION_UPDATE = 'update';
     private const ACTION_UPDATE_KEEP_PRICE = 'update_keep_price';
@@ -99,7 +106,11 @@ final readonly class ModelSeeder implements SeederInterface
         ];
 
         if (in_array($this->environment, ['dev', 'test'], true)) {
-            foreach (self::TEST_MODELS as $base) {
+            $testModels = self::TEST_MODELS;
+            if ('test' === $this->environment) {
+                $testModels[] = self::RESEARCH_TEST_MODEL;
+            }
+            foreach ($testModels as $base) {
                 $json = ['description' => 'Mock model for E2E/CI. No API key required.'];
                 if (isset($base['features'])) {
                     $json['features'] = $base['features'];
