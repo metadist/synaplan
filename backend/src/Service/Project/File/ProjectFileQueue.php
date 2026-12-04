@@ -48,16 +48,33 @@ final readonly class ProjectFileQueue
         if (!$row instanceof ProjectFile) {
             return;
         }
-        if (ProjectSourcePresenter::isUnread($file, $row)) {
-            $row->setReadQueuedAt(time());
-            $this->em->flush();
-        } elseif (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
-            return;
-        } elseif (ProjectFile::BY_AI === $row->getGroupBy() && null === $row->getGroup() && null === $row->getParentFileId()) {
-            $row->setReadQueuedAt(time());
-            $this->em->flush();
+        $this->addedAll($project, [[$file, $row]]);
+    }
+
+    /**
+     * {@see added()} for the files of one drop. Every row is marked and
+     * stored before the first hand-over, so the unit that runs first
+     * already sees the whole drop waiting and sorts it in one call.
+     *
+     * @param list<array{File, ProjectFile}> $drop
+     */
+    public function addedAll(Project $project, array $drop): void
+    {
+        $handOver = [];
+        foreach ($drop as [$file, $row]) {
+            if (ProjectSourcePresenter::isUnread($file, $row)) {
+                $row->setReadQueuedAt(time());
+            } elseif (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
+                continue;
+            } elseif (ProjectFile::BY_AI === $row->getGroupBy() && null === $row->getGroup() && null === $row->getParentFileId()) {
+                $row->setReadQueuedAt(time());
+            }
+            $handOver[] = (int) $file->getId();
         }
-        $this->bus->dispatch(new ProcessProjectFile((int) $project->getId(), (int) $file->getId()));
+        $this->em->flush();
+        foreach ($handOver as $fileId) {
+            $this->bus->dispatch(new ProcessProjectFile((int) $project->getId(), $fileId));
+        }
     }
 
     /**

@@ -88,11 +88,13 @@ final readonly class ProjectSortCall
     }
 
     /**
-     * Text that cannot open or close the `<file>` or `<project>` frame.
+     * Text that cannot open or close a frame: it keeps no angle bracket at
+     * all, so no spelling of a tag (spaces, a line break, another case)
+     * gets through. The look-alike marks keep the text readable.
      */
     public static function framed(string $value): string
     {
-        return (string) preg_replace('~<(/?)\s*(file|project)\b~i', '<$1 $2', $value);
+        return strtr($value, ['<' => '‹', '>' => '›']);
     }
 
     /**

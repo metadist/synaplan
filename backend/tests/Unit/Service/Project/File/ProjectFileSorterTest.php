@@ -36,7 +36,7 @@ final class ProjectFileSorterTest extends TestCase
             self::assertStringContainsString('Project groups: Angebote | Pläne', $prompt);
             self::assertSame(1, substr_count($prompt, '</file>'));
             self::assertSame(1, substr_count($prompt, '</project>'), 'a file name cannot close the frame');
-            self::assertStringContainsString('- plan </ project> x.pdf → Pläne', $prompt);
+            self::assertStringContainsString('- plan ‹/project› x.pdf → Pläne', $prompt);
             self::assertStringContainsString('- b.pdf → (not placed yet)', $prompt);
             self::assertStringNotContainsString(str_repeat('a', ProjectFileSorter::TEXT_CHARS + 1), $prompt);
 

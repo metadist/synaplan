@@ -113,6 +113,43 @@ final class ProjectFileQueueTest extends TestCase
         self::assertFalse($this->presenter()->present($file, $row)->place->sorting, 'a row a person emptied stops asking at once');
     }
 
+    public function testADropIsMarkedWaitingAsAWholeBeforeTheFirstHandOver(): void
+    {
+        $drop = [];
+        foreach ([1, 2, 3] as $id) {
+            $file = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('pdf');
+            $file->markVectorized();
+            (new \ReflectionProperty(File::class, 'id'))->setValue($file, $id);
+            $drop[] = [$file, new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7)];
+        }
+        $failed = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('pdf')->setStatus('failed');
+        $failed->setVectorState(File::VECTOR_STATE_FAILED);
+        $drop[] = [$failed, new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7)];
+
+        $stored = false;
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::once())->method('flush')->willReturnCallback(function () use (&$stored): void {
+            $stored = true;
+        });
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (object $message) use (&$stored, $drop): Envelope {
+            self::assertTrue($stored, 'the marks are stored before a worker can take the first file');
+            foreach ([0, 1, 2] as $i) {
+                self::assertNotNull($drop[$i][1]->getReadQueuedAt(), 'every file of the drop already waits');
+            }
+            $this->sent[] = $message;
+
+            return new Envelope($message);
+        });
+        $rates = $this->createStub(RateLimitService::class);
+
+        (new ProjectFileQueue($bus, $this->createStub(ProjectFileRepository::class), $this->createStub(FileRepository::class), $rates, $em, $this->createStub(ProjectFileRows::class)))
+            ->addedAll($this->project(), $drop);
+
+        self::assertCount(3, $this->sent, 'the failed file is not handed over');
+        self::assertNull($drop[3][1]->getReadQueuedAt());
+    }
+
     public function testAFilePlacedByAPersonIsNotMarkedAsSorting(): void
     {
         $file = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('pdf');
