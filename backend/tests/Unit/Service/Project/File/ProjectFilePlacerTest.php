@@ -113,6 +113,20 @@ final class ProjectFilePlacerTest extends TestCase
         self::assertSame('Mine', $row->getGroup());
     }
 
+    public function testAGroupRenamedWhileTheCallRanIsNotBroughtBack(): void
+    {
+        $file = self::file(1, 'offer.pdf');
+        $row = self::row(1);
+        $single = $this->createStub(ProjectFileSorter::class);
+        $single->method('decide')->willReturn(ProjectSortReply::parse('{"group":"Offers","summary":"Kitchen offer"}', ['Offers']));
+        $rows = $this->createStub(ProjectFileRepository::class);
+        $rows->method('groupsInProject')->willReturn(['Offers'], ['Quotes']);
+
+        $this->placer($single, $this->createStub(ProjectDropSorter::class), $rows, [])->place(self::project(), $file, $row, new User());
+
+        self::assertNull($row->getGroup(), 'the old name does not come back; the file stays unplaced');
+    }
+
     public function testARowAPersonPlacedWhileTheCallRanKeepsTheirGroup(): void
     {
         $first = [self::file(1, 'offer.pdf'), self::row(1)];

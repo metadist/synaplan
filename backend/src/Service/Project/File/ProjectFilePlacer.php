@@ -71,9 +71,11 @@ final readonly class ProjectFilePlacer
                     static fn (array $pair): array => ['name' => $pair[0]->getFileName(), 'kind' => $pair[0]->getFileType(), 'text' => $pair[0]->getFileText()],
                     $drop,
                 ), $context);
+            // A group a person renamed or emptied while the call ran is not brought back.
+            $gone = array_diff($context->groups, $this->rows->groupsInProject($projectId));
             foreach ($drop as $i => [, $placed]) {
                 $reply = $replies[$i] ?? ProjectSortReply::none();
-                if (null === $reply->group && null === $reply->summary) {
+                if ((null === $reply->group && null === $reply->summary) || \in_array($reply->group, $gone, true)) {
                     continue;
                 }
                 // The call took its time: a person may have placed the row meanwhile.
