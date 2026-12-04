@@ -112,15 +112,42 @@ final class ProjectFilePlacerTest extends TestCase
         self::assertSame('Mine', $row->getGroup());
     }
 
+    public function testARowAPersonPlacedWhileTheCallRanKeepsTheirGroup(): void
+    {
+        $first = [self::file(1, 'offer.pdf'), self::row(1)];
+        $second = [self::file(2, 'plan.pdf'), self::row(2)];
+        $drops = $this->createStub(ProjectDropSorter::class);
+        $drops->method('decide')->willReturnCallback(static function () use ($second): array {
+            $second[1]->placeByPerson('Mine');
+
+            return [
+                ProjectSortReply::parse('{"group":"Offers","summary":"Kitchen offer"}', []),
+                ProjectSortReply::parse('{"group":"Plans","summary":"Floor plan"}', []),
+            ];
+        });
+        $rows = $this->createStub(ProjectFileRepository::class);
+        $rows->method('unplacedBy')->willReturn([$first[1], $second[1]]);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::exactly(3))->method('refresh');
+
+        $this->placer($this->createStub(ProjectFileSorter::class), $drops, $rows, [1 => $first[0], 2 => $second[0]], $em)
+            ->place(self::project(), $first[0], $first[1], new User());
+
+        self::assertSame('Offers', $first[1]->getGroup());
+        self::assertSame('Mine', $second[1]->getGroup());
+        self::assertNull($second[1]->getSummary());
+        self::assertSame(ProjectFile::BY_PERSON, $second[1]->getGroupBy());
+    }
+
     /**
      * @param array<int, File> $files
      */
-    private function placer(ProjectFileSorter $single, ProjectDropSorter $drops, ProjectFileRepository $rows, array $files): ProjectFilePlacer
+    private function placer(ProjectFileSorter $single, ProjectDropSorter $drops, ProjectFileRepository $rows, array $files, ?EntityManagerInterface $em = null): ProjectFilePlacer
     {
         $repository = $this->createStub(FileRepository::class);
         $repository->method('find')->willReturnCallback(static fn (int $id): ?File => $files[$id] ?? null);
 
-        return new ProjectFilePlacer($single, $drops, $rows, $repository, new LockFactory(new InMemoryStore()), $this->createStub(EntityManagerInterface::class));
+        return new ProjectFilePlacer($single, $drops, $rows, $repository, new LockFactory(new InMemoryStore()), $em ?? $this->createStub(EntityManagerInterface::class));
     }
 
     private static function project(): Project

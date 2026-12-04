@@ -109,6 +109,8 @@ final class ProjectFileQueueTest extends TestCase
         self::assertTrue($shown->place->sorting, 'the list keeps asking until the group lands');
         $row->setReadQueuedAt(time() - ProjectSourcePresenter::SORT_STALE_SECONDS - 1);
         self::assertFalse($this->presenter()->present($file, $row)->place->sorting, 'a sorter that never answers does not keep the list asking');
+        $row->setReadQueuedAt(time())->placeByPerson(null);
+        self::assertFalse($this->presenter()->present($file, $row)->place->sorting, 'a row a person emptied stops asking at once');
     }
 
     public function testAFilePlacedByAPersonIsNotMarkedAsSorting(): void

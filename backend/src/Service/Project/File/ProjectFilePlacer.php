@@ -20,7 +20,7 @@ use Symfony\Component\Lock\LockFactory;
  * same person added and that still waits, and places them in one call
  * ({@see ProjectDropSorter}); the units of the other files then find their
  * row placed. A file on its own goes through {@see ProjectFileSorter}. A row
- * a person placed while the file waited is left alone.
+ * a person placed while the file waited or while the call ran is left alone.
  *
  * Only files of one person share a call: what one file says can then reach
  * no file of somebody else.
@@ -28,7 +28,8 @@ use Symfony\Component\Lock\LockFactory;
 final readonly class ProjectFilePlacer
 {
     private const LOCK_PREFIX = 'project-file-sort-';
-    private const LOCK_SECONDS = 180;
+    /** Longer than the longest answer of a provider (600 s), so the lock never ends under a running call. */
+    private const LOCK_SECONDS = 900;
     private const UNPLACED_SCANNED = 200;
 
     public function __construct(
@@ -72,7 +73,12 @@ final readonly class ProjectFilePlacer
                 ), $context);
             foreach ($drop as $i => [, $placed]) {
                 $reply = $replies[$i] ?? ProjectSortReply::none();
-                if (null !== $reply->group || null !== $reply->summary) {
+                if (null === $reply->group && null === $reply->summary) {
+                    continue;
+                }
+                // The call took its time: a person may have placed the row meanwhile.
+                $this->em->refresh($placed);
+                if (ProjectFile::BY_AI === $placed->getGroupBy() && null === $placed->getGroup()) {
                     $placed->sortByAi($reply->group, $reply->summary);
                 }
             }

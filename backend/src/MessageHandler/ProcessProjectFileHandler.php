@@ -19,7 +19,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 final readonly class ProcessProjectFileHandler
 {
     public const LOCK_PREFIX = 'project-file-unit-';
-    private const LOCK_SECONDS = 900;
+    /** A unit may wait for the project's sorter and then make its own call: two provider timeouts and room. */
+    private const LOCK_SECONDS = 1800;
 
     public function __construct(
         private ProjectFileUnit $unit,
