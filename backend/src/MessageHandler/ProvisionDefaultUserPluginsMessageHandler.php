@@ -6,6 +6,7 @@ namespace App\MessageHandler;
 
 use App\Entity\User;
 use App\Message\ProvisionDefaultUserPluginsMessage;
+use App\Service\Auth\SocialSignup;
 use App\Service\Plugin\DefaultUserPluginProvisioner;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -14,8 +15,6 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler]
 final readonly class ProvisionDefaultUserPluginsMessageHandler
 {
-    private const SOCIAL_PROVIDERS = ['google', 'github', 'keycloak'];
-
     public function __construct(
         private EntityManagerInterface $entityManager,
         private DefaultUserPluginProvisioner $provisioner,
@@ -52,7 +51,7 @@ final readonly class ProvisionDefaultUserPluginsMessageHandler
     private function shouldProvision(User $user, ProvisionDefaultUserPluginsMessage $message): bool
     {
         return match ($message->getReason()) {
-            ProvisionDefaultUserPluginsMessage::REASON_SOCIAL_SIGNUP => $user->isEmailVerified() && in_array($user->getProviderId(), self::SOCIAL_PROVIDERS, true),
+            ProvisionDefaultUserPluginsMessage::REASON_SOCIAL_SIGNUP => $user->isEmailVerified() && SocialSignup::isSocialProvider($user->getProviderId()),
             ProvisionDefaultUserPluginsMessage::REASON_EMAIL_VERIFIED => $user->isEmailVerified() && 'local' === $user->getProviderId(),
             default => false,
         };
