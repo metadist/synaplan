@@ -25,4 +25,10 @@ final class VoiceLiveTransport
 
         return 'relay';
     }
+
+    /** GPT-Live hears the person while it speaks. Every other model takes turns. */
+    public static function isFullDuplex(string $model): bool
+    {
+        return str_starts_with(strtolower($model), 'gpt-live');
+    }
 }

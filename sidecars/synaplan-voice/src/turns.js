@@ -1,5 +1,17 @@
 export const TURN_SETTLE_MS = 1500
 
+/** How long after the caller's last word a short sound still counts as overlapping them. */
+export const ASIDE_OVERLAP_MS = 1200
+const ASIDE_WORDS = 2
+const ASIDE_LETTERS = 12
+
+/** "Mm-hm.", "Ja.", "Okay" or a lone full stop: short enough to be a listening sound. */
+export function isListeningSound(text) {
+  const words = spokenText(text).split(/\s+/).filter((word) => /\p{L}/u.test(word))
+  const letters = words.join('').replace(/[^\p{L}]/gu, '').length
+  return words.length <= ASIDE_WORDS && letters <= ASIDE_LETTERS
+}
+
 const otherRole = (role) => (role === 'user' ? 'assistant' : 'user')
 
 /** Drops sound tags such as "[hum]" or "[burp]" that are not words. */
@@ -24,13 +36,28 @@ export function spokenText(text) {
  * close every turn themselves pass autoCommit false and only end turns
  * explicitly.
  *
+ * A full-duplex voice also makes listening sounds ("mm-hm") while the caller
+ * talks, and the provider transcribes them like any other word without
+ * marking them. With `backchannels` on, a short sound that starts while the
+ * caller is talking is held back: it is dropped when the caller keeps
+ * talking, and becomes a reply when the voice goes on or the caller stays
+ * quiet for ASIDE_OVERLAP_MS.
+ *
  * emit receives { role, text, final }: a partial for every piece, then one
  * final with the whole turn.
  */
-export function createTurnAssembler(emit, { now = () => Date.now(), settleMs = TURN_SETTLE_MS, autoCommit = true } = {}) {
+export function createTurnAssembler(emit, {
+  now = () => Date.now(),
+  settleMs = TURN_SETTLE_MS,
+  autoCommit = true,
+  backchannels = false,
+  overlapMs = ASIDE_OVERLAP_MS,
+} = {}) {
   const open = new Map()
   const lastWordAt = new Map()
   const lastFinal = new Map()
+  let aside = null
+  let asideTimer = null
 
   const quietSince = (role, at) => at - (lastWordAt.get(role) ?? Number.NEGATIVE_INFINITY) >= settleMs
   const spokeAfter = (role, than) =>
@@ -57,8 +84,7 @@ export function createTurnAssembler(emit, { now = () => Date.now(), settleMs = T
     if (caller && !callerFirst) finish('user', caller)
   }
 
-  const write = (role, nextText) => {
-    const at = now()
+  const write = (role, nextText, at = now()) => {
     if (autoCommit) {
       const them = otherRole(role)
       const ownEnds = open.has(role) && spokeAfter(them, role) && quietSince(role, at)
@@ -76,10 +102,50 @@ export function createTurnAssembler(emit, { now = () => Date.now(), settleMs = T
     if (spoken !== '') emit({ role, text: spoken, final: false })
   }
 
+  const endAside = () => {
+    clearTimeout(asideTimer)
+    asideTimer = null
+    const held = aside
+    aside = null
+    return held
+  }
+
+  /** The held sound was a reply after all: it joins the assistant's turn. */
+  const keepAside = () => {
+    const held = endAside()
+    if (held) write('assistant', (previous) => `${previous}${held.text}`, held.at)
+  }
+
+  const callerTalking = (at) => open.has('user') && !quietSince('user', at) && at - lastWordAt.get('user') < overlapMs
+
+  /** True when the piece was taken as a possible listening sound. */
+  const heldAsAside = (role, piece) => {
+    if (!backchannels) return false
+    const at = now()
+    if (role === 'user') {
+      // The caller went on talking over a short sound: nobody answered them.
+      if (aside && at - aside.at < overlapMs) endAside()
+      else keepAside()
+      return false
+    }
+    if (!aside && (open.has('assistant') || !callerTalking(at))) return false
+    const held = endAside()
+    const text = `${held?.text ?? ''}${piece}`
+    if (!isListeningSound(text)) {
+      write('assistant', (previous) => `${previous}${text}`)
+      return true
+    }
+    aside = { text, at: held?.at ?? at }
+    asideTimer = setTimeout(keepAside, overlapMs)
+    asideTimer.unref?.()
+    return true
+  }
+
   return {
     /** Adds an incremental piece to the speaker's open turn. */
     append(role, piece) {
       if (!piece) return
+      if (heldAsAside(role, piece)) return
       write(role, (previous) => `${previous}${piece}`)
     },
     /** Replaces the open turn with a cumulative transcript. */
@@ -90,6 +156,8 @@ export function createTurnAssembler(emit, { now = () => Date.now(), settleMs = T
     /** Ends the speaker's turn; a provider's final text wins over the pieces. */
     commit,
     commitAll() {
+      if (aside && now() - aside.at >= overlapMs) keepAside()
+      else endAside()
       const reply = open.get('assistant')
       const caller = open.get('user')
       if (reply && caller && reply.at < caller.at) commit('assistant')

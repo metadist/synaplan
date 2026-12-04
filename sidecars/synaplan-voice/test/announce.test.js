@@ -4,6 +4,7 @@ import { WebSocketServer } from 'ws'
 import { createArtifactWatch, MAX_WATCHED_ARTIFACTS, readySentence } from '../src/announce.js'
 import { applyLiveServerEvent, liveAnnouncement } from '../src/adapters/openai.js'
 import { createOpenAiRealtimeAdapter } from '../src/adapters/realtime.js'
+import { createCompatibleAdapter } from '../src/adapters/compatible.js'
 import { createXaiAdapter } from '../src/adapters/xai.js'
 
 const running = (messageId, type = 'video') => ({ type, state: 'running', messageId })
@@ -253,5 +254,32 @@ test('Realtime says an announcement between turns and survives a refusal', async
 })
 
 test('a provider that is not known to take an announcement gets none', () => {
-  assert.equal(createXaiAdapter({ apiKey: 'x' }).announce, undefined)
+  assert.equal(createCompatibleAdapter({ url: 'ws://127.0.0.1:1' }).announce, undefined)
+})
+
+test('xAI is handed an announcement as a user item, because it ignores a system item', async () => {
+  let socket = null
+  const got = []
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  await new Promise((resolve) => server.on('listening', resolve))
+  server.on('connection', (ws) => {
+    socket = ws
+    ws.on('message', (raw) => {
+      const event = JSON.parse(raw.toString())
+      if (event.type === 'session.update') ws.send(JSON.stringify({ type: 'session.updated' }))
+      else got.push(event)
+    })
+  })
+
+  const adapter = createXaiAdapter({ url: `ws://127.0.0.1:${server.address().port}`, apiKey: 'xai-test' })
+  await adapter.open({ model: 'grok-voice-3.0', instructions: '', audio: { inRate: 24000, outRate: 24000 } })
+  assert.ok(socket)
+  adapter.speak('It is four degrees in Berlin.')
+  await waitFor(() => got.length === 2)
+  assert.equal(got[0].item.role, 'user')
+  assert.match(got[0].item.content[0].text, /It is four degrees in Berlin\.$/)
+  assert.equal(got[1].type, 'response.create')
+
+  adapter.close()
+  server.close()
 })

@@ -314,7 +314,7 @@ final readonly class VoiceLiveSessionService
             'provider' => $provider,
             'model' => $model->getProviderId(),
             'voice' => '' !== $storedVoice ? $storedVoice : $this->voiceName($model),
-            'instructions' => $this->instructions->build($user, $this->history($user, $session->getChatId()), '' !== $storedLanguage ? $storedLanguage : null),
+            'instructions' => $this->instructions->build($user, $this->history($user, $session->getChatId()), '' !== $storedLanguage ? $storedLanguage : null, VoiceLiveTransport::isFullDuplex($model->getProviderId())),
             'allowedSeconds' => $this->usage->allowedSeconds($user, $model),
             'audio' => $this->audio($provider),
             'transport' => $session->getTransport(),

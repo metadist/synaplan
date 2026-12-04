@@ -5,7 +5,7 @@ import { compatibleHeaders, createCompatibleAdapter } from '../src/adapters/comp
 import { createGeminiAdapter } from '../src/adapters/gemini.js'
 import { adapterKind } from '../src/adapters/index.js'
 import { applyLiveServerEvent, commentaryChunks, COMMENTARY_CHUNK_BYTES, createOpenAiAdapter, mapOpenAiUsage } from '../src/adapters/openai.js'
-import { createOpenAiRealtimeAdapter } from '../src/adapters/realtime.js'
+import { createOpenAiRealtimeAdapter, realtimeSessionPayload } from '../src/adapters/realtime.js'
 import { createXaiAdapter } from '../src/adapters/xai.js'
 import { mapGeminiUsage } from '../src/adapters/gemini.js'
 
@@ -219,12 +219,198 @@ test('Gemini extended thinking uses the same live setup', async () => {
     assert.equal(event.setup.model, 'models/gemini-3.8-live-extended-thinking')
     assert.equal(event.setup.tools[0].functionDeclarations[0].name, 'consult_synaplan')
     assert.equal(event.setup.generationConfig.speechConfig, undefined)
+    // The provider closes the socket with 1007 when the level is missing.
+    assert.deepEqual(event.setup.generationConfig.thinkingConfig, { thinkingLevel: 'LOW' })
     ws.send(JSON.stringify({ setupComplete: {} }))
   })
   const adapter = createGeminiAdapter({ url: seen.url })
   await adapter.open({ model: 'gemini-3.8-live-extended-thinking', instructions: 'Ask Synaplan.' })
   adapter.close()
   seen.server.close()
+})
+
+async function geminiCall(model) {
+  const got = []
+  let socket = null
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  await listen(server)
+  server.on('connection', (ws) => {
+    socket = ws
+    ws.on('message', (raw) => {
+      const event = JSON.parse(raw.toString())
+      if (event.setup) {
+        got.push(event)
+        ws.send(JSON.stringify({ setupComplete: {} }))
+      } else if (!event.realtimeInput) got.push(event)
+    })
+  })
+  const adapter = createGeminiAdapter({ url: `ws://127.0.0.1:${server.address().port}` })
+  await adapter.open({ model, instructions: 'Ask Synaplan.' })
+  return { adapter, got, server, say: (event) => socket.send(JSON.stringify(event)) }
+}
+
+test('Gemini Live sets no thinking level and schedules the tool answer for when it is idle', async () => {
+  const { adapter, got, server, say } = await geminiCall('gemini-3.8-live')
+  assert.equal(got[0].setup.generationConfig.thinkingConfig, undefined)
+  const tools = []
+  adapter.on('tool', (event) => tools.push(event))
+  say({ toolCall: { functionCalls: [{ id: 'call-1', name: 'consult_synaplan', args: { question: 'Weather?' } }] } })
+  await waitFor(() => tools.length === 1)
+  adapter.inject({ kind: 'tool', id: 'call-1', name: 'consult_synaplan', text: 'Four degrees.' })
+  await waitFor(() => got.length === 2)
+  assert.deepEqual(got[1].toolResponse.functionResponses[0].response, { result: 'Four degrees.', scheduling: 'WHEN_IDLE' })
+  adapter.close()
+  server.close()
+})
+
+test('Gemini extended thinking gets the tool answer without a schedule', async () => {
+  const { adapter, got, server, say } = await geminiCall('gemini-3.8-live-extended-thinking')
+  const tools = []
+  adapter.on('tool', (event) => tools.push(event))
+  say({ toolCall: { functionCalls: [{ id: 'call-1', name: 'consult_synaplan', args: { question: 'Weather?' } }] } })
+  await waitFor(() => tools.length === 1)
+  adapter.inject({ kind: 'tool', id: 'call-1', name: 'consult_synaplan', text: 'Four degrees.' })
+  await waitFor(() => got.length === 2)
+  assert.deepEqual(got[1].toolResponse.functionResponses[0].response, { result: 'Four degrees.' })
+  adapter.close()
+  server.close()
+})
+
+test('Gemini drops the answer to a call the model cancelled', async () => {
+  const { adapter, got, server, say } = await geminiCall('gemini-3.8-live')
+  const tools = []
+  adapter.on('tool', (event) => tools.push(event))
+  say({ toolCall: { functionCalls: [{ id: 'call-1', name: 'consult_synaplan', args: { question: 'Weather?' } }] } })
+  await waitFor(() => tools.length === 1)
+  say({ toolCallCancellation: { ids: ['call-1'] } })
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  adapter.inject({ kind: 'tool', id: 'call-1', name: 'consult_synaplan', text: 'Four degrees.' })
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(got.length, 1)
+  adapter.close()
+  server.close()
+})
+
+test('Gemini says a typed answer once the model is idle', async () => {
+  const { adapter, got, server, say } = await geminiCall('gemini-3.8-live')
+  say({ serverContent: { modelTurn: { parts: [{ inlineData: { data: Buffer.alloc(4).toString('base64') } }] } } })
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  adapter.speak('It is four degrees in Berlin.')
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(got.length, 1)
+
+  say({ serverContent: { turnComplete: true } })
+  await waitFor(() => got.length === 2)
+  const turn = got[1].clientContent
+  assert.equal(turn.turnComplete, true)
+  assert.equal(turn.turns[0].role, 'user')
+  assert.match(turn.turns[0].parts[0].text, /It is four degrees in Berlin\.$/)
+  adapter.close()
+  server.close()
+})
+
+test('Gemini thinking tokens are billed as text output', () => {
+  const meter = mapGeminiUsage({
+    responseTokenCount: 80,
+    thoughtsTokenCount: 197,
+    responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 70 }],
+  })
+  assert.equal(meter.audioOutTokens, 70)
+  assert.equal(meter.textOutTokens, 207)
+})
+
+/** One reply of `seconds` of 24 kHz audio, sent at once like the provider does. */
+function replyAudio(itemId, seconds) {
+  return JSON.stringify({
+    type: 'response.output_audio.delta',
+    item_id: itemId,
+    content_index: 0,
+    delta: Buffer.alloc(24000 * 2 * seconds).toString('base64'),
+  })
+}
+
+async function realtimeCall(make) {
+  const got = []
+  let socket = null
+  let clock = 0
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  await listen(server)
+  server.on('connection', (ws) => {
+    socket = ws
+    ws.on('message', (raw) => {
+      const event = JSON.parse(raw.toString())
+      if (event.type === 'session.update') ws.send(JSON.stringify({ type: 'session.updated' }))
+      else got.push(event)
+    })
+  })
+  const adapter = make({ url: `ws://127.0.0.1:${server.address().port}`, apiKey: 'test', now: () => clock })
+  const seen = []
+  for (const name of ['audio', 'interrupted', 'speech', 'error']) adapter.on(name, () => seen.push(name))
+  await adapter.open({ model: 'gpt-realtime-2.1', instructions: '', audio: { inRate: 24000, outRate: 24000 } })
+  return { adapter, got, seen, server, say: (raw) => socket.send(raw), at: (ms) => { clock = ms } }
+}
+
+test('talking over a reply the listener still hears empties the player and truncates the item', async () => {
+  const { adapter, got, seen, server, say, at } = await realtimeCall(createOpenAiRealtimeAdapter)
+  say(replyAudio('item-1', 20))
+  await waitFor(() => seen.includes('audio'))
+  at(3200)
+  say(JSON.stringify({ type: 'input_audio_buffer.speech_started' }))
+  await waitFor(() => got.length === 1)
+  assert.deepEqual(seen, ['audio', 'interrupted'])
+  assert.deepEqual(got[0], {
+    type: 'conversation.item.truncate',
+    event_id: 'truncate_1',
+    item_id: 'item-1',
+    content_index: 0,
+    audio_end_ms: 3200,
+  })
+
+  // What the provider still sends of that reply is not played, and a
+  // refused truncate does not end the call.
+  say(replyAudio('item-1', 1))
+  say(JSON.stringify({ type: 'error', error: { event_id: null, code: 'invalid_value', message: 'Audio content of 3000ms is already shorter than 3200ms' } }))
+  say(replyAudio('item-2', 1))
+  await waitFor(() => seen.length === 3)
+  assert.deepEqual(seen, ['audio', 'interrupted', 'audio'])
+  adapter.close()
+  server.close()
+})
+
+test('talking after the reply was heard to the end interrupts nothing', async () => {
+  const { adapter, got, seen, server, say, at } = await realtimeCall(createOpenAiRealtimeAdapter)
+  say(replyAudio('item-1', 2))
+  await waitFor(() => seen.includes('audio'))
+  at(2500)
+  say(JSON.stringify({ type: 'input_audio_buffer.speech_started' }))
+  await waitFor(() => seen.length === 2)
+  assert.deepEqual(seen, ['audio', 'speech'])
+  assert.deepEqual(got, [])
+  adapter.close()
+  server.close()
+})
+
+test('xAI repeats the finished transcript of one item and it is stored once', async () => {
+  const { adapter, server, say } = await realtimeCall(createXaiAdapter)
+  const finals = []
+  adapter.on('transcript', (turn) => { if (turn.final) finals.push([turn.role, turn.text]) })
+  const completed = (transcript) => JSON.stringify({
+    type: 'conversation.item.input_audio_transcription.completed', item_id: 'msg-1', transcript,
+  })
+  say(completed('Wie wird'))
+  say(completed('Wie wird das Wetter'))
+  say(completed('Wie wird das Wetter morgen?'))
+  say(JSON.stringify({ type: 'response.created' }))
+  await waitFor(() => finals.length === 1)
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.deepEqual(finals, [['user', 'Wie wird das Wetter morgen?']])
+  adapter.close()
+  server.close()
+})
+
+test('xAI is asked for its own transcription model', () => {
+  assert.equal(realtimeSessionPayload({ model: 'grok-voice-3.0' }, { transcriptionModel: 'grok-transcribe' }).audio.input.transcription.model, 'grok-transcribe')
+  assert.equal(realtimeSessionPayload({ model: 'gpt-realtime-2.1' }).audio.input.transcription.model, 'gpt-4o-mini-transcribe')
 })
 
 test('Realtime adapter asks Synaplan and accumulates token usage', async () => {

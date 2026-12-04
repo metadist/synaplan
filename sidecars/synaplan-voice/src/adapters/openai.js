@@ -216,7 +216,7 @@ export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket, pin
  */
 export function applyLiveServerEvent(event, state, emit) {
   state.emitTranscript = (turn) => emit('transcript', turn)
-  state.turns ??= createTurnAssembler((turn) => state.emitTranscript(turn), state.now ? { now: state.now } : {})
+  state.turns ??= createTurnAssembler((turn) => state.emitTranscript(turn), { backchannels: true, ...(state.now ? { now: state.now } : {}) })
   const turns = state.turns
 
   if (event.type === 'session.input_transcript.delta') turns.append('user', event.delta)
