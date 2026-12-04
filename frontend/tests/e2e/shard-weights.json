@@ -44,6 +44,7 @@
   "long-term-memory.spec.ts": 37,
   "mcp-config.spec.ts": 22,
   "mcp-tool-permissions.spec.ts": 39,
+  "memories-in-chat.spec.ts": 45,
   "memories.spec.ts": 51,
   "multitask.spec.ts": 37,
   "nav-journeys.spec.ts": 65,
