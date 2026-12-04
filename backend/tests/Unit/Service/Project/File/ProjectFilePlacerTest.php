@@ -34,17 +34,18 @@ final class ProjectFilePlacerTest extends TestCase
         $second = [self::file(2, 'plan.pdf'), self::row(2)];
         $third = [self::file(3, 'photo.jpg'), self::row(3)];
         $byPerson = self::row(4)->placeByPerson(null);
-        $stale = self::row(5)->setReadQueuedAt(time() - ProjectSourcePresenter::SORT_STALE_SECONDS - 5);
+        $waitedLong = [self::file(5, 'late.pdf'), self::row(5)->setReadQueuedAt(time() - ProjectSourcePresenter::SORT_STALE_SECONDS - 5)];
         $notHandedOver = new ProjectFile(6, 5, ProjectFile::ORIGIN_UPLOAD, 7);
 
         $drops = $this->createMock(ProjectDropSorter::class);
         $drops->expects(self::once())->method('decide')->willReturnCallback(function (User $user, array $files, ProjectSortContext $context): array {
-            self::assertSame(['offer.pdf', 'plan.pdf', 'photo.jpg'], array_column($files, 'name'));
+            self::assertSame(['offer.pdf', 'plan.pdf', 'late.pdf', 'photo.jpg'], array_column($files, 'name'));
             self::assertSame(['Offers'], $context->groups);
 
             return [
                 ProjectSortReply::parse('{"group":"Offers","summary":"Kitchen offer"}', []),
                 ProjectSortReply::parse('{"group":"Plans","summary":"Floor plan"}', []),
+                ProjectSortReply::parse('{"group":"Offers","summary":"Late offer"}', []),
                 ProjectSortReply::none(),
             ];
         });
@@ -52,17 +53,17 @@ final class ProjectFilePlacerTest extends TestCase
         $single->expects(self::never())->method('decide');
         $rows = $this->createMock(ProjectFileRepository::class);
         $rows->method('groupsInProject')->willReturn(['Offers']);
-        $rows->method('unplacedBy')->with(5, 7, self::anything())->willReturn([$first[1], $second[1], $byPerson, $stale, $notHandedOver, $third[1]]);
-        $rows->expects(self::once())->method('otherFilesInFolder')->with(5, 7, 'project:u-1', [1, 2, 3], self::anything())->willReturn([]);
+        $rows->method('unplacedBy')->with(5, 7, self::anything())->willReturn([$first[1], $second[1], $byPerson, $waitedLong[1], $notHandedOver, $third[1]]);
+        $rows->expects(self::once())->method('otherFilesInFolder')->with(5, 7, 'project:u-1', [1, 2, 5, 3], self::anything())->willReturn([]);
 
-        $this->placer($single, $drops, $rows, [1 => $first[0], 2 => $second[0], 3 => $third[0]])->place(self::project(), $first[0], $first[1], new User());
+        $this->placer($single, $drops, $rows, [1 => $first[0], 2 => $second[0], 3 => $third[0], 5 => $waitedLong[0]])->place(self::project(), $first[0], $first[1], new User());
 
         self::assertSame('Offers', $first[1]->getGroup());
         self::assertSame('Plans', $second[1]->getGroup());
         self::assertSame('Floor plan', $second[1]->getSummary());
         self::assertNull($third[1]->getGroup(), 'a file the answer left out waits for its own unit');
         self::assertNull($byPerson->getGroup());
-        self::assertNull($stale->getGroup());
+        self::assertSame('Offers', $waitedLong[1]->getGroup(), 'a file whose unit waited longer than the list keeps asking is still placed');
         self::assertNull($notHandedOver->getGroup());
     }
 
@@ -144,8 +145,13 @@ final class ProjectFilePlacerTest extends TestCase
      */
     private function placer(ProjectFileSorter $single, ProjectDropSorter $drops, ProjectFileRepository $rows, array $files, ?EntityManagerInterface $em = null): ProjectFilePlacer
     {
-        $repository = $this->createStub(FileRepository::class);
-        $repository->method('find')->willReturnCallback(static fn (int $id): ?File => $files[$id] ?? null);
+        $repository = $this->createMock(FileRepository::class);
+        $repository->expects(self::atMost(1))->method('findByUserAndIds')->willReturnCallback(
+            static fn (int $userId, array $ids): array => array_values(array_filter(
+                $files,
+                static fn (File $file): bool => \in_array((int) $file->getId(), $ids, true),
+            )),
+        );
 
         return new ProjectFilePlacer($single, $drops, $rows, $repository, new LockFactory(new InMemoryStore()), $em ?? $this->createStub(EntityManagerInterface::class));
     }

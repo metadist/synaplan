@@ -96,15 +96,22 @@ final readonly class ProjectFilePlacer
      */
     private function others(Project $project, File $file, ProjectFile $row): array
     {
-        $out = [];
+        $waiting = [];
         foreach ($this->rows->unplacedBy((int) $project->getId(), $row->getAddedBy(), self::UNPLACED_SCANNED) as $other) {
+            if ($other->getFileId() !== (int) $file->getId() && self::waits($other)) {
+                $waiting[$other->getFileId()] = $other;
+            }
+        }
+        $files = [];
+        foreach ($this->files->findByUserAndIds($project->getUserId(), array_keys($waiting)) as $otherFile) {
+            $files[(int) $otherFile->getId()] = $otherFile;
+        }
+        $out = [];
+        foreach ($waiting as $fileId => $other) {
             if (\count($out) >= ProjectDropSorter::FILES_PER_CALL - 1) {
                 break;
             }
-            if ($other->getFileId() === (int) $file->getId() || !self::waits($other)) {
-                continue;
-            }
-            $otherFile = $this->files->find($other->getFileId());
+            $otherFile = $files[$fileId] ?? null;
             if ($otherFile instanceof File
                 && $otherFile->getUserId() === $project->getUserId()
                 && $otherFile->getGroupKey() === $project->getGroupKey()
@@ -118,15 +125,18 @@ final readonly class ProjectFilePlacer
     }
 
     /**
-     * Handed to the sorter not long ago, and neither a person nor the sorter
-     * has placed it since.
+     * Handed to the sorter, and neither a person nor the sorter has placed
+     * it since. How long ago does not count: a unit clears the mark when it
+     * ends, so a mark means a unit is still to come, however long the queue
+     * or the calls before it took. The ten minutes of
+     * {@see ProjectSourcePresenter::SORT_STALE_SECONDS} only end the asking
+     * of the list.
      */
     private static function waits(ProjectFile $row): bool
     {
         return ProjectFile::BY_AI === $row->getGroupBy()
             && null === $row->getGroup()
             && null === $row->getParentFileId()
-            && null !== $row->getReadQueuedAt()
-            && $row->getReadQueuedAt() >= time() - ProjectSourcePresenter::SORT_STALE_SECONDS;
+            && null !== $row->getReadQueuedAt();
     }
 }
