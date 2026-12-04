@@ -84,6 +84,27 @@ final class OpenCloudSpaceArgumentsTest extends TestCase
         self::assertSame(['space' => 'Projects', 'path' => 'a.md'], $arguments);
     }
 
+    public function testNoLookupWithoutAnAutoReadOnlyListSpaces(): void
+    {
+        $approve = $this->server('{"tools":{"list_spaces":"approve"}}');
+        $unannotated = array_map(
+            static fn (array $tool): array => 'list_spaces' === $tool['name'] ? ['annotations' => []] + $tool : $tool,
+            $this->tools(),
+        );
+        $unannotatedRegistry = $this->createStub(McpToolRegistry::class);
+        $unannotatedRegistry->method('toolsFor')->willReturn($unannotated);
+
+        foreach ([[$approve, $this->registry()], [$this->server(), $unannotatedRegistry]] as [$server, $registry]) {
+            $client = $this->createMock(McpClient::class);
+            $client->expects(self::never())->method('callTool');
+
+            $arguments = (new OpenCloudSpaceArguments($client, $registry, new NullLogger()))
+                ->complete($server, $this->tool('read_file'), ['space' => 'Projects', 'path' => 'a.md'], '');
+
+            self::assertSame(['space' => 'Projects', 'path' => 'a.md'], $arguments);
+        }
+    }
+
     public function testNoListOrNoSinglePersonalSpaceChangesNothing(): void
     {
         $failing = $this->createStub(McpClient::class);
@@ -142,10 +163,11 @@ final class OpenCloudSpaceArgumentsTest extends TestCase
         return $registry;
     }
 
-    private function server(): McpServerConfig
+    private function server(string $toolPolicy = ''): McpServerConfig
     {
         $server = $this->createStub(McpServerConfig::class);
         $server->method('getId')->willReturn(95);
+        $server->method('getToolPolicy')->willReturn($toolPolicy);
 
         return $server;
     }

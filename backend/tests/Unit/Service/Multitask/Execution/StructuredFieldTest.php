@@ -41,6 +41,18 @@ final class StructuredFieldTest extends TestCase
         self::assertSame('Test User', StructuredField::from(StructuredField::STRUCTURED_MARKER.json_encode($hit), 'spaceName'));
     }
 
+    public function testATextThatStartsLikeJsonStillReadsTheStructuredResult(): void
+    {
+        $hit = ['path' => 'Projects/Apollo/notes.md', 'space' => '2484$9228'];
+
+        foreach (['[Notes](https://cloud.example/f/1) in Projects/Apollo', '{draft} Projects/Apollo/notes.md'] as $text) {
+            $read = $text."\n\n".StructuredField::STRUCTURED_MARKER.json_encode(['hits' => [$hit]]);
+
+            self::assertSame('Projects/Apollo/notes.md', StructuredField::from($read, 'path'), $text);
+        }
+        self::assertSame('x', StructuredField::from('[{"path":"x"}]', 'path'));
+    }
+
     public function testAMarkerInsideProseOrACutResultReadsNothing(): void
     {
         self::assertNull(StructuredField::from('The note says Structured result: {"path":"x"}', 'path'));

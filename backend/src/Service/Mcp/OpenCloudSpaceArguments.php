@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Service\Mcp;
 
 use App\Entity\McpServerConfig;
+use App\Service\Mcp\Permissions\McpToolPermissions;
+use App\Service\Tool\Policy\PolicyOutcome;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -23,7 +25,10 @@ use Psr\Log\LoggerInterface;
  *   the path, or the longer path the message names when that ends with both;
  *   for a tool without a path, an optional space is left out (all spaces).
  *
- * Reads only: a write keeps the arguments it was approved with.
+ * Reads only: a write keeps the arguments it was approved with. The lookup
+ * itself runs only when it needs no approval: `list_spaces` must be declared
+ * read-only and its policy on the connection must be auto. Otherwise the
+ * arguments stay as the planner wrote them.
  */
 final readonly class OpenCloudSpaceArguments
 {
@@ -109,6 +114,9 @@ final readonly class OpenCloudSpaceArguments
         return $hint;
     }
 
+    /**
+     * The server lists its spaces, and listing them needs no approval.
+     */
     private function offersSpaces(McpServerConfig $server): bool
     {
         try {
@@ -117,7 +125,14 @@ final readonly class OpenCloudSpaceArguments
             return false;
         }
 
-        return in_array(self::SPACES_TOOL, array_column($tools, 'name'), true);
+        foreach ($tools as $tool) {
+            if (self::SPACES_TOOL === $tool['name']) {
+                return McpToolAnnotations::onlyReads($tool['annotations'])
+                    && PolicyOutcome::Auto === (new McpToolPermissions())->outcomeForTool($server, $tool);
+            }
+        }
+
+        return false;
     }
 
     /**

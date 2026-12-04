@@ -33,22 +33,33 @@ final class StructuredField
     }
 
     /**
-     * The JSON of $text: all of it, or what follows the last
-     * {@see STRUCTURED_MARKER} that starts a line.
+     * The JSON of $text: all of it, or else what follows the last
+     * {@see STRUCTURED_MARKER} that starts a line. A read's text may itself
+     * start with `[` or `{` (a markdown link, say) and still carry the marker.
      *
      * @return array<mixed>|null
      */
     private static function payload(string $text): ?array
     {
+        $whole = self::decoded($text);
+        if (null !== $whole) {
+            return $whole;
+        }
+        $at = str_starts_with($text, self::STRUCTURED_MARKER) ? 0 : strrpos($text, "\n".self::STRUCTURED_MARKER);
+        if (false === $at) {
+            return null;
+        }
+
+        return self::decoded(trim(substr($text, $at + strlen(self::STRUCTURED_MARKER) + (0 === $at ? 0 : 1))));
+    }
+
+    /**
+     * @return array<mixed>|null
+     */
+    private static function decoded(string $text): ?array
+    {
         if (!str_starts_with($text, '{') && !str_starts_with($text, '[')) {
-            $at = str_starts_with($text, self::STRUCTURED_MARKER) ? 0 : strrpos($text, "\n".self::STRUCTURED_MARKER);
-            if (false === $at) {
-                return null;
-            }
-            $text = trim(substr($text, $at + strlen(self::STRUCTURED_MARKER) + (0 === $at ? 0 : 1)));
-            if (!str_starts_with($text, '{') && !str_starts_with($text, '[')) {
-                return null;
-            }
+            return null;
         }
         $payload = json_decode($text, true);
 
