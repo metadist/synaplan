@@ -48,7 +48,7 @@ final class GlobalSettingReadersTest extends KernelTestCase
         'RATELIMITS_BUSINESS.FILE_UPLOADS_MONTHLY' => self::FILE_UPLOADS_UNCHECKED,
     ];
 
-    private const FILE_UPLOADS_UNCHECKED = 'Plan limit seeded by RateLimitConfigSeeder since 5953bf6a5; no rate-limit check uses the FILE_UPLOADS action, so nothing enforces it.';
+    private const FILE_UPLOADS_UNCHECKED = 'Seeded by RateLimitConfigSeeder since 5953bf6a5; no rate-limit check uses the FILE_UPLOADS action. Uploads count against FILE_ANALYSIS (FileUploadService), so this is a second key that nothing reads.';
 
     /**
      * Credential stores: an admin saves one row per provider or plug, named
