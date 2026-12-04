@@ -82,6 +82,11 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
         if (null !== $toolResponse) {
             return $toolResponse;
         }
+        $schema = $options['structured_output'] ?? null;
+        $research = TestResearchStages::answer($messages, $schema instanceof StructuredOutputSchema ? $schema : null);
+        if (null !== $research) {
+            return $this->wrapChatText($research);
+        }
 
         $content = $this->generateContent($messages, $options);
         $tokenEstimate = (int) ceil(strlen($content) / 4);
