@@ -244,6 +244,33 @@ test('the service logs the check when it starts, and again only when the result 
   ])
 })
 
+test('a token the server refused shows in the next watched check', async () => {
+  const lines = []
+  const refusals = createRefusals()
+  const { fetchImpl } = synaplanAnswers(200, ALL_ON)
+  const server = createApp(config(), { plugin: {}, fetchImpl, refusals, log: () => {} })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const host = `127.0.0.1:${server.address().port}`
+  const watch = watchConnection(config(), { refusals, fetchImpl, log: (line) => lines.push(line), schedule: () => ({ unref() {} }) })
+  try {
+    await watch.run()
+    assert.deepEqual(lines, ['Synaplan check: OK. Synaplan at http://synaplan.test accepts this service.'])
+
+    await new Promise((resolve) => {
+      const ws = new WebSocket(`ws://${host}/transcribe?sessionId=standup`, { headers: { Authorization: 'Bearer wrong' } })
+      ws.on('unexpected-response', () => resolve())
+      ws.on('error', () => {})
+    })
+    await watch.run()
+
+    assert.equal(lines.length, 2)
+    assert.match(lines[1], /^Synaplan check: Jitsi's bridge called at .* with a token this service refused/)
+  } finally {
+    watch.stop()
+    server.close()
+  }
+})
+
 test('without a secret or a meeting app nothing is watched', async () => {
   const configs = [
     loadConfig({ SYNAPLAN_URL: 'http://synaplan.test', SYNAPLAN_API_KEY: 'sk', TRANSCRIBER_MODE: 'element' }),

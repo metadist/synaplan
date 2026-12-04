@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Routing;
 use App\Tests\Controller\AdminRoutesRequireAdminTest;
 use App\Tests\Controller\CrossAccountAccessTest;
 use App\Tests\Controller\InternalVoiceCallbackSignatureTest;
+use App\Tests\Controller\OwnedRecordsAccessTest;
 use App\Tests\Controller\ProjectAccessMatrixTest;
 use App\Tests\Controller\WidgetOwnerAccessTest;
 use App\Tests\Support\RouteAccessProbe;
@@ -32,6 +33,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         AdminRoutesRequireAdminTest::class,
         CrossAccountAccessTest::class,
         InternalVoiceCallbackSignatureTest::class,
+        OwnedRecordsAccessTest::class,
         ProjectAccessMatrixTest::class,
         WidgetOwnerAccessTest::class,
     ];
@@ -48,6 +50,11 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         'api_chats_shared' => 'Public by design: whoever holds the share token reads the shared chat.',
         'api_widget_export_formats' => 'Answers the fixed list of export formats and never reads the widget.',
         'api_widget_sessions_typing' => 'Retired no-op kept for old dashboard bundles; reads and writes nothing.',
+        'api_agent_templates_diff' => "The id names a catalog template, the same for everyone; the action finds only the caller's own install.",
+        'api_agent_templates_install' => "The id names a catalog template, the same for everyone; the action finds only the caller's own install.",
+        'api_agent_templates_update' => "The id names a catalog template, the same for everyone; the action finds only the caller's own install.",
+        'api_agent_templates_withdraw_review' => "The id names a catalog template, the same for everyone; the action finds only the caller's own install.",
+        'api_prompts_link_file' => 'The topic only names a folder; the action links only a file the caller owns.',
     ];
 
     public function testEveryRouteWithAPathVariableIsProbedExemptOrPending(): void

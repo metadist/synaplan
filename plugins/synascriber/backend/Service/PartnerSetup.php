@@ -14,6 +14,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 final readonly class PartnerSetup
 {
     private const RELEASE = '/^\d+\.\d+\.\d+$/';
+    /** OIDC_DISCOVERY_URL may name the discovery document itself; the kits need the issuer. */
+    private const DISCOVERY_DOCUMENT = '#/\.well-known/openid-configuration$#';
 
     public function __construct(
         #[Autowire(env: 'OIDC_DISCOVERY_URL')]
@@ -33,9 +35,16 @@ final readonly class PartnerSetup
     public function view(): array
     {
         return [
-            'issuer' => rtrim(trim($this->oidcIssuer), '/'),
+            'issuer' => $this->issuer(),
             'audience' => '' !== trim($this->bearerAudience) ? trim($this->bearerAudience) : trim($this->oidcClientId),
             'release' => 1 === preg_match(self::RELEASE, $this->appVersion) ? $this->appVersion : null,
         ];
+    }
+
+    private function issuer(): string
+    {
+        $url = rtrim(trim($this->oidcIssuer), '/');
+
+        return rtrim(preg_replace(self::DISCOVERY_DOCUMENT, '', $url) ?? $url, '/');
     }
 }

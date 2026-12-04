@@ -27,6 +27,11 @@ fail() {
   exit 1
 }
 
+# put() rewrites the file through a temporary copy that only its owner can
+# read (mktemp makes it 0600); an interrupted run removes it.
+TMP=''
+trap '[ -z "$TMP" ] || rm -f -- "$TMP"' EXIT
+
 [ -f "$ENV_FILE" ] || fail "no .env here. Run this in your docker-jitsi-meet folder."
 
 # The SYNAPLAN_ lines of the setup text. A value in <angle brackets> is a
@@ -58,9 +63,11 @@ put() {
   esac
   if [[ "$value" =~ ^[A-Za-z0-9._~:/@+=,%-]*$ ]]; then line="$name=$value"; else line="$name='$value'"; fi
   if grep -q "^$name=" "$ENV_FILE"; then
-    LINE=$line NAME=$name awk 'BEGIN { n = ENVIRON["NAME"] "=" } index($0, n) == 1 { print ENVIRON["LINE"]; next } { print }' "$ENV_FILE" >"$ENV_FILE.synaplan"
-    cat "$ENV_FILE.synaplan" >"$ENV_FILE"
-    rm -f "$ENV_FILE.synaplan"
+    TMP=$(mktemp "$ENV_FILE.XXXXXX")
+    LINE=$line NAME=$name awk 'BEGIN { n = ENVIRON["NAME"] "=" } index($0, n) == 1 { print ENVIRON["LINE"]; next } { print }' "$ENV_FILE" >"$TMP"
+    cat "$TMP" >"$ENV_FILE"
+    rm -f -- "$TMP"
+    TMP=''
   else
     printf '%s\n' "$line" >>"$ENV_FILE"
   fi

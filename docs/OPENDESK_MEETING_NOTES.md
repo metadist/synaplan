@@ -47,7 +47,7 @@ Also put `helmfile/opendesk/synascriber-client.yaml.gotmpl` into the openDesk en
 
 Apply the Synaplan release and the Jitsi release. In a meeting, click **Meeting notes**, pick a language, and speak.
 
-The charts own the meeting-notes settings here. Every apply writes the speech server, the languages, the default language, captions and the transcriber secret again, and the charts' subtitles service uses that same secret. So change these in the charts' values, not on **Admin → Meeting notes**. Do not press **Generate a secret** on that page: a new secret cuts off the charts' subtitles service until the next apply writes the charts' secret back.
+The charts own the meeting-notes settings here. Every apply writes the speech server, the languages, the default language, captions and the transcriber secret again, and the charts' subtitles service uses that same secret. So change these in the charts' values, not on **Admin → Meeting notes**. **Server type**, **Quality** and **Words to recognise** are not in the charts. Set them on that page, and use **Try it** there to hear the difference. Do not press **Generate a secret** on that page: a new secret cuts off the charts' subtitles service until the next apply writes the charts' secret back.
 
 ## Your own Jitsi
 
@@ -86,7 +86,7 @@ php bin/console app:plugin:install-verified-users synascriber
 
 Open **Admin → Meeting notes**.
 
-1. Under **Speech**, set **Speech-to-text server** to the address of Whisper, or of your speech service.
+1. Under **Speech**, set **Speech-to-text server** to the address of Whisper, or of your speech service. Check **Server type**, pick the languages, and press **Try it** to hear what the server makes of you. The other settings there are explained in the [plugin's README](../plugins/synascriber/README.md#speech-settings).
 2. Press **Generate a secret** under **Shared secret with the transcriber**. You can also type a long password of your own.
 3. Under **Jitsi**, turn on **Show the Meeting notes button in Jitsi**. Save.
 4. Under **Setup for your Jitsi administrator**, press **Copy the setup** and send the text.

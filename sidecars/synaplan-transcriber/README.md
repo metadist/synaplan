@@ -38,7 +38,7 @@ The Prosody module is in this image at `/app/prosody/mod_synascriber.lua`, so th
 | `SYNAPLAN_URL` | all | Synaplan's address, as this service reaches it |
 | `SYNAPLAN_TRANSCRIBER_SECRET` | all | **Shared secret with the transcriber** on Synaplan's **Admin → Meeting notes** page |
 | `TRANSCRIBER_HOST`, `TRANSCRIBER_PORT` | all | Where it listens. Default `0.0.0.0:8095` |
-| `TRANSCRIBER_LANGUAGE` | all | Language until a meeting says otherwise. Default `auto` |
+| `TRANSCRIBER_LANGUAGE` | all | Language until a meeting says otherwise: `auto` or a Whisper language code such as `de`, `en` or `yue`. Default `auto` |
 | `TRANSCRIBER_AUTH_TOKEN` | Jitsi | What Jicofo sends as `Authorization: Bearer …` |
 | `OPENTALK_CONTROLLER_URL`, `OPENTALK_SERVICE_KEY` | OpenTalk | The controller, and one of its service API keys as `id:secret` |
 | `OPENTALK_INIT_KEY` | OpenTalk | The key OpenTalk calls `/v1/init` with, as `id:secret` |

@@ -24,7 +24,28 @@ function copyKey(flags, which) {
   if (jitsi) return which === 'intro' ? 'intro' : 'empty'
   return which === 'intro' ? 'intro_off' : 'empty_off'
 }
-const LANGUAGES = { de: 'Deutsch', en: 'English', es: 'Español', fr: 'Français', tr: 'Türkçe' }
+// Whisper says "jw" for Javanese; the browser names it by its ISO code.
+const NAME_CODES = { jw: 'jv' }
+// Chromium has no names for these two.
+const MISSING_NAMES = { ba: 'Bashkir', bo: 'Tibetan' }
+let names = null
+
+/** A language's name in the page's language; "auto" has a name of its own. */
+function languageName(code) {
+  if (code === 'auto') return t('language_auto')
+  try {
+    if (!names || names.locale !== lang()) {
+      names = {
+        locale: lang(),
+        of: new Intl.DisplayNames([lang(), 'en'], { type: 'language', fallback: 'none' }),
+      }
+    }
+    const name = names.of.of(NAME_CODES[code] || code) || MISSING_NAMES[code]
+    return name ? name.charAt(0).toLocaleUpperCase(lang()) + name.slice(1) : code
+  } catch {
+    return code
+  }
+}
 const FIELD =
   'mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]'
 
@@ -71,7 +92,7 @@ function sessionsCard(list, flags) {
       }),
       h('span', {
         class: 'txt-secondary text-sm',
-        text: `${when} · ${LANGUAGES[s.language] || s.language} · ${s.folder}`,
+        text: `${when} · ${languageName(s.language)} · ${s.folder}`,
       }),
       h('span', { class: 'txt-secondary text-sm', text: t(`state_${s.state}`) }),
       s.received
@@ -158,7 +179,7 @@ function anchor(id, label) {
   return h('a', { href: `#${id}`, class: 'txt-primary text-sm underline', text: label })
 }
 
-function adminCard(base, status, onSaved, kit, notice = '') {
+function adminCard(base, status, onSaved, kit, speechUi, notice = '') {
   const s = status.settings
   const contacts = status.contacts || {}
   const card = h('section', { class: 'surface-card rounded-lg p-4 grid gap-4' }, [
@@ -174,7 +195,7 @@ function adminCard(base, status, onSaved, kit, notice = '') {
 
   const speech = checkLine(!!status.checks.speech, t('check_speech'))
   const stt = textField('syn-stt', t('stt_url'), s.stt_url, 'http://stt.example:8080')
-  const sttModel = textField('syn-stt-model', t('stt_model'), s.stt_model, 'whisper')
+  const sttFields = speechUi.serverFields(h, s, t, status.speech?.maxWords || 600)
   const transcriberSecret = passwordField('syn-transcriber-secret', t('transcriber_secret'))
   const generatedNote = h('p', { class: 'txt-secondary text-sm', role: 'status' })
   const generate = h('button', {
@@ -190,23 +211,17 @@ function adminCard(base, status, onSaved, kit, notice = '') {
   })
   const share = checkBox('syn-share', t('share'), !!s.share_with_participants)
   const captions = checkBox('syn-captions', t('captions'), s.captions !== false)
-  const langs = Object.keys(LANGUAGES).map((code) => {
-    const box = h('input', { type: 'checkbox', value: code, id: `syn-lang-${code}` })
-    box.checked = s.languages.includes(code)
-    return h(
-      'label',
-      { class: 'inline-flex items-center gap-1 mr-3 txt-primary text-sm', for: `syn-lang-${code}` },
-      [box, h('span', { text: LANGUAGES[code] })]
-    )
-  })
-  const defLang = h(
-    'select',
-    { class: FIELD, id: 'syn-def-lang' },
-    Object.entries(LANGUAGES).map(([code, name]) => {
-      const option = h('option', { value: code, text: name })
-      if (code === s.default_language) option.selected = true
-      return option
-    })
+  const picker = speechUi.languagePicker(h, s, t, status.speech?.languages || [], languageName)
+  const trial = speechUi.tryCard(
+    h,
+    base,
+    t,
+    () => ({
+      language: picker.values().default_language || 'auto',
+      stt_url: stt.input.value,
+      ...sttFields.values(),
+    }),
+    languageName
   )
   const folder = textField('syn-folder', t('default_folder'), s.default_folder, '')
   folder.input.maxLength = 64
@@ -259,7 +274,7 @@ function adminCard(base, status, onSaved, kit, notice = '') {
       h('p', { class: 'txt-secondary text-sm', text: t('section_speech_help') }),
       speech,
       stt.node,
-      sttModel.node,
+      ...sttFields.nodes,
       h('p', {
         class: 'txt-secondary text-sm',
         text: `${t('stt_api_key')}: ${s.stt_api_key ? t('secret_set') : t('secret_none')}`,
@@ -267,16 +282,8 @@ function adminCard(base, status, onSaved, kit, notice = '') {
       secretLine(!!s.transcriber_secret, t('transcriber_secret')),
       transcriberSecret.node,
       h('div', { class: 'flex flex-wrap items-center gap-3' }, [generate, generatedNote]),
-      h('div', {}, [
-        h('div', { class: 'txt-secondary text-sm', text: t('languages') }),
-        h('div', { class: 'mt-1' }, langs),
-      ]),
-      h('label', {
-        class: 'txt-secondary text-sm',
-        for: 'syn-def-lang',
-        text: t('default_language'),
-      }),
-      defLang,
+      picker.node,
+      trial,
       folder.node,
       share.node,
       captions.node,
@@ -346,15 +353,11 @@ function adminCard(base, status, onSaved, kit, notice = '') {
       share_with_participants: share.input.checked,
       captions: captions.input.checked,
       opentalk_enabled: opentalk.input.checked,
-      languages: langs
-        .map((l) => l.querySelector('input'))
-        .filter((b) => b.checked)
-        .map((b) => b.value),
-      default_language: defLang.value,
+      ...picker.values(),
+      ...sttFields.values(),
       default_folder: folder.input.value,
       jitsi_url: jitsi.input.value,
       stt_url: stt.input.value,
-      stt_model: sttModel.input.value,
       prosody_url: prosody.input.value,
     }
     if (transcriberSecret.input.value !== '')
@@ -374,9 +377,9 @@ function adminCard(base, status, onSaved, kit, notice = '') {
   return card
 }
 
-/** setup.js, at the same version as this file, so a cached copy never mixes in. */
-async function loadKit() {
-  const url = new URL('./setup.js', import.meta.url)
+/** A module next to this file, at the same version, so a cached copy never mixes in. */
+async function loadModule(name) {
+  const url = new URL(`./${name}`, import.meta.url)
   url.search = new URL(import.meta.url).search
   return import(url.href)
 }
@@ -413,7 +416,11 @@ export default {
     root.appendChild(list)
 
     if (mine.data.admin) {
-      const [status, kit] = await Promise.all([call(base, 'GET', '/admin/status'), loadKit()])
+      const [status, kit, speechUi] = await Promise.all([
+        call(base, 'GET', '/admin/status'),
+        loadModule('setup.js'),
+        loadModule('speech.js'),
+      ])
       if (status.ok) {
         const slot = h('div')
         const draw = (data, notice = '') => {
@@ -422,7 +429,7 @@ export default {
           flags.opentalk = !!settings.opentalk_enabled
           showList()
           slot.innerHTML = ''
-          slot.appendChild(adminCard(base, data, draw, kit, notice))
+          slot.appendChild(adminCard(base, data, draw, kit, speechUi, notice))
         }
         draw(status.data)
         root.appendChild(slot)
