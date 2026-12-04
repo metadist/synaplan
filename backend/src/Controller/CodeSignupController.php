@@ -57,7 +57,7 @@ final class CodeSignupController extends AbstractController
                 properties: [new OA\Property(property: 'success', type: 'boolean', example: true)]
             )),
             new OA\Response(response: 400, description: 'The code cannot be used (SIGNUP_CODE_INVALID) or the human check failed (SIGNUP_CHALLENGE_FAILED)'),
-            new OA\Response(response: 404, description: 'Pay first is not active on this installation (CODE_SIGNUP_OFF)'),
+            new OA\Response(response: 404, description: 'Pay first is not active on this installation, or self-sign-up is off (CODE_SIGNUP_OFF)'),
             new OA\Response(response: 415, description: 'The body must be sent as application/json (CODE_SIGNUP_JSON_REQUIRED)'),
             new OA\Response(response: 429, description: 'Too many requests from this connection or for this address (CODE_SIGNUP_RATE_LIMITED)'),
         ]
@@ -103,7 +103,7 @@ final class CodeSignupController extends AbstractController
                 ]
             )),
             new OA\Response(response: 400, description: 'The link is unknown, expired or already used (CODE_SIGNUP_INVALID), or the address signs in through an organisation (CODE_SIGNUP_EXTERNAL)'),
-            new OA\Response(response: 403, description: 'This install only accepts new accounts through its public edge (SIGNUP_EDGE_REQUIRED). An address that already has an account still signs in.'),
+            new OA\Response(response: 403, description: 'Self-sign-up is off (SIGNUP_CLOSED), or this install only accepts new accounts through its public edge (SIGNUP_EDGE_REQUIRED). An address that already has an account still signs in.'),
             new OA\Response(response: 415, description: 'The body must be sent as application/json (CODE_SIGNUP_JSON_REQUIRED)'),
         ]
     )]
@@ -158,6 +158,7 @@ final class CodeSignupController extends AbstractController
     /**
      * Asking for a link needs pay first. Opening a link that was already
      * sent does not: the invitation was accepted while the switch was on.
+     * Self-sign-up switched off still refuses a new account (CodeSignup).
      * JSON only, so a cross-site form cannot plant a session.
      */
     private function gate(Request $request, bool $requireActive): ?JsonResponse
