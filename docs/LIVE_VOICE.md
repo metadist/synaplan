@@ -47,7 +47,7 @@ Connect to `wsUrl`. Send PCM16 mono as binary frames at `audio.inRate`. Send tex
 | `{ "type": "unmute" }` | Send audio again |
 | `{ "type": "interrupt" }` | Barge in |
 | `{ "type": "artifact_shown", "messageId" }` | The result of a render is on the screen; the voice may say it is ready |
-| `{ "type": "text", "id", "text", "fileIds" }` | A message the person typed into the call, with the ids of files they uploaded first. See "Typing in a call" |
+| `{ "type": "text", "id", "text", "fileIds", "quote", "folder" }` | A message the person typed into the call, with the ids of files they uploaded first. `quote` (`text`, `messageId`) and `folder` are optional. See "Typing in a call" |
 | `{ "type": "end" }` | The person hung up |
 | `{ "type": "ping" }` | Asks whether the sidecar is still there. Sent only after `ready` carried `heartbeat: true` |
 
@@ -112,7 +112,15 @@ An accepted message goes to `POST /internal/voice/sessions/{id}/delegate` with `
 
 The answer is handed to the voice to say: GPT-Live gets `session.commentary.append` with `delegation_id: null`, GPT-Realtime a system item and `response.create`. Gemini Live, xAI and compatible endpoints cannot be handed a sentence, so the sidecar writes the answer into the chat as an assistant transcript (`answer: true`) and the call keeps listening. A typed message does not interrupt a reply that is being spoken.
 
-The model, reasoning level, tool badge, knowledge folder and quote of the composer are not carried over the socket. A typed message in a call uses the person's defaults, like a spoken one.
+Three choices of the composer travel with a typed message:
+
+- A tool badge (web search, picture, video) is sent as the command in front of the text (`/search`, `/pic`, `/vid`), the way the chat sends it.
+- A quoted passage is sent as `quote` with up to 1,000 characters and the id of the message it is from. Synaplan keeps the id only when that message is the caller's and in the chat of the call; otherwise the passage is used as text alone.
+- The knowledge folder is sent as `folder` (up to 128 characters). The search stays inside the caller's own files. A chat that belongs to a project keeps the project's folder, and the choice is ignored.
+
+The sidecar refuses a message whose quote or folder is malformed (`invalid`). A spoken question carries none of the three. The model and the reasoning level are not carried: a typed message in a call uses the person's defaults, like a spoken one, so the composer hides both choices while a call runs.
+
+On a phone the call screen shows the typed message as soon as the sidecar took it, then together with its answer, until a newer answer replaces both.
 
 ## Direct connection
 

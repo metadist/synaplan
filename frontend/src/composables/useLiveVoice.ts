@@ -80,7 +80,8 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   const shownArtifacts = createArtifactShownTracker(history, () => audio)
   const typed = createTypedTurns({
     session: () => audio,
-    show: (text, files) => showTyped(history, incognito.active, text, files, spokenLocalIds),
+    show: (text, files, bubble) =>
+      showTyped(history, incognito.active, text, files, spokenLocalIds, bubble),
     bind: (localId, messageId) => bindTyped(history, localId, messageId),
     refused: (why) => notifyError(t(`chatInput.liveVoice.typed.${why}`)),
   })

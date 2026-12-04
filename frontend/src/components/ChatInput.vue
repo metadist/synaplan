@@ -336,9 +336,9 @@
                   <ToolsDropdown
                     :active-command="activeTool"
                     :thinking-enabled="thinkingEnabled"
-                    :has-reasoning-levels="reasoningLevels.length > 0"
+                    :has-reasoning-levels="reasoningLevels.length > 0 && !liveCall"
                     :voice-reply="voiceReply"
-                    :supports-reasoning="supportsReasoning"
+                    :supports-reasoning="supportsReasoning && !liveCall"
                     :enhance-enabled="enhanceEnabled"
                     :enhance-loading="enhanceLoading"
                     :enhance-available="message.trim().length > 0"
@@ -405,6 +405,7 @@
               data-tour="chat-model"
             >
               <ModelDropdown
+                v-if="!liveCall"
                 v-model="selectedModelId"
                 v-model:reasoning-effort="reasoningEffort"
                 class="min-w-0"
@@ -564,6 +565,7 @@ import LiveVoicePanel from '@/components/chat/LiveVoicePanel.vue'
 import LiveMuteIcon from '@/components/chat/LiveMuteIcon.vue'
 import type { LiveVoiceStageState } from '@/services/liveVoice/orb'
 import { liveStatusKeys } from '@/services/liveVoice/status'
+import { composeTyped } from '@/services/liveVoice/typedTurns'
 import LiveVoiceConsentDialog from '@/components/chat/LiveVoiceConsentDialog.vue'
 import { speechFailureMessageKey } from '@/utils/speechFailure'
 import { WebSpeechService, isWebSpeechSupported } from '@/services/webSpeechService'
@@ -1451,7 +1453,11 @@ const sendMessage = async () => {
     ...(summarizeArmed.value ? { language: summarizeLanguage.value } : {}),
   }
   if (!liveCall.value) emit('send', messageToSend, options)
-  else if (!(await liveSendTyped(query, uploadedFiles.value))) return
+  else {
+    const typed = composeTyped(query, activeTool.value, props.quote, selectedGroupKey.value)
+    if (!(await liveSendTyped(typed.text, uploadedFiles.value, typed.composer, typed.bubble)))
+      return
+  }
   disarmSummarize()
   message.value = ''
   uploadedFiles.value = []

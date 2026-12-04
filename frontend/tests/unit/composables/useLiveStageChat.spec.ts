@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useHistoryStore } from '@/stores/history'
-import { noteLiveAnswer } from '@/services/liveVoice/answers'
+import { noteLiveAnswer, noteLiveTyped } from '@/services/liveVoice/answers'
 import type { LiveStageMediaItem } from '@/utils/liveStageMedia'
 
 vi.mock('@/services/api', () => ({ chatApi: {} }))
@@ -23,7 +23,11 @@ describe('useLiveStageChat', () => {
     const live = ref(false)
     const media = ref<LiveStageMediaItem[]>([])
     const onShown = vi.fn()
-    const { shown: chat, answerId } = useLiveStageChat(
+    const {
+      shown: chat,
+      answerId,
+      rows,
+    } = useLiveStageChat(
       () => live.value,
       computed(() => media.value),
       onShown
@@ -35,7 +39,14 @@ describe('useLiveStageChat', () => {
       noteLiveAnswer(id)
       return id
     }
-    return { store, live, media, onShown, chat, answerId, answer }
+    /** A message the person typed into the call. */
+    const typed = (content: string) => {
+      store.addMessage('user', [{ type: 'text', content }])
+      const id = store.messages.at(-1)?.id ?? ''
+      noteLiveTyped(id)
+      return id
+    }
+    return { store, live, media, onShown, chat, answerId, rows, answer, typed }
   }
 
   it('keeps the chat away until Synaplan has answered in this conversation', async () => {
@@ -54,6 +65,37 @@ describe('useLiveStageChat', () => {
 
     expect(chat.value).toBe(true)
     expect(onShown).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a typed message at once, then with its answer, until a newer answer comes', async () => {
+    const { live, onShown, chat, rows, answer, typed } = setup()
+    live.value = true
+    await nextTick()
+
+    const question = typed('What is in my notes?')
+    await nextTick()
+    expect(chat.value).toBe(true)
+    expect(onShown).toHaveBeenCalledTimes(1)
+    expect([...(rows.value ?? [])]).toEqual([question])
+
+    const reply = answer('Three entries about the kitchen.')
+    await nextTick()
+    expect([...(rows.value ?? [])].sort()).toEqual([question, reply].sort())
+
+    const spoken = answer('The answer to something said aloud.')
+    await nextTick()
+    expect([...(rows.value ?? [])]).toEqual([spoken])
+  })
+
+  it('does not pair a waiting typed message with the answer to an older question', async () => {
+    const { live, rows, answer, typed } = setup()
+    live.value = true
+    await nextTick()
+    answer('An older answer.')
+    const question = typed('And now this?')
+    await nextTick()
+
+    expect([...(rows.value ?? [])]).toEqual([question])
   })
 
   it('gives way to a picture on the stage and comes back after it', async () => {

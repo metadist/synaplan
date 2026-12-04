@@ -217,7 +217,7 @@
           <template v-for="(group, groupIndex) in groupedMessages" :key="groupIndex">
             <div
               class="flex items-center justify-center my-4"
-              :class="{ 'max-md:hidden': liveStageAnswer }"
+              :class="{ 'max-md:hidden': liveStageRows }"
               data-testid="item-message-group"
             >
               <div class="px-4 py-1.5 surface-chip text-xs font-medium txt-secondary">
@@ -228,7 +228,7 @@
               v-for="message in group.messages"
               :key="message.id"
               :class="
-                liveStageAnswer && message.id !== liveStageAnswer ? 'max-md:hidden' : 'contents'
+                liveStageRows && !liveStageRows.has(message.id) ? 'max-md:hidden' : 'contents'
               "
             >
               <ChatMessage
@@ -1324,7 +1324,7 @@ const isEmptyLanding = computed(
 // welcome cards step aside until the first words arrive.
 const liveStage = computed(() => chatInputRef.value?.liveStage ?? null)
 const liveStageMedia = useLiveStageMedia(() => liveStage.value !== null)
-const { shown: liveStageChat, answerId: liveStageAnswer } = useLiveStageChat(
+const { shown: liveStageChat, rows: liveStageRows } = useLiveStageChat(
   () => liveStage.value !== null,
   liveStageMedia,
   () => scrollToBottom(true)

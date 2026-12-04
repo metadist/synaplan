@@ -43,6 +43,43 @@ final class VoiceLiveQuestionTest extends TestCase
         self::assertCount(VoiceLiveQuestion::MAX_FILES, $question->fileIds);
     }
 
+    public function testATypedMessageCarriesTheQuoteAndTheFolderOfTheComposer(): void
+    {
+        $question = VoiceLiveQuestion::fromBody([
+            'question' => 'What does this mean?',
+            'typed' => true,
+            'quote' => ['text' => '  '.str_repeat('q', VoiceLiveQuestion::MAX_QUOTE_LENGTH + 20), 'messageId' => 41],
+            'folder' => 'Contracts 2026',
+        ]);
+
+        self::assertSame(VoiceLiveQuestion::MAX_QUOTE_LENGTH, mb_strlen((string) $question->quotedText));
+        self::assertSame(41, $question->quotedMessageId);
+        self::assertSame('Contracts 2026', $question->ragGroupKey);
+    }
+
+    public function testAQuoteOrFolderThatCannotBeUsedIsLeftOut(): void
+    {
+        $noText = VoiceLiveQuestion::fromBody(['question' => 'Hi', 'typed' => true, 'quote' => ['text' => '  ', 'messageId' => 41]]);
+        self::assertNull($noText->quotedText);
+        self::assertNull($noText->quotedMessageId);
+
+        $badSource = VoiceLiveQuestion::fromBody(['question' => 'Hi', 'typed' => true, 'quote' => ['text' => 'a passage', 'messageId' => '41']]);
+        self::assertSame('a passage', $badSource->quotedText);
+        self::assertNull($badSource->quotedMessageId);
+
+        foreach ([7, ['x'], '', "two\nlines", str_repeat('f', VoiceLiveQuestion::MAX_FOLDER_LENGTH + 1)] as $folder) {
+            self::assertNull(VoiceLiveQuestion::fromBody(['question' => 'Hi', 'typed' => true, 'folder' => $folder])->ragGroupKey);
+        }
+    }
+
+    public function testASpokenQuestionTakesNeitherQuoteNorFolder(): void
+    {
+        $question = VoiceLiveQuestion::fromBody(['question' => 'Hi', 'quote' => ['text' => 'a passage'], 'folder' => 'Contracts']);
+
+        self::assertNull($question->quotedText);
+        self::assertNull($question->ragGroupKey);
+    }
+
     public function testFilesAloneAreAMessageAndNothingAtAllIsNot(): void
     {
         self::assertFalse(VoiceLiveQuestion::fromBody(['question' => '', 'typed' => true, 'fileIds' => [3]])->isEmpty());

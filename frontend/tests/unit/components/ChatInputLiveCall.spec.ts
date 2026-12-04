@@ -201,7 +201,12 @@ describe('ChatInput in a live conversation', () => {
     await wrapper.get(SEND_BUTTON).trigger('click')
     await flushPromises()
 
-    expect(live.sendTyped).toHaveBeenCalledWith('What is in my notes?', [])
+    expect(live.sendTyped).toHaveBeenCalledWith(
+      'What is in my notes?',
+      [],
+      {},
+      { text: 'What is in my notes?', tool: null, quote: null }
+    )
     expect(wrapper.emitted('send')).toBeUndefined()
     expect((wrapper.get(INPUT).element as HTMLTextAreaElement).value).toBe('')
     expect(live.end).not.toHaveBeenCalled()
@@ -216,8 +221,25 @@ describe('ChatInput in a live conversation', () => {
     await wrapper.get(SEND_BUTTON).trigger('click')
     await flushPromises()
 
-    expect(live.sendTyped).toHaveBeenCalledWith('And the second file?', [])
+    expect(live.sendTyped.mock.calls[0]?.[0]).toBe('And the second file?')
     expect(wrapper.emitted('stop')).toBeUndefined()
+  })
+
+  it('sends the quoted passage with the message and hides the model choice', async () => {
+    const wrapper = await call()
+    await wrapper.setProps({ quote: { text: 'the passage', messageId: 41 } })
+    await wrapper.get(INPUT).setValue('What does this mean?')
+    await wrapper.get(SEND_BUTTON).trigger('click')
+    await flushPromises()
+
+    expect(live.sendTyped).toHaveBeenCalledWith(
+      'What does this mean?',
+      [],
+      { quote: { text: 'the passage', messageId: 41 } },
+      { text: 'What does this mean?', tool: null, quote: { text: 'the passage', messageId: 41 } }
+    )
+    expect(wrapper.emitted('clearQuote')).toHaveLength(1)
+    expect(wrapper.findComponent({ name: 'ModelDropdown' }).exists()).toBe(false)
   })
 
   it('keeps the text when the call did not take the message', async () => {

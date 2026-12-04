@@ -101,6 +101,16 @@ export function storedFrame(role, json, text) {
   return { type: 'stored', role, messageId, text }
 }
 
+/** What Synaplan is told about a typed message besides its text. */
+export function typedBody(typed) {
+  return {
+    typed: true,
+    fileIds: typed.fileIds,
+    ...(typed.quote ? { quote: typed.quote } : {}),
+    ...(typed.folder ? { folder: typed.folder } : {}),
+  }
+}
+
 /** The chat row a typed message became. It may hold files and no text. */
 export function typedStoredFrame(json, id) {
   const messageId = json?.messageId
@@ -388,7 +398,7 @@ export function handleConnection(socket, request, deps) {
     try {
       const result = await post(
         `/internal/voice/sessions/${sessionId}/delegate`,
-        { question, ...(say ? { stream: true } : {}), ...(typed ? { typed: true, fileIds: typed.fileIds } : {}) },
+        { question, ...(say ? { stream: true } : {}), ...(typed ? typedBody(typed) : {}) },
         DELEGATE_TIMEOUT_MS,
         say ? (line) => {
           if (line?.type !== 'say' || typeof line.text !== 'string' || line.text === '') return

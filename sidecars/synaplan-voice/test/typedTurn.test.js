@@ -5,8 +5,8 @@ import { WebSocket } from 'ws'
 import { createMockAdapter } from '../src/adapters/mock.js'
 import { liveAnswer, ANNOUNCE_EVENT_PREFIX } from '../src/adapters/openai.js'
 import { createServer } from '../src/server.js'
-import { typedStoredFrame } from '../src/session.js'
-import { readTypedTurn, typedResult, TYPED_FILES_MAX, TYPED_TEXT_MAX } from '../src/typedTurn.js'
+import { typedBody, typedStoredFrame } from '../src/session.js'
+import { readTypedTurn, typedResult, TYPED_FILES_MAX, TYPED_FOLDER_MAX, TYPED_QUOTE_MAX, TYPED_TEXT_MAX } from '../src/typedTurn.js'
 
 const SECRET = 'test-secret'
 const TICKET = 'eyJhbGciOiJIUzI1NiJ9.eyJzaWQiOjd9.c2lnbmF0dXJl'
@@ -28,6 +28,26 @@ test('a typed message that cannot be used is refused, not repaired', () => {
   assert.equal(readTypedTurn({ type: 'text', text: 'a'.repeat(TYPED_TEXT_MAX) }).error, undefined)
   for (const fileIds of ['12', [0], [-4], [1.5], ['7'], [null], [Number.MAX_SAFE_INTEGER + 1], Array.from({ length: TYPED_FILES_MAX + 1 }, (_, i) => i + 1)]) {
     assert.deepEqual(readTypedTurn({ type: 'text', id: 'x', text: 'Hi', fileIds }), { id: 'x', error: 'invalid' })
+  }
+})
+
+test('a typed message carries the quote and the knowledge folder of the composer', () => {
+  const turn = readTypedTurn({ text: 'What does this mean?', quote: { text: '  the passage  ', messageId: 41 }, folder: 'Contracts 2026' })
+  assert.deepEqual(turn.quote, { text: 'the passage', messageId: 41 })
+  assert.equal(turn.folder, 'Contracts 2026')
+  assert.deepEqual(readTypedTurn({ text: 'Hi', quote: { text: 'no source' } }).quote, { text: 'no source' })
+  assert.deepEqual(readTypedTurn({ text: 'Hi', quote: null, folder: '' }), { id: '', text: 'Hi', fileIds: [] })
+  assert.deepEqual(typedBody(turn), { typed: true, fileIds: [], quote: { text: 'the passage', messageId: 41 }, folder: 'Contracts 2026' })
+  assert.deepEqual(typedBody({ fileIds: [3] }), { typed: true, fileIds: [3] })
+})
+
+test('a quote or folder that cannot be used refuses the message', () => {
+  const quotes = ['text', [], {}, { text: 7 }, { text: '   ' }, { text: 'a'.repeat(TYPED_QUOTE_MAX + 1) }, { text: 'ok', messageId: 0 }, { text: 'ok', messageId: '41' }, { text: 'ok', messageId: 1.5 }]
+  for (const quote of quotes) {
+    assert.deepEqual(readTypedTurn({ id: 'x', text: 'Hi', quote }), { id: 'x', error: 'invalid' })
+  }
+  for (const folder of [7, {}, 'a'.repeat(TYPED_FOLDER_MAX + 1), 'two\nlines']) {
+    assert.deepEqual(readTypedTurn({ id: 'x', text: 'Hi', folder }), { id: 'x', error: 'invalid' })
   }
 })
 

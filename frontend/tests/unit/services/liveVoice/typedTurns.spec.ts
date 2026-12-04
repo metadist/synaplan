@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   bindTyped,
+  composeTyped,
   createTypedTurns,
   readTypedFrame,
   showTyped,
@@ -174,6 +175,76 @@ describe('typed message frames', () => {
     socket.readyState = WebSocket.CLOSED
     expect(controls.sendText('a-2', 'Hello', [])).toBe(false)
     expect(socket.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('puts the quote and the knowledge folder beside the text', () => {
+    const socket = { readyState: WebSocket.OPEN, send: vi.fn() }
+    const controls = liveVoiceControls(socket as unknown as WebSocket)
+    const quote = { text: 'the passage', messageId: 41 }
+
+    controls.sendText('a-1', 'Hello', [], { quote, folder: 'Contracts' })
+
+    expect(JSON.parse(socket.send.mock.calls[0]?.[0] as string)).toEqual({
+      type: 'text',
+      id: 'a-1',
+      text: 'Hello',
+      fileIds: [],
+      quote,
+      folder: 'Contracts',
+    })
+  })
+})
+
+describe('what the composer adds to a typed message', () => {
+  it('sends a tool as the command in front of the text and shows it as a badge', () => {
+    const typed = composeTyped('a fox in the snow', 'pic', null, null)
+
+    expect(typed.text).toBe('/pic a fox in the snow')
+    expect(typed.composer).toEqual({})
+    expect(typed.bubble).toEqual({
+      text: 'a fox in the snow',
+      tool: { command: 'pic', label: 'Image Generation', icon: 'mdi:image' },
+      quote: null,
+    })
+    expect(composeTyped('weather in Berlin', 'search', null, null).text).toBe(
+      '/search weather in Berlin'
+    )
+  })
+
+  it('carries the quote and the folder, and nothing for an empty choice', () => {
+    const typed = composeTyped('What does this mean?', null, { text: ' the passage ' }, 'Contracts')
+
+    expect(typed.text).toBe('What does this mean?')
+    expect(typed.composer).toEqual({ quote: { text: 'the passage' }, folder: 'Contracts' })
+    expect(composeTyped('Hi', null, { text: '  ' }, '').composer).toEqual({})
+    expect(composeTyped('Hi', 'unknown', undefined, undefined).text).toBe('Hi')
+  })
+
+  it('hands both to the socket and to the bubble', async () => {
+    const sent: unknown[] = []
+    const shown: unknown[] = []
+    const turns = createTypedTurns({
+      session: () => ({
+        sendText: (id, text, _fileIds, composer) => {
+          sent.push({ id, text, composer })
+          return true
+        },
+      }),
+      show: (_text, _files, bubble) => {
+        shown.push(bubble)
+        return 'local-1'
+      },
+      bind: () => {},
+      refused: () => {},
+    })
+    const typed = composeTyped('a fox', 'pic', { text: 'the passage', messageId: 41 }, null)
+    const result = turns.send(typed.text, [], typed.composer, typed.bubble)
+    const id = (sent[0] as { id: string }).id
+    turns.onFrame({ type: 'text_result', id, accepted: true, reason: 'failed' })
+
+    expect(await result).toBe(true)
+    expect(sent[0]).toMatchObject({ text: '/pic a fox', composer: typed.composer })
+    expect(shown).toEqual([typed.bubble])
   })
 })
 

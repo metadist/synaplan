@@ -2,6 +2,8 @@ import { ref, type Ref } from 'vue'
 import type { UploadedFile } from '@/components/chat/composerAttachment'
 import type { Message, MessageFile, Part } from '@/stores/history'
 import { createUuid } from '@/utils/uuid'
+import { noteLiveTyped } from './answers'
+import type { TypedComposer } from './control'
 
 /** The limits the voice sidecar enforces; checked here first so the person hears why. */
 export const TYPED_TEXT_MAX = 32_000
@@ -51,9 +53,60 @@ export function typedTurnFiles(files: readonly UploadedFile[]): MessageFile[] {
   }))
 }
 
+type TypedTool = { command: string; label: string; icon: string }
+
+/** The tool badges a typed message can carry, as the chat draws them. */
+const TOOLS: Record<string, Omit<TypedTool, 'command'>> = {
+  search: { label: 'Web Search', icon: 'mdi:web' },
+  pic: { label: 'Image Generation', icon: 'mdi:image' },
+  vid: { label: 'Video Generation', icon: 'mdi:video' },
+}
+
+/** How the person's own bubble looks: the text without the tool's command, and the badge. */
+export interface TypedBubble {
+  text: string
+  tool: TypedTool | null
+  quote: { text: string; messageId?: number } | null
+}
+
+/**
+ * Turns the composer's state into what goes to the call and what the bubble
+ * shows. A tool travels as the command in front of the text, the way the
+ * chat sends it; the quote and the knowledge folder travel beside it.
+ */
+export function composeTyped(
+  query: string,
+  tool: string | null,
+  quote: { text: string; messageId?: number } | null | undefined,
+  folder: string | null | undefined
+): { text: string; composer: TypedComposer; bubble: TypedBubble } {
+  const known = tool !== null && tool in TOOLS
+  const quoted = quote?.text.trim()
+    ? { text: quote.text.trim(), ...(quote.messageId ? { messageId: quote.messageId } : {}) }
+    : null
+  return {
+    text: known ? `/${tool} ${query}`.trim() : query,
+    composer: { ...(quoted ? { quote: quoted } : {}), ...(folder ? { folder } : {}) },
+    bubble: { text: query, tool: known ? { command: tool, ...TOOLS[tool] } : null, quote: quoted },
+  }
+}
+
 interface TypedHistory {
   messages: Message[]
-  addMessage: (role: 'user' | 'assistant', parts: Part[], files?: MessageFile[]) => void
+  addMessage: (
+    role: 'user' | 'assistant',
+    parts: Part[],
+    files?: MessageFile[],
+    provider?: string,
+    modelLabel?: string,
+    againData?: undefined,
+    backendMessageId?: number,
+    originalMessageId?: number,
+    webSearch?: { enabled?: boolean } | null,
+    tool?: TypedTool | null,
+    quotedText?: string | null,
+    quotedMessageId?: number | null
+  ) => void
 }
 
 /**
@@ -65,16 +118,29 @@ export function showTyped(
   incognito: boolean,
   text: string,
   files: MessageFile[],
-  callIds: Set<string>
+  callIds: Set<string>,
+  bubble: TypedBubble = { text, tool: null, quote: null }
 ): string | null {
   if (incognito) return null
   history.addMessage(
     'user',
-    [{ type: 'text', content: text }],
-    files.length > 0 ? files : undefined
+    bubble.text === '' ? [] : [{ type: 'text', content: bubble.text }],
+    files.length > 0 ? files : undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    bubble.tool?.command === 'search' ? { enabled: true } : null,
+    bubble.tool,
+    bubble.quote?.text ?? null,
+    bubble.quote?.messageId ?? null
   )
   const id = history.messages[history.messages.length - 1]?.id ?? null
-  if (id !== null) callIds.add(id)
+  if (id !== null) {
+    callIds.add(id)
+    noteLiveTyped(id)
+  }
   return id
 }
 
@@ -86,12 +152,33 @@ export function bindTyped(history: TypedHistory, localId: string, messageId: num
 }
 
 export interface TypedTurnDeps {
-  session: () => { sendText: (id: string, text: string, fileIds: number[]) => boolean } | null
+  session: () => {
+    sendText: (id: string, text: string, fileIds: number[], composer?: TypedComposer) => boolean
+  } | null
   /** Draws the person's bubble and returns its local id, or null when nothing is drawn. */
-  show: (text: string, files: MessageFile[]) => string | null
+  show: (text: string, files: MessageFile[], bubble?: TypedBubble) => string | null
   /** The bubble now has its chat row. */
   bind: (localId: string, messageId: number) => void
   refused: (reason: TypedRefusal) => void
+}
+
+/** Why a message cannot go out, checked before the sidecar is asked. */
+function typedProblem(text: string, files: number): TypedRefusal | null {
+  if (text === '' && files === 0) return 'invalid'
+  if ([...text].length > TYPED_TEXT_MAX) return 'too_long'
+  return files > TYPED_FILES_MAX ? 'too_many_files' : null
+}
+
+interface TypedTurns {
+  typing: Ref<boolean>
+  send: (
+    text: string,
+    files: readonly UploadedFile[],
+    composer?: TypedComposer,
+    bubble?: TypedBubble
+  ) => Promise<boolean>
+  onFrame: (frame: LiveTypedFrame) => void
+  reset: () => void
 }
 
 /**
@@ -100,17 +187,13 @@ export interface TypedTurnDeps {
  * `send` resolves true once the sidecar took the message, so the composer
  * is only cleared for a message that really went out.
  */
-export function createTypedTurns(deps: TypedTurnDeps): {
-  typing: Ref<boolean>
-  send: (text: string, files: readonly UploadedFile[]) => Promise<boolean>
-  onFrame: (frame: LiveTypedFrame) => void
-  reset: () => void
-} {
+export function createTypedTurns(deps: TypedTurnDeps): TypedTurns {
   const typing = ref(false)
   let open: {
     id: string
     text: string
     files: MessageFile[]
+    bubble?: TypedBubble
     localId: string | null
     settle: ((sent: boolean) => void) | null
   } | null = null
@@ -130,18 +213,16 @@ export function createTypedTurns(deps: TypedTurnDeps): {
     deps.refused(reason)
   }
 
-  function send(text: string, files: readonly UploadedFile[]): Promise<boolean> {
+  function send(
+    text: string,
+    files: readonly UploadedFile[],
+    composer: TypedComposer = {},
+    bubble?: TypedBubble
+  ): Promise<boolean> {
     if (typing.value) return Promise.resolve(false)
     const trimmed = text.trim()
     const ready = files.filter((file) => !file.processing)
-    const problem: TypedRefusal | null =
-      trimmed === '' && ready.length === 0
-        ? 'invalid'
-        : [...trimmed].length > TYPED_TEXT_MAX
-          ? 'too_long'
-          : ready.length > TYPED_FILES_MAX
-            ? 'too_many_files'
-            : null
+    const problem = typedProblem(trimmed, ready.length)
     if (problem !== null) {
       if (problem !== 'invalid') deps.refused(problem)
       return Promise.resolve(false)
@@ -151,14 +232,22 @@ export function createTypedTurns(deps: TypedTurnDeps): {
     const sent = deps.session()?.sendText(
       id,
       trimmed,
-      ready.map((file) => file.file_id)
+      ready.map((file) => file.file_id),
+      composer
     )
     if (sent !== true) {
       refuse('failed')
       return Promise.resolve(false)
     }
     return new Promise((resolve) => {
-      open = { id, text: trimmed, files: typedTurnFiles(ready), localId: null, settle: resolve }
+      open = {
+        id,
+        text: trimmed,
+        files: typedTurnFiles(ready),
+        bubble,
+        localId: null,
+        settle: resolve,
+      }
       acceptTimer = setTimeout(() => refuse('failed'), ACCEPT_MS)
     })
   }
@@ -171,7 +260,7 @@ export function createTypedTurns(deps: TypedTurnDeps): {
         refuse(frame.reason)
         return
       }
-      open.localId = deps.show(open.text, open.files)
+      open.localId = deps.show(open.text, open.files, open.bubble)
       settle(true)
       return
     }

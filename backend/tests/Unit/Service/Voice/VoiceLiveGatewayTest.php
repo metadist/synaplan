@@ -32,6 +32,7 @@ use App\Service\Voice\VoiceLiveInstructions;
 use App\Service\Voice\VoiceLiveInternalAuth;
 use App\Service\Voice\VoiceLiveQuestion;
 use App\Service\Voice\VoiceLiveTicketService;
+use App\Service\Voice\VoiceLiveTypedTurn;
 use App\Service\Voice\VoiceLiveUsageService;
 use App\Service\Voice\VoiceTranscriptWriter;
 use App\Service\Voice\VoiceTurnSegmenter;
@@ -361,7 +362,7 @@ final class VoiceLiveGatewayTest extends TestCase
             $this->createStub(ModelConfigService::class),
             $users,
             new NullLogger(),
-            attachments: new VoiceLiveAttachments($files, new NullLogger()),
+            typed: new VoiceLiveTypedTurn(new VoiceLiveAttachments($files, new NullLogger())),
         );
         $answer = $service->answer(
             (new VoiceSession())->setUserId(4)->setStatus('live'),
@@ -396,7 +397,7 @@ final class VoiceLiveGatewayTest extends TestCase
             $this->createStub(ModelConfigService::class),
             $users,
             new NullLogger(),
-            attachments: new VoiceLiveAttachments($files, new NullLogger()),
+            typed: new VoiceLiveTypedTurn(new VoiceLiveAttachments($files, new NullLogger())),
         );
         $answer = $service->answer(
             (new VoiceSession())->setUserId(4)->setStatus('live'),

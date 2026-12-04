@@ -38,7 +38,7 @@ final readonly class VoiceLiveDelegationService
         private LoggerInterface $logger,
         private VoiceReplyStamp $replies = new VoiceReplyStamp(),
         private ?VoiceLiveArtifact $artifacts = null,
-        private ?VoiceLiveAttachments $attachments = null,
+        private ?VoiceLiveTypedTurn $typed = null,
     ) {
     }
 
@@ -65,12 +65,13 @@ final readonly class VoiceLiveDelegationService
         $incognito = $this->usage->isIncognito($session);
         $skipSavedContext = $this->usage->skipsSavedContext($session);
         $message = $this->incoming($session, $user, $question, $incognito);
+        $composer = $this->typed?->prepare($message, $session, $user, $question) ?? [];
         $asked = $question->typed && null !== $message->getId() ? ['messageId' => $message->getId()] : [];
 
         $sentences = null !== $say ? new SpokenSentenceStream($say) : null;
 
         try {
-            $result = $this->processor->process($message, [
+            $result = $this->processor->process($message, $composer + [
                 'incognito' => $incognito,
                 'disable_memories' => $skipSavedContext,
                 'disable_knowledge' => $skipSavedContext,
@@ -164,8 +165,8 @@ final readonly class VoiceLiveDelegationService
 
     /**
      * The row the answer is written for. A spoken question is stored the way
-     * the transcript stores it; a typed one is its own row and carries the
-     * person's files. An incognito call stores nothing.
+     * the transcript stores it; a typed one is its own row. An incognito call
+     * stores nothing.
      */
     private function incoming(VoiceSession $session, User $user, VoiceLiveQuestion $question, bool $incognito): Message
     {
@@ -180,10 +181,8 @@ final readonly class VoiceLiveDelegationService
                     'endMs' => 0,
                 ]], title: false);
         }
-        $message ??= $this->transient($session, $user, $question->text);
-        $this->attachments?->attach($message, $user, $question->fileIds, $incognito || null === $message->getId());
 
-        return $message;
+        return $message ?? $this->transient($session, $user, $question->text);
     }
 
     private function transient(VoiceSession $session, User $user, string $question): Message
