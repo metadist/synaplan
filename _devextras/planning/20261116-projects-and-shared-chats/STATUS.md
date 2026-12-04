@@ -1335,7 +1335,9 @@ phone, nothing in the browser.
   "Reading…". The mark is `readQueuedAt` in `BPROJECTFILES.BMETA`: no
   schema change, no new `BFILES` status.
 - `BTAKENAT` from EXIF (`DateTimeOriginal`, its offset, else the
-  project's time zone, else UTC), for JPEG and TIFF.
+  project's time zone, else UTC), for JPEG. A TIFF is not media in the
+  library, so the background reader never takes it; its capture time is
+  open.
 - The attachments of a mail get their rows and the mail's group; a new
   attachment gets its own unit (a picture is read, a mail in the mail
   passes the group on). A row a person placed is never changed.

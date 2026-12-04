@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace App\Service\Project\File;
 
 /**
- * When a picture was taken, from its EXIF block (`03` §20.4), in UTC. Only
- * JPEG and TIFF carry EXIF that PHP reads; any other picture, a missing or
- * broken block, or a date that cannot be true gives null. Position and place
- * names are not read here (PJ73).
+ * When a picture was taken, from `DateTimeOriginal` of its EXIF block
+ * (`03` §20.4), in UTC. Only a JPEG is read here: it is the picture the
+ * background reader takes. Any other picture, a missing or broken block, or
+ * a date that cannot be true gives null. The date a scan or an export wrote
+ * (`DateTimeDigitized`) is not a capture time. Position and place names are
+ * not read here (PJ73).
  */
 final class ProjectCaptureTime
 {
-    private const EXTENSIONS = ['jpg', 'jpeg', 'tif', 'tiff'];
-    private const FIELDS = [['DateTimeOriginal', 'OffsetTimeOriginal'], ['DateTimeDigitized', 'OffsetTimeDigitized']];
+    private const EXTENSIONS = ['jpg', 'jpeg'];
     private const EARLIEST = '1970-01-01';
 
     /**
@@ -33,14 +34,8 @@ final class ProjectCaptureTime
         if (!\is_array($exif)) {
             return null;
         }
-        foreach (self::FIELDS as [$field, $offset]) {
-            $taken = self::parse($exif[$field] ?? null, $exif[$offset] ?? null, $timezone);
-            if (null !== $taken) {
-                return $taken;
-            }
-        }
 
-        return null;
+        return self::parse($exif['DateTimeOriginal'] ?? null, $exif['OffsetTimeOriginal'] ?? null, $timezone);
     }
 
     public static function parse(mixed $value, mixed $offset, ?string $timezone): ?\DateTimeImmutable

@@ -38,10 +38,11 @@ final class ProjectCaptureTimeTest extends TestCase
         self::assertNull(ProjectCaptureTime::parse(['2026:01:10 09:00:00'], null, null));
     }
 
-    public function testOnlyAJpegOrTiffOnDiskIsOpened(): void
+    public function testOnlyAJpegOnDiskIsOpened(): void
     {
         self::assertNull(ProjectCaptureTime::of('/nonexistent/photo.jpg', 'jpg', null));
         self::assertNull(ProjectCaptureTime::of(__FILE__, 'png', null));
+        self::assertNull(ProjectCaptureTime::of(__FILE__, 'tiff', null));
         self::assertNull(ProjectCaptureTime::of(__FILE__, 'jpg', null));
     }
 }
