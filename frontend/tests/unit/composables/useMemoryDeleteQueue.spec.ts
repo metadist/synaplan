@@ -78,6 +78,17 @@ describe('useMemoryDeleteQueue', () => {
     expect(queue.isOpen.value).toBe(true)
   })
 
+  it('closes the dialog when the only delete fails', async () => {
+    deleteMemory.mockRejectedValueOnce(new Error('offline'))
+    const queue = useMemoryDeleteQueue(deleteMemory)
+
+    queue.ask(memory(1))
+    await queue.remove(memory(1))
+
+    expect(queue.isOpen.value).toBe(false)
+    expect(queue.current.value).toBeNull()
+  })
+
   it('moves on to the next question when the delete fails', async () => {
     deleteMemory.mockRejectedValueOnce(new Error('offline'))
     const queue = useMemoryDeleteQueue(deleteMemory)
