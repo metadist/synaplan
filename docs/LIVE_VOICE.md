@@ -77,6 +77,8 @@ The page also watches its own microphone. A phone call, Siri, a headset that dis
 
 A call that was up and then loses its socket is dialed again by the page, also without a click. The page shows "Reconnecting…", ends the old session, and starts a new one in the same chat after 0.5, 2 and 5 seconds. Three attempts in a row without a turn in between end the call as `network_lost`. A call that never reached `ready` is not dialed again. A call the sidecar ends as `provider_error` after it was up is dialed again the same way, at most three times per conversation; turns in between do not refill that count. Every other end reason stays final.
 
+No provider says when the voice has finished a sentence, and GPT-Live keeps sending zeroed audio between its turns. The page therefore decides "Speaking…" from sound, not from arriving frames: the line shows it while audible audio plays and returns to "Listening…" after 0.8 seconds of silence, or 0.3 seconds after the audio stops arriving. A pause inside a sentence is shorter and keeps the line. On the relay the playback worklet reports this (`active`, `idle`); on a direct connection the level of the remote track does.
+
 OpenAI drops an audio append that arrives faster than real time and reports `input_audio_rate_limit_exceeded`. The sidecar logs `provider_notice` once per call and keeps the call: only that chunk is lost.
 
 Inside the mobile app the page also tells the shell when a call runs: `window.SynaplanLiveVoice.setCallActive(true)` once the call is up and `false` when it has ended. A redial in between sends nothing. The shell uses it to keep the call alive while the app is not in front. A browser, or a shell without the hook, ignores it.

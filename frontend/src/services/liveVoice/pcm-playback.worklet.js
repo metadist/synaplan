@@ -12,6 +12,12 @@ export const START_STALL_SECONDS = 0.15
 const FADE_SECONDS = 0.005
 const IDLE_SECONDS = 0.3
 
+/** Below this a sample is silence. GPT-Live keeps sending zeroed audio between its turns. */
+const AUDIBLE_SAMPLE = 0.002
+
+/** Silent audio this long ends the turn. A pause inside a sentence is shorter. */
+const QUIET_SECONDS = 0.8
+
 /**
  * Gapless PCM16 playback. Chunks are one stream: the read position carries
  * across the boundary, and the last sample of a chunk interpolates against
@@ -34,6 +40,9 @@ export class PcmStream {
     this.lastSample = 0
     this.turnEnded = false
     this.stall = 0
+    this.sounding = false
+    this.heard = false
+    this.quiet = 0
     this.messages = []
   }
 
@@ -74,7 +83,23 @@ export class PcmStream {
     this.stall = 0
     this.levelSum = 0
     this.levelCount = 0
+    this.sounding = false
+    this.heard = false
+    this.quiet = 0
     this.messages.push({ type: 'level', level: 0 })
+  }
+
+  /** The voice went quiet: tell the page once, until it sounds again. */
+  rest() {
+    this.idleSent = true
+    this.playing = false
+    this.sounding = false
+    this.heard = false
+    this.quiet = 0
+    this.levelSum = 0
+    this.levelCount = 0
+    this.messages.push({ type: 'level', level: 0 })
+    this.messages.push({ type: 'idle' })
   }
 
   takeMessages() {
@@ -93,6 +118,7 @@ export class PcmStream {
     const prebuffer = this.sourceRate * PREBUFFER_SECONDS
     const fadeSamples = Math.max(1, Math.round(deviceRate * FADE_SECONDS))
     let wrote = false
+    let audible = false
 
     for (let i = 0; i < output.length; i += 1) {
       if (this.fadingOut) {
@@ -143,7 +169,15 @@ export class PcmStream {
       output[i] = shaped
       this.lastSample = sample
       this.levelSum += shaped * shaped
+      if (shaped > AUDIBLE_SAMPLE || shaped < -AUDIBLE_SAMPLE) audible = true
       wrote = true
+    }
+
+    if (audible) {
+      if (!this.sounding) this.messages.push({ type: 'active' })
+      this.sounding = true
+      this.heard = true
+      this.quiet = 0
     }
 
     if (wrote) {
@@ -151,23 +185,21 @@ export class PcmStream {
       if (this.levelCount >= deviceRate / 10) {
         const level = Math.min(1, Math.sqrt(this.levelSum / this.levelCount) * 4)
         this.messages.push({ type: 'level', level })
+        if (this.heard) this.messages.push({ type: 'active' })
+        this.heard = false
         this.levelSum = 0
         this.levelCount = 0
       }
       this.silence = 0
+      if (audible || !this.sounding) return
+      this.quiet += output.length
+      if (this.quiet > deviceRate * QUIET_SECONDS) this.rest()
       return
     }
 
     if (this.playing && !this.idleSent && this.buffered() === 0 && !this.started) {
       this.silence += output.length
-      if (this.silence > deviceRate * IDLE_SECONDS) {
-        this.idleSent = true
-        this.playing = false
-        this.levelSum = 0
-        this.levelCount = 0
-        this.messages.push({ type: 'level', level: 0 })
-        this.messages.push({ type: 'idle' })
-      }
+      if (this.silence > deviceRate * IDLE_SECONDS) this.rest()
     }
   }
 

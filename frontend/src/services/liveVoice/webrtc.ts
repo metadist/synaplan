@@ -7,6 +7,7 @@ import {
 } from './audio'
 import { carriesSignal, guardMic, swapMicSource } from './micGuard'
 import { watchHeartbeat, whenSocketOpen } from './socket'
+import { followVoice } from './voiceActivity'
 
 /**
  * OpenAI audio goes peer-to-peer. The WebSocket only carries the offer,
@@ -38,6 +39,7 @@ export async function openDirectVoice(input: {
   let remoteSource: MediaStreamAudioSourceNode | null = null
   let remoteAnalyser: AnalyserNode | null = null
   let lastOutLevelAt = 0
+  const heard = followVoice(input.handlers)
   const guard = guardMic({
     context: input.context,
     mic: input.mic,
@@ -55,7 +57,7 @@ export async function openDirectVoice(input: {
     const now = performance.now()
     if (remoteAnalyser && now - lastOutLevelAt >= 100) {
       lastOutLevelAt = now
-      input.handlers.onOutLevel(rmsLevel(remoteAnalyser, samples))
+      heard(rmsLevel(remoteAnalyser, samples), now)
     }
     levelTimer = window.requestAnimationFrame(pumpLevel)
   }
@@ -75,7 +77,6 @@ export async function openDirectVoice(input: {
     remoteAnalyser = input.context.createAnalyser()
     remoteAnalyser.fftSize = 256
     remoteSource.connect(remoteAnalyser)
-    input.handlers.onAudioOut()
   }
 
   let stopped = false

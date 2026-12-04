@@ -145,6 +145,7 @@ function createPlayback(
   const playback = new AudioWorkletNode(context, 'pcm-playback')
   playback.port.postMessage({ type: 'config', sourceRate: outRate })
   playback.port.onmessage = (event: MessageEvent<{ type?: string; level?: number }>) => {
+    if (event.data?.type === 'active') handlers.onAudioOut()
     if (event.data?.type === 'idle') handlers.onPlaybackIdle()
     if (event.data?.type === 'level' && typeof event.data.level === 'number') {
       handlers.onOutLevel(event.data.level)
@@ -234,7 +235,6 @@ export async function openLiveVoiceAudio(input: {
       const pcm = frames.push(event.data as ArrayBuffer)
       if (!pcm) return
       playback.port.postMessage({ type: 'pcm', pcm }, [pcm.buffer])
-      input.handlers.onAudioOut()
       return
     }
     applyControlMessage(event.data, input.handlers, () => {
