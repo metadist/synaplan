@@ -87,13 +87,15 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # It reads the realm's discovery document when it starts and gives up
-    # without it.
+    # without it, so it tries again until keycloak_setup has created the realm.
+    # (Waiting for keycloak_setup to finish would run the setup again on
+    # `up --wait`, which fails: the realm exists by then.)
     depends_on:
-      keycloak_setup:
-        condition: service_completed_successfully
+      keycloak_test:
+        condition: service_healthy
       opencloud_test:
         condition: service_healthy
     profiles: [opencloud]
-    restart: "no"
+    restart: on-failure:30
     networks:
       - synaplan-test-network
