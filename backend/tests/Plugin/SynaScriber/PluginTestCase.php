@@ -54,6 +54,11 @@ abstract class PluginTestCase extends TestCase
                 return new Config();
             },
         );
+        $repository->method('upsertValue')->willReturnCallback(
+            function (int $owner, string $group, string $setting, string $value): void {
+                $this->config[$setting] = $value;
+            },
+        );
 
         return $repository;
     }

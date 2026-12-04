@@ -156,8 +156,10 @@ export async function checkConnection(config, { refusals = createRefusals(), fet
  * Asks Synaplan when the service starts and every few minutes after. The log
  * says right away whether the setup works, and Synaplan's plugin page shows
  * when this service last reported in. A result is logged when it changes.
+ * Pass the server's refusals: a key the server refused is then a problem
+ * here too, as it is on /check.
  */
-export function watchConnection(config, { check = () => checkConnection(config), log, everyMs = WATCH_EVERY_MS, schedule = setInterval } = {}) {
+export function watchConnection(config, { refusals = createRefusals(), fetchImpl = fetch, check = () => checkConnection(config, { refusals, fetchImpl }), log, everyMs = WATCH_EVERY_MS, schedule = setInterval } = {}) {
   if (!meetingApp(config) || !config.transcriberSecret) {
     return { run: async () => {}, stop: () => {} }
   }

@@ -19,6 +19,17 @@ final class PartnerSetupTest extends TestCase
         );
     }
 
+    public function testADiscoveryDocumentUrlBecomesItsIssuer(): void
+    {
+        foreach ([
+            'https://id.example.com/realms/main/.well-known/openid-configuration',
+            'https://id.example.com/realms/main/.well-known/openid-configuration/',
+            'https://id.example.com/realms/main',
+        ] as $url) {
+            self::assertSame('https://id.example.com/realms/main', (new PartnerSetup($url, '', '', ''))->view()['issuer'], $url);
+        }
+    }
+
     public function testWithoutABearerAudienceTheClientIdIsTheAudience(): void
     {
         self::assertSame('synaplan', (new PartnerSetup('', 'synaplan', ' ', '6.1.0'))->view()['audience']);

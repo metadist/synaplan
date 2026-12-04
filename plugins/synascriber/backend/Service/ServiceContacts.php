@@ -31,7 +31,8 @@ final readonly class ServiceContacts
         if (!in_array($app, self::APPS, true)) {
             return;
         }
-        $this->config->setValue(self::GLOBAL_OWNER, Settings::GROUP, self::KEY_PREFIX.$app, $at->format(\DateTimeInterface::ATOM));
+        // One statement: two first checks at once must not race to insert the row.
+        $this->config->upsertValue(self::GLOBAL_OWNER, Settings::GROUP, self::KEY_PREFIX.$app, $at->format(\DateTimeInterface::ATOM));
     }
 
     /**
