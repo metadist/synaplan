@@ -10,15 +10,17 @@ use Symfony\Component\Routing\RouterInterface;
 
 /**
  * With platform links off, Synaplan is no OAuth2 server for clouds: every
- * route of the server and of the consent page answers 404. The routes come
- * from the router, so a new one is covered without touching this test.
+ * route of the server, its metadata, the keys it advertises and the consent
+ * page answers 404. The routes come from the router, so a new one is covered
+ * without touching this test, and every endpoint the metadata advertises
+ * must be among them.
  */
 final class OAuthServerSwitchedOffTest extends WebTestCase
 {
     use CloudClientTrait;
 
-    /** Where the OAuth2 server for clouds, its metadata and the consent API live. */
-    private const PREFIXES = ['/oauth/', '/api/v1/oauth/', '/.well-known/oauth-authorization-server'];
+    /** Where the OAuth2 server for clouds, its metadata, its keys and the consent API live. */
+    private const PREFIXES = ['/oauth/', '/api/v1/oauth/', '/.well-known/oauth-authorization-server', '/.well-known/jwks.json'];
 
     protected function setUp(): void
     {
@@ -40,6 +42,8 @@ final class OAuthServerSwitchedOffTest extends WebTestCase
         $request = $this->pushedRequest($clientId, $verifier, 'ada');
         // The consent API is for signed-in people; a visitor is turned away before it.
         $this->authenticateClient($this->client, $this->person());
+        $this->client->request('GET', '/api/v1/oauth/consent/'.$request);
+        self::assertResponseIsSuccessful('the consent page knows the request, so its 404 below is the switch');
 
         $this->switchPlatformLinks(false);
         foreach ($routes as [$method, $path]) {
@@ -56,6 +60,18 @@ final class OAuthServerSwitchedOffTest extends WebTestCase
                 $this->client->getResponse()->getStatusCode(),
                 $method.' '.$path.' does not reach its controller while platform links are on, so its 404 while off proves nothing',
             );
+        }
+
+        $this->client->request('GET', '/.well-known/oauth-authorization-server');
+        $advertised = array_filter(
+            $this->json(),
+            static fn (mixed $value, string $key): bool => str_ends_with($key, '_endpoint') || 'jwks_uri' === $key,
+            \ARRAY_FILTER_USE_BOTH,
+        );
+        self::assertNotSame([], $advertised, 'the metadata names no endpoint');
+        $paths = array_map(static fn (array $route): string => $route[1], $routes);
+        foreach ($advertised as $key => $url) {
+            self::assertContains((string) parse_url((string) $url, \PHP_URL_PATH), $paths, $key.' is advertised but not switched off here. Add its path to PREFIXES.');
         }
     }
 

@@ -6,6 +6,7 @@ namespace App\Tests\Controller\OAuth;
 
 use App\Entity\User;
 use App\Repository\ConfigRepository;
+use App\Repository\ExternalIdentityRepository;
 use App\Repository\OAuthTokenRepository;
 use App\Security\ApiKeyScope;
 use App\Service\Infrastructure\RedisService;
@@ -279,6 +280,11 @@ trait CloudClientTrait
         $this->client->request('GET', '/api/v1/files', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$accessToken]);
 
         return $this->client->getResponse()->getStatusCode();
+    }
+
+    private function identities(): ExternalIdentityRepository
+    {
+        return static::getContainer()->get(ExternalIdentityRepository::class);
     }
 
     private function switchPlatformLinks(bool $on): void

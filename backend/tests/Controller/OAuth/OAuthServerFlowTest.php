@@ -7,7 +7,6 @@ namespace App\Tests\Controller\OAuth;
 use App\Entity\ApiKey;
 use App\Entity\ExternalIdentity;
 use App\Entity\User;
-use App\Repository\ExternalIdentityRepository;
 use App\Repository\PlatformInstanceRepository;
 use App\Service\Iam\UserLifecycleService;
 use App\Service\OAuth\Server\RegistrationPolicy;
@@ -90,18 +89,13 @@ final class OAuthServerFlowTest extends WebTestCase
 
         $code = $this->consent($clientId, $user, $verifier, 'ada');
         self::assertNull(
-            static::getContainer()->get(ExternalIdentityRepository::class)->findOneByTriple('nextcloud', $clientId, 'ada'),
+            $this->identities()->findOneByTriple('nextcloud', $clientId, 'ada'),
             'allowing does not connect anything until the cloud redeems the code',
         );
 
         $this->client->getCookieJar()->clear();
         $assertion = $this->assertion($clientId, '/oauth/token');
-        $tokens = $this->tokenRequest($assertion, [
-            'grant_type' => 'authorization_code',
-            'code' => $code,
-            'redirect_uri' => $this->redirectUri(),
-            'code_verifier' => $verifier,
-        ]);
+        $tokens = $this->redeem($clientId, $code, $verifier, ['client_assertion' => $assertion]);
         self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent().' '.$this->client->getResponse()->getStatusCode());
         self::assertNotEmpty($tokens['access_token']);
         self::assertNotEmpty($tokens['refresh_token']);
@@ -111,7 +105,7 @@ final class OAuthServerFlowTest extends WebTestCase
         );
         self::assertSame('at+jwt', $header['typ']);
         self::assertSame([$this->issuer(), $clientId, (string) $user->getId(), 'ada'], [$payload['iss'], $payload['client_id'], $payload['sub'], $payload['external_id']]);
-        $identity = static::getContainer()->get(ExternalIdentityRepository::class)->findOneByTriple('nextcloud', $clientId, 'ada');
+        $identity = $this->identities()->findOneByTriple('nextcloud', $clientId, 'ada');
         self::assertInstanceOf(ExternalIdentity::class, $identity);
         self::assertSame((int) $user->getId(), $identity->getUserId());
 
@@ -144,7 +138,7 @@ final class OAuthServerFlowTest extends WebTestCase
         $this->tokenRequest($this->assertion($clientId, '/oauth/token'), ['grant_type' => 'refresh_token', 'refresh_token' => $tokens['refresh_token']]);
         self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST, 'revoking the grant also ends the refresh token it replaced');
         $this->em->clear();
-        $ended = static::getContainer()->get(ExternalIdentityRepository::class)->findOneByTriple('nextcloud', $clientId, 'ada');
+        $ended = $this->identities()->findOneByTriple('nextcloud', $clientId, 'ada');
         self::assertSame(ExternalIdentity::STATUS_REVOKED, $ended?->getStatus());
         $this->tokenRequest($this->assertion($clientId, '/oauth/token'), ['grant_type' => 'refresh_token', 'refresh_token' => $rotated['refresh_token']]);
         self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
@@ -227,7 +221,7 @@ final class OAuthServerFlowTest extends WebTestCase
         $this->form('/oauth/revoke', ['token' => (string) $ada['refresh_token']], $this->assertion($clientId, '/oauth/revoke'));
         self::assertResponseIsSuccessful();
         $this->em->clear();
-        $identities = static::getContainer()->get(ExternalIdentityRepository::class);
+        $identities = $this->identities();
         self::assertSame(ExternalIdentity::STATUS_REVOKED, $identities->findOneByTriple('nextcloud', $clientId, 'ada')?->getStatus());
         self::assertSame(ExternalIdentity::STATUS_ACTIVE, $identities->findOneByTriple('nextcloud', $clientId, 'grace')?->getStatus());
         $this->tokenRequest($this->assertion($clientId, '/oauth/token'), ['grant_type' => 'refresh_token', 'refresh_token' => (string) $grace['refresh_token']]);

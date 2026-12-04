@@ -7,7 +7,6 @@ namespace App\Tests\Controller\OAuth;
 use App\Entity\ExternalIdentity;
 use App\Entity\PlatformInstance;
 use App\Entity\User;
-use App\Repository\ExternalIdentityRepository;
 use App\Repository\PlatformInstanceRepository;
 use App\Service\Admin\AdminUserProvisioningService;
 use App\Service\Federation\FederationSigner;
@@ -81,7 +80,7 @@ final class CloudDisconnectTest extends WebTestCase
 
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->readFilesWith((string) $tokens['access_token']), 'the access token is refused');
         $this->refresh($cloud, (string) $tokens['refresh_token']);
-        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST, 'the refresh token is spent');
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST, 'the refresh token is revoked');
         self::assertSame('invalid_grant', $this->json()['error']);
     }
 
@@ -141,6 +140,7 @@ final class CloudDisconnectTest extends WebTestCase
 
         $this->disconnect($this->person(), $linkId);
         self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+        self::assertSame(['success' => false, 'error' => 'Link not found.'], $this->json());
 
         self::assertSame(Response::HTTP_OK, $this->readFilesWith((string) $tokens['access_token']));
         $this->em->clear();
@@ -178,6 +178,8 @@ final class CloudDisconnectTest extends WebTestCase
         $this->switchPlatformLinks(false);
         $this->disconnect($user, $linkId);
         self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+        self::assertResponseHeaderSame('Content-Type', 'application/problem+json');
+        self::assertArrayNotHasKey('success', $this->json(), 'the route is gone, not the link');
 
         $this->switchPlatformLinks(true);
         $this->em->clear();
@@ -230,7 +232,7 @@ final class CloudDisconnectTest extends WebTestCase
     private function disconnect(User $user, int $linkId): void
     {
         $this->authenticateClient($this->client, $user);
-        $this->client->request('DELETE', '/api/v1/me/platform-links/'.$linkId);
+        $this->client->request('DELETE', '/api/v1/me/platform-links/'.$linkId, server: ['HTTP_ACCEPT' => 'application/json']);
         $this->client->getCookieJar()->clear();
     }
 
@@ -264,10 +266,5 @@ final class CloudDisconnectTest extends WebTestCase
         }
 
         return $keys;
-    }
-
-    private function identities(): ExternalIdentityRepository
-    {
-        return static::getContainer()->get(ExternalIdentityRepository::class);
     }
 }
