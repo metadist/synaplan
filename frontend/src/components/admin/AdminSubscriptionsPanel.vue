@@ -150,7 +150,7 @@
                 <button
                   :class="[
                     'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[var(--brand)] focus:ring-offset-2',
-                    sub.active ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-600',
+                    sub.active ? 'bg-green-500' : 'bg-[var(--status-neutral)]',
                   ]"
                   :data-testid="`toggle-active-${sub.id}`"
                   @click="toggleActive(sub)"

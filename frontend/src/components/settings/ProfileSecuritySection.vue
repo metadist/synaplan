@@ -155,15 +155,20 @@
           type="button"
           role="switch"
           :aria-checked="biometricLockOn"
-          class="relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
-          :class="
-            biometricLockOn ? 'bg-[var(--brand)]' : 'bg-light-border/50 dark:bg-dark-border/50'
-          "
+          class="relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full bg-transparent focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
           data-testid="toggle-biometric-lock"
           @click="toggleBiometricLock"
         >
+          <!--
+            The track colour sits on an inner element: the V2 design flattens the
+            background of every [role="switch"], so on and off would look alike.
+          -->
           <span
-            class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
+            class="pointer-events-none absolute inset-0 rounded-full transition-colors"
+            :class="biometricLockOn ? 'bg-[var(--brand)]' : 'bg-[var(--status-neutral)]'"
+          />
+          <span
+            class="relative inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
             :class="biometricLockOn ? 'translate-x-6' : 'translate-x-1'"
           />
         </button>
