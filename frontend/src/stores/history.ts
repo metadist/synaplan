@@ -612,17 +612,18 @@ export const useHistoryStore = defineStore('history', () => {
    * after the question, before the sentence the voice says about it, in the
    * same shape a reload shows. A stored call is read back by its row id.
    */
-  const insertSpokenArtifact = async (artifact: LiveVoiceArtifact): Promise<void> => {
+  const insertSpokenArtifact = async (artifact: LiveVoiceArtifact): Promise<string | null> => {
     const generation = loadGeneration
     const messageId = artifact.messageId
+    const there = () => messages.value.find((item) => item.backendMessageId === messageId)?.id
     let row = artifact.row
     if (typeof messageId === 'number') {
       row = undefined
       const { chatApi } = await import('@/services/api')
       for (const wait of SPOKEN_ID_DELAYS_MS) {
         if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
-        if (generation !== loadGeneration) return
-        if (messages.value.some((item) => item.backendMessageId === messageId)) return
+        if (generation !== loadGeneration) return null
+        if (there()) return there() ?? null
         try {
           const response = (await chatApi.getMessage(messageId)) as {
             success?: boolean
@@ -637,23 +638,16 @@ export const useHistoryStore = defineStore('history', () => {
         }
       }
     }
-    if (!row || generation !== loadGeneration) return
-    if (
-      typeof messageId === 'number' &&
-      messages.value.some((item) => item.backendMessageId === messageId)
-    ) {
-      return
-    }
+    if (!row || generation !== loadGeneration) return null
+    if (typeof messageId === 'number' && there()) return there() ?? null
 
     const message = mapApiMessageRow(row)
     if (typeof messageId !== 'number') message.backendMessageId = undefined
     spokenArtifactIds.add(message.id)
-    let lastQuestion = -1
-    messages.value.forEach((item, index) => {
-      if (item.role === 'user') lastQuestion = index
-    })
+    const lastQuestion = messages.value.map((item) => item.role).lastIndexOf('user')
     if (lastQuestion === -1) messages.value.push(message)
     else messages.value.splice(lastQuestion + 1, 0, message)
+    return message.id
   }
 
   const attachSpokenReply = (details: {

@@ -69,9 +69,11 @@
         preload="metadata"
         data-testid="media-video-player"
         @click="togglePlay"
-        @error="handleVideoError"
+        @error="(mediaStopped($event.target), handleVideoError())"
         @loadedmetadata="handleLoadSuccess"
         @timeupdate="updateProgress"
+        @play="mediaStarted($event.target)"
+        @pause="mediaStopped($event.target)"
         @ended="onEnded"
       >
         {{ $t('commands.videoNotSupported') }}
@@ -161,8 +163,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, onUnmounted } from 'vue'
 import { useMediaSrc } from '@/services/api/mediaAuth'
+import { mediaStarted, mediaStopped } from '@/services/liveVoice/playbackHold'
 
 interface Props {
   url: string
@@ -313,4 +316,6 @@ const seek = (e: MouseEvent) => {
 const onEnded = () => {
   isPlaying.value = false
 }
+
+onUnmounted(() => mediaStopped(videoRef.value))
 </script>

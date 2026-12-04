@@ -557,6 +557,7 @@ import type { FileItem } from '@/services/filesService'
 import { deleteFile, getFileGroups } from '@/services/filesService'
 import { AudioRecorder } from '@/services/audioRecorder'
 import { useLiveVoice } from '@/composables/useLiveVoice'
+import { useLivePlaybackHold } from '@/composables/useLivePlaybackHold'
 import { reportLiveCall } from '@/services/liveVoice/nativeCall'
 import { useComposerStop } from '@/composables/useComposerStop'
 import { liveCostBudget, type LiveVoiceCostBudget } from '@/services/api/liveVoiceApi'
@@ -2170,6 +2171,7 @@ const liveStage = computed<LiveVoiceStageState | null>(() => {
 
 /** A call is running: the microphone button mutes it and the live button ends it. */
 const liveCall = computed(() => liveStage.value !== null)
+useLivePlaybackHold(liveCall, liveMuted, liveToggleMute, () => !liveBudgetWrap.value)
 /** Something typed or attached during a call: the send button joins the end button. */
 const liveDraft = computed(
   () => message.value.trim() !== '' || uploadedFiles.value.length + pastedBlocks.value.length > 0

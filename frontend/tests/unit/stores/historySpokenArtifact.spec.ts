@@ -55,10 +55,37 @@ describe('history.insertSpokenArtifact', () => {
     const store = useHistoryStore()
     store.addMessage('user', [{ type: 'text', content: 'Draw a fox' }])
 
-    await store.insertSpokenArtifact({ type: 'image', state: 'completed', messageId: 55 })
-    await store.insertSpokenArtifact({ type: 'image', state: 'completed', messageId: 55 })
+    const first = await store.insertSpokenArtifact({
+      type: 'image',
+      state: 'completed',
+      messageId: 55,
+    })
+    const second = await store.insertSpokenArtifact({
+      type: 'image',
+      state: 'completed',
+      messageId: 55,
+    })
 
     expect(store.messages.filter((message) => message.backendMessageId === 55)).toHaveLength(1)
+    expect(first).toBe(store.messages[1]?.id)
+    expect(second).toBe(first)
+  })
+
+  it('returns no row when the server does not have the message', async () => {
+    vi.useFakeTimers()
+    getMessage.mockResolvedValue({ success: false })
+    const store = useHistoryStore()
+
+    const pending = store.insertSpokenArtifact({
+      type: 'document',
+      state: 'completed',
+      messageId: 55,
+    })
+    await vi.runAllTimersAsync()
+
+    expect(await pending).toBeNull()
+    expect(store.messages).toHaveLength(0)
+    vi.useRealTimers()
   })
 
   it('shows an incognito picture from the frame without asking the server', async () => {

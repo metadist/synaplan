@@ -1,6 +1,7 @@
 import { watch } from 'vue'
 import { authenticatedMediaSrc, ensureMediaCredential } from '@/services/api/mediaAuth'
 import type { Message } from '@/stores/history'
+import { noteLiveAnswer } from './answers'
 
 type MediaPart = Message['parts'][number]
 
@@ -53,14 +54,20 @@ export function watchArtifactShown(
 /**
  * Follows every running render of one call and reports each result to the
  * call's session once it is on the screen. `stop` ends all of them when the call ends.
+ * `rowId` is the chat row of what was made: the call screen shows it like an
+ * answer, so a document or an audio file is there to open while the call runs.
  */
 export function createArtifactShownTracker(
   history: { readonly messages: readonly Message[] },
   session: () => { sendArtifactShown: (messageId: number) => void } | null
-): { track: (artifact: { state: string; messageId?: number }) => void; stop: () => void } {
+): {
+  track: (artifact: { state: string; messageId?: number }, rowId?: string | null) => void
+  stop: () => void
+} {
   const stops: Array<() => void> = []
   return {
-    track(artifact) {
+    track(artifact, rowId) {
+      if (rowId) noteLiveAnswer(rowId)
       const messageId = artifact.messageId
       if (artifact.state !== 'running' || messageId === undefined) return
       stops.push(

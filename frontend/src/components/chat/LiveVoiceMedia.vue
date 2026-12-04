@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import LiveVoiceMediaPending from '@/components/chat/LiveVoiceMediaPending.vue'
 import { useMediaSrc } from '@/services/api/mediaAuth'
+import { dropStoppedMedia, mediaStarted, mediaStopped } from '@/services/liveVoice/playbackHold'
 import type { LiveStageMediaItem } from '@/utils/liveStageMedia'
 
 const props = defineProps<{ items: LiveStageMediaItem[] }>()
@@ -29,6 +30,10 @@ watch(
   () => props.items[0]?.id,
   () => strip.value?.scrollTo?.({ left: 0 })
 )
+
+/** A video that leaves the stage while it plays sends no pause. */
+watch(() => props.items.map((item) => item.id).join(), dropStoppedMedia, { flush: 'post' })
+onUnmounted(dropStoppedMedia)
 </script>
 
 <template>
@@ -55,7 +60,9 @@ watch(
         playsinline
         preload="metadata"
         data-testid="video-live-voice-media"
-        @error="onMediaError(item.id)"
+        @play="mediaStarted($event.target)"
+        @pause="mediaStopped($event.target)"
+        @error="(mediaStopped($event.target), onMediaError(item.id))"
       />
       <img
         v-else

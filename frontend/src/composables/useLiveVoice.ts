@@ -189,8 +189,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   /** A stored row belongs to the call's chat; another open chat must not show it. */
   async function showArtifact(artifact: LiveVoiceArtifact): Promise<void> {
     if (artifact.messageId !== undefined && chats.activeChatId !== sessionChatId) return
-    await history.insertSpokenArtifact(artifact)
-    shownArtifacts.track(artifact)
+    shownArtifacts.track(artifact, await history.insertSpokenArtifact(artifact))
     if (artifact.state === 'running' && !incognito.active) void mediaJobs.loadActive()
   }
 

@@ -7,7 +7,8 @@ vi.mock('@/services/api/mediaAuth', () => ({
   ensureMediaCredential: vi.fn(async () => {}),
 }))
 
-import { watchArtifactShown } from '@/services/liveVoice/artifactShown'
+import { createArtifactShownTracker, watchArtifactShown } from '@/services/liveVoice/artifactShown'
+import { clearLiveAnswers, liveAnswerIds } from '@/services/liveVoice/answers'
 
 const flush = async () => {
   for (let i = 0; i < 5; i++) await nextTick()
@@ -81,5 +82,27 @@ describe('watchArtifactShown', () => {
     await flush()
 
     expect(report).not.toHaveBeenCalled()
+  })
+})
+
+describe('createArtifactShownTracker', () => {
+  beforeEach(() => clearLiveAnswers())
+
+  it('puts the row of a finished document on the call screen', () => {
+    const tracker = createArtifactShownTracker({ messages: [] }, () => null)
+
+    tracker.track({ state: 'completed', messageId: 55 }, 'row-1')
+
+    expect(liveAnswerIds.value.has('row-1')).toBe(true)
+    tracker.stop()
+  })
+
+  it('marks nothing when no row was added', () => {
+    const tracker = createArtifactShownTracker({ messages: [] }, () => null)
+
+    tracker.track({ state: 'completed', messageId: 55 }, null)
+
+    expect(liveAnswerIds.value.size).toBe(0)
+    tracker.stop()
   })
 })
