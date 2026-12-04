@@ -92,7 +92,7 @@
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.9",
     "eslint-plugin-vue": "10.13.0",
-    "globals": "17.14.0",
+    "globals": "17.15.0",
     "happy-dom": "21.0.4",
     "openapi-zod-client": "1.18.3",
     "postcss": "8.5.34",
@@ -105,6 +105,6 @@
     "vue-tsc": "3.3.14"
   },
   "overrides": {
-    "minimatch": "11.0.9"
+    "minimatch": "11.0.10"
   }
 }
