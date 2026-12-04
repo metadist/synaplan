@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller\OAuth;
 
 use App\Entity\ApiKey;
+use App\Entity\ExternalIdentity;
 use App\Entity\OAuthToken;
 use App\Entity\PlatformInstance;
 use App\Repository\ExternalIdentityRepository;
@@ -19,8 +20,9 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * What Synaplan's OAuth2 server refuses: an authorization the cloud's server
  * did not start, consent by anything but a signed-in person, keys it would
- * not verify with, half-applied registrations, endless guessing, and tokens
- * that outlive the client.
+ * not verify with, half-applied registrations, endless guessing, tokens
+ * that outlive the client, and an authorization code redeemed with anything
+ * but the verifier, redirect URI and client of its request, or twice.
  */
 final class OAuthServerHardeningTest extends WebTestCase
 {
@@ -286,6 +288,110 @@ final class OAuthServerHardeningTest extends WebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_UNAUTHORIZED, 'expired');
         $configuration(['exp' => time() + 400]);
         self::assertResponseStatusCodeSame(Response::HTTP_UNAUTHORIZED, 'lives too long');
+    }
+
+    public function testACodeIsRedeemedOnlyWithTheVerifierOfItsRequest(): void
+    {
+        $clientId = (string) $this->register(self::IAT)['client_id'];
+        $verifier = bin2hex(random_bytes(32));
+        $code = $this->consent($clientId, $this->person(), $verifier, 'ada');
+        $this->client->getCookieJar()->clear();
+
+        $refused = $this->redeem($clientId, $code, bin2hex(random_bytes(32)));
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        self::assertSame('invalid_grant', $refused['error']);
+        self::assertArrayNotHasKey('access_token', $refused);
+        self::assertNull($this->identities()->findOneByTriple('nextcloud', $clientId, 'ada'), 'nothing is linked');
+
+        $this->redeem($clientId, $code, $verifier);
+        self::assertResponseIsSuccessful('the code was refused for its verifier alone');
+    }
+
+    public function testACodeIsNotRedeemedWithoutAVerifier(): void
+    {
+        $clientId = (string) $this->register(self::IAT)['client_id'];
+        $verifier = bin2hex(random_bytes(32));
+        $code = $this->consent($clientId, $this->person(), $verifier, 'ada');
+        $this->client->getCookieJar()->clear();
+
+        $refused = $this->redeem($clientId, $code, '');
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        self::assertSame('invalid_request', $refused['error']);
+        self::assertArrayNotHasKey('access_token', $refused);
+        self::assertNull($this->identities()->findOneByTriple('nextcloud', $clientId, 'ada'), 'nothing is linked');
+
+        $this->redeem($clientId, $code, $verifier);
+        self::assertResponseIsSuccessful('the code was refused for the missing verifier alone');
+    }
+
+    public function testACodeIsRedeemedOnlyWithTheRedirectUriOfItsRequest(): void
+    {
+        $other = 'https://'.$this->host.'/apps/synaplan/oauth/other';
+        $clientId = (string) $this->register(self::IAT, ['redirect_uris' => [$this->redirectUri(), $other]] + $this->metadata())['client_id'];
+        $verifier = bin2hex(random_bytes(32));
+        $code = $this->consent($clientId, $this->person(), $verifier, 'ada');
+        $this->client->getCookieJar()->clear();
+
+        foreach (['another URI the client registered' => $other, 'no URI' => ''] as $what => $redirectUri) {
+            $refused = $this->redeem($clientId, $code, $verifier, ['redirect_uri' => $redirectUri]);
+            self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST, $what);
+            self::assertArrayNotHasKey('access_token', $refused, $what);
+        }
+        self::assertNull($this->identities()->findOneByTriple('nextcloud', $clientId, 'ada'), 'nothing is linked');
+
+        $this->redeem($clientId, $code, $verifier);
+        self::assertResponseIsSuccessful('the code was refused for its redirect URI alone');
+    }
+
+    /**
+     * The replay gets nothing. What the first redemption issued stays valid:
+     * this server does not revoke it, although RFC 6749 4.1.2 says a server
+     * should when it can.
+     */
+    public function testACodeIsRedeemedOnceAndItsReplayLeavesTheFirstGrantAlone(): void
+    {
+        $clientId = (string) $this->register(self::IAT)['client_id'];
+        $verifier = bin2hex(random_bytes(32));
+        $code = $this->consent($clientId, $this->person(), $verifier, 'ada');
+        $this->client->getCookieJar()->clear();
+        $tokens = $this->redeem($clientId, $code, $verifier);
+        self::assertResponseIsSuccessful();
+
+        $replayed = $this->redeem($clientId, $code, $verifier);
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        self::assertSame('invalid_grant', $replayed['error']);
+        self::assertArrayNotHasKey('access_token', $replayed);
+
+        self::assertSame(Response::HTTP_OK, $this->readFilesWith((string) $tokens['access_token']), 'the first access token still works');
+        $this->em->clear();
+        self::assertSame(ExternalIdentity::STATUS_ACTIVE, $this->identities()->findOneByTriple('nextcloud', $clientId, 'ada')?->getStatus());
+        $this->refresh($clientId, (string) $tokens['refresh_token']);
+        self::assertResponseIsSuccessful('the first refresh token still works');
+    }
+
+    public function testACodeIsRedeemedOnlyByTheCloudItWasIssuedTo(): void
+    {
+        $clientId = (string) $this->register(self::IAT)['client_id'];
+        $verifier = bin2hex(random_bytes(32));
+        $code = $this->consent($clientId, $this->person(), $verifier, 'ada');
+        $this->client->getCookieJar()->clear();
+        $redirectUri = $this->redirectUri();
+
+        $this->host = 'cloud-'.bin2hex(random_bytes(4)).'.example.com';
+        $this->reuseInitialAccessToken();
+        $other = (string) $this->register(self::IAT)['client_id'];
+        $refused = $this->redeem($other, $code, $verifier, ['redirect_uri' => $redirectUri]);
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        self::assertArrayNotHasKey('access_token', $refused);
+        self::assertNull($this->identities()->findOneByTriple('nextcloud', $other, 'ada'), 'the other cloud is not linked');
+
+        $this->redeem($clientId, $code, $verifier, ['redirect_uri' => $redirectUri]);
+        self::assertResponseIsSuccessful('the other cloud could not spend the code either');
+    }
+
+    private function identities(): ExternalIdentityRepository
+    {
+        return static::getContainer()->get(ExternalIdentityRepository::class);
     }
 
     /**

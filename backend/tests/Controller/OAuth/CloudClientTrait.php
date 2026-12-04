@@ -40,9 +40,7 @@ trait CloudClientTrait
         $this->client = static::createClient();
         $this->client->disableReboot();
         $this->em = static::getContainer()->get('doctrine')->getManager();
-        static::getContainer()->get(ConfigRepository::class)
-            ->setValue(0, PlatformLinksConfig::CONFIG_GROUP, PlatformLinksConfig::KEY_ENABLED, '1');
-        $this->em->flush();
+        $this->switchPlatformLinks(true);
         static::getContainer()->set(RegistrationPolicy::class, new RegistrationPolicy('pending', self::IAT));
         static::getContainer()->get(RedisService::class)->delete('oauth:register:'.sha1('127.0.0.1'));
         static::getContainer()->get(RedisService::class)->delete('oauth:register-token:'.sha1('127.0.0.1'));
@@ -241,15 +239,53 @@ trait CloudClientTrait
         $verifier = bin2hex(random_bytes(32));
         $code = $this->consent($clientId, $user, $verifier, $externalId);
         $this->client->getCookieJar()->clear();
-        $tokens = $this->tokenRequest($this->assertion($clientId, '/oauth/token'), [
+        $tokens = $this->redeem($clientId, $code, $verifier);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+
+        return $tokens;
+    }
+
+    /**
+     * The cloud's server trades an authorization code for tokens.
+     *
+     * @param array<string, string> $params replace or, with '', drop a parameter of a good request
+     *
+     * @return array<string, mixed>
+     */
+    private function redeem(string $clientId, string $code, string $verifier, array $params = []): array
+    {
+        return $this->tokenRequest($this->assertion($clientId, '/oauth/token'), array_filter($params + [
             'grant_type' => 'authorization_code',
             'code' => $code,
             'redirect_uri' => $this->redirectUri(),
             'code_verifier' => $verifier,
-        ]);
-        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        ], static fn (string $value): bool => '' !== $value));
+    }
 
-        return $tokens;
+    /**
+     * @return array<string, mixed>
+     */
+    private function refresh(string $clientId, string $refreshToken): array
+    {
+        return $this->tokenRequest($this->assertion($clientId, '/oauth/token'), ['grant_type' => 'refresh_token', 'refresh_token' => $refreshToken]);
+    }
+
+    /**
+     * The status a cloud gets when it reads the person's files with this
+     * access token.
+     */
+    private function readFilesWith(string $accessToken): int
+    {
+        $this->client->request('GET', '/api/v1/files', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$accessToken]);
+
+        return $this->client->getResponse()->getStatusCode();
+    }
+
+    private function switchPlatformLinks(bool $on): void
+    {
+        static::getContainer()->get(ConfigRepository::class)
+            ->setValue(0, PlatformLinksConfig::CONFIG_GROUP, PlatformLinksConfig::KEY_ENABLED, $on ? '1' : '0');
+        $this->em->flush();
     }
 
     private function lifecycle(string $clientId, string $externalId, string $event): void
