@@ -575,10 +575,12 @@ models back afterwards. No run creates a model row.
 nothing of ours stubbed: Look deeper turns a short answer into a report that
 cites the fixture page, survives a reload and downloads as HTML. It needs the
 test stack: the dev stack has neither the fixture search nor the seeded
-research model. That research switched off is gone is proven by
-`ResearchRunTest` over HTTP and by Vitest for Look deeper; switching it off in
-a browser test changes the whole installation and needs a job of its own (see
-"Tests that change installation-wide state need their own project"). A run is
+research model. Research switched off needs no browser test: `ResearchRunTest`
+sends the admin page's save and checks that a member's next request is refused,
+the research store counts a refused answer as off and keeps no capabilities
+from it (`stores/research.spec.ts`), so on a fresh load Look deeper stays
+hidden (`LookDeeperAction.spec.ts`), and the chat's own automatic start is
+refused server-side (`AutoResearchGateTest`). A run is
 finished before the page sees it, so the working reply (step of, Answer now,
 draft) is covered by Vitest (`ResearchTurn.spec.ts`).
 
