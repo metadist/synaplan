@@ -112,6 +112,31 @@ final class ResearchRunTest extends WebTestCase
         self::assertSame(404, $this->statusCode(), 'The deleted run is still there.');
     }
 
+    /**
+     * The administrator's switch under Admin → Research, sent the way the
+     * admin page sends it, reaches a member at the very next request.
+     */
+    public function testTheAdministratorsSwitchReachesAMemberAtTheNextRequest(): void
+    {
+        $this->setResearch(true);
+        $admin = $this->createUser('research-admin')->setUserLevel('ADMIN');
+        $this->em->flush();
+        $member = $this->createUser('research-member');
+
+        $this->switchAsAdmin($admin, false);
+        $this->authenticateClient($this->client, $member);
+        $this->call('GET', '/api/v1/research/capabilities');
+        self::assertSame(404, $this->statusCode(), 'Research switched off still describes itself to a member.');
+        $this->call('POST', '/api/v1/research', ['question' => self::QUESTION, 'depth' => 'quick']);
+        self::assertSame(404, $this->statusCode(), 'A member can start a run while research is off.');
+
+        $this->switchAsAdmin($admin, true);
+        $this->authenticateClient($this->client, $member);
+        $described = $this->call('GET', '/api/v1/research/capabilities');
+        self::assertSame(200, $this->statusCode(), $this->body());
+        self::assertTrue($described['enabled'] ?? null, 'Research switched on again does not reach the member.');
+    }
+
     public function testOneRunMoreThanTheActiveCapIsRefusedUntilTheRunningOneStops(): void
     {
         $this->setResearch(true, maxActiveRuns: 1);
@@ -178,6 +203,14 @@ final class ResearchRunTest extends WebTestCase
             ->setStatus('complete'));
 
         return [$chat, $question];
+    }
+
+    private function switchAsAdmin(User $admin, bool $enabled): void
+    {
+        $this->authenticateClient($this->client, $admin);
+        $saved = $this->call('PUT', '/api/v1/admin/research', ['enabled' => $enabled]);
+        self::assertSame(200, $this->statusCode(), $this->body());
+        self::assertSame($enabled, $saved['enabled'] ?? null, 'The admin page does not show what was saved.');
     }
 
     /**
