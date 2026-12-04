@@ -320,7 +320,7 @@ final class ProjectController extends AbstractController
             new OA\Response(response: 404, description: 'No such project or source, or the feature is off'),
             new OA\Response(response: 409, description: 'The storage limit was reached; the earlier snapshot stays'),
             new OA\Response(response: 422, description: 'Pasted text, or a file that is already read or being read'),
-            new OA\Response(response: 429, description: 'Too many sources read in a short time; the file stays unread'),
+            new OA\Response(response: 429, description: 'Too many sources read in a short time, or the monthly budget is used up; the file stays unread'),
             new OA\Response(response: 502, description: 'The page could not be read; the earlier snapshot stays'),
         ]
     )]
@@ -335,6 +335,40 @@ final class ProjectController extends AbstractController
             'success' => true,
             'source' => $this->sources->refresh($this->owned($uuid, $user), $user, $fileId)->toArray(),
         ]));
+    }
+
+    #[Route('/{uuid}/sources/read', name: 'sources_read', methods: ['POST'], requirements: ['uuid' => '[0-9a-fA-F-]{36}'])]
+    #[OA\Post(
+        path: '/api/v1/projects/{uuid}/sources/read',
+        summary: 'Read every picture, film or recording that waits unread, one after another in the background',
+        tags: ['Projects'],
+        parameters: [
+            new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        responses: [
+            new OA\Response(response: 202, description: 'The unread files went to the background reader; their rows show reading', content: new OA\JsonContent(
+                required: ['success', 'queued'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'queued', type: 'integer', minimum: 0, example: 12),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project, or the feature is off'),
+            new OA\Response(response: 429, description: 'The rate limit or the monthly budget is used up; nothing changed'),
+        ]
+    )]
+    public function sourcesRead(string $uuid, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+
+        return $this->respond(fn (): JsonResponse => $this->json([
+            'success' => true,
+            'queued' => $this->sources->readAll($this->owned($uuid, $user), $user),
+        ], Response::HTTP_ACCEPTED));
     }
 
     #[Route('/{uuid}/sources/{fileId}', name: 'sources_remove', methods: ['DELETE'], requirements: ['uuid' => '[0-9a-fA-F-]{36}', 'fileId' => '\d+'])]

@@ -164,6 +164,9 @@ framework:
             # that request open while the cloud answers.
             'App\Message\NotifyIdentityRevoked': async_index
             'App\Message\NotifyWatchesChanged': async_index
+            # One project file: read a picture, film or recording that waits
+            # unread. Low priority, one file per unit.
+            'App\Message\ProcessProjectFile': async_index
 
 when@test:
     framework:
