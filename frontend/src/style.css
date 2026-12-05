@@ -505,6 +505,13 @@
     padding-bottom: 0;
   }
 
+  /* In a live call the circle and its status float over the chat (z-index
+     20). The composer and its menus stay above them, so the plus menu can be
+     tapped while the call runs. */
+  .chat-composer-sticky--live {
+    z-index: 30;
+  }
+
   /* Shadow along the top of the chat. A fade in the chat colour itself
      disappears into the background, so this is a real darkening that stays
      visible on message cards in both themes. The notch stop is covered by

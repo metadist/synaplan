@@ -328,6 +328,14 @@
     },
     "dictationUnavailable": "Sprachdiktat ist auf diesem Server nicht verfügbar.",
     "liveVoice": {
+      "composerHint": "Live-Gespräch läuft. Sprich oder schreib.",
+      "typed": {
+        "too_long": "Diese Nachricht ist für ein Live-Gespräch zu lang. Kürze sie und sende sie noch einmal.",
+        "too_many_files": "Eine Nachricht im Live-Gespräch nimmt bis zu 10 Dateien an. Entferne einige und sende sie noch einmal.",
+        "busy": "Deine letzte Nachricht wird noch beantwortet. Sende diese gleich noch einmal.",
+        "invalid": "Diese Nachricht konnte nicht gesendet werden. Prüfe sie und versuche es noch einmal.",
+        "failed": "Die Nachricht hat das Gespräch nicht erreicht. Sie steht noch im Feld. Versuche es noch einmal."
+      },
       "button": "Live-Gespräch starten",
       "consentTitle": "Live-Gespräch erlauben",
       "consentBody": "Deine Stimme geht an {company}, solange du sprichst. Das Sprechen nutzt dasselbe monatliche Nutzungsbudget wie der Chat. Mit Beenden stoppst du. Das Transkript bleibt in diesem Chat.",
@@ -340,7 +348,9 @@
       "reconnecting": "Verbinde neu…",
       "reconnectingHint": "Die Verbindung ist abgebrochen. Gleich kannst du weitersprechen.",
       "listening": "Ich höre zu…",
+      "mediaList": "Bilder und Videos aus diesem Gespräch",
       "thinking": "Ich schaue in deinen Notizen nach…",
+      "working": "Ich bearbeite deine Nachricht…",
       "speaking": "Ich spreche…",
       "micInterrupted": "Mikrofon unterbrochen",
       "micInterruptedHint": "Gerade wird nichts gehört, was du sagst. Das Mikrofon kommt von selbst zurück.",

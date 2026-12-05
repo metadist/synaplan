@@ -18,10 +18,15 @@ import {
   type LiveVoiceArtifact,
   type LiveVoiceAudioSession,
 } from '@/services/liveVoice/audio'
+import { createArtifactShownTracker } from '@/services/liveVoice/artifactShown'
+import { followLiveCall } from '@/services/liveVoice/callState'
 import { whileCurrent } from '@/services/liveVoice/handlers'
+import { noteLiveAnswer } from '@/services/liveVoice/answers'
+import { dropTakenBackTurn } from '@/services/liveVoice/takenBack'
+import { bindTyped, createTypedTurns, showTyped } from '@/services/liveVoice/typedTurns'
 import { LIVE_MIC_CONSTRAINTS } from '@/services/liveVoice/micGuard'
 import { keepScreenAwake } from '@/services/liveVoice/wakeLock'
-import { MAX_REDIALS, redialDelay } from '@/services/liveVoice/redial'
+import { createRedialBudget } from '@/services/liveVoice/redial'
 import { liveVoiceSocketUrl } from '@/services/liveVoice/socket-url'
 import { openDirectVoice } from '@/services/liveVoice/webrtc'
 import { voiceCompany } from '@/services/liveVoice/company'
@@ -68,18 +73,24 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   const level = ref(0)
   const outLevel = ref(0)
   const secondsLeft = ref<number | null>(null)
-  const captionText = ref('')
   const activeModel = ref<LiveVoiceModel | null>(null)
   const budgetWarn = ref(false)
   const budgetWrap = ref(false)
   let audio: LiveVoiceAudioSession | null = null
+  const shownArtifacts = createArtifactShownTracker(history, () => audio)
+  const typed = createTypedTurns({
+    session: () => audio,
+    show: (text, files, bubble) =>
+      showTyped(history, incognito.active, text, files, spokenLocalIds, bubble),
+    bind: (localId, messageId) => bindTyped(history, localId, messageId),
+    refused: (why) => notifyError(t(`chatInput.liveVoice.typed.${why}`)),
+  })
   let mic: MediaStream | null = null
   let audioContext: AudioContext | null = null
   let captureAbort: AbortController | null = null
   let releaseScreen: (() => void) | null = null
-  let redials = 0
+  const dials = createRedialBudget()
   let connected = false
-  let redialTimer: ReturnType<typeof setTimeout> | undefined
   let sessionId: number | null = null
   let sessionChatId: number | null = null
   let adoptingChat = false
@@ -93,6 +104,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   let spokenLocalIds = new Set<string>()
 
   const active = computed(() => phase.value !== 'idle')
+  followLiveCall(phase)
   const company = computed(() =>
     voiceCompany(activeModel.value?.provider ?? defaultModel()?.provider ?? '')
   )
@@ -125,7 +137,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
 
   /** Dials a dropped call again in the same chat; MAX_REDIALS tries in a row, then it is lost. */
   function redial(extraId: number | null = null): boolean {
-    if (redials >= MAX_REDIALS) return false
+    if (!dials.left()) return false
     const id = sessionId ?? extraId
     sessionId = null
     liveRun += 1
@@ -134,7 +146,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     if (id !== null) void endLiveVoiceSession(id, 'provider_error').catch(() => undefined)
     redialing.value = true
     apply({ type: 'start' })
-    redialTimer = setTimeout(() => void begin(), redialDelay(redials++))
+    dials.later(() => void begin())
     return true
   }
 
@@ -158,26 +170,16 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     }
   }
 
-  function showTurn(role: 'user' | 'assistant', text: string, final: boolean) {
-    redials = 0
-    captionText.value = text
-    if (incognito.active || text.trim() === '') return
-    const existing = liveTurns[role]
-    if (existing) {
-      spokenLocalIds.add(existing)
-      history.updateStreamingMessage(existing, text)
-      if (final) {
-        history.finishStreamingMessage(existing)
-        delete liveTurns[role]
-        noteSavedTurn(role, text)
-      }
-      return
-    }
-    const id = history.addStreamingMessage(role)
+  function showTurn(role: 'user' | 'assistant', text: string, final: boolean, answer = false) {
+    dials.turnArrived()
+    if (incognito.active || dropTakenBackTurn(liveTurns, role, text, history.removeMessage)) return
+    const id = liveTurns[role] ?? history.addStreamingMessage(role)
     spokenLocalIds.add(id)
+    if (answer) noteLiveAnswer(id)
     history.updateStreamingMessage(id, text)
     if (final) {
       history.finishStreamingMessage(id)
+      delete liveTurns[role]
       noteSavedTurn(role, text)
     } else {
       liveTurns[role] = id
@@ -187,7 +189,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   /** A stored row belongs to the call's chat; another open chat must not show it. */
   async function showArtifact(artifact: LiveVoiceArtifact): Promise<void> {
     if (artifact.messageId !== undefined && chats.activeChatId !== sessionChatId) return
-    await history.insertSpokenArtifact(artifact)
+    shownArtifacts.track(artifact, await history.insertSpokenArtifact(artifact))
     if (artifact.state === 'running' && !incognito.active) void mediaJobs.loadActive()
   }
 
@@ -248,7 +250,9 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
 
   function teardown() {
     clearTimeout(connectTimer)
-    clearTimeout(redialTimer)
+    shownArtifacts.stop()
+    typed.reset()
+    dials.cancel()
     closeLiveTurns()
     const current = audio
     audio = null
@@ -315,7 +319,6 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     muted.value = false
     budgetWarn.value = false
     budgetWrap.value = false
-    captionText.value = ''
     const run = ++liveRun
     spokenLocalIds = new Set()
     captureAbort?.abort()
@@ -376,6 +379,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
         onState: (state) => apply({ type: 'state', state }),
         onTranscript: showTurn,
         onStored: (role, messageId, text) => history.claimSpokenMessage(role, messageId, text),
+        onTyped: typed.onFrame,
         onReply: (details) => history.attachSpokenReply(details),
         onArtifact: (artifact) => void showArtifact(artifact),
         onPlaybackIdle: () => apply({ type: 'audio_idle' }),
@@ -390,6 +394,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
           apply({ type: 'wrap_up' })
         },
         onEnded: (next) => {
+          if (dials.takeDrop(liveEndReason(next), connected) && redial()) return
           reason.value = liveEndReason(next)
           apply({ type: 'ended' })
           teardown()
@@ -481,7 +486,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
   function returnToComposer(): void {
     phase.value = 'idle'
     redialing.value = false
-    redials = 0
+    dials.reset()
     connected = false
     sessionId = null
     sessionChatId = null
@@ -556,7 +561,6 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     level,
     outLevel,
     secondsLeft,
-    captionText,
     activeModel,
     budgetWarn,
     budgetWrap,
@@ -571,5 +575,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     end,
     toggleMute,
     dismiss,
+    typing: typed.typing,
+    sendTyped: typed.send,
   }
 }

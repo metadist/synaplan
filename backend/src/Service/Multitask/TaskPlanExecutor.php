@@ -17,6 +17,7 @@ use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\PlanEligibility;
 use App\Service\Multitask\Plan\TaskPlan;
+use App\Service\RAG\ChatKnowledgeContextLoader;
 use App\Service\Runtime\RuntimeProfile;
 use Psr\Log\LoggerInterface;
 
@@ -146,7 +147,7 @@ final readonly class TaskPlanExecutor
                 $classification,
             );
         }
-        if ($this->shouldUseLegacyRouter($plan, $classification)) {
+        if ($this->shouldUseLegacyRouter($plan, $classification, $options)) {
             return $this->withPlanningUsage(
                 $this->runSingleNode(
                     fn () => $this->router->routeStream($message, $thread, $this->effectiveClassification($classification), $streamCallback, $progressCallback, $options),
@@ -225,7 +226,7 @@ final readonly class TaskPlanExecutor
                 $classification,
             );
         }
-        if ($this->shouldUseLegacyRouter($plan, $classification)) {
+        if ($this->shouldUseLegacyRouter($plan, $classification, $options)) {
             return $this->withPlanningUsage(
                 $this->runSingleNode(
                     fn () => $this->router->route($message, $thread, $this->effectiveClassification($classification), $progressCallback, $options),
@@ -280,19 +281,15 @@ final readonly class TaskPlanExecutor
      * Authored Saved Task graphs always run the DAG (issue #1882).
      *
      * @param array<string, mixed> $classification
+     * @param array<string, mixed> $options
      */
-    private function shouldUseLegacyRouter(TaskPlanResult $result, array $classification): bool
+    private function shouldUseLegacyRouter(TaskPlanResult $result, array $classification, array $options = []): bool
     {
-        if ($result->authored) {
+        if ($result->authored || !$result->plan->isSingleNode()) {
             return false;
         }
 
-        $plan = $result->plan;
-        if (!$plan->isSingleNode()) {
-            return false;
-        }
-
-        $node = $plan->nodes[0];
+        $node = $result->plan->nodes[0];
         if (!in_array($node->capability, self::LEGACY_ROUTER_CAPABILITIES, true)) {
             return false;
         }
@@ -304,6 +301,7 @@ final readonly class TaskPlanExecutor
             $result->fallback,
             $node->capability,
             $this->mapper->capabilityForClassification($classification),
+            !empty($options[ChatKnowledgeContextLoader::SEARCH_USER_KNOWLEDGE]),
         );
     }
 

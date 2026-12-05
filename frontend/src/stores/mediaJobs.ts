@@ -8,6 +8,7 @@ import { useNotification } from '@/composables/useNotification'
 import { getConfigSync } from '@/services/api/httpClient'
 import { i18n } from '@/i18n/instance'
 import { applyMediaJobUpdateToMessage, type MediaJobUpdate } from '@/utils/messageMapper'
+import { liveCallActive } from '@/services/liveVoice/callState'
 import {
   fetchActiveMediaJobs,
   cancelMediaJob,
@@ -43,6 +44,13 @@ const TERMINAL_STATES = new Set(['done', 'failed', 'cancelled'])
 function isRealtimeEnabled(): boolean {
   const cfg = (getConfigSync() as { realtime?: Partial<RealtimeRuntimeConfig> }).realtime
   return cfg?.enabled ?? false
+}
+
+/** In a live conversation the voice says that a render is done or failed. */
+function toastOutsideLiveCall(
+  note: Parameters<ReturnType<typeof useNotification>['push']>[0]
+): void {
+  if (!liveCallActive.value) useNotification().push(note)
 }
 
 export const useMediaJobsStore = defineStore('mediaJobs', () => {
@@ -143,7 +151,7 @@ export const useMediaJobsStore = defineStore('mediaJobs', () => {
   }
 
   function raiseTerminalToast(payload: MediaJobUpdate): void {
-    const { push } = useNotification()
+    const push = toastOutsideLiveCall
     const t = i18n.global.t
     const kind = t(`jobs.kind.${payload.type}`)
     const action =
