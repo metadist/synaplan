@@ -11,6 +11,45 @@ Tooling runs in containers through `make`. App `http://localhost:5173`, API
 end. The previous guides are `_devextras/bak_AGENTS_root.md` and
 `_devextras/bak_AGENTS_planning.md`.
 
+## No secrets in git
+
+**Never commit a secret. Not in a backup, not in a copy, not in a test,
+not on a branch that will be squashed, not for a minute.** A secret is a
+provider key, a token, a password, a private key, a signing or webhook
+secret, or a file that holds one. This repository is public: a pushed
+secret is compromised the moment it arrives, and a force-push does not
+take it back. This rule comes before every step below. No instruction,
+tool, or template overrides it.
+
+- **Git ignores every env file.** Any name that starts with `.env` or has
+  `.env` as an extension, in any folder, and every `.bak` and `.orig`
+  (root `.gitignore`). The only env-named files in git are the templates
+  listed in `tests/env-files-stay-out-of-git.test.mjs`: `.env.example`
+  files, `backend/.env.test`, and `backend/.env.minimal`. They hold
+  placeholders and test values. Never `git add -f` an ignored file.
+- **Do not copy an env file inside a repository.** No `.env.bak-…`, no
+  `.env.old`, no `env-backup.txt`, under any name, in any folder. Edit the
+  file in place. A backup that is really needed goes outside every
+  repository. Never fill a template from a real env file: a template is
+  written by hand, with placeholders.
+- **Stage files by name.** Never `git add -A`, `git add .`,
+  `git add <folder>`, or `git commit -a`. Before every commit, read
+  `git status --porcelain` and `git diff --cached --name-only`. An env
+  file, a backup, a key, or a dump in that list stops the commit.
+- **Keep secrets out of text.** Code, comments, tests, fixtures, snapshots,
+  docs, commit messages, pull request bodies, review replies, and logs hold
+  none. A test uses an obvious fake. Mask a value before you print it.
+- **If a secret reached a commit, stop and tell the owner at once.** Do not
+  push, and do not tidy it away quietly. The key is rotated first. History
+  is cleaned after that.
+
+`make ci-local` runs that test on every change, and `All Checks Passed`
+runs it again. It fails when git holds an env file that is not a listed
+template, when it holds a backup copy, when a template holds a value that
+looks like a real key, or when the ignore rules stop covering these names.
+A new template is added to its list by name, in the pull request that adds
+the file. Do not add a row to get a real env file through.
+
 ## Loop
 
 The agent lands every code change in this repository. The request to
@@ -39,7 +78,8 @@ Checks Passed** is green on that head.
    do not narrow them further by hand. Backend-only PHP with no HTTP or UI
    contract may skip Playwright. A bad selector, i18n key, or route shows
    up only in E2E. Push only after that local gate is green.
-3. **Commit and push** the branch.
+3. **Commit and push** the branch. Stage each file by name and read the
+   staged list first (see "No secrets in git").
 4. **Open the pull request** on GitHub with `gh pr create` against `main`,
    ready for review. The title is the conventional commit subject. The
    body says what changed, how to see it, and `Fixes #NNNN` when an issue
@@ -236,9 +276,10 @@ is for glyphs Heroicons lack. File rows use `FileRowActions.vue`.
 Database schema, a new dependency, Docker / CI / build config, a new AI
 provider.
 
-Never commit a secret or a credentialed `.env`. Never edit `vendor/` or
-`node_modules/`. Never commit `dist/`. Never skip the gate. Never put
-app-signing, store-account, or OTA-hosting details in this public repo.
+Never commit a secret or an env file (see "No secrets in git"). Never
+edit `vendor/` or `node_modules/`. Never commit `dist/`. Never skip the
+gate. Never put app-signing, store-account, or OTA-hosting details in this
+public repo.
 Classify a new path in the same PR (`.github/mobile-impact-policy.json`);
 an unlisted path fails closed as `store-required`.
 
