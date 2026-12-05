@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
@@ -74,6 +74,7 @@ const LIVE_KEY_SHAPES = [
   ['a Google key', /AIza[0-9A-Za-z_-]{35}/],
   ['an xAI key', /xai-[A-Za-z0-9]{30,}/],
   ['a Stripe live key', /[spr]k_live_[0-9A-Za-z]{16,}/],
+  ['a Stripe test-mode key', /[spr]k_test_[0-9A-Za-z]{16,}/],
   ['a Stripe webhook secret', /whsec_[A-Za-z0-9]{32,}/],
   ['an AWS access key', /AKIA[0-9A-Z]{16}/],
   ['a GitHub token', /gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}/],
@@ -84,18 +85,25 @@ const LIVE_KEY_SHAPES = [
   ['a signed token', /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\./],
 ]
 
-const PLACEHOLDER =
-  /your|change|example|test|fake|dummy|placeholder|secret|password|token|key|here|xxx|000000/i
+/**
+ * The made-up values in the templates that have the shape of a real one,
+ * each by its exact text. A word inside a value excuses nothing: a generated
+ * secret can hold "Key" by chance, and the test-mode keys Stripe issues start
+ * with sk_test_ as these do. A new placeholder is better written so that it
+ * cannot be taken for a key (`<your key>`, `changeme`); only when a test
+ * needs the shape is its value added here.
+ */
+const KNOWN_FAKES = new Set([
+  'sk_test_fakeKeyForTestSuite000000000000',
+  'pk_test_fakeKeyForTestSuite000000000000',
+])
 
 /**
- * A value that is one long run of letters and digits with no word in it:
- * what a generated secret looks like, whoever issued it.
+ * A value that is one long run of letters and digits: what a generated
+ * secret looks like, whoever issued it.
  */
 const looksGenerated = (value) =>
-  /^[A-Za-z0-9+/_=-]{32,}$/.test(value) &&
-  /[0-9]/.test(value) &&
-  /[A-Za-z]/.test(value) &&
-  !PLACEHOLDER.test(value)
+  /^[A-Za-z0-9+/_=-]{32,}$/.test(value) && /[0-9]/.test(value) && /[A-Za-z]/.test(value)
 
 /**
  * The value of a dotenv assignment without its quotes and without the
@@ -124,17 +132,18 @@ function dotenvValue(raw) {
 function liveKeysIn(text) {
   const found = []
   text.split('\n').forEach((line, index) => {
+    const assignment = /^\s*#?\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*=(.*)$/.exec(line)
+    const value = assignment ? dotenvValue(assignment[1]) : null
+    if (value !== null && KNOWN_FAKES.has(value)) {
+      return
+    }
     for (const [what, shape] of LIVE_KEY_SHAPES) {
       if (shape.test(line)) {
         found.push(`line ${index + 1}: ${what}`)
         return
       }
     }
-    const assignment = /^\s*#?\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*=(.*)$/.exec(line)
-    if (!assignment) {
-      return
-    }
-    if (looksGenerated(dotenvValue(assignment[1]))) {
+    if (value !== null && looksGenerated(value)) {
       found.push(`line ${index + 1}: a generated value`)
     }
   })
@@ -171,16 +180,39 @@ const isIgnored = (path) => {
   return rule !== null && !rule.pattern.startsWith('!')
 }
 
+/**
+ * Does this ignore file travel with the repository? Only a `.gitignore` that
+ * git holds does. The excludes file of this machine, `.git/info/exclude` and
+ * a `.gitignore` nobody committed protect this checkout and no other.
+ *
+ * @param {string} source the file `git check-ignore -v` names
+ * @param {Set<string>} tracked the paths git holds
+ */
+const shipsWithTheRepository = (source, tracked) =>
+  !isAbsolute(source) && basename(source) === '.gitignore' && tracked.has(source)
+
 test('an env file and every copy of one is ignored, in any folder', () => {
+  const tracked = new Set(trackedFiles())
   for (const path of MUST_BE_IGNORED) {
     const rule = decidingRule(path)
     assert.ok(rule !== null && !rule.pattern.startsWith('!'), `${path} is not ignored`)
-    assert.match(
-      rule.source,
-      /(^|\/)\.gitignore$/,
-      `${path} is ignored only on this machine (${rule.source}), not by a .gitignore in the repository`
+    assert.ok(
+      shipsWithTheRepository(rule.source, tracked),
+      `${path} is ignored only on this machine (${rule.source}), not by a .gitignore that git holds`
     )
   }
+})
+
+test('only a .gitignore that git holds counts as a rule of the repository', () => {
+  const tracked = new Set(['.gitignore', 'backend/.gitignore'])
+  assert.equal(shipsWithTheRepository('.gitignore', tracked), true)
+  assert.equal(shipsWithTheRepository('backend/.gitignore', tracked), true)
+  // The excludes file of one machine, whatever it is called.
+  assert.equal(shipsWithTheRepository('/Users/somebody/.gitignore', tracked), false)
+  assert.equal(shipsWithTheRepository('/Users/somebody/.config/git/ignore', tracked), false)
+  // In the checkout, and never committed.
+  assert.equal(shipsWithTheRepository('scratch/.gitignore', tracked), false)
+  assert.equal(shipsWithTheRepository('.git/info/exclude', tracked), false)
 })
 
 test('the templates stay in git', () => {
@@ -208,7 +240,12 @@ test('git holds no backup copy', () => {
 test('no template holds a value that looks like a real key', () => {
   for (const path of TEMPLATES) {
     const found = liveKeysIn(readFileSync(join(root, path), 'utf8'))
-    assert.deepEqual(found, [], `${path} holds what looks like a real key. A template has placeholders only.`)
+    assert.deepEqual(
+      found,
+      [],
+      `${path} holds what looks like a real key. A template has placeholders only. A placeholder ` +
+        'that is none: write it so that it cannot be taken for a key (<your key>, changeme).'
+    )
   }
 })
 
@@ -224,6 +261,12 @@ test('a copied env file is recognised by its values, a template is not', () => {
     `APP_SECRET=${generated(48)} # change this key before you go live`,
     `JWT_PASSPHRASE="${generated(40)}" # your secret`,
     `WIDGET_SALT='${generated(36)}'   # example`,
+    // A word inside a value excuses nothing.
+    `REALTIME_API_KEY=${generated(20)}Key${generated(20)}`,
+    `WEBHOOK_SIGNING=${generated(18)}test${generated(18)}`,
+    // The test-mode keys Stripe issues are keys too.
+    `STRIPE_SECRET_KEY=${['sk', 'test', generated(28)].join('_')}`,
+    `STRIPE_PUBLISHABLE_KEY=${['pk', 'test', generated(28)].join('_')}`,
   ].join('\n')
   assert.deepEqual(liveKeysIn(copied), [
     'line 2: an OpenAI key',
@@ -232,6 +275,10 @@ test('a copied env file is recognised by its values, a template is not', () => {
     'line 5: a generated value',
     'line 6: a generated value',
     'line 7: a generated value',
+    'line 8: a generated value',
+    'line 9: a generated value',
+    'line 10: a Stripe test-mode key',
+    'line 11: a Stripe test-mode key',
   ])
 
   const template = [
@@ -239,6 +286,7 @@ test('a copied env file is recognised by its values, a template is not', () => {
     'OPENAI_API_KEY=',
     'STRIPE_SECRET_KEY=sk_test_your_key_here',
     'STRIPE_SECRET_KEY=sk_test_fakeKeyForTestSuite000000000000',
+    'STRIPE_PUBLISHABLE_KEY="pk_test_fakeKeyForTestSuite000000000000" # the fake of the test suite',
     'STRIPE_WEBHOOK_SECRET=whsec_fakeWebhookSecretForTests',
     '#   C2PA_SIGNER_TOKEN=<a long random token>',
     'OIDC_DISCOVERY_URL=http://host.docker.internal:8080/realms/synaplan',
