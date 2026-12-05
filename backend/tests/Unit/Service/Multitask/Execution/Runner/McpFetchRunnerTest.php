@@ -596,7 +596,7 @@ final class McpFetchRunnerTest extends TestCase
         $other = ($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true], 'message_text' => 'Look up Acme']);
 
         self::assertIsString($named);
-        self::assertStringContainsString('(the message names this connection: read what it asks about here, not with web_search)', $named);
+        self::assertStringContainsString('(the message names this connection: plan a fresh mcp_fetch of it for what it asks about, even when the thread seems to hold the answer; never only chat, never web_search)', $named);
         self::assertStringContainsString('search_customers — Find CRM customers', $named);
         self::assertStringContainsString('arguments, as JSON of this schema: {"properties":{"query":{"type":"string"},"limit":{"type":"integer"}},"required":["query"]}', $named);
         self::assertIsString($other);
