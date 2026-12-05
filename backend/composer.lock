@@ -4035,16 +4035,16 @@
         },
         {
             "name": "hoels/app-store-server-library-php",
-            "version": "2.3.0",
+            "version": "2.3.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/hoels/app-store-server-library-php.git",
-                "reference": "5aa5616d722199c313cb02bbd1714aec813221f2"
+                "reference": "ca370b30500e213de2ac63c5dfef7d3eb9f28205"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/hoels/app-store-server-library-php/zipball/5aa5616d722199c313cb02bbd1714aec813221f2",
-                "reference": "5aa5616d722199c313cb02bbd1714aec813221f2",
+                "url": "https://api.github.com/repos/hoels/app-store-server-library-php/zipball/ca370b30500e213de2ac63c5dfef7d3eb9f28205",
+                "reference": "ca370b30500e213de2ac63c5dfef7d3eb9f28205",
                 "shasum": ""
             },
             "require": {
@@ -4052,7 +4052,7 @@
                 "ext-mbstring": "*",
                 "ext-openssl": "*",
                 "firebase/php-jwt": "^7.0",
-                "guzzlehttp/guzzle": "^7.8",
+                "guzzlehttp/guzzle": "^7.8 || ^8.0",
                 "hoels/ocsp-php": "^0.1",
                 "php": ">=8.1",
                 "phpseclib/phpseclib": "^3.0"
@@ -4080,10 +4080,10 @@
             "description": "The PHP server library for the App Store Server API and App Store Server Notifications.",
             "support": {
                 "issues": "https://github.com/hoels/app-store-server-library-php/issues",
-                "source": "https://github.com/hoels/app-store-server-library-php/tree/2.3.0"
+                "source": "https://github.com/hoels/app-store-server-library-php/tree/2.3.1"
             },
-            "time": "2026-09-04T18:10:21+00:00",
-            "published-time": "2026-09-04T18:11:07+00:00"
+            "time": "2026-12-02T08:20:38+00:00",
+            "published-time": "2026-12-02T17:22:32+00:00"
         },
         {
             "name": "hoels/ocsp-php",
@@ -15322,21 +15322,21 @@
         },
         {
             "name": "deptrac/deptrac",
-            "version": "4.7.2",
+            "version": "4.7.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/deptrac/deptrac.git",
-                "reference": "060c7edca50331129c866e6c5d5687edfea03c5f"
+                "reference": "a3aa98dedc6c6d1cda7cdd067032be0b3e7ad777"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/deptrac/deptrac/zipball/060c7edca50331129c866e6c5d5687edfea03c5f",
-                "reference": "060c7edca50331129c866e6c5d5687edfea03c5f",
+                "url": "https://api.github.com/repos/deptrac/deptrac/zipball/a3aa98dedc6c6d1cda7cdd067032be0b3e7ad777",
+                "reference": "a3aa98dedc6c6d1cda7cdd067032be0b3e7ad777",
                 "shasum": ""
             },
             "require": {
                 "composer/xdebug-handler": "^3.0",
-                "jetbrains/phpstorm-stubs": "2024.3 || 2025.3 || 2026.1 || v2026.2",
+                "jetbrains/phpstorm-stubs": "2024.3 || 2025.3 || 2026.1 || 2026.2 || 2026.3",
                 "nikic/php-parser": "^5",
                 "php": "^8.2",
                 "phpdocumentor/graphviz": "^2.1",
@@ -15401,10 +15401,10 @@
             ],
             "support": {
                 "issues": "https://github.com/deptrac/deptrac/issues",
-                "source": "https://github.com/deptrac/deptrac/tree/4.7.2"
+                "source": "https://github.com/deptrac/deptrac/tree/4.7.3"
             },
-            "time": "2026-09-15T09:46:07+00:00",
-            "published-time": "2026-09-15T09:46:55+00:00"
+            "time": "2026-12-02T09:32:07+00:00",
+            "published-time": "2026-12-02T09:33:21+00:00"
         },
         {
             "name": "dg/bypass-finals",
