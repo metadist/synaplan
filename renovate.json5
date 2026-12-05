@@ -30,6 +30,14 @@
   ignorePaths: [
     '_devextras/mail-handler-test/**',
   ],
+  // The Coolify service file does not match the default compose file names,
+  // but tests/coolify-compose.test.mjs requires its third-party tags to equal
+  // deploy/quickstart/compose.yaml, so both must move in the same PR.
+  'docker-compose': {
+    managerFilePatterns: [
+      'deploy/coolify/synaplan.yaml',
+    ],
+  },
   vulnerabilityAlerts: {
     labels: [
       'dependencies',
@@ -179,6 +187,23 @@
       ],
     },
     {
+      description: 'Coolify service file pins tags only: no Coolify template pins a digest (_devextras/planning/20261118-coolify-service, U1)',
+      matchFileNames: [
+        'deploy/coolify/synaplan.yaml',
+      ],
+      pinDigests: false,
+    },
+    {
+      description: 'Our own images in the Coolify service file follow the release (scripts/set-release-version.mjs) and the published TTS tag, not Renovate',
+      matchFileNames: [
+        'deploy/coolify/synaplan.yaml',
+      ],
+      matchPackageNames: [
+        'ghcr.io/metadist/**',
+      ],
+      enabled: false,
+    },
+    {
       description: 'GitHub Actions digest bumps grouped -- no changelog, CI is the review',
       groupName: 'GitHub Actions Digests',
       matchManagers: [
@@ -199,6 +224,36 @@
         'dependencies',
         'breaking',
       ],
+    },
+    {
+      description: 'Capacitor: offer only the latest major of each package, so the group below stays one branch when a plugin numbers its majors differently from Capacitor. Its own rule: separateMultipleMajor is applied before the update type is known, so a rule with matchUpdateTypes would not honor it.',
+      matchManagers: [
+        'npm',
+      ],
+      matchPackageNames: [
+        '@capacitor/**',
+        '@capacitor-community/**',
+        '@capgo/capacitor-updater',
+        '@aparajita/capacitor-*',
+      ],
+      separateMultipleMajor: false,
+    },
+    {
+      description: 'Capacitor majors land together: every plugin peers on the same @capacitor/core major, and the native shell outside this repo migrates with them. One PR, opened only after approval on the Dependency Dashboard (Capacitor 9: #3440, #3442, #3443, #3451, #3452 could not land one by one).',
+      groupName: 'Capacitor',
+      matchManagers: [
+        'npm',
+      ],
+      matchPackageNames: [
+        '@capacitor/**',
+        '@capacitor-community/**',
+        '@capgo/capacitor-updater',
+        '@aparajita/capacitor-*',
+      ],
+      matchUpdateTypes: [
+        'major',
+      ],
+      dependencyDashboardApproval: true,
     },
     {
       description: 'Hold vue-router on v4: v5 ships its file-routing build plugin (unplugin, picomatch, vite) as runtime dependencies, and picomatch <= 4.0.7 (GHSA-fc5q-39xc-vjpf) has no patched release, so v5 fails the production npm audit. Lift this once a patched picomatch is out.',

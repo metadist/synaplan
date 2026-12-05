@@ -28,8 +28,8 @@ to them.
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
-| PJ50a | open | — | Project files in groups, the table and the API: `BPROJECTFILES`, the list fields of `03` §20.5, moving a file, renaming a group. Gates G28, G29, G31. Behind `PROJECTS.ENABLED`. See "2026-12-02 — PJ50a" below. |
-| PJ50b | not started | — | The sorter (group and "Read:" line on `async_ai_low`), media read in the background with the budget as the brake (§0 #146, 2026-12-02), `…/sources/read`, the capture time, G27 with its corpus and live numbers |
+| PJ50a | merged | #3387 | Project files in groups, the table and the API: `BPROJECTFILES`, the list fields of `03` §20.5, moving a file, renaming a group. Gates G28, G29, G31. Behind `PROJECTS.ENABLED`. See "2026-12-02 — PJ50a" below. |
+| PJ50b | open | — | Two pull requests, agreed with the owner on 2026-12-03 (one would be about 1,700 product lines). Part 1: media read in the background with the budget as the brake (§0 #146, 2026-12-02), `…/sources/read`, the capture time, attachments follow their mail. Part 2: the sorter (group and "Read:" line), G27 with its corpus and live numbers. See "2026-12-03 — PJ50b part 1" below. |
 | PJ51–PJ54 (R1) | not started | — | after PJ50b; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
@@ -1313,3 +1313,61 @@ phone, nothing in the browser.
 `synaplan-apps`.
 
 **Gate for this PR:** `_devextras/**` only, class `no-app-impact`.
+
+## 2026-12-03 — PJ50b part 1
+
+`feat(projects): project files are read in the background`, behind
+`PROJECTS.ENABLED`, contract `03` §20.4. The sorter is part 2.
+
+**What it builds**
+
+- One background unit per project file (`ProcessProjectFile` →
+  `ProjectFileUnit`): a picture, film or recording that waits unread is
+  read (`ProjectFileReader`, the describe path of the library, on the
+  budget of the person who added it). The message names project and file;
+  the unit looks the file up by owner and folder, so a stale or forged
+  message reaches nothing else.
+- `POST …/sources/read` ("Read now" for all, 202 `{queued}`): over the
+  person's rate limit or budget nothing changes (429). No count per drop
+  (§0 #146).
+- A picture waiting for its reader shows "Reading…" for at most 6 hours,
+  then `unread` again. A stack with no worker never holds a read file in
+  "Reading…". The mark is `readQueuedAt` in `BPROJECTFILES.BMETA`: no
+  schema change, no new `BFILES` status.
+- `BTAKENAT` from EXIF (`DateTimeOriginal`, its offset, else the
+  project's time zone, else UTC), for JPEG. A TIFF is not media in the
+  library, so the background reader never takes it; its capture time is
+  open.
+- The attachments of a mail get their rows and the mail's group; a new
+  attachment gets its own unit (a picture is read, a mail in the mail
+  passes the group on). A row a person placed is never changed.
+- The limit of sources per project is counted in the database
+  (`ProjectFileRows::assertRoom`).
+
+**Deviation from the brief**
+
+- The message runs on `async_index`. `async_ai_low` of the brief does not
+  exist, and a new transport is a container change.
+
+**Gate**
+
+- `make ci-local` green (lint, PHPStan, deptrac, PHPUnit 14,795, Vitest
+  4,007, vue-tsc). `make test-e2e` green (241 passed, 2 skipped).
+
+**Walk (2026-12-04, running stack, flags on, signed in as administrator)**
+
+- Sources tab → "Add source" → three files in one drop (a text, a JPEG
+  with EXIF, a mail with one attachment). All rows appear without a
+  reload and end in "Ready".
+- The JPEG is read by the worker within seconds and carries its capture
+  time (`takenAt` 2026-11-14T09:22:33+00:00); the mark in `BMETA` is gone
+  after the read.
+- The mail shows sender, date and subject; its attachment has its own
+  row with origin `mail` and the mail as parent.
+- `POST …/sources/read` answers 202 `{queued: 0}` when nothing waits,
+  404 for an unknown project, 405 on GET.
+- Deleting the project through its dialog removes the rows; the route
+  answers 404 afterwards.
+- Not seen by hand: the "Reading…" label itself (the read finished
+  before the next poll) and the 429 over budget; both are covered by
+  `ProjectSourceServiceTest` and `ProjectFileQueueTest`.

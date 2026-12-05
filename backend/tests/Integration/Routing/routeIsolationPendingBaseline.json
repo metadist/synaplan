@@ -122,12 +122,6 @@
     "api_rag_chunk",
     "api_rag_similar",
     "api_realtime_token_widget",
-    "api_research_cancel",
-    "api_research_delete",
-    "api_research_events",
-    "api_research_followups",
-    "api_research_input",
-    "api_research_show",
     "api_tools_custom_delete",
     "api_tools_custom_get",
     "api_tools_custom_try",
@@ -183,11 +177,5 @@
     "platform_link_pickups_files",
     "platform_link_pickups_listing",
     "platform_link_pickups_result",
-    "plugin_hello_world_hello",
-    "v1_research_cancel",
-    "v1_research_delete",
-    "v1_research_events",
-    "v1_research_followups",
-    "v1_research_input",
-    "v1_research_show"
+    "plugin_hello_world_hello"
 ]

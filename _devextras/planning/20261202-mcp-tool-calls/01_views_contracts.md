@@ -143,11 +143,25 @@ one host per connection; `mobileClass` is `OtaCandidate`.
 - **Response size follows the operation, not one constant.** Today
   `McpClient::MAX_RESPONSE_BYTES` (512 KiB) rejects a response before
   anything can process it, which would break both S3's media and a 1 MiB
-  view result. One helper (`McpResponseCap`) computes the cap, always with
-  the 4/3 JSON/base64 factor and 64 KiB of envelope: `tools/call` gets
-  `MAX_RESULT_KB + MCP_MAX_MEDIA_MB × 1024`; `resources/read` gets the
-  largest of `MAX_HTML_KB`, `MAX_RESOURCE_KB` and `MCP_MAX_MEDIA_MB ×
-  1024`; everything else keeps 512 KiB. What a model reads stays clamped
+  view result. One helper (`McpResponseCap`) computes the cap, counting
+  each payload as JSON may write it at worst (text six bytes a byte,
+  `\u00XX` or Go's `\u003c`; base64 8/3, since PHP writes `/` as `\/`)
+  plus 64 KiB of envelope: `tools/call` gets `MAX_RESULT_KB` as text plus
+  `MCP_MAX_MEDIA_MB × 1024` as base64; `resources/read` gets the largest of
+  `MAX_HTML_KB` and `MAX_RESOURCE_KB` as text and `MCP_MAX_MEDIA_MB × 1024`
+  as base64; everything else keeps 512 KiB. With the defaults that is
+  about 73 MiB and 67 MiB, within the 512 MiB of PHP and the workers.
+  Only long strings may use that room: the JSON outside string literals
+  (with their quotes) stays within 512 KiB, for `tools/call` within
+  `MAX_RESULT_KB` plus 64 KiB, checked before `json_decode`, because a
+  million tiny values would decode into more PHP arrays than a worker has
+  memory for. Of a decoded tool result only media (the base64 of image and
+  audio blocks and of resource blobs) may exceed `MAX_RESULT_KB` (strings
+  and property names at every level count), since
+  callers decode a result's text as JSON once more. An event stream is
+  searched for its last `data:` line from the end, never split into lines.
+  A paginated list keeps only the mapped entries of each page and stops at
+  50,000 kept values across its pages. What a model reads stays clamped
   as today (`formatContent`); the larger caps only feed files (S3) and
   views (S4). Whoever lands first of S3 and S4.1 adds the helper; the
   other reuses it. The budgets are consistent by construction: no setting

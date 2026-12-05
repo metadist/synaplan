@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Tool;
 
+use App\Model\Mcp\McpToolUi;
+
 /**
  * One callable the AI can invoke. Unique {@see $name} across the registry.
  *
@@ -16,6 +18,7 @@ final readonly class ToolDescriptor
     /**
      * @param array<string, mixed> $inputSchema
      * @param ToolMeta             $meta
+     * @param McpToolUi|null       $ui          the view of an MCP tool (MCP Apps); never in a listing
      */
     public function __construct(
         public string $name,
@@ -27,6 +30,7 @@ final readonly class ToolDescriptor
         public int $ownerId,
         public ?string $policyException = null,
         public array $meta = [],
+        public ?McpToolUi $ui = null,
     ) {
     }
 

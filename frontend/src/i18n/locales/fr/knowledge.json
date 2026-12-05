@@ -247,7 +247,7 @@
     "deleteDialog": {
       "title": "Supprimer la mémoire ?",
       "message": "Cela retirera la mémoire de vos données enregistrées.",
-      "undo": "Annuler",
+      "keep": "Conserver",
       "confirm": "Supprimer",
       "memoryLabel": "Mémoire sélectionnée"
     },

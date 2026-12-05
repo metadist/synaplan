@@ -7312,16 +7312,16 @@
         },
         {
             "name": "phpstan/phpdoc-parser",
-            "version": "2.5.1",
+            "version": "2.5.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/phpstan/phpdoc-parser.git",
-                "reference": "839c252522bb9d2be16ce89d99487d2a75eadc8e"
+                "reference": "6ff7128c3f4cf98cc94fab3f5a84450a1e336b98"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpstan/phpdoc-parser/zipball/839c252522bb9d2be16ce89d99487d2a75eadc8e",
-                "reference": "839c252522bb9d2be16ce89d99487d2a75eadc8e",
+                "url": "https://api.github.com/repos/phpstan/phpdoc-parser/zipball/6ff7128c3f4cf98cc94fab3f5a84450a1e336b98",
+                "reference": "6ff7128c3f4cf98cc94fab3f5a84450a1e336b98",
                 "shasum": ""
             },
             "require": {
@@ -7353,10 +7353,10 @@
             "description": "PHPDoc parser with support for nullable, intersection and generic types",
             "support": {
                 "issues": "https://github.com/phpstan/phpdoc-parser/issues",
-                "source": "https://github.com/phpstan/phpdoc-parser/tree/2.5.1"
+                "source": "https://github.com/phpstan/phpdoc-parser/tree/2.5.2"
             },
-            "time": "2026-11-28T13:46:42+00:00",
-            "published-time": "2026-11-28T13:47:37+00:00"
+            "time": "2026-12-01T11:20:02+00:00",
+            "published-time": "2026-12-01T11:21:25+00:00"
         },
         {
             "name": "predis/predis",
@@ -14431,16 +14431,16 @@
         },
         {
             "name": "web-token/jwt-library",
-            "version": "4.3.0",
+            "version": "4.3.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/web-token/jwt-library.git",
-                "reference": "62e5cad9675b9147522ad8d09e1addbea0887708"
+                "reference": "f04599474d46d782106b9656f3d4a89aa8868794"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/web-token/jwt-library/zipball/62e5cad9675b9147522ad8d09e1addbea0887708",
-                "reference": "62e5cad9675b9147522ad8d09e1addbea0887708",
+                "url": "https://api.github.com/repos/web-token/jwt-library/zipball/f04599474d46d782106b9656f3d4a89aa8868794",
+                "reference": "f04599474d46d782106b9656f3d4a89aa8868794",
                 "shasum": ""
             },
             "require": {
@@ -14506,7 +14506,7 @@
                 "symfony"
             ],
             "support": {
-                "source": "https://github.com/web-token/jwt-library/tree/4.3.0"
+                "source": "https://github.com/web-token/jwt-library/tree/4.3.1"
             },
             "funding": [
                 {
@@ -14518,12 +14518,12 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2026-11-29T11:32:52+00:00",
-            "published-time": "2026-11-29T19:12:02+00:00"
+            "time": "2026-12-04T08:34:22+00:00",
+            "published-time": "2026-12-04T09:05:13+00:00"
         },
         {
             "name": "web-token/jwt-rsa15",
-            "version": "4.3.0",
+            "version": "4.3.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/web-token/jwt-rsa15.git",
@@ -14580,14 +14580,14 @@
                 "symfony"
             ],
             "support": {
-                "source": "https://github.com/web-token/jwt-rsa15/tree/4.3.0"
+                "source": "https://github.com/web-token/jwt-rsa15/tree/4.3.1"
             },
             "time": "2026-08-29T19:33:34+00:00",
-            "published-time": "2026-11-29T19:12:03+00:00"
+            "published-time": "2026-12-04T09:05:13+00:00"
         },
         {
             "name": "web-token/jwt-unsecured",
-            "version": "4.3.0",
+            "version": "4.3.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/web-token/jwt-unsecured.git",
@@ -14644,10 +14644,10 @@
                 "symfony"
             ],
             "support": {
-                "source": "https://github.com/web-token/jwt-unsecured/tree/4.3.0"
+                "source": "https://github.com/web-token/jwt-unsecured/tree/4.3.1"
             },
             "time": "2026-11-08T12:30:03+00:00",
-            "published-time": "2026-11-29T19:12:03+00:00"
+            "published-time": "2026-12-04T09:05:13+00:00"
         },
         {
             "name": "webklex/php-imap",

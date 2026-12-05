@@ -22,7 +22,9 @@ Work on a branch. Keep the pull request to one change. Fill in the template: wha
 
 Code, comments, and commit messages stay in English. Subjects follow [Conventional Commits](https://www.conventionalcommits.org/), for example `fix:`, `docs:`, or `test:`. A subject that starts with `feat` is shipped as a minor release, so save that for a real feature.
 
-Run `make ci-local` before you push. That is the unit and lint check CI runs. A translation-only change can skip it and run the locale check below instead.
+Run `make ci-local` before you push. That is the unit and lint check CI runs, sized to the paths you changed; `make ci-local-full` runs all of it. A translation-only change can skip it and run the locale check below instead.
+
+CI sizes its run the same way. A pull request that changes only `docs/`, a Markdown file in the repository root, or `LICENSE` runs the guards, lint, Semgrep, the template checks, and the tooling tests, and skips the backend, frontend, image, and E2E jobs. One path outside those places, or Markdown in any other directory, gets the full run. **All Checks Passed** is the required check in both cases.
 
 ## Translations
 

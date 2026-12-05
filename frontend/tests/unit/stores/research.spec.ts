@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useResearchStore } from '@/stores/research'
-import type { ResearchRunView } from '@/services/api/researchApi'
+import type { ResearchCapabilities, ResearchRunView } from '@/services/api/researchApi'
+import { ApiError } from '@/services/api/httpClient'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore } from '@/stores/history'
 import {
   answerNowResearch,
+  fetchResearchCapabilities,
   fetchResearchEvents,
   fetchResearchRun,
   startResearch,
@@ -157,5 +159,32 @@ describe('research store · a run the chat started on its own', () => {
     await research.follow(CHAT_ID, 'rr_0123456789abcdef')
     expect(research.progress?.status).toBe('gathering')
     expect(localStorage.getItem(`synaplan.researchRun.${CHAT_ID}`)).toBe('rr_0123456789abcdef')
+  })
+})
+
+describe('research store · what the server says about research', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.mocked(fetchResearchCapabilities).mockReset()
+  })
+
+  it('counts research as off while the server refuses it, and asks again after an admin switched it on', async () => {
+    const research = useResearchStore()
+    vi.mocked(fetchResearchCapabilities).mockRejectedValueOnce(
+      new ApiError(404, 'Research is not configured.', 'feature_not_configured')
+    )
+
+    await research.ensureCapabilities()
+    expect(research.available).toBe(false)
+    expect(research.capabilities).toBeNull()
+
+    vi.mocked(fetchResearchCapabilities).mockResolvedValueOnce({
+      enabled: true,
+      automatic: true,
+    } as ResearchCapabilities)
+    research.forgetCapabilities()
+    await research.ensureCapabilities()
+    expect(research.available).toBe(true)
+    expect(research.capabilities?.automatic).toBe(true)
   })
 })

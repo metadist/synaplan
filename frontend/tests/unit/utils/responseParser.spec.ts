@@ -65,6 +65,35 @@ Let me know if you need more.`
       expect(result.hasLinks).toBe(true)
     })
 
+    it('keeps a list of emphasized links inline, with their formatting', () => {
+      const content = `Your home folder contains three folders:
+
+- **[Documents](https://cloud.example.com/f/2484$9228%21ac05)**, last modified 4 Dec 2026
+- **[Projects](https://cloud.example.com/f/2484$9228%21535e)**, last modified 4 Dec 2026
+- **[Music](https://cloud.example.com/f/2484$9228%213d92)**, last modified 2 Dec 2026
+
+Tell me which one to open.`
+
+      const result = parseAIResponse(content)
+
+      expect(result.parts.some((p) => p.type === 'links')).toBe(false)
+      expect(result.parts).toHaveLength(1)
+      expect(result.parts[0].content).toBe(content)
+    })
+
+    it('starts the text after a link list behind the whole last link', () => {
+      const content = `- [Example](https://example.com/a/very/long/path/to/the/first/page): The first source
+- [Docs](https://docs.example.com/a/very/long/path/to/the/documentation): The documentation
+- [Blog](https://blog.example.com/a/very/long/path/to/the/post)
+
+Those are the sources.`
+
+      const result = parseAIResponse(content)
+
+      expect(result.parts.some((p) => p.type === 'links')).toBe(true)
+      expect(result.parts.at(-1)).toEqual({ type: 'text', content: 'Those are the sources.' })
+    })
+
     it('does not extract links scattered across prose', () => {
       const content =
         'This is a long paragraph of prose. '.repeat(20) +

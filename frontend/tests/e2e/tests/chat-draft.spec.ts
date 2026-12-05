@@ -60,6 +60,10 @@ test.describe('@ci Chat drafts', () => {
       await test.step('Assert: the question waits in the new chat and is answered there', async () => {
         await expect(sendBtn).toBeEnabled({ timeout: TIMEOUTS.STANDARD })
         await expect(textInput).toHaveValue(question)
+        // The composer belongs to the new chat before the message list has been
+        // swapped. Counting while the named chat's answer is still on screen
+        // makes waitForAnswer wait for a second bubble the new chat never gets.
+        await expect(chat.conversationBubbles()).toHaveCount(0, { timeout: TIMEOUTS.STANDARD })
         const before = await chat.conversationBubbles().count()
         await sendBtn.click()
         await chat.waitForAnswer(before, true)

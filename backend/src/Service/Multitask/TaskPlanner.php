@@ -26,6 +26,7 @@ use App\Service\Message\SpokenInput;
 use App\Service\ModelConfigService;
 use App\Service\Multitask\Plan\AttachedDocumentPlan;
 use App\Service\Multitask\Plan\ImageFileWorkArbitration;
+use App\Service\Multitask\Plan\RawReadReply;
 use App\Service\Multitask\Plan\TaskPlan;
 use App\Service\Multitask\Plan\TaskPlanNormalizer;
 use App\Service\Multitask\Plan\TaskPlanValidator;
@@ -167,6 +168,7 @@ final readonly class TaskPlanner
         $decoded = $this->skillCatalog->adjustPlan($decoded, (string) $message->getText(), $userId, $allowed, $adjustTopic, $message, $conversationHistory);
         $decoded = (new ImageFileWorkArbitration())->adjust($decoded, $message, $allowed);
         $decoded = (new AttachedDocumentPlan())->adjust($decoded, $message);
+        $decoded = (new RawReadReply())->adjust($decoded, (string) $message->getText(), $allowed, $adjustTopic);
         $errors = $this->validator->validate($decoded, $allowed);
         if ([] !== $errors) {
             $this->logger->info('TaskPlanner: plan failed validation, falling back', [

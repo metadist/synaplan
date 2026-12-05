@@ -44,6 +44,17 @@ final readonly class ProjectSourceIndexer
         }
     }
 
+    /**
+     * Reading a picture, film or recording costs a model call: over the
+     * person's monthly budget it waits (429) and nothing changes.
+     */
+    public function assertBudget(User $user): void
+    {
+        if (!$this->rates->checkCostBudget($user)['allowed']) {
+            throw ProjectException::rateLimited('Your budget for this month is used up');
+        }
+    }
+
     public function assertStorage(User $user, int $bytes): void
     {
         try {

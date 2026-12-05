@@ -387,6 +387,7 @@ services:
             # Research-eval doubles exist only in the test environment (RQ2).
             - '../src/Plug/WebSearch/Adapter/TestWebSearchAdapter.php'
             - '../src/Service/Research/Run/Source/FixtureSourceReader.php'
+            - '../src/Service/Research/Run/Source/FixtureResearchPageSource.php'
             # Answers for host names that exist only in tests.
             - '../src/Service/Security/FixtureHostResolver.php'
 
@@ -1855,6 +1856,23 @@ when@test:
         App\Service\Research\Run\Source\FixtureSourceReader:
             arguments:
                 $pagesDir: '%kernel.project_dir%/tests/Fixtures/research/pages'
+
+        # A research run searches the fixtures and opens only fixture pages,
+        # so no run in a test reaches the live web. The chat's own web search
+        # keeps the provider the installation configured.
+        app.research.fixture_web_search:
+            class: App\Plug\WebSearch\WebSearchGateway
+            arguments:
+                $registry: null
+                $override: '@App\Plug\WebSearch\Adapter\TestWebSearchAdapter'
+        App\Service\Research\Run\Stage\GatewayResearchSearch:
+            arguments:
+                $gateway: '@app.research.fixture_web_search'
+        App\Service\Research\Run\Source\FixtureResearchPageSource:
+            arguments:
+                $pages: '@App\Service\Research\Run\Source\FixtureSourceReader'
+        App\Service\Research\Run\Stage\ResearchPageSource:
+            alias: App\Service\Research\Run\Source\FixtureResearchPageSource
 
         # Test hosts (files.example.org, …) exist nowhere; the SSRF guard
         # refuses a name without an address.

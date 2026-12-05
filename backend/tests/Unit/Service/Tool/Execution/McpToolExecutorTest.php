@@ -149,6 +149,53 @@ final class McpToolExecutorTest extends TestCase
         self::assertSame('mcp:1:search', $result->details['ref']);
     }
 
+    public function testTheResultMetaReachesTheDetailsAndNotTheText(): void
+    {
+        $meta = ['opencloud.eu/tools' => ['list_folder'], 'opencloud.eu/again' => ['name' => 'list_folder', 'arguments' => ['path' => '/secret-plan']]];
+        $client = $this->createStub(McpClient::class);
+        $client->method('callTool')->willReturn([
+            'content' => [['type' => 'text', 'text' => '3 items']],
+            'isError' => false,
+            'meta' => $meta,
+        ]);
+        $executor = new McpToolExecutor($client, $this->servers($this->server()));
+
+        foreach ([ToolChannel::MESSAGES, ToolChannel::RESUME] as $channel) {
+            $result = $executor->execute(
+                $this->descriptor(ToolSource::Mcp, 'list_folder', ['serverId' => 1, 'tool' => 'list_folder']),
+                $this->invocation($channel, 'list_folder'),
+            );
+
+            self::assertSame($meta, $result->details['meta'] ?? null);
+            self::assertStringNotContainsString('opencloud.eu', $result->text);
+            self::assertStringNotContainsString('secret-plan', $result->text);
+            self::assertStringNotContainsString('secret-plan', (string) $result->details['summary']);
+        }
+    }
+
+    public function testAnErrorResultKeepsItsMetaOnEveryChannel(): void
+    {
+        $meta = ['opencloud.eu/again' => ['name' => 'list_folder', 'arguments' => ['path' => '/secret-plan']]];
+        $client = $this->createStub(McpClient::class);
+        $client->method('callTool')->willReturn([
+            'content' => [['type' => 'text', 'text' => 'no such folder']],
+            'isError' => true,
+            'meta' => $meta,
+        ]);
+        $executor = new McpToolExecutor($client, $this->servers($this->server()));
+
+        foreach ([ToolChannel::RESUME, ToolChannel::MESSAGES] as $channel) {
+            $result = $executor->execute(
+                $this->descriptor(ToolSource::Mcp, 'list_folder', ['serverId' => 1, 'tool' => 'list_folder']),
+                $this->invocation($channel, 'list_folder'),
+            );
+
+            self::assertTrue($result->isError);
+            self::assertSame($meta, $result->details['meta'] ?? null, $channel);
+            self::assertStringNotContainsString('secret-plan', $result->text);
+        }
+    }
+
     public function testAReadOnlyFetchUsesTheSharedNotionConnection(): void
     {
         $shared = $this->sharedNotion();

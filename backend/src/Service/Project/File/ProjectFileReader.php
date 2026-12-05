@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Project\File;
+
+use App\Entity\File;
+use App\Entity\Project;
+use App\Entity\ProjectFile;
+use App\Entity\User;
+use App\Service\File\FileStorageService;
+use App\Service\File\FileUploadService;
+use App\Service\Project\ProjectSourceIndexer;
+use App\Service\RateLimitService;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * Reads one picture, film or recording of a project in the background, with
+ * the describe path of the library, on the budget of the person who added
+ * it. When the rate limit or the budget stops it, the file stays stored and
+ * unread ("Not read yet" + "Read now"). A file that gives no text ends as
+ * failed with the reason.
+ */
+final readonly class ProjectFileReader
+{
+    public function __construct(
+        private FileUploadService $uploads,
+        private ProjectSourceIndexer $indexer,
+        private RateLimitService $rates,
+        private FileStorageService $storage,
+        private EntityManagerInterface $em,
+    ) {
+    }
+
+    /**
+     * A read file keeps its "queued" mark until the unit is done with it and
+     * clears it with {@see release()}. A stopped file loses it at once and
+     * shows "Read now".
+     *
+     * @return bool whether the file is read now
+     */
+    public function read(Project $project, File $file, ProjectFile $row, User $user): bool
+    {
+        $row->setTakenAt(ProjectCaptureTime::of(
+            $this->storage->getAbsolutePath($file->getFilePath()),
+            $file->getFileType(),
+            $project->getTimezone(),
+        ) ?? $row->getTakenAt());
+
+        if (!$this->rates->checkCostBudget($user)['allowed']) {
+            $this->release($row);
+
+            return false;
+        }
+        $result = $this->uploads->describeVectorizeAndSort($file, $user);
+        if (!$result['success']) {
+            if ('rate_limited' === ($result['errorType'] ?? null)) {
+                $this->release($row);
+
+                return false;
+            }
+            $this->indexer->fail($file, $result['error'] ?? 'The file could not be read');
+        }
+        $this->em->flush();
+
+        return $result['success'];
+    }
+
+    /**
+     * The unit stopped without an answer: the file is no longer waiting.
+     */
+    public function release(ProjectFile $row): void
+    {
+        $row->setReadQueuedAt(null);
+        $this->em->flush();
+    }
+}
