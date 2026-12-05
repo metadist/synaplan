@@ -98,6 +98,23 @@ const looksGenerated = (value) =>
   !PLACEHOLDER.test(value)
 
 /**
+ * The value of a dotenv assignment without its quotes and without the
+ * comment after it: `"abc" # note` and `abc # note` are both `abc`. A comment
+ * must not hide the value in front of it, nor lend it a placeholder word.
+ *
+ * @param {string} raw everything after the `=`
+ */
+function dotenvValue(raw) {
+  const text = raw.trim()
+  const quote = text[0]
+  if (quote === '"' || quote === "'") {
+    const end = text.indexOf(quote, 1)
+    return end === -1 ? text.slice(1) : text.slice(1, end)
+  }
+  return text.replace(/\s+#.*$/, '')
+}
+
+/**
  * What in a template's text looks like a real key, as `line N: what`. The
  * value itself is never part of the message.
  *
@@ -117,8 +134,7 @@ function liveKeysIn(text) {
     if (!assignment) {
       return
     }
-    const value = assignment[1].trim().replace(/^(['"])(.*)\1$/, '$2')
-    if (looksGenerated(value)) {
+    if (looksGenerated(dotenvValue(assignment[1]))) {
       found.push(`line ${index + 1}: a generated value`)
     }
   })
@@ -204,11 +220,18 @@ test('a copied env file is recognised by its values, a template is not', () => {
     `OPENAI_API_KEY=${['sk', 'proj', generated(40)].join('-')}`,
     `REALTIME_API_KEY=${generated(64)}`,
     `STRIPE_SECRET_KEY=${['sk', 'live', generated(24)].join('_')}`,
+    // A comment after the value hides nothing, quoted or not.
+    `APP_SECRET=${generated(48)} # change this key before you go live`,
+    `JWT_PASSPHRASE="${generated(40)}" # your secret`,
+    `WIDGET_SALT='${generated(36)}'   # example`,
   ].join('\n')
   assert.deepEqual(liveKeysIn(copied), [
     'line 2: an OpenAI key',
     'line 3: a generated value',
     'line 4: a Stripe live key',
+    'line 5: a generated value',
+    'line 6: a generated value',
+    'line 7: a generated value',
   ])
 
   const template = [
@@ -219,6 +242,8 @@ test('a copied env file is recognised by its values, a template is not', () => {
     'STRIPE_WEBHOOK_SECRET=whsec_fakeWebhookSecretForTests',
     '#   C2PA_SIGNER_TOKEN=<a long random token>',
     'OIDC_DISCOVERY_URL=http://host.docker.internal:8080/realms/synaplan',
+    'APP_SECRET=changeme_in_production # at least 32 characters',
+    'REDIS_URL="redis://redis:6379" # the compose service',
   ].join('\n')
   assert.deepEqual(liveKeysIn(template), [])
 })
