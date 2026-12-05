@@ -43,7 +43,7 @@ function offersFalsePositive(activeChatId: number): boolean {
         MediaJobStatus: true,
         ExternalLinkWarning: true,
         ResearchReplyActions: true,
-        MessageMoreActions: {
+        MessageFeedbackActions: {
           props: ['showFalsePositive'],
           template: '<div data-testid="more" :data-false-positive="String(showFalsePositive)" />',
         },

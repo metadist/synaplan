@@ -664,8 +664,6 @@
                   @look-deeper="emit('look-deeper')"
                 />
                 <template v-if="backendMessageId">
-                  <!-- Not correct and Report sit in the row itself, so Report
-                       stays one tap away (Apple guideline 1.2). -->
                   <MessageFeedbackActions
                     :show-false-positive="isFeedbackServiceAvailable"
                     :show-report="!isGuestMode"
