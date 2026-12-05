@@ -118,8 +118,8 @@ class ProjectFile
     }
 
     /**
-     * A group and "Read:" line nobody typed: an attachment takes the group
-     * of its mail. A row a person placed is never changed (`03` §20.4).
+     * The sorter's group and "Read:" line. A row a person placed is never
+     * changed by the sorter (`03` §20.4).
      */
     public function sortByAi(?string $group, ?string $summary): self
     {

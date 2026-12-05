@@ -22,6 +22,7 @@ final readonly class ProjectSourcePresenter
 {
     /** A hand-over to the reader older than this shows as unread again. */
     public const QUEUE_STALE_SECONDS = 6 * 3600;
+    public const SORT_STALE_SECONDS = 600;
 
     public function __construct(
         private FileRepository $files,
@@ -106,6 +107,7 @@ final readonly class ProjectSourcePresenter
                 $failed ? null : MailHead::of($file->getFileType(), $file->getFileText()),
                 $row?->getTakenAt()?->format(\DATE_ATOM),
                 null !== $file->getThumbPath() ? '/api/v1/files/'.$id.'/thumb' : null,
+                $ready && self::isSorting($row),
             ),
         );
     }
@@ -139,6 +141,23 @@ final readonly class ProjectSourcePresenter
         }
 
         return self::isUnread($file, $row) ? ProjectSource::STATE_UNREAD : ProjectSource::STATE_READING;
+    }
+
+    /**
+     * A read file is ready: a chat can use it. While the sorter still decides
+     * its group the row says `sorting` for a few minutes, so the list keeps
+     * asking and shows the group when it lands. A sorter that never answers
+     * does not keep the list asking longer, and a row a person placed or
+     * emptied meanwhile stops asking at once: the sorter leaves it alone.
+     */
+    private static function isSorting(?ProjectFile $row): bool
+    {
+        $queuedAt = $row?->getReadQueuedAt();
+
+        return null !== $queuedAt
+            && $queuedAt >= time() - self::SORT_STALE_SECONDS
+            && ProjectFile::BY_AI === $row->getGroupBy()
+            && null === $row->getGroup();
     }
 
     /**
