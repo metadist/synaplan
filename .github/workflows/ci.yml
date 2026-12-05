@@ -1977,14 +1977,29 @@ jobs:
           $COMPOSE $PROFILE logs -f &
 
           echo "Waiting for services to be healthy..."
-          $COMPOSE $PROFILE up --wait || {
-            echo "Failed to start services. Status:"
-            $COMPOSE $PROFILE ps
-            echo ""
-            echo "Container logs:"
-            $COMPOSE $PROFILE logs
-            exit 1
-          }
+          # FrankenPHP has segfaulted (exit 139) once while Caddy is coming up,
+          # under the parallel E2E jobs. The container dies before it serves.
+          # Start that one container again; a second crash still fails the job.
+          if ! $COMPOSE $PROFILE up --wait; then
+            app_id=$($COMPOSE $PROFILE ps -aq app_test || true)
+            app_code=
+            if [ -n "$app_id" ]; then
+              app_code=$(docker inspect -f '{{.State.ExitCode}}' "$app_id" || true)
+            fi
+            if [ "$app_code" = "139" ]; then
+              echo "app_test exited 139 during startup; starting it once more."
+              $COMPOSE $PROFILE up -d --force-recreate --no-deps app_test
+              $COMPOSE $PROFILE up --wait && app_code=ok
+            fi
+            if [ "$app_code" != "ok" ]; then
+              echo "Failed to start services. Status:"
+              $COMPOSE $PROFILE ps
+              echo ""
+              echo "Container logs:"
+              $COMPOSE $PROFILE logs
+              exit 1
+            fi
+          fi
 
           # Wait for Keycloak provisioning to complete (if OIDC)
           if [[ "${{ matrix.auth_method }}" == oidc* ]]; then
