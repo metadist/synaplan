@@ -169,6 +169,14 @@ export function createOpenTalkBridge({
         },
       };
     }
+    // OpenTalk after 26.3 (its main branch, controller 3.0.0-alpha) names each
+    // start request and takes `started` only with that id. 26.3 sends none,
+    // and gets none.
+    const requestId =
+      typeof body?.request_id === "string" &&
+      /^[A-Za-z0-9-]{1,80}$/.test(body.request_id)
+        ? body.request_id
+        : "";
     const current = meetings.get(room);
     if (current) {
       try {
@@ -208,6 +216,7 @@ export function createOpenTalkBridge({
       room,
       language: session.language || body?.language || "de",
       ref: session.ref,
+      requestId,
       ready: gate.promise,
     });
     meetings.set(room, meeting);
@@ -232,7 +241,7 @@ export function createOpenTalkBridge({
     return { status: 204, body: {} };
   }
 
-  function startMeeting({ room, language, ref, ready }) {
+  function startMeeting({ room, language, ref, requestId = "", ready }) {
     const speakers = new Map();
     const inflight = new Set();
     let socket;
@@ -639,7 +648,11 @@ export function createOpenTalkBridge({
                   namespace: "transcription",
                   payload: {
                     action: "transcription_service_event",
-                    event: { kind: "started", language: spoken },
+                    event: {
+                      kind: "started",
+                      ...(requestId ? { request_id: requestId } : {}),
+                      language: spoken,
+                    },
                   },
                 });
               }
