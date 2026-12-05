@@ -1,0 +1,1214 @@
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "tools": [
+      {
+        "annotations": {
+          "idempotentHint": false,
+          "openWorldHint": false,
+          "readOnlyHint": true,
+          "title": "List a folder"
+        },
+        "description": "List the files and folders in a folder of a space, one level deep, with their sizes. For every file of a space or of a folder and below, call search once with the space, the folder and type file instead of a list_folder per folder.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "space": {
+              "type": "string",
+              "description": "the space, by its name or id as list_spaces gives it"
+            },
+            "path": {
+              "type": "string",
+              "description": "a folder of the space, like guides; empty for its top"
+            }
+          },
+          "required": [
+            "space"
+          ],
+          "additionalProperties": false
+        },
+        "name": "list_folder",
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "space": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "etag": {
+                  "type": "string"
+                },
+                "disabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "path": {
+              "type": "string"
+            },
+            "entries": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "folder": {
+                    "type": "boolean"
+                  },
+                  "size": {
+                    "type": "integer"
+                  },
+                  "mimeType": {
+                    "type": "string"
+                  },
+                  "modified": {
+                    "type": "string"
+                  },
+                  "tags": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "link": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "changed": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "space",
+            "path",
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        "title": "List a folder"
+      },
+      {
+        "annotations": {
+          "idempotentHint": false,
+          "openWorldHint": false,
+          "readOnlyHint": true,
+          "title": "Search"
+        },
+        "description": "Search with OpenCloud's own search, in one space or in all of them: by words in the name or, where the instance extracts it, the text; and by folder, tags, type, modification, size and favorites. kql takes a query of OpenCloud's query language, like tag:(\"invoice\") AND NOT mediatype:pdf; opencloud:///search/kql shows it by example. Gives each file's space and path, to read with read_file.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "space": {
+              "type": "string",
+              "description": "the space, by its name or id as list_spaces gives it; every space when left out"
+            },
+            "query": {
+              "type": "string",
+              "description": "words to look for in names and text, each of them, like restore snapshot"
+            },
+            "kql": {
+              "type": "string",
+              "description": "a query of OpenCloud's query language, like tag:(\"invoice\") AND size>1000000"
+            },
+            "folder": {
+              "type": "string",
+              "description": "only in this folder of the space and below, like guides; needs the space"
+            },
+            "tags": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "only what carries all of these tags"
+            },
+            "type": {
+              "type": "string",
+              "description": "file, folder, document, spreadsheet, presentation, pdf, image, video, audio, archive, or a MIME type like text/markdown"
+            },
+            "modifiedAfter": {
+              "type": "string",
+              "description": "only what changed after this, as 2026-01-31 or 2026-01-31T12:00:00Z; a date is midnight UTC"
+            },
+            "modifiedBefore": {
+              "type": "string",
+              "description": "only what changed before this, as 2026-01-31 or 2026-01-31T12:00:00Z"
+            },
+            "largerThan": {
+              "type": "integer",
+              "description": "only what is larger than this many bytes"
+            },
+            "smallerThan": {
+              "type": "integer",
+              "description": "only what is smaller than this many bytes"
+            },
+            "favorites": {
+              "type": "boolean",
+              "description": "only the user's favorites"
+            },
+            "limit": {
+              "type": "integer",
+              "description": "how many results to return, 1 to 200; 20 when left out"
+            }
+          },
+          "additionalProperties": false
+        },
+        "name": "search",
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string"
+            },
+            "total": {
+              "type": "integer"
+            },
+            "filter": true,
+            "hits": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "space": {
+                    "type": "string"
+                  },
+                  "spaceName": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "folder": {
+                    "type": "boolean"
+                  },
+                  "size": {
+                    "type": "integer"
+                  },
+                  "mimeType": {
+                    "type": "string"
+                  },
+                  "modified": {
+                    "type": "string"
+                  },
+                  "tags": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "favorite": {
+                    "type": "boolean"
+                  },
+                  "score": {
+                    "type": "number"
+                  },
+                  "highlights": {
+                    "type": "string"
+                  },
+                  "audio": {
+                    "type": [
+                      "null",
+                      "object"
+                    ],
+                    "properties": {
+                      "album": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "albumArtist": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "artist": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "bitrate": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "composers": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "copyright": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "disc": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ],
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "discCount": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ],
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "duration": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "genre": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "hasDrm": {
+                        "type": [
+                          "null",
+                          "boolean"
+                        ]
+                      },
+                      "isVariableBitrate": {
+                        "type": [
+                          "null",
+                          "boolean"
+                        ]
+                      },
+                      "title": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "track": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ],
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "trackCount": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ],
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "year": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ],
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "photo": {
+                    "type": [
+                      "null",
+                      "object"
+                    ],
+                    "properties": {
+                      "cameraMake": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "cameraModel": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "exposureDenominator": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      },
+                      "exposureNumerator": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      },
+                      "fNumber": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      },
+                      "focalLength": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      },
+                      "iso": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ],
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "orientation": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ],
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "takenDateTime": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "image": {
+                    "type": [
+                      "null",
+                      "object"
+                    ],
+                    "properties": {
+                      "height": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ],
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "width": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ],
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "location": {
+                    "type": [
+                      "null",
+                      "object"
+                    ],
+                    "properties": {
+                      "altitude": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      },
+                      "latitude": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      },
+                      "longitude": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "link": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "space",
+                  "spaceName",
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "aggregations": true
+          },
+          "required": [
+            "query",
+            "total",
+            "hits"
+          ],
+          "additionalProperties": false
+        },
+        "title": "Search"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false,
+          "readOnlyHint": false,
+          "title": "Create a public link"
+        },
+        "description": "Create a public link to a file, a folder or a whole space, with its kind of access, a password and an expiry; or an internal link, which only works for those who have access already.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "space": {
+              "type": "string",
+              "description": "the space, by its name or id as list_spaces gives it"
+            },
+            "path": {
+              "type": "string",
+              "description": "a file or folder of the space, like guides; the whole space when left out"
+            },
+            "type": {
+              "type": "string",
+              "description": "view, edit, upload, createOnly, blocksDownload or internal; view when left out"
+            },
+            "password": {
+              "type": "string",
+              "description": "a password the link asks for"
+            },
+            "name": {
+              "type": "string",
+              "description": "a name for the link, like For the auditors"
+            },
+            "expires": {
+              "type": "string",
+              "description": "when it ends, in RFC 3339 like 2027-01-31T00:00:00Z; never when left out"
+            }
+          },
+          "required": [
+            "space"
+          ],
+          "additionalProperties": false
+        },
+        "name": "create_link",
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "space": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "etag": {
+                  "type": "string"
+                },
+                "disabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "path": {
+              "type": "string"
+            },
+            "folder": {
+              "type": "boolean"
+            },
+            "link": {
+              "type": "string"
+            },
+            "grants": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": [
+                      "null",
+                      "object"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "login": {
+                        "type": "string"
+                      },
+                      "mail": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "roleId": {
+                    "type": "string"
+                  },
+                  "link": {
+                    "type": [
+                      "null",
+                      "object"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "password": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "url"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "expires": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "roles": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "changed": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "space",
+            "grants",
+            "roles"
+          ],
+          "additionalProperties": false
+        },
+        "title": "Create a public link"
+      },
+      {
+        "annotations": {
+          "idempotentHint": false,
+          "openWorldHint": false,
+          "readOnlyHint": true,
+          "title": "List the versions of a file"
+        },
+        "description": "List the earlier versions of a file, each with its key, size and when it was written.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "space": {
+              "type": "string",
+              "description": "the space, by its name or id as list_spaces gives it"
+            },
+            "path": {
+              "type": "string",
+              "description": "the file's path in the space, like guides/restore.md"
+            }
+          },
+          "required": [
+            "space",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        "name": "list_versions",
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "space": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "etag": {
+                  "type": "string"
+                },
+                "disabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "path": {
+              "type": "string"
+            },
+            "current": {
+              "type": [
+                "null",
+                "object"
+              ],
+              "properties": {
+                "space": {
+                  "type": "string"
+                },
+                "spaceName": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "folder": {
+                  "type": "boolean"
+                },
+                "size": {
+                  "type": "integer"
+                },
+                "mimeType": {
+                  "type": "string"
+                },
+                "modified": {
+                  "type": "string"
+                },
+                "tags": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "favorite": {
+                  "type": "boolean"
+                },
+                "shared": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "permissions": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "link": {
+                  "type": "string"
+                },
+                "image": {
+                  "type": [
+                    "null",
+                    "object"
+                  ],
+                  "properties": {
+                    "height": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "width": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "photo": {
+                  "type": [
+                    "null",
+                    "object"
+                  ],
+                  "properties": {
+                    "cameraMake": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "cameraModel": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "exposureDenominator": {
+                      "type": [
+                        "null",
+                        "number"
+                      ]
+                    },
+                    "exposureNumerator": {
+                      "type": [
+                        "null",
+                        "number"
+                      ]
+                    },
+                    "fNumber": {
+                      "type": [
+                        "null",
+                        "number"
+                      ]
+                    },
+                    "focalLength": {
+                      "type": [
+                        "null",
+                        "number"
+                      ]
+                    },
+                    "iso": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "orientation": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "takenDateTime": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "audio": {
+                  "type": [
+                    "null",
+                    "object"
+                  ],
+                  "properties": {
+                    "album": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "albumArtist": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "artist": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "bitrate": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ]
+                    },
+                    "composers": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "copyright": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "disc": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "discCount": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "duration": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ]
+                    },
+                    "genre": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "hasDrm": {
+                      "type": [
+                        "null",
+                        "boolean"
+                      ]
+                    },
+                    "isVariableBitrate": {
+                      "type": [
+                        "null",
+                        "boolean"
+                      ]
+                    },
+                    "title": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "track": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "trackCount": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "year": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "video": {
+                  "type": [
+                    "null",
+                    "object"
+                  ],
+                  "properties": {
+                    "audioBitsPerSample": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "audioChannels": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "audioFormat": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "audioSamplesPerSecond": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "bitrate": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "duration": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ]
+                    },
+                    "fourCC": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "frameRate": {
+                      "type": [
+                        "null",
+                        "number"
+                      ]
+                    },
+                    "height": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "width": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "location": {
+                  "type": [
+                    "null",
+                    "object"
+                  ],
+                  "properties": {
+                    "altitude": {
+                      "type": [
+                        "null",
+                        "number"
+                      ]
+                    },
+                    "latitude": {
+                      "type": [
+                        "null",
+                        "number"
+                      ]
+                    },
+                    "longitude": {
+                      "type": [
+                        "null",
+                        "number"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "space",
+                "path",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "versions": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer"
+                  },
+                  "written": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "size"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "space",
+            "path",
+            "versions"
+          ],
+          "additionalProperties": false
+        },
+        "title": "List the versions of a file"
+      }
+    ]
+  }
+}

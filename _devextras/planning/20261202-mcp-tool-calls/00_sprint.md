@@ -179,15 +179,20 @@ journeys are in
 
 **Decide first** (ask first, except #5 to #7, which are the owner's)
 
-| # | Decision | Proposal |
-| - | -------- | -------- |
-| 1 | Browser dependency | `@modelcontextprotocol/ext-apps` 2.1.0 with its peers `@modelcontextprotocol/client` and `@modelcontextprotocol/core` 2.x, in the view chunk only (budget 60 KB gzip). If refused: an own bridge, checked against the package's `schema.json` |
-| 2 | Schema | one table, `BMCPVIEWS` |
-| 3 | Docker and CI | a view-host block in the Caddyfile, the host derived in `docker-entrypoint.sh`, `MCP_APPS_VIEW_ORIGIN` and the opencloud-mcp ref in `docker-compose.yml`, an `mcp-apps-stub` in `docker-compose.test.yml` |
-| 4 | Words | "interactive view" in all five locales; "app" collides with the Apps menu |
-| 5 | Domain of the hosted platform | views on a registrable domain of their own, with wildcard DNS and TLS; a view on a subdomain could set cookies for the app's domain. Private platform repository |
-| 6 | Default | `MCP_APPS_ENABLED` stays off until S4.7 is walked; the enabling release then ships a migration that inserts the row as on where it is missing (insert-if-missing) and never overwrites an administrator's explicit off. A plain `UPDATE` would miss installs that never created the row |
-| 7 | Mobile app | text only in the native shell until S8, a store release |
+| # | Decision | Proposal | Decided |
+| - | -------- | -------- | ------- |
+| 1 | Browser dependency | `@modelcontextprotocol/ext-apps` 2.1.0 with its peers `@modelcontextprotocol/client` and `@modelcontextprotocol/core` 2.x, in the view chunk only (budget 60 KB gzip). If refused: an own bridge, checked against the package's `schema.json` | approved 2026-12-03 |
+| 2 | Schema | one table, `BMCPVIEWS` | approved 2026-12-03 |
+| 3 | Docker and CI | a view-host block in the Caddyfile, the host derived in `docker-entrypoint.sh`, `MCP_APPS_VIEW_ORIGIN` and the opencloud-mcp ref in `docker-compose.yml`, an `mcp-apps-stub` in `docker-compose.test.yml` | approved 2026-12-03 |
+| 4 | Words | "interactive view" in all five locales; "app" collides with the Apps menu | approved 2026-12-03 |
+| 5 | Domain of the hosted platform | views on a registrable domain of their own, with wildcard DNS and TLS; a view on a subdomain could set cookies for the app's domain. Private platform repository | open |
+| 6 | Default | `MCP_APPS_ENABLED` stays off until S4.7 is walked; the enabling release then ships a migration that inserts the row as on where it is missing (insert-if-missing) and never overwrites an administrator's explicit off. A plain `UPDATE` would miss installs that never created the row | approved 2026-12-03 |
+| 7 | Mobile app | text only in the native shell until S8, a store release | open |
+
+**Pass-through** (owner, 2026-12-03): Synaplan's `/mcp` relays the views of
+a person's connections (MCP client → Synaplan → MCP server), as it relays
+their tools. Tools Synaplan answers from its own API get no view. S7
+carries it.
 
 **Steps** (one pull request each; cards in
 [`02_views_steps.md`](./02_views_steps.md))
@@ -231,8 +236,10 @@ has tools and no views (J-S6-2).
 ## S7 — Synaplan's MCP server serves views
 
 Claude, ChatGPT or VS Code, connected to Synaplan's `/mcp`, show written
-views (`open_view`) and ask Synaplan to write one (`create_view`); only for
-clients that name the extension. After S6. Card S7.
+views (`open_view`) and ask Synaplan to write one (`create_view`), and the
+views of the person's connections that the hub relays; only for clients
+that name the extension. Tools Synaplan answers from its own API get none.
+After S6. Card S7.
 
 ## S8 — Views in the mobile app
 

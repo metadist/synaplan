@@ -116,8 +116,9 @@ function parseTextContent(text: string, parts: ParsedResponsePart[]) {
     return
   }
 
-  // Extract all links (both markdown and plain URLs)
-  const links: Array<{ url: string; title: string; position: number }> = []
+  // Extract all links (both markdown and plain URLs). `end` is where the
+  // whole link ends: after `)` for a markdown link, after the URL otherwise.
+  const links: FoundLink[] = []
 
   // Find markdown links
   let mdLinkMatch: RegExpExecArray | null
@@ -127,6 +128,7 @@ function parseTextContent(text: string, parts: ParsedResponsePart[]) {
       title: mdLinkMatch[1],
       url: mdLinkMatch[2],
       position: mdLinkMatch.index,
+      end: mdLinkMatch.index + mdLinkMatch[0].length,
     })
   }
 
@@ -137,15 +139,14 @@ function parseTextContent(text: string, parts: ParsedResponsePart[]) {
     const currentMatch = urlMatch
     const matchIndex = currentMatch.index ?? 0
     // Check if this URL is part of a markdown link
-    const isInMarkdown = links.some(
-      (l) => matchIndex >= l.position && matchIndex < l.position + l.title.length + l.url.length + 4
-    )
+    const isInMarkdown = links.some((l) => matchIndex >= l.position && matchIndex < l.end)
 
     if (!isInMarkdown) {
       links.push({
         url: currentMatch[0],
         title: currentMatch[0],
         position: matchIndex,
+        end: matchIndex + currentMatch[0].length,
       })
     }
   }
@@ -175,7 +176,7 @@ function parseTextContent(text: string, parts: ParsedResponsePart[]) {
     })
 
     const lastLink = links[links.length - 1]
-    const textAfterLinks = text.slice(lastLink.position + lastLink.url.length).trim()
+    const textAfterLinks = text.slice(lastLink.end).trim()
     if (textAfterLinks) {
       parts.push({
         type: 'text',
@@ -189,6 +190,16 @@ function parseTextContent(text: string, parts: ParsedResponsePart[]) {
     })
   }
 }
+
+interface FoundLink {
+  url: string
+  title: string
+  position: number
+  end: number
+}
+
+// Emphasis that opens right before a link: `**[`, `*[`, `__[`, `_[`.
+const EMPHASIS_BEFORE_LINK_REGEX = /(\*{1,3}|_{1,3})$/
 
 // Markdown table separator row, e.g. `| --- | --- |` or `|:---|---:|`.
 // Used to detect markdown tables so we can keep their content (including
@@ -208,26 +219,27 @@ const MARKDOWN_TABLE_SEPARATOR_REGEX = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*
  * clustered detection. Keep them inline so the markdown renderer can render
  * the table with clickable links.
  */
-function isClusteredLinkList(
-  text: string,
-  links: Array<{ url: string; title: string; position: number }>
-): boolean {
+function isClusteredLinkList(text: string, links: FoundLink[]): boolean {
   if (links.length < 3) return false
 
   // Markdown tables with links must stay intact: rip-out would destroy
   // the table structure (see issue #953).
   if (MARKDOWN_TABLE_SEPARATOR_REGEX.test(text)) return false
 
+  // A link inside emphasis (`**[Docs](…)**`) is part of formatted prose, such
+  // as a list of folders with their dates: cutting it out leaves the `**`.
+  if (links.some((l) => EMPHASIS_BEFORE_LINK_REGEX.test(text.slice(0, l.position)))) return false
+
   const sorted = [...links].sort((a, b) => a.position - b.position)
   const first = sorted[0]
   const last = sorted[sorted.length - 1]
   const spanStart = first.position
-  const spanEnd = last.position + last.url.length
+  const spanEnd = last.end
 
   // If any single gap between consecutive links is > 200 chars, this is
   // regular prose with inline URLs, not a dedicated link list.
   for (let i = 0; i < sorted.length - 1; i++) {
-    const gapStart = sorted[i].position + sorted[i].url.length
+    const gapStart = sorted[i].end
     const gapEnd = sorted[i + 1].position
     const gap = text.slice(gapStart, gapEnd).trim()
     if (gap.length > 200) return false

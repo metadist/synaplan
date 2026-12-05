@@ -6,6 +6,7 @@ namespace App\Service\Tool\Source;
 
 use App\AI\Messages\Mcp\McpToolCatalogAdapter;
 use App\Entity\McpServerConfig;
+use App\Model\Mcp\McpToolUi;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Permissions\McpToolPermissions;
 use App\Service\Tool\Policy\McpToolMeta;
@@ -75,6 +76,7 @@ final readonly class McpClientToolSource implements ToolSourceInterface
                         'gatewayName' => $gatewayName,
                         'annotations' => $annotations,
                     ],
+                    ui: McpToolUi::fromArray($tool['ui'] ?? null),
                 );
             }
         }
@@ -93,7 +95,7 @@ final readonly class McpClientToolSource implements ToolSourceInterface
      * read-only are published, so the gate cannot treat anything else as an
      * allowed call.
      *
-     * @param list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}> $tools
+     * @param list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>, ui?: array{resourceUri: string|null, visibility: list<string>}}> $tools
      *
      * @return list<ToolDescriptor>
      */
@@ -132,6 +134,7 @@ final readonly class McpClientToolSource implements ToolSourceInterface
                     'gatewayName' => $this->catalogAdapter->namespace($serverId, $name),
                     'annotations' => $annotations,
                 ],
+                ui: McpToolUi::fromArray($tool['ui'] ?? null),
             );
         }
 
