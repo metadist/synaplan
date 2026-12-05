@@ -1395,6 +1395,10 @@ services:
       # Keycloak user name.
       PROXY_AUTOPROVISION_ACCOUNTS: "true"
       PROXY_USER_OIDC_CLAIM: preferred_username
+      # Only tokens for OpenCloud, like a production setup: its own client's
+      # (an audience mapper names it) and the ones opencloud-mcp exchanges for
+      # it (the client scope opencloud, _docker/keycloak/setup.sh).
+      PROXY_OIDC_AUDIENCES: opencloud
       PROXY_USER_CS3_CLAIM: username
       PROXY_AUTOPROVISION_CLAIM_USERNAME: preferred_username
       PROXY_ROLE_ASSIGNMENT_DRIVER: default
@@ -1434,13 +1438,15 @@ services:
 
   # OpenCloud's MCP server. Synaplan sends it the Keycloak token of the person
   # who is signed in; it exchanges that for a token for OpenCloud.
-  # Built from a branch, for two reasons. The audience and the scope of the
-  # token exchange, which Keycloak needs, came after 0.2.0; the next release
-  # has them. The search with aggregations is opencloud-eu/opencloud-mcp#20,
-  # the branch named here.
+  # Built from a commit: 0.2.0 has neither the audience and scope of the token
+  # exchange nor the search with aggregations, and it takes only a token that
+  # names its address. The commit (opencloud-eu/opencloud-mcp#38) takes a token
+  # that names its client, which is what Keycloak puts there without an
+  # audience mapper (_docker/keycloak/setup.sh). Pinned, so that a later
+  # commit on main does not change the stack; the next release replaces it.
   opencloud-mcp:
     build:
-      context: https://github.com/opencloud-eu/opencloud-mcp.git#${SYNAPLAN_OPENCLOUD_MCP_REF:-feat/graph-search-aggregations}
+      context: https://github.com/opencloud-eu/opencloud-mcp.git#${SYNAPLAN_OPENCLOUD_MCP_REF:-fe46dea731cc9834727a0b755dfd37efd0ddddef}
     container_name: synaplan-opencloud-mcp
     environment:
       # Every call with a person's token goes to this address and nowhere else.
@@ -1450,9 +1456,9 @@ services:
       OPENCLOUD_MCP_LISTEN: ":8090"
       # Exactly as Keycloak's discovery names it.
       OPENCLOUD_MCP_OIDC_ISSUER: ${KC_HOSTNAME:-https://host.docker.internal:${SYNAPLAN_KEYCLOAK_HTTPS_PORT:-8443}}/realms/synaplan
-      # The audience a token has to carry. A name, nobody calls this address:
-      # _docker/keycloak/setup.sh puts the same value into Synaplan's tokens.
-      OPENCLOUD_MCP_RESOURCE: https://host.docker.internal:${SYNAPLAN_OPENCLOUD_PORT:-9200}/mcp
+      # A token has to name this client as its audience. No resource: Synaplan
+      # brings the person's token, so no client needs the metadata that tells
+      # where to sign in.
       OPENCLOUD_MCP_OIDC_CLIENT_ID: opencloud-mcp
       OPENCLOUD_MCP_OIDC_CLIENT_SECRET: opencloud-mcp-secret
       # Keycloak takes the target of an exchange as a client id, and leaves
@@ -1460,6 +1466,9 @@ services:
       # scope its userinfo endpoint answers 403 and OpenCloud refuses the token.
       OPENCLOUD_MCP_OIDC_EXCHANGE_AUDIENCE: opencloud
       OPENCLOUD_MCP_OIDC_EXCHANGE_SCOPE: openid profile email
+      # The search over the Graph API, with aggregations such as the artists
+      # of the music; without it the server searches by WebDAV.
+      OPENCLOUD_MCP_GRAPH_SEARCH: "true"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # Synaplan reaches it on the compose network (http://opencloud-mcp:8090/mcp);
