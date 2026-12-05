@@ -402,38 +402,6 @@
   transform: translateY(-1px);
 }
 
-/* AI Bubble — frosted glass with subtle glow */
-.design-v2 .bubble-ai {
-  background: rgba(248, 249, 252, 0.85) !important;
-  backdrop-filter: blur(var(--v2-blur-md));
-  -webkit-backdrop-filter: blur(var(--v2-blur-md));
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 1.125rem;
-  box-shadow:
-    0 2px 12px rgba(0, 0, 0, 0.04),
-    0 0 1px rgba(0, 63, 199, 0.06);
-  transition:
-    box-shadow 0.25s ease,
-    transform 0.15s ease;
-}
-.design-v2 .bubble-ai:hover {
-  box-shadow:
-    0 4px 20px rgba(0, 0, 0, 0.06),
-    0 0 8px var(--v2-glow);
-}
-.design-v2.dark .bubble-ai {
-  background: rgba(20, 30, 52, 0.55) !important;
-  border-color: rgba(107, 143, 214, 0.08);
-  box-shadow:
-    0 4px 20px rgba(0, 0, 0, 0.25),
-    0 0 1px rgba(107, 143, 214, 0.08);
-}
-.design-v2.dark .bubble-ai:hover {
-  box-shadow:
-    0 6px 28px rgba(0, 0, 0, 0.3),
-    0 0 10px var(--v2-glow);
-}
-
 /* User Bubble — brand glow, floating */
 .design-v2 .bubble-user {
   border-radius: 1.125rem;
@@ -1543,14 +1511,6 @@
 .design-v2.dark.theme-oled .surface-card.shadow-2xl,
 .design-v2.dark.theme-oled select option {
   background: #161616;
-}
-.design-v2.dark.theme-oled .bubble-ai {
-  background: rgba(22, 22, 22, 0.94) !important;
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
-}
-.design-v2.dark.theme-oled .bubble-ai:hover {
-  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.45);
 }
 .design-v2.dark.theme-oled .bubble-user,
 .design-v2.dark.theme-oled .bubble-user:hover {

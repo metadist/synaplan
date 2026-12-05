@@ -631,26 +631,10 @@
       inset 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
   }
 
-  /* Chat-Bubbles */
+  /* Chat-Bubbles. An assistant reply has no bubble: plain text on the page,
+     its actions in a row below that fades in on hover. */
   .bubble-ai {
-    background: #f5f5f6 !important;
-    border-radius: 0.75rem;
-    box-shadow: inset 0 0 0 1px var(--border-light);
-  }
-  .dark .bubble-ai {
-    background: var(--bg-chip) !important;
-    box-shadow: inset 0 0 0 1px var(--border-light);
-  }
-
-  /*
-   * The copy button sits on the top-right of the bubble. A floated spacer
-   * made the shrink-wrapped bubble wrap a short answer early ("Klar, einen"
-   * / "Moment bitte.") and then collapse to that narrow width. Padding is
-   * part of the box, so the bubble grows to the whole sentence and the
-   * button still has a clear gutter.
-   */
-  .bubble-ai .markdown-content [data-testid='message-text'] {
-    padding-inline-end: 1.5rem;
+    background: transparent;
   }
 
   .bubble-user {
