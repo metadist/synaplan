@@ -1,9 +1,22 @@
-# Environment files (auto-generated or local overrides)
-.env
-.env.bak.*
-.env.docker
-.env.local
-.env.*.local
+# Environment files and every copy of one. Keys live in them, so git never
+# sees them: any name that starts with ".env" or has ".env" as an extension,
+# in any folder. That covers .env, .env.local, .env.bak-20261204, .env.old,
+# ".env copy" and kit files such as synaplan.env. Never `git add -f` one.
+# tests/env-files-stay-out-of-git.test.mjs pins this block. AGENTS.md, "No
+# secrets in git".
+.env*
+*.env
+*.env.*
+# The exceptions: templates with placeholders, and the two files CI reads.
+# None holds a real value.
+!.env.example
+!*.env.example
+!/backend/.env.test
+!/backend/.env.minimal
+# A backup copy is not source, whatever it is a copy of.
+*.bak
+*.bak[-._]*
+*.orig
 .cursorignore
 
 .fixtures_loaded
