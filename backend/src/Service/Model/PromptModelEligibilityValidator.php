@@ -47,10 +47,45 @@ final readonly class PromptModelEligibilityValidator
     /** Tags that identify embedding-only models — kept in sync with {@see PickerCapabilities::forTag()}. */
     private const EMBEDDING_TAGS = ['VECTORIZE', 'EMBEDDING'];
 
+    /** The `aiModel` value for "no pinned model", as PromptService reads it back. */
+    public const NO_MODEL_OVERRIDE = -1;
+
     public function __construct(
         private ModelRepository $modelRepository,
         private EmbeddingModelChangeGuard $embeddingChangeGuard,
     ) {
+    }
+
+    /**
+     * Swap a retired `aiModel` for the model that replaced it.
+     *
+     * The frontend sends the whole metadata map on every save, so a pin
+     * stored before its model was retired comes back with an unrelated edit
+     * (for example the MCP opt-in) and would fail {@see assertMetadataAllowed()}.
+     * Chat already routes a retired pin to its successor; this stores what
+     * chat uses. With no live successor the pin becomes "use the default",
+     * which is also what chat does. A model an operator switched off without
+     * retiring it is left alone and still rejected.
+     *
+     * @param array<string, mixed> $metadata
+     *
+     * @return array<string, mixed>
+     */
+    public function withRetiredModelReplaced(array $metadata): array
+    {
+        $rawModelId = $metadata['aiModel'] ?? null;
+        if (!is_numeric($rawModelId) || (int) $rawModelId <= 0) {
+            return $metadata;
+        }
+
+        $model = $this->modelRepository->find((int) $rawModelId);
+        if (null === $model || null === $model->getRetiredOn()) {
+            return $metadata;
+        }
+
+        $metadata['aiModel'] = $this->modelRepository->findLiveSuccessorId((int) $rawModelId) ?? self::NO_MODEL_OVERRIDE;
+
+        return $metadata;
     }
 
     /**

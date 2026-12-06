@@ -344,4 +344,65 @@ class ModelRepository extends ServiceEntityRepository
 
         return $model;
     }
+
+    /**
+     * BIDs of retired models that a prompt still pins as its `aiModel`.
+     *
+     * @return list<int>
+     */
+    public function findRetiredIdsPinnedByPrompts(): array
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(<<<'SQL'
+            SELECT DISTINCT m.BID
+              FROM BPROMPTMETA pm
+              JOIN BMODELS m ON m.BID = CAST(pm.BMETAVALUE AS UNSIGNED)
+             WHERE pm.BMETAKEY = :key
+               AND m.BRETIREDON IS NOT NULL
+             ORDER BY m.BID
+        SQL);
+        $statement->bindValue('key', 'aiModel');
+
+        return array_map(intval(...), $statement->executeQuery()->fetchFirstColumn());
+    }
+
+    /**
+     * The active model that serves a retired BID now.
+     *
+     * Walks BSUCCESSORID until an active row. Null when the BID is unknown,
+     * not retired, or its chain ends without an active model. Reads through
+     * DBAL so a seeder sees the rows the retirement seeder just wrote, not
+     * the entity manager's identity map. A cycle ends the walk.
+     */
+    public function findLiveSuccessorId(int $retiredId): ?int
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $visited = [];
+        $current = $retiredId;
+
+        while (!isset($visited[$current])) {
+            $visited[$current] = true;
+
+            $statement = $connection->prepare('SELECT BACTIVE, BRETIREDON, BSUCCESSORID FROM BMODELS WHERE BID = :bid');
+            $statement->bindValue('bid', $current);
+            $row = $statement->executeQuery()->fetchAssociative();
+            if (false === $row) {
+                return null;
+            }
+
+            if ($current !== $retiredId && 1 === (int) $row['BACTIVE']) {
+                return $current;
+            }
+            if ($current === $retiredId && null === $row['BRETIREDON']) {
+                return null;
+            }
+
+            $next = null === $row['BSUCCESSORID'] ? 0 : (int) $row['BSUCCESSORID'];
+            if ($next <= 0) {
+                return null;
+            }
+            $current = $next;
+        }
+
+        return null;
+    }
 }
