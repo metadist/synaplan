@@ -368,8 +368,9 @@ class ModelRepository extends ServiceEntityRepository
     /**
      * The active model that serves a retired BID now.
      *
-     * Walks BSUCCESSORID until an active row. Null when the BID is unknown,
-     * not retired, or its chain ends without an active model. Reads through
+     * Walks BSUCCESSORID until an active row that is not itself retired (an
+     * operator can switch a retired row back on). Null when the BID is
+     * unknown, not retired, or its chain ends without such a model. Reads through
      * DBAL so a seeder sees the rows the retirement seeder just wrote, not
      * the entity manager's identity map. A cycle ends the walk.
      */
@@ -389,7 +390,7 @@ class ModelRepository extends ServiceEntityRepository
                 return null;
             }
 
-            if ($current !== $retiredId && 1 === (int) $row['BACTIVE']) {
+            if ($current !== $retiredId && 1 === (int) $row['BACTIVE'] && null === $row['BRETIREDON']) {
                 return $current;
             }
             if ($current === $retiredId && null === $row['BRETIREDON']) {

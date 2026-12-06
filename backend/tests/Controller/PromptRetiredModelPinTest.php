@@ -7,6 +7,7 @@ namespace App\Tests\Controller;
 use App\Entity\Prompt;
 use App\Entity\User;
 use App\Model\ModelCatalog;
+use App\Repository\ModelRepository;
 use App\Seed\ModelRetirementSeeder;
 use App\Seed\ModelSeeder;
 use App\Seed\RetiredPromptModelSeeder;
@@ -82,6 +83,24 @@ final class PromptRetiredModelPinTest extends WebTestCase
         self::assertSame((string) $this->successorId, $this->storedMeta($system, 'aiModel'));
         self::assertSame((string) $this->successorId, $this->storedMeta($personal, 'aiModel'));
         self::assertSame(0, $seeder->seed()->updated, 'A re-run finds nothing to repoint');
+    }
+
+    /**
+     * An operator can switch a retired row back on. It is still retired, so
+     * the walk passes over it to the next live model.
+     */
+    public function testARetiredSuccessorSwitchedBackOnIsSkipped(): void
+    {
+        $liveId = ModelCatalog::findBidByKey('openai:gpt-6-luna:chat');
+        self::assertNotNull($liveId);
+        $this->connection->executeStatement(
+            'UPDATE BMODELS SET BACTIVE = 1, BRETIREDON = ?, BSUCCESSORID = ? WHERE BID = ?',
+            ['2026-12-01', $liveId, $this->successorId],
+        );
+
+        $resolved = static::getContainer()->get(ModelRepository::class)->findLiveSuccessorId(self::GEMINI_2_5_PRO);
+
+        self::assertSame($liveId, $resolved);
     }
 
     private function promptPinnedTo(int $ownerId, int $modelId): Prompt
