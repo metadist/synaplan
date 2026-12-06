@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "stable": {
-    "version": "6.0.0",
-    "releasedAt": "2026-11-27T16:23:05Z",
-    "notesUrl": "https://github.com/metadist/synaplan/releases/tag/v6.0.0",
+    "version": "6.1.0",
+    "releasedAt": "2026-12-06T18:03:27Z",
+    "notesUrl": "https://github.com/metadist/synaplan/releases/tag/v6.1.0",
     "severity": "normal"
   },
   "yanked": []
