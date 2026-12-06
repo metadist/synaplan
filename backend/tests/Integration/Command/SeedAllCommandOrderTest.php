@@ -16,7 +16,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class SeedAllCommandOrderTest extends KernelTestCase
 {
     private const ORDER = [
-        'models', 'model-retirements', 'prompts', 'defaults', 'rate-limits',
+        'models', 'model-retirements', 'prompt-model-retirements', 'prompts', 'defaults', 'rate-limits',
         'subscriptions', 'multitask', 'mcp', 'media-jobs', 'branding', 'mobile',
         'marketing-news', 'usage-taximeter', 'progress-narration', 'updates',
         'messages-gateway', 'saved-tasks', 'research', 'file-context', 'desktop-agent', 'iam',
