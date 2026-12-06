@@ -453,6 +453,7 @@ class LegacyApiController extends AbstractController
                 // Mirror the eligibility gate from PromptController so
                 // the legacy widget API cannot be used to assign a
                 // premium-only model behind the new check (issue #891).
+                $metadata = $this->modelEligibilityValidator->withRetiredModelReplaced($metadata);
                 $user = $this->userRepository->find($userId);
                 if ($user) {
                     try {
