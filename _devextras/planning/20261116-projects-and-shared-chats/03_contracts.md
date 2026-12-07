@@ -1224,8 +1224,11 @@ file, with the project and with the account (`ProjectEraser`, G29).
   `{groups, files: [{n, group, summary}]}`. A file that comes alone gets
   a call of its own with `{group, summary}`. Input: each file's name and
   kind, the first 2,000 characters of its text or description, the
-  project's groups, the other files with the group each has, and the
-  person's language. Files of two people never share a call.
+  project's groups, the other files with the group each has, the
+  person's language, and how many groups a project of that many files
+  has (about one for every three files, never more than 8; added
+  2026-12-07, without a number the model made a group for nearly every
+  paper). Files of two people never share a call.
 - The group is one of the project's groups or a new name of one to three
   words. The answer is cleaned the way `FileGroupSorter` cleans it: one
   line, at most 64 characters, no control characters. An answer that
@@ -1466,7 +1469,7 @@ may pick a better one of the same kind.
 | G24 | integration, and a list test | `backend/tests/Integration/Service/Project/`, `backend/tests/Architecture/ProjectMemoryReadersTest.php` |
 | G25 | corpus with gold files | `backend/tests/Fixtures/mail/`, `backend/tests/Integration/Service/File/` |
 | G26 | integration | `backend/tests/Integration/Service/Project/` |
-| G27 | live corpus, and recorded answers | `backend/tests/Eval/ProjectFiles/` (`corpus.json`, `run.php`), unit tests for the clean-up |
+| G27 | live corpus with a second reader, and recorded answers and verdicts | `backend/tests/Eval/ProjectFiles/` (`corpus.json`, `recorded.json`), `app:eval:project-files`, unit tests for the clean-up |
 | G28, G38 | route list test | `backend/tests/Controller/ProjectAccessMatrixTest.php` |
 | G29 | table list test | `backend/tests/Integration/Service/Project/ProjectErasureCoverageTest.php` |
 | G30, G32, G34, G42 | Playwright | `frontend/tests/e2e/tests/projects*.spec.ts`, `layout.spec.ts` |

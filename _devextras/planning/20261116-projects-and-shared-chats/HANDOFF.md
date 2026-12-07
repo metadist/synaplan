@@ -550,7 +550,9 @@ PJ50b ist in zwei PRs geteilt (Owner, 2026-12-03). Teil 1 (#3435, gemergt):
 Medien im Hintergrund lesen, `POST …/sources/read`, Aufnahmezeit, Anhänge
 folgen der Mail. Teil 2: `feat(projects): a sorter puts project files into
 groups` — ein Aufruf je Drop (`ProjectDropSorter`), einzelne späte Datei
-über `ProjectFileSorter`, G27 als Mittel aus fünf Läufen; Stand und Zahlen
+über `ProjectFileSorter`, G27 als Mittel aus fünf Läufen, die Namen von
+einem Zweitleser beurteilt, gemessen auf vier zurückgehaltenen Projekten
+(Owner, 2026-12-07); Stand und Zahlen
 in `STATUS.md` ("2026-12-04 — PJ50b part 2"). Die Punkte unten sind der
 ursprüngliche Auftrag; wo Vertrag `03` §20.4 heute anders lautet (ein Aufruf
 je Drop, `async_index`), gilt der Vertrag. Nach dem Merge von Teil 2 ist

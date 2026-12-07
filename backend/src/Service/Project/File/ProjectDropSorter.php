@@ -36,27 +36,29 @@ final readonly class ProjectDropSorter
         {"groups": ["..."], "files": [{"n": 1, "group": "...", "summary": "..."}]}:
         - groups: the few groups a person would split all the files of this
           project into, the existing groups first, spelled exactly as listed.
-          One group per strand of the work (for example "Tickets", "Hotels",
+          One group per part of the work (for example "Tickets", "Hotels",
           "Day trips", "Packing" for a journey; "Permits", "Suppliers",
-          "Drawings" for building a shed). Usually three to six groups for a
-          project, never more than eight.
-          Not too broad: files of different strands do not share a group just
-          because they share the project's theme, and a group that would hold
-          about half of the project's files is split by what the files are
-          used for. Not too narrow: never a group for one detail of one file,
-          and never after the document's form ("Notes", "Reports", "Results",
-          "Summaries", "Logs").
+          "Drawings" for building a shed). The prompt says how many groups
+          a project of this size has; stay with that number. Fewer groups
+          that each hold several files are better than many small ones.
+          Papers that serve the same part of the work belong together
+          whatever kind of document each is: a contract, a list and a
+          registration for the same step are one group, and so are three
+          offers from three trades. A file gets a group of its own only when
+          no other file of the project serves the same part of the work.
+          Never a group after the document's form ("Notes", "Reports",
+          "Results", "Summaries", "Logs"), and never one group that only
+          repeats the project's theme.
           A new name is one or two words, the plainest everyday word for that
-          strand, and always in the project's language, even when a file is
-          written in another one.
+          part of the work, and always in the project's language, even when a
+          file is written in another one.
         - files: one entry for every file to place, with its number n.
           group is one of "groups", spelled exactly the same. Decide by what
           the file is used for in the project, not by a word in its name: a
           quote for travel insurance belongs to "Insurance", not to the
-          "Quotes" of the hotels. Files of the same strand get the same
-          group. Use an existing group when the file belongs to that strand;
-          a file of another strand gets a new group, never force it into a
-          group that does not fit.
+          "Quotes" of the hotels. Use an existing group when the file serves
+          that part of the work; only a file that serves a part no group
+          covers gets a new one.
           summary is one sentence of at most 25 words in the project's
           language that says what this one file is, for a person scanning
           the list.
@@ -123,7 +125,7 @@ final readonly class ProjectDropSorter
             .'Project groups: '.([] === $groups ? '(none yet)' : implode(' | ', $groups))."\n"
             ."Files already placed:\n".([] === $placed ? '(none)' : implode("\n", $placed))."\n"
             ."</project>\n\n"
-            .'Files to place: '.\count($files)."\n";
+            .'Files to place: '.\count($files).'. '.ProjectSortCall::size(\count($files) + \count($context->files))."\n";
         foreach ($files as $i => $file) {
             $n = $i + 1;
             $out .= "\n<file n=\"".$n.'">'."\n"

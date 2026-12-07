@@ -41,25 +41,21 @@ final readonly class ProjectFileSorter
         Reply with a JSON object {"plan": ["..."], "group": "...", "summary": "..."}:
         - plan: the few groups a person would split all the files of this
           project into, the existing groups first, spelled exactly as listed.
-        - group: the group of the plan this file belongs to. One group per
-          strand of the work (for example "Tickets",
-          "Hotels", "Day trips", "Packing" for a journey; "Permits",
-          "Suppliers", "Drawings" for building a shed). Usually three to six
-          groups for a project.
-          Not too broad: files of different strands do not share a group just
-          because they share the project's theme, and a group that would hold
-          about half of the project's files is split by what the files are
-          used for. Not too narrow: never a group
-          for one detail of one file, and never after the document's form
-          ("Notes", "Reports", "Results", "Summaries", "Logs").
-          Decide by what the file is used for in the project, not by a word
-          in its name: a quote for travel insurance belongs to "Insurance",
-          not to the "Quotes" of the hotels.
-          Use an existing group when the file belongs to that strand, spelled
-          exactly as listed. A file of another strand gets a new group; never
-          force it into a group that does not fit. A new name is one or two
-          words, the plainest everyday word for that strand, and always in the
-          project's language, even when the file is written in another one.
+        - group: the group of the plan this file belongs to. First look at
+          the existing groups and the files in them: when one serves the same
+          part of the work as this file, use it, spelled exactly as listed,
+          even when this file is another kind of document than the files
+          there. Decide by what the file is used for in the project, not by
+          a word in its name: a quote for travel insurance belongs to
+          "Insurance", not to the "Quotes" of the hotels.
+          Only a file that serves a part of the work no existing group
+          covers gets a new group. A project has few groups, each holding
+          several files (for example "Tickets", "Hotels", "Day trips",
+          "Packing" for a journey); never a group after the document's form
+          ("Notes", "Reports", "Results", "Summaries", "Logs"). A new name
+          is one or two words, the plainest everyday word for that part of
+          the work, and always in the project's language, even when the
+          file is written in another one.
         - summary: one sentence of at most 25 words in the project's language that
           says what the file is, for a person scanning the list.
 

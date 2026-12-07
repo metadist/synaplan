@@ -1,5 +1,5 @@
 {
-  "about": "G27 corpus for the project file sorter (PJ50b). Made-up files only: no real person or company. Each file has its gold group and the other names a reader would accept. A project is walked as a person fills it: most files arrive as one drop, the last three one by one.",
+  "about": "G27 corpus for the project file sorter (PJ50b). Made-up files only: no real person or company. Each file has its gold group; \"accepted\" lists other names a reader might take and feeds a reported number only. A project is walked as a person fills it: most files arrive as one drop, the last three one by one. The projects marked \"held\" were written after the sorter's instruction and never used to shape it: the bars of G27 are measured on them, the others are reported.",
   "projects": [
     {
       "id": "flat",
@@ -827,6 +827,619 @@
             "Music",
             "Practice"
           ]
+        }
+      ]
+    },
+    {
+      "id": "marathon",
+      "name": "Marathon training and race trip",
+      "language": "en",
+      "files": [
+        {
+          "id": "marathon-01",
+          "name": "training-plan-16-weeks.pdf",
+          "kind": "pdf",
+          "text": "Sixteen-week plan for a first marathon: four runs a week, long run on Sunday growing from 14 to 32 km, two easy weeks before race day.",
+          "gold": "Training",
+          "accepted": []
+        },
+        {
+          "id": "marathon-02",
+          "name": "flight-booking-valencia.pdf",
+          "kind": "pdf",
+          "text": "Booking confirmation: two seats to Valencia on 3 December, return on 7 December, one checked bag each, seats 14A and 14B.",
+          "gold": "Travel",
+          "accepted": []
+        },
+        {
+          "id": "marathon-03",
+          "name": "registration-confirmation.pdf",
+          "kind": "pdf",
+          "text": "Your entry for the Valencia Marathon is confirmed. Start wave 4, expected finish 4:15. Bring this confirmation and your ID to collect your bib.",
+          "gold": "Race",
+          "accepted": []
+        },
+        {
+          "id": "marathon-04",
+          "name": "physio-report-knee.pdf",
+          "kind": "pdf",
+          "text": "Physiotherapy assessment of the left knee: mild runner's knee, no structural damage. Strength exercises three times a week, no hill repeats for two weeks.",
+          "gold": "Health",
+          "accepted": []
+        },
+        {
+          "id": "marathon-05",
+          "name": "interval-sessions.txt",
+          "kind": "txt",
+          "text": "Tuesday track sessions: 6 x 800 m at 10 km pace with 400 m jog, later 5 x 1000 m. Warm up 15 minutes, cool down 10.",
+          "gold": "Training",
+          "accepted": []
+        },
+        {
+          "id": "marathon-06",
+          "name": "hotel-reservation.pdf",
+          "kind": "pdf",
+          "text": "Reservation for a double room, 3 to 7 December, 900 m from the start line, breakfast from 5:30 on race morning, free cancellation until 20 November.",
+          "gold": "Travel",
+          "accepted": []
+        },
+        {
+          "id": "marathon-07",
+          "name": "course-map.jpg",
+          "kind": "jpg",
+          "text": "Map of the marathon course through the city: start and finish at the science museum, drink stations every 5 km, the bridge at km 30 marked in red.",
+          "gold": "Race",
+          "accepted": []
+        },
+        {
+          "id": "marathon-08",
+          "name": "blood-test-results.pdf",
+          "kind": "pdf",
+          "text": "Blood test before the training block: ferritin low at 22, vitamin D normal, haemoglobin 14.1. The doctor suggests iron for eight weeks.",
+          "gold": "Health",
+          "accepted": []
+        },
+        {
+          "id": "marathon-09",
+          "name": "long-run-log.xlsx",
+          "kind": "xlsx",
+          "text": "Log of the Sunday long runs: date, distance, average pace, how the legs felt, what was eaten before. Longest so far 28 km.",
+          "gold": "Training",
+          "accepted": []
+        },
+        {
+          "id": "marathon-10",
+          "name": "bib-pickup-info.pdf",
+          "kind": "pdf",
+          "text": "Race pack collection at the expo on Friday and Saturday from 10 to 20. No collection on race day. Bag drop closes 45 minutes before the start.",
+          "gold": "Race",
+          "accepted": []
+        }
+      ]
+    },
+    {
+      "id": "gardenclub",
+      "name": "Nachbarschaftsgarten e. V. gründen",
+      "language": "de",
+      "files": [
+        {
+          "id": "gardenclub-01",
+          "name": "Satzung_Entwurf.docx",
+          "kind": "docx",
+          "text": "Entwurf der Satzung: Zweck des Vereins ist der gemeinschaftliche Gartenbau im Quartier, Gemeinnützigkeit wird angestrebt, Vorstand aus drei Personen.",
+          "gold": "Gründung",
+          "accepted": []
+        },
+        {
+          "id": "gardenclub-02",
+          "name": "Foerderantrag_Stadtteilfonds.pdf",
+          "kind": "pdf",
+          "text": "Antrag an den Stadtteilfonds über 2.400 EUR für Hochbeete, Wasseranschluss und Werkzeug, mit Kostenplan und Zeitplan.",
+          "gold": "Finanzen",
+          "accepted": []
+        },
+        {
+          "id": "gardenclub-03",
+          "name": "Mitgliederliste.xlsx",
+          "kind": "xlsx",
+          "text": "Liste der 31 Mitglieder mit Eintrittsdatum, Beet-Nummer und ob der Jahresbeitrag bezahlt ist.",
+          "gold": "Mitglieder",
+          "accepted": []
+        },
+        {
+          "id": "gardenclub-04",
+          "name": "Beetplan_2027.pdf",
+          "kind": "pdf",
+          "text": "Plan der Fläche mit 24 Beeten, Kompostplatz, Geräteschuppen und Regentonne. Beete 1 bis 6 sind Gemeinschaftsbeete.",
+          "gold": "Garten",
+          "accepted": []
+        },
+        {
+          "id": "gardenclub-05",
+          "name": "Protokoll_Gruendungsversammlung.pdf",
+          "kind": "pdf",
+          "text": "Protokoll vom 9. Januar: neun Anwesende beschließen die Gründung, nehmen die Satzung an und wählen den Vorstand einstimmig.",
+          "gold": "Gründung",
+          "accepted": []
+        },
+        {
+          "id": "gardenclub-06",
+          "name": "Kassenbericht_erstes_Quartal.xlsx",
+          "kind": "xlsx",
+          "text": "Einnahmen aus Beiträgen 620 EUR, Spenden 150 EUR; Ausgaben für Erde und Saatgut 310 EUR. Kassenstand zum 31. März: 460 EUR.",
+          "gold": "Finanzen",
+          "accepted": []
+        },
+        {
+          "id": "gardenclub-07",
+          "name": "Giessplan_Sommer.pdf",
+          "kind": "pdf",
+          "text": "Wer gießt wann: Wochenplan von Juni bis August, je zwei Personen pro Tag, Tauschliste am Schuppen.",
+          "gold": "Garten",
+          "accepted": []
+        },
+        {
+          "id": "gardenclub-08",
+          "name": "Anmeldung_Vereinsregister.pdf",
+          "kind": "pdf",
+          "text": "Anmeldung des Vereins zur Eintragung beim Amtsgericht, unterschrieben vom Vorstand, Beglaubigung durch die Notarin am 20. Januar.",
+          "gold": "Gründung",
+          "accepted": []
+        },
+        {
+          "id": "gardenclub-09",
+          "name": "Aufnahmeantrag_Vorlage.pdf",
+          "kind": "pdf",
+          "text": "Formular für neue Mitglieder: Name, Anschrift, gewünschtes Beet, Einverständnis mit der Gartenordnung, Jahresbeitrag 20 EUR.",
+          "gold": "Mitglieder",
+          "accepted": []
+        },
+        {
+          "id": "gardenclub-10",
+          "name": "Spendenquittung_Baumarkt.pdf",
+          "kind": "pdf",
+          "text": "Bestätigung über eine Sachspende des Baumarkts: Holz für vier Hochbeete im Wert von 380 EUR.",
+          "gold": "Finanzen",
+          "accepted": []
+        }
+      ]
+    },
+    {
+      "id": "bathroom",
+      "name": "Reforma del baño",
+      "language": "es",
+      "files": [
+        {
+          "id": "bathroom-01",
+          "name": "presupuesto_reformas_Ortega.pdf",
+          "kind": "pdf",
+          "text": "Presupuesto para la reforma completa del baño: retirar bañera, plato de ducha de obra, alicatado y fontanería nueva. Total 7.900 euros con IVA.",
+          "gold": "Presupuestos",
+          "accepted": []
+        },
+        {
+          "id": "bathroom-02",
+          "name": "plano_distribucion_nueva.pdf",
+          "kind": "pdf",
+          "text": "Plano a escala 1:20 con la nueva distribución: ducha a la derecha, lavabo doble bajo la ventana, inodoro suspendido junto a la puerta.",
+          "gold": "Diseño",
+          "accepted": []
+        },
+        {
+          "id": "bathroom-03",
+          "name": "comunicacion_obra_ayuntamiento.pdf",
+          "kind": "pdf",
+          "text": "Comunicación previa de obra menor presentada en el ayuntamiento, con descripción de los trabajos y plazo de tres semanas.",
+          "gold": "Permisos",
+          "accepted": []
+        },
+        {
+          "id": "bathroom-04",
+          "name": "factura_anticipo.pdf",
+          "kind": "pdf",
+          "text": "Factura por el anticipo del 30 % de la obra: 2.370 euros, pagada por transferencia el 12 de febrero.",
+          "gold": "Pagos",
+          "accepted": []
+        },
+        {
+          "id": "bathroom-05",
+          "name": "presupuesto_fontaneria_Gil.pdf",
+          "kind": "pdf",
+          "text": "Segundo presupuesto, solo fontanería y sanitarios: 3.200 euros, no incluye azulejos ni pintura, plazo de ejecución diez días.",
+          "gold": "Presupuestos",
+          "accepted": []
+        },
+        {
+          "id": "bathroom-06",
+          "name": "IMG_7781.jpg",
+          "kind": "jpg",
+          "text": "Foto de un baño de exposición con azulejos verdes tipo metro, grifería negra y un mueble de madera clara; guardada como idea.",
+          "gold": "Diseño",
+          "accepted": []
+        },
+        {
+          "id": "bathroom-07",
+          "name": "autorizacion_comunidad_vecinos.pdf",
+          "kind": "pdf",
+          "text": "La comunidad de propietarios autoriza la obra y fija el horario de trabajo de 9 a 18 horas en días laborables.",
+          "gold": "Permisos",
+          "accepted": []
+        },
+        {
+          "id": "bathroom-08",
+          "name": "presupuesto_reformas_Luna.pdf",
+          "kind": "pdf",
+          "text": "Tercer presupuesto de reforma integral: 8.450 euros con IVA, incluye mampara y mueble de lavabo, garantía de dos años.",
+          "gold": "Presupuestos",
+          "accepted": []
+        },
+        {
+          "id": "bathroom-09",
+          "name": "lista_materiales.xlsx",
+          "kind": "xlsx",
+          "text": "Lista de materiales elegidos: azulejo, plato de ducha, grifos, mampara y mueble, con referencia, tienda y precio de cada uno.",
+          "gold": "Diseño",
+          "accepted": []
+        },
+        {
+          "id": "bathroom-10",
+          "name": "justificante_transferencia_marzo.pdf",
+          "kind": "pdf",
+          "text": "Justificante de la transferencia de 3.000 euros al contratista como segundo pago de la obra, 6 de marzo.",
+          "gold": "Pagos",
+          "accepted": []
+        }
+      ]
+    },
+    {
+      "id": "company",
+      "name": "Gründung der Werkstatt GmbH",
+      "language": "de",
+      "held": true,
+      "files": [
+        {
+          "id": "company-01",
+          "name": "Gesellschaftsvertrag_Entwurf.pdf",
+          "kind": "pdf",
+          "text": "Entwurf des Gesellschaftsvertrags: Sitz in Kassel, Stammkapital 25.000 EUR, zwei Gesellschafter zu je 50 %, Geschäftsjahr ist das Kalenderjahr. Beurkundung beim Notar am 14.01.2027.",
+          "gold": "Gründung",
+          "accepted": []
+        },
+        {
+          "id": "company-02",
+          "name": "Fragebogen_steuerliche_Erfassung.pdf",
+          "kind": "pdf",
+          "text": "Fragebogen zur steuerlichen Erfassung einer Kapitalgesellschaft: erwarteter Umsatz im ersten Jahr 180.000 EUR, Soll-Versteuerung, Antrag auf Umsatzsteuer-Identifikationsnummer angekreuzt.",
+          "gold": "Steuern",
+          "accepted": []
+        },
+        {
+          "id": "company-03",
+          "name": "Kontoeroeffnung_Geschaeftskonto.pdf",
+          "kind": "pdf",
+          "text": "Antrag auf Eröffnung eines Geschäftskontos für die GmbH in Gründung. Verfügungsberechtigt sind beide Geschäftsführer gemeinsam. Kontoführung 12,90 EUR im Monat.",
+          "gold": "Bank",
+          "accepted": []
+        },
+        {
+          "id": "company-04",
+          "name": "Angebot_Betriebshaftpflicht.pdf",
+          "kind": "pdf",
+          "text": "Angebot Betriebshaftpflichtversicherung für einen Metallbaubetrieb mit vier Beschäftigten: Deckungssumme 5 Mio. EUR, Jahresbeitrag 1.480 EUR, Selbstbeteiligung 500 EUR.",
+          "gold": "Versicherungen",
+          "accepted": []
+        },
+        {
+          "id": "company-05",
+          "name": "Gesellschafterliste.pdf",
+          "kind": "pdf",
+          "text": "Liste der Gesellschafter mit Geburtsdatum, Wohnort und Nennbetrag der Geschäftsanteile Nr. 1 bis 25.000, zur Einreichung beim Registergericht.",
+          "gold": "Gründung",
+          "accepted": []
+        },
+        {
+          "id": "company-06",
+          "name": "Vollmacht_Steuerberatung.pdf",
+          "kind": "pdf",
+          "text": "Vollmacht für die Steuerkanzlei zur Vertretung gegenüber dem Finanzamt, einschließlich Empfang von Bescheiden und elektronischer Abgabe der Voranmeldungen.",
+          "gold": "Steuern",
+          "accepted": []
+        },
+        {
+          "id": "company-07",
+          "name": "Einzahlungsbeleg_Stammkapital.pdf",
+          "kind": "pdf",
+          "text": "Bestätigung der Sparkasse über die Einzahlung von 25.000 EUR Stammkapital auf das Konto der Gesellschaft, zur Vorlage beim Notar.",
+          "gold": "Bank",
+          "accepted": []
+        },
+        {
+          "id": "company-08",
+          "name": "Police_Inhaltsversicherung_Werkstatt.pdf",
+          "kind": "pdf",
+          "text": "Versicherungsschein Inhaltsversicherung: Maschinen und Werkzeuge der Werkstatt bis 120.000 EUR gegen Feuer, Einbruch und Leitungswasser. Beginn 01.02.2027.",
+          "gold": "Versicherungen",
+          "accepted": []
+        },
+        {
+          "id": "company-09",
+          "name": "Handelsregister_Anmeldung.pdf",
+          "kind": "pdf",
+          "text": "Anmeldung der Gesellschaft zur Eintragung in das Handelsregister Abteilung B, mit Versicherung der Geschäftsführer und inländischer Geschäftsanschrift.",
+          "gold": "Gründung",
+          "accepted": []
+        },
+        {
+          "id": "company-10",
+          "name": "Bescheid_Steuernummer.pdf",
+          "kind": "pdf",
+          "text": "Das Finanzamt teilt der Gesellschaft die Steuernummer 026/123/45678 mit. Umsatzsteuer-Voranmeldungen sind monatlich bis zum 10. abzugeben.",
+          "gold": "Steuern",
+          "accepted": []
+        }
+      ]
+    },
+    {
+      "id": "jobsearch",
+      "name": "Job search 2027",
+      "language": "en",
+      "held": true,
+      "files": [
+        {
+          "id": "jobsearch-01",
+          "name": "cover-letter-harbour-analytics.docx",
+          "kind": "docx",
+          "text": "Dear hiring team, I am applying for the Senior Data Analyst role. In my current job I rebuilt the weekly forecasting pipeline and cut reporting time from two days to three hours.",
+          "gold": "Applications",
+          "accepted": []
+        },
+        {
+          "id": "jobsearch-02",
+          "name": "cv-two-pages.pdf",
+          "kind": "pdf",
+          "text": "Curriculum vitae. Experience: Data Analyst at a logistics firm 2021 to now, Junior Analyst at a retailer 2018 to 2021. Education: MSc Statistics. Skills: SQL, Python, dashboards.",
+          "gold": "CV",
+          "accepted": []
+        },
+        {
+          "id": "jobsearch-03",
+          "name": "interview-prep-harbour.txt",
+          "kind": "txt",
+          "text": "Preparation for the first interview on 12 January: questions about forecasting errors, a story about a stakeholder who disagreed, my questions about team size and on-call duty.",
+          "gold": "Interviews",
+          "accepted": []
+        },
+        {
+          "id": "jobsearch-04",
+          "name": "offer-letter-millbrook.pdf",
+          "kind": "pdf",
+          "text": "We are pleased to offer you the position of Analytics Lead. Base salary 78,000 a year, 28 days of leave, start date 1 March. Please reply by 20 January.",
+          "gold": "Offers",
+          "accepted": []
+        },
+        {
+          "id": "jobsearch-05",
+          "name": "application-form-millbrook.pdf",
+          "kind": "pdf",
+          "text": "Online application for Analytics Lead, submitted 2 December: right to work confirmed, notice period three months, salary expectation 75,000 to 80,000.",
+          "gold": "Applications",
+          "accepted": []
+        },
+        {
+          "id": "jobsearch-06",
+          "name": "take-home-task-northgate.pdf",
+          "kind": "pdf",
+          "text": "Take-home exercise before the second interview: given two years of order data, find the three main causes of late deliveries and present them in ten minutes.",
+          "gold": "Interviews",
+          "accepted": []
+        },
+        {
+          "id": "jobsearch-07",
+          "name": "cv-one-page.pdf",
+          "kind": "pdf",
+          "text": "One-page version of the curriculum vitae for recruiters: headline, three achievements with numbers, tools, education, contact details.",
+          "gold": "CV",
+          "accepted": []
+        },
+        {
+          "id": "jobsearch-08",
+          "name": "cover-letter-northgate.docx",
+          "kind": "docx",
+          "text": "Dear Ms Okafor, I would like to apply for the Operations Analyst opening. Your delivery network is the kind of problem I enjoy: many small delays that add up.",
+          "gold": "Applications",
+          "accepted": []
+        },
+        {
+          "id": "jobsearch-09",
+          "name": "interview-feedback-millbrook.txt",
+          "kind": "txt",
+          "text": "What the recruiter said after the panel: strong on methods, should give shorter answers, the director liked the forecasting example. Next step is a call with the CFO.",
+          "gold": "Interviews",
+          "accepted": []
+        },
+        {
+          "id": "jobsearch-10",
+          "name": "offer-comparison.xlsx",
+          "kind": "xlsx",
+          "text": "Table comparing the two offers on the table: base salary, bonus, pension contribution, commute in minutes, days at home per week, and a total per year.",
+          "gold": "Offers",
+          "accepted": []
+        }
+      ]
+    },
+    {
+      "id": "thesis",
+      "name": "Thèse de doctorat sur les sols urbains",
+      "language": "fr",
+      "held": true,
+      "files": [
+        {
+          "id": "thesis-01",
+          "name": "Dupuis_2023_metaux_lourds_sols.pdf",
+          "kind": "pdf",
+          "text": "Article de revue : teneurs en plomb et en zinc dans les sols de jardins partagés de trois villes françaises. Méthode par fluorescence X, 240 échantillons.",
+          "gold": "Articles",
+          "accepted": []
+        },
+        {
+          "id": "thesis-02",
+          "name": "mesures_campagne_printemps.csv",
+          "kind": "csv",
+          "text": "site;profondeur_cm;pH;plomb_mg_kg;zinc_mg_kg — 96 lignes de mesures relevées en avril sur douze parcelles, deux profondeurs par point.",
+          "gold": "Données",
+          "accepted": []
+        },
+        {
+          "id": "thesis-03",
+          "name": "chapitre1_introduction_v2.docx",
+          "kind": "docx",
+          "text": "Chapitre 1, version 2 : contexte de la pollution des sols urbains, question de recherche, hypothèses et plan du manuscrit. Environ 18 pages.",
+          "gold": "Chapitres",
+          "accepted": []
+        },
+        {
+          "id": "thesis-04",
+          "name": "attestation_inscription_2026.pdf",
+          "kind": "pdf",
+          "text": "L'école doctorale atteste que l'étudiante est inscrite en troisième année de doctorat pour l'année universitaire 2026-2027.",
+          "gold": "Administratif",
+          "accepted": []
+        },
+        {
+          "id": "thesis-05",
+          "name": "notes_lecture_Martin_2021.txt",
+          "kind": "txt",
+          "text": "Notes de lecture sur Martin 2021 : le protocole d'échantillonnage en quinconce est repris ici ; attention, leurs seuils diffèrent de la norme actuelle.",
+          "gold": "Articles",
+          "accepted": []
+        },
+        {
+          "id": "thesis-06",
+          "name": "protocole_prelevement.pdf",
+          "kind": "pdf",
+          "text": "Protocole de prélèvement utilisé sur le terrain : tarière à 0-10 cm et 10-30 cm, trois répétitions par point, séchage à 40 °C avant tamisage.",
+          "gold": "Données",
+          "accepted": []
+        },
+        {
+          "id": "thesis-07",
+          "name": "chapitre3_resultats_brouillon.docx",
+          "kind": "docx",
+          "text": "Brouillon du chapitre 3 : présentation des résultats par site, figures 3.1 à 3.6, première discussion des écarts entre parcelles anciennes et récentes.",
+          "gold": "Chapitres",
+          "accepted": []
+        },
+        {
+          "id": "thesis-08",
+          "name": "convention_financement.pdf",
+          "kind": "pdf",
+          "text": "Convention entre l'université et la région pour le financement de la thèse sur trois ans, montant mensuel et obligations de rapport annuel.",
+          "gold": "Administratif",
+          "accepted": []
+        },
+        {
+          "id": "thesis-09",
+          "name": "Bernard_2019_jardins_collectifs.pdf",
+          "kind": "pdf",
+          "text": "Article : usages et risques sanitaires dans les jardins collectifs, enquête auprès de 310 jardiniers, recommandations sur les cultures en bac.",
+          "gold": "Articles",
+          "accepted": []
+        },
+        {
+          "id": "thesis-10",
+          "name": "mesures_campagne_automne.csv",
+          "kind": "csv",
+          "text": "site;profondeur_cm;pH;plomb_mg_kg;zinc_mg_kg — seconde campagne en octobre sur les mêmes douze parcelles, 96 lignes.",
+          "gold": "Données",
+          "accepted": []
+        }
+      ]
+    },
+    {
+      "id": "moving",
+      "name": "Lizbon'a taşınma",
+      "language": "tr",
+      "held": true,
+      "files": [
+        {
+          "id": "moving-01",
+          "name": "kira_sozlesmesi_Alfama.pdf",
+          "kind": "pdf",
+          "text": "Kira sözleşmesi: Alfama'da iki odalı daire, aylık kira 1.350 avro, iki aylık depozito, sözleşme süresi bir yıl, başlangıç 1 Mart 2027.",
+          "gold": "Ev",
+          "accepted": []
+        },
+        {
+          "id": "moving-02",
+          "name": "vergi_numarasi_basvurusu.pdf",
+          "kind": "pdf",
+          "text": "Portekiz vergi numarası (NIF) başvuru formu: kimlik bilgileri, Türkiye'deki adres ve mali temsilci bilgisi doldurulmuş.",
+          "gold": "Resmi işlemler",
+          "accepted": []
+        },
+        {
+          "id": "moving-03",
+          "name": "nakliye_teklifi_Deniz_Lojistik.pdf",
+          "kind": "pdf",
+          "text": "Evden eve uluslararası nakliye teklifi: 18 metreküp eşya, İstanbul'dan Lizbon'a kara yoluyla, 12 iş günü, sigorta dahil 3.900 avro.",
+          "gold": "Nakliye",
+          "accepted": []
+        },
+        {
+          "id": "moving-04",
+          "name": "is_sozlesmesi.pdf",
+          "kind": "pdf",
+          "text": "Belirsiz süreli iş sözleşmesi: yazılım geliştirici olarak görev, brüt yıllık ücret, deneme süresi altı ay, işe başlama 15 Mart 2027.",
+          "gold": "İş",
+          "accepted": []
+        },
+        {
+          "id": "moving-05",
+          "name": "IMG_5512.jpg",
+          "kind": "jpg",
+          "text": "Boş bir salonun fotoğrafı: ahşap zemin, sokağa bakan iki pencere, köşede küçük bir balkon kapısı. Duvarlar yeni boyanmış.",
+          "gold": "Ev",
+          "accepted": []
+        },
+        {
+          "id": "moving-06",
+          "name": "ikamet_kaydi_randevu.pdf",
+          "kind": "pdf",
+          "text": "Belediyede ikamet kaydı için randevu onayı: 22 Mart saat 09:40, yanında pasaport, kira sözleşmesi ve vergi numarası getirilecek.",
+          "gold": "Resmi işlemler",
+          "accepted": []
+        },
+        {
+          "id": "moving-07",
+          "name": "koli_listesi.xlsx",
+          "kind": "xlsx",
+          "text": "Taşınacak kolilerin listesi: koli numarası, hangi odadan, içindekiler ve kırılacak eşya işareti. Toplam 64 koli.",
+          "gold": "Nakliye",
+          "accepted": []
+        },
+        {
+          "id": "moving-08",
+          "name": "isveren_yazisi_vize.pdf",
+          "kind": "pdf",
+          "text": "İşverenin konsolosluğa yazdığı yazı: çalışanın şirkette işe alındığı, pozisyonu ve ücretinin şirketçe karşılanacağı belirtiliyor.",
+          "gold": "İş",
+          "accepted": []
+        },
+        {
+          "id": "moving-09",
+          "name": "daire_ilani_Graca.pdf",
+          "kind": "pdf",
+          "text": "Graça semtinde kiralık daire ilanı: 70 metrekare, üçüncü kat, asansör yok, aylık 1.500 avro. Karşılaştırmak için kaydedildi.",
+          "gold": "Ev",
+          "accepted": []
+        },
+        {
+          "id": "moving-10",
+          "name": "sosyal_guvenlik_numarasi.pdf",
+          "kind": "pdf",
+          "text": "Portekiz sosyal güvenlik kurumundan gelen yazı: sosyal güvenlik numarası (NISS) verildi, işverene bildirilmesi gerekiyor.",
+          "gold": "Resmi işlemler",
+          "accepted": []
         }
       ]
     }

@@ -25,6 +25,7 @@ final readonly class ProjectSortCall
 {
     private const TEMPERATURE = 0.2;
     private const LINE_CHARS = 200;
+    private const GROUPS_MOST = 8;
 
     public function __construct(
         private AiFacade $ai,
@@ -77,6 +78,18 @@ final readonly class ProjectSortCall
         $cost = $response['facade_charged_cost'] ?? null;
 
         return ['content' => (string) ($response['content'] ?? ''), 'cost' => is_numeric($cost) ? (float) $cost : null];
+    }
+
+    /**
+     * How many groups a project of this many files has: about one for
+     * every three files, never more than {@see GROUPS_MOST}. Without a
+     * number the model makes a group for nearly every paper.
+     */
+    public static function size(int $files): string
+    {
+        $about = max(1, min(self::GROUPS_MOST - 1, (int) ceil($files / 3)));
+
+        return sprintf('The project has %d files: that is a project for about %d groups, at most %d.', $files, $about, $about + 1);
     }
 
     /**

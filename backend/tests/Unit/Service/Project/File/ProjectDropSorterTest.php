@@ -40,6 +40,7 @@ final class ProjectDropSorterTest extends TestCase
             self::assertSame(6, substr_count($prompt, '<'), 'only the frames of the call keep an angle bracket, however a text spells a tag');
             self::assertSame(2, preg_match_all('/<file n="\d+">/', $prompt), 'a text cannot open a frame');
             self::assertSame(1, substr_count($prompt, '</project>'));
+            self::assertStringContainsString('Files to place: 2. The project has 4 files: that is a project for about 2 groups, at most 3.', $prompt);
             self::assertStringNotContainsString(str_repeat('a', ProjectDropSorter::TEXT_CHARS + 1), $prompt);
 
             return [
@@ -58,6 +59,13 @@ final class ProjectDropSorterTest extends TestCase
         self::assertSame('Pläne', $replies[1]->group);
         self::assertSame('Grundriss', $replies[1]->summary);
         self::assertSame(0.0002, $replies[1]->cost);
+    }
+
+    public function testTheSizeHintGrowsWithTheProjectAndStopsAtEightGroups(): void
+    {
+        self::assertStringContainsString('about 1 groups, at most 2', ProjectSortCall::size(1));
+        self::assertStringContainsString('about 4 groups, at most 5', ProjectSortCall::size(10));
+        self::assertStringContainsString('about 7 groups, at most 8', ProjectSortCall::size(200));
     }
 
     public function testAFileWithoutTextKeepsAnEmptyGroupWhateverTheAnswerSays(): void

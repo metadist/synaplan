@@ -1409,17 +1409,25 @@ phone, nothing in the browser.
 
 - **One call per drop**, not one per file (`03` §20.4, 2026-12-03). With
   one call per file the first file shaped the groups for all others.
-- **G27 bars** (`06` §6): the gold bar counts the gold name or an accepted
-  one; `pairs` (two files together or apart as the gold says) is ≥ 95 %;
-  "a second file joins the existing group" is measured on the files added
-  **after** the drop (owner, 2026-12-04) — inside one drop no group exists
-  yet, there `pairs` is the measure. The share over every file is
-  reported, not a bar. All bars hold for the mean of five runs.
-- **Accepted names for review.** 51 accepted names were added to
-  `corpus.json` (for example "Renovierung" for "Angebote", "Call notes"
-  for "Customer notes", "Araçlar" for "Araba", "Exam" for "Exams"). The
-  owner reads the list; a name the owner strikes goes out and the
-  recording is scored again.
+- **G27 measures the names with a second reader, on held projects**
+  (`06` §6; owner, 2026-12-07). The first version counted a name as
+  right when it was the gold word or one of 51 words added to the corpus
+  after reading the sorter's answers: with the gold word alone the bar
+  stood at 48 %. Now a second model reads the groups a project ended
+  with and answers three questions per name (its files fit, it is the
+  plain word for one part of the work, it is in the project's language),
+  and the bars are measured on four projects written after the sorter's
+  instruction. The split has two floors and no goal: the gold split is
+  one good answer among several, and the misses that remain are of that
+  kind (a lease under "Immobilier" instead of "Contrats", a list of
+  materials with prices under "Presupuestos" instead of "Diseño").
+- **The prompt names a size** (`03` §20.4, 2026-12-07): about one group
+  for every three files, at most 8. On the held projects the pairs the
+  gold keeps together rose from 63 % to 78 % in the first comparison.
+- **Tried and taken out again:** a second call that merges groups right
+  after the first. It answered "nothing to merge" in six of six calls
+  looked at, and the difference it seemed to make (77.5 % to 84.4 %) lies
+  inside the spread of five runs (78 % to 94 %).
 
 **Deviations from the brief**
 
@@ -1427,24 +1435,30 @@ phone, nothing in the browser.
   model reasons first, and with 200 it left 37 of 60 answers empty.
 - The language is the person's locale; a project has no language field.
 
-**G27** (`tests/Eval/ProjectFiles/corpus.json`: 60 made-up files, six
-projects, de/en/es/fr/tr; `app:eval:project-files --runs=5`). The walk:
-all files of a project but the last three in one drop, then the three one
-by one. Default sort model (Groq gpt-oss-120b), five live runs recorded
-in `recorded.json`, mean:
+**G27** (`tests/Eval/ProjectFiles/corpus.json`: 130 made-up files, 13
+projects, de/en/es/fr/tr, four of them held back;
+`app:eval:project-files --runs=5`). The walk: all files of a project but
+the last three in one drop, then the three one by one. Default sort
+model (Groq gpt-oss-120b), second reader the default chat model, five
+live runs of 2026-12-07 recorded in `recorded.json`, mean:
 
-| | Measured | Bar |
-| --- | --- | --- |
-| Gold group or an accepted name | 86.0 % | ≥ 85 % |
-| Pairs together or apart as the gold | 97.1 % | ≥ 95 % |
-| A later file joins its group | 95.6 % (90 chances) | ≥ 95 % |
-| Second file joins, every file | 92.9 % | reported |
-| Most groups in a project | 6 | ≤ 8 |
-| Files without a group | 0 | 0 |
-| Median cost per file | 0.00016 | ≤ 0.002 |
+| | Held projects | Shaped on | Bar |
+| --- | --- | --- | --- |
+| Name accepted by the second reader | 88.5 % | 95.6 % | ≥ 85 % |
+| Stays together what the gold keeps together | 73.8 % | 88.5 % | floor 70 % |
+| A later file joins its group | 90.0 % | 94.8 % | floor 85 % |
+| Pairs together or apart as the gold | 90.7 % | 94.1 % | reported |
+| Projects split exactly as the gold | 5.0 % | 40.0 % | reported |
+| Most groups in a project | 6 | 6 | ≤ 8 |
+| Files without a group | 0 | 0 | 0 |
+| Same split when walked again (every project) | 95.9 % | | reported |
+| Median cost per file (every project) | 0.00017 | | ≤ 0.002 |
 
-CI replays the recording (`ProjectFilesRecordedTest`). The local Ollama
-run (75 % bar) is open: the stack has no Ollama.
+The held numbers move by several points from one set of five runs to
+the next (73.8 % here, 77.5 % and 84.4 % in two earlier sets): four
+projects are few. CI replays the recording
+(`ProjectFilesRecordedTest`). The local Ollama run (75 % bar) is open:
+the stack has no Ollama.
 
 **Gate**
 
