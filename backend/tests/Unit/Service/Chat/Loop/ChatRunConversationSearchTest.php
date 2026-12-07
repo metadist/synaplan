@@ -38,6 +38,26 @@ final class ChatRunConversationSearchTest extends TestCase
         self::assertLessThan(1_000, mb_strlen($result->text));
     }
 
+    public function testTheTurkishCapitalDottedICountsAsTheSameWord(): void
+    {
+        $messages = $this->createMock(ChatMessageSearchRepository::class);
+        $messages->expects(self::once())->method('search')->with(self::USER, self::CHAT, ['İnvoice'], 8, [])->willReturn([]);
+
+        $this->search($messages)->run($this->scope(), ['query' => 'İnvoice invoice INVOICE']);
+    }
+
+    public function testTheSnippetIsCutAroundAWordWithTheTurkishCapitalDottedI(): void
+    {
+        $messages = $this->createStub(ChatMessageSearchRepository::class);
+        $messages->method('search')->willReturn([
+            $this->message(10, 'IN', str_repeat('İ vorher. ', 40).'The invoice number is 4711. '.str_repeat('Danach. ', 60)),
+        ]);
+
+        $result = $this->search($messages)->run($this->scope(), ['query' => 'İnvoice']);
+
+        self::assertMatchesRegularExpression('/\n….+The invoice number is 4711\..+…\n/u', $result->text);
+    }
+
     public function testAroundReadsTheNeighbours(): void
     {
         $messages = $this->createMock(ChatMessageSearchRepository::class);

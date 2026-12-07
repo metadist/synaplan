@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 use App\Entity\Message;
+use App\Model\SearchFold;
 use App\Repository\ChatMessageSearchRepository;
 
 /**
@@ -91,7 +92,7 @@ final readonly class ChatRunConversationSearch
         $out = [];
         foreach ($words as $word) {
             $word = trim($word, " \t\"'.,;:!?()[]{}");
-            if (mb_strlen($word) >= 2 && !\in_array(mb_strtolower($word), array_map('mb_strtolower', $out), true)) {
+            if (mb_strlen($word) >= 2 && !\in_array(SearchFold::fold($word), array_map(SearchFold::fold(...), $out), true)) {
                 $out[] = $word;
             }
         }
@@ -110,7 +111,8 @@ final readonly class ChatRunConversationSearch
     private static function snippet(string $text, string $term): string
     {
         $text = trim((string) preg_replace('/\s+/u', ' ', $text));
-        $at = mb_stripos($text, $term);
+        // One code point per code point, so the offset fits the original text.
+        $at = mb_strpos(SearchFold::fold($text), SearchFold::fold($term));
         $start = false === $at ? 0 : max(0, $at - intdiv(self::SNIPPET_CHARS, 3));
         $part = mb_substr($text, $start, self::SNIPPET_CHARS);
 
