@@ -122,6 +122,9 @@
       groupName: 'QA & Dev Tools',
       matchPackageNames: [
         'phpunit/phpunit',
+        // ParaTest calls PHPUnit internals, so a PHPUnit minor can break the
+        // ParaTest already locked (PHPUnit 13.5 vs ParaTest 7.30). Same PR.
+        'brianium/paratest',
         'phpstan/phpstan',
         'phpstan/phpstan-doctrine',
         'friendsofphp/php-cs-fixer',
