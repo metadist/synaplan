@@ -104,7 +104,7 @@ class FileRepository extends ServiceEntityRepository
             ->andWhere(sprintf('%s.ephemeral = false', $alias))
             ->andWhere(sprintf('(%1$s.groupKey IS NULL OR %1$s.groupKey NOT LIKE :projectFolders)', $alias))
             ->setParameter('userId', $userId)
-            ->setParameter('projectFolders', Project::GROUP_KEY_PREFIX.'%');
+            ->setParameter('projectFolders', Project::GROUP_KEY_LIKE);
     }
 
     /**

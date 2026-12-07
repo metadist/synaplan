@@ -1040,7 +1040,7 @@ class FileController extends AbstractController
                     $allChunks = $this->vectorStorageFacade->getFilesWithChunks($user->getId());
                     foreach ($allChunks as $info) {
                         $gk = $info['groupKey'] ?? '';
-                        if ('' === $gk || 'DEFAULT' === $gk || str_starts_with($gk, Project::GROUP_KEY_PREFIX)) {
+                        if ('' === $gk || 'DEFAULT' === $gk || Project::isGroupKey($gk)) {
                             continue;
                         }
                         $vectorGroups[$gk] = ($vectorGroups[$gk] ?? 0) + 1;

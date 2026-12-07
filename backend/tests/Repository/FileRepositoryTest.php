@@ -209,22 +209,28 @@ class FileRepositoryTest extends KernelTestCase
         $source = $this->createFile($user, 'source-'.bin2hex(random_bytes(3)).'.pdf');
         $source->setSource('project_file');
         $source->setGroupKey($projectFolder);
+        $named = $this->createFile($user, 'named-'.bin2hex(random_bytes(3)).'.pdf');
+        $named->setGroupKey('project:customer-docs');
         $this->em->flush();
 
         $listed = $this->repository->findByUserPaginated($userId, null, 0, 50);
-        $this->assertSame($this->sorted([$own->getId(), $loose->getId()]), $this->sorted($this->idsOf($listed['files'])));
-        $this->assertSame(2, $listed['total']);
+        $this->assertSame($this->sorted([$own->getId(), $loose->getId(), $named->getId()]), $this->sorted($this->idsOf($listed['files'])));
+        $this->assertSame(3, $listed['total']);
 
         $inFolder = $this->repository->findByUserPaginated($userId, $projectFolder, 0, 50);
         $this->assertSame(0, $inFolder['total']);
 
-        $this->assertSame([$folder => 1], $this->repository->getGroupCountsByUser($userId));
+        $this->assertSame([$folder => 1, 'project:customer-docs' => 1], $this->repository->getGroupCountsByUser($userId));
 
         $facets = $this->repository->getFacetsByUser($userId);
-        $this->assertSame(2, $facets['total']);
+        $this->assertSame(3, $facets['total']);
         $this->assertArrayNotHasKey('project_file', $facets['source']);
 
         $this->assertTrue($this->repository->existsForUser($userId));
+
+        $this->assertTrue(Project::isGroupKey($projectFolder));
+        $this->assertFalse(Project::isGroupKey('project:customer-docs'));
+        $this->assertFalse(Project::isGroupKey($folder));
     }
 
     public function testFindFilesByChatIdRespectsLimitNewestFirst(): void
