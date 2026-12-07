@@ -54,8 +54,8 @@ final class ResearchRunView
             'evidence' => $ledger['evidence'],
             'report' => null === $report ? null : ['markdown' => $report, 'version' => 1],
             'check' => $state->ledger->check(),
-            'outcome' => $state->outcome?->toArray(),
-            'models' => $ledger['models'],
+            'outcome' => self::outcome($state->outcome),
+            'models' => self::map($ledger['models']),
             'budget' => [
                 'searches' => $budget['searches'],
                 'sources_read' => $budget['sources_read'],
@@ -71,5 +71,32 @@ final class ResearchRunView
             'updated_at' => ($state->updatedAt ?? $state->ref->createdAt)->format(\DateTimeInterface::ATOM),
             'expires_at' => $state->expiresAt?->format(\DateTimeInterface::ATOM),
         ];
+    }
+
+    /**
+     * @return array{code: string, params: array<string, mixed>|\stdClass, text: string}|null
+     */
+    private static function outcome(?ResearchOutcome $outcome): ?array
+    {
+        if (null === $outcome) {
+            return null;
+        }
+        $view = $outcome->toArray();
+        $view['params'] = self::map($view['params']);
+
+        return $view;
+    }
+
+    /**
+     * The contract calls these fields objects. An empty PHP array would
+     * encode as the JSON list `[]`, so an empty one goes out as `{}`.
+     *
+     * @param array<string, mixed> $values
+     *
+     * @return array<string, mixed>|\stdClass
+     */
+    private static function map(array $values): array|\stdClass
+    {
+        return [] === $values ? new \stdClass() : $values;
     }
 }
