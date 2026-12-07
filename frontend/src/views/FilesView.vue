@@ -1740,8 +1740,9 @@ const isShareModalOpen = ref(false)
 const shareFileId = ref<number | null>(null)
 const shareFileName = ref('')
 
-// Confirm dialog state
+// Confirm dialog state; a second confirm while a delete runs is dropped.
 const isConfirmOpen = ref(false)
+const isDeletingFiles = ref(false)
 const fileToDelete = ref<number | null>(null)
 const isDeleteSelectedOpen = ref(false)
 const totalCount = ref(0)
@@ -2471,8 +2472,8 @@ const deleteSelected = () => {
 }
 
 const confirmDeleteSelected = async () => {
-  if (selectedFileIds.value.length === 0) return
-
+  if (selectedFileIds.value.length === 0 || isDeletingFiles.value) return
+  isDeletingFiles.value = true
   try {
     const results = await filesService.deleteMultipleFiles(selectedFileIds.value)
 
@@ -2490,19 +2491,18 @@ const confirmDeleteSelected = async () => {
     selectedFileIds.value = []
     await loadFiles()
     await loadFileGroups()
-    if (storageWidget.value) {
-      await storageWidget.value.refresh()
-    }
+    if (storageWidget.value) await storageWidget.value.refresh()
   } catch (error) {
     console.error('Delete error:', error)
     showError('Failed to delete files')
   } finally {
+    isDeletingFiles.value = false
     isDeleteSelectedOpen.value = false
   }
 }
 
 const cancelDeleteSelected = () => {
-  isDeleteSelectedOpen.value = false
+  if (!isDeletingFiles.value) isDeleteSelectedOpen.value = false
 }
 
 const deleteFile = (fileId: number) => {
@@ -2511,26 +2511,26 @@ const deleteFile = (fileId: number) => {
 }
 
 const confirmDelete = async () => {
-  if (!fileToDelete.value) return
-
+  if (!fileToDelete.value || isDeletingFiles.value) return
+  isDeletingFiles.value = true
   try {
     await filesService.deleteFile(fileToDelete.value)
     showSuccess('File deleted successfully')
     await loadFiles()
     await loadFileGroups()
-    if (storageWidget.value) {
-      await storageWidget.value.refresh()
-    }
+    if (storageWidget.value) await storageWidget.value.refresh()
   } catch (error) {
     console.error('Delete error:', error)
     showError('Failed to delete file')
   } finally {
+    isDeletingFiles.value = false
     isConfirmOpen.value = false
     fileToDelete.value = null
   }
 }
 
 const cancelDelete = () => {
+  if (isDeletingFiles.value) return
   isConfirmOpen.value = false
   fileToDelete.value = null
 }

@@ -32,8 +32,13 @@ describe('ConfirmDialog keyboard', () => {
   }
 
   /** Enter as a browser handles it: a focused button clicks itself unless the key was taken. */
-  function pressEnter(target: HTMLElement): KeyboardEvent {
-    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  function pressEnter(target: HTMLElement, repeat = false): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      repeat,
+      bubbles: true,
+      cancelable: true,
+    })
     target.dispatchEvent(event)
     if (!event.defaultPrevented && target instanceof HTMLButtonElement) {
       target.click()
@@ -77,6 +82,44 @@ describe('ConfirmDialog keyboard', () => {
     )
     expect(wrapper?.emitted('cancel')).toHaveLength(1)
     expect(wrapper?.emitted('confirm')).toBeUndefined()
+  })
+
+  it('a held Enter from the trash button does not confirm', () => {
+    // The first press opened the dialog; the auto-repeat presses that follow
+    // land on the same, still focused trash button.
+    const opener = byTestId('opener')
+    opener.focus()
+
+    expect(pressEnter(opener, true).defaultPrevented).toBe(true)
+    expect(pressEnter(opener, true).defaultPrevented).toBe(true)
+    expect(wrapper?.emitted('confirm')).toBeUndefined()
+    expect(wrapper?.emitted('cancel')).toBeUndefined()
+
+    pressEnter(opener)
+    expect(wrapper?.emitted('confirm')).toHaveLength(1)
+  })
+
+  it('a held Enter on a focused dialog button does not press it again', () => {
+    const cancel = byTestId('btn-confirm-cancel')
+    cancel.focus()
+
+    expect(pressEnter(cancel, true).defaultPrevented).toBe(true)
+    expect(wrapper?.emitted('cancel')).toBeUndefined()
+  })
+
+  it('buttons clicked during the close transition emit nothing', async () => {
+    // In the browser the panel stays in the DOM while it fades out, and the
+    // second click of a double click on Delete reaches it there. Test Utils
+    // stubs the Transition, so click the buttons held from before the close.
+    const accept = byTestId('btn-confirm-accept')
+    const cancel = byTestId('btn-confirm-cancel')
+    accept.click()
+    await wrapper?.setProps({ isOpen: false })
+
+    accept.click()
+    cancel.click()
+    expect(wrapper?.emitted('confirm')).toHaveLength(1)
+    expect(wrapper?.emitted('cancel')).toBeUndefined()
   })
 
   it('ignores keys while closed', async () => {

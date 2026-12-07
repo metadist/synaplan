@@ -245,6 +245,12 @@ const handleGlobalKeydown = (event: KeyboardEvent) => {
     event.key === 'Enter' &&
     (dialog.value.type === 'confirm' || dialog.value.type === 'choice')
   ) {
+    // A held Enter that opened the dialog must not confirm it too; an
+    // auto-repeat press is never a deliberate answer.
+    if (event.repeat) {
+      event.preventDefault()
+      return
+    }
     // A focused dialog button (Cancel, the extra choice) clicks itself on Enter.
     if (focusableInPanel().includes(event.target as HTMLElement)) return
     event.preventDefault()
