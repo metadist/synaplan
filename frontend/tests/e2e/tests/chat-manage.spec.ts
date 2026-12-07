@@ -54,16 +54,33 @@ test.describe('@ci Chat Management', () => {
       ).toHaveCount(1, { timeout: TIMEOUTS.STANDARD })
     })
 
-    await test.step('Act: delete the renamed chat with confirmation', async () => {
+    const openDeleteConfirm = async () => {
       const list = page.locator(selectors.nav.sidebarChats)
       const row = list.locator(selectors.nav.chatV2Row).filter({ hasText: renamedTitle })
       await row.hover()
       await row.locator(selectors.nav.chatV2RowMenu).click({ force: true })
       await page.locator(selectors.nav.chatV2Delete).click()
+      await page
+        .locator(selectors.dialog.confirmBtn)
+        .waitFor({ state: 'visible', timeout: TIMEOUTS.SHORT })
+    }
 
-      const confirmBtn = page.locator(selectors.dialog.confirmBtn)
-      await confirmBtn.waitFor({ state: 'visible', timeout: TIMEOUTS.SHORT })
-      await confirmBtn.click()
+    await test.step('Act: Enter on a focused Cancel keeps the chat', async () => {
+      await openDeleteConfirm()
+      await page.keyboard.press('Tab')
+      await expect(page.locator(selectors.dialog.cancelBtn)).toBeFocused()
+      await page.keyboard.press('Enter')
+
+      await expect(page.locator(selectors.dialog.confirmBtn)).toBeHidden()
+      const list = page.locator(selectors.nav.sidebarChats)
+      await expect(
+        list.locator(selectors.nav.chatV2Row).filter({ hasText: renamedTitle })
+      ).toHaveCount(1)
+    })
+
+    await test.step('Act: delete the renamed chat with Enter', async () => {
+      await openDeleteConfirm()
+      await page.keyboard.press('Enter')
     })
 
     await test.step('Assert: the chat is gone and the surface stays usable', async () => {

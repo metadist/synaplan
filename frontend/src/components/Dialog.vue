@@ -16,9 +16,12 @@
         <!-- Dialog -->
         <div
           ref="panelRef"
-          class="modal-panel relative surface-card rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4 overflow-y-auto scroll-thin animate-scale-in"
+          class="modal-panel relative surface-card rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4 overflow-y-auto scroll-thin animate-scale-in focus:outline-none"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="modal-dialog-title"
+          aria-describedby="modal-dialog-message"
+          tabindex="-1"
           data-testid="modal-dialog"
         >
           <!-- Icon based on type/danger -->
@@ -40,13 +43,13 @@
             </div>
 
             <!-- Title -->
-            <h3 class="text-lg font-semibold txt-primary">
+            <h3 id="modal-dialog-title" class="text-lg font-semibold txt-primary">
               {{ dialog.title }}
             </h3>
           </div>
 
           <!-- Message -->
-          <p class="txt-secondary text-sm leading-relaxed">
+          <p id="modal-dialog-message" class="txt-secondary text-sm leading-relaxed">
             {{ dialog.message }}
           </p>
 
@@ -155,6 +158,9 @@ watch(
       await nextTick()
       if (dialog.value.type === 'prompt') {
         inputRef.value?.focus()
+      } else if (dialog.value.type === 'confirm' || dialog.value.type === 'choice') {
+        // Start on the panel, not Cancel: Enter confirms until a button has focus.
+        panelRef.value?.focus()
       } else {
         focusableInPanel()[0]?.focus()
       }
@@ -223,10 +229,12 @@ const handleGlobalKeydown = (event: KeyboardEvent) => {
     const first = nodes[0]
     const last = nodes[nodes.length - 1]
     const active = document.activeElement
-    if (event.shiftKey && active === first) {
+    // Confirm dialogs start on the panel itself; Shift+Tab must not leave it.
+    const outside = !nodes.includes(active as HTMLElement)
+    if (event.shiftKey && (active === first || outside)) {
       event.preventDefault()
       last.focus()
-    } else if (!event.shiftKey && active === last) {
+    } else if (!event.shiftKey && (active === last || outside)) {
       event.preventDefault()
       first.focus()
     }
@@ -237,6 +245,8 @@ const handleGlobalKeydown = (event: KeyboardEvent) => {
     event.key === 'Enter' &&
     (dialog.value.type === 'confirm' || dialog.value.type === 'choice')
   ) {
+    // A focused dialog button (Cancel, the extra choice) clicks itself on Enter.
+    if (focusableInPanel().includes(event.target as HTMLElement)) return
     event.preventDefault()
     handleConfirm()
   }
