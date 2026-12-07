@@ -3,6 +3,7 @@
 namespace App\Tests\Controller;
 
 use App\Entity\File;
+use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\File\UserUploadPathBuilder;
@@ -299,6 +300,66 @@ class FileControllerTest extends WebTestCase
 
         $response = $this->client->getResponse();
         $this->assertEquals(404, $response->getStatusCode());
+    }
+
+    public function testAProjectsSourceIsNotReachableThroughTheLibraryRoutes(): void
+    {
+        $projectFolder = Project::GROUP_KEY_PREFIX.'6f1c0b6e-0000-4000-8000-'.bin2hex(random_bytes(6));
+        $source = new File();
+        $source->setUserId((int) $this->testUser->getId());
+        $source->setFileName('project-source.txt');
+        $source->setFilePath('/uploads/project-source-'.bin2hex(random_bytes(4)).'.txt');
+        $source->setFileType('txt');
+        $source->setFileSize(12);
+        $source->setFileMime('text/plain');
+        $source->setStatus('uploaded');
+        $source->setSource('project_file');
+        $source->setGroupKey($projectFolder);
+        $this->em->persist($source);
+        $this->em->flush();
+        $sourceId = $source->getId();
+        $auth = ['HTTP_AUTHORIZATION' => 'Bearer '.$this->authToken, 'CONTENT_TYPE' => 'application/json'];
+
+        $this->client->request('DELETE', '/api/v1/files/'.$sourceId, [], [], $auth);
+        $this->assertSame(404, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request('PUT', '/api/v1/files/'.$sourceId.'/group-key', [], [], $auth, json_encode(['groupKey' => 'Elsewhere']));
+        $this->assertSame(404, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request('DELETE', '/api/v1/files/'.$sourceId.'/group-key', [], [], $auth);
+        $this->assertSame(404, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request('DELETE', '/api/v1/files/groups?group_key='.rawurlencode($projectFolder), [], [], $auth);
+        $this->assertSame(400, $this->client->getResponse()->getStatusCode());
+
+        $this->em->clear();
+        $kept = $this->em->getRepository(File::class)->find($sourceId);
+        $this->assertInstanceOf(File::class, $kept);
+        $this->assertSame($projectFolder, $kept->getGroupKey());
+    }
+
+    public function testAProjectsFolderIsNotATargetForLibraryFiles(): void
+    {
+        $projectFolder = Project::GROUP_KEY_PREFIX.'6f1c0b6e-0000-4000-8000-'.bin2hex(random_bytes(6));
+        $auth = ['HTTP_AUTHORIZATION' => 'Bearer '.$this->authToken];
+
+        $blocked = new UploadedFile($this->createTestFile('into_project.txt', 'Not a source'), 'into_project.txt', 'text/plain', null, true);
+        $this->client->request('POST', '/api/v1/files/upload', ['group_key' => $projectFolder], ['files' => [$blocked]], $auth);
+        $this->assertSame(400, $this->client->getResponse()->getStatusCode());
+
+        $own = new UploadedFile($this->createTestFile('own_folder.txt', 'A library file'), 'own_folder.txt', 'text/plain', null, true);
+        $this->client->request('POST', '/api/v1/files/upload', ['group_key' => 'project:customer-docs'], ['files' => [$own]], $auth);
+        $this->assertSame(200, $this->client->getResponse()->getStatusCode());
+        $fileId = json_decode($this->client->getResponse()->getContent(), true)['files'][0]['id'];
+
+        $this->client->request('PUT', '/api/v1/files/'.$fileId.'/group-key', [], [], $auth + ['CONTENT_TYPE' => 'application/json'], json_encode(['groupKey' => $projectFolder]));
+        $this->assertSame(400, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request('POST', '/api/v1/files/'.$fileId.'/accept', [], [], $auth + ['CONTENT_TYPE' => 'application/json'], json_encode(['group_key' => $projectFolder]));
+        $this->assertSame(400, $this->client->getResponse()->getStatusCode());
+
+        $this->em->clear();
+        $this->assertSame('project:customer-docs', $this->em->getRepository(File::class)->find($fileId)->getGroupKey());
     }
 
     public function testDeleteGroupRejectsAMissingName(): void

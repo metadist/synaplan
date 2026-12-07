@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\File;
+use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
@@ -226,7 +227,7 @@ class FileController extends AbstractController
         responses: [
             new OA\Response(response: 200, description: 'All files uploaded successfully'),
             new OA\Response(response: 206, description: 'Partial success — some files failed'),
-            new OA\Response(response: 400, description: 'No files provided, or an unknown / wrong-capability model hint'),
+            new OA\Response(response: 400, description: 'No files provided, an unknown / wrong-capability model hint, or a project\'s folder as group_key'),
             new OA\Response(response: 401, description: 'Not authenticated'),
         ]
     )]
@@ -258,7 +259,7 @@ class FileController extends AbstractController
         $overwrite = $request->request->getBoolean('overwrite');
         $retainSource = !$request->request->has('retain_source') || $request->request->getBoolean('retain_source');
 
-        $hints = $this->processModelHints($request);
+        $hints = $this->reservedFolder(is_string($groupKey) ? $groupKey : null) ?? $this->processModelHints($request);
         if ($hints instanceof JsonResponse) {
             return $hints;
         }
@@ -524,7 +525,7 @@ class FileController extends AbstractController
         // setting it on the file up front routes the vectors there.
         $body = '' !== $request->getContent() ? $request->toArray() : [];
         $requestedGroup = isset($body['group_key']) && is_string($body['group_key']) ? trim($body['group_key']) : '';
-        if ('' !== $requestedGroup && 'DEFAULT' !== $requestedGroup) {
+        if ('' !== $requestedGroup && 'DEFAULT' !== $requestedGroup && !Project::isGroupKey($requestedGroup)) {
             $file->setGroupKey($requestedGroup);
         }
 
@@ -1039,7 +1040,7 @@ class FileController extends AbstractController
                     $allChunks = $this->vectorStorageFacade->getFilesWithChunks($user->getId());
                     foreach ($allChunks as $info) {
                         $gk = $info['groupKey'] ?? '';
-                        if ('' === $gk || 'DEFAULT' === $gk) {
+                        if ('' === $gk || 'DEFAULT' === $gk || Project::isGroupKey($gk)) {
                             continue;
                         }
                         $vectorGroups[$gk] = ($vectorGroups[$gk] ?? 0) + 1;
@@ -1106,6 +1107,9 @@ class FileController extends AbstractController
         if ('' === $groupKey || 'DEFAULT' === $groupKey || mb_strlen($groupKey) > 128) {
             return $this->json(['error' => 'A folder name is required'], Response::HTTP_BAD_REQUEST);
         }
+        if (null !== ($reserved = $this->reservedFolder($groupKey))) {
+            return $reserved;
+        }
 
         try {
             $result = $this->fileGroupDeletionService->deleteGroup($user->getId(), $groupKey);
@@ -1169,7 +1173,7 @@ class FileController extends AbstractController
         ),
         responses: [
             new OA\Response(response: 200, description: 'Files accepted'),
-            new OA\Response(response: 400, description: 'No ids provided'),
+            new OA\Response(response: 400, description: 'No ids provided, or the folder is a project\'s folder'),
             new OA\Response(response: 401, description: 'Not authenticated'),
         ]
     )]
@@ -1188,6 +1192,9 @@ class FileController extends AbstractController
         $groupKey = isset($data['group_key']) && is_string($data['group_key']) && '' !== trim($data['group_key'])
             ? trim($data['group_key'])
             : null;
+        if (null !== ($reserved = $this->reservedFolder($groupKey))) {
+            return $reserved;
+        }
 
         $files = $this->fileRepository->findByUserAndIds($user->getId(), $ids);
         $accepted = $this->fileListService->acceptMany($files, $user->getId(), $groupKey);
@@ -1209,6 +1216,7 @@ class FileController extends AbstractController
         ),
         responses: [
             new OA\Response(response: 200, description: 'File accepted'),
+            new OA\Response(response: 400, description: 'The folder is a project\'s folder'),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'File not found'),
         ]
@@ -1228,6 +1236,9 @@ class FileController extends AbstractController
         $groupKey = isset($data['group_key']) && is_string($data['group_key']) && '' !== trim($data['group_key'])
             ? trim($data['group_key'])
             : null;
+        if (null !== ($reserved = $this->reservedFolder($groupKey))) {
+            return $reserved;
+        }
 
         $this->fileListService->accept($file, $user->getId(), $groupKey);
 
@@ -1253,7 +1264,7 @@ class FileController extends AbstractController
         }
 
         $file = $this->fileRepository->find($id);
-        if (!$file) {
+        if (!$file || $this->inProject($file)) {
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
         $ownerId = $file->getUserId();
@@ -1508,7 +1519,7 @@ class FileController extends AbstractController
         ),
         responses: [
             new OA\Response(response: 200, description: 'GroupKey updated'),
-            new OA\Response(response: 400, description: 'Missing groupKey'),
+            new OA\Response(response: 400, description: 'Missing groupKey, or the folder is a project\'s folder'),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 403, description: 'Access denied'),
             new OA\Response(response: 404, description: 'File not found'),
@@ -1521,7 +1532,7 @@ class FileController extends AbstractController
         }
 
         $file = $this->fileRepository->find($id);
-        if (!$file) {
+        if (!$file || $this->inProject($file)) {
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
         if ($file->getUserId() !== $user->getId()) {
@@ -1532,6 +1543,9 @@ class FileController extends AbstractController
         $newGroupKey = $data['groupKey'] ?? null;
         if (!$newGroupKey) {
             return $this->json(['error' => 'groupKey is required'], Response::HTTP_BAD_REQUEST);
+        }
+        if (null !== ($reserved = $this->reservedFolder(is_string($newGroupKey) ? $newGroupKey : null))) {
+            return $reserved;
         }
 
         $previousGroupKey = $file->getGroupKey();
@@ -1566,7 +1580,7 @@ class FileController extends AbstractController
         }
 
         $file = $this->fileRepository->find($id);
-        if (!$file) {
+        if (!$file || $this->inProject($file)) {
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
         if ($file->getUserId() !== $user->getId()) {
@@ -1824,6 +1838,22 @@ class FileController extends AbstractController
         }
 
         return $this->sharedFileAccess->canRead($user, $file);
+    }
+
+    /**
+     * A project's sources are moved and removed through the project
+     * (`/api/v1/projects/{uuid}/sources`), never through these routes.
+     */
+    private function inProject(File $file): bool
+    {
+        return Project::isGroupKey((string) $file->getGroupKey());
+    }
+
+    private function reservedFolder(?string $groupKey): ?JsonResponse
+    {
+        return null !== $groupKey && Project::isGroupKey($groupKey)
+            ? $this->json(['error' => 'This folder belongs to a project'], Response::HTTP_BAD_REQUEST)
+            : null;
     }
 
     /**

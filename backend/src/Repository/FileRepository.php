@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\Project;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -43,11 +44,7 @@ class FileRepository extends ServiceEntityRepository
         array $vectorFileIds = [],
         array $filters = [],
     ): array {
-        $qb = $this->createQueryBuilder('mf')
-            ->where('mf.userId = :userId')
-            // Incognito-session files never surface in the file manager.
-            ->andWhere('mf.ephemeral = false')
-            ->setParameter('userId', $userId);
+        $qb = $this->libraryRows('mf', $userId);
 
         // "0" is a legal folder name. A truthy check would drop the filter.
         if (null !== $groupKey && '' !== $groupKey) {
@@ -78,8 +75,8 @@ class FileRepository extends ServiceEntityRepository
     }
 
     /**
-     * True when the library list would be non-empty. Same rows as an unfiltered
-     * list: the owner's files, without incognito uploads.
+     * True when the account holds a file: the owner's files, a project's
+     * sources included, without incognito uploads.
      */
     public function existsForUser(int $userId): bool
     {
@@ -93,6 +90,21 @@ class FileRepository extends ServiceEntityRepository
             ->getScalarResult();
 
         return [] !== $found;
+    }
+
+    /**
+     * The rows the Library and the file pickers show: the owner's files,
+     * without incognito uploads and without the sources of a project, which
+     * live in the project (folder `project:<uuid>`).
+     */
+    private function libraryRows(string $alias, int $userId): QueryBuilder
+    {
+        return $this->createQueryBuilder($alias)
+            ->where(sprintf('%s.userId = :userId', $alias))
+            ->andWhere(sprintf('%s.ephemeral = false', $alias))
+            ->andWhere(sprintf('(%1$s.groupKey IS NULL OR %1$s.groupKey NOT LIKE :projectFolders)', $alias))
+            ->setParameter('userId', $userId)
+            ->setParameter('projectFolders', Project::GROUP_KEY_LIKE);
     }
 
     /**
@@ -123,20 +135,14 @@ class FileRepository extends ServiceEntityRepository
      */
     public function getFacetsByUser(int $userId): array
     {
-        $sourceRows = $this->createQueryBuilder('f')
+        $sourceRows = $this->libraryRows('f', $userId)
             ->select('f.source AS k, COUNT(f.id) AS c')
-            ->where('f.userId = :userId')
-            ->andWhere('f.ephemeral = false')
-            ->setParameter('userId', $userId)
             ->groupBy('f.source')
             ->getQuery()
             ->getResult();
 
-        $stateRows = $this->createQueryBuilder('f')
+        $stateRows = $this->libraryRows('f', $userId)
             ->select('f.vectorState AS k, COUNT(f.id) AS c')
-            ->where('f.userId = :userId')
-            ->andWhere('f.ephemeral = false')
-            ->setParameter('userId', $userId)
             ->groupBy('f.vectorState')
             ->getQuery()
             ->getResult();
@@ -154,12 +160,9 @@ class FileRepository extends ServiceEntityRepository
             $byState[(string) $row['k']] = (int) $row['c'];
         }
 
-        $incoming = (int) $this->createQueryBuilder('f')
+        $incoming = (int) $this->libraryRows('f', $userId)
             ->select('COUNT(f.id)')
-            ->where('f.userId = :userId')
             ->andWhere('f.incoming = true')
-            ->andWhere('f.ephemeral = false')
-            ->setParameter('userId', $userId)
             ->getQuery()
             ->getSingleScalarResult();
 
@@ -516,14 +519,11 @@ class FileRepository extends ServiceEntityRepository
      */
     public function getGroupCountsByUser(int $userId, array $filters = []): array
     {
-        $qb = $this->createQueryBuilder('f')
+        $qb = $this->libraryRows('f', $userId)
             ->select('f.groupKey AS name, COUNT(f.id) AS cnt')
-            ->where('f.userId = :userId')
-            ->andWhere('f.ephemeral = false')
             ->andWhere('f.groupKey IS NOT NULL')
             ->andWhere("f.groupKey != ''")
             ->andWhere("f.groupKey != 'DEFAULT'")
-            ->setParameter('userId', $userId)
             ->groupBy('f.groupKey')
             ->orderBy('f.groupKey', 'ASC');
 

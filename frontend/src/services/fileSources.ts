@@ -17,8 +17,24 @@ export const fileSourceSchema = z.enum([
   'generated',
   'compute',
   'notion',
+  'project_file',
+  'project_link',
+  'project_text',
 ])
 export type FileSource = z.infer<typeof fileSourceSchema>
+
+/**
+ * A project's sources live in the project. The Library and the file pickers do
+ * not list them, so the source filter does not offer them either.
+ */
+export const PROJECT_SOURCES: readonly FileSource[] = [
+  'project_file',
+  'project_link',
+  'project_text',
+]
+export const LIBRARY_FILTER_SOURCES = fileSourceSchema.options.filter(
+  (source) => !PROJECT_SOURCES.includes(source)
+)
 
 /** Files the AI made (chat media and file-work results). One list, used everywhere. */
 export const AI_CREATED_SOURCES = ['generated', 'compute'] as const
