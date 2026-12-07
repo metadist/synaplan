@@ -46,6 +46,10 @@ export async function runStreamPost(run: StreamPostRun): Promise<void> {
     }
     if (run.isStopped()) return
     if (!response.ok) {
+      if (await isAgentPaused(response)) {
+        run.onUpdate({ status: 'error', code: 'agent_paused' })
+        return
+      }
       await reportHttpError(response, run.onUpdate)
       return
     }
@@ -168,6 +172,15 @@ function waitForReconnect(delayMs: number, signal: AbortSignal): Promise<void> {
       { once: true }
     )
   })
+}
+
+async function isAgentPaused(response: Response): Promise<boolean> {
+  try {
+    const body = (await response.clone().json()) as { error?: string }
+    return body.error === 'paused'
+  } catch {
+    return false
+  }
 }
 
 async function reportHttpError(
