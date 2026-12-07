@@ -628,6 +628,24 @@
         "FEATURE_DESKTOP_AGENT_ENABLED": "Synaplan Desktop, en Apps › Synaplan Desktop. Un equipo vinculado puede chatear en la app y recoger tareas en espera. Si está apagado, esa página se oculta, la vinculación se detiene, la app no puede chatear y las tareas en espera no se recogen hasta que lo actives. Aún no hay instalador: la app se compila desde el repositorio de código.",
         "FEATURE_SEARCH_AI_ENABLED": "Ayuda de IA en la paleta de búsqueda (Ctrl/Cmd+K): ante una pregunta en lenguaje normal, el modelo de herramientas elige el resultado que mejor encaja y lo explica en una frase. Nunca cambia nada por sí mismo. Cada uso es una llamada breve a la IA. Desactivado: se mantienen la búsqueda por palabras clave y por significado."
       },
+      "fieldNames": {
+        "MEDIA_ASYNC_JOBS_ENABLED": "Generación de medios en segundo plano",
+        "COMPUTE_ENABLED": "Trabajo con archivos",
+        "COMPUTE_REQUIRE_TIER": "Aislamiento mínimo para el trabajo con archivos",
+        "COMPUTE_WORKSPACES_ENABLED": "Espacio de trabajo entre ejecuciones",
+        "COMPUTE_EGRESS_ENABLED": "Acceso web para el trabajo con archivos",
+        "COMPUTE_EGRESS_REQUIRES_APPROVAL": "Aprobación antes del acceso web",
+        "COMPUTE_EGRESS_MAX_HOSTS": "Sitios web por ejecución",
+        "COMPUTE_DEFAULT_TIMEOUT_SEC": "Duración predeterminada (segundos)",
+        "COMPUTE_DEFAULT_MEMORY_MB": "Memoria predeterminada por ejecución (MB)",
+        "COMPUTE_DEFAULT_CPU": "Cuota de CPU predeterminada por ejecución",
+        "COMPUTE_DEFAULT_PIDS": "Límite de procesos predeterminado por ejecución",
+        "COMPUTE_DEFAULT_OUTPUT_MB": "Tamaño de salida predeterminado por ejecución (MB)",
+        "COMPUTE_MAX_TIMEOUT_SEC": "Duración máxima (segundos)",
+        "COMPUTE_POLICY_INTERACTIVE": "Trabajo con archivos con la persona presente",
+        "COMPUTE_POLICY_UNATTENDED": "Trabajo con archivos en tareas guardadas",
+        "COMPUTE_WORKSPACE_TTL_DAYS": "Días que se conserva un espacio de trabajo sin uso"
+      },
       "fieldOptions": {
         "REGISTRATION_MODE": {
           "open": "Abierta — cualquiera puede registrarse",

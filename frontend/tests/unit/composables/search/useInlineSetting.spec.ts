@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SettingControl } from '@/composables/search/types'
+import { i18n } from '@/i18n/instance'
 
 const { mockConfirm, mockPush, mockError, mockUpdate, mockReload, knownKeys } = vi.hoisted(() => ({
   mockConfirm: vi.fn(),
@@ -52,6 +53,27 @@ describe('useInlineSetting', () => {
     expect(mockConfirm).toHaveBeenCalledOnce()
     expect(mockConfirm.mock.calls[0]![0].message).toContain('search.palette.setting.consequence.on')
     expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  it('names the setting by its short name in the confirmation title', async () => {
+    const locale = i18n.global.locale.value
+    i18n.global.locale.value = 'en'
+    mockConfirm.mockResolvedValue(false)
+    const inline = useInlineSetting()
+    const tier = groups({
+      type: 'select',
+      key: 'COMPUTE_REQUIRE_TIER',
+      current: 'docker',
+      options: ['docker', 'gvisor', 'microvm'],
+    })
+    try {
+      await inline.apply(tier, 'gvisor')
+      expect(mockConfirm.mock.calls[0]![0].title).toBe(
+        'search.palette.setting.confirmTitle {"name":"Minimum isolation for file work"}'
+      )
+    } finally {
+      i18n.global.locale.value = locale
+    }
   })
 
   it('names the consequence of this very setting when one is written for it', async () => {
