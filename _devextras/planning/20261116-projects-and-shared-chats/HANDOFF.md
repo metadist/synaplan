@@ -107,7 +107,7 @@ anschaltet).
 | PJ50b Teil 2: Sortierer (ein Aufruf je Drop), G27 | gemergt | #3459 |
 | PJ51 Was ein Projekt-Chat ablegt oder erzeugt, gehört zum Projekt (G26) | gemergt | #3492 |
 | Bibliothek und Datei-Auswahl: Herkunft `project_*` gültig, Projektordner ausgeblendet | gemergt | #3499 |
-| PJ54 Mockup der Projektseite je Release | gebaut, Durchgang des Owners offen | #PRNUM |
+| PJ54 Mockup der Projektseite je Release | gebaut, Durchgang des Owners offen | #3513 |
 | PJ52 Tab "Dateien", PJ53 Flags an | nicht begonnen | — |
 | PJ55–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
 
@@ -648,7 +648,7 @@ Die Briefs stehen in `04_sprints.md` ("### PJ54", "### PJ52", "### PJ53"), die
 Seite in `06_release_plan.md` §4, die Texte in `02_journeys_and_ui.md` §4.
 
 1. **PJ54 — `docs(planning): mockup of the project page per release`
-   (#PRNUM).** Das Mockup ist gebaut: `mockups/project-page.html` mit den
+   (#3513).** Das Mockup ist gebaut: `mockups/project-page.html` mit den
    Schaltern R1 · R2 · R3, den zwei Fällen ("Wohnung in Hamburg", "Demo für
    Nordwind", §0 #158), neu oder gefüllt, hell oder dunkel, und der
    Telefonbreite mit dem Chat als erstem Tab. Was es zeigt, was fehlt und was
