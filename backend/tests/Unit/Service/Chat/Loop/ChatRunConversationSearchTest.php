@@ -50,12 +50,13 @@ final class ChatRunConversationSearchTest extends TestCase
     {
         $messages = $this->createStub(ChatMessageSearchRepository::class);
         $messages->method('search')->willReturn([
-            $this->message(10, 'IN', str_repeat('İ vorher. ', 40).'The invoice number is 4711. '.str_repeat('Danach. ', 60)),
+            $this->message(10, 'IN', str_repeat('İ', 150).' The invoice number is 4711. '.str_repeat('Danach. ', 60)),
         ]);
 
         $result = $this->search($messages)->run($this->scope(), ['query' => 'İnvoice']);
 
-        self::assertMatchesRegularExpression('/\n….+The invoice number is 4711\..+…\n/u', $result->text);
+        // The word is at 155; the snippet starts 100 characters before it.
+        self::assertStringContainsString("\n…".str_repeat('İ', 95).' The invoice number is 4711.', $result->text);
     }
 
     public function testAroundReadsTheNeighbours(): void

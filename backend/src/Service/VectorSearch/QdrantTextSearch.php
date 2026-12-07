@@ -138,7 +138,7 @@ final class QdrantTextSearch
      */
     public static function tokens(string $query): array
     {
-        $parts = preg_split('/[^\p{L}\p{N}]+/u', $query) ?: [];
+        $parts = preg_split('/[^\p{L}\p{N}]+/u', mb_scrub($query)) ?: [];
         $tokens = [];
         foreach ($parts as $part) {
             $part = implode('İ', array_map(mb_strtolower(...), explode('İ', $part)));

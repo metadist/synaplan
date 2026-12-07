@@ -23,6 +23,7 @@ final class QdrantTextSearchTest extends TestCase
         // Qdrant splits before it lowercases, so "İ" must reach it whole.
         self::assertSame(['İstanbul', 'İnvoice', 'izmir', 'ili'], QdrantTextSearch::tokens('İSTANBUL, İnvoice izmir ili'));
         self::assertSame(['İstanbul'], QdrantTextSearch::tokens('İstanbul İSTANBUL'));
+        self::assertSame(['bc', 'def'], QdrantTextSearch::tokens("a\xFFbc def"), 'a broken byte does not lose the other words');
     }
 
     public function testRareWordsPickTheCandidatesAndWeighMore(): void
