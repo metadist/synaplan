@@ -65,8 +65,10 @@ geteilt: **PJ50a** (#3387) und **PJ50b Teil 1** (#3435) sind gemergt;
 **PJ50b Teil 2** (Sortierer, G27, #3459) ist gemergt. **PJ51** (was ein
 Projekt-Chat ablegt oder erzeugt, gehört zum Projekt; G26, #3492) ist gemergt:
 `ProjectFileIntake` und seine Aufrufstellen stehen in `STATUS.md` unter
-"2026-12-07 — PJ51". Damit ist das Backend von Release 1 fertig. Offen sind
-PJ54 (Mockup), PJ52 (Tab "Dateien") und PJ53 (Flags an).
+"2026-12-07 — PJ51". Damit sind die Backend-Funktionen von Release 1
+(PJ48–PJ51) gebaut. Offen sind PJ54 (Mockup), PJ52 (Tab "Dateien") und PJ53
+(Gates auf dem Auslieferungs-Head, Staging, die Migration, die beide Flags
+anschaltet).
 
 | Schritt | Zustand | PR |
 | ------- | ------- | -- |
