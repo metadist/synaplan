@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
 use App\Service\File\Presentation\PptxRequestDirectiveResolver;
+use App\Service\Project\File\ProjectFileIntake;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -28,6 +29,7 @@ final readonly class GeneratedFileWriter
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
         private ?DocumentThumbnailDispatcher $documentThumbnailDispatcher = null,
+        private ?ProjectFileIntake $projectFiles = null,
     ) {
     }
 
@@ -113,6 +115,7 @@ final readonly class GeneratedFileWriter
             $this->em->persist($file);
             $this->em->flush();
             $this->documentThumbnailDispatcher?->dispatchIfNeeded($file);
+            $this->projectFiles?->made($file, $message->getId());
 
             $this->logger->info('ChatHandler: File generated and stored successfully', [
                 'file_id' => $file->getId(),

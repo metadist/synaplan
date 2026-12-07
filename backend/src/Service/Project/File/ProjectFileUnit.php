@@ -73,7 +73,7 @@ final readonly class ProjectFileUnit
         if (ProjectSourcePresenter::isUnread($file, null) && !$this->reader->read($project, $file, $row, $user)) {
             return;
         }
-        if (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
+        if (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState() && !$this->reader->index($project, $file, $row, $user)) {
             return;
         }
         $this->placer->place($project, $file, $row, $user);

@@ -151,7 +151,7 @@ final readonly class VoiceLiveArtifact
         foreach ($documents as $document) {
             $answer->addFile($document);
         }
-        foreach ($this->registerMultitaskFiles($question->getUserId(), $multitaskFiles) as $file) {
+        foreach ($this->registerMultitaskFiles($question->getUserId(), $multitaskFiles, $question->getId()) as $file) {
             $answer->addFile($file);
         }
 
@@ -196,10 +196,11 @@ final readonly class VoiceLiveArtifact
      * it would show the player twice. Same rule as the typed stream.
      *
      * @param list<mixed> $taskFiles
+     * @param int|null    $messageId the spoken question, so a project chat keeps what it made
      *
      * @return list<File>
      */
-    private function registerMultitaskFiles(int $userId, array $taskFiles): array
+    private function registerMultitaskFiles(int $userId, array $taskFiles, ?int $messageId): array
     {
         $files = [];
         foreach ($taskFiles as $index => $taskFile) {
@@ -211,6 +212,7 @@ final readonly class VoiceLiveArtifact
                 $userId,
                 $taskFile['local_path'],
                 $type,
+                $messageId,
                 fileText: is_string($taskFile['source_text'] ?? null) ? $taskFile['source_text'] : null,
             );
             if ($file instanceof File && !(0 === $index && in_array($type, self::MEDIA_TYPES, true))) {

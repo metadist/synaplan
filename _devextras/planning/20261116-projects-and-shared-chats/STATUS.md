@@ -29,12 +29,77 @@ to them.
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
 | PJ50a | merged | #3387 | Project files in groups, the table and the API: `BPROJECTFILES`, the list fields of `03` §20.5, moving a file, renaming a group. Gates G28, G29, G31. Behind `PROJECTS.ENABLED`. See "2026-12-02 — PJ50a" below. |
-| PJ50b | part 1 merged, part 2 open | #3435 | Two pull requests, agreed with the owner on 2026-12-03. Part 1 (merged): media read in the background with the budget as the brake (§0 #146), `…/sources/read`, the capture time, attachments follow their mail. Part 2: the sorter (one call per drop, group and "Read:" line), G27 with its corpus and five recorded runs. See "2026-12-03 — PJ50b part 1" and "2026-12-04 — PJ50b part 2" below. |
-| PJ51–PJ54 (R1) | not started | — | after PJ50b; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
+| PJ50b | merged | #3435, #3459 | Two pull requests, agreed with the owner on 2026-12-03. Part 1: media read in the background with the budget as the brake (§0 #146), `…/sources/read`, the capture time, attachments follow their mail. Part 2: the sorter (one call per drop, group and "Read:" line), G27 with its corpus and five recorded runs. See "2026-12-03 — PJ50b part 1" and "2026-12-04 — PJ50b part 2" below. |
+| PJ51 | open | #3492 | What a project chat drops or makes belongs to the project. Gate G26. Behind `PROJECTS.ENABLED`. See "2026-12-07 — PJ51" below. |
+| PJ52–PJ54 (R1) | not started | — | after PJ51; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-07 — PJ51
+
+What a project chat drops or makes belongs to the project (`03` §20.2,
+gate G26, the server half of J-PJ-23). Backend only, behind
+`PROJECTS.ENABLED`. No schema change.
+
+**What it builds**
+
+- `Service/Project/File/ProjectFileIntake`: for a stored file and its
+  chat, when the chat is in a project and the project has room, the file
+  gets the project's folder key and its `BPROJECTFILES` row with origin
+  `chat` or `made`, and goes to the background unit. The project comes
+  from `ProjectChatScope::projectOf()` (the chat's own row, same owner,
+  feature on). The intake has no project parameter. It never throws.
+- A file never joins when it is short-lived, belongs to another account,
+  has no chat, or already sits in a library folder or another project.
+  An unfiled library file a person attaches joins like a dropped one
+  (decided 2026-12-07).
+- The background unit (`ProjectFileUnit`) indexes such a file under the
+  project's folder before it sorts it: its own text when it has one (the
+  stored file is kept, a made document stays editable), else the file is
+  extracted, and a picture, film or recording is read on the budget of
+  the chat's owner. When that did not happen the row is `unread` with
+  "Read now" instead of "Reading…" forever, and "Read now" hands it to
+  the unit again.
+- `ProjectChatFullNotice`: the first message whose file found the project
+  full gets the meta `project_full` = `1`; the file stays a plain chat
+  attachment and no later message of the chat is marked.
+- `ProjectResearchReport`: when a research run ends with a report in a
+  project chat, the report is stored once as a Markdown file with its
+  source list, origin `made` (owner, 2026-12-07). Outside a project
+  nothing is stored. A report that found the project full is not kept as
+  a loose file.
+
+**Where it is called** (no generator learns more than that one call)
+
+| Place | Covers |
+| ----- | ------ |
+| `StreamTurnPreparer::attachFiles` | a file attached to a streamed message |
+| `GeneratedFileRegistrar::register` | pictures, films, sound, media jobs, plan continuations, saved tasks, the files of a task plan, the live voice chat |
+| `GeneratedDocumentStore::store`, `GeneratedFileWriter::store` | documents, sheets, slides, pages and their PDF export |
+| `ChatDocumentOutput::tryToolsEdit` | a document the edit tools made |
+| `ComputeArtefactStore::ingestForUser` | the output files of a code run |
+| `ResearchReportDelivery::post` | the research report |
+
+The files of a task plan and of the live voice chat were registered
+without their message; they pass it on now (owner, 2026-12-07). Files
+made outside any chat (the media page, the desktop app, "Combine" in the
+library, a widget) have no message and join nothing. The JSON send path
+(`POST /messages/send`) writes a message without a chat, so nothing joins
+there.
+
+**Not in this step.** Private files in shared projects (PJ20). Taking old
+attachments along when a chat is moved into a project. The chat's wording
+for the "project is full" notice and the "made in the chat" mark under
+Files are frontend (PJ52).
+
+**Gate G26.** `ProjectFileIntakeTest`, against the real database, one test
+per line: found by a second chat; listed with origin `chat`; a made
+document and picture; a research report; the chat deleted; the chat moved
+out; the project full, said once; a short-lived file; the project is read
+from the chat's row; a chat of another account cannot add to my project.
+`ProjectFileReaderTest` covers the index step.
 
 ## 2026-12-02 — PJ50a
 
