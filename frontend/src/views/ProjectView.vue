@@ -124,7 +124,7 @@ const route = useRoute()
 const store = useProjectsStore()
 const chats = useProjectChatsStore()
 const actions = useProjectActions()
-const { error: showError } = useNotification()
+const { error: showError, warning: showWarning } = useNotification()
 
 const tab = ref<TabId>('chats')
 const notFound = ref(false)
@@ -157,8 +157,9 @@ const tabs = computed<TabNavItem[]>(() => [
 const drop = usePageDrop(
   (dropped) => {
     tab.value = 'files'
-    if (dropped.length === 0) files.dropWithoutFile.value = true
-    else void files.upload(dropped)
+    if (dropped.folders > 0) showWarning(t('projects.files.dropFolder'))
+    else if (dropped.files.length === 0) files.dropWithoutFile.value = true
+    void files.upload(dropped.files)
   },
   () => project.value !== undefined
 )

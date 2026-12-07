@@ -47,9 +47,11 @@ export function chunk<T>(items: T[], size: number): T[][] {
 /** `"Dr. Weiss" <weiss@example.org>` → `Dr. Weiss`; a bare address stays. */
 export function mailSender(from: string | null | undefined): string {
   const value = (from ?? '').trim()
-  const named = value.match(/^"?([^"<]*?)"?\s*<[^>]*>$/)
-  const name = named ? named[1].trim() : value
-  return name !== '' ? name : value.replace(/[<>]/g, '')
+  // No pattern over the whole header: its length is the sender's choice.
+  const open = value.lastIndexOf('<')
+  if (open < 0 || !value.endsWith('>')) return value.replace(/[<>]/g, '')
+  const name = value.slice(0, open).trim().replace(/^"|"$/g, '').trim()
+  return name !== '' ? name : value.slice(open + 1, -1).trim()
 }
 
 /** One line, no control characters, at most 64 characters: what the server accepts. */

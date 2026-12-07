@@ -47,6 +47,9 @@ describe('projectFiles helpers', () => {
     expect(mailSender('anna@example.org')).toBe('anna@example.org')
     expect(mailSender('<anna@example.org>')).toBe('anna@example.org')
     expect(mailSender(null)).toBe('')
+    expect(mailSender('"" <anna@example.org>')).toBe('anna@example.org')
+    // A header as long as its sender likes is still read at once.
+    expect(mailSender(' '.repeat(200_000) + 'x')).toBe('x')
   })
 
   it('keeps a group name to one clean line of 64 characters', () => {

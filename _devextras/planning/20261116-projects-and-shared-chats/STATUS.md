@@ -107,6 +107,30 @@ locales.
   that opened afterwards emptied the composer. The chat is now opened
   first.
 
+**Found on the review and fixed here (2026-12-07)**
+
+- A list that was asked for before an upload, a move or a delete could
+  come back after it and take the new rows away again until the page was
+  loaded anew. Such a list is now asked for again.
+- A second drop while an upload ran was thrown away without a word. It is
+  now sent after the first; the line counts both.
+- A dropped folder went out as a file without content and failed its whole
+  request of 20. Folders are left out and the page says to drop their
+  files.
+- Text dragged onto a field (the instructions, the search, the name) was
+  taken by the page and answered with the mail sentence. The field keeps
+  it; a file dropped on a field still goes to the project.
+- Every refused file had a toast of its own. The first three are named,
+  the rest counted in one sentence.
+- The sender's name of a mail was read with a pattern that takes quadratic
+  time on a long header; the header's length is the sender's choice.
+- Walked on the running stack with made drop events: two drops in a row
+  (25 and 5 text files) gave "0 of 30" and 30 rows in one group; six
+  `.html` files gave three named refusals and "3 more files could not be
+  added."; text dropped on the instructions field stayed there, the same
+  text dropped on the title showed the mail sentence. The folder case is
+  covered by Vitest only: a made drop event carries no folder.
+
 **Open, not part of this step**
 
 - **The chat does not make a web page as a file.** "Create a web page

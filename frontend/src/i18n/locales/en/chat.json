@@ -1330,6 +1330,7 @@
       "loadFailed": "The files could not be loaded.",
       "dropHere": "Drop to add to {project}",
       "dropWithoutFile": "Your mail program did not hand over the mail. Drag it to the desktop first, then drop the file here.",
+      "dropFolder": "A folder cannot be added as a whole. Open it and drag its files here.",
       "uploading": "Uploading … {done} of {total}",
       "sortedInto": "Sorted into {group}",
       "undo": "Undo",
@@ -1380,6 +1381,7 @@
       "errorTooLarge": "These files are too large to upload together.",
       "errorInvalid": "Please check your input.",
       "errorUpload": "The files could not be uploaded.",
+      "moreRefused": "One more file could not be added. | {n} more files could not be added.",
       "add": {
         "linkLabel": "Web address",
         "linkHint": "Pages that need a login cannot be read.",

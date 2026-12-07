@@ -97,6 +97,51 @@ describe('useProjectFiles', () => {
     expect(files.count.value).toBe(25)
   })
 
+  it('sends a second drop after the first instead of dropping it', async () => {
+    const files = await start()
+    const first = files.upload(photos(25))
+    const second = files.upload(photos(5))
+    expect(files.uploading.value).toEqual({ done: 0, total: 30 })
+    await Promise.all([first, second])
+
+    expect(api.addFiles.mock.calls.map((call) => call[1].length)).toEqual([20, 5, 5])
+    expect(files.count.value).toBe(30)
+    expect(files.uploading.value).toBeNull()
+  })
+
+  it('names the first refused files and counts the rest', async () => {
+    api.addFiles.mockImplementation(async (_id, part) => ({
+      sources: [],
+      errors: part.map((file) => ({ filename: file.name, error: 'Not allowed.' })),
+    }))
+    const files = await start()
+    await files.upload(photos(25))
+
+    expect(error.mock.calls.map((call) => call[0])).toEqual([
+      'IMG_0.jpg: Not allowed.',
+      'IMG_1.jpg: Not allowed.',
+      'IMG_2.jpg: Not allowed.',
+      '22 more files could not be added.',
+    ])
+  })
+
+  it('does not lose an uploaded file to a list that was asked for before it', async () => {
+    const files = await start()
+    let answer!: (list: never[]) => void
+    api.listSources.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const loading = files.load()
+    await files.upload(photos(2))
+    const added = files.files.value
+    api.listSources.mockResolvedValue(added)
+
+    answer([])
+    await loading
+    await flushPromises()
+
+    expect(files.files.value).toEqual(added)
+    expect(api.listSources).toHaveBeenCalledTimes(3)
+  })
+
   it('says once where an upload was sorted, and Undo takes the files out again', async () => {
     const sorted = [
       projectFile({ id: 1, group: 'Bank' }),

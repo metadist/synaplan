@@ -1328,6 +1328,7 @@
       "loadFailed": "Die Dateien konnten nicht geladen werden.",
       "dropHere": "Loslassen, um zu {project} hinzuzufügen",
       "dropWithoutFile": "Dein Mail-Programm hat die Mail nicht übergeben. Zieh sie zuerst auf den Schreibtisch und dann die Datei hierher.",
+      "dropFolder": "Ein Ordner lässt sich nicht als Ganzes hinzufügen. Öffne ihn und zieh seine Dateien hierher.",
       "uploading": "Wird hochgeladen … {done} von {total}",
       "sortedInto": "In „{group}“ einsortiert",
       "undo": "Rückgängig",
@@ -1378,6 +1379,7 @@
       "errorTooLarge": "Diese Dateien sind zu groß, um sie zusammen hochzuladen.",
       "errorInvalid": "Bitte prüfe deine Eingabe.",
       "errorUpload": "Die Dateien konnten nicht hochgeladen werden.",
+      "moreRefused": "Eine weitere Datei konnte nicht hinzugefügt werden. | {n} weitere Dateien konnten nicht hinzugefügt werden.",
       "add": {
         "linkLabel": "Webadresse",
         "linkHint": "Seiten mit Anmeldung können nicht gelesen werden.",

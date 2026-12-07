@@ -1330,6 +1330,7 @@
       "loadFailed": "Les fichiers n'ont pas pu être chargés.",
       "dropHere": "Déposez pour ajouter à {project}",
       "dropWithoutFile": "Votre logiciel de messagerie n'a pas transmis l'e-mail. Faites-le d'abord glisser sur le bureau, puis déposez le fichier ici.",
+      "dropFolder": "Un dossier ne peut pas être ajouté en entier. Ouvrez-le et faites glisser ses fichiers ici.",
       "uploading": "Importation… {done} sur {total}",
       "sortedInto": "Classé dans « {group} »",
       "undo": "Annuler",
@@ -1380,6 +1381,7 @@
       "errorTooLarge": "Ces fichiers sont trop volumineux pour être importés ensemble.",
       "errorInvalid": "Vérifiez votre saisie.",
       "errorUpload": "Les fichiers n'ont pas pu être importés.",
+      "moreRefused": "Un autre fichier n'a pas pu être ajouté. | {n} autres fichiers n'ont pas pu être ajoutés.",
       "add": {
         "linkLabel": "Adresse web",
         "linkHint": "Les pages protégées par une connexion ne peuvent pas être lues.",

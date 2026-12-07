@@ -1271,6 +1271,7 @@
       "loadFailed": "Dosyalar yüklenemedi.",
       "dropHere": "{project} projesine eklemek için bırak",
       "dropWithoutFile": "E-posta programın iletiyi aktarmadı. Önce masaüstüne sürükle, sonra dosyayı buraya bırak.",
+      "dropFolder": "Bir klasör bütün olarak eklenemez. Klasörü aç ve dosyalarını buraya sürükle.",
       "uploading": "Yükleniyor… {done} / {total}",
       "sortedInto": "\"{group}\" grubuna yerleştirildi",
       "undo": "Geri al",
@@ -1321,6 +1322,7 @@
       "errorTooLarge": "Bu dosyalar birlikte yüklenemeyecek kadar büyük.",
       "errorInvalid": "Lütfen girdiğini kontrol et.",
       "errorUpload": "Dosyalar yüklenemedi.",
+      "moreRefused": "Bir dosya daha eklenemedi. | {n} dosya daha eklenemedi.",
       "add": {
         "linkLabel": "Web adresi",
         "linkHint": "Giriş gerektiren sayfalar okunamaz.",

@@ -1271,6 +1271,7 @@
       "loadFailed": "No se pudieron cargar los archivos.",
       "dropHere": "Suelta para añadir a {project}",
       "dropWithoutFile": "Tu programa de correo no ha entregado el mensaje. Arrástralo primero al escritorio y suelta aquí el archivo.",
+      "dropFolder": "Una carpeta no se puede añadir entera. Ábrela y arrastra aquí sus archivos.",
       "uploading": "Subiendo… {done} de {total}",
       "sortedInto": "Ordenado en «{group}»",
       "undo": "Deshacer",
@@ -1321,6 +1322,7 @@
       "errorTooLarge": "Estos archivos son demasiado grandes para subirlos juntos.",
       "errorInvalid": "Revisa lo que has escrito.",
       "errorUpload": "No se pudieron subir los archivos.",
+      "moreRefused": "No se pudo añadir otro archivo. | No se pudieron añadir otros {n} archivos.",
       "add": {
         "linkLabel": "Dirección web",
         "linkHint": "Las páginas que requieren inicio de sesión no se pueden leer.",

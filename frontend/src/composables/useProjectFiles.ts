@@ -13,6 +13,8 @@ const POLL_FAST_MS = 2000
 const POLL_SLOW_MS = 6000
 const POLL_FAST_ROUNDS = 15
 const UNDO_TOAST_MS = 8000
+/** An upload names this many refused files; the rest are counted in one sentence. */
+const FAILURES_NAMED = 3
 
 export interface UploadProgress {
   done: number
@@ -27,42 +29,9 @@ interface Move {
 type Translate = ReturnType<typeof useI18n>['t']
 type Notify = ReturnType<typeof useNotification>
 
-/** The list of one project's files and the polling that keeps it current. */
-function createFileList(projectId: Ref<string>) {
-  const files = ref<ProjectSourceItem[]>([])
-  const loaded = ref(false)
-  const loadFailed = ref(false)
+/** The files an action is working on right now. */
+function createBusy() {
   const busyIds = ref(new Set<number>())
-  /** Run after every load that brought a list. */
-  const afterLoad: (() => void)[] = []
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let rounds = 0
-  let disposed = false
-
-  /** An answer for a project the page has left is dropped. */
-  const stale = (id: string): boolean => disposed || id !== projectId.value
-
-  function stopPolling(): void {
-    if (timer) clearTimeout(timer)
-    timer = null
-  }
-
-  /** A file that is still read or waits for its group is asked for again until it settles. */
-  function schedulePoll(): void {
-    stopPolling()
-    if (disposed || !files.value.some((f) => f.state === 'reading' || f.sorting)) {
-      rounds = 0
-      return
-    }
-    const delay = rounds < POLL_FAST_ROUNDS ? POLL_FAST_MS : POLL_SLOW_MS
-    rounds++
-    timer = setTimeout(() => void load(), delay)
-  }
-
-  function pollSoon(): void {
-    rounds = 0
-    schedulePoll()
-  }
 
   function setBusy(ids: number[], on: boolean): void {
     const next = new Set(busyIds.value)
@@ -73,42 +42,111 @@ function createFileList(projectId: Ref<string>) {
     busyIds.value = next
   }
 
+  return { busyIds, setBusy }
+}
+
+/** Asks again after a while, quickly at first, as long as something is still open. */
+function createPoller(open: () => boolean, run: () => void) {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let rounds = 0
+
+  function stop(): void {
+    if (timer) clearTimeout(timer)
+    timer = null
+  }
+
+  function schedule(): void {
+    stop()
+    if (!open()) {
+      rounds = 0
+      return
+    }
+    const delay = rounds < POLL_FAST_ROUNDS ? POLL_FAST_MS : POLL_SLOW_MS
+    rounds++
+    timer = setTimeout(run, delay)
+  }
+
+  function soon(): void {
+    rounds = 0
+    schedule()
+  }
+
+  return { stop, schedule, soon }
+}
+
+/** The list of one project's files and the polling that keeps it current. */
+function createFileList(projectId: Ref<string>) {
+  const files = ref<ProjectSourceItem[]>([])
+  const loaded = ref(false)
+  const loadFailed = ref(false)
+  const { busyIds, setBusy } = createBusy()
+  /** Run after every load that brought a list. */
+  const afterLoad: (() => void)[] = []
+  let disposed = false
+  /** Counts the loads, so only the newest answer is used. */
+  let loads = 0
+  /** Counts what the page changed itself, so a list asked for before a change is not used. */
+  let changes = 0
+
+  /** A file that is still read or waits for its group is asked for again until it settles. */
+  const poller = createPoller(
+    () => !disposed && files.value.some((f) => f.state === 'reading' || f.sorting),
+    () => void load()
+  )
+
+  /** An answer for a project the page has left is dropped. */
+  const stale = (id: string): boolean => disposed || id !== projectId.value
+
+  /** The page changed the list itself: an upload, a move, a delete. */
+  function set(next: ProjectSourceItem[]): void {
+    changes++
+    files.value = next
+  }
+
   function replace(changed: ProjectSourceItem[]): void {
     const byId = new Map(changed.map((f) => [f.id, f]))
-    files.value = files.value.map((f) => byId.get(f.id) ?? f)
-    schedulePoll()
+    set(files.value.map((f) => byId.get(f.id) ?? f))
+    poller.schedule()
   }
 
   async function load(): Promise<void> {
     const id = projectId.value
+    const mine = ++loads
+    const seen = changes
+    const current = (): boolean => !stale(id) && mine === loads
     try {
       const list = await projectsApi.listSources(id)
-      if (stale(id)) return
+      if (!current()) return
+      // The list was asked for before the page changed it: it would take a
+      // file away that was just added, so it is asked for again.
+      if (seen !== changes) {
+        void load()
+        return
+      }
       files.value = list
       loadFailed.value = false
       for (const run of afterLoad) run()
     } catch {
-      if (stale(id)) return
+      if (!current()) return
       loadFailed.value = !loaded.value
     } finally {
-      if (!stale(id)) {
+      if (current()) {
         loaded.value = true
-        schedulePoll()
+        poller.schedule()
       }
     }
   }
 
   function reset(): void {
-    stopPolling()
+    poller.stop()
     files.value = []
     loaded.value = false
     loadFailed.value = false
-    rounds = 0
   }
 
   function dispose(): void {
     disposed = true
-    stopPolling()
+    poller.stop()
   }
 
   return {
@@ -118,8 +156,9 @@ function createFileList(projectId: Ref<string>) {
     busyIds,
     afterLoad,
     stale,
-    pollSoon,
+    pollSoon: poller.soon,
     setBusy,
+    set,
     replace,
     load,
     reset,
@@ -191,13 +230,10 @@ function createMoves(projectId: Ref<string>, list: FileList, t: Translate, notif
 
 /** Adding files: the upload in requests of 20 and the one sentence on where they went. */
 function createIntake(
-  projectId: Ref<string>,
   list: FileList,
-  t: Translate,
   notify: Notify,
   announce: (group: string, undo: Move[]) => void
 ) {
-  const uploading = ref<UploadProgress | null>(null)
   /** A drop brought no file: the page says what to do with a mail program. */
   const dropWithoutFile = ref(false)
   /** Files of the last upload that still wait for their group. */
@@ -217,49 +253,23 @@ function createIntake(
     )
   })
 
-  function add(result: AddSourcesResult): void {
+  /** Takes the new files into the list. Answers the files the server refused. */
+  function take(result: AddSourcesResult): AddSourcesResult['errors'] {
     const known = new Set(list.files.value.map((f) => f.id))
-    list.files.value = [...result.sources.filter((f) => !known.has(f.id)), ...list.files.value]
+    list.set([...result.sources.filter((f) => !known.has(f.id)), ...list.files.value])
     for (const f of result.sources) awaitingSort.add(f.id)
-    for (const failure of result.errors) {
+    list.pollSoon()
+    return result.errors
+  }
+
+  function sayRefused(failures: AddSourcesResult['errors']): void {
+    for (const failure of failures) {
       notify.error(`${failure.filename}: ${failure.error}`.replace(/^: /, ''))
     }
-    list.pollSoon()
   }
 
-  function errorText(error: unknown): string {
-    if (error instanceof ApiError) {
-      if (error.status === 429) return t('projects.files.errorRate')
-      if (error.status === 409) return error.message || t('projects.files.errorLimit')
-      if (error.status === 413) return t('projects.files.errorTooLarge')
-      if (error.status === 422) return error.message || t('projects.files.errorInvalid')
-    }
-    return t('projects.files.errorUpload')
-  }
-
-  /** Sends the selection in requests of 20. A full project ends the upload; another error skips its request. */
-  async function upload(selection: File[]): Promise<void> {
-    if (selection.length === 0 || uploading.value) return
-    const id = projectId.value
-    dropWithoutFile.value = false
-    uploading.value = { done: 0, total: selection.length }
-    try {
-      for (const part of chunk(selection, UPLOAD_BATCH)) {
-        try {
-          const result = await projectsApi.addFiles(id, part)
-          if (list.stale(id)) return
-          add(result)
-        } catch (error) {
-          notify.error(errorText(error))
-          if (error instanceof ApiError && (error.status === 409 || error.status === 429)) break
-        }
-        if (uploading.value) {
-          uploading.value = { done: uploading.value.done + part.length, total: selection.length }
-        }
-      }
-    } finally {
-      uploading.value = null
-    }
+  function add(result: AddSourcesResult): void {
+    sayRefused(take(result))
   }
 
   function dismissDropNotice(): void {
@@ -271,7 +281,77 @@ function createIntake(
     dropWithoutFile.value = false
   }
 
-  return { uploading, dropWithoutFile, add, upload, dismissDropNotice, reset }
+  return { dropWithoutFile, add, take, sayRefused, dismissDropNotice, reset }
+}
+
+type Intake = ReturnType<typeof createIntake>
+
+/** The upload: requests of 20, one after another. */
+function createUpload(
+  projectId: Ref<string>,
+  list: FileList,
+  intake: Intake,
+  t: Translate,
+  notify: Notify
+) {
+  const uploading = ref<UploadProgress | null>(null)
+  /** Requests that wait their turn; a drop during an upload joins the line. */
+  let waiting: { projectId: string; files: File[] }[] = []
+
+  function errorText(error: unknown): string {
+    if (error instanceof ApiError) {
+      if (error.status === 429) return t('projects.files.errorRate')
+      if (error.status === 409) return error.message || t('projects.files.errorLimit')
+      if (error.status === 413) return t('projects.files.errorTooLarge')
+      if (error.status === 422) return error.message || t('projects.files.errorInvalid')
+    }
+    return t('projects.files.errorUpload')
+  }
+
+  /**
+   * Sends the selection in requests of 20. A full project ends the upload;
+   * another error skips its request. A selection that comes while an upload
+   * runs is sent after it. The first refused files are named, the rest counted.
+   */
+  async function upload(selection: File[]): Promise<void> {
+    if (selection.length === 0) return
+    intake.dismissDropNotice()
+    const id = projectId.value
+    waiting.push(...chunk(selection, UPLOAD_BATCH).map((files) => ({ projectId: id, files })))
+    if (uploading.value) {
+      uploading.value = { ...uploading.value, total: uploading.value.total + selection.length }
+      return
+    }
+    let done = 0
+    let refused = 0
+    uploading.value = { done, total: selection.length }
+    try {
+      for (let part = waiting.shift(); part; part = waiting.shift()) {
+        try {
+          const result = await projectsApi.addFiles(part.projectId, part.files)
+          if (!list.stale(part.projectId)) {
+            const failures = intake.take(result)
+            intake.sayRefused(failures.slice(0, Math.max(0, FAILURES_NAMED - refused)))
+            refused += failures.length
+          }
+        } catch (error) {
+          if (list.stale(part.projectId)) continue
+          notify.error(errorText(error))
+          if (error instanceof ApiError && (error.status === 409 || error.status === 429)) break
+        }
+        done += part.files.length
+        uploading.value = { done, total: uploading.value?.total ?? done }
+      }
+    } finally {
+      waiting = []
+      uploading.value = null
+      if (refused > FAILURES_NAMED) {
+        notify.error(t('projects.files.moreRefused', refused - FAILURES_NAMED))
+      }
+    }
+  }
+
+  return { uploading, upload }
 }
 
 /** Reading files again and removing them. */
@@ -317,7 +397,7 @@ function createUpkeep(projectId: Ref<string>, list: FileList, t: Translate, noti
     }
     list.setBusy(ids, false)
     if (list.stale(id)) return false
-    list.files.value = list.files.value.filter((f) => !gone.includes(f.id))
+    list.set(list.files.value.filter((f) => !gone.includes(f.id)))
     if (gone.length < ids.length) notify.error(t('projects.files.removeFailed'))
     return gone.length === ids.length
   }
@@ -335,7 +415,8 @@ export function useProjectFiles(projectId: Ref<string>) {
   const notify = useNotification()
   const list = createFileList(projectId)
   const moves = createMoves(projectId, list, t, notify)
-  const intake = createIntake(projectId, list, t, notify, moves.announce)
+  const intake = createIntake(list, notify, moves.announce)
+  const sending = createUpload(projectId, list, intake, t, notify)
   const upkeep = createUpkeep(projectId, list, t, notify)
 
   watch(
@@ -355,14 +436,14 @@ export function useProjectFiles(projectId: Ref<string>) {
     loaded: list.loaded,
     loadFailed: list.loadFailed,
     busyIds: list.busyIds,
-    uploading: intake.uploading,
+    uploading: sending.uploading,
     dropWithoutFile: intake.dropWithoutFile,
     dismissDropNotice: intake.dismissDropNotice,
     count: computed(() => list.files.value.length),
     unreadCount: computed(() => list.files.value.filter((f) => f.state === 'unread').length),
     load: list.load,
     add: intake.add,
-    upload: intake.upload,
+    upload: sending.upload,
     move: moves.move,
     renameGroup: moves.renameGroup,
     read: upkeep.read,
