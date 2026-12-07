@@ -9,12 +9,14 @@ use App\Entity\File;
 use App\Entity\Share;
 use App\Entity\User;
 use App\Message\SearchIndexMessage;
+use App\Message\SearchReindexUserMessage;
 use App\Repository\ConfigRepository;
 use App\Repository\SearchIndexRepository;
 use App\Service\Iam\IamConfig;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Iam\ResourceKind\KnowledgeFolderKind;
 use App\Service\Iam\ShareService;
+use App\Service\SmartSearch\Index\BackfillTracker;
 use App\Service\SmartSearch\Index\SearchIndexer;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
@@ -147,6 +149,54 @@ final class SearchControllerTest extends WebTestCase
         self::assertSame(['file:'.$file->getId()], array_column($body['results'], 'id'));
         self::assertSame($owner->getDisplayName(), $body['results'][0]['sharedBy']);
         self::assertSame('Reports', $body['results'][0]['subtitle']);
+    }
+
+    /**
+     * Shared items are found in their owners' rows. An owner who never
+     * searched has no first build, so the recipient's search queues it.
+     */
+    public function testARecipientsSearchQueuesTheFirstBuildOfEveryUnbuiltOwner(): void
+    {
+        $this->enableSharing();
+        $chatOwner = $this->createUser('search-unbuilt-chat-owner@synaplan.internal');
+        $folderOwner = $this->createUser('search-unbuilt-folder-owner@synaplan.internal');
+        $builtOwner = $this->createUser('search-built-owner@synaplan.internal');
+        $recipient = $this->createUser('search-owners-recipient@synaplan.internal');
+        // Build states are cached by user id, and ids repeat across test runs.
+        static::getContainer()->get('cache.app')->clear();
+        $tracker = static::getContainer()->get(BackfillTracker::class);
+        $tracker->markDone((int) $builtOwner->getId());
+        $tracker->markDone((int) $recipient->getId());
+        $shares = static::getContainer()->get(ShareService::class);
+        foreach ([$chatOwner, $builtOwner] as $owner) {
+            $chat = $this->createChat((int) $owner->getId(), 'Q9 roadmap');
+            $shares->grant($owner, ConversationKind::KEY, (string) $chat->getId(), Share::SUBJECT_USER, (int) $recipient->getId(), 'read');
+        }
+        $this->em->persist((new File())
+            ->setUserId((int) $folderOwner->getId())
+            ->setFileName('Q9 budget.txt')
+            ->setFileType('txt')
+            ->setFileMime('text/plain')
+            ->setGroupKey('Plans'));
+        $this->em->flush();
+        $shares->grant(
+            $folderOwner,
+            KnowledgeFolderKind::KEY,
+            KnowledgeFolderKind::resourceId((int) $folderOwner->getId(), 'Plans'),
+            Share::SUBJECT_USER,
+            (int) $recipient->getId(),
+            'read',
+        );
+
+        $this->authenticateClient($this->client, $recipient);
+        $body = $this->postSearch(['q' => 'Q9', 'kinds' => ['chat', 'file']]);
+
+        self::assertResponseIsSuccessful();
+        // The flag reports the recipient's own build only.
+        self::assertFalse($body['indexing']);
+        $queued = $this->queuedBuilds();
+        sort($queued);
+        self::assertSame([(int) $chatOwner->getId(), (int) $folderOwner->getId()], $queued);
     }
 
     public function testDeleteByUserRemovesEveryIndexRow(): void
@@ -310,6 +360,24 @@ final class SearchControllerTest extends WebTestCase
         $decoded = json_decode((string) $this->client->getResponse()->getContent(), true);
 
         return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function queuedBuilds(): array
+    {
+        /** @var InMemoryTransport $transport */
+        $transport = static::getContainer()->get('messenger.transport.async_index');
+        $userIds = [];
+        foreach ($transport->getSent() as $envelope) {
+            $message = $envelope->getMessage();
+            if ($message instanceof SearchReindexUserMessage) {
+                $userIds[] = $message->userId;
+            }
+        }
+
+        return $userIds;
     }
 
     private function enableSharing(): void
