@@ -58,7 +58,6 @@ final readonly class WidgetVisitorAccessChecker
             $this->logger->info('Realtime widget token refused', [
                 'widget_id' => $widgetId,
                 'widget_found' => null !== $widget,
-                'session_found' => null !== $session,
             ]);
 
             return WidgetVisitorAccess::NotFound;

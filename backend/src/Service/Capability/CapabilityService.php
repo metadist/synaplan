@@ -75,10 +75,7 @@ final readonly class CapabilityService
         $seen = [];
 
         foreach (self::EXTENSION_CATEGORIES as $category => $extensions) {
-            $present = array_values(array_filter(
-                $extensions,
-                static fn (string $ext): bool => in_array($ext, $allowed, true),
-            ));
+            $present = array_values(array_intersect($extensions, $allowed));
 
             if ([] !== $present) {
                 $categorized[$category] = $present;

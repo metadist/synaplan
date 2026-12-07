@@ -263,8 +263,8 @@ final class SortEvalCommand extends Command
 
         $topicAccuracy = $topicTotal > 0 ? round($topicHits / $topicTotal * 100, 1) : 0.0;
         $langAccuracy = $langTotal > 0 ? round($langHits / $langTotal * 100, 1) : 0.0;
-        $invalidTopicRate = $runsTotal > 0 ? round($invalidTopicCount / $runsTotal * 100, 1) : 0.0;
-        $parseFailureRate = $runsTotal > 0 ? round($parseFailureCount / $runsTotal * 100, 1) : 0.0;
+        $invalidTopicRate = round($invalidTopicCount / $runsTotal * 100, 1);
+        $parseFailureRate = round($parseFailureCount / $runsTotal * 100, 1);
 
         $summary = [
             'runs' => $runsTotal,
