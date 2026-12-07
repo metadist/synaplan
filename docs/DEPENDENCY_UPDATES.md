@@ -183,7 +183,7 @@ Digest updates are the single largest stream of dependency PRs and there is no c
 
 ## 8. When One Package Blocks a Group
 
-A group PR is all-or-nothing — Renovate cannot drop a single failing member from it. Two different causes, two different remedies. Neither of them is "close the PR": closing only defers the work to the next group PR.
+A group PR is all-or-nothing — Renovate cannot drop a single failing member from it. Three different causes, three different remedies. None of them is "close the PR": closing only defers the work to the next group PR.
 
 ### The bumped tool got stricter
 
@@ -200,6 +200,12 @@ Rebasing cannot save the group here, and a Dependency Dashboard checkbox does no
 If the block will outlast a single PR, the cleaner option is a scoped `allowedVersions` rule in `renovate.json5` so Renovate stays in charge instead of you hand-building branches repeatedly. It must be its own rule — Renovate rejects `allowedVersions` and `matchUpdateTypes` in the same rule, and every group rule here has `matchUpdateTypes`. That has not been needed yet, and it is a deliberate config change, so agree it explicitly before adding one.
 
 When you do touch `renovate.json5`, note that `renovate-config-validator` is a weak gate: it checks option *names* but not matcher semantics. It passes `matchPackageNames: ["*", "!x/**"]`, which Renovate rejects at runtime — and that rejection stops **all** dependency PRs until the default branch is fixed (#1729). Read the matcher rules from Renovate's docs, and expect config errors to surface only after merge.
+
+### The bumped packages need siblings Renovate left behind
+
+Renovate runs `composer update <the updated packages> --with-dependencies --minimal-changes`, so a package that `composer.json` does not name keeps its locked version as long as its constraint still allows it. API Platform ships as split packages released together: `composer.json` names three of them, and the other eleven come in through those with loose `^5.0` constraints. #3490 (5.0.10) moved only the three. `api-platform/symfony` 5.0.10 registers `DefinitionNameFactory` for `kernel.reset`, and only `api-platform/json-schema` 5.0.10 has the `reset()` method, so PHPUnit reported 1597 errors. The sign is a `Call to undefined method` from one `api-platform` package into another.
+
+**Push a lockfile fix onto the Renovate branch** that moves every `api-platform/*` package in `composer.lock` to the version of the PR: one `composer update` that names each of them as `name:version`, with `--with-dependencies --minimal-changes --no-install`. The diff shows those packages and nothing else. Do not switch Renovate to `composerNoMinimalChanges` instead: transitive packages would then move to their newest release, past the three-day stability gate.
 
 ## 9. Temporary Pins (revert when upstream releases)
 
