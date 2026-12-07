@@ -104,7 +104,7 @@ final readonly class ChatDocumentOutput
         if ('' === trim($result->content) && null === $result->file) {
             return null;
         }
-        $this->projectFiles?->made($result->file, $message->getId());
+        $this->projectFiles?->edited($result->file, $message->getId());
 
         return $result;
     }

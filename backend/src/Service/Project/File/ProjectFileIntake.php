@@ -92,6 +92,36 @@ final readonly class ProjectFileIntake
         return $this->guarded($file, $chat, $message, ProjectFile::ORIGIN_MADE);
     }
 
+    /**
+     * A document of the chat was edited in place. A file that is new to the
+     * project joins it; one that is already indexed is indexed again from
+     * its new text, so the project's chats do not search the old one.
+     *
+     * @return bool whether the file is in the chat's project now
+     */
+    public function edited(?File $file, ?int $messageId): bool
+    {
+        if (!$this->made($file, $messageId) || !$file instanceof File) {
+            return false;
+        }
+        if (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
+            return true;
+        }
+        try {
+            $chatId = $this->messages->find((int) $messageId)?->getChatId();
+            $project = $this->scope->projectOf(null === $chatId ? null : $this->chats->find($chatId));
+            $row = $project instanceof Project ? $this->rows->record($project, $file, $file->getUserId(), ProjectFile::ORIGIN_MADE) : null;
+            if ($project instanceof Project && ProjectSourcePresenter::isFromChat($row)) {
+                $file->setVectorState(File::VECTOR_STATE_NONE);
+                $this->queue->arrived($project, $file, $row);
+            }
+        } catch (\Throwable $e) {
+            $this->logger->warning('ProjectFileIntake: an edited file was not indexed again', ['file' => $file->getId(), 'error' => $e->getMessage()]);
+        }
+
+        return true;
+    }
+
     private function guarded(File $file, ?Chat $chat, ?Message $message, string $origin): bool
     {
         try {

@@ -261,6 +261,23 @@ final class ProjectFileIntakeTest extends KernelTestCase
         self::assertSame(ProjectFile::ORIGIN_MADE, $this->row($project, $made)?->getOrigin());
     }
 
+    public function testAnEditedDocumentOfTheProjectIsIndexedAgain(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $question = $this->message($chat, 'Write a handout');
+        $made = $this->madeFile($owner, 'handout.docx', 'docx', 'document', '# Handout');
+        self::assertTrue($this->intake->made($made, $question->getId()));
+        $made->markVectorized();
+        $this->row($project, $made)?->setReadQueuedAt(null);
+        $this->em->flush();
+
+        $made->setFileText('# Handout, second version');
+        self::assertTrue($this->intake->edited($made, $question->getId()));
+
+        self::assertSame(File::VECTOR_STATE_NONE, $this->stored($made)->getVectorState());
+        self::assertNotNull($this->row($project, $made)?->getReadQueuedAt(), 'handed to the background unit again');
+    }
+
     public function testTakingTheSameFileTwiceKeepsOneRow(): void
     {
         [$owner, $project, $chat] = $this->projectChat();
