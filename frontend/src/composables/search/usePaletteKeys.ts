@@ -1,6 +1,17 @@
 import { onBeforeUnmount, onMounted, type Ref } from 'vue'
 import type { SearchResult, SettingControl } from './types'
 
+/** Keys the palette still answers when focus has fallen to the page. */
+const PALETTE_KEYS: ReadonlySet<string> = new Set([
+  'ArrowDown',
+  'ArrowUp',
+  'Home',
+  'End',
+  'Enter',
+  'Escape',
+  'Tab',
+])
+
 /**
  * Keyboard model of the palette: arrows, Home/End, Enter (Ctrl/Cmd for a
  * new tab, Shift to switch the active setting), Tab for the action pane and
@@ -17,6 +28,10 @@ export function usePaletteKeys(state: {
   toggle: () => void
   isOpen: () => boolean
   canOpen: () => boolean
+  /** A modal sits on top of the palette and keeps the keyboard. */
+  modalAbove: () => boolean
+  /** Moves focus to the search field. */
+  focusField: () => void
   /** Moves focus to the active row's setting control; false when there is none. */
   focusSetting: () => boolean
   /** The Tab action pane; it gets the keys first while it is open. */
@@ -39,14 +54,17 @@ export function usePaletteKeys(state: {
   }
 
   const onKeydown = (event: KeyboardEvent) => {
-    // A confirmation opened by this key listens for Enter on document; the
-    // same keystroke must not reach it, or it confirms itself unseen.
+    // Enter and Esc belong to the field. A confirmation opened by this key
+    // listens for Enter on document and would confirm itself unseen; a modal
+    // under the palette listens for Esc and would close with it.
+    if (event.key === 'Enter' || event.key === 'Escape') event.stopPropagation()
+    // An IME picks or cancels its candidate with these keys (Safari: 229).
+    if (event.isComposing || event.keyCode === 229) return
     const paneWasOpen = state.actions.isOpen.value
     if (state.actions.handle(event)) {
       event.stopPropagation()
       return
     }
-    if (event.key === 'Enter') event.stopPropagation()
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault()
@@ -84,20 +102,61 @@ export function usePaletteKeys(state: {
     }
   }
 
-  const onGlobalKeydown = (event: KeyboardEvent) => {
-    // Autofill, password managers and IMEs dispatch keydown events with no key.
-    // A throw here is a window error and replaces the whole signed-in app.
-    if (event.key?.toLowerCase() !== 'k' || event.altKey || event.shiftKey) return
-    if (!(event.metaKey || event.ctrlKey)) return
+  useWindowKeys(state, onKeydown)
+
+  return { onKeydown }
+}
+
+/**
+ * Keys on window, in the capture phase, so inputs that stop propagation
+ * (composer palettes, editors) cannot swallow them: the global Ctrl/Cmd+K
+ * shortcut, and the palette's own keys once focus has fallen to the page.
+ */
+function useWindowKeys(
+  state: {
+    toggle: () => void
+    isOpen: () => boolean
+    canOpen: () => boolean
+    modalAbove: () => boolean
+    focusField: () => void
+  },
+  onKeydown: (event: KeyboardEvent) => void
+) {
+  const shortcut = (event: KeyboardEvent) => {
     if (!state.isOpen() && !state.canOpen()) return
     event.preventDefault()
+    // A pending confirmation sits above the palette, which must stay below
+    // it for its own confirmations. Opening now would put the palette, and
+    // the keyboard with it, behind the dialog.
+    if (state.modalAbove()) return
     state.toggle()
   }
 
-  // Capture phase: inputs that stop propagation (composer palettes, editors)
-  // must not swallow the global shortcut.
-  onMounted(() => window.addEventListener('keydown', onGlobalKeydown, { capture: true }))
-  onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown, { capture: true }))
+  // A click on the preview, or a confirmation that closed in a browser that
+  // does not report the lost focus, leaves focus on <body>. The palette is
+  // still open and modal, so its keys go to the field, not to the page.
+  const strayKey = (event: KeyboardEvent) => {
+    if (!state.isOpen() || !PALETTE_KEYS.has(event.key) || state.modalAbove()) return
+    const active = document.activeElement
+    if (active !== null && active !== document.body) return
+    state.focusField()
+    onKeydown(event)
+    event.stopPropagation()
+  }
 
-  return { onKeydown }
+  const onWindowKeydown = (event: KeyboardEvent) => {
+    // Autofill, password managers and IMEs dispatch keydown events with no key.
+    // A throw here is a window error and replaces the whole signed-in app.
+    if (typeof event.key !== 'string') return
+    const isShortcut =
+      event.key.toLowerCase() === 'k' &&
+      (event.metaKey || event.ctrlKey) &&
+      !event.altKey &&
+      !event.shiftKey
+    if (isShortcut) shortcut(event)
+    else strayKey(event)
+  }
+
+  onMounted(() => window.addEventListener('keydown', onWindowKeydown, { capture: true }))
+  onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown, { capture: true }))
 }
