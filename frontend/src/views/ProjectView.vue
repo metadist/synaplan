@@ -1,9 +1,11 @@
 <template>
   <MainLayout>
     <div
-      class="flex h-full flex-col overflow-y-auto bg-chat px-3 py-4 sm:p-4 md:p-8 scroll-thin"
+      class="relative flex h-full flex-col overflow-y-auto bg-chat px-3 py-4 sm:p-4 md:p-8 scroll-thin"
       data-testid="page-project"
+      v-on="drop.handlers"
     >
+      <ProjectDropOverlay v-if="drop.dragging.value && project" :name="project.name" />
       <div class="mx-auto w-full max-w-4xl">
         <p
           v-if="!store.available"
@@ -82,9 +84,9 @@
 
           <div class="mt-4">
             <ProjectChatsTab v-if="tab === 'chats'" :project-id="project.id" />
-            <ProjectSourcesTab v-else-if="tab === 'sources'" :project-id="project.id" />
+            <ProjectFilesTab v-else-if="tab === 'files'" :project="project" :files="files" />
             <!-- Stays mounted so an unsaved draft survives a tab switch. -->
-            <ProjectInstructionsTab v-show="tab === 'instructions'" :project="project" />
+            <ProjectInstructionsTab v-show="tab === 'ai'" :project="project" />
           </div>
         </template>
 
@@ -102,20 +104,25 @@ import { PencilSquareIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import MainLayout from '@/components/MainLayout.vue'
 import TabNav, { type TabNavItem } from '@/components/TabNav.vue'
 import ProjectChatsTab from '@/components/projects/ProjectChatsTab.vue'
-import ProjectSourcesTab from '@/components/projects/ProjectSourcesTab.vue'
+import ProjectDropOverlay from '@/components/projects/ProjectDropOverlay.vue'
+import ProjectFilesTab from '@/components/projects/ProjectFilesTab.vue'
 import ProjectInstructionsTab from '@/components/projects/ProjectInstructionsTab.vue'
 import { useProjectsStore } from '@/stores/projects'
+import { useProjectChatsStore } from '@/stores/projectChats'
 import { projectsApi } from '@/services/api/projectsApi'
 import { ApiError } from '@/services/api/httpClient'
 import { featureNotConfigured } from '@/services/api/featureNotConfigured'
 import { useProjectActions } from '@/composables/useProjectActions'
 import { useNotification } from '@/composables/useNotification'
+import { usePageDrop } from '@/composables/usePageDrop'
+import { useProjectFiles } from '@/composables/useProjectFiles'
 
-type TabId = 'chats' | 'sources' | 'instructions'
+type TabId = 'chats' | 'files' | 'ai'
 
 const { t } = useI18n()
 const route = useRoute()
 const store = useProjectsStore()
+const chats = useProjectChatsStore()
 const actions = useProjectActions()
 const { error: showError } = useNotification()
 
@@ -128,21 +135,44 @@ const nameInput = ref<HTMLInputElement | null>(null)
 
 const projectId = computed(() => String(route.params.id ?? ''))
 const project = computed(() => store.projectById(projectId.value))
+const files = useProjectFiles(projectId)
 
 const tabs = computed<TabNavItem[]>(() => [
-  { id: 'chats', label: t('projects.tabs.chats'), testid: 'tab-project-chats' },
-  { id: 'sources', label: t('projects.tabs.sources'), testid: 'tab-project-sources' },
   {
-    id: 'instructions',
-    label: t('projects.tabs.instructions'),
-    testid: 'tab-project-instructions',
+    id: 'chats',
+    label: t('projects.tabs.chats'),
+    testid: 'tab-project-chats',
+    badge: chats.chatsOf(projectId.value).length,
   },
+  {
+    id: 'files',
+    label: t('projects.tabs.files'),
+    testid: 'tab-project-files',
+    badge: files.count.value,
+  },
+  { id: 'ai', label: t('projects.tabs.ai'), testid: 'tab-project-ai' },
 ])
+
+/** Whatever is dropped anywhere on the page goes to the project's files. */
+const drop = usePageDrop(
+  (dropped) => {
+    tab.value = 'files'
+    if (dropped.length === 0) files.dropWithoutFile.value = true
+    else void files.upload(dropped)
+  },
+  () => project.value !== undefined
+)
+
+/** A project without a chat opens on Files: that is where a new one is filled. */
+function openingTab(): TabId {
+  return chats.chatsOf(projectId.value).length === 0 ? 'files' : 'chats'
+}
 
 async function load(): Promise<void> {
   notFound.value = false
   loadFailed.value = false
   await store.loadOnce()
+  tab.value = openingTab()
   if (!store.available || store.projectById(projectId.value)) return
   try {
     await projectsApi.get(projectId.value)

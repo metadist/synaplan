@@ -8,10 +8,13 @@ import {
   GetApiProjectsGetResponseSchema,
   GetApiProjectsListResponseSchema,
   GetApiProjectsSourcesListResponseSchema,
+  PatchApiProjectsSourcesMoveResponseSchema,
   PatchApiProjectsUpdateResponseSchema,
   PostApiProjectsChatsCreateResponseSchema,
   PostApiProjectsCreateResponseSchema,
+  PostApiProjectsGroupsRenameResponseSchema,
   PostApiProjectsSourcesAddResponseSchema,
+  PostApiProjectsSourcesReadResponseSchema,
   PostApiProjectsSourcesRefreshResponseSchema,
   Project,
   ProjectChat,
@@ -125,6 +128,38 @@ export const projectsApi = {
       schema: PostApiProjectsSourcesRefreshResponseSchema,
     })
     return data.source
+  },
+
+  /** Reads every file that waits unread, in the background. Answers how many were queued. */
+  async readSources(projectId: string): Promise<number> {
+    const data = await httpClient(path(projectId, '/sources/read'), {
+      method: 'POST',
+      schema: PostApiProjectsSourcesReadResponseSchema,
+    })
+    return data.queued
+  },
+
+  /** Moves a file into a group; `null` takes it out of every group. */
+  async moveSource(
+    projectId: string,
+    fileId: number,
+    group: string | null
+  ): Promise<ProjectSourceItem> {
+    const data = await httpClient(path(projectId, `/sources/${fileId}`), {
+      method: 'PATCH',
+      body: JSON.stringify({ group }),
+      schema: PatchApiProjectsSourcesMoveResponseSchema,
+    })
+    return data.source
+  },
+
+  async renameGroup(projectId: string, from: string, to: string): Promise<number> {
+    const data = await httpClient(path(projectId, '/groups/rename'), {
+      method: 'POST',
+      body: JSON.stringify({ from, to }),
+      schema: PostApiProjectsGroupsRenameResponseSchema,
+    })
+    return data.moved
   },
 
   async removeSource(projectId: string, fileId: number): Promise<void> {

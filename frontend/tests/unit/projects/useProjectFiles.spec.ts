@@ -1,0 +1,189 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, ref } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { useProjectFiles, type ProjectFiles } from '@/composables/useProjectFiles'
+import { projectsApi } from '@/services/api/projectsApi'
+import { ApiError } from '@/services/api/httpClient'
+import { englishI18n, projectFile } from './fixtures'
+
+const push = vi.fn()
+const error = vi.fn()
+
+vi.mock('@/composables/useNotification', () => ({
+  useNotification: () => ({ push, error }),
+}))
+
+vi.mock('@/services/api/projectsApi', () => ({
+  projectsApi: {
+    listSources: vi.fn(),
+    addFiles: vi.fn(),
+    moveSource: vi.fn(),
+    renameGroup: vi.fn(),
+    refreshSource: vi.fn(),
+    readSources: vi.fn(),
+    removeSource: vi.fn(),
+  },
+}))
+
+vi.mock('@/services/api/httpClient', () => {
+  class ApiError extends Error {
+    constructor(
+      public status: number,
+      message: string
+    ) {
+      super(message)
+    }
+  }
+  return { ApiError }
+})
+
+const api = vi.mocked(projectsApi)
+
+function photos(count: number): File[] {
+  return Array.from({ length: count }, (_, i) => new File(['x'], `IMG_${i}.jpg`))
+}
+
+async function start(): Promise<ProjectFiles> {
+  let files!: ProjectFiles
+  const Host = defineComponent({
+    setup() {
+      files = useProjectFiles(ref('p1'))
+      return () => h('div')
+    },
+  })
+  mount(Host, { global: { plugins: [englishI18n()] } })
+  await flushPromises()
+  return files
+}
+
+describe('useProjectFiles', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.listSources.mockResolvedValue([])
+    api.addFiles.mockImplementation(async (_id, part) => ({
+      sources: part.map((_file, i) => projectFile({ id: Math.random() + i, state: 'ready' })),
+      errors: [],
+    }))
+  })
+
+  it('sends a drop of 150 photos in requests of 20', async () => {
+    const files = await start()
+    await files.upload(photos(150))
+
+    expect(api.addFiles).toHaveBeenCalledTimes(8)
+    const sizes = api.addFiles.mock.calls.map((call) => call[1].length)
+    expect(sizes).toEqual([20, 20, 20, 20, 20, 20, 20, 10])
+    expect(files.count.value).toBe(150)
+    expect(files.uploading.value).toBeNull()
+  })
+
+  it('stops the upload when the project is full and says so once', async () => {
+    api.addFiles.mockRejectedValueOnce(new ApiError(409, 'The project is full.'))
+    const files = await start()
+    await files.upload(photos(45))
+
+    expect(api.addFiles).toHaveBeenCalledTimes(1)
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(error).toHaveBeenCalledWith('The project is full.')
+  })
+
+  it('goes on with the next request after another error', async () => {
+    api.addFiles.mockRejectedValueOnce(new ApiError(500, ''))
+    const files = await start()
+    await files.upload(photos(45))
+
+    expect(api.addFiles).toHaveBeenCalledTimes(3)
+    expect(error).toHaveBeenCalledWith('The files could not be uploaded.')
+    expect(files.count.value).toBe(25)
+  })
+
+  it('says once where an upload was sorted, and Undo takes the files out again', async () => {
+    const sorted = [
+      projectFile({ id: 1, group: 'Bank' }),
+      projectFile({ id: 2, group: 'Bank' }),
+      projectFile({ id: 3, group: null }),
+    ]
+    api.addFiles.mockResolvedValueOnce({
+      sources: sorted.map((f) => ({ ...f, group: null, sorting: true })),
+      errors: [],
+    })
+    api.moveSource.mockImplementation(async (_p, id, group) => projectFile({ id, group }))
+    const files = await start()
+    await files.upload(photos(3))
+    expect(push).not.toHaveBeenCalled()
+
+    api.listSources.mockResolvedValue(sorted)
+    await files.load()
+    await files.load()
+
+    expect(push).toHaveBeenCalledTimes(1)
+    const toast = push.mock.calls[0][0]
+    expect(toast.message).toBe('Sorted into Bank')
+    expect(toast.action.label).toBe('Undo')
+
+    toast.action.onClick()
+    await flushPromises()
+    expect(api.moveSource.mock.calls).toEqual([
+      ['p1', 1, null],
+      ['p1', 2, null],
+    ])
+    expect(files.files.value.every((f) => f.group === null)).toBe(true)
+  })
+
+  it('moves several files and Undo puts each back where it was', async () => {
+    api.listSources.mockResolvedValue([
+      projectFile({ id: 1, group: 'Tax' }),
+      projectFile({ id: 2, group: null }),
+      projectFile({ id: 3, group: 'Bank' }),
+    ])
+    api.moveSource.mockImplementation(async (_p, id, group) => projectFile({ id, group }))
+    const files = await start()
+    await files.move([1, 2, 3], 'Bank')
+
+    // The file that already stands in the group is left alone.
+    expect(api.moveSource.mock.calls).toEqual([
+      ['p1', 1, 'Bank'],
+      ['p1', 2, 'Bank'],
+    ])
+    expect(push.mock.calls[0][0].message).toBe('Sorted into Bank')
+
+    push.mock.calls[0][0].action.onClick()
+    await flushPromises()
+    expect(api.moveSource.mock.calls.slice(2)).toEqual([
+      ['p1', 1, 'Tax'],
+      ['p1', 2, null],
+    ])
+    expect(push).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a file where it was when the move fails, and says so', async () => {
+    api.listSources.mockResolvedValue([projectFile({ id: 1, group: 'Tax' })])
+    api.moveSource.mockRejectedValue(new ApiError(404, ''))
+    const files = await start()
+    await files.move([1], null)
+
+    expect(files.files.value[0].group).toBe('Tax')
+    expect(error).toHaveBeenCalledWith('Could not be moved. The file stays where it was.')
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('counts the files that are not read yet', async () => {
+    api.listSources.mockResolvedValue([
+      projectFile({ id: 1, state: 'unread' }),
+      projectFile({ id: 2, state: 'unread' }),
+      projectFile({ id: 3 }),
+    ])
+    const files = await start()
+    expect(files.unreadCount.value).toBe(2)
+  })
+
+  it('keeps the rows that could not be deleted', async () => {
+    api.listSources.mockResolvedValue([projectFile({ id: 1 }), projectFile({ id: 2 })])
+    api.removeSource.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new ApiError(500, ''))
+    const files = await start()
+
+    expect(await files.remove([1, 2])).toBe(false)
+    expect(files.files.value.map((f) => f.id)).toEqual([2])
+    expect(error).toHaveBeenCalledWith('The file could not be deleted.')
+  })
+})
