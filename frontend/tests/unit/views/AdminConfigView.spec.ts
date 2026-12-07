@@ -228,6 +228,21 @@ describe('AdminConfigView — topics', () => {
     expect(wrapper.text()).toContain('LAB_FLAG')
   })
 
+  it('opens the More settings tab a Smart Search link names by its backend tab', async () => {
+    const { wrapper, router } = await mountView('/admin/config?tab=auth')
+
+    await router.push('/admin/config?tab=experimental&section=lab&highlight=LAB_FLAG')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query).toEqual({
+      tab: 'more_experimental',
+      section: 'lab',
+      highlight: 'LAB_FLAG',
+    })
+    expect(wrapper.find('[data-testid="config-tab-more_experimental"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="config-tab-auth"]').exists()).toBe(false)
+  })
+
   it('reports a provider key in a platform section read-only, never as an input', async () => {
     const { wrapper } = await mountView('/admin/config?tab=auth&section=google')
 

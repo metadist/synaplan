@@ -1423,7 +1423,7 @@ import { useNotionFilePush } from '@/composables/useNotionFilePush'
 import { useDialog } from '@/composables/useDialog'
 import { ApiError } from '@/services/api/httpClient'
 import { useFilePersistence } from '@/composables/useInputPersistence'
-import { useRouter, useRoute } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
@@ -1432,10 +1432,10 @@ import ShareDialog from '@/components/iam/ShareDialog.vue'
 import SharedResourceBanner from '@/components/iam/SharedResourceBanner.vue'
 import ChatKindPill from '@/components/iam/ChatKindPill.vue'
 import { kindOfSharedVia } from '@/utils/chatKind'
+import { useFileQueryLink } from '@/composables/useFileQueryLink'
 
 const { t, locale } = useI18n()
 const router = useRouter()
-const route = useRoute()
 const chatsStore = useChatsStore()
 
 type DisplayedFolder = {
@@ -2686,25 +2686,15 @@ const formatFileSize = (bytes: number): string => {
 const displayName = (file: FileItem): string =>
   fileDisplayName(file, (key, values) => t(key, values as never), locale.value)
 
+const openFileFromQuery = useFileQueryLink(viewFileContent)
+
 // Load initial data
 onMounted(async () => {
   document.addEventListener('click', closeFolderMenu)
   void notionPush.load()
   await Promise.all([loadFileGroups(), loadFiles(), loadFacets(), loadSharedFolders()])
 
-  // #1268: deep-link from /files/search "View file" (?file=<id>).
-  const fileQuery = route.query.file
-  const fileId =
-    'string' === typeof fileQuery
-      ? Number.parseInt(fileQuery, 10)
-      : Array.isArray(fileQuery) && 'string' === typeof fileQuery[0]
-        ? Number.parseInt(fileQuery[0], 10)
-        : NaN
-  if (Number.isFinite(fileId) && fileId > 0) {
-    viewFileContent(fileId)
-    // Drop the query so a later refresh / back navigation does not reopen.
-    router.replace({ path: '/files', query: { ...route.query, file: undefined } })
-  }
+  openFileFromQuery()
 
   const persistedFiles = loadFileMetadata()
   if (persistedFiles && persistedFiles.length > 0) {

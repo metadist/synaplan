@@ -960,6 +960,9 @@ export const selectors = {
     accountDoor: (id: string) => `[data-testid="account-door-${id}"]`,
     accountDoorSwitch: (id: string) => `[data-testid="account-door-${id}-switch"]`,
     accountDoorPeople: '[data-testid="account-door-operator-people"]',
+    /** System configuration: the open tab's panel and the field a `?highlight=` rings. */
+    configTab: (id: string) => `[data-testid="config-tab-${id}"]`,
+    configFieldHighlighted: '[data-testid="config-field-highlighted"]',
   },
   impersonation: {
     banner: '[data-testid="banner-impersonation"]',

@@ -353,7 +353,7 @@ const router = createRouter({
     {
       path: '/channels/widgets/:widgetId',
       name: 'widget-detail',
-      component: () => import('@/views/WidgetDetailView.vue'),
+      component: () => import('@/views/WidgetDetailRouteView.vue'),
       meta: {
         requiresAuth: true,
         titleKey: 'pageTitles.widgetDetail',
