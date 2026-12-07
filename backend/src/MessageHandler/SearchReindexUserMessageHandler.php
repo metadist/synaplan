@@ -27,11 +27,10 @@ final readonly class SearchReindexUserMessageHandler
         try {
             $this->indexer->reindexUser($message->userId);
         } catch (\Throwable $e) {
-            // Forget the attempt so the next search queues a fresh build
-            // instead of reporting "done" for a day. No messenger retry on
+            // A later search queues a fresh build. No messenger retry on
             // top of that, or a failing build would run twice.
-            $this->backfill->forget($message->userId);
-            $this->logger->warning('Smart Search backfill failed; the next search queues it again', [
+            $this->backfill->markFailed($message->userId);
+            $this->logger->warning('Smart Search backfill failed; a later search queues it again', [
                 'user_id' => $message->userId,
                 'error' => $e->getMessage(),
             ]);
