@@ -14,6 +14,7 @@ use App\Service\File\GeneratedDocumentBundle;
 use App\Service\File\GeneratedDocumentStore;
 use App\Service\File\GeneratedFileWriter;
 use App\Service\File\UnreadSourceGuard;
+use App\Service\Project\File\ProjectFileIntake;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -36,6 +37,7 @@ final readonly class ChatDocumentOutput
         private ?GeneratedDocumentStore $generatedDocumentStore = null,
         private ?DocumentEditCoordinator $documentEditCoordinator = null,
         private ?UnreadSourceGuard $unreadSourceGuard = null,
+        private ?ProjectFileIntake $projectFiles = null,
     ) {
     }
 
@@ -102,6 +104,7 @@ final readonly class ChatDocumentOutput
         if ('' === trim($result->content) && null === $result->file) {
             return null;
         }
+        $this->projectFiles?->made($result->file, $message->getId());
 
         return $result;
     }

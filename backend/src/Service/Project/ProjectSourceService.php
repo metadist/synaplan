@@ -165,6 +165,12 @@ final readonly class ProjectSourceService
         }
 
         $this->indexer->assertBudget($user);
+        $row = $this->rows->record($project, $file, (int) $user->getId());
+        if (ProjectSource::STATE_UNREAD === $state && ProjectSourcePresenter::isFromChat($row)) {
+            $this->queue->arrived($project, $file, $row);
+
+            return $this->present($project, $file);
+        }
         $result = $this->uploads->describeVectorizeAndSort($file, $user);
         if (!$result['success']) {
             if ('rate_limited' === ($result['errorType'] ?? null)) {

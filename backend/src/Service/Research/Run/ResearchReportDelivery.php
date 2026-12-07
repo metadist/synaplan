@@ -12,6 +12,7 @@ use App\Repository\MessageMetaRepository;
 use App\Repository\SearchResultRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Stream\StreamMessageMeta;
+use App\Service\Project\File\ProjectResearchReport;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -28,6 +29,9 @@ use Psr\Log\LoggerInterface;
  * reads the answer in the bubble that showed the research. A run started
  * by Look deeper has none, so its report becomes a new reply carrying the
  * same stamp.
+ *
+ * In a project chat the report is also kept as a file of the project
+ * ({@see ProjectResearchReport}).
  *
  * An API run has no chat, so this does nothing for it. Posting happens once
  * per run; a failure is logged and never undoes the finished run.
@@ -46,6 +50,7 @@ final readonly class ResearchReportDelivery implements ResearchReportPoster
         private LoggerInterface $logger,
         private MessageMetaRepository $metas,
         private SearchResultRepository $sources,
+        private ?ProjectResearchReport $projectReports = null,
     ) {
     }
 
@@ -94,6 +99,9 @@ final readonly class ResearchReportDelivery implements ResearchReportPoster
         $this->em->persist($message);
         $chat->updateTimestamp();
         $this->em->flush();
+        if ('' !== trim($state->ledger->report() ?? '')) {
+            $this->projectReports?->keep($message, $chat, $locale);
+        }
     }
 
     /**

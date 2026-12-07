@@ -165,14 +165,28 @@ final readonly class ProjectSourcePresenter
      * the background reader it shows "Reading…"; when nothing will read it
      * (the budget stopped it, or the hand-over is older than a reader can
      * take) it is `unread` with "Read now", so a row never spins forever.
+     * The same holds for a file a project chat dropped or made: it is
+     * indexed in the background, and when that did not happen it waits
+     * with "Read now".
      */
     public static function isUnread(File $file, ?ProjectFile $row): bool
     {
-        if (!$file->isMedia() || 'uploaded' !== $file->getStatus()) {
+        $media = $file->isMedia() && 'uploaded' === $file->getStatus();
+        if (!$media && !self::waitsFromChat($file, $row)) {
             return false;
         }
         $queuedAt = $row?->getReadQueuedAt();
 
         return null === $queuedAt || $queuedAt < time() - self::QUEUE_STALE_SECONDS;
+    }
+
+    public static function isFromChat(?ProjectFile $row): bool
+    {
+        return null !== $row && \in_array($row->getOrigin(), [ProjectFile::ORIGIN_CHAT, ProjectFile::ORIGIN_MADE], true);
+    }
+
+    private static function waitsFromChat(File $file, ?ProjectFile $row): bool
+    {
+        return self::isFromChat($row) && File::VECTOR_STATE_VECTORIZED !== $file->getVectorState();
     }
 }

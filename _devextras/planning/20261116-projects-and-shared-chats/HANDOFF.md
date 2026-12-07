@@ -60,7 +60,10 @@ im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt
 über die API, #3307) und **PJ48** (Memory-Mauer, #3358). PJ7c ist geparkt (Owner,
 2026-11-27). **PJ49** (Mails sind Dateien, #3371) ist gemergt. PJ50 ist
 geteilt: **PJ50a** (#3387) und **PJ50b Teil 1** (#3435) sind gemergt;
-**PJ50b Teil 2** (Sortierer, G27) ist als PR offen (Abschnitt 9).
+**PJ50b Teil 2** (Sortierer, G27, #3459) ist gemergt. **PJ51** (was ein
+Projekt-Chat ablegt oder erzeugt, gehört zum Projekt; G26) ist als PR offen:
+`ProjectFileIntake` und seine Aufrufstellen stehen in `STATUS.md` unter
+"2026-12-07 — PJ51". Danach kommt PJ54 (Mockup) vor PJ52.
 
 | Schritt | Zustand | PR |
 | ------- | ------- | -- |

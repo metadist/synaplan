@@ -7,6 +7,7 @@ namespace App\Service\Media;
 use App\Entity\File;
 use App\Repository\FileRepository;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
+use App\Service\Project\File\ProjectFileIntake;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -22,6 +23,7 @@ final readonly class GeneratedFileRegistrar
         private LoggerInterface $logger,
         private string $uploadDir,
         private ?DocumentThumbnailDispatcher $documentThumbnailDispatcher = null,
+        private ?ProjectFileIntake $projectFiles = null,
     ) {
     }
 
@@ -67,29 +69,7 @@ final readonly class GeneratedFileRegistrar
             // inline + async media paths both reaching the same file).
             $existing = $this->files->findOneBy(['userId' => $userId, 'filePath' => $relativePath]);
             if ($existing instanceof File) {
-                $dirty = false;
-
-                // Backfill source text on an existing row that was registered
-                // before #1251 (empty BFILETEXT) so "Add to knowledge base"
-                // / describe can use the script without Whisper.
-                if (null !== $fileText && '' !== trim($fileText) && '' === trim($existing->getFileText())) {
-                    $existing->setFileText($fileText);
-                    $dirty = true;
-                }
-
-                // Backfill the originating message on a row the generator
-                // created itself (e.g. ChatHandler documents) — it powers the
-                // Generated gallery's "Open in chat" jump.
-                if (null !== $messageId && null === $existing->getMessageId()) {
-                    $existing->setMessageId($messageId);
-                    $dirty = true;
-                }
-
-                if ($dirty) {
-                    $this->files->save($existing);
-                }
-
-                return $existing;
+                return $this->refreshed($existing, $messageId, $fileText);
             }
 
             $absolutePath = $this->uploadDir.'/'.$relativePath;
@@ -124,6 +104,7 @@ final readonly class GeneratedFileRegistrar
 
             $this->files->save($file);
             $this->documentThumbnailDispatcher?->dispatchIfNeeded($file);
+            $this->projectFiles?->made($file, $messageId);
 
             return $file;
         } catch (\Throwable $e) {
@@ -134,6 +115,31 @@ final readonly class GeneratedFileRegistrar
 
             return null;
         }
+    }
+
+    /**
+     * A file that already has its row: fills the source text and the
+     * originating message where they are still empty, so "Add to knowledge
+     * base" can use the script (#1251) and the Generated gallery can jump to
+     * the chat.
+     */
+    private function refreshed(File $existing, ?int $messageId, ?string $fileText): File
+    {
+        $dirty = false;
+        if (null !== $fileText && '' !== trim($fileText) && '' === trim($existing->getFileText())) {
+            $existing->setFileText($fileText);
+            $dirty = true;
+        }
+        if (null !== $messageId && null === $existing->getMessageId()) {
+            $existing->setMessageId($messageId);
+            $dirty = true;
+        }
+        if ($dirty) {
+            $this->files->save($existing);
+        }
+        $this->projectFiles?->made($existing, $messageId);
+
+        return $existing;
     }
 
     /**
