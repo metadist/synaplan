@@ -33,7 +33,6 @@ use Symfony\Component\Lock\LockFactory;
  */
 final readonly class ProjectFileIntake
 {
-    private const CHAT_SOURCE = 'chat_attachment';
     private const LOCK_PREFIX = 'project-file-intake-';
     private const LOCK_SECONDS = 30;
 
@@ -52,16 +51,15 @@ final readonly class ProjectFileIntake
     }
 
     /**
-     * A file a person attached to a message of this chat.
+     * A file a person attached to a message of this chat: one dropped into
+     * the chat, or one picked from the library that sits in no folder yet.
+     * A file already filed in a library folder or in another project stays
+     * there and is only an attachment of the chat (decided 2026-12-07).
      *
      * @return bool whether the file is in the chat's project now
      */
     public function attached(File $file, ?Chat $chat, ?Message $message = null): bool
     {
-        if (self::CHAT_SOURCE !== $file->getSource()) {
-            return false;
-        }
-
         return $this->guarded($file, $chat, $message, ProjectFile::ORIGIN_CHAT);
     }
 

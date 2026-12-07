@@ -1174,7 +1174,9 @@ file, with the project and with the account (`ProjectEraser`, G29).
   Markdown with its source list, when the run ends with a report. Outside
   a project it stays the reply, exported on demand (decided 2026-12-07).
 - A file a person already filed in a folder of the library, or in another
-  project, is not taken out of it.
+  project, is not taken out of it: it is only an attachment of the chat.
+  A library file that sits in no folder joins like a dropped one, whatever
+  way it reached the library (decided 2026-12-07).
 - A file that joined is indexed under the project's folder in the
   background and then sorted (§20.4). A made picture, film or recording
   without text is read on the budget of the chat's owner; over the budget

@@ -232,6 +232,18 @@ final class ProjectFileIntakeTest extends KernelTestCase
         self::assertNull($this->row($project, $file));
     }
 
+    public function testAnUnfiledLibraryFileAttachedInAProjectChatJoins(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $file = $this->attachment($owner, 'library.pdf')->setSource('web_upload')->setGroupKey('DEFAULT');
+        $this->em->flush();
+
+        self::assertTrue($this->intake->attached($file, $chat, $this->message($chat, 'See this', $file)));
+
+        self::assertSame($project->getGroupKey(), $this->stored($file)->getGroupKey());
+        self::assertSame(ProjectFile::ORIGIN_CHAT, $this->row($project, $file)?->getOrigin());
+    }
+
     public function testAReportDeliveredTwiceIsStoredOnce(): void
     {
         [$owner, , $chat] = $this->projectChat();

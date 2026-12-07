@@ -53,6 +53,8 @@ gate G26, the server half of J-PJ-23). Backend only, behind
   feature on). The intake has no project parameter. It never throws.
 - A file never joins when it is short-lived, belongs to another account,
   has no chat, or already sits in a library folder or another project.
+  An unfiled library file a person attaches joins like a dropped one
+  (decided 2026-12-07).
 - The background unit (`ProjectFileUnit`) indexes such a file under the
   project's folder before it sorts it: its own text when it has one (the
   stored file is kept, a made document stays editable), else the file is
