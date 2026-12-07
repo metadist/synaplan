@@ -78,6 +78,18 @@ final readonly class ProjectFileQueue
     }
 
     /**
+     * A file a project chat dropped or made ({@see ProjectFileIntake}). It
+     * goes to the background unit whatever its state: the unit indexes it
+     * under the project's folder first, then sorts it.
+     */
+    public function arrived(Project $project, File $file, ProjectFile $row): void
+    {
+        $row->setReadQueuedAt(time());
+        $this->em->flush();
+        $this->bus->dispatch(new ProcessProjectFile((int) $project->getId(), (int) $file->getId()));
+    }
+
+    /**
      * "Read now" for every unread file of the project. Over the person's
      * rate limit or budget nothing changes (429).
      *

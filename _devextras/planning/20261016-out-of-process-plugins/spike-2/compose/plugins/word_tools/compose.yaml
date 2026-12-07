@@ -4,7 +4,7 @@
 # published keys and checks that each call was made for its own address.
 services:
   word-tools:
-    image: alpine:3@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    image: alpine:3@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     command: ["sh", "-c", "while true; do printf 'HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nword-tools\n' | nc -l -p 8000 >/dev/null; done"]
     environment:
       SYNAPLAN_JWKS_URL: http://synaplan/.well-known/synaplan-jwks.json

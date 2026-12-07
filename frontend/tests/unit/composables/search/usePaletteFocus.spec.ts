@@ -4,6 +4,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { usePaletteFocus } from '@/composables/search/usePaletteFocus'
 
 const isOpen = ref(false)
+const showUndo = ref(true)
 
 const Host = defineComponent({
   setup() {
@@ -17,7 +18,7 @@ const Host = defineComponent({
           h('button', { 'data-testid': 'row-control' }),
         ]),
         h('div', { 'data-testid': 'comp-notification-container' }, [
-          h('button', { 'data-testid': 'undo' }),
+          showUndo.value ? h('button', { 'data-testid': 'undo' }) : null,
         ]),
       ])
   },
@@ -39,6 +40,7 @@ const active = () => (document.activeElement as HTMLElement | null)?.dataset.tes
 describe('usePaletteFocus', () => {
   afterEach(() => {
     isOpen.value = false
+    showUndo.value = true
     wrapper?.unmount()
     wrapper = null
   })
@@ -65,5 +67,42 @@ describe('usePaletteFocus', () => {
     expect(active()).toBe('row-control')
     host.get<HTMLButtonElement>('[data-testid="undo"]').element.focus()
     expect(active()).toBe('undo')
+  })
+
+  // Chromium blurs an element that is removed while it has focus; jsdom,
+  // like Firefox, does not, so the tests send that focusout themselves.
+  const removeFocused = async () => {
+    const undo = wrapper!.get<HTMLButtonElement>('[data-testid="undo"]').element
+    undo.focus()
+    expect(active()).toBe('undo')
+    undo.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }))
+    showUndo.value = false
+    await nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
+  it('brings focus back to the field when the focused element goes away', async () => {
+    await mountOpen()
+    await removeFocused()
+    expect(active()).toBe('palette')
+  })
+
+  it('leaves a lost focus alone while a modal sits above the palette', async () => {
+    await mountOpen()
+    const confirmation = document.createElement('div')
+    confirmation.setAttribute('aria-modal', 'true')
+    confirmation.style.cssText = 'position: fixed; z-index: 10000'
+    document.body.appendChild(confirmation)
+    await removeFocused()
+    expect(document.activeElement).toBe(document.body)
+    confirmation.remove()
+  })
+
+  it('keeps a blur of an element that is still there, like a tap that hides the keyboard', async () => {
+    const host = await mountOpen()
+    const field = host.get<HTMLInputElement>('[data-testid="palette"]').element
+    field.blur()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(document.activeElement).toBe(document.body)
   })
 })

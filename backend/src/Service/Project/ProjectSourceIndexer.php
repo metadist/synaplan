@@ -105,6 +105,33 @@ final readonly class ProjectSourceIndexer
     }
 
     /**
+     * Indexes the text a file already carries under the project's folder.
+     * The stored file stays as it is: a made document keeps its own format.
+     *
+     * @return bool whether the file is in the index now
+     */
+    public function indexStored(File $file, User $user, Project $project): bool
+    {
+        $this->vectorStorage->deleteByFile($project->getUserId(), (int) $file->getId());
+        $vector = $this->vectors->vectorizeAndStore(
+            $file->getFileText(),
+            $project->getUserId(),
+            (int) $file->getId(),
+            $project->getGroupKey(),
+            FileHelper::getFileTypeCode('txt'),
+        );
+        if (!($vector['success'] ?? false)) {
+            return false;
+        }
+        $file->markVectorized();
+        $file->setChunkCount((int) ($vector['chunks_created'] ?? 0));
+        $this->em->flush();
+        $this->rates->recordFileAnalysisOnce($user, (int) $file->getId(), ['source' => 'PROJECT', 'filename' => $file->getFileName()]);
+
+        return true;
+    }
+
+    /**
      * Marks a row failed with its reason. The reason lives in the file text
      * of a failed row, which is never indexed.
      */

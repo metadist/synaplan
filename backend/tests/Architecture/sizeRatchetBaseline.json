@@ -183,7 +183,6 @@
         "src/Service/File/Office/StructuredTextExtractor.php::StructuredTextExtractor::profileLines": 109,
         "src/Service/File/Presentation/SlideMarkdownParser.php::SlideMarkdownParser::parseSlides": 103,
         "src/Service/File/VectorizationService.php::VectorizationService::vectorizeAndStore": 251,
-        "src/Service/Media/GeneratedFileRegistrar.php::GeneratedFileRegistrar::register": 101,
         "src/Service/Media/MediaGenerationService.php::MediaGenerationService::checkVideoJob": 111,
         "src/Service/Media/MediaJobMessageSync.php::MediaJobMessageSync::syncTerminalState": 118,
         "src/Service/Memory/MemoryExtractionService.php::MemoryExtractionService::extractMemoriesViaAi": 185,
