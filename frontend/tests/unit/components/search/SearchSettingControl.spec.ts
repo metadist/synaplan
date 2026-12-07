@@ -56,4 +56,29 @@ describe('SearchSettingControl', () => {
     expect(wrapper.emitted('change')).toEqual([['b']])
     wrapper.unmount()
   })
+
+  it('shows the value in force again when the change is not confirmed', async () => {
+    const wrapper = mountControl(select, 'a', false)
+    const field = wrapper.get<HTMLSelectElement>('[data-testid="select-smart-search-setting"]')
+
+    // The parent asks first; a cancelled confirmation leaves the value prop alone.
+    await field.setValue('b')
+    expect(wrapper.emitted('change')).toEqual([['b']])
+    expect(field.element.value).toBe('a')
+    wrapper.unmount()
+  })
+
+  it('still follows the value prop after a pick, on a save and on a failed save', async () => {
+    const wrapper = mountControl(select, 'a', false)
+    const field = wrapper.get<HTMLSelectElement>('[data-testid="select-smart-search-setting"]')
+
+    await field.setValue('b')
+    await wrapper.setProps({ value: 'b', saving: true })
+    expect(field.element.value).toBe('b')
+
+    // Failed save: the parent puts the old value back.
+    await wrapper.setProps({ value: 'a', saving: false })
+    expect(field.element.value).toBe('a')
+    wrapper.unmount()
+  })
 })

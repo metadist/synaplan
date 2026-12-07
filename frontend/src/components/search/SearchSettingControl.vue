@@ -92,12 +92,15 @@ const onToggle = () => {
   emit('change', props.value === 'true' ? 'false' : 'true')
 }
 
+/**
+ * The select shows the value in force, like the switch: the pick waits for
+ * a confirmation that may be cancelled, and a save may fail. A saved change
+ * comes back through the value prop.
+ */
 const onSelect = (event: Event) => {
   const select = event.target as HTMLSelectElement
-  if (props.saving) {
-    select.value = props.value
-    return
-  }
-  emit('change', select.value)
+  const picked = select.value
+  select.value = props.value
+  if (!props.saving) emit('change', picked)
 }
 </script>

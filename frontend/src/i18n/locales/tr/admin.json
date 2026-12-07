@@ -628,6 +628,24 @@
         "FEATURE_DESKTOP_AGENT_ENABLED": "Synaplan Desktop, Uygulamalar › Synaplan Desktop altında. Eşleşmiş bir bilgisayar uygulamada sohbet edebilir ve bekleyen görevleri alabilir. Bu kapalıyken sayfa gizlenir, eşleştirme durur, uygulama sohbet edemez ve siz yeniden açana kadar bekleyen görevler alınmaz. Henüz bir yükleyici yok — uygulama kaynak deposundan derlenir.",
         "FEATURE_SEARCH_AI_ENABLED": "Arama paletinde AI yardımı (Ctrl/Cmd+K): Günlük dilde sorulan bir soruda araç modeli en uygun sonucu seçer ve nedenini tek cümleyle söyler. Kendi başına hiçbir şeyi değiştirmez. Her kullanım kısa bir AI çağrısıdır. Kapalıyken anahtar kelime ve anlam araması çalışmaya devam eder."
       },
+      "fieldNames": {
+        "MEDIA_ASYNC_JOBS_ENABLED": "Arka planda medya üretimi",
+        "COMPUTE_ENABLED": "Dosya çalışması",
+        "COMPUTE_REQUIRE_TIER": "Dosya çalışması için en düşük yalıtım",
+        "COMPUTE_WORKSPACES_ENABLED": "Koşular arasında çalışma alanı",
+        "COMPUTE_EGRESS_ENABLED": "Dosya çalışmasında web erişimi",
+        "COMPUTE_EGRESS_REQUIRES_APPROVAL": "Web erişiminden önce onay",
+        "COMPUTE_EGRESS_MAX_HOSTS": "Koşu başına web sitesi",
+        "COMPUTE_DEFAULT_TIMEOUT_SEC": "Varsayılan süre (saniye)",
+        "COMPUTE_DEFAULT_MEMORY_MB": "Koşu başına varsayılan bellek (MB)",
+        "COMPUTE_DEFAULT_CPU": "Koşu başına varsayılan CPU payı",
+        "COMPUTE_DEFAULT_PIDS": "Koşu başına varsayılan süreç tavanı",
+        "COMPUTE_DEFAULT_OUTPUT_MB": "Koşu başına varsayılan çıktı boyutu (MB)",
+        "COMPUTE_MAX_TIMEOUT_SEC": "En uzun süre (saniye)",
+        "COMPUTE_POLICY_INTERACTIVE": "Sahip oradayken dosya çalışması",
+        "COMPUTE_POLICY_UNATTENDED": "Kayıtlı görevlerde dosya çalışması",
+        "COMPUTE_WORKSPACE_TTL_DAYS": "Kullanılmayan çalışma alanı saklama süresi (gün)"
+      },
       "fieldOptions": {
         "REGISTRATION_MODE": {
           "open": "Açık — herkes kaydolabilir",

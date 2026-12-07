@@ -632,6 +632,24 @@
         "FEATURE_DESKTOP_AGENT_ENABLED": "Synaplan Desktop, under Apps › Synaplan Desktop. A paired computer can chat in the app and pick up waiting tasks. When this is off, that page is hidden, pairing stops, the app cannot chat, and waiting tasks are not picked up until you turn it on. There is no installer yet — the app is built from the source repository.",
         "FEATURE_SEARCH_AI_ENABLED": "AI help in the search palette (Ctrl/Cmd+K): for a question in plain words, the tools model picks the best matching result and says why in one sentence. It never changes anything by itself. Each use is one short AI call. Off keeps keyword and meaning search."
       },
+      "fieldNames": {
+        "MEDIA_ASYNC_JOBS_ENABLED": "Background media generation",
+        "COMPUTE_ENABLED": "File work",
+        "COMPUTE_REQUIRE_TIER": "Minimum isolation for file work",
+        "COMPUTE_WORKSPACES_ENABLED": "Workspace between runs",
+        "COMPUTE_EGRESS_ENABLED": "Website access for file work",
+        "COMPUTE_EGRESS_REQUIRES_APPROVAL": "Approval before web access",
+        "COMPUTE_EGRESS_MAX_HOSTS": "Websites per run",
+        "COMPUTE_DEFAULT_TIMEOUT_SEC": "Default run time (seconds)",
+        "COMPUTE_DEFAULT_MEMORY_MB": "Default memory per run (MB)",
+        "COMPUTE_DEFAULT_CPU": "Default CPU share per run",
+        "COMPUTE_DEFAULT_PIDS": "Default process cap per run",
+        "COMPUTE_DEFAULT_OUTPUT_MB": "Default output size per run (MB)",
+        "COMPUTE_MAX_TIMEOUT_SEC": "Maximum run time (seconds)",
+        "COMPUTE_POLICY_INTERACTIVE": "File work while the owner is present",
+        "COMPUTE_POLICY_UNATTENDED": "File work in saved tasks",
+        "COMPUTE_WORKSPACE_TTL_DAYS": "Days an unused workspace is kept"
+      },
       "fieldOptions": {
         "REGISTRATION_MODE": {
           "open": "Open — anyone can sign up",
