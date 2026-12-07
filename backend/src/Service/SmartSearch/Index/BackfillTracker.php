@@ -19,7 +19,8 @@ use Symfony\Contracts\Cache\ItemInterface;
  * (owner = user, group `SMART_SEARCH`, setting `INDEX_BUILT`, value
  * {@see self::BUILD_VERSION}). A user without that row, which is everyone on
  * an install upgraded to this check, gets one build queued by their next
- * search; the build is idempotent, so a complete index only gets refreshed.
+ * search, or by the search of someone they shared items with; the build is
+ * idempotent, so a complete index only gets refreshed.
  *
  * The cache spares the database read and reports "indexing" while the
  * queued build runs; the handler marks it done or failed, so "indexing" never

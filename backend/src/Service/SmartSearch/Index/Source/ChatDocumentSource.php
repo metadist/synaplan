@@ -104,7 +104,15 @@ final readonly class ChatDocumentSource implements SearchDocumentSourceInterface
 
     public function sharedRefIds(int $userId): array
     {
-        return array_map('strval', array_slice($this->sharedIds->forUser($userId, ConversationKind::KEY, Permission::Read), 0, self::MAX_SHARED));
+        $ids = array_slice($this->sharedIds->forUser($userId, ConversationKind::KEY, Permission::Read), 0, self::MAX_SHARED);
+        $byOwner = [];
+        foreach ($this->chats->findOwnerIdsByChatId($ids) as $chatId => $ownerId) {
+            if ($ownerId !== $userId) {
+                $byOwner[$ownerId][] = (string) $chatId;
+            }
+        }
+
+        return $byOwner;
     }
 
     public function resolve(int $userId, array $refIds): array

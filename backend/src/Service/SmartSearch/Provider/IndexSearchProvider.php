@@ -39,7 +39,7 @@ final readonly class IndexSearchProvider implements SearchProviderInterface
             $request->fulltext,
             $kinds,
             $request->limit * self::OVERFETCH,
-            $this->resolver->sharedRefs($request, $kinds),
+            $request->shared->refs,
         );
 
         return [] === $rows ? [] : $this->resolver->toHits($request, $rows, SearchHit::MATCHED_LEXICAL);
