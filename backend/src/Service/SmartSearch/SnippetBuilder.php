@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\SmartSearch;
 
-use App\Service\SmartSearch\Index\SearchFold;
+use App\Model\SearchFold;
 
 /**
  * A short excerpt of a body around the first matched word.

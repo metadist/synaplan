@@ -111,6 +111,44 @@ final class ChatRunLookupRepositoryTest extends KernelTestCase
         self::assertNotContains($hit->getId(), array_map(static fn (Message $m): ?int => $m->getId(), $withoutQuestion));
     }
 
+    public function testTheTurkishCapitalDottedIFindsTheWordLikeTheColumnComparesIt(): void
+    {
+        $chat = $this->chat(self::OWNER_ID);
+        $turkish = $this->message($chat, 'IN', 'İnvoice 4711 kommt aus İstanbul.');
+        $plain = $this->message($chat, 'OUT', 'Please send the invoice today.');
+        $this->message($chat, 'IN', 'Something else entirely.');
+
+        foreach (['İnvoice', 'invoice', 'INVOICE'] as $term) {
+            self::assertSame(
+                [$plain->getId(), $turkish->getId()],
+                $this->ids($this->messages->search(self::OWNER_ID, (int) $chat->getId(), [$term], 10)),
+                $term.' finds both spellings',
+            );
+        }
+        foreach (['İstanbul', 'İSTANBUL', 'istanbul'] as $term) {
+            self::assertSame(
+                [$turkish->getId()],
+                $this->ids($this->messages->search(self::OWNER_ID, (int) $chat->getId(), [$term], 10)),
+                $term.' finds the message that says İstanbul',
+            );
+        }
+    }
+
+    public function testGermanAndEnglishWordsMatchAsBefore(): void
+    {
+        $chat = $this->chat(self::OWNER_ID);
+        $german = $this->message($chat, 'IN', 'Die Rechnung für die Straße, Größe M, kam im März.');
+        $english = $this->message($chat, 'OUT', 'The Quarterly REPORT is attached.');
+
+        foreach (['rechnung', 'RECHNUNG', 'Straße', 'größe', 'GRÖẞE', 'märz'] as $term) {
+            self::assertSame([$german->getId()], $this->ids($this->messages->search(self::OWNER_ID, (int) $chat->getId(), [$term], 10)), $term);
+        }
+        foreach (['quarterly', 'Report'] as $term) {
+            self::assertSame([$english->getId()], $this->ids($this->messages->search(self::OWNER_ID, (int) $chat->getId(), [$term], 10)), $term);
+        }
+        self::assertSame([], $this->messages->search(self::OWNER_ID, (int) $chat->getId(), ['strasse'], 10), 'ß and ss stay apart, as before');
+    }
+
     public function testSearchStaysInsideTheChatOfItsOwner(): void
     {
         $chat = $this->chat(self::OWNER_ID);
@@ -136,6 +174,16 @@ final class ChatRunLookupRepositoryTest extends KernelTestCase
         self::assertSame(['line 2', 'line 3', 'line 4', 'line 5', 'line 6'], array_map(static fn (Message $m): string => $m->getText(), $around));
         self::assertSame([], $this->messages->around(self::OWNER_ID, (int) $chat->getId(), (int) $foreign->getId(), 2));
         self::assertSame([], $this->messages->around(self::STRANGER_ID, (int) $chat->getId(), (int) $list[3]->getId(), 2));
+    }
+
+    /**
+     * @param list<Message> $messages
+     *
+     * @return list<int|null>
+     */
+    private function ids(array $messages): array
+    {
+        return array_map(static fn (Message $m): ?int => $m->getId(), $messages);
     }
 
     private function chat(int $userId): Chat

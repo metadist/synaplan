@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Service\SmartSearch;
+namespace App\Tests\Unit\Model;
 
-use App\Service\SmartSearch\Index\SearchFold;
+use App\Model\SearchFold;
 use PHPUnit\Framework\TestCase;
 
 final class SearchFoldTest extends TestCase

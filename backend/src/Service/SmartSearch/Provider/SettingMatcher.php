@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\SmartSearch\Provider;
 
-use App\Service\SmartSearch\Index\SearchFold;
+use App\Model\SearchFold;
 use App\Service\SmartSearch\Index\StopWords;
 
 /**

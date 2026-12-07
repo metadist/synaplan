@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\SmartSearch\Index;
 
+use App\Model\SearchFold;
+
 /**
  * Turns free user input into a safe InnoDB boolean-mode FULLTEXT expression.
  *
