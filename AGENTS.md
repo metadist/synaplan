@@ -170,6 +170,9 @@ Install host Playwright once: `make -C frontend deps-host`, then
 - A failure in code you did not touch: read the known local-only failures
   in `docs/E2E_TESTING.md` first. Unwritable `var/cache/test`:
   `docker compose exec -T backend rm -rf var/cache/test`.
+- `Security audit` red without a lockfile change: a new advisory hit `main`.
+  Bump only that package in one `fix(deps)` PR off `main`, unless one is
+  open (#3507). Never ignore an advisory.
 
 ## Do not silence a red check
 
