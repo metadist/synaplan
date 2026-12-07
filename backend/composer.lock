@@ -99,16 +99,16 @@
         },
         {
             "name": "api-platform/doctrine-orm",
-            "version": "v5.0.9",
+            "version": "v5.0.10",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/doctrine-orm.git",
-                "reference": "24c674ec32081029aa3e85e653f9a270a8985160"
+                "reference": "c5c54d06a753d2d2365e55a3a2bd760109fb6e8a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/api-platform/doctrine-orm/zipball/24c674ec32081029aa3e85e653f9a270a8985160",
-                "reference": "24c674ec32081029aa3e85e653f9a270a8985160",
+                "url": "https://api.github.com/repos/api-platform/doctrine-orm/zipball/c5c54d06a753d2d2365e55a3a2bd760109fb6e8a",
+                "reference": "c5c54d06a753d2d2365e55a3a2bd760109fb6e8a",
                 "shasum": ""
             },
             "require": {
@@ -184,10 +184,10 @@
                 "rest"
             ],
             "support": {
-                "source": "https://github.com/api-platform/doctrine-orm/tree/v5.0.9"
+                "source": "https://github.com/api-platform/doctrine-orm/tree/v5.0.10"
             },
-            "time": "2026-11-16T10:25:14+00:00",
-            "published-time": "2026-11-20T12:24:20+00:00"
+            "time": "2026-12-01T10:29:47+00:00",
+            "published-time": "2026-12-03T15:31:28+00:00"
         },
         {
             "name": "api-platform/documentation",
@@ -973,16 +973,16 @@
         },
         {
             "name": "api-platform/symfony",
-            "version": "v5.0.9",
+            "version": "v5.0.10",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/symfony.git",
-                "reference": "786e62bdc588078ff85c555e4a16629019255ecf"
+                "reference": "2a3b0374e11451ed0c73fa085c52430e8c4bd7f5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/api-platform/symfony/zipball/786e62bdc588078ff85c555e4a16629019255ecf",
-                "reference": "786e62bdc588078ff85c555e4a16629019255ecf",
+                "url": "https://api.github.com/repos/api-platform/symfony/zipball/2a3b0374e11451ed0c73fa085c52430e8c4bd7f5",
+                "reference": "2a3b0374e11451ed0c73fa085c52430e8c4bd7f5",
                 "shasum": ""
             },
             "require": {
@@ -991,7 +991,7 @@
                 "api-platform/hydra": "^5.0",
                 "api-platform/json-schema": "^5.0",
                 "api-platform/jsonld": "^5.0",
-                "api-platform/metadata": "^5.0",
+                "api-platform/metadata": "^5.0.8",
                 "api-platform/openapi": "^5.0",
                 "api-platform/serializer": "^5.0",
                 "api-platform/state": "^5.0",
@@ -1104,10 +1104,10 @@
                 "symfony"
             ],
             "support": {
-                "source": "https://github.com/api-platform/symfony/tree/v5.0.9"
+                "source": "https://github.com/api-platform/symfony/tree/v5.0.10"
             },
-            "time": "2026-11-20T11:45:28+00:00",
-            "published-time": "2026-11-20T12:24:18+00:00"
+            "time": "2026-12-02T20:30:52+00:00",
+            "published-time": "2026-12-03T15:31:26+00:00"
         },
         {
             "name": "api-platform/validator",
@@ -14952,7 +14952,7 @@
     "packages-dev": [
         {
             "name": "api-platform/test",
-            "version": "v5.0.9",
+            "version": "v5.0.10",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/test.git",
@@ -15023,10 +15023,10 @@
             ],
             "support": {
                 "issues": "https://github.com/api-platform/test/issues",
-                "source": "https://github.com/api-platform/test/tree/v5.0.9"
+                "source": "https://github.com/api-platform/test/tree/v5.0.10"
             },
             "time": "2026-09-22T14:19:04+00:00",
-            "published-time": "2026-11-20T12:23:40+00:00"
+            "published-time": "2026-12-03T15:30:50+00:00"
         },
         {
             "name": "brianium/paratest",
