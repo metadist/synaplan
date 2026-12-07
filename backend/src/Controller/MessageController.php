@@ -13,6 +13,7 @@ use App\Service\Exception\EnhancePromptMissingException;
 use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
+use App\Service\File\PartialRead;
 use App\Service\File\VectorizationService;
 use App\Service\Message\AgainHandler;
 use App\Service\Message\EnhanceChangeSummary;
@@ -628,6 +629,8 @@ class MessageController extends AbstractController
      * Audio that could not be transcribed also includes "extraction_error": "audio_transcription_failed"
      * and "speech_failure": one of speech_off, binary_missing, model_missing, transcription_failed.
      * speech_failure is a stable code. The provider's error text is not returned.
+     * A document read only in part includes "extraction_quality": "partial" and
+     * "extraction_coverage": { "unit": "page"|"slide", "total": 40, "unread": 30 }.
      */
     #[Route('/upload-file', name: 'upload_file', methods: ['POST'])]
     public function uploadFileForChat(
@@ -802,7 +805,7 @@ class MessageController extends AbstractController
                 'file_type' => $fileExtension,
                 'extracted_text_length' => strlen($messageFile->getFileText()),
                 'status' => $messageFile->getStatus(),
-            ];
+            ] + PartialRead::report($extractMeta);
 
             // Surface a clean error code when synchronous extraction failed
             // (issue #729). The frontend uses this to render a friendly

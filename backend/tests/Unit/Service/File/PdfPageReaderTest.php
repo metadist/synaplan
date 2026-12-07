@@ -1,0 +1,228 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service\File;
+
+use App\AI\Service\AiFacade;
+use App\Service\File\PdfPageReader;
+use App\Service\File\PdfRasterizer;
+use App\Service\File\PdfTextLayer;
+use App\Tests\Support\PdfPageReaderFactory;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
+
+final class PdfPageReaderTest extends TestCase
+{
+    private const TEXT_PAGE = 'The plan assumes 420 new customers in the first year and a gross margin of 31 percent.';
+
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        $this->dir = sys_get_temp_dir().'/page-reader-'.bin2hex(random_bytes(4));
+        mkdir($this->dir, 0775, true);
+        file_put_contents($this->dir.'/doc.pdf', '%PDF-1.4');
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (glob($this->dir.'/*') ?: [] as $file) {
+            @unlink($file);
+        }
+        @rmdir($this->dir);
+    }
+
+    public function testAPdfWithTextOnEveryPageNeedsNoVision(): void
+    {
+        $rasterizer = $this->createMock(PdfRasterizer::class);
+        $rasterizer->expects(self::never())->method('pagesToPng');
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::never())->method('analyzeImage');
+
+        [$text, $meta] = $this->reader($rasterizer, [self::TEXT_PAGE, self::TEXT_PAGE], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame(self::TEXT_PAGE."\n\n".self::TEXT_PAGE, $text);
+        self::assertSame('pdf_text_layer', $meta['strategy']);
+        self::assertSame(2, $meta['pages_total']);
+        self::assertSame(2, $meta['pages_read']);
+    }
+
+    /**
+     * Only the picture pages cost a vision call, and the result keeps the
+     * order of the document.
+     */
+    public function testOnlyPicturePagesGoToVisionAndBothSourcesMergeInPageOrder(): void
+    {
+        $rasterizer = $this->createMock(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->expects(self::once())->method('pagesToPng')
+            ->with($this->dir.'/doc.pdf', [2, 4])
+            ->willReturn([2 => $this->png('p2'), 4 => $this->png('p4')]);
+        $rasterizer->method('getLastEngine')->willReturn('pdftoppm');
+
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('analyzeImage')->willReturnCallback(
+            static fn (string $image): array => ['content' => str_contains($image, 'p2') ? 'Chart: churn by month' : 'Team photo caption'],
+        );
+
+        [$text, $meta] = $this->reader($rasterizer, [self::TEXT_PAGE, 'Footer 2', self::TEXT_PAGE, ''], $ai)
+            ->read($this->dir.'/doc.pdf', 1, ['file' => 'doc.pdf']);
+
+        self::assertSame(
+            self::TEXT_PAGE."\n\nChart: churn by month\n\n".self::TEXT_PAGE."\n\nTeam photo caption",
+            $text,
+        );
+        self::assertSame('rasterize_vision', $meta['strategy']);
+        self::assertSame(4, $meta['pages_total']);
+        self::assertSame(4, $meta['pages_read']);
+        self::assertSame(2, $meta['pages_from_vision']);
+        self::assertSame('doc.pdf', $meta['file']);
+    }
+
+    /**
+     * Forty picture pages and a cap of ten: ten are read, and the result says
+     * so instead of passing for the whole document.
+     */
+    public function testThePageCapLimitsVisionAndTheCountSaysSo(): void
+    {
+        $layer = array_map(static fn (int $n): string => 'Confidential - '.$n, range(1, 40));
+        $rasterizer = $this->createMock(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->expects(self::once())->method('pagesToPng')
+            ->with($this->dir.'/doc.pdf', range(1, 10))
+            ->willReturnCallback(fn (): array => array_combine(range(1, 10), array_map(fn (int $n): string => $this->png('p'.$n), range(1, 10))));
+
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(10))->method('analyzeImage')->willReturn(['content' => 'Revenue target: EUR 125000']);
+
+        [$text, $meta] = $this->reader($rasterizer, $layer, $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame(40, $meta['pages_total']);
+        self::assertSame(10, $meta['pages_read']);
+        self::assertStringContainsString('Revenue target: EUR 125000', $text);
+        // The pages nobody looked at keep the scraps of text they carry.
+        self::assertStringContainsString('Confidential - 40', $text);
+    }
+
+    public function testPageImagesAreDeletedAfterTheRead(): void
+    {
+        $png = $this->png('p1');
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([1 => $png]);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willReturn(['content' => 'Scanned letter text']);
+
+        $this->reader($rasterizer, ['', self::TEXT_PAGE], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertFileDoesNotExist($png);
+    }
+
+    public function testVisionStopsWhenItsTimeIsUpAndKeepsWhatItRead(): void
+    {
+        $clock = new MockClock();
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([1 => $this->png('p1'), 2 => $this->png('p2'), 3 => $this->png('p3')]);
+
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('analyzeImage')->willReturnCallback(
+            static function () use ($clock): array {
+                $clock->sleep(PdfPageReader::VISION_BUDGET_SECONDS / 2 + 1);
+
+                return ['content' => 'A page that took the model a long time to read.'];
+            },
+        );
+
+        [, $meta] = $this->reader($rasterizer, ['', '', ''], $ai, $clock)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame(3, $meta['pages_total']);
+        self::assertSame(2, $meta['pages_read']);
+    }
+
+    /**
+     * A provider that is down answers every page with the same error. Two in
+     * a row are enough to know; the text the PDF carries is still returned.
+     */
+    public function testAProviderThatIsDownIsNotAskedForEveryPage(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([2 => $this->png('p2'), 3 => $this->png('p3'), 4 => $this->png('p4')]);
+
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('analyzeImage')->willThrowException(new \RuntimeException('503'));
+
+        [$text, $meta] = $this->reader($rasterizer, [self::TEXT_PAGE, '', '', ''], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame(self::TEXT_PAGE, $text);
+        self::assertSame('pdf_text_layer', $meta['strategy']);
+        self::assertTrue($meta['vision_failed']);
+        self::assertSame(4, $meta['pages_total']);
+        self::assertSame(1, $meta['pages_read']);
+    }
+
+    public function testAPdfThatCannotBeRasterizedKeepsItsOwnText(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([]);
+
+        [$text, $meta] = $this->reader($rasterizer, [self::TEXT_PAGE, ''], $this->createStub(AiFacade::class))
+            ->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame(self::TEXT_PAGE, $text);
+        self::assertSame(1, $meta['pages_read']);
+    }
+
+    public function testNothingReadableAndNoPicturesIsARasterizeFailure(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([]);
+
+        [$text, $meta] = $this->reader($rasterizer, ['', ''], $this->createStub(AiFacade::class))
+            ->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame('', $text);
+        self::assertSame('rasterize_failed', $meta['strategy']);
+    }
+
+    /**
+     * A picture page a model looked at and found empty is a page that was
+     * read: a photo has no text, and that is the truth about it.
+     */
+    public function testAPictureWithoutTextCountsAsRead(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([2 => $this->png('p2')]);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willReturn(['content' => 'There is no visible text in the image.']);
+
+        [$text, $meta] = $this->reader($rasterizer, [self::TEXT_PAGE, ''], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame(self::TEXT_PAGE, $text);
+        self::assertSame(2, $meta['pages_read']);
+    }
+
+    /**
+     * @param list<string>|null $layer the text the PDF carries per page
+     */
+    private function reader(PdfRasterizer $rasterizer, ?array $layer, AiFacade $ai, ?MockClock $clock = null): PdfPageReader
+    {
+        $textLayer = $this->createStub(PdfTextLayer::class);
+        $textLayer->method('pages')->willReturn($layer);
+
+        return PdfPageReaderFactory::create($rasterizer, $textLayer, $ai, $this->dir, $clock);
+    }
+
+    private function png(string $name): string
+    {
+        $path = $this->dir.'/'.$name.'.png';
+        file_put_contents($path, 'png');
+
+        return $path;
+    }
+}

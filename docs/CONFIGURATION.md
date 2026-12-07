@@ -963,7 +963,7 @@ migration to roll out a new default.
 | `EXTRACTION.CHAIN.video` | `video_analysis` | Transcript + key-frame describe |
 | `EXTRACTION.QUALITY.min_length` | `10` | PDF quality gate (bootstrap from `TIKA_MIN_LENGTH`) |
 | `EXTRACTION.QUALITY.min_entropy` | `3.0` | PDF quality gate (bootstrap from `TIKA_MIN_ENTROPY`) |
-| `EXTRACTION.QUALITY.apply_to` | `pdf` | Families / extensions the quality gate runs on |
+| `EXTRACTION.QUALITY.apply_to` | `pdf` | Families / extensions the length and entropy gate runs on. PDFs, text documents and decks also pass a sense check that this setting does not switch off (see [RAG.md — Sense check and partial reads](RAG.md#sense-check-and-partial-reads)) |
 | `WEB_SEARCH.ENABLED` | `1` when missing | Master switch. Off means chat does not search. On means the preferred provider is used, and each person chooses when two or more engines are ready |
 | `WEB_SEARCH.PROVIDER` | `brave` | Preferred search adapter (`brave`, `searxng`, `tavily`, `exa`, `firecrawl`, `specstream`, `perplexity`, `you`) |
 | `WEB_SEARCH.FALLBACK` | _(empty)_ | One-shot fallback when the active provider is down or errors |

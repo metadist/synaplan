@@ -8,7 +8,7 @@ use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
 use App\Service\File\FileProcessor;
 use App\Service\File\HeicConverter;
-use App\Service\File\PdfRasterizer;
+use App\Service\File\PdfPageReader;
 use App\Service\File\TextCleaner;
 use App\Service\File\TikaClient;
 use App\Service\File\VideoAnalysisService;
@@ -41,7 +41,7 @@ final class FileProcessorAudioFallbackTest extends TestCase
 
         $this->processor = new FileProcessor(
             $this->createStub(TikaClient::class),
-            $this->createStub(PdfRasterizer::class),
+            $this->createStub(PdfPageReader::class),
             new TextCleaner(),
             $this->aiFacade,
             $this->whisperService,

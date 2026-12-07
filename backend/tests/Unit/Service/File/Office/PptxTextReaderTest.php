@@ -1,0 +1,231 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service\File\Office;
+
+use App\Service\File\Office\PptxTextReader;
+use PhpOffice\PhpPresentation\IOFactory;
+use PhpOffice\PhpPresentation\PhpPresentation;
+use PHPUnit\Framework\TestCase;
+
+final class PptxTextReaderTest extends TestCase
+{
+    private const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        .'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+        .'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        .'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"';
+
+    private const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+    private string $path;
+
+    protected function setUp(): void
+    {
+        $this->path = sys_get_temp_dir().'/deck-'.bin2hex(random_bytes(4)).'.pptx';
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->path);
+    }
+
+    /**
+     * The reported deck: designers put text into groups and tables. The old
+     * reader looked at top-level text boxes only and called every slide
+     * "Untitled".
+     */
+    public function testTextInsideGroupsAndTablesIsRead(): void
+    {
+        $presentation = new PhpPresentation();
+        $slide = $presentation->getActiveSlide();
+        $group = $slide->createGroup();
+        $group->createRichTextShape()->createTextRun('Market size: EUR 12 million by 2028');
+        $table = $slide->createTableShape(2);
+        $row = $table->createRow();
+        $row->nextCell()->createTextRun('Revenue year 1');
+        $row->nextCell()->createTextRun('100000');
+        IOFactory::createWriter($presentation, 'PowerPoint2007')->save($this->path);
+
+        $slides = (new PptxTextReader())->slides($this->path);
+
+        self::assertCount(1, $slides);
+        self::assertSame('Market size: EUR 12 million by 2028', $slides[0]->title);
+        self::assertSame(['| Revenue year 1 | 100000 |'], $slides[0]->lines);
+    }
+
+    public function testTitlePlaceholderIsTheTitleAndSlideFurnitureIsLeftOut(): void
+    {
+        $this->writeDeck([
+            'ppt/slides/slide1.xml' => $this->slideXml(
+                $this->shape('Body line above the title')
+                .$this->shape('Quarterly plan', 'title')
+                .$this->shape('Confidential', 'ftr')
+                .$this->shape('7', 'sldNum'),
+            ),
+        ]);
+
+        $slide = (new PptxTextReader())->slides($this->path)[0];
+
+        self::assertSame('Quarterly plan', $slide->title);
+        self::assertSame(['Body line above the title'], $slide->lines);
+    }
+
+    public function testSlidesComeInShowOrderNotFileOrder(): void
+    {
+        $this->writeDeck(
+            [
+                'ppt/slides/slide1.xml' => $this->slideXml($this->shape('Shown second')),
+                'ppt/slides/slide2.xml' => $this->slideXml($this->shape('Shown first')),
+            ],
+            order: ['slide2.xml', 'slide1.xml'],
+        );
+
+        $slides = (new PptxTextReader())->slides($this->path);
+
+        self::assertSame(['Shown first', 'Shown second'], [$slides[0]->title, $slides[1]->title]);
+        self::assertSame([1, 2], [$slides[0]->number, $slides[1]->number]);
+    }
+
+    public function testSpeakerNotesAreReadWithoutTheSlideNumber(): void
+    {
+        $this->writeDeck([
+            'ppt/slides/slide1.xml' => $this->slideXml($this->shape('Cover')),
+            'ppt/slides/_rels/slide1.xml.rels' => $this->relsXml([
+                'rId1' => [self::REL.'/notesSlide', '../notesSlides/notesSlide1.xml'],
+            ]),
+            'ppt/notesSlides/notesSlide1.xml' => '<p:notes '.self::NS.'><p:cSld><p:spTree>'
+                .$this->shape('Open with the customer story', 'body')
+                .$this->shape('1', 'sldNum')
+                .'</p:spTree></p:cSld></p:notes>',
+        ]);
+
+        self::assertSame('Open with the customer story', (new PptxTextReader())->slides($this->path)[0]->notes);
+    }
+
+    /**
+     * A chart looks like a picture on the slide, but the deck keeps the
+     * numbers it was drawn from.
+     */
+    public function testChartNumbersAreReadFromTheChartPart(): void
+    {
+        $chart = '<c:chartSpace '.self::NS.'><c:chart>'
+            .'<c:title><c:tx><c:rich><a:p><a:r><a:t>Revenue by year</a:t></a:r></a:p></c:rich></c:tx></c:title>'
+            .'<c:plotArea><c:barChart><c:ser>'
+            .'<c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>EUR</c:v></c:pt></c:strCache></c:strRef></c:tx>'
+            .'<c:cat><c:strRef><c:strCache><c:pt idx="0"><c:v>2026</c:v></c:pt><c:pt idx="1"><c:v>2027</c:v></c:pt></c:strCache></c:strRef></c:cat>'
+            .'<c:val><c:numRef><c:numCache><c:pt idx="0"><c:v>125000</c:v></c:pt><c:pt idx="1"><c:v>250000.50</c:v></c:pt></c:numCache></c:numRef></c:val>'
+            .'</c:ser></c:barChart>'
+            .'<c:valAx><c:title><c:tx><c:rich><a:p><a:r><a:t>Axis title</a:t></a:r></a:p></c:rich></c:tx></c:title></c:valAx>'
+            .'</c:plotArea></c:chart></c:chartSpace>';
+
+        $this->writeDeck([
+            'ppt/slides/slide1.xml' => $this->slideXml(
+                $this->shape('Financials', 'title')
+                .'<p:graphicFrame><a:graphic><a:graphicData><c:chart r:id="rId7"/></a:graphicData></a:graphic></p:graphicFrame>',
+            ),
+            'ppt/slides/_rels/slide1.xml.rels' => $this->relsXml([
+                'rId7' => [self::REL.'/chart', '../charts/chart1.xml'],
+            ]),
+            'ppt/charts/chart1.xml' => $chart,
+        ]);
+
+        $slide = (new PptxTextReader())->slides($this->path)[0];
+
+        self::assertSame(['Chart: Revenue by year', 'EUR: 2026 = 125000; 2027 = 250000.5'], $slide->lines);
+    }
+
+    public function testPicturesAreCountedAndTheirDescriptionKept(): void
+    {
+        $this->writeDeck([
+            'ppt/slides/slide1.xml' => $this->slideXml(
+                '<p:pic><p:nvPicPr><p:cNvPr id="4" name="Picture 3" descr="Bar chart of churn by month"/></p:nvPicPr>'
+                .'<p:blipFill><a:blip r:embed="rId2"/></p:blipFill></p:pic>',
+            ),
+            'ppt/slides/slide2.xml' => $this->slideXml(
+                '<p:pic><p:nvPicPr><p:cNvPr id="4" name="Picture 3"/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/></p:blipFill></p:pic>',
+            ),
+        ]);
+
+        $slides = (new PptxTextReader())->slides($this->path);
+
+        self::assertSame(1, $slides[0]->pictures);
+        self::assertSame('[Picture: Bar chart of churn by month]', $slides[0]->title);
+        self::assertSame(1, $slides[1]->pictures);
+        self::assertFalse($slides[1]->hasText());
+    }
+
+    public function testAPartWithADocumentTypeIsNotParsed(): void
+    {
+        $this->writeDeck([
+            'ppt/slides/slide1.xml' => '<!DOCTYPE p:sld [<!ENTITY x "expanded">]>'.$this->slideXml($this->shape('&x;')),
+        ]);
+
+        $slides = (new PptxTextReader())->slides($this->path);
+
+        self::assertCount(1, $slides);
+        self::assertFalse($slides[0]->hasText());
+    }
+
+    public function testAFileThatIsNotAZipIsRefused(): void
+    {
+        file_put_contents($this->path, 'not a presentation');
+
+        $this->expectException(\RuntimeException::class);
+        (new PptxTextReader())->slides($this->path);
+    }
+
+    /**
+     * @param array<string, string> $parts slide parts and anything they point at
+     * @param list<string>|null     $order slide file names in show order; file order when null
+     */
+    private function writeDeck(array $parts, ?array $order = null): void
+    {
+        $order ??= array_map(
+            basename(...),
+            array_values(array_filter(array_keys($parts), static fn (string $name): bool => 1 === preg_match('#^ppt/slides/slide\d+\.xml$#', $name))),
+        );
+
+        $ids = '';
+        $relations = [];
+        foreach ($order as $index => $file) {
+            $relationId = 'rId'.($index + 1);
+            $ids .= '<p:sldId id="'.(256 + $index).'" r:id="'.$relationId.'"/>';
+            $relations[$relationId] = [self::REL.'/slide', 'slides/'.$file];
+        }
+
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open($this->path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
+        $zip->addFromString('ppt/presentation.xml', '<p:presentation '.self::NS.'><p:sldIdLst>'.$ids.'</p:sldIdLst></p:presentation>');
+        $zip->addFromString('ppt/_rels/presentation.xml.rels', $this->relsXml($relations));
+        foreach ($parts as $name => $xml) {
+            $zip->addFromString($name, $xml);
+        }
+        $zip->close();
+    }
+
+    private function slideXml(string $shapes): string
+    {
+        return '<p:sld '.self::NS.'><p:cSld><p:spTree>'.$shapes.'</p:spTree></p:cSld></p:sld>';
+    }
+
+    private function shape(string $text, ?string $placeholder = null): string
+    {
+        $ph = null === $placeholder ? '' : '<p:nvPr><p:ph type="'.$placeholder.'"/></p:nvPr>';
+
+        return '<p:sp><p:nvSpPr>'.$ph.'</p:nvSpPr><p:txBody><a:p><a:r><a:t>'.$text.'</a:t></a:r></a:p></p:txBody></p:sp>';
+    }
+
+    /**
+     * @param array<string, array{0: string, 1: string}> $relations id => [type, target]
+     */
+    private function relsXml(array $relations): string
+    {
+        $xml = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+        foreach ($relations as $id => [$type, $target]) {
+            $xml .= '<Relationship Id="'.$id.'" Type="'.$type.'" Target="'.$target.'"/>';
+        }
+
+        return $xml.'</Relationships>';
+    }
+}
