@@ -135,17 +135,35 @@ test.describe('@ci File Management', () => {
       })
     })
 
-    await test.step('Act: delete the file inside the folder', async () => {
+    const fileRow = page
+      .locator(FILES.fileRow)
+      .filter({ hasText: fixtureName })
+      .filter({ visible: true })
+    const openDeleteConfirm = async () => {
+      await fileRow.waitFor({ state: 'visible', timeout: TIMEOUTS.VERY_LONG })
+      await fileRow.locator(FILES.btnDeleteFile).click()
+      await page
+        .locator(selectors.confirmDialog.accept)
+        .waitFor({ state: 'visible', timeout: TIMEOUTS.SHORT })
+    }
+
+    await test.step('Act: Enter on a focused Cancel keeps the file', async () => {
       await page.goto('/files')
       await page.locator(FILES.page).waitFor({ state: 'visible', timeout: TIMEOUTS.STANDARD })
       await page.locator(FILES.folderCard(folderName)).click()
-      const row = page
-        .locator(FILES.fileRow)
-        .filter({ hasText: fixtureName })
-        .filter({ visible: true })
-      await row.waitFor({ state: 'visible', timeout: TIMEOUTS.VERY_LONG })
-      await row.locator(FILES.btnDeleteFile).click()
-      await page.locator(selectors.confirmDialog.accept).click()
+      await openDeleteConfirm()
+      // The dialog does not move focus; reach Cancel directly instead of
+      // counting Tab stops through the page behind it.
+      await page.locator(selectors.confirmDialog.cancel).focus()
+      await page.keyboard.press('Enter')
+
+      await expect(page.locator(selectors.confirmDialog.accept)).toBeHidden()
+      await expect(fileRow).toHaveCount(1)
+    })
+
+    await test.step('Act: delete the file inside the folder with Enter', async () => {
+      await openDeleteConfirm()
+      await page.keyboard.press('Enter')
     })
 
     await test.step('Assert: the folder is empty and disappears from the root grid', async () => {
