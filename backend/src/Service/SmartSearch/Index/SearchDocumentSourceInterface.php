@@ -38,11 +38,11 @@ interface SearchDocumentSourceInterface
     public function allForUser(int $userId): iterable;
 
     /**
-     * Ref ids of items of this kind that other people shared with the user.
-     * Their index rows stay under the owner; resolve() re-checks the grant.
-     * Empty when the kind is not shared or sharing is off.
+     * Ref ids of items of this kind that other people shared with the user,
+     * per owner. Their index rows stay under the owner; resolve() re-checks
+     * the grant. Empty when the kind is not shared or sharing is off.
      *
-     * @return list<string>
+     * @return array<int, list<string>> ref ids by owner id
      */
     public function sharedRefIds(int $userId): array;
 

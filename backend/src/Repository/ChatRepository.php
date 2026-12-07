@@ -122,6 +122,34 @@ class ChatRepository extends ServiceEntityRepository
         return $chats;
     }
 
+    /**
+     * Owner of each of these chats; ids of deleted chats are absent.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int, int> owner id by chat id
+     */
+    public function findOwnerIdsByChatId(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        $rows = $this->createQueryBuilder('c')
+            ->select('c.id, c.userId')
+            ->where('c.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getArrayResult();
+
+        $owners = [];
+        foreach ($rows as $row) {
+            $owners[(int) $row['id']] = (int) $row['userId'];
+        }
+
+        return $owners;
+    }
+
     public function findByShareToken(string $token): ?Chat
     {
         return $this->findOneBy(['shareToken' => $token]);
