@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\SmartSearch;
 
+use App\Service\SmartSearch\Index\SearchFold;
+
 /**
  * A short excerpt of a body around the first matched word.
  */
@@ -13,7 +15,10 @@ final class SnippetBuilder
     private const LEAD = 40;
 
     /**
-     * @param list<string> $terms lower-case words
+     * The match is found in the folded body and cut from the original one;
+     * {@see SearchFold} keeps both the same length, so the offset fits.
+     *
+     * @param list<string> $terms words to look for, folded here like the body
      */
     public static function build(string $body, array $terms): ?string
     {
@@ -22,10 +27,10 @@ final class SnippetBuilder
             return null;
         }
 
-        $haystack = mb_strtolower($body);
+        $haystack = SearchFold::fold($body);
         $position = null;
         foreach ($terms as $term) {
-            $found = mb_strpos($haystack, $term);
+            $found = mb_strpos($haystack, SearchFold::fold($term));
             if (false !== $found && (null === $position || $found < $position)) {
                 $position = $found;
             }
