@@ -1,0 +1,228 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { computed, ref } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import ProjectFilesTab from '@/components/projects/ProjectFilesTab.vue'
+import type { ProjectFiles } from '@/composables/useProjectFiles'
+import type { ProjectItem, ProjectSourceItem } from '@/services/api/projectsApi'
+import { englishI18n, projectFile } from './fixtures'
+
+vi.mock('@/composables/useProjectFileActions', () => ({
+  useProjectFileActions: () => ({ download: vi.fn(), remove: vi.fn(), createWithAi: vi.fn() }),
+}))
+
+vi.mock('@/services/api/httpClient', () => ({
+  getApiBaseUrl: () => '',
+}))
+
+vi.mock('@/services/api/mediaAuth', () => ({
+  useMediaSrc: () => ({ mediaSrc: (url: string) => url }),
+}))
+
+vi.mock('@/composables/useDialog', () => ({
+  useDialog: () => ({ prompt: vi.fn() }),
+}))
+
+const project = { id: 'p1', name: 'House' } as ProjectItem
+
+function fakeFiles(list: ProjectSourceItem[], loaded = true): ProjectFiles {
+  const files = ref(list)
+  const dropWithoutFile = ref(false)
+  return {
+    files,
+    loaded: ref(loaded),
+    loadFailed: ref(false),
+    busyIds: ref(new Set<number>()),
+    uploading: ref(null),
+    dropWithoutFile,
+    dismissDropNotice: () => {
+      dropWithoutFile.value = false
+    },
+    count: computed(() => files.value.length),
+    unreadCount: computed(() => files.value.filter((f) => f.state === 'unread').length),
+    load: vi.fn(),
+    add: vi.fn(),
+    upload: vi.fn().mockResolvedValue(undefined),
+    move: vi.fn().mockResolvedValue(undefined),
+    renameGroup: vi.fn().mockResolvedValue(true),
+    read: vi.fn().mockResolvedValue(undefined),
+    readAll: vi.fn().mockResolvedValue(undefined),
+    remove: vi.fn().mockResolvedValue(true),
+  } as unknown as ProjectFiles
+}
+
+function mountTab(files: ProjectFiles) {
+  return mount(ProjectFilesTab, {
+    props: { project, files },
+    attachTo: document.body,
+    global: {
+      plugins: [englishI18n()],
+      stubs: {
+        Icon: true,
+        teleport: true,
+        ProjectFilePreview: true,
+        AddSourceDialog: true,
+        ProjectNewMenu: true,
+      },
+    },
+  })
+}
+
+const find = (wrapper: ReturnType<typeof mountTab>, id: string) =>
+  wrapper.find(`[data-testid="${id}"]`)
+
+describe('ProjectFilesTab', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('says what to do when the project has no file yet', () => {
+    const wrapper = mountTab(fakeFiles([]))
+    expect(find(wrapper, 'text-project-files-empty').text()).toContain(
+      'Drop files anywhere on this page, or press New. Every chat in this project can use them.'
+    )
+    expect(find(wrapper, 'btn-project-files-empty-upload').text()).toContain('Upload files')
+    expect(find(wrapper, 'list-project-files').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows no empty state before the list has loaded', () => {
+    const wrapper = mountTab(fakeFiles([], false))
+    expect(find(wrapper, 'text-project-files-empty').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('puts the files under their groups with a count, "Other" last', () => {
+    const wrapper = mountTab(
+      fakeFiles([
+        projectFile({ id: 1, name: 'a.pdf', group: null }),
+        projectFile({ id: 2, name: 'b.pdf', group: 'Tax' }),
+        projectFile({ id: 3, name: 'c.pdf', group: 'Bank' }),
+        projectFile({ id: 4, name: 'd.pdf', group: 'Tax' }),
+      ])
+    )
+    const sections = wrapper.findAll('[data-testid="section-project-file-group"]')
+    expect(sections.map((s) => s.find('h2').text())).toEqual(['Bank · 1', 'Tax · 2', 'Other · 1'])
+    expect(sections[1].findAll('[data-testid^="item-project-file-"]')).toHaveLength(2)
+    // "Other" is not a group, so it has no name to change.
+    expect(sections[0].find('[data-testid="btn-project-file-group-rename"]').exists()).toBe(true)
+    expect(sections[2].find('[data-testid="btn-project-file-group-rename"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps the rows a search matches and says when none does', async () => {
+    const wrapper = mountTab(
+      fakeFiles([
+        projectFile({ id: 1, name: 'Offer.pdf', group: 'Kitchen' }),
+        projectFile({ id: 2, name: 'Car.pdf' }),
+      ])
+    )
+    await find(wrapper, 'input-project-files-search').setValue('offer')
+    expect(wrapper.findAll('[data-testid^="item-project-file-"]')).toHaveLength(1)
+
+    await find(wrapper, 'input-project-files-search').setValue('zzz')
+    expect(find(wrapper, 'text-project-files-no-match').text()).toBe('No file matches your search.')
+    wrapper.unmount()
+  })
+
+  it('says what to do after a drop that brought no file, and the sentence can be closed', async () => {
+    const files = fakeFiles([])
+    const wrapper = mountTab(files)
+    expect(find(wrapper, 'text-project-files-no-file').exists()).toBe(false)
+
+    files.dropWithoutFile.value = true
+    await flushPromises()
+    expect(find(wrapper, 'text-project-files-no-file').text()).toContain(
+      'Your mail program did not hand over the mail. Drag it to the desktop first, then drop the file here.'
+    )
+
+    await find(wrapper, 'btn-project-files-no-file-close').trigger('click')
+    expect(files.dropWithoutFile.value).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('offers to read all files that are not read yet', async () => {
+    const files = fakeFiles([
+      projectFile({ id: 1, state: 'unread' }),
+      projectFile({ id: 2, state: 'unread' }),
+    ])
+    const wrapper = mountTab(files)
+    expect(find(wrapper, 'text-project-files-unread').text()).toContain('2 files are not read yet.')
+    await find(wrapper, 'btn-project-files-read-all').trigger('click')
+    expect(files.readAll).toHaveBeenCalledTimes(1)
+
+    await wrapper.findAll('[data-testid="btn-project-file-read"]')[0].trigger('click')
+    expect(files.read).toHaveBeenCalledWith(1)
+    wrapper.unmount()
+  })
+
+  it('shows how far an upload is', async () => {
+    const files = fakeFiles([])
+    const wrapper = mountTab(files)
+    files.uploading.value = { done: 40, total: 150 }
+    await flushPromises()
+    expect(find(wrapper, 'text-project-files-uploading').text()).toContain('Uploading … 40 of 150')
+    wrapper.unmount()
+  })
+
+  it('hands the picked files to the upload', async () => {
+    const files = fakeFiles([])
+    const wrapper = mountTab(files)
+    const input = find(wrapper, 'input-project-files-upload')
+    const picked = [new File(['x'], 'a.pdf'), new File(['y'], 'b.pdf')]
+    Object.defineProperty(input.element, 'files', { value: picked, configurable: true })
+    await input.trigger('change')
+    expect(files.upload).toHaveBeenCalledWith(picked)
+    wrapper.unmount()
+  })
+
+  it('moves one file from its row menu', async () => {
+    const files = fakeFiles([
+      projectFile({ id: 1, group: 'Tax' }),
+      projectFile({ id: 2, group: 'Bank' }),
+    ])
+    const wrapper = mountTab(files)
+    await find(wrapper, 'item-project-file-1')
+      .find('[data-testid="btn-project-file-move"]')
+      .trigger('click')
+    await flushPromises()
+
+    const groups = wrapper.findAll('[data-testid="btn-project-file-move-group"]')
+    expect(groups.map((g) => g.attributes('aria-checked'))).toEqual(['false', 'true'])
+    await groups[0].trigger('click')
+    expect(files.move).toHaveBeenCalledWith([1], 'Bank')
+    wrapper.unmount()
+  })
+
+  it('moves several picked files at once and clears the selection', async () => {
+    const files = fakeFiles([
+      projectFile({ id: 1, group: null }),
+      projectFile({ id: 2, group: null }),
+      projectFile({ id: 3, group: 'Bank' }),
+    ])
+    const wrapper = mountTab(files)
+    expect(find(wrapper, 'bar-project-files-selection').exists()).toBe(false)
+
+    await find(wrapper, 'item-project-file-1').find('input[type="checkbox"]').setValue(true)
+    await find(wrapper, 'item-project-file-2').find('input[type="checkbox"]').setValue(true)
+    expect(find(wrapper, 'bar-project-files-selection').text()).toContain('2 selected')
+
+    await find(wrapper, 'btn-project-files-move-selected').trigger('click')
+    await flushPromises()
+    await find(wrapper, 'btn-project-file-move-group').trigger('click')
+    await flushPromises()
+
+    expect(files.move).toHaveBeenCalledWith([1, 2], 'Bank')
+    expect(find(wrapper, 'bar-project-files-selection').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('drops a file from the selection when it leaves the project', async () => {
+    const files = fakeFiles([projectFile({ id: 1 }), projectFile({ id: 2 })])
+    const wrapper = mountTab(files)
+    await find(wrapper, 'item-project-file-1').find('input[type="checkbox"]').setValue(true)
+    files.files.value = [projectFile({ id: 2 })]
+    await flushPromises()
+    expect(find(wrapper, 'bar-project-files-selection').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})

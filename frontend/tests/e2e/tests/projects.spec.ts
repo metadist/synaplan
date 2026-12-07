@@ -4,6 +4,7 @@ import { openApp, getAuthHeaders } from '../helpers/auth'
 import { ChatHelper } from '../helpers/chat'
 import { CREDENTIALS } from '../config/credentials'
 import { TIMEOUTS, getApiUrl } from '../config/config'
+import { axeIn, expectNoHorizontalOverflow } from '../helpers/layout'
 
 const PROJECTS = selectors.projects
 
@@ -25,7 +26,7 @@ test.describe('@ci Projects', () => {
     test.skip(!(await projectsEnabled(request)), 'PROJECTS_ENABLED is off on this stack')
   })
 
-  test('a project takes a note as a source, hosts a chat and can be deleted', async ({ page }) => {
+  test('a project takes a note as a file, hosts a chat and can be deleted', async ({ page }) => {
     const name = `Kitchen ${Date.now()}`
     const noteTitle = 'Zorblax warranty'
 
@@ -46,24 +47,31 @@ test.describe('@ci Projects', () => {
       })
     })
 
-    await test.step('Act: add a note on the Sources tab', async () => {
-      await page.locator(PROJECTS.tabSources).filter({ visible: true }).first().click()
-      await page.locator(PROJECTS.addSource).click()
-      await page.locator(PROJECTS.addSourceTextTab).click()
-      await page.locator(PROJECTS.sourceTextTitle).fill(noteTitle)
-      await page.locator(PROJECTS.sourceText).fill('The Zorblax warranty lasts 17 months.')
-      await page.locator(PROJECTS.addSourceSubmit).click()
+    await test.step('Assert: a project without a chat opens on Files', async () => {
+      await expect(page.locator(PROJECTS.filesEmpty)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
     })
 
-    await test.step('Assert: the note settles on "Ready" and survives a reload', async () => {
-      const row = page.locator(PROJECTS.sourceItem).filter({ hasText: noteTitle })
+    await test.step('Act: write a text from "New"', async () => {
+      await page.locator(PROJECTS.filesNew).click()
+      await page.locator(PROJECTS.filesNewText).click()
+      await page.locator(PROJECTS.addTextTitle).fill(noteTitle)
+      await page.locator(PROJECTS.addText).fill('The Zorblax warranty lasts 17 months.')
+      await page.locator(PROJECTS.addSubmit).click()
+    })
+
+    await test.step('Assert: the note is read and survives a reload', async () => {
+      const row = page.locator(PROJECTS.fileItem).filter({ hasText: noteTitle })
       await expect(row).toHaveAttribute('data-state', 'ready', { timeout: TIMEOUTS.LONG })
       await page.reload()
-      await page.locator(PROJECTS.tabSources).filter({ visible: true }).first().click()
-      await expect(page.locator(PROJECTS.sourceItem).filter({ hasText: noteTitle })).toHaveCount(
-        1,
-        { timeout: TIMEOUTS.STANDARD }
-      )
+      await page.locator(PROJECTS.tabFiles).filter({ visible: true }).first().click()
+      await expect(page.locator(PROJECTS.fileItem).filter({ hasText: noteTitle })).toHaveCount(1, {
+        timeout: TIMEOUTS.STANDARD,
+      })
+    })
+
+    await test.step('Assert: the AI tab says what the project remembers', async () => {
+      await page.locator(PROJECTS.tabAi).filter({ visible: true }).first().click()
+      await expect(page.locator(PROJECTS.memoryRule)).toBeVisible()
     })
 
     await test.step('Act: start a chat in the project', async () => {
@@ -176,5 +184,354 @@ test.describe('@ci Projects', () => {
         await request.delete(`${getApiUrl()}/api/v1/chats/${earlierChatId}`, { headers })
       }
     }
+  })
+  /** A project made over the API, opened on its page; removed when the test ends. */
+  async function withProject(
+    page: import('@playwright/test').Page,
+    request: import('@playwright/test').APIRequestContext,
+    credentials: Parameters<typeof getAuthHeaders>[1],
+    run: (projectId: string) => Promise<void>
+  ): Promise<void> {
+    const headers = await getAuthHeaders(request, credentials)
+    const created = await request.post(`${getApiUrl()}/api/v1/projects`, {
+      headers,
+      data: { name: `Files ${Date.now()}` },
+    })
+    expect(created.ok()).toBeTruthy()
+    const projectId = ((await created.json()) as { project: { id: string } }).project.id
+    try {
+      await openApp(page)
+      await page.goto(`/projects/${projectId}`)
+      await expect(page.locator(PROJECTS.filesEmpty)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+      await run(projectId)
+    } finally {
+      await request.delete(`${getApiUrl()}/api/v1/projects/${projectId}?chats=delete`, { headers })
+    }
+  }
+
+  const textFile = (name: string, text: string) => ({
+    name,
+    mimeType: 'text/plain',
+    buffer: Buffer.from(text),
+  })
+
+  const fileRow = (page: import('@playwright/test').Page, name: string) =>
+    page.locator(PROJECTS.fileItem).filter({ hasText: name })
+
+  const group = (page: import('@playwright/test').Page, name: string) =>
+    page.locator(`${PROJECTS.fileGroup}[data-group="${name}"]`)
+
+  // @crossbrowser: a drop and its DataTransfer differ between engines.
+  test('@crossbrowser J-PJ-21: files arrive by the chooser, the keyboard and a drop anywhere', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    await withProject(page, request, credentials, async () => {
+      await test.step('Act: upload through "New" and the file chooser', async () => {
+        const chooser = page.waitForEvent('filechooser')
+        await page.locator(PROJECTS.filesNew).click()
+        await page.locator(PROJECTS.filesNewUpload).click()
+        await (await chooser).setFiles([textFile('chooser-note.txt', 'Rent is due on the 3rd.')])
+        await expect(fileRow(page, 'chooser-note.txt')).toHaveCount(1, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+      })
+
+      await test.step('Act: upload with the keyboard only', async () => {
+        const chooser = page.waitForEvent('filechooser')
+        await page.locator(PROJECTS.filesNew).focus()
+        await page.keyboard.press('Enter')
+        await expect(page.locator(PROJECTS.filesNewUpload)).toBeFocused()
+        await page.keyboard.press('Enter')
+        await (await chooser).setFiles([textFile('keyboard-note.txt', 'The meter reads 4411.')])
+        await expect(fileRow(page, 'keyboard-note.txt')).toHaveCount(1, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+      })
+
+      await test.step('Act: drop a file on the page, away from the list', async () => {
+        const transfer = await page.evaluateHandle(() => {
+          const data = new DataTransfer()
+          data.items.add(new File(['The boiler was serviced in May.'], 'dropped-note.txt'))
+          return data
+        })
+        const target = page.locator(PROJECTS.name)
+        await target.dispatchEvent('dragenter', { dataTransfer: transfer })
+        await expect(page.locator(PROJECTS.dropOverlay)).toBeVisible()
+        await target.dispatchEvent('dragover', { dataTransfer: transfer })
+        await target.dispatchEvent('drop', { dataTransfer: transfer })
+        await expect(page.locator(PROJECTS.dropOverlay)).toHaveCount(0)
+        await expect(fileRow(page, 'dropped-note.txt')).toHaveCount(1, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+      })
+
+      await test.step('Assert: a drop that brings no file says what to do', async () => {
+        const empty = await page.evaluateHandle(() => new DataTransfer())
+        await page.locator(PROJECTS.name).dispatchEvent('drop', { dataTransfer: empty })
+        await expect(page.locator(PROJECTS.filesNoFile)).toBeVisible()
+      })
+
+      await test.step('Assert: all three files are read', async () => {
+        for (const name of ['chooser-note.txt', 'keyboard-note.txt', 'dropped-note.txt']) {
+          await expect(fileRow(page, name)).toHaveAttribute('data-state', 'ready', {
+            timeout: TIMEOUTS.LONG,
+          })
+        }
+      })
+    })
+  })
+
+  test('J-PJ-22: files move into groups, one and several, with Undo', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    await withProject(page, request, credentials, async () => {
+      await test.step('Arrange: three files in the project', async () => {
+        await page
+          .locator(PROJECTS.filesUploadInput)
+          .setInputFiles([
+            textFile('bank-a.txt', 'Statement for March.'),
+            textFile('bank-b.txt', 'Statement for April.'),
+            textFile('misc.txt', 'A shopping list.'),
+          ])
+        await expect(page.locator(PROJECTS.fileItem)).toHaveCount(3, { timeout: TIMEOUTS.STANDARD })
+        // The files settle before they are moved, so no sorting toast lands in between.
+        for (const name of ['bank-a.txt', 'bank-b.txt', 'misc.txt']) {
+          await expect(fileRow(page, name)).toHaveAttribute('data-state', 'ready', {
+            timeout: TIMEOUTS.LONG,
+          })
+        }
+        // Wherever the sorting put them, the test starts from "Other".
+        await page.locator(selectors.notification.success).waitFor({ state: 'hidden' })
+      })
+
+      await test.step('Act: move one file to a new group', async () => {
+        await fileRow(page, 'bank-a.txt').locator(PROJECTS.fileMove).click()
+        await page.locator(PROJECTS.moveNew).click()
+        await page.locator(selectors.dialog.promptInput).fill('Statements')
+        await page.locator(selectors.dialog.confirmBtn).click()
+      })
+
+      await test.step('Assert: the group appears and the page says where the file went', async () => {
+        await expect(group(page, 'Statements').locator(PROJECTS.fileItem)).toHaveCount(1, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(
+          page.locator(selectors.notification.success).filter({ hasText: 'Statements' })
+        ).toBeVisible()
+      })
+
+      await test.step('Act: Undo', async () => {
+        await page
+          .locator(selectors.notification.success)
+          .filter({ hasText: 'Statements' })
+          .locator(selectors.notification.action)
+          .click()
+      })
+
+      await test.step('Assert: the file is back and the empty group is gone', async () => {
+        await expect(group(page, 'Statements')).toHaveCount(0, { timeout: TIMEOUTS.STANDARD })
+        await expect(fileRow(page, 'bank-a.txt')).toHaveCount(1)
+      })
+
+      await test.step('Act: pick two files and move them together', async () => {
+        await fileRow(page, 'bank-a.txt').locator(PROJECTS.fileSelect).check()
+        await fileRow(page, 'bank-b.txt').locator(PROJECTS.fileSelect).check()
+        await expect(page.locator(PROJECTS.selectionBar)).toBeVisible()
+        await page.locator(PROJECTS.moveSelected).click()
+        await page.locator(PROJECTS.moveNew).click()
+        await page.locator(selectors.dialog.promptInput).fill('Statements')
+        await page.locator(selectors.dialog.confirmBtn).click()
+      })
+
+      await test.step('Assert: both stand in the group, the third does not', async () => {
+        const statements = group(page, 'Statements')
+        await expect(statements.locator(PROJECTS.fileItem)).toHaveCount(2, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(
+          statements.locator(PROJECTS.fileItem).filter({ hasText: 'misc.txt' })
+        ).toHaveCount(0)
+        await expect(page.locator(PROJECTS.selectionBar)).toHaveCount(0)
+      })
+
+      await test.step('Act: rename the group', async () => {
+        await group(page, 'Statements').locator(PROJECTS.fileGroupRename).click()
+        await page.locator(selectors.dialog.promptInput).fill('Bank')
+        await page.locator(selectors.dialog.confirmBtn).click()
+      })
+
+      await test.step('Assert: the new name holds after a reload', async () => {
+        await expect(group(page, 'Bank').locator(PROJECTS.fileItem)).toHaveCount(2, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await page.reload()
+        await page.locator(PROJECTS.tabFiles).filter({ visible: true }).first().click()
+        await expect(group(page, 'Bank').locator(PROJECTS.fileItem)).toHaveCount(2, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+      })
+
+      await test.step('Assert: the search keeps the matching row', async () => {
+        await page.locator(PROJECTS.filesSearch).fill('misc')
+        await expect(page.locator(PROJECTS.fileItem)).toHaveCount(1)
+        await page.locator(PROJECTS.filesSearch).fill('')
+      })
+
+      await test.step('Assert: no serious axe finding, and the page fits a phone', async () => {
+        await axeIn(page, PROJECTS.page, 'project-files')
+        await page.setViewportSize({ width: 375, height: 812 })
+        await expectNoHorizontalOverflow(page, 'project-files-phone')
+        await expect(fileRow(page, 'misc.txt').locator(PROJECTS.fileMove)).toBeVisible()
+      })
+    })
+  })
+
+  test('G30: a web page and an SVG open only in the closed frame; a mail shows no markup', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    const HOSTILE = `<script>
+      try { parent.document.title = 'PWNED' } catch (e) {}
+      try { top.localStorage.setItem('pwned', '1') } catch (e) {}
+      try { parent.postMessage({ pwned: true }, '*') } catch (e) {}
+      document.body && (document.body.dataset.ran = '1')
+    </script>`
+    const row = (id: number, name: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      name,
+      kind: 'file',
+      state: 'ready',
+      reason: null,
+      sourceUrl: null,
+      fetchedAt: null,
+      size: 100,
+      createdAt: 1764000000,
+      group: null,
+      summary: null,
+      origin: 'upload',
+      parentId: null,
+      attachments: 0,
+      mail: null,
+      takenAt: null,
+      thumbUrl: null,
+      sorting: false,
+      ...extra,
+    })
+
+    await withProject(page, request, credentials, async (projectId) => {
+      await test.step('Assert: an upload of .html or .svg is still refused', async () => {
+        await page.locator(PROJECTS.filesUploadInput).setInputFiles([
+          {
+            name: 'page.html',
+            mimeType: 'text/html',
+            buffer: Buffer.from(`<html>${HOSTILE}</html>`),
+          },
+          {
+            name: 'drawing.svg',
+            mimeType: 'image/svg+xml',
+            buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg">${HOSTILE}</svg>`),
+          },
+        ])
+        await expect(page.locator(selectors.notification.error).first()).toBeVisible({
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(page.locator(PROJECTS.fileItem)).toHaveCount(0)
+      })
+
+      await test.step('Arrange: the project holds a made page, an SVG and a mail', async () => {
+        // The server refuses these uploads, so the rows a chat or a mail would leave are answered here.
+        await page.route(`**/api/v1/projects/${projectId}/sources`, (route) =>
+          route.request().method() === 'GET'
+            ? route.fulfill({
+                json: {
+                  success: true,
+                  sources: [
+                    row(900001, 'Landing.html', { origin: 'made' }),
+                    row(900002, 'logo.svg', { origin: 'made' }),
+                    row(900003, 'results.eml', {
+                      attachments: 1,
+                      mail: {
+                        from: '"Dr. Weiss" <weiss@example.org>',
+                        date: '2026-12-01T09:30:00+00:00',
+                        subject: 'Your results',
+                      },
+                    }),
+                    row(900004, 'Results.txt', { origin: 'mail', parentId: 900003 }),
+                  ],
+                },
+              })
+            : route.continue()
+        )
+        await page.route('**/api/v1/files/900001/download', (route) =>
+          route.fulfill({
+            contentType: 'text/html',
+            body: `<!doctype html><html><body><h1>Landing</h1>${HOSTILE}</body></html>`,
+          })
+        )
+        await page.route('**/api/v1/files/900002/download', (route) =>
+          route.fulfill({
+            contentType: 'image/svg+xml',
+            body: `<svg xmlns="http://www.w3.org/2000/svg"><circle r="5"/>${HOSTILE}</svg>`,
+          })
+        )
+        await page.route('**/api/v1/files/900003/content', (route) =>
+          route.fulfill({
+            json: {
+              id: 900003,
+              filename: 'results.eml',
+              extracted_text:
+                'From: Dr. Weiss <weiss@example.org>\nSubject: Your results\n\n<b>Dear Anna</b><img src=x onerror="document.title=\'PWNED\'">',
+            },
+          })
+        )
+        await page.reload()
+        await page.locator(PROJECTS.tabFiles).filter({ visible: true }).first().click()
+        await expect(page.locator(PROJECTS.fileItem)).toHaveCount(4, { timeout: TIMEOUTS.STANDARD })
+      })
+
+      const title = await page.title()
+
+      for (const name of ['Landing.html', 'logo.svg']) {
+        await test.step(`Assert: ${name} opens in the closed frame and cannot touch the page`, async () => {
+          await fileRow(page, name).locator(PROJECTS.fileOpen).click()
+          const frame = page.locator(PROJECTS.pageFrame)
+          await expect(frame).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+          await expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+          // The page's own script ran, so the checks below are about a live page.
+          await expect(page.frameLocator(PROJECTS.pageFrame).locator('[data-ran="1"]')).toHaveCount(
+            name.endsWith('.html') ? 1 : 0,
+            { timeout: TIMEOUTS.STANDARD }
+          )
+          expect(await page.title()).toBe(title)
+          expect(await page.evaluate(() => window.localStorage.getItem('pwned'))).toBeNull()
+          await page.locator(PROJECTS.pageClose).click()
+          await expect(frame).toHaveCount(0)
+        })
+      }
+
+      await test.step('Assert: the mail shows its sender, its attachment and plain text', async () => {
+        const mail = fileRow(page, 'Dr. Weiss: Your results')
+        await expect(mail.locator(PROJECTS.fileMeta)).toContainText(/attachment/i)
+        await expect(fileRow(page, 'Results.txt').locator(PROJECTS.fileMeta)).toContainText(
+          'Dr. Weiss'
+        )
+        await mail.locator(PROJECTS.fileOpen).click()
+        const preview = page.locator(PROJECTS.filePreview)
+        await expect(preview.locator(PROJECTS.mailHead)).toContainText('Your results')
+        await expect(preview.locator(PROJECTS.mailAttachment)).toHaveText('Results.txt')
+        await expect(preview.locator(PROJECTS.mailBody)).toContainText('<b>Dear Anna</b>')
+        await expect(
+          preview.locator(`${PROJECTS.mailBody} b, ${PROJECTS.mailBody} img`)
+        ).toHaveCount(0)
+        expect(await page.title()).toBe(title)
+        await page.locator(PROJECTS.filePreviewClose).click()
+        await expect(preview).toHaveCount(0)
+      })
+    })
   })
 })

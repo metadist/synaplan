@@ -19,7 +19,7 @@
           class="flex items-center justify-between p-4 sm:p-6 border-b border-light-border/10 dark:border-dark-border/10"
         >
           <h3 :id="titleId" class="text-base sm:text-lg font-semibold txt-primary">
-            {{ $t('projects.addSource.title') }}
+            {{ $t(`projects.files.newMenu.${kind}`) }}
           </h3>
           <button
             type="button"
@@ -33,40 +33,9 @@
         </div>
 
         <form class="p-4 sm:p-6 space-y-4" @submit.prevent="submit">
-          <div class="tab-nav mb-0" role="tablist" :aria-label="$t('projects.addSource.title')">
-            <button
-              v-for="option in kinds"
-              :key="option"
-              type="button"
-              role="tab"
-              :aria-selected="kind === option"
-              :class="['tab-nav-item', kind === option && 'tab-nav-item--active']"
-              :data-testid="`tab-project-add-source-${option}`"
-              @click="kind = option"
-            >
-              {{ $t(`projects.addSource.kind.${option}`) }}
-            </button>
-          </div>
-
-          <div v-if="kind === 'file'" class="space-y-2">
-            <label class="block text-sm font-medium txt-primary" :for="fileId">
-              {{ $t('projects.addSource.fileLabel') }}
-            </label>
-            <input
-              :id="fileId"
-              ref="fileInput"
-              type="file"
-              multiple
-              class="w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
-              data-testid="input-project-source-file"
-              @change="onFiles"
-            />
-            <p class="text-xs txt-secondary">{{ $t('projects.addSource.fileHint') }}</p>
-          </div>
-
-          <div v-else-if="kind === 'link'" class="space-y-2">
+          <div v-if="kind === 'link'" class="space-y-2">
             <label class="block text-sm font-medium txt-primary" :for="urlId">
-              {{ $t('projects.addSource.linkLabel') }}
+              {{ $t('projects.files.add.linkLabel') }}
             </label>
             <input
               :id="urlId"
@@ -79,13 +48,13 @@
               class="w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
               data-testid="input-project-source-url"
             />
-            <p class="text-xs txt-secondary">{{ $t('projects.addSource.linkHint') }}</p>
+            <p class="text-xs txt-secondary">{{ $t('projects.files.add.linkHint') }}</p>
           </div>
 
           <div v-else class="space-y-3">
             <div class="space-y-2">
               <label class="block text-sm font-medium txt-primary" :for="textTitleId">
-                {{ $t('projects.addSource.textTitleLabel') }}
+                {{ $t('projects.files.add.textTitleLabel') }}
               </label>
               <input
                 :id="textTitleId"
@@ -99,7 +68,7 @@
             </div>
             <div class="space-y-2">
               <label class="block text-sm font-medium txt-primary" :for="textBodyId">
-                {{ $t('projects.addSource.textLabel') }}
+                {{ $t('projects.files.add.textLabel') }}
               </label>
               <textarea
                 :id="textBodyId"
@@ -135,7 +104,7 @@
               :disabled="!canSubmit || busy"
               data-testid="btn-project-add-source-submit"
             >
-              {{ busy ? $t('projects.addSource.adding') : $t('projects.addSource.submit') }}
+              {{ busy ? $t('projects.files.add.adding') : $t('projects.files.add.submit') }}
             </button>
           </div>
         </form>
@@ -153,11 +122,13 @@ import { projectsApi, type AddSourcesResult } from '@/services/api/projectsApi'
 import { ApiError } from '@/services/api/httpClient'
 import { useEscapeKey } from '@/composables/useEscapeKey'
 
-type Kind = 'file' | 'link' | 'text'
+/** Files come in through the upload; this dialog takes a link or a text. */
+type Kind = 'link' | 'text'
 
 const props = defineProps<{
   open: boolean
   projectId: string
+  kind: Kind
 }>()
 
 const emit = defineEmits<{
@@ -168,39 +139,30 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { teleportTarget } = useFullscreenTeleportTarget()
 
-const kinds: Kind[] = ['file', 'link', 'text']
 const uid = useId()
 const titleId = `project-add-source-title-${uid}`
-const fileId = `project-add-source-file-${uid}`
 const urlId = `project-add-source-url-${uid}`
 const textTitleId = `project-add-source-text-title-${uid}`
 const textBodyId = `project-add-source-text-body-${uid}`
 
-const kind = ref<Kind>('file')
-const files = ref<File[]>([])
 const url = ref('')
 const textTitle = ref('')
 const textBody = ref('')
 const busy = ref(false)
 const errorMessage = ref('')
-const fileInput = ref<HTMLInputElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 
 const canSubmit = computed(() => {
-  if (kind.value === 'file') return files.value.length > 0
-  if (kind.value === 'link') return /^https?:\/\/\S+$/i.test(url.value.trim())
+  if (props.kind === 'link') return /^https?:\/\/\S+$/i.test(url.value.trim())
   return textTitle.value.trim() !== '' && textBody.value.trim() !== ''
 })
 
 function reset(): void {
-  kind.value = 'file'
-  files.value = []
   url.value = ''
   textTitle.value = ''
   textBody.value = ''
   errorMessage.value = ''
   busy.value = false
-  if (fileInput.value) fileInput.value.value = ''
 }
 
 watch(
@@ -209,14 +171,10 @@ watch(
     if (!isOpen) return
     reset()
     await nextTick()
-    panel.value?.focus()
+    const first = panel.value?.querySelector<HTMLElement>('input, textarea') ?? panel.value
+    first?.focus()
   }
 )
-
-function onFiles(event: Event): void {
-  const input = event.target as HTMLInputElement
-  files.value = Array.from(input.files ?? [])
-}
 
 function close(): void {
   if (!busy.value) emit('close')
@@ -230,9 +188,7 @@ async function submit(): Promise<void> {
   errorMessage.value = ''
   try {
     let result: AddSourcesResult
-    if (kind.value === 'file') {
-      result = await projectsApi.addFiles(props.projectId, files.value)
-    } else if (kind.value === 'link') {
+    if (props.kind === 'link') {
       result = await projectsApi.addSource(props.projectId, {
         type: 'link',
         url: url.value.trim(),
@@ -254,10 +210,10 @@ async function submit(): Promise<void> {
 
 function errorText(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 429) return t('projects.addSource.errorRate')
-    if (error.status === 409) return error.message || t('projects.addSource.errorLimit')
-    if (error.status === 422) return error.message || t('projects.addSource.errorInvalid')
+    if (error.status === 429) return t('projects.files.add.errorRate')
+    if (error.status === 409) return error.message || t('projects.files.add.errorLimit')
+    if (error.status === 422) return error.message || t('projects.files.add.errorInvalid')
   }
-  return t('projects.addSource.errorGeneric')
+  return t('projects.files.add.errorGeneric')
 }
 </script>

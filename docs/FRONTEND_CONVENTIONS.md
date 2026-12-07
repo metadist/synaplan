@@ -96,10 +96,11 @@ and the live-conversation waveform.
 | Close | `XMarkIcon` |
 | Share | `ShareIcon` |
 | Folder / new folder | `FolderIcon` / `FolderPlusIcon` |
+| Move to a group | `FolderArrowDownIcon` |
 | Live conversation | `mdi:waveform` (Heroicons has no waveform; `MicrophoneIcon` stays dictation, `SpeakerWaveIcon` stays spoken replies) |
 
 File rows never hand-roll buttons: `frontend/src/components/files/FileRowActions.vue`
-owns the glyphs, order (chat → preview → download → Notion → delete), density (`p-1.5`,
+owns the glyphs, order (chat → preview → download → Notion → move → delete), density (`p-1.5`,
 `w-4 h-4` icons) and delete styling. Callers pass titles, test IDs and handlers
 only. A new file-row action extends the component, never a second button set.
 Row deletes carry `data-testid="btn-delete"` (E2E deletion journey); keep it stable.

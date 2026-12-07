@@ -1,5 +1,12 @@
 <template>
   <section class="space-y-4" data-testid="section-project-instructions">
+    <p
+      class="flex items-start gap-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 px-3 py-2.5 text-sm txt-primary"
+      data-testid="text-project-memory-rule"
+    >
+      <LockClosedIcon class="mt-0.5 h-4 w-4 flex-shrink-0 txt-secondary" aria-hidden="true" />
+      {{ $t('projects.ai.memoryRule') }}
+    </p>
     <p class="text-sm txt-secondary">{{ $t('projects.instructions.intro') }}</p>
     <div class="space-y-2">
       <label class="block text-sm font-medium txt-primary" :for="fieldId">
@@ -45,6 +52,7 @@
 
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
+import { LockClosedIcon } from '@heroicons/vue/24/outline'
 import { useProjectsStore } from '@/stores/projects'
 import type { ProjectItem } from '@/services/api/projectsApi'
 

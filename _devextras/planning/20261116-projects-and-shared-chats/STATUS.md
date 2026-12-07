@@ -32,12 +32,129 @@ to them.
 | PJ50b | merged | #3435, #3459 | Two pull requests, agreed with the owner on 2026-12-03. Part 1: media read in the background with the budget as the brake (§0 #146), `…/sources/read`, the capture time, attachments follow their mail. Part 2: the sorter (one call per drop, group and "Read:" line), G27 with its corpus and five recorded runs. See "2026-12-03 — PJ50b part 1" and "2026-12-04 — PJ50b part 2" below. |
 | PJ51 | merged | #3492 | What a project chat drops or makes belongs to the project. Gate G26. Behind `PROJECTS.ENABLED`. See "2026-12-07 — PJ51" below. |
 | Library reads project files | merged | #3499 | Found on the walk of PJ51, already on `main`: the files list failed in the frontend on the source `project_file`, so the library and the chat's file picker stayed empty. The frontend source list follows `File::SOURCES` with a drift test, and folders shaped `project:<uuid>` are hidden in the library and the picker. |
-| PJ54 | mockup built, the owner's walk is open | #3513 | The mockup of the project page per release. §0 #137 and #158 stay ☐ until the owner has walked it. See "2026-12-07 — PJ54" below. |
-| PJ52, PJ53 (R1) | not started | — | PJ52 waits for the owner's walk of PJ54 (§0 #137), then PJ53; order and gates in `06` §5 and §6 |
+| PJ54 | merged, walked | #3513 | The mockup of the project page per release. The owner ticked the tabs of §0 #137 on 2026-12-07; #158 is still ☐. See "2026-12-07 — PJ54" below. |
+| PJ52 | built, in review | branch `feat/projects-files-tab` | The Files tab: drop anywhere, groups, preview. Gates G30 and G32. See "2026-12-07 — PJ52" below. |
+| PJ53 (R1) | not started | — | Waits for PJ52; staging and the flag migration are ask-first; order and gates in `06` §5 and §6. Open before it: the chat does not make a web page as a file (see PJ52). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-07 — PJ52
+
+The Files tab of the project page (`04` "PJ52", `06` §4), frontend only,
+behind `PROJECTS.ENABLED`. The tabs are Chats · Files · AI (§0 #137, ticked
+by the owner on 2026-12-07); a project without a chat opens on Files, one
+with a chat on Chats. The word "source" is gone from the page in all five
+locales.
+
+**What was built**
+
+- Dropping anywhere on the page adds files; a drag that started inside the
+  page is left alone. Uploads go in requests of 20; a 409 (project full)
+  stops the rest. A drop that hands over no file (some mail programs) shows
+  one sentence: drag it to the desktop first.
+- "New": Upload files, Add a link, Write a text, and "Create with AI"
+  (Document, Sheet, Slides, Web page), which opens a new chat of the
+  project with the sentence started.
+- Files stand under their groups, "Other" last; a group folds and can be
+  renamed. "Move to …" on a row or for several picked files: a group,
+  "Other", or a new group; the toast offers Undo. A toast with Undo also
+  says where the server sorted new files.
+- A row says where a file came from (made in a chat, from a chat, from the
+  mail of a sender), its "Read:" line, "Not read yet" with "Read now",
+  "Reading…", or the failure with "Try again". Search matches name,
+  summary, group, and a mail's sender and subject.
+- Preview: text, picture, audio, video, PDF. A mail shows its headers, its
+  text and its attachments as chips, never its HTML. A made web page and an
+  SVG open only in the closed frame (`sandbox="allow-scripts"`, no same
+  origin); upload of `.html` and `.svg` stays refused (G30).
+- Deleting a mail that has attachments in the project asks: the mail only,
+  or its attachments too (the question left open by PJ49).
+- The AI tab carries the memory sentence (G24) above the instructions.
+
+**Gate**
+
+- `make ci-local` and `make test-e2e-scope` on the branch; the numbers are
+  in the pull request. New Vitest files under `frontend/tests/unit/projects/`;
+  Playwright `projects.spec.ts`: J-PJ-21 (`@crossbrowser`: file chooser,
+  keyboard only, drop, drop without a file), J-PJ-22 (move, Undo, several,
+  rename, search, axe, phone width), G30.
+
+**Walk (2026-12-07, running stack, flags on locally, demo account, locale en)**
+
+- New project → opens on Files with the empty state. Drop of a text, a
+  picture, a mail and an `.html` together: three rows, the `.html` refused
+  with the server's sentence; an `.svg` dropped alone is refused the same
+  way. The rows are sorted into a group, the toast says so, Undo puts them
+  back.
+- Mail row "Dr. Weiss: Your rental contract · One attachment", the
+  attachment row "from the mail of Dr. Weiss". The mail preview shows
+  headers, the chip and plain text; the page title does not change; the
+  chip opens the attachment.
+- Move to a new group, Undo, two files moved together, a group renamed,
+  search with and without a match, a group folded, a link added and
+  deleted (confirm), a text written, the mail deleted "mail only" (its
+  attachment stays and reads "from a mail").
+- Phone width (375): no sideways scroll, the menus stay on screen. Dark
+  mode read.
+
+**Found on the walk and fixed here**
+
+- The search icon lay behind the field; the mark of a picked row was
+  painted over by the card; a menu opened under a row took no focus.
+- "Create with AI" opened the chat but lost the started sentence: the chat
+  that opened afterwards emptied the composer. The chat is now opened
+  first.
+
+**Found on the review and fixed here (2026-12-07)**
+
+- A list that was asked for before an upload, a move or a delete could
+  come back after it and take the new rows away again until the page was
+  loaded anew. Such a list is now asked for again.
+- A second drop while an upload ran was thrown away without a word. It is
+  now sent after the first; the line counts both.
+- A dropped folder went out as a file without content and failed its whole
+  request of 20. Folders are left out and the page says to drop their
+  files.
+- Text dragged onto a field (the instructions, the search, the name) was
+  taken by the page and answered with the mail sentence. The field keeps
+  it; a file dropped on a field still goes to the project.
+- Every refused file had a toast of its own. The first three are named,
+  the rest counted in one sentence.
+- The sender's name of a mail was read with a pattern that takes quadratic
+  time on a long header; the header's length is the sender's choice.
+- Walked on the running stack with made drop events: two drops in a row
+  (25 and 5 text files) gave "0 of 30" and 30 rows in one group; six
+  `.html` files gave three named refusals and "3 more files could not be
+  added."; text dropped on the instructions field stayed there, the same
+  text dropped on the title showed the mail sentence. The folder case is
+  covered by Vitest only: a made drop event carries no folder.
+
+**Open, not part of this step**
+
+- **The chat does not make a web page as a file.** "Create a web page
+  about …" in a project chat answers with markup and says the installation
+  produces DOCX, XLSX, PPTX, CSV and PDF only. The closed frame was
+  therefore walked only with the routed list of the G30 test. Before PJ53:
+  build the made `.html` file (`03` line 1187) or take "Web page" out of
+  the menu; the owner decides.
+- The refusal of a file type is the server's English sentence in every
+  locale.
+- The picture row has no thumbnail (`thumbUrl` is null from the list); a
+  mail's text ends with the server's "Attachments:" list, which repeats
+  the chips.
+- Not built: the `project_full` sentence in the chat, the field "in a
+  project" of the files list, what a mail left out. Not reached by hand:
+  "Not read yet", "Read all", a failed row (unit tests only).
+- The mail test in Playwright uses a routed list: `FILES.MAIL_ENABLED` is
+  not set in `backend/.env.test`.
+- es, fr and tr copy needs a native read.
+- At phone width the shared `TabNav` shows its tab row and its dropdown
+  together, on every page that uses it (not from this step).
+- By hand, owner only: drag a mail out of classic Outlook, new Outlook and
+  Thunderbird, on Windows and macOS.
+- The brief of PJ52 in `04` still carries a stale `selection` line.
 
 ## 2026-12-07 — PJ54
 
@@ -118,9 +235,11 @@ narrow pane (the strip now scrolls at every width); the calendar menu
 left the screen on a phone; a group made by a move stayed in the list
 after undo.
 
-**Open, for the owner:** walk the mockup and tick or change §0 #137 (the
-six tabs, no "More", a new project opens on Files) and #158 (the two
-cases). The answer goes here. PJ52 starts after it.
+**The owner's answer, 2026-12-07:** "Ja, Tabs so freigegeben." §0 #137 is
+ticked: R1 has Chats · Files · AI; later Overview · Tasks · Calendar ·
+Files · People · AI; no "More"; a new project opens on Files. PJ52 builds
+exactly that. The answer names the tabs only, so #158 (the two cases)
+stays ☐ until the owner says so.
 
 ---
 
@@ -486,7 +605,7 @@ on and wins where `00`–`05` differ.
   set. Each release turns its own flags on. R1 ships before the board.
 - **The page (#137):** two panes, with one strip of tabs that group
   everything: Overview · Tasks · Calendar · Files · People · AI. The tab
-  set is ☐ until the mockup of PJ54 is walked.
+  set was ticked by the owner on 2026-12-07, after the walk of PJ54.
 - **Memory (#138, #139):** a project never reads or writes personal
   memories. Its own memory is the notes, under AI → Memory.
 - **The AI (#140, #141):** each person's own model, or one the owner
@@ -511,8 +630,8 @@ on and wins where `00`–`05` differ.
 **Corrected in the table above:** PJ30 (#3307) and the plan review
 (#3284) are merged.
 
-**Waiting for a tick:** the tabs of #137 before PJ52: the walk of the
-mockup (PJ54) is what ticks them. §0 #145–#147 and the R1 part of #149
+**Ticked on 2026-12-07:** the tabs of #137, by the owner after the walk of
+the mockup (PJ54). §0 #145–#147 and the R1 part of #149
 (`BPROJECTFILES`) were ticked by the owner on 2026-11-30, so PJ49–PJ51
 need nothing more.
 
