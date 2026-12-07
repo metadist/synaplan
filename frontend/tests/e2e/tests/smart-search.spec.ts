@@ -199,6 +199,39 @@ test.describe('@ci Smart Search', () => {
     })
   })
 
+  test.describe('a setting under More settings', () => {
+    test.beforeEach(async ({ page }) => {
+      await login(page, CREDENTIALS.getAdminCredentials())
+    })
+
+    // The hit links the backend tab (`tab=outbound`); the page shows that
+    // section as `more_outbound`. System configuration stays mounted, so the
+    // link is resolved by the page, not by the route guard.
+    test('opens its tab while System configuration is on screen', async ({ page }) => {
+      await page.goto('/admin/config?tab=auth')
+      await expect(page.locator(selectors.admin.configTab('auth'))).toBeVisible({
+        timeout: TIMEOUTS.STANDARD,
+      })
+
+      await openPalette(page)
+      await search(page, 'EGRESS_MODE')
+      const row = page
+        .locator(S.group('setting'))
+        .locator(S.row('setting'))
+        .filter({ hasText: 'EGRESS_MODE' })
+      await expect(row).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+      await row.click()
+
+      await expect(page.locator(selectors.admin.configTab('more_outbound'))).toBeVisible({
+        timeout: TIMEOUTS.STANDARD,
+      })
+      await expect(page.locator(selectors.admin.configTab('auth'))).toHaveCount(0)
+      await expect(page.locator(selectors.admin.configFieldHighlighted)).toContainText(
+        'EGRESS_MODE'
+      )
+    })
+  })
+
   test.describe('next to other dialogs', () => {
     let chatId: string | null = null
 

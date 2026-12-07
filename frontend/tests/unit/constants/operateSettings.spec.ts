@@ -67,6 +67,8 @@ describe('resolveConfigDeepLink', () => {
     ['routing', 'conversation_summary', '/admin/setup', 'behavior'],
     ['routing', 'tools', '/admin/config', 'tools'],
     ['routing', 'saved_tasks', '/admin/config', 'tools'],
+    ['outbound', 'policy', '/admin/config', 'more_outbound'],
+    ['outbound', undefined, '/admin/config', 'more_outbound'],
   ])('%s / %s lands on %s?tab=%s', (tab, section, path, target) => {
     expect(resolveConfigDeepLink(tab, section)).toEqual({ path, tab: target })
   })
@@ -76,6 +78,8 @@ describe('resolveConfigDeepLink', () => {
     ['features', undefined],
     ['tools', 'compute'],
     ['web_search', 'brave'],
+    ['auth', 'google'],
+    ['more_outbound', 'policy'],
     [undefined, undefined],
   ])('leaves %s / %s where it is', (tab, section) => {
     expect(resolveConfigDeepLink(tab, section)).toBeNull()
