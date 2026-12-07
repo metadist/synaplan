@@ -8,7 +8,8 @@ import {
   toSearchResult,
   useRemoteSearch,
 } from '@/composables/search/useRemoteSearch'
-import { boostRecent, type SearchScope } from '@/composables/search/useSmartSearch'
+import { boostRecent } from '@/composables/search/groupOrder'
+import type { SearchScope } from '@/composables/search/useSmartSearch'
 import type { SearchResult } from '@/composables/search/types'
 
 const searchEverything = vi.fn()

@@ -274,6 +274,12 @@
       "adminOnlyHint": "Solo los administradores pueden abrirlo.",
       "emptyHint": "Escribe lo que buscas: una página, un ajuste, un chat o algo dentro de tus archivos.",
       "noResults": "Nada coincide con «{query}». Pregunta a la IA en un chat nuevo.",
+      "minChars": "Escribe al menos {count} caracteres para buscar.",
+      "scopeHint": {
+        "command": "Escribe la acción que quieres, por ejemplo «oscuro» o «chat nuevo».",
+        "setting": "Escribe el ajuste que buscas, por ejemplo «idioma» o «contraseña».",
+        "file": "Escribe el nombre de un archivo o palabras de dentro de tus archivos."
+      },
       "askInChat": "Preguntar en el chat: «{query}»",
       "ai": {
         "ask": "Preguntar a la IA qué resultado encaja",

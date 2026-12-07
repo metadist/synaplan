@@ -275,6 +275,12 @@
       "adminOnlyHint": "Seuls les administrateurs peuvent l’ouvrir.",
       "emptyHint": "Tapez ce que vous cherchez : une page, un réglage, un chat ou un contenu de vos fichiers.",
       "noResults": "Aucun résultat pour « {query} ». Posez plutôt la question à l’IA dans un nouveau chat.",
+      "minChars": "Tapez au moins {count} caractères pour lancer la recherche.",
+      "scopeHint": {
+        "command": "Tapez l’action voulue, par exemple « sombre » ou « nouveau chat ».",
+        "setting": "Tapez le réglage que vous cherchez, par exemple « langue » ou « mot de passe ».",
+        "file": "Tapez un nom de fichier ou des mots contenus dans vos fichiers."
+      },
       "askInChat": "Demander dans le chat : « {query} »",
       "ai": {
         "ask": "Demander à l’IA quel résultat convient",

@@ -5,6 +5,7 @@ import { saveOrDownloadBlob } from './api/nativeDownload'
 import { isNativeApp } from './api/nativeRuntime'
 import { getNativeAccessToken } from './api/nativeAuth'
 import { fileSourceSchema, type FileSource } from './fileSources'
+import { forgetSearchRecent } from '@/composables/search/useSearchRecents'
 
 export type UploadCheckReason =
   | 'rate_limit_exceeded'
@@ -755,18 +756,14 @@ export const acceptIncomingBulk = async (
   return response.data
 }
 
-/**
- * Delete a file
- *
- * @param fileId File ID to delete
- * @returns Success response
- */
+/** Deletes a file and drops it from the search palette's recently opened list. */
 export const deleteFile = async (
   fileId: number
 ): Promise<{ success: boolean; message: string }> => {
   const response = await api.delete<{ success: boolean; message: string }>(
     `/api/v1/files/${fileId}`
   )
+  forgetSearchRecent(`file:${fileId}`)
   return response.data
 }
 
