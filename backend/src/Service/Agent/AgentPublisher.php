@@ -59,7 +59,9 @@ final readonly class AgentPublisher
                 throw new \RuntimeException('Failed to persist assistant version');
             }
             $agent->setPublishedVersionId($versionId);
-            $agent->setStatus(Agent::STATUS_PUBLISHED);
+            if (!$agent->isPaused()) {
+                $agent->setStatus(Agent::STATUS_PUBLISHED);
+            }
             $this->agents->save($agent);
         });
 

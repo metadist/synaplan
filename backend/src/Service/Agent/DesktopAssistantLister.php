@@ -33,7 +33,7 @@ final readonly class DesktopAssistantLister
         $out = [];
 
         foreach ($this->agents->listOwned($userId) as $agent) {
-            if ($agent->isArchived()) {
+            if ($agent->isArchived() || $agent->isPaused()) {
                 continue;
             }
             $out[] = $this->view($agent, true);
@@ -46,7 +46,7 @@ final readonly class DesktopAssistantLister
             }
             $id = (int) $row['card']->id;
             $agent = $this->access->find($id);
-            if (!$agent instanceof Agent || $agent->isArchived() || $agent->getOwnerId() === $userId) {
+            if (!$agent instanceof Agent || $agent->isArchived() || $agent->isPaused() || $agent->getOwnerId() === $userId) {
                 continue;
             }
             if (!$agent->hasPublishedVersion()) {
@@ -68,7 +68,7 @@ final readonly class DesktopAssistantLister
         } catch (\Throwable) {
             return null;
         }
-        if ($agent->isArchived()) {
+        if ($agent->isArchived() || $agent->isPaused()) {
             return null;
         }
 

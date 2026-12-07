@@ -49,7 +49,7 @@ final readonly class WidgetAgentRuntime
         try {
             $this->access->require($owner, $agentId, Permission::Use);
             $agent = $this->agents->find($agentId);
-            if (!$agent instanceof Agent || $agent->isArchived() || !$agent->hasPublishedVersion()) {
+            if (!$agent instanceof Agent || $agent->isArchived() || $agent->isPaused() || !$agent->hasPublishedVersion()) {
                 throw AgentNotAccessibleException::forId($agentId);
             }
             unset($options['fixed_task_prompt']);

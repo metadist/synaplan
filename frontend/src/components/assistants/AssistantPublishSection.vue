@@ -67,6 +67,24 @@
         v-if="store.current?.status === 'published'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
+        data-testid="btn-pause-assistant"
+        @click="onPause"
+      >
+        {{ $t('assistants.pause') }}
+      </button>
+      <button
+        v-if="store.current?.status === 'paused'"
+        type="button"
+        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
+        data-testid="btn-resume-assistant"
+        @click="onResume"
+      >
+        {{ $t('assistants.resume') }}
+      </button>
+      <button
+        v-if="store.current?.status === 'published' || store.current?.status === 'paused'"
+        type="button"
+        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
         data-testid="btn-archive-assistant"
         @click="onArchive"
       >
@@ -207,6 +225,7 @@ const resourceId = computed(() => String(store.current?.id ?? ''))
 const statusLabel = computed(() => {
   const status = store.current?.status
   if (status === 'published') return t('assistants.statusPublished')
+  if (status === 'paused') return t('assistants.statusPaused')
   if (status === 'archived') return t('assistants.statusArchived')
   return t('assistants.statusDraft')
 })
@@ -338,6 +357,35 @@ async function onPublish(): Promise<void> {
     error(t('assistants.publishFailed'))
   } finally {
     publishing.value = false
+  }
+}
+
+async function onPause(): Promise<void> {
+  const id = store.current?.id
+  if (id == null) return
+  const ok = await confirm({
+    title: t('assistants.pause'),
+    message: t('assistants.pauseConfirm'),
+  })
+  if (!ok) return
+  try {
+    await agentsApi.update(id, { status: 'paused' })
+    await store.load(id)
+    success(t('assistants.pauseSuccess'))
+  } catch {
+    error(t('assistants.archiveFailed'))
+  }
+}
+
+async function onResume(): Promise<void> {
+  const id = store.current?.id
+  if (id == null) return
+  try {
+    await agentsApi.update(id, { status: 'published' })
+    await store.load(id)
+    success(t('assistants.resumeSuccess'))
+  } catch {
+    error(t('assistants.archiveFailed'))
   }
 }
 

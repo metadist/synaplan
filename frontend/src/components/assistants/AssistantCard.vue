@@ -20,6 +20,9 @@
           <span v-if="card.status === 'archived'" data-testid="badge-card-archived">
             · {{ $t('assistants.archivedBadge') }}</span
           >
+          <span v-else-if="card.status === 'paused'" data-testid="badge-card-paused">
+            · {{ $t('assistants.pausedBadge') }}</span
+          >
           <span v-else-if="card.status === 'draft'" data-testid="badge-card-draft">
             · {{ $t('assistants.statusDraft') }}</span
           >
@@ -34,7 +37,12 @@
         type="button"
         class="btn-primary px-4 py-2.5 rounded-xl text-sm font-medium"
         data-testid="btn-assistant-start-chat"
-        :disabled="cardId == null || card.canStartChat === false || card.status === 'archived'"
+        :disabled="
+          cardId == null ||
+          card.canStartChat === false ||
+          card.status === 'archived' ||
+          card.status === 'paused'
+        "
         @click="emitStartChat"
       >
         {{ $t('assistants.startChat') }}

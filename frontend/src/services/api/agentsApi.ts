@@ -58,7 +58,7 @@ export interface AgentWritePayload {
   promptId?: number
   draft?: AgentDraft
   routable?: boolean
-  status?: 'archived' | 'published'
+  status?: 'archived' | 'paused' | 'published'
 }
 
 export function agentFieldPath(error: unknown): string | null {

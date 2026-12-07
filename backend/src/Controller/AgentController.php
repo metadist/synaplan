@@ -367,7 +367,7 @@ final class AgentController extends AbstractController
     #[OA\Patch(
         path: '/api/v1/agents/{id}',
         summary: 'Update an assistant',
-        description: 'Partial update for the owner or an IAM editor. status archived|published is owner-only. When draft is sent it is validated as a whole agent.v1 document.',
+        description: 'Partial update for the owner or an IAM editor. status archived|paused|published is owner-only. When draft is sent it is validated as a whole agent.v1 document.',
         tags: ['Agents'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         requestBody: new OA\RequestBody(
@@ -378,7 +378,7 @@ final class AgentController extends AbstractController
                 new OA\Property(property: 'icon', type: 'string'),
                 new OA\Property(property: 'draft', ref: new Model(type: AgentDefinitionV1::class)),
                 new OA\Property(property: 'routable', type: 'boolean'),
-                new OA\Property(property: 'status', type: 'string', enum: ['archived', 'published']),
+                new OA\Property(property: 'status', type: 'string', enum: ['archived', 'paused', 'published']),
             ])
         ),
         responses: [

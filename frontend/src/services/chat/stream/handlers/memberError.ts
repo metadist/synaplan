@@ -227,6 +227,7 @@ export const memberErrorHandler: StreamStatusHandler<MemberTurn> = (data, turn) 
   if (data.code === 'auth_required') return endAsFailure(data, turn.t('chatError.busyAuth'), turn)
   if (data.code === 'rate_limited') return endAsFailure(data, turn.t('chatError.busyLimit'), turn)
   if (data.code === 'server_error') return endAsFailure(data, turn.t('chatError.busyServer'), turn)
+  if (data.code === 'agent_paused') return endAsFailure(data, turn.t('assistants.pausedReply'), turn)
 
   if (isRecoverableStreamError(data) && finishedOnTransportDrop(turn)) return
   applyFailureDetails(data, turn)

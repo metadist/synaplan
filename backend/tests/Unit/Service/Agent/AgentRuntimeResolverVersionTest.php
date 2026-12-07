@@ -18,6 +18,7 @@ use App\Service\Agent\AgentRuntimeResolver;
 use App\Service\Agent\Definition\AgentDefinition;
 use App\Service\Agent\Definition\AgentDefinitionValidator;
 use App\Service\Agent\Exception\AgentArchivedException;
+use App\Service\Agent\Exception\AgentPausedException;
 use App\Service\Agent\Exception\AgentNotAccessibleException;
 use App\Service\Agent\Policy\LegacyFlagToolPolicy;
 use App\Service\ModelConfigService;
@@ -99,6 +100,18 @@ final class AgentRuntimeResolverVersionTest extends TestCase
 
         $this->expectException(AgentArchivedException::class);
         $this->resolver->resolve(7, $this->user(9), false, null);
+    }
+
+    public function testPausedChatDoesNotContinue(): void
+    {
+        $agent = $this->publishedAgent();
+        $agent->setStatus(Agent::STATUS_PAUSED);
+        $this->agents->method('find')->willReturn($agent);
+        $this->access->method('can')->willReturn(true);
+        $this->metas->method('chatHasAgent')->willReturn(true);
+
+        $this->expectException(AgentPausedException::class);
+        $this->resolver->resolve(7, $this->user(9), false, 55);
     }
 
     public function testArchivedExistingChatContinues(): void

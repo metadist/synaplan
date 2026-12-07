@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\SavedTask;
 
+use App\Entity\Agent;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\Prompt;
@@ -83,12 +84,7 @@ final readonly class SavedTaskRunner
             throw new SavedTaskNotFoundException();
         }
 
-        $user = $this->users->find($ownerId);
-        if (!$user instanceof User || !$user->isActive()) {
-            $task->setEnabled(false);
-            $this->tasks->save($task);
-            throw new SavedTaskDisabledException('This account cannot run Saved Tasks');
-        }
+        $user = $this->ownerWhoCanRun($task, $ownerId);
 
         $run = new SavedTaskRun((int) $task->getId(), $trigger);
         $this->runs->save($run);
@@ -266,6 +262,26 @@ final readonly class SavedTaskRunner
         $options['allow_unattended'] = $task->allowsUnattended();
 
         return $options;
+    }
+
+    private function ownerWhoCanRun(SavedTask $task, int $ownerId): User
+    {
+        $agent = $this->em->getRepository(Agent::class)->findOneBy([
+            'promptId' => $task->getPromptId(),
+            'ownerId' => $ownerId,
+        ]);
+        if ($agent instanceof Agent && $agent->isPaused()) {
+            throw new SavedTaskDisabledException('This agent is paused.');
+        }
+
+        $user = $this->users->find($ownerId);
+        if (!$user instanceof User || !$user->isActive()) {
+            $task->setEnabled(false);
+            $this->tasks->save($task);
+            throw new SavedTaskDisabledException('This account cannot run Saved Tasks');
+        }
+
+        return $user;
     }
 
     /**
