@@ -11,7 +11,9 @@ import { useSearchRecents } from './useSearchRecents'
 import { useRemoteSearch } from './useRemoteSearch'
 import { useSearchInterpret } from './useSearchInterpret'
 import { buildBestAction } from './bestAction'
-import { isExactMatch, orderKinds } from './groupOrder'
+import { rankGroups } from './groupOrder'
+import { isOwnSettingsRoute } from './settingsDestinations'
+import { useForgetGoneChats } from './forgetGoneChats'
 import type { SearchGroup, SearchKind, SearchResult } from './types'
 
 const MAX_PER_GROUP = 6
@@ -32,17 +34,31 @@ export function parseScope(raw: string): { scope: SearchScope; text: string } {
 }
 
 /**
- * Stable re-order that lifts recently opened items to the top of their
- * group, most recent first; everything else keeps its ranked order. An
- * exact match of the query stays above them all.
+ * Local hits for a query: pages and commands, `>` only commands, `#` only
+ * the person's own settings pages (admins also get the system settings
+ * from the server, in their own group), `@` none (files live on the
+ * server). An empty `>` or `#` lists everything it covers.
  */
-export function boostRecent(items: SearchResult[], recentIds: string[], text = ''): SearchResult[] {
-  const rank = new Map(recentIds.map((id, index) => [id, index]))
-  const exact = (item: SearchResult) => (isExactMatch(item, text) ? 0 : 1)
-  return items
-    .map((item, index) => ({ item, index, recent: rank.get(item.id) ?? Number.MAX_SAFE_INTEGER }))
-    .sort((a, b) => exact(a.item) - exact(b.item) || a.recent - b.recent || a.index - b.index)
-    .map((entry) => entry.item)
+export function localMatches(
+  index: LocalSearchIndex,
+  entries: LocalEntry[],
+  scope: SearchScope,
+  text: string
+): SearchResult[] {
+  const inScope = (entry: LocalEntry) =>
+    scope === 'all' ||
+    (scope === 'command' && entry.result.kind === 'command') ||
+    (scope === 'setting' && isOwnSettingsRoute(entry.result.route))
+  if (scope === 'file' || (text === '' && scope === 'all')) return []
+  if (text === '') return entries.filter(inScope).map((entry) => entry.result)
+  const byId = new Map(entries.filter(inScope).map((entry) => [entry.result.id, entry.result]))
+  return index
+    .search(text, (id) => byId.has(id))
+    .map((hit): SearchResult | null => {
+      const result = byId.get(hit.id)
+      return result ? { ...result, score: hit.score } : null
+    })
+    .filter((result): result is SearchResult => result !== null)
 }
 
 export function useSmartSearch(isOpen: Ref<boolean>, onClose: () => void) {
@@ -54,6 +70,7 @@ export function useSmartSearch(isOpen: Ref<boolean>, onClose: () => void) {
   const { entries: pageEntries } = usePageSources()
   const { entries: commandEntries, prefillChat } = useCommandSources()
   const { recents, remember } = useSearchRecents()
+  useForgetGoneChats()
 
   const localEntries = computed<LocalEntry[]>(() => [...commandEntries.value, ...pageEntries.value])
   const localById = computed(
@@ -73,23 +90,9 @@ export function useSmartSearch(isOpen: Ref<boolean>, onClose: () => void) {
   const parsed = computed(() => parseScope(query.value))
   const remote = useRemoteSearch(parsed, isOpen)
 
-  const localResults = computed<SearchResult[]>(() => {
-    const { scope, text } = parsed.value
-    if (text === '' || scope === 'setting' || scope === 'file') {
-      if (scope === 'command' && text === '') {
-        return commandEntries.value.map((entry) => entry.result)
-      }
-      return []
-    }
-    return index
-      .search(text)
-      .map((hit): SearchResult | null => {
-        const result = localById.value.get(hit.id)
-        return result ? { ...result, score: hit.score } : null
-      })
-      .filter((result): result is SearchResult => result !== null)
-      .filter((result) => scope === 'all' || result.kind === 'command')
-  })
+  const localResults = computed<SearchResult[]>(() =>
+    localMatches(index, localEntries.value, parsed.value.scope, parsed.value.text)
+  )
 
   const askResult = computed<SearchResult | null>(() => {
     const text = parsed.value.text
@@ -187,11 +190,9 @@ export function useSmartSearch(isOpen: Ref<boolean>, onClose: () => void) {
     }
     const limit = parsed.value.scope === 'all' ? MAX_PER_GROUP : MAX_SCOPED
     const recentIds = recents.value.map((recent) => recent.id)
-    const ranked: SearchGroup[] = orderKinds(byKind, parsed.value.text).map((kind) => ({
-      key: kind,
-      label: groupLabel(kind),
-      items: boostRecent(byKind.get(kind) ?? [], recentIds, parsed.value.text).slice(0, limit),
-    }))
+    const ranked: SearchGroup[] = rankGroups(byKind, recentIds, parsed.value.text).map(
+      ({ kind, items }) => ({ key: kind, label: groupLabel(kind), items: items.slice(0, limit) })
+    )
     return best.value
       ? [
           {

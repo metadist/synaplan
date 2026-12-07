@@ -328,6 +328,12 @@
       "adminOnlyHint": "Nur Admins können das öffnen.",
       "emptyHint": "Tippe, was du suchst: eine Seite, eine Einstellung, einen Chat oder etwas in deinen Dateien.",
       "noResults": "Nichts passt zu „{query}“. Frag stattdessen die KI in einem neuen Chat.",
+      "minChars": "Tippe mindestens {count} Zeichen, um zu suchen.",
+      "scopeHint": {
+        "command": "Tippe die Aktion, die du willst, zum Beispiel „dunkel“ oder „neuer Chat“.",
+        "setting": "Tippe die Einstellung, die du suchst, zum Beispiel „Sprache“ oder „Passwort“.",
+        "file": "Tippe einen Dateinamen oder Wörter aus deinen Dateien."
+      },
       "askInChat": "Im Chat fragen: „{query}“",
       "ai": {
         "ask": "Die KI fragen, welcher Treffer passt",

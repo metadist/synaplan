@@ -275,6 +275,12 @@
       "adminOnlyHint": "Only admins can open this.",
       "emptyHint": "Type what you are looking for: a page, a setting, a chat, or something inside your files.",
       "noResults": "Nothing matches “{query}”. Ask the AI in a new chat instead.",
+      "minChars": "Type at least {count} characters to search.",
+      "scopeHint": {
+        "command": "Type the action you want, for example “dark” or “new chat”.",
+        "setting": "Type the setting you are looking for, for example “language” or “password”.",
+        "file": "Type a file name or words from inside your files."
+      },
       "askInChat": "Ask in chat: “{query}”",
       "ai": {
         "ask": "Ask the AI which result fits",

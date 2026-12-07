@@ -1,12 +1,13 @@
 import { computed, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { RemoteStatus } from './useRemoteSearch'
+import { REMOTE_MIN_CHARS, type RemoteStatus } from './useRemoteSearch'
 import type { AiStatus } from './useSearchInterpret'
 import type { SearchScope } from './useSmartSearch'
 
 /**
- * The one-sentence lines above the results: what to type, "nothing found",
- * and how the server tiers answered (U8 — never a silent gap).
+ * The one-sentence lines above the results: what to type (also after a bare
+ * `>`, `#` or `@`), "nothing found" only once the server was asked, and how
+ * the server tiers answered (U8 — never a silent gap).
  */
 export function usePaletteStatus(state: {
   parsed: Ref<{ scope: SearchScope; text: string }>
@@ -21,12 +22,18 @@ export function usePaletteStatus(state: {
 
   const statusText = computed(() => {
     const { scope, text } = state.parsed.value
-    if (text === '' && scope === 'all') return t('search.palette.emptyHint')
-    if (text !== '' && !state.hasMatches.value) {
-      if (state.remoteStatus.value === 'loading') return t('search.palette.remote.searching')
-      return t('search.palette.noResults', { query: text })
+    if (text === '') {
+      return scope === 'all'
+        ? t('search.palette.emptyHint')
+        : t(`search.palette.scopeHint.${scope}`)
     }
-    return ''
+    if (state.hasMatches.value) return ''
+    if (state.remoteStatus.value === 'loading') return t('search.palette.remote.searching')
+    // Commands are all local; anything else was not asked of the server yet.
+    if (scope !== 'command' && text.length < REMOTE_MIN_CHARS) {
+      return t('search.palette.minChars', { count: REMOTE_MIN_CHARS })
+    }
+    return t('search.palette.noResults', { query: text })
   })
 
   const remoteNote = computed(() => {

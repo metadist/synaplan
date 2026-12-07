@@ -11,6 +11,11 @@ import type { Destination } from './pageSources'
  */
 const LEFT_OUT = new Set(['profile', 'delete'])
 
+/** The person's own settings pages: what `#` finds for everyone. */
+export function isOwnSettingsRoute(route: string | undefined): boolean {
+  return route === '/settings' || route?.startsWith('/settings/') === true
+}
+
 /**
  * Preferences plus one palette page per other settings section. A bare
  * `/settings` opens Profile, so a word for the theme, the language or the

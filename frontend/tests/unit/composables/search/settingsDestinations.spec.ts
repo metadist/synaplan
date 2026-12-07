@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { settingsRoutes } from '@/router/settingsRoutes'
 import { usePageSources, type LocalEntry } from '@/composables/search/pageSources'
 import { LocalSearchIndex } from '@/composables/search/localIndex'
+import { localMatches } from '@/composables/search/useSmartSearch'
 
 vi.mock('@/composables/useNavItems', async () => {
   const { computed, ref } = await import('vue')
@@ -81,4 +82,39 @@ describe('settings pages in the palette', () => {
       expect(index.search(query)[0]?.id).toBe('page:/settings')
     }
   )
+})
+
+describe('`#` for a member', () => {
+  const settingIds = (text: string) =>
+    localMatches(index, entries, 'setting', text).map((result) => result.id)
+
+  it.each([
+    ['password', 'page:/settings/security'],
+    ['language', 'page:/settings/appearance'],
+    ['sprache', 'page:/settings/appearance'],
+  ])('finds the own settings page for "%s"', (text, id) => {
+    expect(settingIds(text)[0]).toBe(id)
+  })
+
+  it('lists every own settings page for a bare # and nothing else', () => {
+    expect(settingIds('')).toEqual([
+      'page:/settings',
+      'page:/settings/appearance',
+      'page:/settings/chat',
+      'page:/settings/data',
+      'page:/settings/security',
+      'page:/settings/legal',
+    ])
+  })
+
+  it('leaves out pages that are not settings', () => {
+    expect(localMatches(index, entries, 'all', 'statistics').map((r) => r.id)).toContain(
+      'page:/statistics'
+    )
+    expect(settingIds('statistics')).toEqual([])
+  })
+
+  it('finds nothing locally for @, files live on the server', () => {
+    expect(localMatches(index, entries, 'file', 'password')).toEqual([])
+  })
 })

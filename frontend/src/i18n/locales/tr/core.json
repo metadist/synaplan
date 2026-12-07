@@ -274,6 +274,12 @@
       "adminOnlyHint": "Bunu yalnızca yöneticiler açabilir.",
       "emptyHint": "Ne aradığını yaz: bir sayfa, bir ayar, bir sohbet ya da dosyalarındaki bir içerik.",
       "noResults": "“{query}” ile eşleşen bir şey yok. Bunun yerine yeni bir sohbette yapay zekâya sor.",
+      "minChars": "Aramak için en az {count} karakter yaz.",
+      "scopeHint": {
+        "command": "İstediğin eylemi yaz, örneğin “koyu” ya da “yeni sohbet”.",
+        "setting": "Aradığın ayarı yaz, örneğin “dil” ya da “şifre”.",
+        "file": "Bir dosya adı ya da dosyalarındaki kelimeleri yaz."
+      },
       "askInChat": "Sohbette sor: “{query}”",
       "ai": {
         "ask": "Hangi sonucun uyduğunu AI'ya sor",
