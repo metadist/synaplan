@@ -226,7 +226,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
         // Multi-task planner prompt (tools:plan): return a schema-valid task plan.
         // Deterministic so E2E can exercise the multi-node DAG + task cards.
         if (str_contains($systemContent, 'Multi-Task Planner')) {
-            return $this->mockTaskPlan($userContent, $schema);
+            return TestMcpFetchPlan::answer($userContent, $systemContent) ?? $this->mockTaskPlan($userContent, $schema);
         }
 
         // Search palette AI tier (tools:smart_search). Checked before the
@@ -548,7 +548,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
      */
     private function needsMultiStepPlan(string $text, string $systemContent = ''): bool
     {
-        return $this->isSummarizeTranslateRequest($text) || $this->isWebSearchPlanRequest($text) || ConnectedSystemSortVote::matches($text, $systemContent);
+        return $this->isSummarizeTranslateRequest($text) || $this->isWebSearchPlanRequest($text) || TestMcpFetchPlan::matches($text) || ConnectedSystemSortVote::matches($text, $systemContent);
     }
 
     private function isSummarizeTranslateRequest(string $text): bool

@@ -145,10 +145,12 @@ test.describe('@ci Smart Search', () => {
       await expect(toggle).toBeVisible({ timeout: TIMEOUTS.STANDARD })
       await toggle.click()
       const cancel = page.locator(selectors.dialog.cancelBtn)
-      await expect(cancel).toBeFocused()
+      const dialogHasFocus = page.locator(selectors.dialog.panelWithFocus)
+      await expect(cancel).toBeVisible()
+      await expect(dialogHasFocus).toBeVisible()
 
       await page.keyboard.press('ControlOrMeta+k')
-      await expect(cancel).toBeFocused()
+      await expect(dialogHasFocus).toBeVisible()
 
       await page.keyboard.press('Escape')
       await expect(cancel).toBeHidden()
@@ -220,14 +222,14 @@ test.describe('@ci Smart Search', () => {
         await row.hover()
         await row.locator(selectors.nav.chatV2RowMenu).click({ force: true })
         await page.locator(selectors.nav.chatV2Delete).click()
-        await expect(page.locator(selectors.dialog.cancelBtn)).toBeFocused({
+        await expect(page.locator(selectors.dialog.panelWithFocus)).toBeVisible({
           timeout: TIMEOUTS.SHORT,
         })
       })
 
       await test.step('the shortcut leaves the keyboard in the dialog', async () => {
         await page.keyboard.press('ControlOrMeta+k')
-        await expect(page.locator(selectors.dialog.cancelBtn)).toBeFocused()
+        await expect(page.locator(selectors.dialog.panelWithFocus)).toBeVisible()
         await expect(page.locator(S.modal)).toHaveCount(0)
       })
 

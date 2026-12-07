@@ -236,21 +236,34 @@ echo "  OpenCloud client: ${OC_CLIENT_ID}"
 echo "  Token exchange client: ${EXCHANGE_CLIENT_ID}"
 
 # --- OpenCloud's MCP server (PLATFORM_LINKS_OIDC_CLOUD_MCP_URL) ---
-# Synaplan sends the server the identity provider token of the person who is
-# signed in. The server takes a token that names its own address, and
-# exchanges it for a token for OpenCloud with its own client (opencloud-mcp,
-# standard token exchange, RFC 8693).
+# Synaplan sends the server the token of the person who is signed in. The
+# server takes a token that names its client (opencloud-mcp) as audience, and
+# exchanges it for a token for OpenCloud with that client (standard token
+# exchange v2, RFC 8693).
 #
-# MCP names the server a token is for with the `resource` parameter (RFC 8707).
-# Keycloak ignores it unless the experimental feature resource-indicators is
-# on, so the audiences are fixed by mappers on Synaplan's client: the server's
-# address, which the server checks, and the server's client, which Keycloak
-# wants before that client may exchange the token.
+# Strict on purpose, like a production realm: no audience mappers, and no
+# client that sees every role of a person (fullScopeAllowed off). Who may use
+# what is a role, and a client sees a role only through a client scope that
+# the role's owner defines next to its own client:
+#
+#   opencloud/user      the person may use OpenCloud; client scope "opencloud"
+#   opencloud-mcp/user  the person may use the MCP server; client scope
+#                       "opencloud-mcp"
+#
+# Keycloak's Audience Resolve (client scope roles) names a client in a token
+# when the token carries a role of it. So Synaplan's tokens name opencloud-mcp
+# (Synaplan has the scope opencloud-mcp), and the exchanged token names
+# opencloud (opencloud-mcp has the scope opencloud). A person without
+# opencloud-mcp/user gets a token without it, and Keycloak refuses the
+# exchange ("Client is not within the token audience"). OpenCloud takes only
+# tokens for itself (PROXY_OIDC_AUDIENCES in docker-compose.yml).
+#
+# Every person of this dev realm gets both roles (default roles). In a real
+# realm a group carries them.
 #
 # opencloud-mcp then runs with:
 #   OPENCLOUD_MCP_OIDC_CLIENT_ID=opencloud-mcp
 #   OPENCLOUD_MCP_OIDC_CLIENT_SECRET=<KC_OC_MCP_CLIENT_SECRET>
-#   OPENCLOUD_MCP_RESOURCE=<KC_OC_MCP_RESOURCE>
 #   OPENCLOUD_MCP_OIDC_EXCHANGE_AUDIENCE=opencloud
 #   OPENCLOUD_MCP_OIDC_EXCHANGE_SCOPE="openid profile email"
 # The scope matters: without openid in the exchanged token Keycloak's userinfo
@@ -259,7 +272,24 @@ echo "  Token exchange client: ${EXCHANGE_CLIENT_ID}"
 
 OC_MCP_CLIENT_ID="${KC_OC_MCP_CLIENT_ID:-opencloud-mcp}"
 OC_MCP_CLIENT_SECRET="${KC_OC_MCP_CLIENT_SECRET:-opencloud-mcp-secret}"
-OC_MCP_RESOURCE="${KC_OC_MCP_RESOURCE:-${OC_ORIGIN}/mcp}"
+
+# A client role "user" of a client, a client scope of the same name that
+# carries it, and the role among the realm's default roles. Prints the scope's
+# id.
+role_scope() {
+  local client_uuid="$1" name="$2" role_id scope_id
+  $KCADM create "clients/${client_uuid}/roles" -r synaplan -s name=user >/dev/null
+  role_id=$($KCADM get "clients/${client_uuid}/roles/user" -r synaplan --fields id | json_field id)
+  scope_id=$($KCADM create client-scopes -r synaplan -i \
+    -s name="${name}" \
+    -s protocol=openid-connect \
+    -s "description=The role ${name}/user, which names ${name} as audience" \
+    -s 'attributes={"include.in.token.scope":"false","display.on.consent.screen":"false"}')
+  $KCADM create "client-scopes/${scope_id}/scope-mappings/clients/${client_uuid}" -r synaplan \
+    -b "[{\"id\":\"${role_id}\",\"name\":\"user\"}]" >/dev/null
+  $KCADM add-roles -r synaplan --rname default-roles-synaplan --cid "${client_uuid}" --rolename user >/dev/null
+  echo "${scope_id}"
+}
 
 if [ -z "$($KCADM get "clients?clientId=${OC_MCP_CLIENT_ID}" -r synaplan --fields id | json_field id)" ]; then
   # Nobody signs in at this client; it only exchanges tokens.
@@ -271,40 +301,37 @@ if [ -z "$($KCADM get "clients?clientId=${OC_MCP_CLIENT_ID}" -r synaplan --field
     -s standardFlowEnabled=false \
     -s directAccessGrantsEnabled=false \
     -s serviceAccountsEnabled=false \
+    -s fullScopeAllowed=false \
     -s 'attributes={"standard.token.exchange.enabled":"true"}'
 
   OC_MCP_CLIENT_UUID=$($KCADM get "clients?clientId=${OC_MCP_CLIENT_ID}" -r synaplan --fields id | json_field id)
 
-  # The exchanged token is built from this client's mappers: OpenCloud's
-  # client has to be an audience it can name.
-  $KCADM create "clients/${OC_MCP_CLIENT_UUID}/protocol-mappers/models" -r synaplan \
-    -s name=opencloud-audience \
-    -s protocol=openid-connect \
-    -s protocolMapper=oidc-audience-mapper \
-    -s 'config."included.client.audience"='"${OC_CLIENT_ID}" \
-    -s 'config."access.token.claim"=true' \
-    -s 'config."id.token.claim"=false'
+  OC_SCOPE_ID=$(role_scope "${OC_CLIENT_UUID}" "${OC_CLIENT_ID}")
+  OC_MCP_SCOPE_ID=$(role_scope "${OC_MCP_CLIENT_UUID}" "${OC_MCP_CLIENT_ID}")
 
-  $KCADM create "clients/${SYNAPLAN_CLIENT_UUID}/protocol-mappers/models" -r synaplan \
-    -s name=opencloud-mcp-resource \
-    -s protocol=openid-connect \
-    -s protocolMapper=oidc-audience-mapper \
-    -s 'config."included.custom.audience"='"${OC_MCP_RESOURCE}" \
-    -s 'config."access.token.claim"=true' \
-    -s 'config."id.token.claim"=false'
+  # The exchanged token is built from this client's scopes: with "opencloud"
+  # it carries the role, and so OpenCloud as its audience.
+  $KCADM update "clients/${OC_MCP_CLIENT_UUID}/default-client-scopes/${OC_SCOPE_ID}" -r synaplan
 
-  $KCADM create "clients/${SYNAPLAN_CLIENT_UUID}/protocol-mappers/models" -r synaplan \
-    -s name=opencloud-mcp-audience \
-    -s protocol=openid-connect \
-    -s protocolMapper=oidc-audience-mapper \
-    -s 'config."included.client.audience"='"${OC_MCP_CLIENT_ID}" \
-    -s 'config."access.token.claim"=true' \
-    -s 'config."id.token.claim"=false'
+  # OpenCloud's own client sees only its own roles; its tokens name it through
+  # the mapper above.
+  $KCADM update "clients/${OC_CLIENT_UUID}" -r synaplan -s fullScopeAllowed=false
+
+  # Synaplan's client: the scope of the MCP server, and the realm roles
+  # Synaplan reads (OIDC_ADMIN_ROLES) or needs for a refresh token
+  # (offline_access in OIDC_SCOPES).
+  $KCADM update "clients/${SYNAPLAN_CLIENT_UUID}/default-client-scopes/${OC_MCP_SCOPE_ID}" -r synaplan
+  for role in administrator offline_access; do
+    ROLE_ID=$($KCADM get "roles/${role}" -r synaplan --fields id | json_field id)
+    $KCADM create "clients/${SYNAPLAN_CLIENT_UUID}/scope-mappings/realm" -r synaplan \
+      -b "[{\"id\":\"${ROLE_ID}\",\"name\":\"${role}\"}]"
+  done
+  $KCADM update "clients/${SYNAPLAN_CLIENT_UUID}" -r synaplan -s fullScopeAllowed=false
 fi
 
 echo "OpenCloud MCP server provisioned"
 echo "  Token exchange client: ${OC_MCP_CLIENT_ID}"
-echo "  Resource in Synaplan's tokens: ${OC_MCP_RESOURCE}"
+echo "  Client scopes: ${OC_CLIENT_ID}, ${OC_MCP_CLIENT_ID} (roles ${OC_CLIENT_ID}/user, ${OC_MCP_CLIENT_ID}/user for everyone)"
 
 # --- Cloud apps (cloud file sharing plan, E-3) ---
 # The people the cloud journeys use, the same in every cloud, and the client
