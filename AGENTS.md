@@ -172,7 +172,7 @@ Install host Playwright once: `make -C frontend deps-host`, then
   `docker compose exec -T backend rm -rf var/cache/test`.
 - `Security audit` red without a lockfile change: a new advisory hit `main`.
   Bump only that package in one `fix(deps)` PR off `main`, unless one is
-  open (#3507). Never ignore an advisory.
+  already open. Never ignore an advisory.
 
 ## Do not silence a red check
 
