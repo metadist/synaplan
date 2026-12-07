@@ -4,8 +4,8 @@ Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Re
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
 mit Schrittkarten. Code-Stand: **PJ48–PJ51 sind gemergt** (PJ51 als #3492), dazu
 #3499 (Bibliothek und Datei-Auswahl lesen wieder Dateien mit Projekt-Herkunft). Alle
-Flags dieses Tracks sind aus. **Nächster Schritt: PJ54 (Mockup), dann PJ52, dann
-PJ53** (Abschnitt 9). Jede Person zahlt ihre eigene Nutzung (§0 #160); das
+Flags dieses Tracks sind aus. **PJ54 (Mockup) ist gebaut und wartet auf den
+Durchgang des Owners; danach PJ52, dann PJ53** (Abschnitt 9). Jede Person zahlt ihre eigene Nutzung (§0 #160); das
 Projektbudget PJ61 und die Beträge pro Chat (PJ14, PJ15) sind gestrichen.
 Die Abschnitte 1, 2 (PJ49–PJ51), 6 (PJ49–PJ51), 8, 9 und 10 sind auf diesem Stand;
 der Rest von 2–7 und 11 beschreibt den Code bis PJ7b und gilt weiter. Geschrieben für
@@ -66,7 +66,8 @@ geteilt: **PJ50a** (#3387) und **PJ50b Teil 1** (#3435) sind gemergt;
 Projekt-Chat ablegt oder erzeugt, gehört zum Projekt; G26, #3492) ist gemergt:
 `ProjectFileIntake` und seine Aufrufstellen stehen in `STATUS.md` unter
 "2026-12-07 — PJ51". Damit sind die Backend-Funktionen von Release 1
-(PJ48–PJ51) gebaut. Offen sind PJ54 (Mockup), PJ52 (Tab "Dateien") und PJ53
+(PJ48–PJ51) gebaut. Das Mockup (PJ54) ist gebaut, sein Durchgang durch den
+Owner steht aus. Offen sind PJ52 (Tab "Dateien") und PJ53
 (Gates auf dem Auslieferungs-Head, Staging, die Migration, die beide Flags
 anschaltet).
 
@@ -106,7 +107,8 @@ anschaltet).
 | PJ50b Teil 2: Sortierer (ein Aufruf je Drop), G27 | gemergt | #3459 |
 | PJ51 Was ein Projekt-Chat ablegt oder erzeugt, gehört zum Projekt (G26) | gemergt | #3492 |
 | Bibliothek und Datei-Auswahl: Herkunft `project_*` gültig, Projektordner ausgeblendet | gemergt | #3499 |
-| PJ54 Mockup, PJ52 Tab "Dateien", PJ53 Flags an | nicht begonnen | — |
+| PJ54 Mockup der Projektseite je Release | gebaut, Durchgang des Owners offen | #3513 |
+| PJ52 Tab "Dateien", PJ53 Flags an | nicht begonnen | — |
 | PJ55–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
 
 ## 2. Bisherige Implementierungen
@@ -608,7 +610,8 @@ Phasenbuchstaben bleiben nur Namen für Schrittgruppen. Kurzfassung:
    gehört zum Projekt (PJ51); das Mockup der Seite (PJ54), dessen Durchgang die Tabs
    aus #137 freigibt; Tab "Dateien" mit Ablegen auf der ganzen Seite (PJ52); dann
    `PROJECTS.ENABLED` und `FILES.MAIL_ENABLED` an (PJ53). Gates G24–G33.
-   **Gemergt: PJ48–PJ51. Offen: PJ54, PJ52, PJ53** (in dieser Reihenfolge).
+   **Gemergt: PJ48–PJ51. PJ54: Mockup gebaut, Durchgang des Owners offen.
+   Offen: PJ52, PJ53** (in dieser Reihenfolge).
 2. **Release 2 — Planen**: PJ29, PJ31, PJ32, PJ33, PJ22 (nur noch die Notizliste
    unter KI → Erinnerungen), PJ42, PJ43, PJ34, dann PJ55 (Board an); danach PJ56
    (Kalenderdateien rein und raus), PJ37 (Kalender-Abo, nutzt den Writer aus PJ56),
@@ -639,20 +642,21 @@ Offene Zeilen in §0 **nicht** selbst entscheiden. Vor PJ49–PJ51: #145–#147 
 #149 (alle vier getickt, Owner, 2026-11-30; #149 nur der R1-Teil). Vor PJ52: die Tabs aus #137, freigegeben durch den Durchgang des Mockups
 (PJ54). Vor PJ56: #149 (`BPROJECTITEMS.BSOURCEUID`) und #150 (`sabre/vobject`).
 
-## 9. Exakt nächster Schritt: PJ54, dann PJ52, dann PJ53
+## 9. Exakt nächster Schritt: Durchgang von PJ54, dann PJ52, dann PJ53
 
 Die Briefs stehen in `04_sprints.md` ("### PJ54", "### PJ52", "### PJ53"), die
 Seite in `06_release_plan.md` §4, die Texte in `02_journeys_and_ui.md` §4.
 
-1. **PJ54 — `docs(planning): mockup of the project page per release`.** Kein
-   Produktcode. `mockups/project-page.html` anpassen: Schalter R1 · R2 · R3, die
-   sechs Tabs, kein "More", keine Preisbeobachtung, keine Kleinanzeigen, zwei
-   Fälle ("Flat in Hamburg", "Demo for Nordwind", §0 #158), hell und dunkel,
-   Telefonbreite mit dem Chat als erstem Tab. Das Mockup selbst im Browser
-   durchklicken (jeder Schalter, jeder Tab, beide Themes, Telefonbreite). **Der
+1. **PJ54 — `docs(planning): mockup of the project page per release`
+   (#3513).** Das Mockup ist gebaut: `mockups/project-page.html` mit den
+   Schaltern R1 · R2 · R3, den zwei Fällen ("Wohnung in Hamburg", "Demo für
+   Nordwind", §0 #158), neu oder gefüllt, hell oder dunkel, und der
+   Telefonbreite mit dem Chat als erstem Tab. Was es zeigt, was fehlt und was
+   durchgeklickt wurde, steht in `STATUS.md` unter "2026-12-07 — PJ54". **Der
    Schritt ist erst fertig, wenn der Owner es durchgegangen ist und die Tabs
-   aus §0 #137 getickt oder geändert hat**; die Antwort kommt in `STATUS.md`.
-   #137 nicht selbst ticken.
+   aus §0 #137 (und die Fälle aus #158) getickt oder geändert hat**; die
+   Antwort kommt in `STATUS.md`. #137 und #158 nicht selbst ticken. Ändert der
+   Owner etwas, zuerst das Mockup und `06` §4 nachziehen, dann PJ52.
 2. **PJ52 — `feat(projects): the Files tab — drop anywhere, groups, preview`.**
    Frontend. Erst starten, wenn #137 für die drei Tabs getickt ist (Stopp-Regel
    im Brief). Tests zuerst (Vitest und Playwright `@ci`, Liste im Brief). Gates

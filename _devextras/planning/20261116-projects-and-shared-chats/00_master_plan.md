@@ -27,8 +27,9 @@ then on.
 **Owner:** product owner.
 **Roadmap:** row 46. Steps `PJ0`–`PJ74`, journeys `J-PJ-1`–`J-PJ-30`.
 **Mockup:** [`mockups/project-page.html`](./mockups/project-page.html), the
-agreed look of the project page (open it in a browser; the bar on top
-switches "new project" / "after two weeks" and light / dark).
+look of the project page per release (open it in a browser; the strip on
+top switches the release R1 · R2 · R3, the two cases of §0 #158, a new or
+a filled project, and light / dark).
 **Binding:** [`docs/UX_CONTRACT.md`](../../../docs/UX_CONTRACT.md) (U1–U12),
 root [`AGENTS.md`](../../../AGENTS.md), and the plans this one builds on:
 row 22 [`20261021-architecture-update`](../20261021-architecture-update/00_master_plan.md)
@@ -137,10 +138,10 @@ J is no longer one step at the end: each release turns its own flags on.
 7. [`04_sprints.md`](./04_sprints.md) — one brief per step.
 8. [`01_research.md`](./01_research.md) — what was read and measured.
 9. [`STATUS.md`](./STATUS.md) — step log.
-10. [`mockups/project-page.html`](./mockups/project-page.html) — the look
-    agreed on 2026-11-26. It still shows a price watch, classified ads, a
-    "More" menu and a second member. The tabs of `06` §4 win; PJ54 brings
-    the mockup in line before PJ52 and PJ32 build the page.
+10. [`mockups/project-page.html`](./mockups/project-page.html) — the page
+    per release, as `06` §4 draws it (PJ54): the flat in Hamburg and the
+    demo for Nordwind, R1 · R2 · R3, light and dark, phone width. §0 #137
+    is ticked by the owner's walk of it.
 
 ## Rules for the AI assistant
 

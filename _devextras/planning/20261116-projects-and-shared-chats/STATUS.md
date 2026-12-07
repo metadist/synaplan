@@ -32,9 +32,95 @@ to them.
 | PJ50b | merged | #3435, #3459 | Two pull requests, agreed with the owner on 2026-12-03. Part 1: media read in the background with the budget as the brake (§0 #146), `…/sources/read`, the capture time, attachments follow their mail. Part 2: the sorter (one call per drop, group and "Read:" line), G27 with its corpus and five recorded runs. See "2026-12-03 — PJ50b part 1" and "2026-12-04 — PJ50b part 2" below. |
 | PJ51 | merged | #3492 | What a project chat drops or makes belongs to the project. Gate G26. Behind `PROJECTS.ENABLED`. See "2026-12-07 — PJ51" below. |
 | Library reads project files | merged | #3499 | Found on the walk of PJ51, already on `main`: the files list failed in the frontend on the source `project_file`, so the library and the chat's file picker stayed empty. The frontend source list follows `File::SOURCES` with a drift test, and folders shaped `project:<uuid>` are hidden in the library and the picker. |
-| PJ52–PJ54 (R1) | not started | — | next: PJ54 (the mockup, walked by the owner, which ticks §0 #137), then PJ52, then PJ53; order and gates in `06` §5 and §6 |
+| PJ54 | mockup built, the owner's walk is open | #3513 | The mockup of the project page per release. §0 #137 and #158 stay ☐ until the owner has walked it. See "2026-12-07 — PJ54" below. |
+| PJ52, PJ53 (R1) | not started | — | PJ52 waits for the owner's walk of PJ54 (§0 #137), then PJ53; order and gates in `06` §5 and §6 |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
+
+---
+
+## 2026-12-07 — PJ54
+
+The mockup of the project page per release (`04` "PJ54", `06` §4). One
+file, `mockups/project-page.html`, no product code, no network, nothing
+stored. Open it in a browser; a reload resets it.
+
+**What it shows**
+
+- A strip on top that is the mockup's own: release R1 · R2 · R3, the two
+  cases of §0 #158 ("Wohnung in Hamburg", "Demo für Nordwind"), a new or a
+  filled project, light or dark. The projects in the panel switch the case
+  too.
+- R1: one column, tabs Chats · Dateien · KI. Files with the search, `Neu`
+  (upload, link, text; create with AI: document, sheet, slides, web page),
+  groups with their "Gelesen:" line, a row's menu with "Verschieben nach …"
+  and a new group, several picked files moved together, "Noch nicht
+  gelesen · Jetzt lesen", the toast "In „…“ einsortiert · Rückgängig", a
+  drop anywhere on the page, and the sentence for a mail program that hands
+  over nothing. "Create" opens a new chat with the sentence started; the
+  result lands under Files.
+- R2: two panes with the divider and `[▣]` on each side. Tabs Übersicht ·
+  Aufgaben · Kalender · Dateien · KI. The overview with the status
+  sentences, "Zum Bestätigen", next tasks and dates; costs and decisions
+  only in the flat, which has some. Tasks and calendar with their input
+  line and pills, "In meinen Kalender", and the "Eingetragen · Rückgängig"
+  line in the chat. KI with Erinnerungen · Anweisungen. The project menu
+  gains "Exportieren".
+- R3: the tab Personen (one row to invite, Inhaber and Mitglied, no
+  levels, §0 #162), KI with Modell, the group chat with `@KI` and "Antwort
+  an …", the locked model at the composer, Aufgaben with Alle · Meine ·
+  Wartet · Erledigt, files with who added them and "Nur du siehst das",
+  "Seit du zuletzt hier warst". No budget for members (§0 #160).
+- Phone width: one column, one strip that scrolls sideways; from R2 on
+  "Chat" is its first tab. No bottom bar.
+- Gone: the "More" menu, the price watch, the classified ads, the mail
+  preview dialog, the kitchen case.
+
+**Not in the mockup:** "Leave project" on a member's own row (the mockup
+has one viewer, the owner of the project), the final set ("Keep in step
+with …", "Close"). Entries that would leave the page (preview, download,
+rename, export, delete project) answer "Im Mockup nur angedeutet."
+
+**Words the copy table (`02` §4) does not have yet**, written here in
+German and open for the walk: Offen · Erledigt · Meine · Wartet (task
+pills), Anstehend · Vergangen (calendar pills), Überfällig · Nächste 7
+Tage · Später (task sections), Inhaber · Mitglied · Entfernen (People),
+"Neue Gruppe …", and the one-sentence empty states of Übersicht, Aufgaben
+and Kalender.
+
+**Walked in the browser** (the built-in browser, the file opened
+directly; clicks, typing and the result checked on the page):
+
+- R1, flat: search and clearing it; every entry of `Neu`; row menu, move
+  and undo; three pictures into a new group and undo; picking and
+  clearing; folding a group; upload, link and text with the "sorted"
+  toast and undo; "Jetzt lesen"; delete and undo; the chats list, opening
+  a chat, writing, back, a new chat; create with AI and the file landing
+  under Files; the KI tab; the project menu.
+- R2: the two panes (chat 420 px at a 985 px page), hiding and showing
+  each side, dragging the divider (420 → 500 px); confirm, ignore and
+  their undo on Übersicht and Kalender; ticking and reopening a task;
+  every pill; adding and deleting a task, a date and a note; the calendar
+  menu; undo and add from the chat lines; the chat menu, another chat, a
+  new chat; the instructions kept across a tab change.
+- R3: the six tabs; the group chat with and without `@KI`; Meine and
+  Wartet; who added a file; invite (default and typed), remove and undo;
+  Modell and the locked composer; falling back to R2 and R1.
+- "Demo für Nordwind": one date, no costs and no decisions, large media
+  and files made in the chat. A new project: it opens on Dateien with the
+  empty sentence; after the first task it opens on Übersicht.
+- Dark theme, and 375 × 812: no sideways scroll of the page in any tab,
+  every menu inside the screen, the composer on screen, the active tab
+  scrolled into view.
+
+Found and fixed on the walk: six tabs wrapped onto a second line in a
+narrow pane (the strip now scrolls at every width); the calendar menu
+left the screen on a phone; a group made by a move stayed in the list
+after undo.
+
+**Open, for the owner:** walk the mockup and tick or change §0 #137 (the
+six tabs, no "More", a new project opens on Files) and #158 (the two
+cases). The answer goes here. PJ52 starts after it.
 
 ---
 
