@@ -18,6 +18,13 @@ final class QdrantTextSearchTest extends TestCase
         self::assertSame([], QdrantTextSearch::tokens(str_repeat('x', 41)));
     }
 
+    public function testTheTurkishCapitalDottedIIsSentAsQdrantStoresIt(): void
+    {
+        // Qdrant splits before it lowercases, so "İ" must reach it whole.
+        self::assertSame(['İstanbul', 'İnvoice', 'izmir', 'ili'], QdrantTextSearch::tokens('İSTANBUL, İnvoice izmir ili'));
+        self::assertSame(['İstanbul'], QdrantTextSearch::tokens('İstanbul İSTANBUL'));
+    }
+
     public function testRareWordsPickTheCandidatesAndWeighMore(): void
     {
         $requests = [];
