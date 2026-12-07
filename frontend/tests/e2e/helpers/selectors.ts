@@ -823,6 +823,8 @@ export const selectors = {
     cancelBtn: '[data-testid="btn-dialog-cancel"]',
     /** Text input rendered by useDialog().prompt() */
     promptInput: '[data-testid="input-dialog-prompt"]',
+    /** The panel while it or a control in it has focus. */
+    panelWithFocus: '[data-testid="modal-dialog"]:focus-within',
   },
   /** ConfirmDialog.vue component (used by FilesView etc. — NOT useDialog()) */
   confirmDialog: {

@@ -124,15 +124,6 @@ final readonly class SearchIndexRepository
         ));
     }
 
-    public function countForUser(int $userId): int
-    {
-        return (int) $this->connection->fetchOne(
-            'SELECT COUNT(*) FROM BSEARCHINDEX WHERE BUSERID = :userId',
-            ['userId' => $userId],
-            ['userId' => ParameterType::INTEGER],
-        );
-    }
-
     /**
      * Keyword search over one user's rows (and the rows shared with them), best first.
      *

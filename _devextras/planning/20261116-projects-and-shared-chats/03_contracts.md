@@ -1166,6 +1166,24 @@ file, with the project and with the account (`ProjectEraser`, G29).
   the project keeps it too; the chat still shows its own attachments and
   no longer searches the project (§0 #7).
 - Moving a chat into a project does not take its old attachments along.
+- A file needs its chat to join. A file made outside any chat (the media
+  page, the desktop app, "Combine" in the library, a widget) joins
+  nothing. The typed chat, the files of a task plan and the live voice
+  chat pass their message on, so what they make joins.
+- A research report is stored as a file only in a project chat: once, as
+  Markdown with its source list, when the run ends with a report. Outside
+  a project it stays the reply, exported on demand (decided 2026-12-07).
+- A file a person already filed in a folder of the library, or in another
+  project, is not taken out of it: it is only an attachment of the chat.
+  A library file that sits in no folder joins like a dropped one, whatever
+  way it reached the library (decided 2026-12-07).
+- A file that joined is indexed under the project's folder in the
+  background and then sorted (§20.4). A made picture, film or recording
+  without text is read on the budget of the chat's owner; over the budget
+  it stays listed and unread.
+- "Says so once": the first message whose file found the project full
+  carries the meta `project_full` = `1`; no later message of that chat
+  gets it.
 - A web page the AI makes is stored as an `.html` file of the project
   with origin `made`, and opens only in the closed frame. Uploading
   `.html` or `.svg` stays refused: this track widens the list of endings

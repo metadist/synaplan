@@ -24,6 +24,23 @@ final readonly class ProjectChatScope
 
     public function forChat(?Chat $chat): ?ProjectTurnContext
     {
+        $project = $this->projectOf($chat);
+        if (!$project instanceof Project) {
+            return null;
+        }
+
+        return new ProjectTurnContext(
+            $project->getGroupKey(),
+            $project->getName(),
+            $this->cut($project->getInstructions()),
+        );
+    }
+
+    /**
+     * The project a chat is in, under the same rules as {@see forChat()}.
+     */
+    public function projectOf(?Chat $chat): ?Project
+    {
         $projectId = $chat?->getProjectId();
         if (null === $chat || null === $projectId || !$this->config->isEnabled()) {
             return null;
@@ -33,11 +50,7 @@ final readonly class ProjectChatScope
             return null;
         }
 
-        return new ProjectTurnContext(
-            $project->getGroupKey(),
-            $project->getName(),
-            $this->cut($project->getInstructions()),
-        );
+        return $project;
     }
 
     private function cut(?string $instructions): ?string

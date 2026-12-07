@@ -20,6 +20,7 @@ use App\Service\Chat\Stream\StreamTurnState;
 use App\Service\Chat\Stream\StreamUserInput;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Message\MessageForwardingService;
+use App\Service\Project\File\ProjectFileIntake;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectsConfig;
 use Doctrine\ORM\EntityManagerInterface;
@@ -108,6 +109,7 @@ final class StreamRagGroupKeyTest extends TestCase
             new NullLogger(),
             new ProjectChatScope($config, $repo),
             new StreamAttachmentGate($this->createStub(MessageRepository::class)),
+            $this->createStub(ProjectFileIntake::class),
         );
 
         $state = new StreamTurnState($turn, new PerfTimer(), ['id' => null, 'name' => null, 'provider' => null]);

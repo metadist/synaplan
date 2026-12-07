@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Service\Message\MessageForwardingService;
+use App\Service\Project\File\ProjectFileIntake;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Realtime\SseWriter;
 use Doctrine\ORM\EntityManagerInterface;
@@ -32,6 +33,7 @@ final readonly class StreamTurnPreparer
         private LoggerInterface $logger,
         private ProjectChatScope $projects,
         private StreamAttachmentGate $attachments,
+        private ProjectFileIntake $projectFiles,
     ) {
     }
 
@@ -286,6 +288,11 @@ final readonly class StreamTurnPreparer
         $incoming->setFile($fileCount);
         if (!$turn->incognito && !$this->reloadWithFiles($sse, $turn, $state)) {
             return false;
+        }
+        if (!$turn->incognito) {
+            foreach ($state->incoming()->getFiles() as $attached) {
+                $this->projectFiles->attached($attached, $state->chat, $state->incoming());
+            }
         }
 
         $this->logger->info('StreamController: Files attached and entity reloaded', [
