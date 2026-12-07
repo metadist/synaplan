@@ -1855,6 +1855,18 @@ jobs:
             npm_script: "test:e2e:oidc"
             grep_filter: "@oidc"
             shard: ""
+          # OpenCloud and its MCP server as the paired cloud: Synaplan reads a
+          # person's OpenCloud with their Keycloak sign-in. Its own overlay, so
+          # the other jobs have no paired cloud; see docker-compose.test.opencloud.yml.
+          - browser: chromium
+            variant: "OpenCloud"
+            auth_method: oidc
+            compose_profiles: "--profile oidc --profile opencloud"
+            compose_overlay: "-f docker-compose.test.opencloud.yml"
+            playwright_project: "chromium-opencloud"
+            npm_script: ""
+            grep_filter: "@ci"
+            shard: ""
           # OIDC auto-redirect (starts app with OIDC_AUTO_REDIRECT=true)
           - browser: chromium
             variant: ""
