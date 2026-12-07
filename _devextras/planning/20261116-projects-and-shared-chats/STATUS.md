@@ -30,8 +30,9 @@ to them.
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
 | PJ50a | merged | #3387 | Project files in groups, the table and the API: `BPROJECTFILES`, the list fields of `03` §20.5, moving a file, renaming a group. Gates G28, G29, G31. Behind `PROJECTS.ENABLED`. See "2026-12-02 — PJ50a" below. |
 | PJ50b | merged | #3435, #3459 | Two pull requests, agreed with the owner on 2026-12-03. Part 1: media read in the background with the budget as the brake (§0 #146), `…/sources/read`, the capture time, attachments follow their mail. Part 2: the sorter (one call per drop, group and "Read:" line), G27 with its corpus and five recorded runs. See "2026-12-03 — PJ50b part 1" and "2026-12-04 — PJ50b part 2" below. |
-| PJ51 | open | #3492 | What a project chat drops or makes belongs to the project. Gate G26. Behind `PROJECTS.ENABLED`. See "2026-12-07 — PJ51" below. |
-| PJ52–PJ54 (R1) | not started | — | after PJ51; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
+| PJ51 | merged | #3492 | What a project chat drops or makes belongs to the project. Gate G26. Behind `PROJECTS.ENABLED`. See "2026-12-07 — PJ51" below. |
+| Library reads project files | merged | #3499 | Found on the walk of PJ51, already on `main`: the files list failed in the frontend on the source `project_file`, so the library and the chat's file picker stayed empty. The frontend source list follows `File::SOURCES` with a drift test, and folders shaped `project:<uuid>` are hidden in the library and the picker. |
+| PJ52–PJ54 (R1) | not started | — | next: PJ54 (the mockup, walked by the owner, which ticks §0 #137), then PJ52, then PJ53; order and gates in `06` §5 and §6 |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
