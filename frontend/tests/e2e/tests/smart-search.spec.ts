@@ -83,6 +83,23 @@ test.describe('@ci Smart Search', () => {
     })
   })
 
+  test('a word for an app opens its page from the Apps directory', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator(S.openSidebar)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+
+    await openPalette(page)
+    // "imap" is not in the card's name: it comes from the app's own search words.
+    await search(page, 'imap')
+    await page
+      .locator(S.group('page'))
+      .locator(S.row('page'))
+      .filter({ hasText: 'Mailbox automation' })
+      .click()
+
+    await expect(page).toHaveURL(/\/apps\/mailbox$/, { timeout: TIMEOUTS.STANDARD })
+    await expect(page.locator(S.modal)).toBeHidden()
+  })
+
   test.describe('settings', () => {
     test.beforeEach(async ({ page }) => {
       await login(page, CREDENTIALS.getAdminCredentials())

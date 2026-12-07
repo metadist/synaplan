@@ -1,4 +1,4 @@
-import { computed, type Component } from 'vue'
+import { computed, type Component, type Ref } from 'vue'
 import { useRouter, type Router } from 'vue-router'
 import {
   ChartBarIcon,
@@ -11,10 +11,11 @@ import {
 import { i18n } from '@/i18n/instance'
 import { allLocaleTexts } from './localeTexts'
 import { useNavItems } from '@/composables/useNavItems'
-import { useSettingsSections } from '@/composables/useSettingsSections'
+import { useSettingsSections, type SettingsSectionLink } from '@/composables/useSettingsSections'
 import { useConfigStore } from '@/stores/config'
 import { isIamGroupsEnabled, isIamSharingEnabled } from '@/composables/useIamFeature'
 import { settingsDestinations } from './settingsDestinations'
+import { appDestinations, usePaletteApps } from './appDestinations'
 import type { LocalSearchDoc, SearchResult } from './types'
 
 export interface LocalEntry {
@@ -47,16 +48,75 @@ function routeWords(router: Router, path: string): string[] {
   ]
 }
 
+/** The account menu's destinations, under the menu's own conditions. */
+function accountDestinations(
+  settingsSections: SettingsSectionLink[],
+  memoryService: boolean
+): Destination[] {
+  const t = i18n.global.t
+  const account = String(t('search.palette.breadcrumb.account'))
+  const list: Destination[] = [
+    ...settingsDestinations(settingsSections, account),
+    {
+      path: '/statistics',
+      label: String(t('nav.statistics')),
+      breadcrumb: account,
+      icon: ChartBarIcon,
+    },
+    {
+      path: '/chats',
+      label: String(t('pageTitles.allChats')),
+      breadcrumb: account,
+      icon: ChatBubbleLeftRightIcon,
+    },
+    {
+      path: '/files/search',
+      label: String(t('pageTitles.ragSearch')),
+      breadcrumb: String(t('nav.files')),
+      icon: DocumentMagnifyingGlassIcon,
+    },
+  ]
+  if (memoryService) {
+    list.push({
+      path: '/memories',
+      label: String(t('pageTitles.memories')),
+      breadcrumb: account,
+      icon: CircleStackIcon,
+    })
+  }
+  if (isIamSharingEnabled()) {
+    list.push({
+      path: '/chats/incoming',
+      label: String(t('pageTitles.incoming')),
+      breadcrumb: account,
+      icon: InboxArrowDownIcon,
+      // A redirect route has no name to read its words from.
+      synonymsKey: 'search.palette.synonyms.chats_incoming',
+    })
+  }
+  if (isIamGroupsEnabled()) {
+    list.push({
+      path: '/groups',
+      label: String(t('nav.myGroups')),
+      breadcrumb: account,
+      icon: UserGroupIcon,
+    })
+  }
+  return list
+}
+
 /**
  * Destinations the palette can open. Primary navigation comes from
  * `useNavItems()` (flag- and role-filtered, the single source of truth);
- * account destinations mirror the account menu's own conditions.
+ * the Apps directory adds one page per app it lists; account destinations
+ * mirror the account menu's own conditions.
  */
-export function usePageSources() {
+export function usePageSources(isOpen: Ref<boolean>) {
   const router = useRouter()
   const configStore = useConfigStore()
   const { navItems, signedIn } = useNavItems()
   const { sections: settingsSections } = useSettingsSections()
+  const apps = usePaletteApps(isOpen)
   const t = i18n.global.t
 
   const destinations = computed<Destination[]>(() => {
@@ -89,53 +149,11 @@ export function usePageSources() {
 
     if (!signedIn.value) return list
 
-    const account = String(t('search.palette.breadcrumb.account'))
-    const files = String(t('nav.files'))
+    const known = new Set(list.map((dest) => dest.path))
     list.push(
-      ...settingsDestinations(settingsSections.value, account),
-      {
-        path: '/statistics',
-        label: String(t('nav.statistics')),
-        breadcrumb: account,
-        icon: ChartBarIcon,
-      },
-      {
-        path: '/chats',
-        label: String(t('pageTitles.allChats')),
-        breadcrumb: account,
-        icon: ChatBubbleLeftRightIcon,
-      },
-      {
-        path: '/files/search',
-        label: String(t('pageTitles.ragSearch')),
-        breadcrumb: files,
-        icon: DocumentMagnifyingGlassIcon,
-      }
+      ...appDestinations(apps.value).filter((dest) => !known.has(dest.path)),
+      ...accountDestinations(settingsSections.value, !!configStore.features?.memoryService)
     )
-    if (configStore.features?.memoryService) {
-      list.push({
-        path: '/memories',
-        label: String(t('pageTitles.memories')),
-        breadcrumb: account,
-        icon: CircleStackIcon,
-      })
-    }
-    if (isIamSharingEnabled()) {
-      list.push({
-        path: '/chats/incoming',
-        label: String(t('pageTitles.incoming')),
-        breadcrumb: account,
-        icon: InboxArrowDownIcon,
-      })
-    }
-    if (isIamGroupsEnabled()) {
-      list.push({
-        path: '/groups',
-        label: String(t('nav.myGroups')),
-        breadcrumb: account,
-        icon: UserGroupIcon,
-      })
-    }
     return list
   })
 

@@ -67,7 +67,7 @@ export function useSmartSearch(isOpen: Ref<boolean>, onClose: () => void) {
   const query = ref('')
   const index = new LocalSearchIndex()
 
-  const { entries: pageEntries } = usePageSources()
+  const { entries: pageEntries } = usePageSources(isOpen)
   const { entries: commandEntries, prefillChat } = useCommandSources()
   const { recents, remember } = useSearchRecents()
   useForgetGoneChats()

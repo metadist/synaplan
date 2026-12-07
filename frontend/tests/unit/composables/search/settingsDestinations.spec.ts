@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -31,7 +31,7 @@ function pageEntries(): LocalEntry[] {
   let entries: LocalEntry[] = []
   const Probe = defineComponent({
     setup() {
-      entries = usePageSources().entries.value
+      entries = usePageSources(ref(false)).entries.value
       return () => h('div')
     },
   })

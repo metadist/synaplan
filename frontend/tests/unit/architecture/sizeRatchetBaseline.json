@@ -8,7 +8,7 @@
   },
   "counts": {
     "fileLines": 26,
-    "functionLines": 75
+    "functionLines": 74
   },
   "fileLines": {
     "src/components/ChatBrowser.vue": 999,
@@ -52,7 +52,6 @@
     "src/components/widgets/ChatWidget.vue::loadConversationHistory": 104,
     "src/components/widgets/ChatWidget.vue::sendMessage": 239,
     "src/composables/search/commandSources.ts::useCommandSources": 133,
-    "src/composables/search/pageSources.ts::usePageSources": 111,
     "src/composables/search/useInlineSetting.ts::useInlineSetting": 126,
     "src/composables/search/usePaletteActions.ts::usePaletteActions": 131,
     "src/composables/search/useSearchModels.ts::useSearchModels": 124,
