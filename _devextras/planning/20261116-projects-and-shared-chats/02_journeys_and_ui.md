@@ -584,12 +584,11 @@ sentence; inside a run the answer wraps up with what it has.
 [`06_release_plan.md`](./06_release_plan.md) §4** (§0 #137): Chats · Files ·
 AI in R1; two panes with Overview · Tasks · Calendar · Files · AI in R2;
 People added in R3. There is no "More" menu. Where the skeleton below
-shows "More", "Dates" or a bar on the phone, `06` §4 wins. PJ54 brings the
-mockup in line before PJ52 and PJ32 build the page.
+shows "More", "Dates" or a bar on the phone, `06` §4 wins.
 
-The look agreed on 2026-11-26 is
-[`mockups/project-page.html`](./mockups/project-page.html).
-The wireframes below are its skeleton.
+[`mockups/project-page.html`](./mockups/project-page.html) shows the page
+per release since PJ54. The wireframes below are the skeleton of the look
+agreed on 2026-11-26, kept for the parts `06` §4 did not change.
 
 **After two weeks** (laptop):
 
