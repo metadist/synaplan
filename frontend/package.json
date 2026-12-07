@@ -96,7 +96,7 @@
     "happy-dom": "21.0.4",
     "openapi-zod-client": "1.18.3",
     "postcss": "8.5.34",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "tailwindcss": "4.3.5",
     "terser": "5.51.4",
     "typescript": "6.0.3",
