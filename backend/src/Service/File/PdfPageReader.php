@@ -16,9 +16,10 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * exported as an image) is rasterized and shown to the vision model. Both
  * are merged in page order, and the result says how many pages were read.
  *
- * Vision is boxed in: at most the rasterizer's page cap, for at most
- * {@see VISION_BUDGET_SECONDS}, and not at all after the provider failed
- * twice in a row. Whatever was read by then is returned.
+ * Vision is boxed in: at most the rasterizer's page cap, no new page once
+ * {@see VISION_BUDGET_SECONDS} have passed, and none after the provider
+ * failed twice in a row. Whatever was read by then is returned. A call that
+ * is already running ends on the provider's own timeout.
  */
 final readonly class PdfPageReader
 {
@@ -62,10 +63,7 @@ final readonly class PdfPageReader
     {
         $layer = $this->layerByPage($absolutePath);
         $total = null === $layer ? null : \count($layer);
-        $readable = array_filter(
-            $layer ?? [],
-            static fn (string $text): bool => ExtractionSense::substance($text) >= ExtractionSense::MIN_UNIT_SUBSTANCE,
-        );
+        $readable = array_filter($layer ?? [], ExtractionSense::isRead(...));
 
         if (null !== $layer && \count($readable) === $total) {
             return $this->result($layer, [], 'pdf_text_layer', $total, $total, $baseMeta);
@@ -142,6 +140,10 @@ final readonly class PdfPageReader
     /**
      * The PDF's own text keyed by page number, or null when it cannot be read.
      *
+     * A page whose fonts carry no character map comes out as `(cid:12)` codes
+     * or replacement marks. That is a page without text: it is emptied here,
+     * so it goes to vision like a picture and its glyphs stay out of the result.
+     *
      * @return array<int, string>|null
      */
     private function layerByPage(string $absolutePath): ?array
@@ -150,6 +152,11 @@ final readonly class PdfPageReader
         if (null === $pages) {
             return null;
         }
+
+        $pages = array_map(
+            static fn (string $page): string => ExtractionSense::isUnreadable($page) ? '' : $page,
+            $pages,
+        );
 
         return array_combine(range(1, \count($pages)), $pages);
     }
@@ -190,7 +197,9 @@ final readonly class PdfPageReader
         $failures = 0;
 
         foreach ($images as $page => $image) {
-            if ([] !== $seen && $this->now() > $deadline) {
+            // Checked before every call, answered or not: a provider that
+            // takes a minute to fail gets no second page and no describe pass.
+            if ($this->now() > $deadline) {
                 $this->logger->info('PdfPageReader: vision time budget used up', [
                     'pages_seen' => \count($seen),
                     'pages_left' => \count($images) - \count($seen),

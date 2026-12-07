@@ -135,6 +135,51 @@ final class PptxTextReaderTest extends TestCase
         self::assertSame(['Chart: Revenue by year', 'EUR: 2026 = 125000; 2027 = 250000.5'], $slide->lines);
     }
 
+    /**
+     * A year of weekly figures is one chart. Every week reaches the text.
+     */
+    public function testAChartOfFiftyTwoWeeksKeepsEveryWeek(): void
+    {
+        $this->writeChartDeck($this->seriesXml('Sales', array_map(static fn (int $week): string => (string) ($week * 100), range(1, 52))));
+
+        $line = (new PptxTextReader())->slides($this->path)[0]->lines[1];
+
+        self::assertStringStartsWith('Sales: 1 = 100; 2 = 200;', $line);
+        self::assertStringEndsWith('51 = 5100; 52 = 5200', $line);
+        self::assertStringNotContainsString('not shown', $line);
+    }
+
+    /**
+     * The figure in the answer is the figure in the deck: no rounding to
+     * zero, no lost digits, no float notation of its own.
+     */
+    public function testChartFiguresAreKeptDigitForDigit(): void
+    {
+        $this->writeChartDeck($this->seriesXml('Rates', ['0.00001', '12345678901234567890', '12.50', '100.0', '1.5E-7', '-0.250']));
+
+        $line = (new PptxTextReader())->slides($this->path)[0]->lines[1];
+
+        self::assertSame('Rates: 1 = 0.00001; 2 = 12345678901234567890; 3 = 12.5; 4 = 100; 5 = 1.5E-7; 6 = -0.25', $line);
+    }
+
+    /**
+     * A plot of thousands of points is cut, and the text says by how much.
+     */
+    public function testAChartCutAtTheLimitSaysHowMuchIsMissing(): void
+    {
+        $series = $this->seriesXml('Samples', array_map(strval(...), range(1, 620)));
+        for ($extra = 2; $extra <= 53; ++$extra) {
+            $series .= $this->seriesXml('Series '.$extra, ['1']);
+        }
+        $this->writeChartDeck($series);
+
+        $lines = (new PptxTextReader())->slides($this->path)[0]->lines;
+
+        self::assertStringEndsWith('500 = 500; (120 more values not shown)', $lines[1]);
+        self::assertSame('(3 more series not shown)', end($lines));
+        self::assertCount(52, $lines);
+    }
+
     public function testPicturesAreCountedAndTheirDescriptionKept(): void
     {
         $this->writeDeck([
@@ -202,6 +247,37 @@ final class PptxTextReaderTest extends TestCase
             $zip->addFromString($name, $xml);
         }
         $zip->close();
+    }
+
+    /**
+     * A one-slide deck with a title and a chart of these series: lines are `Chart`, then one per series.
+     */
+    private function writeChartDeck(string $series): void
+    {
+        $this->writeDeck([
+            'ppt/slides/slide1.xml' => $this->slideXml(
+                $this->shape('Figures', 'title')
+                .'<p:graphicFrame><a:graphic><a:graphicData><c:chart r:id="rId7"/></a:graphicData></a:graphic></p:graphicFrame>',
+            ),
+            'ppt/slides/_rels/slide1.xml.rels' => $this->relsXml([
+                'rId7' => [self::REL.'/chart', '../charts/chart1.xml'],
+            ]),
+            'ppt/charts/chart1.xml' => '<c:chartSpace '.self::NS.'><c:chart><c:plotArea><c:lineChart>'.$series.'</c:lineChart></c:plotArea></c:chart></c:chartSpace>',
+        ]);
+    }
+
+    /**
+     * @param list<string> $values cached values, as the deck stores them
+     */
+    private function seriesXml(string $name, array $values): string
+    {
+        $points = '';
+        foreach ($values as $index => $value) {
+            $points .= '<c:pt idx="'.$index.'"><c:v>'.$value.'</c:v></c:pt>';
+        }
+
+        return '<c:ser><c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>'.$name.'</c:v></c:pt></c:strCache></c:strRef></c:tx>'
+            .'<c:val><c:numRef><c:numCache>'.$points.'</c:numCache></c:numRef></c:val></c:ser>';
     }
 
     private function slideXml(string $shapes): string

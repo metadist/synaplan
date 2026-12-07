@@ -142,6 +142,99 @@ final class PdfPageReaderTest extends TestCase
     }
 
     /**
+     * A provider that needs longer than the whole budget to fail is asked
+     * once. Not for the next page, and not again with the describe prompt.
+     */
+    public function testASlowFailingProviderIsNotAskedAgainOnceTheTimeIsUp(): void
+    {
+        $clock = new MockClock();
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([1 => $this->png('p1'), 2 => $this->png('p2'), 3 => $this->png('p3')]);
+
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::once())->method('analyzeImage')->willReturnCallback(
+            static function () use ($clock): never {
+                $clock->sleep(PdfPageReader::VISION_BUDGET_SECONDS + 1);
+
+                throw new \RuntimeException('timeout');
+            },
+        );
+
+        [$text, $meta] = $this->reader($rasterizer, ['', '', ''], $ai, $clock)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame('', $text);
+        self::assertSame('vision_failed', $meta['strategy']);
+    }
+
+    /**
+     * Empty transcripts normally get a second pass with the describe
+     * prompt. Not when the first pass already used the time up.
+     */
+    public function testTheDescribePassDoesNotStartAfterTheTimeIsUp(): void
+    {
+        $clock = new MockClock();
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([1 => $this->png('p1'), 2 => $this->png('p2')]);
+
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('analyzeImage')->willReturnCallback(
+            static function () use ($clock): array {
+                $clock->sleep(PdfPageReader::VISION_BUDGET_SECONDS / 2 + 1);
+
+                return ['content' => ''];
+            },
+        );
+
+        [$text] = $this->reader($rasterizer, ['', ''], $ai, $clock)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame('', $text);
+    }
+
+    /**
+     * A page whose fonts have no character map is long and says nothing.
+     * It goes to vision like a picture, and its glyph codes stay out of the
+     * text, also when vision reads something shorter.
+     */
+    public function testAPageOfBrokenGlyphsGoesToVisionAndItsGlyphsAreDropped(): void
+    {
+        $broken = str_repeat('(cid:12)(cid:7)(cid:431) ', 30);
+        $rasterizer = $this->createMock(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->expects(self::once())->method('pagesToPng')
+            ->with($this->dir.'/doc.pdf', [2])
+            ->willReturn([2 => $this->png('p2')]);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willReturn(['content' => 'Balance sheet as of 31 December']);
+
+        [$text, $meta] = $this->reader($rasterizer, [self::TEXT_PAGE, $broken], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame(self::TEXT_PAGE."\n\nBalance sheet as of 31 December", $text);
+        self::assertSame(2, $meta['pages_read']);
+    }
+
+    /**
+     * When vision cannot help either, the broken glyphs still do not pass
+     * for text: the readable page is returned and the other counts as unread.
+     */
+    public function testBrokenGlyphsAreNotReturnedWhenVisionFails(): void
+    {
+        $broken = str_repeat('(cid:12)(cid:7)(cid:431) ', 30);
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([2 => $this->png('p2')]);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willThrowException(new \RuntimeException('503'));
+
+        [$text, $meta] = $this->reader($rasterizer, [self::TEXT_PAGE, $broken], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame(self::TEXT_PAGE, $text);
+        self::assertSame(2, $meta['pages_total']);
+        self::assertSame(1, $meta['pages_read']);
+    }
+
+    /**
      * A provider that is down answers every page with the same error. Two in
      * a row are enough to know; the text the PDF carries is still returned.
      */

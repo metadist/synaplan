@@ -54,15 +54,27 @@ not a read.
   text is mostly broken glyphs. Neither wins; the chain moves on to the next
   step. This check always runs for these formats and does not depend on
   `EXTRACTION.QUALITY.apply_to`.
+- **A count beats a flat text.** Once a step has counted the pages or
+  slides and found some empty, a later step that cannot count them (Tika
+  reads a deck as one flat text) does not end the chain as a complete read
+  unless it brings more than twice the text. Otherwise it is one more
+  partial candidate with the known count.
+- **Deck reader** (`structured_office`). Chart figures are kept digit for
+  digit. A chart is cut only past 50 series or 500 points per series, and
+  the text then says how many were left out.
 - **PDF page reader** (`pdf_vision`). Reads the PDF's text layer page by
-  page. Pages with real text are kept as they are. Only pages without text
-  are rendered and sent to the vision model, up to `RASTERIZE_PAGE_CAP`
-  pages and 60 seconds per file. After two provider failures in a row it
-  stops asking and keeps what it has.
+  page. Pages with real text are kept as they are. Pages without text, and
+  pages whose text is broken glyphs (`(cid:12)` codes from fonts without a
+  character map), are rendered and sent to the vision model, up to
+  `RASTERIZE_PAGE_CAP` pages. No new page is sent once 60 seconds have
+  passed or after two provider failures in a row; what was read by then is
+  kept. A call that is already running ends on the provider's own timeout.
 - **Partial read.** When no step reads the whole file, the best thin result
   is kept instead of an error. Its text starts with one line,
   `[Reading note: only 10 of 40 pages of this document could be read. …]`,
   so the chat model and the search index both see that pages are missing.
+  The Markdown form of the result, which the index is built from when
+  there is one, starts with the same line.
   The file's extraction meta carries `quality: partial` and
   `coverage: {unit, total, unread}`. The chat upload response
   (`POST /api/v1/messages/upload-file`) reports the same as

@@ -47,7 +47,7 @@ final readonly class ExtractionQualityGate
             return $configured;
         }
 
-        return $this->senseVerdict($result, $request, $text) ?? $configured;
+        return $this->senseVerdict($this->sense, $configured, $result, $request, $text);
     }
 
     private function configuredVerdict(ExtractionResult $result, ExtractionRequest $request, string $text): GateVerdict
@@ -74,15 +74,17 @@ final readonly class ExtractionQualityGate
     }
 
     /**
-     * Null when the text makes sense and the configured verdict stands.
+     * The configured verdict stands when the text makes sense, and then
+     * carries what was measured.
      */
-    private function senseVerdict(ExtractionResult $result, ExtractionRequest $request, string $text): ?GateVerdict
-    {
-        if (null === $this->sense) {
-            return null;
-        }
-
-        $sense = $this->sense->assess($text, $this->units($result, $request, $text), $this->sourceBytes($request));
+    private function senseVerdict(
+        ExtractionSense $check,
+        GateVerdict $configured,
+        ExtractionResult $result,
+        ExtractionRequest $request,
+        string $text,
+    ): GateVerdict {
+        $sense = $check->assess($text, $this->units($result, $request, $text), $this->sourceBytes($request));
         if (SenseVerdict::EMPTY === $sense->state || SenseVerdict::UNREADABLE === $sense->state) {
             return GateVerdict::fail($sense->state);
         }
@@ -92,12 +94,14 @@ final readonly class ExtractionQualityGate
         $total = $result->meta['pages_total'] ?? null;
         $read = $result->meta['pages_read'] ?? null;
         if (\is_int($total) && \is_int($read) && $total > 0) {
-            return $read < $total ? GateVerdict::thin($sense->substance, $total, $total - $read) : null;
+            return $read < $total
+                ? GateVerdict::thin($sense->substance, $total, $total - $read)
+                : $configured->withCoverage($sense->substance, $total, 0);
         }
 
         return SenseVerdict::THIN === $sense->state
             ? GateVerdict::thin($sense->substance, $sense->units, $sense->unread)
-            : null;
+            : $configured->withCoverage($sense->substance, $sense->units, $sense->unread);
     }
 
     /**

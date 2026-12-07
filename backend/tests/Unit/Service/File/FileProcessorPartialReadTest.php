@@ -116,6 +116,50 @@ final class FileProcessorPartialReadTest extends TestCase
         self::assertSame(['structured_office' => 'empty', 'tika' => 'not_applicable'], $this->verdicts($meta));
     }
 
+    /**
+     * A deck with text on one of three slides. The deck reader says so.
+     * Tika then returns the same text without slide headings, which looks
+     * complete. The result is still the partial read, with its note.
+     */
+    public function testAFlatTikaReadDoesNotHideThatMostSlidesAreUnread(): void
+    {
+        file_put_contents($this->dir.'/plan.pptx', "PK\x03\x04");
+        $tika = $this->createStub(TikaClient::class);
+        $tika->method('isEnabled')->willReturn(true);
+        $tika->method('extractText')->willReturn([self::PAGE, []]);
+
+        [$text, $meta] = $this->processor($this->createStub(AiFacade::class), chain: ['structured_office', 'tika'], tika: $tika, structured: $this->deckWithOneReadableSlide())
+            ->extractText('plan.pptx', 'pptx', 1);
+
+        self::assertStringStartsWith(ReadingNote::partial(3, 2, ReadingNote::UNIT_SLIDE), $text);
+        self::assertStringContainsString('## Slide 1 — Plan', $text);
+        self::assertSame('structured_office', $meta['strategy']);
+        self::assertSame('partial', $meta['quality']);
+        self::assertSame(['unit' => 'slide', 'total' => 3, 'unread' => 2], $meta['coverage']);
+        self::assertSame(['structured_office' => 'thin', 'tika' => 'thin'], $this->verdicts($meta));
+    }
+
+    /**
+     * The same deck, but the next step read the picture slides too and
+     * brings far more text. That is a complete read and it wins.
+     */
+    public function testAStepThatReadsClearlyMoreThanTheDeckReaderWins(): void
+    {
+        file_put_contents($this->dir.'/plan.pptx', "PK\x03\x04");
+        $everything = implode("\n\n", [self::PAGE, self::PAGE.' Second slide.', self::PAGE.' Third slide.']);
+        $tika = $this->createStub(TikaClient::class);
+        $tika->method('isEnabled')->willReturn(true);
+        $tika->method('extractText')->willReturn([$everything, []]);
+
+        [$text, $meta] = $this->processor($this->createStub(AiFacade::class), chain: ['structured_office', 'tika'], tika: $tika, structured: $this->deckWithOneReadableSlide())
+            ->extractText('plan.pptx', 'pptx', 1);
+
+        self::assertSame($everything, $text);
+        self::assertSame('tika', $meta['strategy']);
+        self::assertArrayNotHasKey('quality', $meta);
+        self::assertSame(['structured_office' => 'thin', 'tika' => 'not_applicable'], $this->verdicts($meta));
+    }
+
     public function testGlyphsNobodyCanReadAreNotStoredAsText(): void
     {
         $tika = $this->createStub(TikaClient::class);
@@ -186,6 +230,19 @@ final class FileProcessorPartialReadTest extends TestCase
             $plugConfig,
             new ExtractionQualityGate($plugConfig, new TextCleaner(), new ExtractionSense(), $layer),
         );
+    }
+
+    private function deckWithOneReadableSlide(): StructuredTextExtractor
+    {
+        $structured = $this->createStub(StructuredTextExtractor::class);
+        $structured->method('supports')->willReturn(true);
+        $structured->method('extract')->willReturn(
+            '## Slide 1 — Plan'."\n\n".self::PAGE
+            ."\n\n".'## Slide 2 — Untitled'."\n\n".ReadingNote::PICTURE_ONLY_SLIDE
+            ."\n\n".'## Slide 3 — Untitled'."\n\n".ReadingNote::PICTURE_ONLY_SLIDE,
+        );
+
+        return $structured;
     }
 
     /**

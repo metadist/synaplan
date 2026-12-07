@@ -58,7 +58,7 @@ final readonly class ExtractionSense
 
         $unread = 0;
         foreach ($units as $unit) {
-            if (self::substance(ReadingNote::withoutNotes($unit)) < self::MIN_UNIT_SUBSTANCE) {
+            if (!self::isRead($unit)) {
                 ++$unread;
             }
         }
@@ -66,6 +66,17 @@ final readonly class ExtractionSense
         return $unread / \count($units) > self::THIN_UNIT_SHARE
             ? SenseVerdict::thin($substance, \count($units), $unread)
             : SenseVerdict::ok($substance, \count($units), $unread);
+    }
+
+    /**
+     * A page or slide counts as read when it holds enough letters and
+     * digits, and they are characters a person can read.
+     */
+    public static function isRead(string $unit): bool
+    {
+        $unit = ReadingNote::withoutNotes($unit);
+
+        return self::substance($unit) >= self::MIN_UNIT_SUBSTANCE && !self::isUnreadable($unit);
     }
 
     /**
@@ -109,7 +120,7 @@ final readonly class ExtractionSense
      * marks, private-use glyphs or `(cid:12)` codes. That is text nobody can
      * read, however much of it there is.
      */
-    private static function isUnreadable(string $text): bool
+    public static function isUnreadable(string $text): bool
     {
         $visible = (int) preg_match_all('/\S/u', $text);
         if (0 === $visible) {

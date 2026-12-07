@@ -18,9 +18,14 @@ final readonly class PptxTextReader
     /** No slide, chart or notes part is this large; a bigger one is not read. */
     private const MAX_PART_BYTES = 16 * 1024 * 1024;
 
-    private const MAX_CHART_SERIES = 12;
+    /**
+     * A chart keeps all its figures. The limits only stop a plot of
+     * thousands of points from burying the rest of the deck, and what they
+     * cut is named in the text.
+     */
+    private const MAX_CHART_SERIES = 50;
 
-    private const MAX_CHART_POINTS = 40;
+    private const MAX_CHART_POINTS = 500;
 
     /** Placeholders that repeat on every slide and say nothing about it. */
     private const FURNITURE_PLACEHOLDERS = ['sldNum', 'dt', 'ftr', 'hdr', 'sldImg'];
@@ -268,9 +273,11 @@ final readonly class PptxTextReader
 
         $lines = ['' !== $title ? 'Chart: '.$title : 'Chart'];
         $seriesCount = 0;
+        $seriesLeftOut = 0;
         foreach ($this->descendants($chart->documentElement, 'ser') as $series) {
             if (++$seriesCount > self::MAX_CHART_SERIES) {
-                break;
+                ++$seriesLeftOut;
+                continue;
             }
 
             $name = $this->cachedValues($series, 'tx')[0] ?? 'Series '.$seriesCount;
@@ -287,7 +294,14 @@ final readonly class PptxTextReader
                 $label = $categories[$index] ?? (string) ($index + 1);
                 $points[] = $label.' = '.$this->number($value);
             }
+            $pointsLeftOut = \count($values) - \count($points);
+            if ($pointsLeftOut > 0) {
+                $points[] = sprintf('(%d more values not shown)', $pointsLeftOut);
+            }
             $lines[] = $name.': '.implode('; ', $points);
+        }
+        if ($seriesLeftOut > 0) {
+            $lines[] = sprintf('(%d more series not shown)', $seriesLeftOut);
         }
 
         return $seriesCount > 0 || '' !== $title ? $lines : [];
@@ -326,13 +340,19 @@ final readonly class PptxTextReader
         return $values;
     }
 
+    /**
+     * The cached figure, digit for digit. A float round trip would turn
+     * 0.00001 into 0 and drop digits of a long number, and the figure then
+     * reaches an answer as a fact. Only the zeroes that pad a plain decimal
+     * go (250000.50 reads 250000.5).
+     */
     private function number(string $value): string
     {
-        if (!is_numeric($value)) {
+        if (1 !== preg_match('/^-?\d+\.\d+$/', $value)) {
             return $value;
         }
 
-        return rtrim(rtrim(number_format((float) $value, 4, '.', ''), '0'), '.');
+        return rtrim(rtrim($value, '0'), '.');
     }
 
     /**

@@ -264,7 +264,7 @@ final readonly class FileProcessor
                     $attempts[] = ['key' => $key, 'verdict' => 'skipped_budget', 'ms' => 0];
                     continue;
                 }
-                $step = $this->runChainStep(
+                $step = PartialRead::recheck($best, $this->runChainStep(
                     $key,
                     $workingPath,
                     $relativePath,
@@ -274,7 +274,7 @@ final readonly class FileProcessor
                     $describe,
                     $workingMeta,
                     $family,
-                );
+                ));
                 $attempts[] = [
                     'key' => $key,
                     'verdict' => $step['verdict'],

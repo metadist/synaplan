@@ -44,6 +44,16 @@ final readonly class GateVerdict
     }
 
     /**
+     * The same verdict with what the sense check measured. A passing verdict
+     * that counted pages or slides carries `units`; one that could not count
+     * them does not, and the chain will not take its word over a step that did.
+     */
+    public function withCoverage(int $substance, ?int $units = null, ?int $unread = null): self
+    {
+        return new self($this->passed, $this->reason, $this->usable, $substance, $units, $unread);
+    }
+
+    /**
      * @return array{passed: bool, reason: string, usable?: bool, substance?: int, units?: int, unread?: int}
      */
     public function toArray(): array

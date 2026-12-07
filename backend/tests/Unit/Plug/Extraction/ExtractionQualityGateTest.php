@@ -96,7 +96,11 @@ final class ExtractionQualityGateTest extends TestCase
         );
     }
 
-    public function testATextPdfStillPassesAsBefore(): void
+    /**
+     * A passing read says what it measured. The chain needs the page count
+     * to tell a step that counted pages from one that could not.
+     */
+    public function testATextPdfPassesAndCarriesItsPageCount(): void
     {
         $page = 'The quarterly revenue for EMEA was 4.2 million EUR in Q3 2025, up from 3.9 million.';
         $layer = $this->createStub(PdfTextLayer::class);
@@ -109,7 +113,26 @@ final class ExtractionQualityGateTest extends TestCase
 
         self::assertTrue($verdict->passed);
         self::assertSame('quality_ok', $verdict->reason);
-        self::assertSame(['passed' => true, 'reason' => 'quality_ok'], $verdict->toArray());
+        self::assertSame(
+            ['passed' => true, 'reason' => 'quality_ok', 'substance' => 192, 'units' => 3, 'unread' => 0],
+            $verdict->toArray(),
+        );
+    }
+
+    /**
+     * Tika reads a deck as one flat text. Nothing in it says how many
+     * slides there are, so the verdict passes without a count.
+     */
+    public function testAFlatDeckTextPassesWithoutASlideCount(): void
+    {
+        $verdict = $this->senseGate()->verdict(
+            ExtractionResult::of('Market size is EUR 36 million by 2028, with three competitors in the segment.', 'tika'),
+            new ExtractionRequest('/tmp/plan.pptx', 'plan.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'pptx', 1, false, 'document'),
+        );
+
+        self::assertTrue($verdict->passed);
+        self::assertNull($verdict->units);
+        self::assertGreaterThan(0, $verdict->substance);
     }
 
     /**
