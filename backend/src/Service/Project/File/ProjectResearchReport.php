@@ -24,6 +24,7 @@ use Psr\Log\LoggerInterface;
 final readonly class ProjectResearchReport
 {
     private const MIME = 'text/markdown';
+    private const SOURCE = 'generated';
 
     public function __construct(
         private ProjectChatScope $scope,
@@ -45,6 +46,11 @@ final readonly class ProjectResearchReport
             if (null === $replyId || null === $this->scope->projectOf($chat)) {
                 return null;
             }
+            $kept = $this->files->findOneBy(['userId' => $chat->getUserId(), 'messageId' => $replyId, 'source' => self::SOURCE, 'fileType' => ReplyExportFormat::Markdown->value]);
+            if ($kept instanceof File) {
+                // A run delivered again finds its reply and its report.
+                return $kept;
+            }
             $report = $this->exporter->export($reply, ReplyExportFormat::Markdown, $locale);
             $stored = $this->storage->storeRawContent($report->content, $chat->getUserId(), $report->asciiFileName, self::MIME);
             if (!$stored['success']) {
@@ -59,7 +65,7 @@ final readonly class ProjectResearchReport
                 ->setFileMime(self::MIME)
                 ->setFileText($report->content)
                 ->setStatus('generated')
-                ->setSource('generated')
+                ->setSource(self::SOURCE)
                 ->setOriginKind('document')
                 ->setMessageId($replyId);
             $this->files->save($file);

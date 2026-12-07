@@ -15,6 +15,7 @@ use App\Service\Project\ProjectChatScope;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Lock\LockFactory;
 
 /**
  * What a project chat drops or makes belongs to the project (`03` §20.2).
@@ -25,10 +26,16 @@ use Psr\Log\LoggerInterface;
  * marked short-lived never joins. A full project does not stop the chat: the
  * file stays where it was and the chat says so once. Never throws: a file
  * that could not join must not undo the turn that stored it.
+ *
+ * Two turns of one project take their files one after the other, so the
+ * room check and the "full" notice are not answered twice from the same
+ * count.
  */
 final readonly class ProjectFileIntake
 {
     private const CHAT_SOURCE = 'chat_attachment';
+    private const LOCK_PREFIX = 'project-file-intake-';
+    private const LOCK_SECONDS = 30;
 
     public function __construct(
         private ProjectChatScope $scope,
@@ -40,6 +47,7 @@ final readonly class ProjectFileIntake
         private VectorStorageFacade $vectors,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
+        private LockFactory $locks,
     ) {
     }
 
@@ -104,22 +112,36 @@ final readonly class ProjectFileIntake
         ) {
             return false;
         }
-        if ($file->getGroupKey() === $project->getGroupKey()) {
+        $lock = $this->locks->createLock(self::LOCK_PREFIX.$project->getId(), self::LOCK_SECONDS);
+        $lock->acquire(true);
+        try {
+            return $this->admit($project, $file, $chat, $message, $origin);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function admit(Project $project, File $file, Chat $chat, ?Message $message, string $origin): bool
+    {
+        if ($file->getGroupKey() !== $project->getGroupKey()) {
+            if (self::inAFolder($file)) {
+                return false;
+            }
+            if (!$this->rows->hasRoom($project, 1)) {
+                $this->full->once($chat, $message);
+
+                return false;
+            }
+            // The folder first: a file that changes its folder loses its old
+            // project row (ProjectFileRowRemoval), so the new row is written after.
+            $file->setGroupKey($project->getGroupKey());
+            $this->em->flush();
+        } elseif ($this->rows->has($project, $file)) {
             return true;
         }
-        if (self::inAFolder($file)) {
-            return false;
-        }
-        if (!$this->rows->hasRoom($project, 1)) {
-            $this->full->once($chat, $message);
 
-            return false;
-        }
-
-        // The folder first: a file that changes its folder loses its old
-        // project row (ProjectFileRowRemoval), so the new row is written after.
-        $file->setGroupKey($project->getGroupKey());
-        $this->em->flush();
+        // Also a file that is in the folder without its row yet: it gets the
+        // row and the hand-over it missed.
         $row = $this->rows->record($project, $file, $chat->getUserId(), $origin);
         $this->em->flush();
         if (File::VECTOR_STATE_VECTORIZED === $file->getVectorState()) {

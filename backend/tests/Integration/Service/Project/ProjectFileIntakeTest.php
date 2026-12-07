@@ -232,6 +232,35 @@ final class ProjectFileIntakeTest extends KernelTestCase
         self::assertNull($this->row($project, $file));
     }
 
+    public function testAReportDeliveredTwiceIsStoredOnce(): void
+    {
+        [$owner, , $chat] = $this->projectChat();
+        $reply = $this->message($chat, "# Heat pumps\n\nText.", null, 'OUT');
+        $reports = static::getContainer()->get(ProjectResearchReport::class);
+
+        $first = $reports->keep($reply, $chat, 'en');
+        $count = $this->fileCount($owner);
+        $second = $reports->keep($reply, $chat, 'en');
+
+        self::assertInstanceOf(File::class, $first);
+        self::assertSame($first->getId(), $second?->getId());
+        self::assertSame($count, $this->fileCount($owner));
+    }
+
+    public function testAFileInTheFolderWithoutItsRowGetsTheRow(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $question = $this->message($chat, 'Write a handout');
+        $made = $this->madeFile($owner, 'handout.docx', 'docx', 'document', '# Handout');
+        $made->setGroupKey($project->getGroupKey());
+        $this->em->flush();
+        self::assertNull($this->row($project, $made));
+
+        self::assertTrue($this->intake->made($made, $question->getId()));
+
+        self::assertSame(ProjectFile::ORIGIN_MADE, $this->row($project, $made)?->getOrigin());
+    }
+
     public function testTakingTheSameFileTwiceKeepsOneRow(): void
     {
         [$owner, $project, $chat] = $this->projectChat();

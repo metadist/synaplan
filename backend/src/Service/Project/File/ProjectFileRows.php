@@ -46,6 +46,11 @@ final readonly class ProjectFileRows
         return $have + $adding <= $this->config->maxSources();
     }
 
+    public function has(Project $project, File $file): bool
+    {
+        return null !== $this->rows->findInProject((int) $project->getId(), (int) $file->getId());
+    }
+
     /**
      * Adds the row of a file just added to the project. The caller flushes.
      *
