@@ -36,6 +36,14 @@ function onPointerDown(event: PointerEvent): void {
   tapCandidate = true
 }
 
+// A mouse press runs mousedown before pointerup. A control that prevents its
+// default keeps focus in the field on purpose (a result row under a search
+// field), so that press is no dismiss. A touch sends mousedown only after
+// pointerup, so a tap still closes the keyboard.
+function onMouseDown(event: MouseEvent): void {
+  if (event.defaultPrevented) tapCandidate = false
+}
+
 function onPointerUp(event: PointerEvent): void {
   if (!tapCandidate) return
   tapCandidate = false
@@ -66,10 +74,12 @@ export function initKeyboardDismiss(): () => void {
   if (installed) return () => {}
   installed = true
   document.addEventListener('pointerdown', onPointerDown)
+  document.addEventListener('mousedown', onMouseDown)
   document.addEventListener('pointerup', onPointerUp)
   document.addEventListener('pointercancel', onPointerCancel)
   return () => {
     document.removeEventListener('pointerdown', onPointerDown)
+    document.removeEventListener('mousedown', onMouseDown)
     document.removeEventListener('pointerup', onPointerUp)
     document.removeEventListener('pointercancel', onPointerCancel)
     tapCandidate = false
