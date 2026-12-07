@@ -1405,7 +1405,7 @@ import filesService, {
   UploadBlockedError,
 } from '@/services/filesService'
 import {
-  fileSourceSchema,
+  LIBRARY_FILTER_SOURCES,
   AI_CREATED_SOURCE_QUERY,
   librarySourceParams,
 } from '@/services/fileSources'
@@ -1569,7 +1569,7 @@ const filterDateTo = ref('')
 // Feature 2 (§4.4, §4.2, §4.5) — provenance / searchable / incoming filters.
 const filterSource = ref('')
 const sourceFilterOptions = computed(() =>
-  fileSourceSchema.options.filter((s) => s !== 'telegram' || isModuleConfigured('telegram'))
+  LIBRARY_FILTER_SOURCES.filter((s) => s !== 'telegram' || isModuleConfigured('telegram'))
 )
 const filterVectorized = ref('')
 const filterIncoming = ref(false)

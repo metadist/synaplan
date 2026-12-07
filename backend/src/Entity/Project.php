@@ -17,6 +17,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['BUSERID'], name: 'idx_project_user')]
 class Project
 {
+    /** Every project's knowledge folder key (`BGROUPKEY`) starts with this. */
+    public const GROUP_KEY_PREFIX = 'project:';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]

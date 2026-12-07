@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\ExternalIdentity;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -195,6 +196,37 @@ class FileRepositoryTest extends KernelTestCase
         $this->assertSame(3, $allCounts[$folder]);
     }
 
+    public function testAProjectsSourcesStayOutOfTheLibrary(): void
+    {
+        $user = $this->createUser('project-sources');
+        $userId = (int) $user->getId();
+        $folder = 'Mine_'.bin2hex(random_bytes(3));
+        $projectFolder = Project::GROUP_KEY_PREFIX.'6f1c0b6e-0000-4000-8000-'.bin2hex(random_bytes(6));
+
+        $own = $this->createFile($user, 'own-'.bin2hex(random_bytes(3)).'.pdf');
+        $own->setGroupKey($folder);
+        $loose = $this->createFile($user, 'loose-'.bin2hex(random_bytes(3)).'.pdf');
+        $source = $this->createFile($user, 'source-'.bin2hex(random_bytes(3)).'.pdf');
+        $source->setSource('project_file');
+        $source->setGroupKey($projectFolder);
+        $this->em->flush();
+
+        $listed = $this->repository->findByUserPaginated($userId, null, 0, 50);
+        $this->assertSame($this->sorted([$own->getId(), $loose->getId()]), $this->sorted($this->idsOf($listed['files'])));
+        $this->assertSame(2, $listed['total']);
+
+        $inFolder = $this->repository->findByUserPaginated($userId, $projectFolder, 0, 50);
+        $this->assertSame(0, $inFolder['total']);
+
+        $this->assertSame([$folder => 1], $this->repository->getGroupCountsByUser($userId));
+
+        $facets = $this->repository->getFacetsByUser($userId);
+        $this->assertSame(2, $facets['total']);
+        $this->assertArrayNotHasKey('project_file', $facets['source']);
+
+        $this->assertTrue($this->repository->existsForUser($userId));
+    }
+
     public function testFindFilesByChatIdRespectsLimitNewestFirst(): void
     {
         $user = $this->createUser('files-chat-limit');
@@ -371,6 +403,18 @@ class FileRepositoryTest extends KernelTestCase
         $this->toRemove[] = $file;
 
         return $file;
+    }
+
+    /**
+     * @param list<int> $ids
+     *
+     * @return list<int>
+     */
+    private function sorted(array $ids): array
+    {
+        sort($ids);
+
+        return $ids;
     }
 
     /**

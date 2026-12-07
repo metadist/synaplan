@@ -339,7 +339,10 @@
       "api": "API",
       "generated": "Yapay zekâ üretimi",
       "compute": "Dosya çalışması",
-      "notion": "Notion"
+      "notion": "Notion",
+      "project_file": "Proje dosyası",
+      "project_link": "Proje bağlantısı",
+      "project_text": "Proje notu"
     },
     "vectorState": {
       "vectorized": "Yapay zekâ ile aranabilir",

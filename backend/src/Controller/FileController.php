@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\File;
+use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
@@ -1039,7 +1040,7 @@ class FileController extends AbstractController
                     $allChunks = $this->vectorStorageFacade->getFilesWithChunks($user->getId());
                     foreach ($allChunks as $info) {
                         $gk = $info['groupKey'] ?? '';
-                        if ('' === $gk || 'DEFAULT' === $gk) {
+                        if ('' === $gk || 'DEFAULT' === $gk || str_starts_with($gk, Project::GROUP_KEY_PREFIX)) {
                             continue;
                         }
                         $vectorGroups[$gk] = ($vectorGroups[$gk] ?? 0) + 1;
