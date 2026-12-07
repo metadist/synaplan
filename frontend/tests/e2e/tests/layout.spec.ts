@@ -387,6 +387,24 @@ test.describe('@ci @layout UI guard — key pages', () => {
     }
   })
 
+  test('shared tab navigation shows the tab row or the dropdown, never both', async ({ page }) => {
+    await openApp(page)
+    await page.goto('/ai/models')
+    await expect(page.locator(selectors.models.page)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+
+    const tabRow = page.locator(`${selectors.models.page} nav.tab-nav[role="tablist"]`)
+    const dropdown = page.locator('[data-testid="tab-ai-models-mobile-trigger"]')
+    await expect(tabRow).toHaveCount(1)
+
+    if (isMobileViewport(page)) {
+      await expect(dropdown).toBeVisible({ timeout: TIMEOUTS.SHORT })
+      await expect(tabRow).toBeHidden()
+    } else {
+      await expect(tabRow).toBeVisible({ timeout: TIMEOUTS.SHORT })
+      await expect(dropdown).toBeHidden()
+    }
+  })
+
   // The sign-in form only exists for a visitor who is not signed in: the
   // guest-only route guard sends an authenticated one straight to the app, and
   // every test context otherwise carries the worker's session.

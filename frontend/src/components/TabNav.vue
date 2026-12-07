@@ -1,7 +1,8 @@
 <template>
   <div :data-testid="testid || undefined">
-    <!-- Desktop / tablet: horizontal pill tabs -->
-    <nav class="hidden md:flex tab-nav" :aria-label="ariaLabel" role="tablist">
+    <!-- Desktop / tablet: horizontal pill tabs. `.tab-nav` sets its own
+         display, so hiding it on phones needs the important variant. -->
+    <nav class="tab-nav max-md:!hidden" :aria-label="ariaLabel" role="tablist">
       <component
         :is="tab.to ? 'router-link' : 'button'"
         v-for="tab in tabs"
