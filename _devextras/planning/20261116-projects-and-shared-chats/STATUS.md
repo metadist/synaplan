@@ -29,7 +29,7 @@ to them.
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
 | PJ50a | merged | #3387 | Project files in groups, the table and the API: `BPROJECTFILES`, the list fields of `03` §20.5, moving a file, renaming a group. Gates G28, G29, G31. Behind `PROJECTS.ENABLED`. See "2026-12-02 — PJ50a" below. |
-| PJ50b | open | — | Two pull requests, agreed with the owner on 2026-12-03 (one would be about 1,700 product lines). Part 1: media read in the background with the budget as the brake (§0 #146, 2026-12-02), `…/sources/read`, the capture time, attachments follow their mail. Part 2: the sorter (group and "Read:" line), G27 with its corpus and live numbers. See "2026-12-03 — PJ50b part 1" below. |
+| PJ50b | part 1 merged, part 2 open | #3435 | Two pull requests, agreed with the owner on 2026-12-03. Part 1 (merged): media read in the background with the budget as the brake (§0 #146), `…/sources/read`, the capture time, attachments follow their mail. Part 2: the sorter (one call per drop, group and "Read:" line), G27 with its corpus and five recorded runs. See "2026-12-03 — PJ50b part 1" and "2026-12-04 — PJ50b part 2" below. |
 | PJ51–PJ54 (R1) | not started | — | after PJ50b; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
@@ -1371,3 +1371,112 @@ phone, nothing in the browser.
 - Not seen by hand: the "Reading…" label itself (the read finished
   before the next poll) and the 429 over budget; both are covered by
   `ProjectSourceServiceTest` and `ProjectFileQueueTest`.
+
+## 2026-12-04 — PJ50b part 2
+
+`feat(projects): a sorter puts project files into groups`, behind
+`PROJECTS.ENABLED`, contract `03` §20.4. Part 1 is merged (#3435).
+
+**What it builds**
+
+- After a file is read, the background unit places it
+  (`ProjectFilePlacer`). The files of one person that wait in the project
+  are placed **in one call** (`ProjectDropSorter`, at most 20 per call);
+  a file that comes alone is placed by `ProjectFileSorter`. Only files of
+  one person share a call: the call runs on that person's SORT model and
+  budget.
+- The call sees the project's name, the person's language, the project's
+  groups and the other files of the folder with the group each has (at
+  most 80), then the files (name, kind, 2,000 characters each). Names and
+  text sit in frames the content cannot close and are declared data.
+- Every answer passes `ProjectSortReply`: a group of one to three words
+  and 64 characters, a "Read:" line of 300 on one line, each file once,
+  an existing group keeps its spelling; anything else leaves the group
+  empty. A row a person placed is never changed, and a row a person
+  emptied stays empty.
+- One project is placed by one worker at a time (a lock per project), so
+  two workers do not invent two names for one thing. One file is worked
+  on by one worker at a time; that lock moved from the unit into
+  `ProcessProjectFileHandler` (the unit stays at ten constructor
+  parameters).
+- A read file is `ready` at once; while the sorter decides, the list item
+  says `sorting: true` for at most 10 minutes, so the list keeps asking
+  and the group lands without a reload.
+- The attachments of a mail take the mail's group and are not sorted on
+  their own.
+
+**Changes to the contract, agreed with the owner**
+
+- **One call per drop**, not one per file (`03` §20.4, 2026-12-03). With
+  one call per file the first file shaped the groups for all others.
+- **G27 measures the names with a second reader, on held projects**
+  (`06` §6; owner, 2026-12-07). The first version counted a name as
+  right when it was the gold word or one of 51 words added to the corpus
+  after reading the sorter's answers: with the gold word alone the bar
+  stood at 48 %. Now a second model reads the groups a project ended
+  with and answers three questions per name (its files fit, it is the
+  plain word for one part of the work, it is in the project's language),
+  and the bars are measured on four projects written after the sorter's
+  instruction. The split has two floors and no goal: the gold split is
+  one good answer among several, and the misses that remain are of that
+  kind (a lease under "Immobilier" instead of "Contrats", a list of
+  materials with prices under "Presupuestos" instead of "Diseño").
+- **The prompt names a size** (`03` §20.4, 2026-12-07): about one group
+  for every three files, at most 8. On the held projects the pairs the
+  gold keeps together rose from 63 % to 78 % in the first comparison.
+- **Tried and taken out again:** a second call that merges groups right
+  after the first. It answered "nothing to merge" in six of six calls
+  looked at, and the difference it seemed to make (77.5 % to 84.4 %) lies
+  inside the spread of five runs (78 % to 94 %).
+
+**Deviations from the brief**
+
+- `max_tokens` is 2,048 plus 160 per file, not 200: the shipped SORT
+  model reasons first, and with 200 it left 37 of 60 answers empty.
+- The language is the person's locale; a project has no language field.
+
+**G27** (`tests/Eval/ProjectFiles/corpus.json`: 130 made-up files, 13
+projects, de/en/es/fr/tr, four of them held back;
+`app:eval:project-files --runs=5`). The walk: all files of a project but
+the last three in one drop, then the three one by one. Default sort
+model (Groq gpt-oss-120b), second reader the default chat model, five
+live runs of 2026-12-07 recorded in `recorded.json`, mean:
+
+| | Held projects | Shaped on | Bar |
+| --- | --- | --- | --- |
+| Name accepted by the second reader | 88.5 % | 95.6 % | ≥ 85 % |
+| Stays together what the gold keeps together | 73.8 % | 88.5 % | floor 70 % |
+| A later file joins its group | 90.0 % | 94.8 % | floor 85 % |
+| Pairs together or apart as the gold | 90.7 % | 94.1 % | reported |
+| Projects split exactly as the gold | 5.0 % | 40.0 % | reported |
+| Most groups in a project | 6 | 6 | ≤ 8 |
+| Files without a group | 0 | 0 | 0 |
+| Same split when walked again (every project) | 95.9 % | | reported |
+| Median cost per file (every project) | 0.00017 | | ≤ 0.002 |
+
+The held numbers move by several points from one set of five runs to
+the next (73.8 % here, 77.5 % and 84.4 % in two earlier sets): four
+projects are few. CI replays the recording
+(`ProjectFilesRecordedTest`). The local Ollama run (75 % bar) is open:
+the stack has no Ollama.
+
+**Gate**
+
+- `make ci-local` green (PHPUnit 14,904). `make test-e2e` green (232
+  passed, 2 skipped).
+
+**Walk (2026-12-04, running stack, flags on, administrator, locale en)**
+
+- Sources → "Add source" → five German text files in one drop: all rows
+  are "Ready" at once, the list says `sorting` and after about 4.5 s each
+  has a group and a "Read:" line (Estimates ×2, Plans, Legal, Financing).
+- A mail with one attachment and a JPEG added later: the mail joins
+  "Estimates", its attachment follows with no line of its own; the JPEG
+  shows "Reading…", is read, then placed, with its capture time.
+- A file moved by hand (`PATCH`, "Meine Pläne") keeps its group through
+  `POST …/sources/read` and through a later drop; a late estimate joins
+  "Estimates". After the person clears the group it stays empty.
+- Deleting the project through its dialog removes everything (404).
+- Not walked: the Sources tab does not draw groups or the "Read:" line
+  yet (PJ52); they were read from the list's answer. The 429 over the
+  budget and a drop of more than 20 files are unit tests only.

@@ -39,6 +39,7 @@ function source(overrides: Partial<ProjectSourceItem> = {}): ProjectSourceItem {
     mail: null,
     takenAt: null,
     thumbUrl: null,
+    sorting: false,
     ...overrides,
   }
 }

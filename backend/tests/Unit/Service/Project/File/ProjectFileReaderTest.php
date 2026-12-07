@@ -63,7 +63,7 @@ final class ProjectFileReaderTest extends TestCase
         $reader = $this->reader($uploads);
 
         self::assertTrue($reader->read($this->project(), $picture, $row, new User()));
-        self::assertNotNull($row->getReadQueuedAt(), 'still "Reading…" until the unit is done');
+        self::assertNotNull($row->getReadQueuedAt(), 'still "Reading…" until the sorter placed it');
         $reader->release($row);
         self::assertNull($row->getReadQueuedAt());
     }

@@ -82,10 +82,10 @@ function stopPolling(): void {
   timer = null
 }
 
-/** A source that is still "reading" is re-read until it settles, so a reload mid-read recovers. */
+/** A source that is still "reading" or waits for its group is re-read until it settles, so a reload mid-read recovers. */
 function schedulePoll(): void {
   stopPolling()
-  if (disposed || !sources.value.some((s) => s.state === 'reading')) {
+  if (disposed || !sources.value.some((s) => s.state === 'reading' || s.sorting)) {
     rounds = 0
     return
   }

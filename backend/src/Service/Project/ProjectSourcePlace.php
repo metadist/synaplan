@@ -23,6 +23,7 @@ final readonly class ProjectSourcePlace
         public ?array $mail = null,
         public ?string $takenAt = null,
         public ?string $thumbUrl = null,
+        public bool $sorting = false,
     ) {
     }
 
@@ -40,6 +41,7 @@ final readonly class ProjectSourcePlace
             'mail' => $this->mail,
             'takenAt' => $this->takenAt,
             'thumbUrl' => $this->thumbUrl,
+            'sorting' => $this->sorting,
         ];
     }
 }

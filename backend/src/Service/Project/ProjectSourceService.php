@@ -82,9 +82,7 @@ final readonly class ProjectSourceService
             }
         }
         $this->em->flush();
-        foreach ($changed as [$file, $row]) {
-            $this->queue->added($project, $file, $row);
-        }
+        $this->queue->addedAll($project, $changed);
         $added = [] === $changed ? [] : $this->presenter->presentAll($project, $changed);
 
         $errors = [];

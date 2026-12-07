@@ -59,8 +59,8 @@ geteilt: **PJ7a** (Chat-Suche und Dateien per ID) ist gemergt. Gemergt sind auch
 im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt-Items
 über die API, #3307) und **PJ48** (Memory-Mauer, #3358). PJ7c ist geparkt (Owner,
 2026-11-27). **PJ49** (Mails sind Dateien, #3371) ist gemergt. PJ50 ist
-geteilt: **PJ50a** (Tabelle, Listenfelder, Verschieben, Umbenennen) ist offen;
-danach kommt **PJ50b** (Abschnitt 9).
+geteilt: **PJ50a** (#3387) und **PJ50b Teil 1** (#3435) sind gemergt;
+**PJ50b Teil 2** (Sortierer, G27) ist als PR offen (Abschnitt 9).
 
 | Schritt | Zustand | PR |
 | ------- | ------- | -- |
@@ -93,8 +93,9 @@ danach kommt **PJ50b** (Abschnitt 9).
 | PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | gemergt | #3358 |
 | PJ49 Mails sind Dateien, mit Anhängen (Flag aus) | gemergt | #3371 |
 | Jede Person zahlt selbst (§0 #160; PJ14, PJ15, PJ61 gestrichen) | gemergt (Doku) | #3371 |
-| PJ50a Projektdateien: Tabelle, Listenfelder, Verschieben, Umbenennen (G28, G29, G31) | offen | — |
-| PJ50b Sortierer, ungelesene Medien, `…/sources/read`, G27 | **nächster Schritt** | — |
+| PJ50a Projektdateien: Tabelle, Listenfelder, Verschieben, Umbenennen (G28, G29, G31) | gemergt | #3387 |
+| PJ50b Teil 1: Medien im Hintergrund lesen, `…/sources/read`, Aufnahmezeit | gemergt | #3435 |
+| PJ50b Teil 2: Sortierer (ein Aufruf je Drop), G27 | offen (PR) | — |
 | PJ51–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
 
 ## 2. Bisherige Implementierungen
@@ -545,7 +546,17 @@ Listenfelder aus `03` §20.5 (ohne `unread`), `PATCH …/sources/{fileId}` und
 `POST …/groups/rename`, dazu G28 (`ProjectAccessMatrixTest`), G29
 (`ProjectErasureCoverageTest`) und G31 (`ProjectFilesLoadShapeTest`).
 
-PJ50b: `feat(projects): a sorter puts project files into groups`.
+PJ50b ist in zwei PRs geteilt (Owner, 2026-12-03). Teil 1 (#3435, gemergt):
+Medien im Hintergrund lesen, `POST …/sources/read`, Aufnahmezeit, Anhänge
+folgen der Mail. Teil 2: `feat(projects): a sorter puts project files into
+groups` — ein Aufruf je Drop (`ProjectDropSorter`), einzelne späte Datei
+über `ProjectFileSorter`, G27 als Mittel aus fünf Läufen, die Namen von
+einem Zweitleser beurteilt, gemessen auf vier zurückgehaltenen Projekten
+(Owner, 2026-12-07); Stand und Zahlen
+in `STATUS.md` ("2026-12-04 — PJ50b part 2"). Die Punkte unten sind der
+ursprüngliche Auftrag; wo Vertrag `03` §20.4 heute anders lautet (ein Aufruf
+je Drop, `async_index`), gilt der Vertrag. Nach dem Merge von Teil 2 ist
+PJ51 der nächste Schritt.
 
 1. Erst prüfen, ob der PR von PJ50a gemergt ist (`gh pr view <n> --json state`).
    Dann `git checkout main && git pull --ff-only`, neuer Branch.
