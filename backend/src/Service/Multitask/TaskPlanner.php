@@ -479,7 +479,6 @@ final readonly class TaskPlanner
         $context = ['topic' => $topic, 'topic_metadata' => $topicMetadata];
         $profile = $options['runtime_profile'] ?? null;
         if (!$profile instanceof RuntimeProfile) {
-            $classification = is_array($options['classification'] ?? null) ? $options['classification'] : [];
             $profile = $classification['runtime_profile'] ?? null;
         }
         if ($profile instanceof RuntimeProfile) {

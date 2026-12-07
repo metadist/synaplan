@@ -182,19 +182,15 @@ final class DesktopJobStore
      */
     public function cancelOwned(int $id, int $ownerId): array
     {
-        /** @var array{job: DesktopJob|null, cancelled: bool} $result */
-        $result = $this->em->wrapInTransaction(function () use ($id, $ownerId): array {
+        return $this->em->wrapInTransaction(function () use ($id, $ownerId): array {
             $job = $this->jobRepository->findOwnedForUpdate($id, $ownerId);
-            if (null === $job || !$this->markCancelled($job)) {
-                return ['job' => $job, 'cancelled' => false];
+            $cancelled = null !== $job && $this->markCancelled($job);
+            if ($cancelled) {
+                $this->em->flush();
             }
 
-            $this->em->flush();
-
-            return ['job' => $job, 'cancelled' => true];
+            return ['job' => $job, 'cancelled' => $cancelled];
         });
-
-        return $result;
     }
 
     /**
