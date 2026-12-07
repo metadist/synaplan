@@ -31,6 +31,15 @@ final class SettingMatcherTest extends TestCase
         self::assertGreaterThan($descriptionHit, $keyHit);
     }
 
+    public function testCapitalDottedIMatchesLikePlainI(): void
+    {
+        // Caps Lock on a Turkish keyboard types "i" as "İ".
+        self::assertSame(
+            SettingMatcher::score('whisper', 'WHISPER_ENABLED', 'Features Audio', 'Enable audio transcription.'),
+            SettingMatcher::score('WHİSPER', 'WHISPER_ENABLED', 'Features Audio', 'Enable audio transcription.'),
+        );
+    }
+
     public function testKeyPrefixMatches(): void
     {
         self::assertGreaterThan(0, SettingMatcher::score('grou', self::KEY, self::LABELS, self::DESCRIPTION));
