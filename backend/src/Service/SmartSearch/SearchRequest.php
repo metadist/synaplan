@@ -20,6 +20,7 @@ final readonly class SearchRequest
         public array $kinds,
         public int $limit,
         public QueryVectors $vectors,
+        public SharedItems $shared,
     ) {
         $this->fulltext = new FulltextQuery($query);
     }

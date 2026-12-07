@@ -696,20 +696,20 @@ class FileRepository extends ServiceEntityRepository
     }
 
     /**
-     * Ids of the non-ephemeral files inside these knowledge folders, newest first.
+     * Owner of each non-ephemeral file inside these knowledge folders, newest first.
      *
      * @param list<array{0: int, 1: string}> $folders (ownerId, groupKey) pairs
      *
-     * @return list<int>
+     * @return array<int, int> owner id by file id
      */
-    public function findIdsInFolders(array $folders, int $limit): array
+    public function findOwnerIdsInFolders(array $folders, int $limit): array
     {
         if ([] === $folders) {
             return [];
         }
 
         $qb = $this->createQueryBuilder('f')
-            ->select('f.id')
+            ->select('f.id, f.userId')
             ->where('f.ephemeral = false')
             ->orderBy('f.updatedAt', 'DESC')
             ->setMaxResults($limit);
@@ -720,7 +720,7 @@ class FileRepository extends ServiceEntityRepository
         }
         $qb->andWhere($match);
 
-        return array_map(static fn (array $row): int => (int) $row['id'], $qb->getQuery()->getArrayResult());
+        return array_map('intval', array_column($qb->getQuery()->getArrayResult(), 'userId', 'id'));
     }
 
     /**
