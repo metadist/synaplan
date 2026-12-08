@@ -11,6 +11,8 @@ use App\Service\Infrastructure\PerfTimer;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Message\ProgressCallback;
 use App\Service\Message\WebSearchTopicPolicy;
+use App\Service\Project\ProjectTableCounts;
+use App\Service\Project\ProjectWholeFiles;
 use App\Service\RAG\VectorStorage\DTO\RagScope;
 use App\Service\Runtime\RuntimeProfile;
 use Psr\Log\LoggerInterface;
@@ -30,6 +32,8 @@ final readonly class ChatKnowledgeContextLoader
         private KnowledgeContextFormatter $knowledgeContextFormatter,
         private LoggerInterface $logger,
         private ?LibraryFileMentions $libraryMentions = null,
+        private ?ProjectWholeFiles $wholeFiles = null,
+        private ?ProjectTableCounts $tableCounts = null,
     ) {
     }
 
@@ -314,7 +318,10 @@ final readonly class ChatKnowledgeContextLoader
                 }
 
                 if (!empty($ragResults)) {
-                    $ragContext = $this->knowledgeContextFormatter->formatRagContext($ragResults);
+                    // In a project chat a short file comes whole, and the server counts its tables.
+                    $tableCounts = $this->tableCounts?->block($message->getUserId(), $ragGroupKey, $ragResults) ?? '';
+                    $ragResults = $this->wholeFiles?->complete($message->getUserId(), $ragGroupKey, $ragResults) ?? $ragResults;
+                    $ragContext = $this->knowledgeContextFormatter->formatRagContext($ragResults).$tableCounts;
                     $ragSources = $this->knowledgeContextFormatter->citationRefs($ragResults);
                     $ragResultsCount = count($ragResults);
 

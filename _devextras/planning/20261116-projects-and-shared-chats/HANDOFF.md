@@ -88,20 +88,28 @@ is in English because text that leaves the chat is English from now on
   browser walk: `STATUS.md`, "2026-12-08 — The chat says once that its
   project is full".
 
-Open: the pull request of branch `feat/projects-admin-first` (projects
-can be on for admins only). Detail and the browser walk: `STATUS.md`,
-"2026-12-08 — Projects can be on for admins only".
+- **#3554, projects can be on for admins only (merged 2026-12-08).**
+  `PROJECTS.ENABLED=admins`. Detail and the browser walk: `STATUS.md`,
+  "2026-12-08 — Projects can be on for admins only".
+
+Open: the pull request of branch `fix/projects-count-long-table`
+(finding 4: a project chat gets a short file whole, and the server counts
+its tables). Detail and the browser walk: `STATUS.md`, "2026-12-08 — A
+project chat counts over the whole table".
 
 ### Next, in this order
 
 The owner chose on 2026-12-08: close the gaps before the flags go on.
 
 1. **Projects on for admins only at first**: the switch can do it
-   (`PROJECTS.ENABLED=admins`, the open pull request). Setting it on an
-   install is the owner's step and comes with PJ53.
-2. **Findings 4, 5, 7 and 8 of the G33 walk**, each its own step, all
-   before the switch-on: counting over a long table, short sources losing
-   to long ones, group names in the project's language, the small list.
+   (`PROJECTS.ENABLED=admins`, #3554). Setting it on an install is the
+   owner's step and comes with PJ53.
+2. **Findings 5, 7 and 8 of the G33 walk**, each its own step, all
+   before the switch-on: short sources losing to long ones, group names
+   in the project's language, the small list. Finding 4 (counting over a
+   long table) is the open pull request. Finding 5 now also covers: a
+   question about two tables gets no word of the one the search did not
+   return (`STATUS.md`, the finding 4 section).
 3. **PJ53** (section 9, item 3) after those. The migration that turns the
    flags on is ask-first.
 4. Web search, still open: the chat loop (`WebSearchTool`) and
@@ -117,6 +125,10 @@ The owner chose on 2026-12-08: close the gaps before the flags go on.
 
 ### What to watch
 
+- **The chat loop goes on only with the table counts.** A loop chat
+  reads files in slices and would miscount a table again (finding 4).
+  Before `LOOP.ENABLED` is turned on, `read_document` hands out the
+  server's counts (`ProjectTableCounts`). The owner's word, 2026-12-08.
 - **Merging.** On 2026-12-08 the owner allowed merging #3532 and #3534
   without a reviewer, and later the same day #3537, #3539, #3542 and
   #3543, each with **All Checks Passed** green. That word covered those
