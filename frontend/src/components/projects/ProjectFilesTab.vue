@@ -54,13 +54,21 @@
     >
       {{ $t('projects.files.noMatch') }}
     </p>
-    <div v-else class="space-y-4" data-testid="list-project-files">
+    <div
+      v-else
+      class="space-y-4"
+      data-testid="list-project-files"
+      @pointerenter="steady.onPointerEnter"
+      @pointerleave="steady.onPointerLeave"
+      @focusin="steady.onFocusIn"
+      @focusout="steady.onFocusOut"
+    >
       <ProjectFileGroup
         v-for="group in groups"
         :key="group.name ?? ''"
         :name="group.name"
         :count="group.files.length"
-        @rename="(from, to) => void files.renameGroup(from, to)"
+        @rename="(from, to) => void renameGroup(from, to)"
       >
         <ProjectFileRow
           v-for="file in group.files"
@@ -141,6 +149,7 @@ import ProjectNewMenu, { type CreateKind, type NewFileKind } from './ProjectNewM
 import type { AddSourcesResult, ProjectItem } from '@/services/api/projectsApi'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectFileActions } from '@/composables/useProjectFileActions'
+import { useSteadyRows } from '@/composables/useSteadyRows'
 import { groupFiles, groupNames } from '@/utils/projectFiles'
 
 /**
@@ -164,7 +173,9 @@ const rowMenu = ref<InstanceType<typeof ProjectMoveMenu> | null>(null)
 const moveId = ref<number | null>(null)
 
 const all = computed(() => props.files.files.value)
-const groups = computed(() => groupFiles(all.value, query.value, locale.value))
+/** The rows hold still while the person is on the list. */
+const steady = useSteadyRows(all)
+const groups = computed(() => groupFiles(steady.rows.value, query.value, locale.value))
 const names = computed(() => groupNames(all.value, locale.value))
 const openFile = computed(() => all.value.find((f) => f.id === openId.value) ?? null)
 const openAttachments = computed(() => all.value.filter((f) => f.parentId === openId.value))
@@ -220,13 +231,21 @@ function openMove(fileId: number, button: HTMLElement | null): void {
   rowMenu.value?.openAt(button)
 }
 
-function moveOne(group: string | null): void {
-  if (moveId.value !== null) void props.files.move([moveId.value], group)
+async function moveOne(group: string | null): Promise<void> {
+  if (moveId.value === null) return
+  await props.files.move([moveId.value], group)
+  steady.settle()
+}
+
+async function renameGroup(from: string, to: string): Promise<void> {
+  await props.files.renameGroup(from, to)
+  steady.settle()
 }
 
 async function moveSelected(group: string | null): Promise<void> {
   const ids = [...picked.value]
   picked.value = new Set()
   await props.files.move(ids, group)
+  steady.settle()
 }
 </script>

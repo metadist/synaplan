@@ -225,4 +225,32 @@ describe('ProjectFilesTab', () => {
     expect(find(wrapper, 'bar-project-files-selection').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it('keeps the rows where they are while the pointer is on the list', async () => {
+    const files = fakeFiles([
+      projectFile({ id: 1, name: 'IMG_1.jpg' }),
+      projectFile({ id: 2, name: 'IMG_2.jpg' }),
+    ])
+    const wrapper = mountTab(files)
+    const headings = () =>
+      wrapper.findAll('[data-testid="section-project-file-group"] h2').map((h) => h.text())
+    const order = () =>
+      wrapper
+        .findAll('[data-testid^="item-project-file-"]')
+        .map((row) => row.attributes('data-testid'))
+
+    await find(wrapper, 'list-project-files').trigger('pointerenter')
+    // The server sorted the first photo into a group above "Other".
+    files.files.value = [
+      projectFile({ id: 1, name: 'IMG_1.jpg', group: 'Photos' }),
+      projectFile({ id: 2, name: 'IMG_2.jpg' }),
+    ]
+    await flushPromises()
+    expect(headings()).toEqual(['Other · 2'])
+    expect(order()).toEqual(['item-project-file-1', 'item-project-file-2'])
+
+    await find(wrapper, 'list-project-files').trigger('pointerleave')
+    expect(headings()).toEqual(['Photos · 1', 'Other · 1'])
+    wrapper.unmount()
+  })
 })
