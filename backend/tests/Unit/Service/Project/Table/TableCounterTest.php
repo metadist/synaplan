@@ -88,6 +88,49 @@ final class TableCounterTest extends TestCase
         }
     }
 
+    public function testATypedLineOfTotalsIsNotCountedAsARow(): void
+    {
+        foreach (['Total', 'Summe:', ''] as $label) {
+            $lines = (new TableCounter())->lines(new TableSheet('', ['Item', 'Cost', 'Seats'], [
+                ['Cake', '80.00', '0'],
+                ['Room', '400.00', '120'],
+                ['Band', '20.50', '4'],
+                [$label, '500.50', '124'],
+            ]));
+
+            self::assertSame([
+                '3 rows. Columns: Item, Cost, Seats',
+                TableCounter::TOTALS_LEFT_OUT,
+                '- Cost: sum 500.50 · smallest 20.50 · largest 400.00 · 3 numbers',
+                '- Seats: sum 124 · smallest 0 · largest 120 · 3 numbers',
+            ], $lines, 'label "'.$label.'"');
+        }
+    }
+
+    public function testALastRowWithANameOfItsOwnStaysARow(): void
+    {
+        $lines = (new TableCounter())->lines(new TableSheet('', ['Item', 'Cost'], [
+            ['Cake', '80'],
+            ['Room', '400'],
+            ['Deposit', '480'],
+        ]));
+
+        self::assertSame('3 rows. Columns: Item, Cost', $lines[0]);
+        self::assertContains('- Cost: sum 960 · smallest 80 · largest 480 · 3 numbers', $lines);
+    }
+
+    public function testALastRowThatAddsUpOnlyOneOfItsNumbersStaysARow(): void
+    {
+        $lines = (new TableCounter())->lines(new TableSheet('', ['Item', 'Cost', 'Seats'], [
+            ['Cake', '80', '1'],
+            ['Room', '400', '2'],
+            ['', '480', '7'],
+        ]));
+
+        self::assertSame('3 rows. Columns: Item, Cost, Seats', $lines[0]);
+        self::assertNotContains(TableCounter::TOTALS_LEFT_OUT, $lines);
+    }
+
     public function testTheListOfPairsStaysShort(): void
     {
         $rows = [];
