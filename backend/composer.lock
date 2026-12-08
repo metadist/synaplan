@@ -99,7 +99,7 @@
         },
         {
             "name": "api-platform/doctrine-orm",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/doctrine-orm.git",
@@ -184,10 +184,10 @@
                 "rest"
             ],
             "support": {
-                "source": "https://github.com/api-platform/doctrine-orm/tree/v5.0.10"
+                "source": "https://github.com/api-platform/doctrine-orm/tree/v5.0.11"
             },
             "time": "2026-12-01T10:29:47+00:00",
-            "published-time": "2026-12-03T15:31:28+00:00"
+            "published-time": "2026-12-04T18:30:29+00:00"
         },
         {
             "name": "api-platform/documentation",
@@ -973,7 +973,7 @@
         },
         {
             "name": "api-platform/symfony",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/symfony.git",
@@ -1104,10 +1104,10 @@
                 "symfony"
             ],
             "support": {
-                "source": "https://github.com/api-platform/symfony/tree/v5.0.10"
+                "source": "https://github.com/api-platform/symfony/tree/v5.0.11"
             },
             "time": "2026-12-02T20:30:52+00:00",
-            "published-time": "2026-12-03T15:31:26+00:00"
+            "published-time": "2026-12-04T18:30:26+00:00"
         },
         {
             "name": "api-platform/validator",
@@ -14941,7 +14941,7 @@
     "packages-dev": [
         {
             "name": "api-platform/test",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/test.git",
@@ -15012,10 +15012,10 @@
             ],
             "support": {
                 "issues": "https://github.com/api-platform/test/issues",
-                "source": "https://github.com/api-platform/test/tree/v5.0.10"
+                "source": "https://github.com/api-platform/test/tree/v5.0.11"
             },
             "time": "2026-09-22T14:19:04+00:00",
-            "published-time": "2026-12-03T15:30:50+00:00"
+            "published-time": "2026-12-04T18:29:48+00:00"
         },
         {
             "name": "brianium/paratest",
