@@ -253,8 +253,15 @@ yesterday's.
   same release or keep reading both shapes.
 - **A model leaves through `ModelCatalog::RETIREMENTS`**, with its successor, and its row stays.
   `ModelCatalogRetirementTest` fails when a shipped BID disappears without an entry.
-- **A default that has to reach existing installations ships as a migration `UPDATE`.** A seeder
-  edit reaches new installations only.
+- **A default that has to reach existing installations ships as a migration `UPDATE`.** Editing a
+  seeder's default list reaches new installations only. The one exception is a new value that needs
+  a catalog row only `app:seed` inserts: that change is a guarded step in the seeder, as in
+  `DefaultModelConfigSeeder::repointGlobalNanoBananaImageDefaults()`. It touches one owner and one
+  old value, and only while the new row is active.
+- **A migration that meets data it cannot decide on stops.** It does not delete or guess.
+  `Version20260928120000` stops on two accounts with one sign-in email. Every such stop is listed
+  for operators in [Where the Rule Ends](UPGRADE_PATH.md#where-the-rule-ends), with the query that
+  finds the rows beforehand.
 - **Dropping a column is two-phase** (below). That keeps a rolling update from one release to the
   next safe. It does not cover old and new nodes side by side across a larger jump, which is why the
   operator page tells a cluster to stop the old nodes first.
