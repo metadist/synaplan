@@ -54,8 +54,9 @@ row 22 [`20261021-architecture-update`](../20261021-architecture-update/00_maste
    who the answer is for. Each person pays for their own messages; nobody
    pays for someone else (§0 #160).
 4. **Nothing leaks between people.** In a shared chat, personal memories are
-   off. Connected apps are off until their owner switches one on, and then
-   only that person's own messages can use it.
+   off. A member's connected apps stay on and nobody else can switch them
+   (§0 #43); only that person's own messages can use them, and only when
+   the message asks for it (§0 #44, #45).
 5. **The phone says when it is done.** A push when a long answer is ready,
    when the chat needs the person, or when a project reminds them. It also
    works when the app is pointed at a self-hosted server.
@@ -242,9 +243,9 @@ proposal and wait for a tick. **Ask** rows are ask-first by `AGENTS.md`.
 
 | # | Decision | Default | Agree? |
 | - | -------- | ------- | ------ |
-| 43 | Every connected app is off in a shared chat. A member switches each of their own apps on, per chat. | Off | Yes — owner |
+| 43 | A member's own connected apps work in a shared chat and in a project chat as they do in any chat of theirs, with no switch to turn on first. Nobody else can forbid or switch them: not the owner of the chat, not the owner of the project, not another member. The app's owner can switch one of their own apps off for a chat, and the installation's admin keeps the switches that exist today for the whole installation. Changed 2026-12-08; first text: "Every connected app is off in a shared chat. A member switches each of their own apps on, per chat." #44 to #47 are what makes "on" safe and stay as written. | On | Yes — owner, 2026-12-08 |
 | 44 | Only the app's owner can make the AI use it. "Tell me what is in Ben's Notion" does not work, whoever asks. Enforced in code: the tools of a turn are built from the sender's switches only. | As written | Yes — owner |
-| 45 | Against instructions another member planted earlier: before an app is used in a shared chat, a check that sees only the sender's own message confirms that the sender asked for it. The app named in the message passes without a model call. Otherwise one small call decides, and "not sure" means no. | Sender-only check | ☐ |
+| 45 | Against instructions another member planted earlier: before an app is used in a shared chat, a check that sees only the sender's own message confirms that the sender asked for it. The app named in the message passes without a model call. Otherwise one small call decides, and "not sure" means no. | Sender-only check | Yes — owner, 2026-12-08 (it is the condition of #43: an app that is on without a switch is only used when the sender's own message asks for it) |
 | 46 | A write through an app in a shared chat always asks the app's owner, even when "always allow" is on for that app. | Always ask | ☐ |
 | 47 | An answer that used an app says so: "Contains data from {name}'s {app}". | Chip | Yes — owner |
 | 48 | Narrower than on/off, second step: a sub-folder for WebDAV / Nextcloud, mail or calendar for Microsoft 365. A CalDAV connection is already one calendar. Dropbox cannot be read today (save only), so there is nothing to narrow. | v2 | ☐ |
@@ -435,6 +436,7 @@ wins where `00`–`05` differ. Research behind them: `01` §1.14 and §2.8.
 | 160 | **Everyone pays for their own use.** In a shared chat and in a shared project every member's messages, runs and watches draw on that member's own budget, always. Nobody sets an amount for others: no amount per chat (#39), no budget for the members of a project (#126), no bar for it (#40). A member whose budget is used up gets today's sentence (`COST_BUDGET_EXCEEDED`), inside a run the wrap-up `budget_used`. PJ14, PJ15 and PJ61 fall away, and with them G11, G41, `BCHATALLOWANCES` and `BPROJECTBUDGETS`. | Sender pays | Yes — owner, 2026-12-01 |
 | 161 | **No guest link.** Only a person with an account is invited into a project. Nobody joins a project, sees its board or ticks its tasks through a link without an account. A contact without an account (PJ72) stays a row on the Contacts tab and is reached by mail. Drops the guest link of #127. | As written | Yes — owner, 2026-12-01 |
 | 162 | **Two roles in a project, no levels.** The owner and members. An invited person is a member at once and can do everything in the project: read, write in its chats, add sources. There is no "Can view" and no "Can write" on a project. A member manages their own sources; the owner manages every source, the members, the instructions, and deletes the project. A member can leave on their own. A member who leaves or is removed takes their sources with them: every file of the project with `BADDEDBY` = that member (uploads, links, notes, mails and their attachments, files from their chats) is deleted from the project, after a confirmation that says so, like their memory entries. Their messages stay (`03` §6.6). Shares of a single chat keep their levels (#34, #124). Replaces the table of `03` §7. | As written | Yes — owner, 2026-12-02 |
+| 163 | **A page or a folder of a connected app is a project source.** "Add source" offers the person's connected apps next to files, links and text. Nothing has to be said in a chat. Notion: the dialog shows the pages the person viewed last and their favorites at once, a search field finds the others, and a pasted link works; each chosen page becomes a project file and is kept current by the page watch that exists (`NotionWatch`, PJ75). Nextcloud, OpenCloud, ownCloud: a folder or a file, on the watched folders of roadmap row 9 (PJ70). Any other MCP server: only where it lists its documents as MCP resources, later (§9); otherwise it stays a tool of the chat. The copy belongs to the project: in a shared project every member reads it, and the dialog says so before the source is added. It is refreshed with the account of the person who added it; when that person leaves or disconnects the app, the copy stays and is marked as no longer refreshed. After the switch-on of projects. Open: whether a Notion page as a source fits #134 is the boss's word. | As written | Yes — owner, 2026-12-08 |
 
 ---
 
@@ -893,6 +895,7 @@ release:
 | PJ69 | `feat(deploy): Vikunja as an optional companion` | no-app-impact | PJ66; ask first: Docker, chart |
 | PJ70 | `feat(projects): a cloud folder linked to a project` | ota-candidate | roadmap row 9 |
 | PJ71 | "Save to project" in the Outlook add-in (`Synamail`, own PR there) | — | PJ49 |
+| PJ75 | `feat(projects): a Notion page as a project source` | ota-candidate | PJ53, §0 #163; #134 answered |
 | PJ72 | `feat(projects): contacts of a project, with vCard and CSV` | ota-candidate | PJ20, §0 #149, #150 |
 | PJ73 | `feat(projects): photos by place` | backend-only | PJ50, §0 #148 |
 | PJ74 | `feat(projects): close a project` | ota-candidate | §0 #149 |
@@ -1087,7 +1090,10 @@ of G24 and G38. G11 and G41 fall away with the amounts for others (§0 #160).
   budget against actual with receipt photos.
 - A card the AI assembles from a small kit (list, number, table, history).
 - The Notion page picker and narrowing apps (PJ18, PJ19), if §0 #49 is
-  ticked.
+  ticked. This is about what a chat may open in an app; choosing pages as
+  project sources is §0 #163 and PJ75.
+- Documents of any MCP server as project sources, for servers that list
+  them as MCP resources (§0 #163).
 - Writing project dates into Outlook through Microsoft's own interface,
   and reading a calendar for clashes (old PJ37 and PJ39, §0 #103). Keeping
   a project in step with a CalDAV calendar is PJ66 (§0 #143, #151).
