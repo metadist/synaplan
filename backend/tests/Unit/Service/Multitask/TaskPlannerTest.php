@@ -20,6 +20,8 @@ use App\Service\ModelConfigService;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskPlanValidator;
 use App\Service\Multitask\TaskPlanner;
+use App\Service\Project\ProjectFilesFirst;
+use App\Service\Project\ProjectTurnContext;
 use App\Service\Prompt\PromptService;
 use App\Service\Prompt\TimeContextBuilder;
 use App\Service\RateLimitService;
@@ -439,6 +441,53 @@ final class TaskPlannerTest extends TestCase
         $system = is_array($sentMessages) ? (string) ($sentMessages[0]['content'] ?? '') : '';
         self::assertStringContainsString('Daily report template: one line, weekday and count.', $system);
         self::assertStringNotContainsString('- "web_search":', $system);
+    }
+
+    public function testAProjectChatPlanIsNotOfferedTheWebSearchNobodyAskedFor(): void
+    {
+        $system = $this->plannerPromptFor('Compare the risks in the Kessler AG purchase and write a memo.', [
+            ProjectTurnContext::TURN_OPTION => true,
+        ]);
+
+        self::assertStringNotContainsString('- "web_search":', $system);
+        self::assertStringContainsString('- "chat":', $system);
+        self::assertStringContainsString(ProjectFilesFirst::PLANNER_NOTE, $system);
+    }
+
+    public function testAProjectChatPlanMaySearchWhenThePersonTurnedTheWebOn(): void
+    {
+        $system = $this->plannerPromptFor('Compare the risks in the Kessler AG purchase and write a memo.', [
+            ProjectTurnContext::TURN_OPTION => true,
+            'web_search' => true,
+        ]);
+
+        self::assertStringContainsString('- "web_search":', $system);
+        self::assertStringNotContainsString(ProjectFilesFirst::PLANNER_NOTE, $system);
+    }
+
+    public function testAPlainChatPlanIsOfferedWebSearchAsBefore(): void
+    {
+        $system = $this->plannerPromptFor('latest mars news and a memo', []);
+
+        self::assertStringContainsString('- "web_search":', $system);
+        self::assertStringNotContainsString(ProjectFilesFirst::PLANNER_NOTE, $system);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function plannerPromptFor(string $text, array $options): string
+    {
+        $sentMessages = null;
+        $this->aiFacade->method('chat')->willReturnCallback(static function (array $messages) use (&$sentMessages): array {
+            $sentMessages = $messages;
+
+            return ['content' => '{"version":1,"language":"en","reply_node":"n1","tasks":[{"id":"n1","capability":"chat"}]}'];
+        });
+
+        $this->planner->plan($this->message($text), [], 1, $options);
+
+        return is_array($sentMessages) ? (string) ($sentMessages[0]['content'] ?? '') : '';
     }
 
     public function testPlanOmitsTheTaskPlanSchemaWhenTheKillSwitchIsOff(): void

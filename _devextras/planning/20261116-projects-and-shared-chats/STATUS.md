@@ -1905,8 +1905,9 @@ the question unchanged and kept every name.
 
 **Still open.**
 
-- A planned multi-step task (`WebSearchRunner`) and the chat loop
-  (`WebSearchTool`, off locally) can still search the web in a project.
+- A planned multi-step task: closed, see "2026-12-08 — A planned task
+  stays off the web in a project". The chat loop (`WebSearchTool`, off
+  locally) can still search the web in a project.
 - A project setting "web search: automatic / ask first / off". A step of
   its own; it may need a schema change, so it waits for the owner's word.
 - Seen on the walk: a research report saved into the project is cited as a
@@ -1971,3 +1972,72 @@ Finding 2 of the G33 walk, pull request #3543. The owner's word
   no error. Cause not established; the time points at a message that was
   in work while the container was replaced. Worth a look if it shows up
   outside a roll.
+
+## 2026-12-08 — A planned task stays off the web in a project
+
+Branch `fix/projects-planned-task-web-search`. The owner's word
+(2026-12-08): close the gaps before the flags go on, this one first.
+
+**The gap.** #3534 stopped the sorter's vote from searching in a project
+chat. A turn that is planned in several steps went another way: the planner
+wrote a `web_search` step with a phrase made from the question and the
+files, and `WebSearchRunner` sent it. `UrlFetchRunner` opened any address
+the planner wrote, and an address can carry a name in its path or query.
+
+**The rule, in one place.** `App\Service\Project\ProjectFilesFirst::holds()`:
+the turn is a project chat (`ProjectTurnContext::TURN_OPTION`) and the
+person did not ask for the web on this message (toggle, `/search`, or the
+request in words). `TurnWebSearch` and `AutoResearchGate` now read the same
+rule. `TurnWebSearch` behaves as before. The research gate now also takes
+the request in words; before, only the toggle and `/search` opened the web
+for a research run in a project (review of the pull request).
+
+**What a planned turn does when the rule holds.**
+
+- `WebSearchRunner` makes no phrase and sends no search. The step ends as
+  done with a fixed sentence, so the steps after it still run and answer
+  from the files. A failed step would have skipped them.
+  The check comes before the runner's other exits, so the step is done
+  even where no search is set up.
+- `SearchRecovery` does not widen a step that was held back.
+- `UrlFetchRunner` opens only an address written in the message (a trailing
+  slash does not count as a difference).
+- The planner does not see `web_search` in its capability list, and gets
+  one paragraph telling it to leave the search out. The paragraph is needed:
+  the template's rules name `web_search` by word, and on the first walk the
+  model planned the step although the list did not offer it.
+
+**Walked in the browser** (fresh project "Firmenkauf Albrecht" with one
+text source, multi-task routing on, automatic research off for the planner
+turns):
+
+| Message | Result |
+| --- | --- |
+| Find current valuation multiples, compare with the Kessler AG price, save as Word | No search step, document made from the file, the reply says web search was not on for this message; 0 rows in `BSEARCHRESULTS` |
+| Same kind of request with the Web Search toggle on | Searched, 10 sources; `BQUERY` is the person's own phrase |
+| "Read https://example.com …" | The named page was read |
+| Plain chat, no project: population of Potsdam, save as Word | Searched as before |
+
+Before the planner paragraph was added, the same first message showed a
+"Web search" step marked done whose detail held the fixed sentence; no
+search left then either (0 rows).
+
+**Seen on the walk, not part of this change.** With automatic research on
+(`RESEARCH.AUTO_ENABLED` = 1, the local value), two multi-step questions in
+the project were taken by research, read the project's one file, and ended
+with "Stopped because this Standard research reached its round limit" and
+no answer. A research run over a small project should answer from what it
+read. A step of its own.
+
+**Still open.** The chat loop (`WebSearchTool`, flag off) and
+`ResearchRunner` in a saved task are not held to this rule.
+
+## 2026-12-08 — The owner's choices before the flags go on
+
+- Order: this web search gap, then the "project is full" sentence in the
+  chat, each its own pull request, flags off.
+- No staging exists. Instead of five days on staging, projects go on for
+  admins only at first. That is a new step and needs a design; a schema or
+  config change is asked first.
+- Findings 4, 5, 7 and 8 of the G33 walk all block the switch-on.
+

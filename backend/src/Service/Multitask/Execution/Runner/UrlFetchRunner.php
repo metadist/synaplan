@@ -11,6 +11,7 @@ use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
+use App\Service\Project\ProjectFilesFirst;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
 use App\Service\UrlWatch\UrlWatchCompareResult;
@@ -84,6 +85,19 @@ final readonly class UrlFetchRunner implements TaskRunner
         $urls = $this->resolveUrls($node, $context);
         if ([] === $urls) {
             return NodeResult::failed('no URL found to fetch');
+        }
+        // An address the planner wrote can carry the files' names in its path
+        // or query. In a project chat only an address from the message is opened.
+        if (ProjectFilesFirst::holds($context->options, $context->classification, $context->message->getText())) {
+            $urls = $this->namedInMessage($urls, (string) $context->message->getText());
+            if ([] === $urls) {
+                $this->logger->info('UrlFetchRunner: held back, project chat opens only pages the person named');
+
+                return NodeResult::ok(ProjectFilesFirst::NO_PAGE, [], [
+                    'url_fetch' => false,
+                    ProjectFilesFirst::META_HELD_BACK => ProjectFilesFirst::REASON,
+                ]);
+            }
         }
 
         $compare = $this->wantsCompare($node, $context);
@@ -237,6 +251,27 @@ final readonly class UrlFetchRunner implements TaskRunner
         }
 
         return array_slice(array_values(array_unique($candidates)), 0, 3);
+    }
+
+    /**
+     * The addresses the person wrote themselves. A trailing slash does not
+     * make it another page.
+     *
+     * @param list<string> $urls
+     *
+     * @return list<string>
+     */
+    private function namedInMessage(array $urls, string $messageText): array
+    {
+        $named = array_map(
+            static fn (string $url): string => rtrim($url, '/'),
+            $this->urlContentService->extractUrls($messageText),
+        );
+
+        return array_values(array_filter(
+            $urls,
+            static fn (string $url): bool => in_array(rtrim($url, '/'), $named, true),
+        ));
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Plan\TaskPlan;
+use App\Service\Project\ProjectFilesFirst;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -40,6 +41,10 @@ final readonly class SearchRecovery
     public function recover(TaskRunner $runner, TaskNode $node, NodeContext $context, NodeResult $result, ?callable $onRetry = null, ?TaskPlan $plan = null): NodeResult
     {
         if (!in_array($node->capability, self::READS, true) || !$this->detector->isEmpty($result)) {
+            return $result;
+        }
+        // The step was held back on purpose; a wider query is still a search.
+        if (isset($result->metadata[ProjectFilesFirst::META_HELD_BACK])) {
             return $result;
         }
         // Its arguments were rewritten once already; widening them again

@@ -7,7 +7,7 @@ namespace App\Service\Message\Effort;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\UserRepository;
-use App\Service\Project\ProjectTurnContext;
+use App\Service\Project\ProjectFilesFirst;
 use App\Service\RateLimitService;
 use App\Service\Research\Run\ResearchBudgetConfig;
 use App\Service\Research\Run\ResearchBudgetStore;
@@ -76,7 +76,7 @@ final readonly class AutoResearchGate
             chatId: $message->getChatId(),
             assistantId: isset($options['agentId']) && is_numeric($options['agentId']) ? (int) $options['agentId'] : null,
             idempotencyKey: self::KEY_PREFIX.$message->getId(),
-            filesOnly: self::projectFilesFirst($classification, $options),
+            filesOnly: ProjectFilesFirst::holds($options, $classification, $message->getText()),
         );
 
         return $this->decideFor($user, $turn);
@@ -139,22 +139,6 @@ final readonly class AutoResearchGate
      * @param array<string, mixed> $classification
      * @param array<string, mixed> $options
      */
-    /**
-     * A chat in a project researches in its files. The web joins only when
-     * the person asked for it on this message (the chat toggle, `/search`).
-     *
-     * @param array<string, mixed> $classification
-     * @param array<string, mixed> $options
-     */
-    private static function projectFilesFirst(array $classification, array $options): bool
-    {
-        if (true !== ($options[ProjectTurnContext::TURN_OPTION] ?? false)) {
-            return false;
-        }
-
-        return empty($options['web_search']) && empty($options['force_web_search']) && empty($classification['force_web_search']);
-    }
-
     private static function ordinaryChatTurn(Message $message, array $classification, array $options): bool
     {
         if (null === $message->getId() || null === $message->getChatId() || 'WEB' !== $message->getMessageType()) {
