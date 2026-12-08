@@ -8,6 +8,7 @@ use App\Module\Contract\ConfiguredBy;
 use App\Module\Contract\FeatureModuleInterface;
 use App\Module\Contract\MobileClass;
 use App\Module\Contract\ModuleStatus;
+use App\Module\Http\ModuleGateListener;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
 use App\Service\Project\Item\ProjectItemPresenter;
@@ -15,6 +16,7 @@ use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatMembership;
 use App\Service\Project\ProjectChatScope;
+use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectService;
 use App\Service\Project\ProjectSourceIndexer;
@@ -28,9 +30,21 @@ use App\Service\Project\ProjectSourceService;
 final class ProjectsModule implements FeatureModuleInterface
 {
     public const ID = 'projects';
+    public const DOCS = 'modules/projects';
 
     public function __construct(private readonly ProjectsConfig $config)
     {
+    }
+
+    /**
+     * The module gate's 404 body, for a project route that refuses on its
+     * own: the app hides projects on exactly this shape.
+     *
+     * @return array{error: string, module: string, docs: string}
+     */
+    public static function notConfigured(): array
+    {
+        return ['error' => ModuleGateListener::ERROR_CODE, 'module' => self::ID, 'docs' => self::DOCS];
     }
 
     public function id(): string
@@ -101,6 +115,7 @@ final class ProjectsModule implements FeatureModuleInterface
     {
         return [
             ProjectsConfig::class,
+            ProjectsAccess::class,
             ProjectService::class,
             ProjectSourceService::class,
             ProjectSourceIndexer::class,
@@ -116,7 +131,7 @@ final class ProjectsModule implements FeatureModuleInterface
 
     public function docsAnchor(): string
     {
-        return 'modules/projects';
+        return self::DOCS;
     }
 
     public function mobileClass(): MobileClass

@@ -22,6 +22,7 @@ use App\Service\Infrastructure\PerfTimer;
 use App\Service\Message\MessageForwardingService;
 use App\Service\Project\File\ProjectFileIntake;
 use App\Service\Project\ProjectChatScope;
+use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -101,13 +102,15 @@ final class StreamRagGroupKeyTest extends TestCase
         $config->method('instructionsMaxChars')->willReturn(4000);
         $repo = $this->createStub(ProjectRepository::class);
         $repo->method('findById')->willReturn($project);
+        $access = $this->createStub(ProjectsAccess::class);
+        $access->method('allowsOwner')->willReturn($projectsOn);
 
         $preparer = new StreamTurnPreparer(
             $this->createStub(EntityManagerInterface::class),
             $this->createStub(MessageForwardingService::class),
             new StreamMessageMeta(new NullLogger()),
             new NullLogger(),
-            new ProjectChatScope($config, $repo),
+            new ProjectChatScope($config, $repo, $access),
             new StreamAttachmentGate($this->createStub(MessageRepository::class)),
             $this->createStub(ProjectFileIntake::class),
         );
