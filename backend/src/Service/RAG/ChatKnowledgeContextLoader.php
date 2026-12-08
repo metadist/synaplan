@@ -11,6 +11,7 @@ use App\Service\Infrastructure\PerfTimer;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Message\ProgressCallback;
 use App\Service\Message\WebSearchTopicPolicy;
+use App\Service\Project\ProjectWholeFiles;
 use App\Service\RAG\VectorStorage\DTO\RagScope;
 use App\Service\Runtime\RuntimeProfile;
 use Psr\Log\LoggerInterface;
@@ -30,6 +31,7 @@ final readonly class ChatKnowledgeContextLoader
         private KnowledgeContextFormatter $knowledgeContextFormatter,
         private LoggerInterface $logger,
         private ?LibraryFileMentions $libraryMentions = null,
+        private ?ProjectWholeFiles $wholeFiles = null,
     ) {
     }
 
@@ -314,6 +316,8 @@ final readonly class ChatKnowledgeContextLoader
                 }
 
                 if (!empty($ragResults)) {
+                    // In a project chat a short file comes whole, so a count sees every row once.
+                    $ragResults = $this->wholeFiles?->complete($message->getUserId(), $ragGroupKey, $ragResults) ?? $ragResults;
                     $ragContext = $this->knowledgeContextFormatter->formatRagContext($ragResults);
                     $ragSources = $this->knowledgeContextFormatter->citationRefs($ragResults);
                     $ragResultsCount = count($ragResults);

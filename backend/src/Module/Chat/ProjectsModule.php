@@ -21,6 +21,7 @@ use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectService;
 use App\Service\Project\ProjectSourceIndexer;
 use App\Service\Project\ProjectSourceService;
+use App\Service\Project\ProjectWholeFiles;
 
 /**
  * Projects: a name, instructions and sources, and the chats that work with
@@ -121,6 +122,7 @@ final class ProjectsModule implements FeatureModuleInterface
             ProjectSourceIndexer::class,
             ProjectChatScope::class,
             ProjectChatMembership::class,
+            ProjectWholeFiles::class,
             ProjectItemService::class,
             ProjectItemInput::class,
             ProjectItemChanger::class,
