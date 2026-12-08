@@ -57,41 +57,37 @@ is in English because text that leaves the chat is English from now on
   "confirmed by", and one index the model reads first. **Not decided**; the
   owner was asked whether to note it at PJ57. Do not build it unasked.
 
-### Open pull requests, all waiting for the owner's merge
+### Merged and rolled out on 2026-12-08
 
-- **#3539, rows stay put (finding 1).** Checks green. While the pointer or
-  the keyboard focus is in the file list, every row keeps its place and
-  its group (`frontend/src/composables/useSteadyRows.ts`). Detail:
-  `STATUS.md`, "2026-12-08 — File rows stay put".
+- **#3539, rows stay put (finding 1).** While the pointer or the keyboard
+  focus is in the file list, every row keeps its place and its group
+  (`frontend/src/composables/useSteadyRows.ts`). Detail: `STATUS.md`,
+  "2026-12-08 — File rows stay put".
 - **#3543, queues of their own (finding 2).** `ProcessProjectFile` left
   `async_index` for `async_project_files` and `async_project_files_bulk`;
   `ProjectFileLane` picks the queue per file. Detail: `STATUS.md`,
   "2026-12-08 — Project files on queues of their own".
 - **#3542, a test fix.** `UseLogRepositoryAgentAggregateTest` failed when
-  the seeded user ID happened to be a substring of a cost figure. Found by
-  the local gate on the rows branch; not part of the projects work.
-- **#3537, docs:** the `STATUS.md` notes and this section.
+  the seeded user ID happened to be a substring of a cost figure. Not
+  part of the projects work.
+- **#3537, docs.**
+- **Production reads the new queues.** metadist/synaplan-platform#50 is
+  merged, and the owner rolled all three web nodes: `worker-bulk`
+  consumes `async_extract async_index async_project_files
+  async_project_files_bulk`. Nothing is open here before PJ53. How it
+  went, and how the next change of this kind goes: `STATUS.md`, the
+  production note in "2026-12-08 — Project files on queues of their own".
+
+No pull request of this work is open.
 
 ### Next, in this order
 
-1. **Production worker list, before PJ53.** The platform sets
-   `SYNAPLAN_WORKER_TRANSPORTS` itself, so the default list in this
-   repository does not reach it. metadist/synaplan-platform#50 adds both
-   queues to `worker-bulk`, fast before bulk; the owner merges and rolls
-   it. It goes to the nodes only **after** the app release with #3543 is
-   deployed: a worker that names a transport the deployed image does not
-   define exits at start. A node whose env file overrides the list needs
-   the queues added by hand; the env files were not read. Until then
-   nothing is lost, because `PROJECTS.ENABLED` is off in production. The
-   Helm chart needs no change: `worker.transports` is empty by default
-   and the image default applies; an environment that sets it needs the
-   two queues.
-2. **PJ53** (section 9, item 3) stays the next plan step. Staging and the
+1. **PJ53** (section 9, item 3) stays the next plan step. Staging and the
    migration that turns the flags on are ask-first.
-3. Follow-ups, none started, each its own step: counting over a long
+2. Follow-ups, none started, each its own step: counting over a long
    table (finding 4), short sources losing to long ones (5), group names
    in the project's language (7), the small list (8).
-4. Web search, still open: a planned multi-step task (`WebSearchRunner`)
+3. Web search, still open: a planned multi-step task (`WebSearchRunner`)
    and the chat loop (`WebSearchTool`) can still search the web in a
    project; a project setting "automatic / ask first / off" waits for the
    owner's word and may need a schema change; a research report saved
@@ -100,8 +96,10 @@ is in English because text that leaves the chat is English from now on
 ### What to watch
 
 - **Merging.** On 2026-12-08 the owner allowed merging #3532 and #3534
-  without a reviewer. That covered those two only. Every later pull
-  request, #3537 included, is merged by the owner.
+  without a reviewer, and later the same day #3537, #3539, #3542 and
+  #3543, each with **All Checks Passed** green. That word covered those
+  pull requests only. Every later one is merged by the owner unless the
+  owner says otherwise for it.
 - **Copilot has no quota.** Every pull request gets "unable to review".
   Report it and wait for the checks; there is no thread to answer.
 - **Multi-task routing is on by default** (`MULTITASK.ROUTING_ENABLED`
@@ -119,6 +117,14 @@ is in English because text that leaves the chat is English from now on
   side made PHPStan hit its 300 s process timeout and once hung the
   backend container. Run one thing at a time and restart the container
   when the app goes blank.
+- **The platform's live compose is not a git checkout.** It sits on
+  NFS, shared by the three web nodes; a merged pull request in
+  `synaplan-platform` does not deploy. The owner runs the commands on
+  the nodes. Compare the live file with the repository first and change
+  the one line in place; do not have the whole file copied over.
+  `updatewebN.sh` pulls the image tagged `latest`, which CI publishes on
+  every push to `main`, so wait for every CI run on `main` to finish
+  before a node is rolled.
 - **A new queue needs a reader everywhere.** A message routed to a
   transport no worker consumes waits forever, with no error. The root test
   `tests/worker-consumes-every-queue.test.mjs` holds this repository's

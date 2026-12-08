@@ -1955,8 +1955,19 @@ Finding 2 of the G33 walk, pull request #3543. The owner's word
 - **Not what was first proposed.** The limit of 10 is a constant, not an
   admin setting. A fair share per project across more than two queues was
   not built; two queues remove the wait that was measured.
-- **Production.** The platform sets `SYNAPLAN_WORKER_TRANSPORTS` on its
-  workers; metadist/synaplan-platform#50 adds both queues to
-  `worker-bulk`. It is rolled out after the release with #3543 and before
-  the projects flag is turned on (PJ53). The Helm chart uses the image
-  default unless `worker.transports` is set, so it needs no change.
+- **Production, rolled out on 2026-12-08.** The platform sets
+  `SYNAPLAN_WORKER_TRANSPORTS` on its workers;
+  metadist/synaplan-platform#50 adds both queues to `worker-bulk`. Order
+  kept: #3543 merged, the image tagged `latest` rebuilt by every CI run
+  on `main`, then the one line changed in the live compose file and the
+  three web nodes rolled one at a time. On each node `worker-bulk` logs
+  `consuming [async_extract async_index async_project_files
+  async_project_files_bulk]`. No env file on the nodes overrides the
+  list. The Helm chart uses the image default unless `worker.transports`
+  is set, so it needed no change.
+- **Seen on the roll.** On one node `worker-bulk` stopped once, right
+  after its start, with "Could not acknowledge redis message", and came
+  back by itself; nothing more in the minutes after. The chat worker had
+  no error. Cause not established; the time points at a message that was
+  in work while the container was replaced. Worth a look if it shows up
+  outside a roll.
