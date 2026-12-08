@@ -1,7 +1,7 @@
 # Status — Backend integrations (Wave 6)
 
 Plan of record for this folder: [`00_master_plan.md`](./00_master_plan.md) (catalog and clients).
-Jitsi meeting notes: [metadist/synaScriber](https://github.com/metadist/synaScriber). The September sketch [`04_opendesk_audio_transcriber.md`](./04_opendesk_audio_transcriber.md) is superseded.
+Jitsi meeting notes: [`plugins/synascriber`](../../../plugins/synascriber/README.md) (the metadist/synaScriber repository is archived). The September sketch [`04_opendesk_audio_transcriber.md`](./04_opendesk_audio_transcriber.md) is superseded.
 
 ## Steps
 
@@ -13,7 +13,7 @@ Jitsi meeting notes: [metadist/synaScriber](https://github.com/metadist/synaScri
 | BI2 — Catalog docs + snippets | planned | synaplan-docs |
 | BI3 — VS Code / Cursor client | planned | new repo |
 | BI4 — Neovim client | planned | new repo |
-| BI5 — openDesk Jitsi transcriber (OD-A) | planned | new repo + Synaplan STT |
+| BI5 — openDesk Jitsi transcriber (OD-A) | shipped | as `plugins/synascriber` and the transcriber image ([#2252](https://github.com/metadist/synaplan/pull/2252), [#2441](https://github.com/metadist/synaplan/pull/2441)), not as a new repo |
 | BI6 — Element voice messages (OD-B) | planned | after OD-A |
 | BI7 — Element Call captions (OD-C) | planned | after OD-B |
 | BI8 — Word / Excel spike | planned | Synaoffice; see `03_office_and_mail.md` |
