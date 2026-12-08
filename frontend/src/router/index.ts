@@ -480,7 +480,7 @@ const router = createRouter({
       path: '/projects/:id',
       name: 'project',
       component: () => import('@/views/ProjectView.vue'),
-      meta: { requiresAuth: true, titleKey: 'pageTitles.projects', i18n: ['chat'] },
+      meta: { requiresAuth: true, titleKey: 'pageTitles.projects', i18n: ['chat', 'files'] },
     },
     {
       path: '/files',

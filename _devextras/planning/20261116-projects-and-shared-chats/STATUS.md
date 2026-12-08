@@ -34,8 +34,8 @@ to them.
 | Library reads project files | merged | #3499 | Found on the walk of PJ51, already on `main`: the files list failed in the frontend on the source `project_file`, so the library and the chat's file picker stayed empty. The frontend source list follows `File::SOURCES` with a drift test, and folders shaped `project:<uuid>` are hidden in the library and the picker. |
 | PJ54 | merged, walked | #3513 | The mockup of the project page per release. The owner ticked the tabs of §0 #137 on 2026-12-07; #158 is still ☐. See "2026-12-07 — PJ54" below. |
 | PJ52 | merged | #3514, #3516 | The Files tab: drop anywhere, groups, preview. Gates G30 and G32. #3516 fixed the tab bar on phones. See "2026-12-07 — PJ52" below. |
-| "Web page" out of "Create with AI" | built, in review | branch `fix/projects-remove-web-page-entry` | Owner's word, 2026-12-08: the entry goes for now, because the chat makes no web page as a file. It comes back with the made `.html` file (`03` line 1187). See "2026-12-08 — Web page entry" below. |
-| PJ53 (R1) | not started | — | Waits for PJ52; staging and the flag migration are ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
+| "Web page" out of "Create with AI" | merged | #3531 | Owner's word, 2026-12-08: the entry goes for now, because the chat makes no web page as a file. It comes back with the made `.html` file (`03` line 1187). See "2026-12-08 — Web page entry" below. |
+| PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
@@ -1778,3 +1778,79 @@ page or SVG in the closed frame (G30) is untouched and stays tested.
   origin; upload of `.html` and `.svg` stays refused.
 - Then the entry, its copy in five locales and its selector come back, and
   the product matches the mockup again.
+
+## 2026-12-08 — G33 walked locally
+
+There is no staging, so the owner asked for the walk on the local stack
+(one worker, flags `PROJECTS.ENABLED` and `FILES.MAIL_ENABLED` set by hand
+in the local database only). The five working days of team use are not
+part of this walk and are still owed.
+
+**Material.** Four projects, made in the browser and filled by drop:
+
+| Project | Files | Mails | Media |
+| --- | --- | --- | --- |
+| Flat, buy and renovate | 20 | 6 (HTML with a tracking pixel, attachments, a forwarded mail) | 150 photos in one drop |
+| Sales demo | 19 + slides made in a chat | — | one film of 106 MB |
+| Buying a company | 20 (reports of 42 and 35 pages) | 2 | — |
+| 50th birthday | 20 (guest list of 120 rows) | 2 | — |
+
+**Works.**
+
+- Drops of 20 files, the 106 MB film and 150 photos land at once; the
+  list updates without a reload (150 photos in about 26 s).
+- Mails show sender and subject; attachments and the forwarded mail are
+  their own rows "from the mail of …". The mail preview is plain text; no
+  request reached the tracking pixel's host.
+- The film plays in the preview (range requests, full length).
+- Sorting into named groups with "Read:" lines: 8 groups plus "Other" on
+  the flat project, 161 of 179 files placed when the walk ended.
+- Search finds file names, mail subjects and "Read:" lines.
+- Rename a group, move three selected files (toast with Undo), delete one
+  file behind the dialog.
+- Create with AI → Slides makes a `.pptx` that lands under Files.
+- A project chat answers from the 42-page reports with amounts and
+  sources; a birthday chat finds the allergy in a mail.
+- Phone width (375 px): no sideways scroll, every row action reachable.
+
+**Broke, by weight.**
+
+1. **Rows move under the pointer while files are being sorted.** The
+   delete dialog named `IMG_4224.jpg` after a click on the row of
+   `IMG_4223.jpg`: a file sorted into the group above pushed the rows
+   down between hover and click. The dialog names the file, so nothing was
+   lost unseen, but a quick reader deletes the wrong file. Needs a fix
+   before PJ53 (rows keep their place while the pointer is in the list, or
+   new rows land without moving the ones above).
+2. **One big drop holds up every other project.** Project files share the
+   `async_index` queue with the search index (273 search messages in the
+   stream). After the 150 photos, the three newer projects had no file
+   sorted for over 15 minutes; the lag went from 447 to 391 in that time.
+   Owner's call: a queue of its own for `ProcessProjectFile`, a fair share
+   per project, or more workers in production.
+3. **A confidential project chat searched the web unasked.** The question
+   on risks in the company purchase sent "Kessler AG" and a law firm to the
+   web search, then said the results were unrelated. Owner's call: web
+   search off by default in project chats, or a project switch for it.
+4. **Counting over a long table is off by one.** The guest list has 72
+   confirmed guests, 16 of them vegetarian; the chat said 71 and 15, from
+   retrieved passages, with no word of doubt. A count over a whole file
+   needs the file, not passages.
+5. **Short sources lose to long ones.** 14 of 20 sources came from one
+   42-page report; the law firm's mail on the same clause was not used.
+6. **The file preview on the project page showed `files.download`.** The
+   route did not load the `files` namespace. Fixed on branch
+   `fix/projects-preview-download-label`.
+7. **Language.** Group names and "Read:" lines follow the person's locale
+   (`ProjectFilePlacer` passes `User::getLocale()`), so German files under
+   an English account get English groups. The plan says "the project's
+   language". The slide chat answered a German request with an English
+   first sentence, and the thinking lines switch language midway.
+8. Small: file rows show the upload date, not the date a mail was sent;
+   the mail preview shows UTC; "Uploading … 0 of 20" sits above the empty
+   state that still says "Drop files anywhere"; rows with a thumbnail and
+   rows with an icon do not line up; the selection bar offers "Move to …"
+   but no delete.
+
+**Open for PJ53.** 1 is a blocker in my reading; 2 and 3 need the owner's
+word. The rest are follow-ups.
