@@ -41,8 +41,9 @@ trait SavedTaskRunFixtures
 
     /**
      * @param list<array<string, mixed>> $steps
+     * @param string|null                $replyStep null as the steps editor saves it: the last step answers
      */
-    private function taskWithSteps(User $owner, string $name, array $steps, string $replyStep): SavedTask
+    private function taskWithSteps(User $owner, string $name, array $steps, ?string $replyStep): SavedTask
     {
         $prompt = new Prompt();
         $prompt->setOwnerId((int) $owner->getId());
@@ -54,12 +55,11 @@ trait SavedTaskRunFixtures
         $this->em->flush();
 
         $task = new SavedTask((int) $owner->getId(), (int) $prompt->getId(), $name);
-        $task->setGraph([
-            'version' => 1,
-            'trigger' => ['type' => SavedTask::TRIGGER_MANUAL],
-            'reply_node' => $replyStep,
-            'nodes' => $steps,
-        ]);
+        $graph = ['version' => 1, 'trigger' => ['type' => SavedTask::TRIGGER_MANUAL], 'nodes' => $steps];
+        if (null !== $replyStep) {
+            $graph['reply_node'] = $replyStep;
+        }
+        $task->setGraph($graph);
         $this->em->persist($task);
         $this->em->flush();
 

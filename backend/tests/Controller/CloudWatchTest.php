@@ -21,6 +21,7 @@ use App\Service\CloudWatch\QuietPeriod;
 use App\Service\CloudWatch\WatchLifecycleEffect;
 use App\Service\File\CloudFilesConfig;
 use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskDelivery;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -305,6 +306,7 @@ final class CloudWatchTest extends WebTestCase
         $this->enable();
         $cloud = $this->cloud('task');
         $task = new SavedTask((int) $cloud['user']->getId(), 1, 'Contract check');
+        $task->setTrigger(SavedTask::TRIGGER_MANUAL, ['delivery' => SavedTaskDelivery::EMAIL]);
         $this->em->persist($task);
         $this->em->flush();
         $this->client->request('POST', '/api/v1/cloud/watches', server: $cloud['server'] + ['CONTENT_TYPE' => 'application/json'], content: json_encode([
@@ -320,12 +322,14 @@ final class CloudWatchTest extends WebTestCase
         $fresh = $this->em->find(SavedTask::class, $task->getId());
         self::assertInstanceOf(SavedTask::class, $fresh);
         self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $fresh->getTriggerType());
+        self::assertSame(SavedTaskDelivery::EMAIL, $fresh->getTriggerConfig()['delivery'] ?? null, 'Binding the watch dropped email as the result target.');
 
         $this->client->request('DELETE', '/api/v1/cloud/watches/'.$watchId, server: $cloud['server']);
         $this->em->clear();
         $again = $this->em->find(SavedTask::class, $task->getId());
         self::assertInstanceOf(SavedTask::class, $again);
         self::assertSame(SavedTask::TRIGGER_MANUAL, $again->getTriggerType());
+        self::assertSame(SavedTaskDelivery::EMAIL, $again->getTriggerConfig()['delivery'] ?? null, 'Removing the watch dropped email as the result target.');
     }
 
     public function testANewFileStartsTheWatchedTaskOnceAfterItSettles(): void
