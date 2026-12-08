@@ -6,6 +6,7 @@ use App\Entity\Message;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\FileHelper;
+use App\Service\Media\ImageFollowUpPlan;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -46,10 +47,14 @@ final readonly class MediaReferenceResolver
         }
 
         // A cross-turn edit ("mach das Auto blau") reuses the conversation's
-        // picture, only when nothing else supplied a reference.
+        // picture, only when nothing else supplied a reference. "Swap the car
+        // for this ranger" is the exception: the new file is the material, and
+        // the picture already in the chat stays beside it.
         $editSource = null;
         if ([] === $attachedImagePaths && [] === $imageUrlsInText) {
             $editSource = $this->resolveConversationEditSource($message, $thread, $classification);
+        } elseif ([] !== $attachedImagePaths && [] === $imageUrlsInText && ImageFollowUpPlan::composesNewFileIntoPicture($message->getText())) {
+            $editSource = $this->resolveConversationEditSource($message, $thread, $classification, $attachedImagePaths);
         }
 
         return new MediaReferences($attachedImagePaths, $imageUrlsInText, $editSource);
@@ -67,11 +72,13 @@ final readonly class MediaReferenceResolver
      *
      * @param array<int, Message|array{role: string, content: string}> $thread
      * @param array<string, mixed>                                     $classification
+     * @param list<string>                                             $skipPaths      absolute paths already attached on this turn
      */
     private function resolveConversationEditSource(
         Message $message,
         array $thread,
         array $classification,
+        array $skipPaths = [],
     ): ?ConversationFile {
         if ('reference_images' !== ($classification['input_mode'] ?? null)) {
             return null;
@@ -92,8 +99,15 @@ final readonly class MediaReferenceResolver
         }
 
         $catalog = $this->conversationFileCatalog->build($message, $thread, [], ConversationFile::CATEGORY_IMAGE);
+        foreach ($catalog as $image) {
+            if (!$image->isImage() || in_array($image->absolutePath, $skipPaths, true)) {
+                continue;
+            }
 
-        return $this->conversationFileCatalog->latestImage($catalog);
+            return $image;
+        }
+
+        return null;
     }
 
     /**
