@@ -79,6 +79,8 @@ curl -fsSL https://raw.githubusercontent.com/metadist/synaplan/main/install.sh |
 
 **Own the stack.** On-prem, EU cloud, Kubernetes, or fully air-gapped. No training on your data, no forced telemetry, no feature paywall: self-hosted Synaplan is the same software as our cloud, under Apache-2.0. The Helm charts in [synaplan-charts](https://github.com/metadist/synaplan-charts) are free under that same license. They deploy this image, the Nextcloud and OpenCloud apps, optional speech-to-text, and Jitsi meeting notes.
 
+**Upgrade on your schedule.** Set a newer release and start it. The data migrates itself, to the next release or from 4.2.8 straight to 6.1.0. A model its provider has retired is replaced by its successor, and chats, files, and settings are kept. We maintain the code to that rule and will keep to it in the coming years, so a hoster or a company with many installations can plan with it. [How upgrades work.](docs/UPGRADE_PATH.md)
+
 ---
 
 ## How it compares

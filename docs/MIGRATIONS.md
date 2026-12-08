@@ -233,6 +233,32 @@ removed:
   initialisation (`private string $field = ''`) and omit the `options.default`
   in the attribute.
 
+## The Upgrade Contract
+
+An installation on any release since 2.6.4 moves to the current one in a single start, without the
+releases in between ([Upgrade Path & Long-Term Compatibility](UPGRADE_PATH.md)). Operators plan with
+that. A migration or a seeder is therefore written for the oldest of those databases, not only for
+yesterday's.
+
+- **Do not change what a released migration does.** An installation that ran it never runs it again,
+  and one that has not would end up with a different database. Fix forward with a new migration.
+  Making a released statement safe to repeat (`IF EXISTS`) is fine.
+- **Do not roll migrations up.** A new baseline ends the path for every installation older than it.
+  A rollup therefore moves the first release named on the public upgrade page, and that is the
+  owner's decision (see the `BASELINE_MIGRATION` note below).
+- **A migration cannot rely on a seeder of the release before it.** On a jump, every pending
+  migration runs before `app:seed` runs once, so the seeders of the releases in between never ran.
+  A migration that needs a catalog row checks for it, or inserts it.
+- **Data from older releases stays readable.** When a stored shape changes, migrate the rows in the
+  same release or keep reading both shapes.
+- **A model leaves through `ModelCatalog::RETIREMENTS`**, with its successor, and its row stays.
+  `ModelCatalogRetirementTest` fails when a shipped BID disappears without an entry.
+- **A default that has to reach existing installations ships as a migration `UPDATE`.** A seeder
+  edit reaches new installations only.
+- **Dropping a column is two-phase** (below). That keeps a rolling update from one release to the
+  next safe. It does not cover old and new nodes side by side across a larger jump, which is why the
+  operator page tells a cluster to stop the old nodes first.
+
 ## Production Notes
 
 - **Never run `doctrine:schema:update --force`** against production. It bypasses migrations,

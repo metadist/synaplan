@@ -27,6 +27,8 @@ In the AWS Console, the same shell is available under **EC2 → Instances → Co
 
 Synaplan shows its current version in the sidebar. When a newer release exists, the admin area displays the new version number next to the current one with a link to its release notes. Read the release notes first, then use that version number below.
 
+You do not have to install the releases in between: [the upgrade path](UPGRADE_PATH.md) goes from your release to that one in one step.
+
 ---
 
 ## 3. Update Procedure

@@ -13,6 +13,8 @@ Synaplan never updates itself automatically. Nothing changes on your Elestio ser
 
 Synaplan shows its current version in the sidebar. When a newer release exists, the admin area shows that new version number next to the current one, together with a link to its release notes. Read the release notes, then use that version number in step 2.
 
+You do not have to install the releases in between: [the upgrade path](UPGRADE_PATH.md) goes from your release to that one in one step.
+
 ---
 
 ## Update Procedure
