@@ -24,6 +24,125 @@ zweiter Durchgang). Danach
 `../20261023-agent-handling/STATUS.md` (AH8a, AH8b). Für den Loop:
 `../20261021-architecture-update/STATUS.md` (AU26).
 
+## 0. Update 2026-12-08 — read this first
+
+This section is newer than everything below and wins where they differ. It
+is in English because text that leaves the chat is English from now on
+(owner's rule); the older sections stay as they are.
+
+### Done on 2026-12-08
+
+- **G33 walked on the local stack** (four reference projects, real
+  material). Eight findings, by weight, in `STATUS.md`,
+  "2026-12-08 — G33 walked locally". The five working days of team use are
+  still owed.
+- **#3532, merged:** the file preview on the project page showed the raw
+  key `files.download`; the route now loads the `files` namespace
+  (finding 6).
+- **#3534, merged:** a project chat answers from its files before the web
+  (finding 3). The sorter's vote no longer searches in a project; the
+  person's own request (toggle, `/search`) still does; the answering model
+  may ask for one search with a phrase about the outside world only. Detail
+  and the browser walk: `STATUS.md`, "2026-12-08 — Web search in a project
+  chat".
+- **"Create with AI → Web page" left the menu** (owner, 2026-12-08). It
+  comes back when the chat really makes the `.html` file and G30 is walked
+  by hand.
+- **Open Knowledge Format (Google, v0.2) looked at.** A folder of Markdown
+  files with a YAML head, only `type` required, plus `index.md` and
+  `log.md`. Verdict given to the owner: not a base for projects, no change
+  to release 1; at most a shape for the knowledge part of the export
+  (PJ57), with `project.json`, the CSV files and `dates.ics` staying the
+  lossless source. Worth taking as ideas: "written by" kept apart from
+  "confirmed by", and one index the model reads first. **Not decided**; the
+  owner was asked whether to note it at PJ57. Do not build it unasked.
+
+### In work
+
+- **Finding 1, rows move under the pointer.** Branch
+  `fix/projects-files-rows-stay-put`, off `main` at `7e18eb0ba`. No pull
+  request yet when this was written; check `gh pr list` first.
+  - Cause: `useProjectFiles` polls every 2 s and replaces the list;
+    `groupFiles()` regroups, so a file that gets its group pushes rows.
+  - Fix: new `frontend/src/composables/useSteadyRows.ts`, used by
+    `ProjectFilesTab.vue`. While the pointer or the keyboard focus is in
+    the list, every row keeps its place and its group, with fresh data
+    inside the row; files that arrive meanwhile are appended. Leaving the
+    list lets it regroup. The person's own move or rename calls
+    `settle()` and shows at once.
+  - Tests: `tests/unit/projects/useSteadyRows.spec.ts` and one case in
+    `ProjectFilesTab.spec.ts`.
+  - Walked in the browser with 24 photos: order and groups held while 11
+    files were read; the list regrouped on leaving; own move and rename
+    showed at once.
+  - Known limits: a touch device has no hover, so it gets no hold (the
+    delete dialog names the file). An own action re-reads every group, so
+    files sorted meanwhile move at that moment.
+  - Still owed: the local gate (frontend side was green, the backend side
+    failed once and was not yet diagnosed; the change touches no backend
+    file), the scoped E2E run, commit, push, pull request.
+- **#3537, open:** the `STATUS.md` note on the web search fix and this
+  section. Docs only. The owner merges.
+
+### Next, in this order
+
+1. Land the rows fix (above).
+2. **Finding 2: a queue of its own for `ProcessProjectFile`** (owner's
+   choice, 2026-12-08). Today project files share `async_index` with the
+   search index, so one drop of 150 photos held up three other projects
+   for over 15 minutes. One pull request. It touches the messenger config
+   and most likely the worker's command line; a change to Docker, compose
+   or the chart is ask-first, so name it to the owner before pushing.
+   Production needs a consumer for the new queue or the files are never
+   read: say so in the pull request.
+3. Notes in `STATUS.md` for 1 and 2.
+4. **PJ53** (section 9, item 3) stays the next plan step. Staging and the
+   migration that turns the flags on are ask-first.
+5. Follow-ups, none started, each its own step: counting over a long
+   table (finding 4), short sources losing to long ones (5), group names
+   in the project's language (7), the small list (8).
+6. Web search, still open: a planned multi-step task (`WebSearchRunner`)
+   and the chat loop (`WebSearchTool`) can still search the web in a
+   project; a project setting "automatic / ask first / off" waits for the
+   owner's word and may need a schema change; a research report saved
+   into the project is cited ahead of the original documents.
+
+### What to watch
+
+- **Merging.** On 2026-12-08 the owner allowed merging #3532 and #3534
+  without a reviewer. That covered those two only. Every later pull
+  request, #3537 included, is merged by the owner.
+- **Copilot has no quota.** Every pull request gets "unable to review".
+  Report it and wait for the checks; there is no thread to answer.
+- **Multi-task routing is on by default** (`MULTITASK.ROUTING_ENABLED`
+  = 1). A fix that works with routing off can be dead in production; the
+  on-request web search was. Test with the seeded default.
+- **`TaskPlanExecutor` is at its size limit** (969 lines, ratcheted). New
+  behavior goes into its own class; `NodeContext` strips the option
+  instead.
+- **A stale container cache looks like a broken feature.** After pulling
+  `main` the worker kept an old container and every `ProcessProjectFile`
+  failed with a `TypeError` in `FileProcessor::__construct()`, so files
+  sat on "Reading…" forever. Clear `var/cache/dev` and restart the worker
+  before blaming the change.
+- **The gate under load.** Running the local gate and other work side by
+  side made PHPStan hit its 300 s process timeout and once hung the
+  backend container. Run one thing at a time and restart the container
+  when the app goes blank.
+- **Flags.** `PROJECTS.ENABLED` and `FILES.MAIL_ENABLED` were set to 1 by
+  hand in the local database only. Never in a commit or a migration before
+  PJ53.
+- **Privacy in a project chat.** Whatever leaves the stack on a turn
+  nobody asked to search for must not carry names, amounts or wording from
+  the files. Prove it with `BSEARCHRESULTS.BQUERY` after a walk.
+- **Rewriting a search phrase with a model did not work.** The
+  `tools:search` model returned the question unchanged, names included.
+  Do not rely on it as a privacy filter.
+- **Test data.** The local projects ("Flat Berlin", "Wohnung
+  Schliemannstraße", "Sales-Demo Q1", "Firmenkauf Albrecht", "Jos 50.
+  Geburtstag") and their chats are test data; "Flat Berlin" has a group
+  renamed to "PhotosRooms" by a walk.
+
 ## 1. Ziel und aktuelle Aufgabe
 
 **Ziel (Planungsordner):** Projekte (Quellen und Instruktionen für mehrere Chats) und
