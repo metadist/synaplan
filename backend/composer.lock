@@ -8,7 +8,7 @@
     "packages": [
         {
             "name": "api-platform/doctrine-common",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/doctrine-common.git",
@@ -92,10 +92,10 @@
                 "rest"
             ],
             "support": {
-                "source": "https://github.com/api-platform/doctrine-common/tree/v5.0.10"
+                "source": "https://github.com/api-platform/doctrine-common/tree/v5.0.11"
             },
             "time": "2026-12-02T20:30:52+00:00",
-            "published-time": "2026-12-03T15:31:34+00:00"
+            "published-time": "2026-12-04T18:30:35+00:00"
         },
         {
             "name": "api-platform/doctrine-orm",
@@ -191,7 +191,7 @@
         },
         {
             "name": "api-platform/documentation",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/documentation.git",
@@ -248,14 +248,14 @@
             ],
             "description": "API Platform documentation controller.",
             "support": {
-                "source": "https://github.com/api-platform/documentation/tree/v5.0.10"
+                "source": "https://github.com/api-platform/documentation/tree/v5.0.11"
             },
             "time": "2026-09-22T14:19:04+00:00",
-            "published-time": "2026-12-03T15:30:56+00:00"
+            "published-time": "2026-12-04T18:29:52+00:00"
         },
         {
             "name": "api-platform/http-cache",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/http-cache.git",
@@ -329,14 +329,14 @@
                 "rest"
             ],
             "support": {
-                "source": "https://github.com/api-platform/http-cache/tree/v5.0.10"
+                "source": "https://github.com/api-platform/http-cache/tree/v5.0.11"
             },
             "time": "2026-11-13T11:25:19+00:00",
-            "published-time": "2026-12-03T15:31:42+00:00"
+            "published-time": "2026-12-04T18:30:44+00:00"
         },
         {
             "name": "api-platform/hydra",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/hydra.git",
@@ -417,14 +417,14 @@
                 "rest"
             ],
             "support": {
-                "source": "https://github.com/api-platform/hydra/tree/v5.0.10"
+                "source": "https://github.com/api-platform/hydra/tree/v5.0.11"
             },
             "time": "2026-11-06T08:24:20+00:00",
-            "published-time": "2026-12-03T15:31:54+00:00"
+            "published-time": "2026-12-04T18:30:57+00:00"
         },
         {
             "name": "api-platform/json-schema",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/json-schema.git",
@@ -499,14 +499,14 @@
                 "swagger"
             ],
             "support": {
-                "source": "https://github.com/api-platform/json-schema/tree/v5.0.10"
+                "source": "https://github.com/api-platform/json-schema/tree/v5.0.11"
             },
             "time": "2026-12-01T16:25:25+00:00",
-            "published-time": "2026-12-03T15:31:12+00:00"
+            "published-time": "2026-12-04T18:30:12+00:00"
         },
         {
             "name": "api-platform/jsonld",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/jsonld.git",
@@ -580,14 +580,14 @@
                 "rest"
             ],
             "support": {
-                "source": "https://github.com/api-platform/jsonld/tree/v5.0.10"
+                "source": "https://github.com/api-platform/jsonld/tree/v5.0.11"
             },
             "time": "2026-11-06T08:25:21+00:00",
-            "published-time": "2026-12-03T15:31:08+00:00"
+            "published-time": "2026-12-04T18:30:07+00:00"
         },
         {
             "name": "api-platform/metadata",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/metadata.git",
@@ -679,14 +679,14 @@
                 "swagger"
             ],
             "support": {
-                "source": "https://github.com/api-platform/metadata/tree/v5.0.10"
+                "source": "https://github.com/api-platform/metadata/tree/v5.0.11"
             },
             "time": "2026-12-01T16:25:34+00:00",
-            "published-time": "2026-12-03T15:31:18+00:00"
+            "published-time": "2026-12-04T18:30:18+00:00"
         },
         {
             "name": "api-platform/openapi",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/openapi.git",
@@ -771,23 +771,23 @@
                 "swagger"
             ],
             "support": {
-                "source": "https://github.com/api-platform/openapi/tree/v5.0.10"
+                "source": "https://github.com/api-platform/openapi/tree/v5.0.11"
             },
             "time": "2026-12-01T15:43:53+00:00",
-            "published-time": "2026-12-03T15:31:45+00:00"
+            "published-time": "2026-12-04T18:30:48+00:00"
         },
         {
             "name": "api-platform/serializer",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/serializer.git",
-                "reference": "074ebf4d4d1c568ffa9ae59e56f2f84643d06a55"
+                "reference": "e96bd9a5c4907ee1571a4a2ce3938126a4dc0d0a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/api-platform/serializer/zipball/074ebf4d4d1c568ffa9ae59e56f2f84643d06a55",
-                "reference": "074ebf4d4d1c568ffa9ae59e56f2f84643d06a55",
+                "url": "https://api.github.com/repos/api-platform/serializer/zipball/e96bd9a5c4907ee1571a4a2ce3938126a4dc0d0a",
+                "reference": "e96bd9a5c4907ee1571a4a2ce3938126a4dc0d0a",
                 "shasum": ""
             },
             "require": {
@@ -796,7 +796,7 @@
                 "php": ">=8.2",
                 "symfony/property-access": "^7.4 || ^8.0",
                 "symfony/property-info": "^7.4 || ^8.0",
-                "symfony/serializer": "^7.4.9 || ^8.0.9",
+                "symfony/serializer": "^7.4.23 || ^8.1.11",
                 "symfony/validator": "^7.4 || ^8.0"
             },
             "require-dev": {
@@ -866,14 +866,14 @@
                 "serializer"
             ],
             "support": {
-                "source": "https://github.com/api-platform/serializer/tree/v5.0.10"
+                "source": "https://github.com/api-platform/serializer/tree/v5.0.11"
             },
-            "time": "2026-11-26T16:14:47+00:00",
-            "published-time": "2026-12-03T15:31:03+00:00"
+            "time": "2026-12-04T18:14:35+00:00",
+            "published-time": "2026-12-04T18:29:59+00:00"
         },
         {
             "name": "api-platform/state",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/state.git",
@@ -966,10 +966,10 @@
                 "swagger"
             ],
             "support": {
-                "source": "https://github.com/api-platform/state/tree/v5.0.10"
+                "source": "https://github.com/api-platform/state/tree/v5.0.11"
             },
             "time": "2026-12-02T20:30:52+00:00",
-            "published-time": "2026-12-03T15:30:49+00:00"
+            "published-time": "2026-12-04T18:29:45+00:00"
         },
         {
             "name": "api-platform/symfony",
@@ -1111,7 +1111,7 @@
         },
         {
             "name": "api-platform/validator",
-            "version": "v5.0.10",
+            "version": "v5.0.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/validator.git",
@@ -1182,10 +1182,10 @@
                 "validator"
             ],
             "support": {
-                "source": "https://github.com/api-platform/validator/tree/v5.0.10"
+                "source": "https://github.com/api-platform/validator/tree/v5.0.11"
             },
             "time": "2026-11-24T15:39:50+00:00",
-            "published-time": "2026-12-03T15:30:46+00:00"
+            "published-time": "2026-12-04T18:29:42+00:00"
         },
         {
             "name": "ardagnsrn/ollama-php",
