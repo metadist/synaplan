@@ -92,10 +92,10 @@ is in English because text that leaves the chat is English from now on
   `PROJECTS.ENABLED=admins`. Detail and the browser walk: `STATUS.md`,
   "2026-12-08 — Projects can be on for admins only".
 
-Open: the pull request of branch `fix/projects-count-long-table`
-(finding 4: a project chat gets a short file whole, and the server counts
-its tables). Detail and the browser walk: `STATUS.md`, "2026-12-08 — A
-project chat counts over the whole table".
+- **#3560, a project chat counts over the whole table (merged
+  2026-12-08).** Finding 4: a short file comes whole, and the server
+  counts the tables. Detail and the browser walk: `STATUS.md`,
+  "2026-12-08 — A project chat counts over the whole table".
 
 ### Next, in this order
 
@@ -107,7 +107,7 @@ The owner chose on 2026-12-08: close the gaps before the flags go on.
 2. **Findings 5, 7 and 8 of the G33 walk**, each its own step, all
    before the switch-on: short sources losing to long ones, group names
    in the project's language, the small list. Finding 4 (counting over a
-   long table) is the open pull request. Finding 5 now also covers: a
+   long table) is done (#3560). Finding 5 now also covers: a
    question about two tables gets no word of the one the search did not
    return (`STATUS.md`, the finding 4 section).
 3. **PJ53** (section 9, item 3) after those. The migration that turns the
