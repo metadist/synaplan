@@ -78,6 +78,8 @@ export interface TaskCard {
   recovery?: SearchRecovery
   /** True while a wider query is in flight. */
   retrying?: boolean
+  /** True while the step runs again with another AI model. */
+  retryingModel?: boolean
   /**
    * #1229 smart collapse: the card's prose is already contained in the final
    * answer body, so the card collapses to its header (set by ResultAssembler

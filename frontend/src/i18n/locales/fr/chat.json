@@ -684,6 +684,7 @@
     "searchedInstead": "Rien pour « {original} ». Recherche de « {matched} » à la place.",
     "searchedNothing": "Recherché : {queries} — rien trouvé.",
     "searchingAgain": "Nouvelle recherche…",
+    "tryingAnotherModel": "Le modèle d’IA a échoué. Essai avec un autre…",
     "retryWith": "Réessayer avec {model}",
     "state": {
       "pending": "En file",

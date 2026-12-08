@@ -698,6 +698,7 @@
     "searchedInstead": "“{original}” için sonuç yok. Bunun yerine “{matched}” arandı.",
     "searchedNothing": "Aranan: {queries} — hiçbir şey bulunamadı.",
     "searchingAgain": "Yeniden aranıyor…",
+    "tryingAnotherModel": "Yapay zekâ modeli başarısız oldu. Başka bir model deneniyor…",
     "retryWith": "{model} ile yeniden dene",
     "state": {
       "pending": "Sırada",

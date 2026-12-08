@@ -79,6 +79,52 @@ mutating tool) stay hard failures: dependents skip. A plan that contains
 `mcp_fetch` or `mcp_action` does not fall back to legacy chat, which cannot
 see the connection and would claim none exists.
 
+### A document step whose model does not deliver
+
+`document_generation` reads the model's answer as a stream. A long document
+takes minutes to write, and a call that waits for the whole answer sends no
+byte until the end, so the provider's idle limit cut it off (60 seconds at
+Google).
+
+When the model still fails, the step is an **explained failure**
+(`NodeResult::explainedFailure()`): a reportable failure whose error is one
+plain sentence for the person, in the run's language, with no provider name
+and no URL in it. Its `model_failure` metadata says whether another model
+could do better:
+
+| The model | Another model is tried |
+| --- | --- |
+| did not answer in time, could not be reached, was overloaded or rate limited | yes |
+| answered without a usable file | yes |
+| has no key, or the account has no quota left | no |
+| was not the cause (an error in our own code) | no |
+
+`ModelFallbackRecovery` then runs the step again with at most two other
+models. `FallbackModels` picks them from the person's own chat model and
+the working chat models the person may select:
+
+1. A model of another provider comes before one of the provider that
+   failed. A provider that stalls stalls with all its models.
+2. Within each, a model that costs no more than the person's own (output
+   price) comes first, in catalog order. Dearer models follow, cheapest
+   first, so a failed step does not quietly move to the most expensive
+   model.
+3. The model that failed is tried again only when nothing else is there.
+
+No further model is started after 180 seconds. While the step runs
+again its card says "The AI model failed. Trying another one…"
+(`task_update` with `retrying: true` and `retry: "model"`). Only this step
+uses the other model; no default is changed. Stop still ends the whole turn.
+
+When no model delivers, the reply is the step's sentence. `compose_reply`
+shows it as a paragraph of its own, without a step label, and the assembler
+does the same when the document step was the reply node. Text an earlier
+step wrote for a model (search results, a fetched page, extracted text) is
+not shown in its place.
+
+A runner whose step can run with another model implements
+`ModelFallbackRunner`.
+
 ## The nodes
 
 | Capability | Runner | Source | Flag (`BCONFIG`) | Default |

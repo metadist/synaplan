@@ -83,6 +83,20 @@ final class ModelAlternativesTest extends TestCase
         self::assertCount(5, $this->alternatives($rows)->forModel($broken));
     }
 
+    public function testEveryUsableModelIsListedInCatalogOrderForAStepThatRunsAgain(): void
+    {
+        $broken = $this->model(1, 'gpt 5.5', 'OpenAI');
+        $rows = [$this->model(2, 'Claude', 'Anthropic'), $broken];
+        for ($id = 3; $id <= 9; ++$id) {
+            $rows[] = $this->model($id, 'model '.$id, 'OpenAI');
+        }
+        $rows[] = $this->model(10, 'switched off', 'Google')->setActive(0);
+
+        $usable = $this->alternatives($rows)->usableLike($broken, 9, 'CHAT');
+
+        self::assertSame([2, 3, 4, 5, 6, 7, 8, 9], array_map(static fn (Model $model): int => (int) $model->getId(), $usable));
+    }
+
     public function testAPlainImageModelIsNotOfferedForImageEditing(): void
     {
         $editor = $this->model(1, 'edit', 'OpenAI', 'text2pic')->setJson(['features' => ['pic2pic']]);

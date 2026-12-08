@@ -6,6 +6,7 @@ namespace App\Service\Multitask\Execution\Runner;
 
 use App\Entity\Message;
 use App\Service\Agent\Policy\AssistantPlanLimits;
+use App\Service\Exception\StreamCancelledException;
 use App\Service\File\DocumentImageCatalog;
 use App\Service\File\FileGenerationEnvelope;
 use App\Service\File\GeneratedDocumentBundle;
@@ -16,6 +17,7 @@ use App\Service\Message\Handler\ChatHandler;
 use App\Service\Multitask\Execution\InputFileText;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\Recovery\ModelFallbackRunner;
 use App\Service\Multitask\Execution\StepFiles;
 use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Plan\Capability;
@@ -37,8 +39,14 @@ use Psr\Log\LoggerInterface;
  *
  * Model selection, the LLM call, the JSON→OOXML conversion and disk persistence
  * all stay inside ChatHandler (resolved for the message owner).
+ *
+ * The model's answer is read as a stream. A long document takes minutes to
+ * write, and a call that waits for the whole answer sends no byte until the
+ * end, so the provider's idle limit cut it off (60 seconds at Google). When
+ * the model fails all the same, the step can be run again with another one
+ * ({@see ModelFallbackRunner}).
  */
-final readonly class DocumentGenerationRunner implements TaskRunner
+final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallbackRunner
 {
     /** A document illustrated by a whole gallery is not what the planner means. */
     private const MAX_UPSTREAM_IMAGES = 4;
@@ -49,6 +57,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner
         private UnreadSourceGuard $unreadSourceGuard,
         private ?InputFileText $fileText = null,
         private ?GeneratedDocumentStore $documents = null,
+        private DocumentFailure $failures = new DocumentFailure(),
     ) {
     }
 
@@ -68,6 +77,19 @@ final readonly class DocumentGenerationRunner implements TaskRunner
     }
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
+    {
+        return $this->attempt($node, $context, null);
+    }
+
+    public function runWithModel(TaskNode $node, NodeContext $context, int $modelId): NodeResult
+    {
+        return $this->attempt($node, $context, $modelId);
+    }
+
+    /**
+     * @param int|null $modelId the model to use; null leaves the choice to the handler
+     */
+    private function attempt(TaskNode $node, NodeContext $context, ?int $modelId): NodeResult
     {
         $inputs = $context->resolveInputs($node);
         $prompt = $this->stringInput($inputs['prompt'] ?? $inputs['text'] ?? null) ?? (string) $context->message->getText();
@@ -95,18 +117,18 @@ final readonly class DocumentGenerationRunner implements TaskRunner
             ]);
         }
 
-        $copied = $this->copyAttachedText($context);
+        $copied = $this->copyAttachedText($context, $language);
         if (null !== $copied) {
             return $copied;
         }
 
-        return $this->fromModel($node, $context, $prompt, $documentBody, $language, $inputs);
+        return $this->fromModel($node, $context, $prompt, $documentBody, $language, $inputs, $modelId);
     }
 
     /**
      * @param array<string, mixed> $inputs
      */
-    private function fromModel(TaskNode $node, NodeContext $context, string $prompt, string $documentBody, string $language, array $inputs): NodeResult
+    private function fromModel(TaskNode $node, NodeContext $context, string $prompt, string $documentBody, string $language, array $inputs, ?int $modelId): NodeResult
     {
         $synthetic = $this->syntheticMessage($context, $prompt, $language);
         $unread = $this->attachStepFiles($synthetic, $node, $context, $inputs);
@@ -122,10 +144,18 @@ final readonly class DocumentGenerationRunner implements TaskRunner
             'intent' => 'document_generation',
             'language' => $language,
         ];
+        if (null !== $modelId) {
+            $classification['model_id'] = $modelId;
+        }
 
         $options = [
             'disable_memories' => true,
             'document_body' => $documentBody,
+            // A heartbeat makes the handler read the answer as a stream, so
+            // a long document never sits silent past the provider's idle
+            // limit. Nothing has to happen on a beat.
+            'heartbeat' => static function (): void {
+            },
         ];
         $upstreamImages = $this->upstreamImagePaths($node, $context, $inputs);
         if ([] !== $upstreamImages) {
@@ -139,24 +169,29 @@ final readonly class DocumentGenerationRunner implements TaskRunner
             // disable_memories: an intermediate generation node must not trigger
             // memory extraction on the synthetic prompt.
             $result = $this->handler->handle($synthetic, $context->thread, $classification, null, $options);
+        } catch (StreamCancelledException $e) {
+            // Stop ends the whole turn. It is not a failure of this step.
+            throw $e;
         } catch (\Throwable $e) {
             $this->logger->warning('DocumentGenerationRunner: handler threw', [
                 'error' => $e->getMessage(),
+                'model_id' => $modelId,
             ]);
 
-            return NodeResult::failed($this->failureText($e));
-        }
-
-        if (!($result['success'] ?? true)) {
-            $error = is_string($result['error'] ?? null) ? $result['error'] : '';
-            $this->logger->warning('DocumentGenerationRunner: handler failed', [
-                'error' => $error,
-            ]);
-
-            return NodeResult::failed($this->failureTextFromMessage($error));
+            return $this->failures->thrown($e, $language, $modelId);
         }
 
         $metadata = is_array($result['metadata'] ?? null) ? $result['metadata'] : [];
+        $usedModelId = is_int($metadata['model_id'] ?? null) ? $metadata['model_id'] : null;
+        if (!($result['success'] ?? true)) {
+            $this->logger->warning('DocumentGenerationRunner: handler failed', [
+                'error' => is_string($result['error'] ?? null) ? $result['error'] : '',
+                'model_id' => $usedModelId ?? $modelId,
+            ]);
+
+            return $this->failures->noFile($language, $modelId, $usedModelId);
+        }
+
         $descriptor = $this->fileDescriptor($metadata);
         if (null === $descriptor) {
             // The handler returned success but carried no usable file — e.g. a
@@ -169,7 +204,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner
                 'metadata_keys' => array_keys($metadata),
             ]);
 
-            return NodeResult::failed('document_generation produced no file'.(isset($metadata['error']) && is_string($metadata['error']) ? ': '.$metadata['error'] : ''));
+            return $this->failures->noFile($language, $modelId, $usedModelId);
         }
 
         $filename = is_string($metadata['generated_file']['filename'] ?? null) ? $metadata['generated_file']['filename'] : 'document';
@@ -383,7 +418,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner
      * A long attached document is already the file. Retyping it in the model
      * times out or keeps a fragment, so the extracted text is written directly.
      */
-    private function copyAttachedText(NodeContext $context): ?NodeResult
+    private function copyAttachedText(NodeContext $context, string $language): ?NodeResult
     {
         if (null === $this->documents) {
             return null;
@@ -413,7 +448,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner
         ]);
         $bundle = $this->documents->store($fileData, $message);
         if (null === $bundle) {
-            return NodeResult::failed('document_generation produced no file');
+            return $this->failures->notWritten($language);
         }
 
         return $this->resultFromBundle($bundle);
@@ -460,19 +495,5 @@ final readonly class DocumentGenerationRunner implements TaskRunner
             ],
             'document_generation' => ['created' => true, 'source' => 'attached_text'],
         ]);
-    }
-
-    private function failureText(\Throwable $e): string
-    {
-        return $this->failureTextFromMessage($e->getMessage());
-    }
-
-    private function failureTextFromMessage(string $error): string
-    {
-        if (1 === preg_match('/timeout/i', $error)) {
-            return 'document_generation failed: it took too long';
-        }
-
-        return 'document_generation failed';
     }
 }

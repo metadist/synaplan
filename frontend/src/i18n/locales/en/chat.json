@@ -684,6 +684,7 @@
     "searchedInstead": "Nothing for “{original}” — searched “{matched}” instead.",
     "searchedNothing": "Searched: {queries} — nothing found.",
     "searchingAgain": "Searching again…",
+    "tryingAnotherModel": "The AI model failed. Trying another one…",
     "retryWith": "Retry with {model}",
     "state": {
       "pending": "Queued",

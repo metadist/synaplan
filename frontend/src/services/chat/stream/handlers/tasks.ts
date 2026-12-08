@@ -64,8 +64,12 @@ const taskUpdate: StreamStatusHandler<StreamTurn> = (data, turn) => {
 
   card.state = data.metadata.state
   applyStepTrace(card, data.metadata)
-  if (data.metadata.state === 'running' && data.metadata.retrying === true) card.retrying = true
+  const retrying = data.metadata.state === 'running' && data.metadata.retrying === true
+  const withOtherModel = retrying && data.metadata.retry === 'model'
+  if (retrying && !withOtherModel) card.retrying = true
   else delete card.retrying
+  if (withOtherModel) card.retryingModel = true
+  else delete card.retryingModel
 }
 
 const taskChunk: StreamStatusHandler<StreamTurn> = (data, turn) => {
