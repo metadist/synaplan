@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Service\Message\MessageForwardingService;
 use App\Service\Project\File\ProjectFileIntake;
 use App\Service\Project\ProjectChatScope;
+use App\Service\Project\ProjectTurnContext;
 use App\Service\Realtime\SseWriter;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -431,6 +432,7 @@ final readonly class StreamTurnPreparer
         $processingOptions['rag_group_key'] = $project->groupKey;
         $processingOptions['project_instructions'] = $project->instructions;
         $processingOptions['project_name'] = $project->name;
+        $processingOptions[ProjectTurnContext::TURN_OPTION] = true;
 
         return $processingOptions;
     }

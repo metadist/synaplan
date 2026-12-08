@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution;
 
 use App\Entity\Message;
+use App\Service\Message\Chat\FreshInfoRequest;
 use App\Service\Multitask\Plan\TaskNode;
 
 /**
@@ -68,6 +69,9 @@ final class NodeContext
 
     private ?string $currentNodeId = null;
 
+    /** @var array<string, mixed> the turn's processing options */
+    public readonly array $options;
+
     /**
      * Ids of media-generation nodes that MUST render synchronously in-turn
      * because another node depends on their file output (a downstream
@@ -112,9 +116,13 @@ final class NodeContext
         public readonly array $thread,
         public readonly ?int $userId,
         public readonly array $classification,
-        public readonly array $options = [],
+        array $options = [],
         public readonly array $planCapabilities = [],
     ) {
+        // A node's result is folded into the plan, so a node can never hand a
+        // request for a web search back to the turn.
+        unset($options[FreshInfoRequest::OPTION]);
+        $this->options = $options;
     }
 
     /**

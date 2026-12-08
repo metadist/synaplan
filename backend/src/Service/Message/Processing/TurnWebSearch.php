@@ -14,6 +14,7 @@ use App\Service\Message\Chat\FreshInfoRequest;
 use App\Service\Message\ReadPagesPolicy;
 use App\Service\Message\SearchQueryGenerator;
 use App\Service\Message\WebSearchTopicPolicy;
+use App\Service\Project\ProjectTurnContext;
 use App\Service\Research\WebResearchService;
 use App\Service\Runtime\RuntimeProfile;
 use Psr\Log\LoggerInterface;
@@ -29,9 +30,20 @@ use Psr\Log\LoggerInterface;
  * the page and a question citing a page searches for the page's topic, not the
  * URL. A question about an attached file searches for the file's content —
  * never for the literal "what is that".
+ *
+ * A chat in a project looks at the project's files first: the sorter votes
+ * from the question alone, so a name that lives in the files reads like an
+ * unknown subject and the question would leave for the search engine. There
+ * the vote does not search. The person's request does, and so does the
+ * answering model once it has seen the project's passages
+ * ({@see FreshInfoRequest}), with a phrase of its own about the outside
+ * world.
  */
 final readonly class TurnWebSearch
 {
+    /** Decision-log reason: a project chat answers from its files before the web. */
+    public const REASON_PROJECT_FILES_FIRST = 'project_files_first';
+
     /** `searching` metadata: the answering model, not the sorter, asked for this search. */
     public const REASON_MODEL_REQUESTED = 'model_requested';
 
@@ -86,6 +98,10 @@ final readonly class TurnWebSearch
         if ($shouldSearch && $this->linkOnlyMessageWasRead($classification, $messageText, $userRequestedSearch)) {
             $shouldSearch = false;
             $triggerReason = 'link_only_message_answered_from_page';
+        }
+        if ($shouldSearch && !$userRequestedSearch && self::inProject($options)) {
+            $shouldSearch = false;
+            $triggerReason = self::REASON_PROJECT_FILES_FIRST;
         }
 
         // One decision line, so "search didn't trigger" reports need no
@@ -248,6 +264,14 @@ final readonly class TurnWebSearch
             // Results that already arrived before the failure still count.
             return $searchResults;
         }
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private static function inProject(array $options): bool
+    {
+        return true === ($options[ProjectTurnContext::TURN_OPTION] ?? false);
     }
 
     /**
