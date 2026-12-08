@@ -62,7 +62,7 @@ final readonly class PdfPageReader
     public function read(string $absolutePath, ?int $userId, array $baseMeta, bool $describe = false): array
     {
         $layer = $this->layerByPage($absolutePath);
-        $total = null === $layer ? null : \count($layer);
+        $total = null === $layer ? $this->textLayer->pageCount($absolutePath) : \count($layer);
         $readable = array_filter($layer ?? [], ExtractionSense::isRead(...));
 
         if (null !== $layer && \count($readable) === $total) {
@@ -105,7 +105,7 @@ final readonly class PdfPageReader
             'pages_total' => $total,
         ]);
 
-        $seen = $this->look($images, $userId, $describe, $deadline);
+        [$seen, $providerDown] = $this->look($images, $userId, $describe, $deadline);
         if ([] === $seen) {
             // No page got an answer: the provider is down, has no key, or is
             // rate limited. A describe retry would only send every page again.
@@ -118,23 +118,46 @@ final readonly class PdfPageReader
 
         // A scanned voucher or photo page often gives an empty transcript
         // though the page is full of marks. When the document has no other
-        // text, describe those pages so something searchable lands.
-        if (!$describe && [] === $readable && '' === trim(implode('', $seen))) {
+        // text, describe those pages so something searchable lands. Not
+        // after the provider went down: it would only be asked again.
+        if (!$describe && !$providerDown && [] === $readable && '' === trim(implode('', $seen))) {
             $this->logger->info('PdfPageReader: PDF OCR empty, retrying pages with describe prompt');
-            $seen = $this->look($images, $userId, true, $deadline) + $seen;
+            $seen = $this->look($images, $userId, true, $deadline)[0] + $seen;
             $describe = true;
         }
 
         $read = \count($readable + $seen);
+        $meta = ['pages' => \count($images), 'engine' => $this->rasterizer->getLastEngine()] + $baseMeta;
+        // Without a page count nobody can tell that this is the whole
+        // document once the read stopped early. The gate must not take it
+        // for the whole.
+        if (null === $total && $this->stoppedEarly($images, $seen)) {
+            $meta['pages_incomplete'] = true;
+        }
 
         return $this->result(
             $layer,
             $seen,
             $describe ? 'rasterize_vision_describe' : 'rasterize_vision',
             $total,
-            null === $total ? null : $read,
-            ['pages' => \count($images), 'engine' => $this->rasterizer->getLastEngine()] + $baseMeta,
+            $read,
+            $meta,
         );
+    }
+
+    /**
+     * The document may go on past what was read: as many pictures as the
+     * cap allows, a rendering that was cut off, or a rendered page that got
+     * no answer from the vision model.
+     *
+     * @param array<int, string> $images
+     * @param array<int, string> $seen
+     */
+    private function stoppedEarly(array $images, array $seen): bool
+    {
+        return \count($images) >= $this->rasterizer->pageCap()
+            || $this->rasterizer->lastRunWasCut()
+            || \count($seen) < \count($images);
     }
 
     /**
@@ -189,7 +212,9 @@ final readonly class PdfPageReader
      *
      * @param array<int, string> $images page => PNG
      *
-     * @return array<int, string> page => text, for every page that got an answer (the text may be empty)
+     * @return array{0: array<int, string>, 1: bool} page => text for every page that got an answer (the text
+     *                                               may be empty), and whether the provider failed often enough
+     *                                               in a row to count as down
      */
     private function look(array $images, ?int $userId, bool $describe, float $deadline): array
     {
@@ -227,7 +252,7 @@ final readonly class PdfPageReader
             }
         }
 
-        return $seen;
+        return [$seen, $failures >= self::MAX_CONSECUTIVE_FAILURES];
     }
 
     /**
@@ -266,9 +291,12 @@ final readonly class PdfPageReader
             'bytes' => \strlen($text),
         ]);
 
-        $coverage = null === $total || null === $read
-            ? []
-            : ['pages_total' => $total, 'pages_read' => $read, 'pages_from_vision' => \count($seen)];
+        // The pages read are known also when the total is not: the chain may
+        // have the total from an earlier step.
+        $coverage = null === $read ? [] : ['pages_read' => $read, 'pages_from_vision' => \count($seen)];
+        if ([] !== $coverage && null !== $total) {
+            $coverage = ['pages_total' => $total] + $coverage;
+        }
 
         return [$text, ['strategy' => $strategy] + $coverage + $meta];
     }

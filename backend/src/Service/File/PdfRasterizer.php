@@ -21,6 +21,7 @@ final class PdfRasterizer
     private string $lastEngine = '';
     private int $lastDpi = 0;
     private int $lastPages = 0;
+    private bool $lastRunCut = false;
 
     /**
      * @param bool|null $imagickPdfAllowed When non-null, skip the process-wide
@@ -72,6 +73,7 @@ final class PdfRasterizer
     public function pdfToPng(string $absolutePdfPath, ?int $pageCap = null): array
     {
         $cap = max(1, $pageCap ?? $this->rasterizePageCap);
+        $this->lastRunCut = false;
 
         return array_values($this->rasterize($absolutePdfPath, 1, $cap));
     }
@@ -86,9 +88,22 @@ final class PdfRasterizer
      */
     public function pagesToPng(string $absolutePdfPath, array $pages): array
     {
+        // One time limit for the whole request. Ten scattered pages are ten
+        // rasterizer calls, and each used to get the full limit for itself.
+        $deadline = hrtime(true) + $this->rasterizeTimeoutMs * 1_000_000;
+        $this->lastRunCut = false;
         $images = [];
-        foreach (self::ranges($pages) as [$first, $last]) {
-            $images += $this->rasterize($absolutePdfPath, $first, $last);
+        foreach (self::ranges($pages) as $index => [$first, $last]) {
+            $remainingMs = (int) (($deadline - hrtime(true)) / 1_000_000);
+            if ($index > 0 && $remainingMs <= 0) {
+                $this->logger->warning('Rasterizer: time limit reached, remaining pages skipped', [
+                    'pages_done' => \count($images),
+                    'first_page_skipped' => $first,
+                ]);
+                $this->lastRunCut = true;
+                break;
+            }
+            $images += $this->rasterize($absolutePdfPath, $first, $last, max(1, $remainingMs));
         }
         ksort($images);
 
@@ -127,9 +142,11 @@ final class PdfRasterizer
     }
 
     /**
+     * @param int|null $timeoutMs time this call may take; the configured limit when null
+     *
      * @return array<int, string> page number => absolute PNG path
      */
-    private function rasterize(string $absolutePdfPath, int $firstPage, int $lastPage): array
+    private function rasterize(string $absolutePdfPath, int $firstPage, int $lastPage, ?int $timeoutMs = null): array
     {
         if (!is_file($absolutePdfPath) || 0 === filesize($absolutePdfPath)) {
             $this->logger->warning('Rasterizer: PDF file missing or empty', ['file' => $absolutePdfPath]);
@@ -151,7 +168,7 @@ final class PdfRasterizer
             }
         }
 
-        $images = $this->pdfToPngViaPdftoppm($absolutePdfPath, $prefix, $firstPage, $lastPage);
+        $images = $this->pdfToPngViaPdftoppm($absolutePdfPath, $prefix, $firstPage, $lastPage, $timeoutMs ?? $this->rasterizeTimeoutMs);
 
         if ([] !== $images) {
             $this->lastEngine = 'pdftoppm';
@@ -311,7 +328,7 @@ final class PdfRasterizer
      *
      * @return array<int, string> page number => absolute PNG path
      */
-    private function pdfToPngViaPdftoppm(string $absolutePdfPath, string $prefix, int $firstPage, int $lastPage): array
+    private function pdfToPngViaPdftoppm(string $absolutePdfPath, string $prefix, int $firstPage, int $lastPage, int $timeoutMs): array
     {
         $cmd = sprintf(
             'pdftoppm -png -r %d -f %d -l %d %s %s',
@@ -322,8 +339,9 @@ final class PdfRasterizer
             escapeshellarg($prefix)
         );
 
-        $this->execWithTimeout($cmd);
+        $this->execWithTimeout($cmd, $timeoutMs);
 
+        // Pages written before a timeout are kept: they are read.
         return self::writtenPages($prefix);
     }
 
@@ -358,14 +376,15 @@ final class PdfRasterizer
     /**
      * Execute command with timeout.
      */
-    private function execWithTimeout(string $cmd): void
+    private function execWithTimeout(string $cmd, int $timeoutMs): void
     {
-        $timeoutSec = max(1, (int) ceil($this->rasterizeTimeoutMs / 1000));
+        $timeoutSec = max(1, (int) ceil($timeoutMs / 1000));
         $fullCmd = sprintf('timeout %ds %s 2>&1', $timeoutSec, $cmd);
 
         exec($fullCmd, $output, $returnCode);
 
         if (0 !== $returnCode) {
+            $this->lastRunCut = true;
             $this->logger->error('Rasterizer exec failed', [
                 'command' => $cmd,
                 'return_code' => $returnCode,
@@ -414,6 +433,16 @@ final class PdfRasterizer
     public function getLastEngine(): string
     {
         return $this->lastEngine;
+    }
+
+    /**
+     * Whether the last call ended before it had rendered every page it was
+     * asked for: the time limit ran out, or the renderer stopped with an
+     * error. The pages it did write are returned all the same.
+     */
+    public function lastRunWasCut(): bool
+    {
+        return $this->lastRunCut;
     }
 
     /**

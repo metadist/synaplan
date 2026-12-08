@@ -320,6 +320,11 @@ final readonly class PptxTextReader
             return [];
         }
 
+        $levels = iterator_to_array($this->descendants($holder, 'lvl'), false);
+        if ([] !== $levels) {
+            return $this->levelLabels($levels);
+        }
+
         $values = [];
         foreach ($this->descendants($holder, 'pt') as $point) {
             $value = $this->child($point, 'v');
@@ -338,6 +343,60 @@ final readonly class PptxTextReader
         }
 
         return $values;
+    }
+
+    /**
+     * Category labels of a chart whose axis has levels (year, then quarter).
+     * Each level numbers its points from zero again, the innermost level
+     * first, and an outer level names a point only where its group starts.
+     * The label of a point is its whole path: `2026 / Q1`.
+     *
+     * @param list<\DOMElement> $levels innermost first, as the deck stores them
+     *
+     * @return array<int, string>
+     */
+    private function levelLabels(array $levels): array
+    {
+        $byLevel = [];
+        foreach ($levels as $level) {
+            $points = [];
+            foreach ($this->descendants($level, 'pt') as $point) {
+                $value = $this->child($point, 'v');
+                if (null !== $value) {
+                    $points[(int) $point->getAttribute('idx')] = trim($value->textContent);
+                }
+            }
+            ksort($points);
+            $byLevel[] = $points;
+        }
+
+        // One pass: the points come in order, so each outer level only ever
+        // moves forward to the group that started at or before the point.
+        $outer = [];
+        foreach (array_reverse(\array_slice($byLevel, 1)) as $points) {
+            $outer[] = ['starts' => array_keys($points), 'names' => array_values($points), 'next' => 0, 'name' => ''];
+        }
+
+        $labels = [];
+        foreach ($byLevel[0] ?? [] as $index => $name) {
+            $path = [];
+            foreach ($outer as $depth => $level) {
+                while (isset($level['starts'][$level['next']]) && $level['starts'][$level['next']] <= $index) {
+                    $level['name'] = $level['names'][$level['next']];
+                    ++$level['next'];
+                }
+                $outer[$depth] = $level;
+                if ('' !== $level['name']) {
+                    $path[] = $level['name'];
+                }
+            }
+            if ('' !== $name) {
+                $path[] = $name;
+            }
+            $labels[$index] = implode(' / ', $path);
+        }
+
+        return $labels;
     }
 
     /**

@@ -55,13 +55,27 @@ not a read.
   step. This check always runs for these formats and does not depend on
   `EXTRACTION.QUALITY.apply_to`.
 - **A count beats a flat text.** Once a step has counted the pages or
-  slides and found some empty, a later step that cannot count them (Tika
-  reads a deck as one flat text) does not end the chain as a complete read
-  unless it brings more than twice the text. Otherwise it is one more
-  partial candidate with the known count.
+  slides and found some empty, the count stays for the rest of the chain,
+  also when that step had no usable text at all (a deck of pictures only).
+  A later step that cannot count them (Tika reads a deck as one flat text)
+  ends the chain as a complete read only when its text is enough to fill
+  the empty pages or slides as well: the letters and digits the counting
+  step read, plus 40 for each page or slide it found empty. Lines that
+  repeat, such as a footer on every slide, count once, with or without a
+  page number (`Page 3 of 40`). A numbered line counts as a footer only
+  when it comes back on at least half of the pages and its number can be
+  a page of the document; a counter with a total (`3/40`, `3 of 40`)
+  must name the page count. Every other figure is data, so two table
+  rows that differ in their numbers are two rows. Otherwise the text is
+  one more partial candidate with the known count. Between two
+  candidates with the same count, the one with fewer empty pages or
+  slides wins. A partial read that could not count the pages itself (a
+  PDF read that stopped early) takes the total an earlier step counted,
+  with its own number of pages read.
 - **Deck reader** (`structured_office`). Chart figures are kept digit for
   digit. A chart is cut only past 50 series or 500 points per series, and
-  the text then says how many were left out.
+  the text then says how many were left out. A category axis with several
+  levels keeps all of them (`2026 / Q1`).
 - **PDF page reader** (`pdf_vision`). Reads the PDF's text layer page by
   page. Pages with real text are kept as they are. Pages without text, and
   pages whose text is broken glyphs (`(cid:12)` codes from fonts without a
@@ -69,10 +83,18 @@ not a read.
   `RASTERIZE_PAGE_CAP` pages. No new page is sent once 60 seconds have
   passed or after two provider failures in a row; what was read by then is
   kept. A call that is already running ends on the provider's own timeout.
+  Rendering the pages has one time limit for the whole file, however the
+  pages are spread. When the text layer cannot be read at all, the page
+  count comes from `pdfinfo`. When that fails too and the read stopped
+  early (the page cap was reached, the rendering was cut off, or a
+  rendered page got no answer), the result counts as partial, not as the
+  whole file.
 - **Partial read.** When no step reads the whole file, the best thin result
   is kept instead of an error. Its text starts with one line,
   `[Reading note: only 10 of 40 pages of this document could be read. …]`,
   so the chat model and the search index both see that pages are missing.
+  Without a page count the line says that only part of the document could
+  be read.
   The Markdown form of the result, which the index is built from when
   there is one, starts with the same line.
   The file's extraction meta carries `quality: partial` and

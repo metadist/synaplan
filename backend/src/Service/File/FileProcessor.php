@@ -10,6 +10,7 @@ use App\Plug\Extraction\ExtractionRegistry;
 use App\Plug\Extraction\ExtractionRequest;
 use App\Plug\Extraction\ExtractionResult;
 use App\Plug\Extraction\ExtractorRejectedException;
+use App\Plug\Extraction\GateVerdict;
 use App\Plug\PlugConfigService;
 use App\Service\File\Office\OfficeConverterClient;
 use App\Service\File\Office\StructuredTextExtractor;
@@ -249,8 +250,7 @@ final readonly class FileProcessor
         $keys = $this->plugConfig->extractionChain($family, $hasCloudStt);
 
         $attempts = [];
-        $best = null;
-        $chainStarted = hrtime(true);
+        $reads = new PartialReads(hrtime(true));
         $convertedTmp = null;
         $workingPath = $absolutePath;
         $workingExt = $ext;
@@ -260,11 +260,11 @@ final readonly class FileProcessor
         try {
             foreach ($keys as $key) {
                 $started = hrtime(true);
-                if (null !== $best && PartialRead::overBudget($chainStarted, $started)) {
+                if ($reads->outOfTime($started)) {
                     $attempts[] = ['key' => $key, 'verdict' => 'skipped_budget', 'ms' => 0];
                     continue;
                 }
-                $step = PartialRead::recheck($best, $this->runChainStep(
+                $step = $reads->judge($this->runChainStep(
                     $key,
                     $workingPath,
                     $relativePath,
@@ -303,20 +303,17 @@ final readonly class FileProcessor
 
                     return $pair;
                 }
-
-                if (isset($step['pair'])) {
-                    $best = PartialRead::better($best, $step['pair']);
-                }
             }
 
             $this->logger->info('FileProcessor: configured chain exhausted', [
                 'family' => $family,
                 'keys' => $keys,
-                'partial' => null !== $best,
+                'partial' => $reads->hasOne(),
             ]);
 
-            if (null !== $best) {
-                return PartialRead::finish($best, $attempts);
+            $partial = $reads->result($attempts);
+            if (null !== $partial) {
+                return $partial;
             }
 
             $exhausted = ['strategy' => 'chain_exhausted', 'attempts' => $attempts] + $workingMeta;
@@ -339,6 +336,7 @@ final readonly class FileProcessor
      *     verdict: string,
      *     passed: bool,
      *     pair?: array{0: string, 1: array<string, mixed>},
+     *     gate?: array<string, mixed>,
      *     converted?: array{path: string, ext: string, mime: string}
      * }
      */
@@ -696,51 +694,28 @@ final readonly class FileProcessor
     }
 
     /**
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * A rejected step keeps its verdict in `gate`, and its pair when the
+     * read is usable: the chain remembers what was counted and what was read.
+     *
+     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}, gate?: array<string, mixed>}
      */
     private function gateResult(ExtractionResult $result, ExtractionRequest $request): array
     {
+        $verdict = $this->qualityGate?->verdict($result, $request) ?? GateVerdict::pass('quality_ok');
         if (null !== $this->qualityGate) {
-            $verdict = $this->qualityGate->verdict($result, $request);
             $result = $result->withMeta(array_merge($result->meta, ['gate' => $verdict->toArray()]));
-            if (!$verdict->passed) {
-                $rejected = ['verdict' => $verdict->reason, 'passed' => false];
-
-                return $verdict->usable && $result->hasText() ? $rejected + ['pair' => $result->toLegacyPair()] : $rejected;
-            }
-            if ($result->hasText() || (null !== $result->markdown && '' !== trim($result->markdown))) {
-                $pair = $result->hasText()
-                    ? $result->toLegacyPair()
-                    : ExtractionResult::of(
-                        (string) $result->markdown,
-                        $result->strategy,
-                        $result->meta,
-                        $result->markdown,
-                    )->toLegacyPair();
-
-                return ['verdict' => $verdict->reason, 'passed' => true, 'pair' => $pair];
-            }
-
-            return ['verdict' => 'empty', 'passed' => false];
         }
 
-        if ($result->hasText()) {
-            return ['verdict' => 'quality_ok', 'passed' => true, 'pair' => $result->toLegacyPair()];
-        }
-        if (null !== $result->markdown && '' !== trim($result->markdown)) {
-            return [
-                'verdict' => 'quality_ok',
-                'passed' => true,
-                'pair' => ExtractionResult::of(
-                    $result->markdown,
-                    $result->strategy,
-                    $result->meta,
-                    $result->markdown,
-                )->toLegacyPair(),
-            ];
+        $pair = $result->asPair();
+        if (!$verdict->passed) {
+            $rejected = ['verdict' => $verdict->reason, 'passed' => false, 'gate' => $verdict->toArray()];
+
+            return $verdict->usable && null !== $pair ? $rejected + ['pair' => $pair] : $rejected;
         }
 
-        return ['verdict' => 'empty', 'passed' => false];
+        return null !== $pair
+            ? ['verdict' => $verdict->reason, 'passed' => true, 'pair' => $pair]
+            : ['verdict' => 'empty', 'passed' => false];
     }
 
     /**

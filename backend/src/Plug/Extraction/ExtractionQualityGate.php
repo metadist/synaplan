@@ -86,7 +86,12 @@ final readonly class ExtractionQualityGate
     ): GateVerdict {
         $sense = $check->assess($text, $this->units($result, $request, $text), $this->sourceBytes($request));
         if (SenseVerdict::EMPTY === $sense->state || SenseVerdict::UNREADABLE === $sense->state) {
-            return GateVerdict::fail($sense->state);
+            return GateVerdict::fail($sense->state)->withCoverage($sense->substance, $sense->units, $sense->unread);
+        }
+        // The reader stopped early and could not learn how many pages there
+        // are: what it read is real, and it may not be all.
+        if (true === ($result->meta['pages_incomplete'] ?? false)) {
+            return GateVerdict::thin($sense->substance);
         }
 
         // A step that looked at the pages itself knows what it read: its count

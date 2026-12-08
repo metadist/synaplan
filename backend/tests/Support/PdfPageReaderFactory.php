@@ -21,10 +21,11 @@ final class PdfPageReaderFactory
      * Without a text layer the reader cannot tell text pages from picture
      * pages, so it sends the rasterizer's first pages to vision. Tests that
      * drive the rasterizer and the vision model directly want exactly that.
+     * The page count is unknown too, so nothing depends on the test file.
      */
     public static function withoutTextLayer(PdfRasterizer $rasterizer, AiFacade $aiFacade, string $uploadDir): PdfPageReader
     {
-        return self::create($rasterizer, new PdfTextLayer(new NullLogger(), '/nonexistent/pdftotext'), $aiFacade, $uploadDir);
+        return self::create($rasterizer, new PdfTextLayer(new NullLogger(), '/nonexistent/pdftotext', '/nonexistent/pdfinfo'), $aiFacade, $uploadDir);
     }
 
     public static function create(

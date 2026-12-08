@@ -382,7 +382,7 @@
     "documentPartiallyRead": {
       "pages": "\"{filename}\" dosyasının {total} sayfasından yalnızca {read} tanesi okunabildi. Diğer sayfalar görsel veya tarama olduğundan yanıtlar onları kapsamaz.",
       "slides": "\"{filename}\" dosyasının {total} slaytından yalnızca {read} tanesi okunabildi. Diğer slaytlar görsel olduğundan yanıtlar onları kapsamaz.",
-      "unknown": "\"{filename}\" dosyasından çok az metin okunabildi. Belge görsellerden veya taramalardan oluşuyor gibi görünüyor; yanıtlar eksik olabilir."
+      "unknown": "\"{filename}\" dosyasının yalnızca bir kısmı okunabildi. Geri kalanı görsellerden veya taramalardan oluşuyor gibi görünüyor; yanıtlar eksik olabilir."
     },
     "audioTranscriptionFailed": "\"{filename}\" dosyası dönüştürülemedi. Ses dosyası boş, bozuk veya desteklenmeyen bir formatta olabilir.",
     "voiceReply": "Seslendir",

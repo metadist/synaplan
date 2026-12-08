@@ -24,6 +24,87 @@ final class ExtractionSenseTest extends TestCase
         self::assertSame(SenseVerdict::EMPTY, (new ExtractionSense())->assess($text)->state);
     }
 
+    /**
+     * Empty, and still a count: the chain needs to know that forty slides
+     * exist when a later step returns a text without slide headings.
+     */
+    public function testEmptySlidesAreStillCounted(): void
+    {
+        $verdict = (new ExtractionSense())->assess(
+            "## Slide 1 — Untitled\n\n".ReadingNote::PICTURE_ONLY_SLIDE."\n\n## Slide 2 — Untitled\n\n".ReadingNote::PICTURE_ONLY_SLIDE."\n\n## Slide 3 — Untitled",
+        );
+
+        self::assertSame(SenseVerdict::EMPTY, $verdict->state);
+        self::assertSame(3, $verdict->units);
+        self::assertSame(3, $verdict->unread);
+        self::assertNull((new ExtractionSense())->assess('   ')->units);
+    }
+
+    /**
+     * A footer that comes back on every page says nothing new, whatever
+     * page number it carries. Lines that say different things all count.
+     */
+    public function testRepeatedLinesCountOnce(): void
+    {
+        $same = "Confidential - ACME GmbH\nconfidential  -  ACME GmbH\nConfidential - ACME GmbH";
+        self::assertSame(ExtractionSense::substance('Confidential - ACME GmbH'), ExtractionSense::distinctSubstance($same, 3));
+
+        $numbered = implode("\n", array_map(static fn (int $n): string => 'Confidential - ACME GmbH - Page '.$n.' of 40', range(1, 40)));
+        self::assertSame(
+            ExtractionSense::substance('Confidential - ACME GmbH - Page 1 of 40'),
+            ExtractionSense::distinctSubstance($numbered, 40),
+        );
+
+        self::assertSame(ExtractionSense::substance("Revenue grew\nCosts fell"), ExtractionSense::distinctSubstance("Revenue grew\nCosts fell", 2));
+    }
+
+    /**
+     * Rows of a table differ only in their figures, and each of them is
+     * data: a year, an amount, a percentage or a decimal is no page counter.
+     */
+    public function testRowsThatDifferInTheirFiguresAllCount(): void
+    {
+        $rows = [];
+        foreach (range(1, 40) as $n) {
+            $rows[] = 'Revenue '.(2000 + $n).': '.($n * 1500);
+            $rows[] = 'Margin: '.$n.' %';
+            $rows[] = 'Churn '.$n.'.5';
+            $rows[] = 'Invoice total € '.$n;
+            $rows[] = 'Product '.$n.' EUR '.(1000 + $n);
+            $rows[] = 'Share '.$n.'/100';
+            $rows[] = 'Lot '.$n.' of 500';
+        }
+        $text = implode("\n", $rows);
+
+        self::assertSame(ExtractionSense::substance($text), ExtractionSense::distinctSubstance($text, 40));
+    }
+
+    /**
+     * `3 / 40` and `3 of 40` are page counters when 40 is the page count.
+     */
+    public function testACounterWithATotalNamesThePageCount(): void
+    {
+        foreach (['Page %d / 40', 'Page %d of 40', 'Seite %d von 40', 'ACME GmbH | %d/40'] as $footer) {
+            $pages = implode("\n", array_map(static fn (int $n): string => sprintf($footer, $n), range(1, 40)));
+
+            self::assertSame(ExtractionSense::substance(sprintf($footer, 1)), ExtractionSense::distinctSubstance($pages, 40), $footer);
+        }
+    }
+
+    /**
+     * A numbered line is a header or footer only when it comes back on at
+     * least half of the pages, and only when its number can be a page of
+     * this document.
+     */
+    public function testANumberedLineOnAFewPagesIsNotAFooter(): void
+    {
+        $chapters = "Chapter 1\nChapter 2\nChapter 3";
+        self::assertSame(ExtractionSense::substance($chapters), ExtractionSense::distinctSubstance($chapters, 40));
+
+        $beyond = implode("\n", array_map(static fn (int $n): string => 'Order '.$n, range(101, 140)));
+        self::assertSame(ExtractionSense::substance($beyond), ExtractionSense::distinctSubstance($beyond, 40));
+    }
+
     public function testADeckWithTextOnMostSlidesMakesSense(): void
     {
         $slides = array_map(

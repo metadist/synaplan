@@ -26,9 +26,9 @@ final class ReadingNote
      */
     public static function partial(?int $total, ?int $unread, string $unit = self::UNIT_PAGE): string
     {
-        if (null === $total || null === $unread || $unread < 1 || $total < $unread) {
-            return self::PREFIX.'very little text could be read from this document. '
-                .'It seems to consist of pictures or scans, and their content is missing from the text below.]';
+        if (null === $total || null === $unread || $unread < 1 || $total <= $unread) {
+            return self::PREFIX.'only part of this document could be read. '
+                .'The rest seems to be pictures or scans, and its content is missing from the text below.]';
         }
 
         $rest = 1 === $unread

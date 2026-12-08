@@ -18,6 +18,9 @@ final readonly class ExtractionSense
     /** Letters and digits a page or slide needs before it counts as read. */
     public const MIN_UNIT_SUBSTANCE = 40;
 
+    /** A numbered line on fewer pages than this is not taken for a header or footer. */
+    private const MIN_FURNITURE_REPEATS = 3;
+
     /** Below this a whole document says next to nothing. */
     public const MIN_DOCUMENT_SUBSTANCE = 20;
 
@@ -40,14 +43,16 @@ final readonly class ExtractionSense
     {
         $text = ReadingNote::withoutNotes($text);
         $substance = self::substance($text);
+        $units ??= self::unitsIn($text);
         if (0 === $substance) {
-            return SenseVerdict::empty();
+            // Forty slide headings with nothing under them are no text, but
+            // they are a count: the chain remembers that forty slides exist.
+            return SenseVerdict::empty(null !== $units && \count($units) >= 2 ? \count($units) : null);
         }
         if (self::isUnreadable($text)) {
             return SenseVerdict::unreadable($substance);
         }
 
-        $units ??= self::unitsIn($text);
         if (null === $units || \count($units) < 2) {
             $thin = $substance < self::MIN_DOCUMENT_SUBSTANCE
                 && null !== $sourceBytes
@@ -92,6 +97,74 @@ final readonly class ExtractionSense
         );
 
         return (int) preg_match_all('/[\p{L}\p{N}]/u', $text);
+    }
+
+    /**
+     * Letters and digits of the text, with the lines that only repeat
+     * counted once.
+     *
+     * A line that comes back word for word is one line. A header or footer
+     * also carries the page number, so `Page 3 of 40` and `Page 4 of 40`
+     * are one line too: lines that differ only in a page counter count once
+     * when they come back on at least half of the pages. Every other figure
+     * is data and stays. Two table rows that differ in their numbers are
+     * two rows.
+     *
+     * @param int $units pages or slides the document is known to have
+     */
+    public static function distinctSubstance(string $text, int $units): int
+    {
+        $lines = [];
+        $numbered = [];
+        foreach (preg_split('/\R/u', $text) ?: [] as $line) {
+            $key = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $line)));
+            if ('' === $key || isset($lines[$key])) {
+                continue;
+            }
+            $lines[$key] = $line;
+            $furniture = self::withoutPageCounter($key, $units);
+            if (null !== $furniture) {
+                $numbered[$furniture][] = $key;
+            }
+        }
+
+        $onMostPages = max(self::MIN_FURNITURE_REPEATS, (int) ceil($units / 2));
+        foreach ($numbered as $keys) {
+            if (\count($keys) >= $onMostPages) {
+                foreach (\array_slice($keys, 1) as $key) {
+                    unset($lines[$key]);
+                }
+            }
+        }
+
+        return self::substance(implode("\n", $lines));
+    }
+
+    /**
+     * The line with its page counter (`12`, `12/40`, `12 of 40`) replaced,
+     * or null when it is not a numbered header or footer. Such a line has
+     * words, one number that can be a page of this document, and no other
+     * figure. A counter with a total names this document's page count:
+     * `1/100` in a 40-page document is a ratio. `Revenue 2024: 100`,
+     * `Margin 12 %`, `€ 30` and `Product 1 EUR 1001` are data.
+     */
+    private static function withoutPageCounter(string $line, int $units): ?string
+    {
+        $counter = '/(?<![\d.,€$£])(?<![€$£]\s)(\d{1,4})(?:(?:\s*\/\s*|\s+(?:of|von|de|sur)\s+)(\d{1,4}))?'
+            .'(?!\d)(?![.,]\d)(?!\s*(?:[%‰€$£]|(?:eur|usd|gbp|chf)\b))/u';
+        if (1 !== preg_match($counter, $line, $found) || (int) $found[1] > $units) {
+            return null;
+        }
+        if ('' !== ($found[2] ?? '') && (int) $found[2] !== $units) {
+            return null;
+        }
+
+        $rest = (string) preg_replace($counter, '#', $line, 1);
+        if (1 === preg_match('/\d/', $rest) || 1 !== preg_match('/\p{L}/u', $rest)) {
+            return null;
+        }
+
+        return $rest;
     }
 
     /**

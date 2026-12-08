@@ -193,6 +193,122 @@ final class PdfPageReaderTest extends TestCase
     }
 
     /**
+     * The first page comes back empty, then the provider fails twice and is
+     * counted as down. The describe pass would only ask it again: it is skipped.
+     */
+    public function testTheDescribePassIsSkippedAfterTheProviderWentDown(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([1 => $this->png('p1'), 2 => $this->png('p2'), 3 => $this->png('p3'), 4 => $this->png('p4')]);
+
+        $calls = 0;
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(3))->method('analyzeImage')->willReturnCallback(
+            static function () use (&$calls): array {
+                if (++$calls > 1) {
+                    throw new \RuntimeException('503');
+                }
+
+                return ['content' => ''];
+            },
+        );
+
+        [$text] = $this->reader($rasterizer, ['', '', '', ''], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame('', $text);
+    }
+
+    /**
+     * The text of the file could not be read, so the first pages go to
+     * vision as before. The page count is asked for on its own, and the
+     * result says that 2 of 40 pages were read.
+     */
+    public function testWithoutATextLayerThePageCountStillSaysWhatWasLeftOut(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(2);
+        $rasterizer->method('pdfToPng')->willReturn([$this->png('p1'), $this->png('p2')]);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willReturn(['content' => self::TEXT_PAGE]);
+
+        [$text, $meta] = $this->reader($rasterizer, null, $ai, pageCount: 40)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame(self::TEXT_PAGE."\n\n".self::TEXT_PAGE, $text);
+        self::assertSame(40, $meta['pages_total']);
+        self::assertSame(2, $meta['pages_read']);
+        self::assertArrayNotHasKey('pages_incomplete', $meta);
+    }
+
+    /**
+     * Neither the text nor the page count could be read, and vision got as
+     * many pages as the cap allows. The document may go on: the result says
+     * so, and the gate keeps it as a partial read.
+     */
+    public function testAReadThatFilledThePageCapWithoutAPageCountIsFlagged(): void
+    {
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willReturn(['content' => self::TEXT_PAGE]);
+
+        $capped = $this->createStub(PdfRasterizer::class);
+        $capped->method('pageCap')->willReturn(2);
+        $capped->method('pdfToPng')->willReturn([$this->png('p1'), $this->png('p2')]);
+        [, $meta] = $this->reader($capped, null, $ai)->read($this->dir.'/doc.pdf', 1, []);
+        self::assertTrue($meta['pages_incomplete']);
+        self::assertArrayNotHasKey('pages_total', $meta);
+        // The pages read are known all the same: the chain may have the total.
+        self::assertSame(2, $meta['pages_read']);
+
+        $short = $this->createStub(PdfRasterizer::class);
+        $short->method('pageCap')->willReturn(10);
+        $short->method('pdfToPng')->willReturn([$this->png('q1'), $this->png('q2')]);
+        [, $meta] = $this->reader($short, null, $ai)->read($this->dir.'/doc.pdf', 1, []);
+        self::assertArrayNotHasKey('pages_incomplete', $meta);
+    }
+
+    /**
+     * No page count, three pages rendered, and the provider went down after
+     * the first: two pages are known to be missing. One long transcript must
+     * not pass for the whole document.
+     */
+    public function testWithoutAPageCountAnUnansweredPageMakesTheReadIncomplete(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pdfToPng')->willReturn([$this->png('p1'), $this->png('p2'), $this->png('p3')]);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willReturnOnConsecutiveCalls(
+            ['content' => self::TEXT_PAGE],
+            self::throwException(new \RuntimeException('provider down')),
+            self::throwException(new \RuntimeException('provider down')),
+        );
+
+        [$text, $meta] = $this->reader($rasterizer, null, $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame(self::TEXT_PAGE, $text);
+        self::assertTrue($meta['pages_incomplete']);
+        self::assertSame(1, $meta['pages_read']);
+    }
+
+    /**
+     * No page count, and the rendering was cut off by its time limit: the
+     * pages that were written are read, and the document may go on.
+     */
+    public function testWithoutAPageCountACutRenderingMakesTheReadIncomplete(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pdfToPng')->willReturn([$this->png('p1'), $this->png('p2')]);
+        $rasterizer->method('lastRunWasCut')->willReturn(true);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willReturn(['content' => self::TEXT_PAGE]);
+
+        [, $meta] = $this->reader($rasterizer, null, $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertTrue($meta['pages_incomplete']);
+    }
+
+    /**
      * A page whose fonts have no character map is long and says nothing.
      * It goes to vision like a picture, and its glyph codes stay out of the
      * text, also when vision reads something shorter.
@@ -303,10 +419,11 @@ final class PdfPageReaderTest extends TestCase
     /**
      * @param list<string>|null $layer the text the PDF carries per page
      */
-    private function reader(PdfRasterizer $rasterizer, ?array $layer, AiFacade $ai, ?MockClock $clock = null): PdfPageReader
+    private function reader(PdfRasterizer $rasterizer, ?array $layer, AiFacade $ai, ?MockClock $clock = null, ?int $pageCount = null): PdfPageReader
     {
         $textLayer = $this->createStub(PdfTextLayer::class);
         $textLayer->method('pages')->willReturn($layer);
+        $textLayer->method('pageCount')->willReturn($pageCount);
 
         return PdfPageReaderFactory::create($rasterizer, $textLayer, $ai, $this->dir, $clock);
     }

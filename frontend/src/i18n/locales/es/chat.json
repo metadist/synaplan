@@ -382,7 +382,7 @@
     "documentPartiallyRead": {
       "pages": "Solo se pudieron leer {read} de {total} páginas de \"{filename}\". Las demás son imágenes o escaneos, por lo que las respuestas no las incluirán.",
       "slides": "Solo se pudieron leer {read} de {total} diapositivas de \"{filename}\". Las demás son imágenes, por lo que las respuestas no las incluirán.",
-      "unknown": "Solo se pudo leer muy poco texto de \"{filename}\". Parece estar formado por imágenes o escaneos, por lo que las respuestas pueden ser incompletas."
+      "unknown": "Solo se pudo leer una parte de \"{filename}\". El resto parece estar formado por imágenes o escaneos, por lo que las respuestas pueden ser incompletas."
     },
     "audioTranscriptionFailed": "No se pudo transcribir \"{filename}\". El audio puede estar vacío, dañado o en un formato no compatible.",
     "voiceReply": "Escuchar",

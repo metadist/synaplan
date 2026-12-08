@@ -42,7 +42,7 @@
         "src/Repository/MessageRepository.php": 1079,
         "src/Service/Email/InboundEmailHandlerService.php": 939,
         "src/Service/Feedback/FeedbackExampleService.php": 1225,
-        "src/Service/File/FileProcessor.php": 1643,
+        "src/Service/File/FileProcessor.php": 1618,
         "src/Service/File/FileUploadService.php": 1009,
         "src/Service/Iam/ShareService.php": 853,
         "src/Service/Media/MediaGenerationService.php": 831,

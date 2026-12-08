@@ -70,6 +70,24 @@ final readonly class ExtractionResult
     }
 
     /**
+     * The `[text, meta]` pair, with the Markdown standing in for the text
+     * when the adapter returned Markdown only. Null when it returned neither.
+     *
+     * @return array{0: string, 1: array<string, mixed>}|null
+     */
+    public function asPair(): ?array
+    {
+        if ($this->hasText()) {
+            return $this->toLegacyPair();
+        }
+        if (null === $this->markdown || '' === trim($this->markdown)) {
+            return null;
+        }
+
+        return self::of($this->markdown, $this->strategy, $this->meta, $this->markdown)->toLegacyPair();
+    }
+
+    /**
      * FileProcessor::extractText return shape: [text, meta].
      *
      * @return array{0: string, 1: array<string, mixed>}
