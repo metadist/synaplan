@@ -11,5 +11,5 @@ import { getConfigSync } from '@/services/api/httpClient'
  * expressions re-evaluate when the runtime config loads.
  */
 export function isSavedTasksEnabled(): boolean {
-  return getConfigSync().features !== undefined
+  return getConfigSync().features?.savedTasks === true
 }
