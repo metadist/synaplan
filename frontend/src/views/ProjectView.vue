@@ -100,6 +100,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import { openingProjectTab, type ProjectTabId } from '@/utils/projectLinks'
 import { PencilSquareIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import MainLayout from '@/components/MainLayout.vue'
 import TabNav, { type TabNavItem } from '@/components/TabNav.vue'
@@ -117,7 +118,7 @@ import { useNotification } from '@/composables/useNotification'
 import { usePageDrop } from '@/composables/usePageDrop'
 import { useProjectFiles } from '@/composables/useProjectFiles'
 
-type TabId = 'chats' | 'files' | 'ai'
+type TabId = ProjectTabId
 
 const { t } = useI18n()
 const route = useRoute()
@@ -164,9 +165,8 @@ const drop = usePageDrop(
   () => project.value !== undefined
 )
 
-/** A project without a chat opens on Files: that is where a new one is filled. */
 function openingTab(): TabId {
-  return chats.chatsOf(projectId.value).length === 0 ? 'files' : 'chats'
+  return openingProjectTab(route.query.tab, chats.chatsOf(projectId.value).length)
 }
 
 async function load(): Promise<void> {

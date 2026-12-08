@@ -106,10 +106,9 @@ The owner chose on 2026-12-08: close the gaps before the flags go on.
    project is cited ahead of the original documents.
 5. Seen on the #3551 walk: automatic research in a small project stops at
    its round limit without an answer (`STATUS.md`, that section).
-6. The "project is full" sentence, still open: a turn of the chat loop
-   (`LOOP.ENABLED`, off) does not send the live event, so there the
-   sentence shows after a reload; the sentence has no link to the
-   project's files.
+6. The "project is full" sentence: nothing open. When a tool of the chat
+   loop starts to store project files, it sends `project_full` itself
+   (`STATUS.md`, that section).
 
 ### What to watch
 

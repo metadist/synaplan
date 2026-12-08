@@ -1369,7 +1369,8 @@
     },
     "composer": {
       "inProject": "Projede: {name}",
-      "projectFull": "Bu proje dolu. Dosya bu sohbette kalır ve projeye eklenmedi. Yer açmak için projeden bir dosya kaldır."
+      "projectFull": "Bu proje dolu. Dosya bu sohbette kalır ve projeye eklenmedi. Yer açmak için projeden bir dosya kaldır.",
+      "projectFullOpen": "Proje dosyalarını aç"
     },
     "picker": {
       "label": "Proje: {name}",

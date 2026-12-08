@@ -1369,7 +1369,8 @@
     },
     "composer": {
       "inProject": "En el proyecto: {name}",
-      "projectFull": "Este proyecto está lleno. El archivo se queda en este chat y no se añadió al proyecto. Quita un archivo del proyecto para hacer sitio."
+      "projectFull": "Este proyecto está lleno. El archivo se queda en este chat y no se añadió al proyecto. Quita un archivo del proyecto para hacer sitio.",
+      "projectFullOpen": "Abrir archivos del proyecto"
     },
     "picker": {
       "label": "Proyecto: {name}",

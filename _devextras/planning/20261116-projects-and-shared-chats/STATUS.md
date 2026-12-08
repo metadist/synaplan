@@ -2087,7 +2087,24 @@ project to make room." Five locales, key `projects.composer.projectFull`.
 `BMESSAGEMETA` holds one `project_full` row per chat that hit the limit
 (three chats, three rows, all on the person's message).
 
-**Still open.** A turn of the chat loop (`LOOP.ENABLED`, off) does not
-send the live event; the stored mark shows after a reload. The line has
-no link to the project's files.
+**The link.** The line ends with "Open project files". It leads to the
+project page on its Files tab (`/projects/{id}?tab=files`,
+`utils/projectLinks.ts`); the page opens the tab its link asks for and
+ignores a tab it does not know. A chat that is in no project any more
+keeps the line and shows no link.
+
+| Walked | Result |
+| --- | --- |
+| New project chat, full project, attach a file, send | line with the link, in the same turn |
+| Click the link | project page, Files tab selected |
+| Project page without `?tab` | Chats tab, as before |
+| Reload the chat, dark theme | line and link stay; link 8:1 on the card |
+| Chat moved to "No project" | line stays, no link; back in the project the link returns |
+
+**The chat loop needs no event.** A loop turn (`LOOP.ENABLED`, off) cannot
+find the project full: `ChatLoopGate` keeps a message with a file off the
+loop, and no tool of a run stores a file for a message
+(`RegistryChatRunToolbox` passes no message id), so nothing reaches
+`ProjectFileIntake`. A tool that makes project files in a run has to send
+the event with it.
 

@@ -1428,7 +1428,8 @@
     },
     "composer": {
       "inProject": "In project: {name}",
-      "projectFull": "This project is full. The file stays in this chat and was not added to the project. Remove a file from the project to make room."
+      "projectFull": "This project is full. The file stays in this chat and was not added to the project. Remove a file from the project to make room.",
+      "projectFullOpen": "Open project files"
     },
     "picker": {
       "label": "Project: {name}",
