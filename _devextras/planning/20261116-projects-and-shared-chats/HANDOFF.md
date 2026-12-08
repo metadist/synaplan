@@ -78,20 +78,33 @@ is in English because text that leaves the chat is English from now on
   went, and how the next change of this kind goes: `STATUS.md`, the
   production note in "2026-12-08 — Project files on queues of their own".
 
-No pull request of this work is open.
+Open: the pull request of branch `fix/projects-planned-task-web-search`
+(a planned multi-step task stays off the web in a project chat). Detail
+and the browser walk: `STATUS.md`, "2026-12-08 — A planned task stays off
+the web in a project".
 
 ### Next, in this order
 
-1. **PJ53** (section 9, item 3) stays the next plan step. Staging and the
-   migration that turns the flags on are ask-first.
-2. Follow-ups, none started, each its own step: counting over a long
-   table (finding 4), short sources losing to long ones (5), group names
-   in the project's language (7), the small list (8).
-3. Web search, still open: a planned multi-step task (`WebSearchRunner`)
-   and the chat loop (`WebSearchTool`) can still search the web in a
-   project; a project setting "automatic / ask first / off" waits for the
-   owner's word and may need a schema change; a research report saved
-   into the project is cited ahead of the original documents.
+The owner chose on 2026-12-08: close the gaps before the flags go on.
+
+1. **The "project is full" sentence in the chat.** The backend sets
+   `MessageMeta::KEY_PROJECT_FULL` (`ProjectChatFullNotice`); the frontend
+   does not show it yet. Five locales. Its own pull request.
+2. **Projects on for admins only at first.** The owner's answer to "there
+   is no staging". `ProjectsConfig::isEnabled()` is global today. Design
+   it and ask before a schema or config change.
+3. **Findings 4, 5, 7 and 8 of the G33 walk**, each its own step, all
+   before the switch-on: counting over a long table, short sources losing
+   to long ones, group names in the project's language, the small list.
+4. **PJ53** (section 9, item 3) after those. The migration that turns the
+   flags on is ask-first.
+5. Web search, still open: the chat loop (`WebSearchTool`) and
+   `ResearchRunner` in a saved task are not held to the project rule; a
+   project setting "automatic / ask first / off" waits for the owner's
+   word and may need a schema change; a research report saved into the
+   project is cited ahead of the original documents.
+6. Seen on the last walk: automatic research in a small project stops at
+   its round limit without an answer (`STATUS.md`, same section).
 
 ### What to watch
 
