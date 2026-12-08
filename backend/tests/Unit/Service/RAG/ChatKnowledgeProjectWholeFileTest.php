@@ -9,7 +9,10 @@ use App\Entity\Message;
 use App\Repository\FileRepository;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Knowledge\KnowledgeContextFormatter;
+use App\Service\Project\ProjectTableCounts;
 use App\Service\Project\ProjectWholeFiles;
+use App\Service\Project\Table\TableCounter;
+use App\Service\Project\Table\TableTextReader;
 use App\Service\RAG\ChatKnowledgeContextLoader;
 use App\Service\RAG\VectorSearchService;
 use PHPUnit\Framework\TestCase;
@@ -37,9 +40,19 @@ final class ChatKnowledgeProjectWholeFileTest extends TestCase
         self::assertSame('c-1', $knowledge['sources'][0]['chunkId']);
     }
 
+    public function testAProjectChatGetsTheServersCountOfTheTable(): void
+    {
+        $knowledge = $this->load(self::FOLDER);
+
+        self::assertStringContainsString(ProjectTableCounts::HEADING, $knowledge['context']);
+        self::assertStringContainsString("### guests.csv\n5 rows. Columns: Name, Status\n- Status: yes 4 · no 1\n", $knowledge['context']);
+    }
+
     public function testALibraryFolderOutsideAProjectKeepsItsPieces(): void
     {
         $knowledge = $this->load('DEFAULT');
+
+        self::assertStringNotContainsString(ProjectTableCounts::HEADING, $knowledge['context']);
 
         self::assertStringNotContainsString('the whole file', $knowledge['context']);
         self::assertStringNotContainsString('Eva,yes', $knowledge['context']);
@@ -61,7 +74,7 @@ final class ChatKnowledgeProjectWholeFileTest extends TestCase
 
         $message = (new Message())->setUserId(7)->setText('How many guests said yes?');
 
-        return (new ChatKnowledgeContextLoader($search, new KnowledgeContextFormatter(), new NullLogger(), null, new ProjectWholeFiles($files)))
+        return (new ChatKnowledgeContextLoader($search, new KnowledgeContextFormatter(), new NullLogger(), null, new ProjectWholeFiles($files), new ProjectTableCounts($files, new TableTextReader(), new TableCounter())))
             ->loadForStream($message, 'general', $folder, 20, 0.2, null, true, false, static fn (): ?array => null, new PerfTimer(), null);
     }
 
