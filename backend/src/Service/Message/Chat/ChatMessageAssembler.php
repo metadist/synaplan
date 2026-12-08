@@ -221,7 +221,7 @@ final readonly class ChatMessageAssembler
                     : "User provided $fileInfo:";
 
                 $content .= "\n\n\n---\n\n\n$label\n\n".
-                           substr($allFilesText, 0, 10000). // Increased limit for multiple files
+                           TurnContextBlock::escape(substr($allFilesText, 0, 10000)). // Increased limit for multiple files
                            "\n\n";
             }
 
@@ -318,7 +318,7 @@ final readonly class ChatMessageAssembler
                 : substr($allFilesText, 0, self::LEGACY_ATTACHMENT_CHARS);
 
             $content .= "\n\n\n---\n\n\nUser provided $fileInfo:\n\n".
-                       $attachmentText.
+                       TurnContextBlock::escape($attachmentText).
                        "\n\n";
         }
 
