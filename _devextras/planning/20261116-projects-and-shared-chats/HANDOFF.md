@@ -24,6 +24,126 @@ zweiter Durchgang). Danach
 `../20261023-agent-handling/STATUS.md` (AH8a, AH8b). Für den Loop:
 `../20261021-architecture-update/STATUS.md` (AU26).
 
+## 0. Update 2026-12-08 — read this first
+
+This section is newer than everything below and wins where they differ. It
+is in English because text that leaves the chat is English from now on
+(owner's rule); the older sections stay as they are.
+
+### Done on 2026-12-08
+
+- **G33 walked on the local stack** (four reference projects, real
+  material). Eight findings, by weight, in `STATUS.md`,
+  "2026-12-08 — G33 walked locally". The five working days of team use are
+  still owed.
+- **#3532, merged:** the file preview on the project page showed the raw
+  key `files.download`; the route now loads the `files` namespace
+  (finding 6).
+- **#3534, merged:** a project chat answers from its files before the web
+  (finding 3). The sorter's vote no longer searches in a project; the
+  person's own request (toggle, `/search`) still does; the answering model
+  may ask for one search with a phrase about the outside world only. Detail
+  and the browser walk: `STATUS.md`, "2026-12-08 — Web search in a project
+  chat".
+- **"Create with AI → Web page" left the menu** (owner, 2026-12-08). It
+  comes back when the chat really makes the `.html` file and G30 is walked
+  by hand.
+- **Open Knowledge Format (Google, v0.2) looked at.** A folder of Markdown
+  files with a YAML head, only `type` required, plus `index.md` and
+  `log.md`. Verdict given to the owner: not a base for projects, no change
+  to release 1; at most a shape for the knowledge part of the export
+  (PJ57), with `project.json`, the CSV files and `dates.ics` staying the
+  lossless source. Worth taking as ideas: "written by" kept apart from
+  "confirmed by", and one index the model reads first. **Not decided**; the
+  owner was asked whether to note it at PJ57. Do not build it unasked.
+
+### Open pull requests, all waiting for the owner's merge
+
+- **#3539, rows stay put (finding 1).** Checks green. While the pointer or
+  the keyboard focus is in the file list, every row keeps its place and
+  its group (`frontend/src/composables/useSteadyRows.ts`). Detail:
+  `STATUS.md`, "2026-12-08 — File rows stay put".
+- **#3543, queues of their own (finding 2).** `ProcessProjectFile` left
+  `async_index` for `async_project_files` and `async_project_files_bulk`;
+  `ProjectFileLane` picks the queue per file. Detail: `STATUS.md`,
+  "2026-12-08 — Project files on queues of their own".
+- **#3542, a test fix.** `UseLogRepositoryAgentAggregateTest` failed when
+  the seeded user ID happened to be a substring of a cost figure. Found by
+  the local gate on the rows branch; not part of the projects work.
+- **#3537, docs:** the `STATUS.md` notes and this section.
+
+### Next, in this order
+
+1. **Production worker list, before PJ53.** The platform sets
+   `SYNAPLAN_WORKER_TRANSPORTS` itself, so the default list in this
+   repository does not reach it. metadist/synaplan-platform#50 adds both
+   queues to `worker-bulk`, fast before bulk; the owner merges and rolls
+   it. It goes to the nodes only **after** the app release with #3543 is
+   deployed: a worker that names a transport the deployed image does not
+   define exits at start. A node whose env file overrides the list needs
+   the queues added by hand; the env files were not read. Until then
+   nothing is lost, because `PROJECTS.ENABLED` is off in production. The
+   Helm chart needs no change: `worker.transports` is empty by default
+   and the image default applies; an environment that sets it needs the
+   two queues.
+2. **PJ53** (section 9, item 3) stays the next plan step. Staging and the
+   migration that turns the flags on are ask-first.
+3. Follow-ups, none started, each its own step: counting over a long
+   table (finding 4), short sources losing to long ones (5), group names
+   in the project's language (7), the small list (8).
+4. Web search, still open: a planned multi-step task (`WebSearchRunner`)
+   and the chat loop (`WebSearchTool`) can still search the web in a
+   project; a project setting "automatic / ask first / off" waits for the
+   owner's word and may need a schema change; a research report saved
+   into the project is cited ahead of the original documents.
+
+### What to watch
+
+- **Merging.** On 2026-12-08 the owner allowed merging #3532 and #3534
+  without a reviewer. That covered those two only. Every later pull
+  request, #3537 included, is merged by the owner.
+- **Copilot has no quota.** Every pull request gets "unable to review".
+  Report it and wait for the checks; there is no thread to answer.
+- **Multi-task routing is on by default** (`MULTITASK.ROUTING_ENABLED`
+  = 1). A fix that works with routing off can be dead in production; the
+  on-request web search was. Test with the seeded default.
+- **`TaskPlanExecutor` is at its size limit** (969 lines, ratcheted). New
+  behavior goes into its own class; `NodeContext` strips the option
+  instead.
+- **A stale container cache looks like a broken feature.** After pulling
+  `main` the worker kept an old container and every `ProcessProjectFile`
+  failed with a `TypeError` in `FileProcessor::__construct()`, so files
+  sat on "Reading…" forever. Clear `var/cache/dev` and restart the worker
+  before blaming the change.
+- **The gate under load.** Running the local gate and other work side by
+  side made PHPStan hit its 300 s process timeout and once hung the
+  backend container. Run one thing at a time and restart the container
+  when the app goes blank.
+- **A new queue needs a reader everywhere.** A message routed to a
+  transport no worker consumes waits forever, with no error. The root test
+  `tests/worker-consumes-every-queue.test.mjs` holds this repository's
+  worker lists to the routing; it cannot see the platform or the chart.
+- **The fast lane is a constant, not a setting.** `ProjectFileLane` sends
+  the first 10 waiting files of a project to the fast queue and counts a
+  file as waiting for 30 minutes. With one worker the tail of a big drop
+  takes as long as before; only the others stop waiting behind it.
+- **The local gate skips the root tests on the Mac** (no Node on the
+  PATH). Run them by hand with the Node under `~/.nvm` when a change
+  touches compose, `_docker/` or `tests/`.
+- **Flags.** `PROJECTS.ENABLED` and `FILES.MAIL_ENABLED` were set to 1 by
+  hand in the local database only. Never in a commit or a migration before
+  PJ53.
+- **Privacy in a project chat.** Whatever leaves the stack on a turn
+  nobody asked to search for must not carry names, amounts or wording from
+  the files. Prove it with `BSEARCHRESULTS.BQUERY` after a walk.
+- **Rewriting a search phrase with a model did not work.** The
+  `tools:search` model returned the question unchanged, names included.
+  Do not rely on it as a privacy filter.
+- **Test data.** The local projects ("Flat Berlin", "Wohnung
+  Schliemannstraße", "Sales-Demo Q1", "Firmenkauf Albrecht", "Jos 50.
+  Geburtstag") and their chats are test data; "Flat Berlin" has a group
+  renamed to "PhotosRooms" by a walk.
+
 ## 1. Ziel und aktuelle Aufgabe
 
 **Ziel (Planungsordner):** Projekte (Quellen und Instruktionen für mehrere Chats) und
