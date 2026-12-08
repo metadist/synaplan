@@ -2185,8 +2185,12 @@ schema change, no new dependency.
 - **When it does not count.** A text that was only partly read
   (`ReadingNote`), a sheet cut at `OFFICE_TEXT_MAX_ROWS`, a text over
   4 MB, a column whose numbers can be read two ways (`1.234`, or comma and
-  dot decimals mixed). A line of totals in a spreadsheet (a formula over
-  several rows) is left out, so that a sum is not added twice.
+  dot decimals mixed). A line of totals is left out, so that a sum is not
+  added twice: in a spreadsheet a line with a formula over several rows
+  (`TableTextReader`), and in any table a typed last line whose cells are
+  each empty, a word for "total" or the sum of the numbers above it
+  (`TableCounter`). The block then says that the last line holds totals.
+  A last row with a name of its own stays a row.
 - **Who is counted.** Only the person's own files in this project's
   folder; a shared row, another folder and a chat outside a project get
   nothing (`ProjectPassage`).
@@ -2205,15 +2209,15 @@ counter in the container: 300 rows, sum 48,000, the totals line left out.
 **Not done here, open.**
 
 - **The chat loop is unchanged.** It reads files with `read_document` in
-  slices of 8,000 characters and gets no counts. It ships off.
+  slices of 8,000 characters and gets no counts. It ships off. Decided
+  with the owner on 2026-12-08: the counts reach `read_document` before
+  the loop goes on; that is a condition of turning it on.
 - **A file the search did not find is not counted.** One question about
   two tables ("customers and suppliers") got the right numbers for the
   table the search returned and "I have no supplier file" for the other:
   all 20 pieces came from the long table. This is finding 5 (short
   sources losing to long ones) seen from another side; it belongs to that
   step.
-- **A typed line of totals** (a number, no formula) cannot be told from a
-  row and is counted. The rule in the block says the numbers count rows.
 - **Counts by a condition the block does not list** (three columns, a
   range of numbers) are not computed. The rule tells the model to count
   from a whole file and say so, or to say that it cannot.

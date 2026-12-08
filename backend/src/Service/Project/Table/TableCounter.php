@@ -18,6 +18,11 @@ final class TableCounter
     /** The longest text one table's numbers may take. */
     public const MAX_CHARS = 3_000;
 
+    public const TOTALS_LEFT_OUT = '- The last line of the table holds the totals of its columns. It is not counted as a row and not added to a sum.';
+
+    /** What the first cell of a line of totals says, in the languages of the app. */
+    private const TOTAL_WORDS = ['total', 'totals', 'sum', 'grand total', 'summe', 'gesamt', 'gesamtsumme', 'insgesamt', 'suma', 'somme', 'toplam', '∑', 'σ'];
+
     /** A column with more different values than this is not listed value by value. */
     private const FEW = 12;
     private const MAX_FEW_COLUMNS = 5;
@@ -32,9 +37,16 @@ final class TableCounter
      */
     public function lines(TableSheet $sheet): array
     {
+        $totals = self::endsWithTotals($sheet->rows);
+        if ($totals) {
+            $sheet = new TableSheet($sheet->name, $sheet->columns, \array_slice($sheet->rows, 0, -1));
+        }
         $rows = \count($sheet->rows);
         $head = sprintf('%d rows. Columns: %s', $rows, implode(', ', $sheet->columns));
         $lines = [mb_strlen($head) > self::HEAD_CHARS ? mb_substr($head, 0, self::HEAD_CHARS).'…' : $head];
+        if ($totals) {
+            $lines[] = self::TOTALS_LEFT_OUT;
+        }
 
         $few = [];
         $sums = [];
@@ -53,6 +65,42 @@ final class TableCounter
         array_push($lines, ...$sums, ...$this->pairs($sheet, \array_slice($few, 0, self::MAX_FEW_COLUMNS, true)));
 
         return self::fitted($lines);
+    }
+
+    /**
+     * Whether the last row is a typed line of totals: each of its cells is
+     * empty, a word for "total", or the sum of the numbers above it, and at
+     * least one cell is such a sum. A row with a name of its own stays a row.
+     *
+     * @param list<list<string>> $rows
+     */
+    private static function endsWithTotals(array $rows): bool
+    {
+        if (\count($rows) < 3) {
+            return false;
+        }
+        $last = array_pop($rows);
+        $sums = 0;
+        foreach ($last as $index => $cell) {
+            if ('' === $cell || \in_array(mb_strtolower(trim($cell, " \t:")), self::TOTAL_WORDS, true)) {
+                continue;
+            }
+            $total = self::number($cell);
+            $above = 0;
+            foreach (array_column($rows, $index) as $value) {
+                $read = '' === $value ? [0] : self::number($value);
+                if (null === $read) {
+                    return false;
+                }
+                $above += $read[0];
+            }
+            if (null === $total || 0 === $above || $total[0] !== $above) {
+                return false;
+            }
+            ++$sums;
+        }
+
+        return $sums > 0;
     }
 
     /**

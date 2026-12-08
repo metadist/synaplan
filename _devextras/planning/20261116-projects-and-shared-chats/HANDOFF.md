@@ -125,6 +125,10 @@ The owner chose on 2026-12-08: close the gaps before the flags go on.
 
 ### What to watch
 
+- **The chat loop goes on only with the table counts.** A loop chat
+  reads files in slices and would miscount a table again (finding 4).
+  Before `LOOP.ENABLED` is turned on, `read_document` hands out the
+  server's counts (`ProjectTableCounts`). The owner's word, 2026-12-08.
 - **Merging.** On 2026-12-08 the owner allowed merging #3532 and #3534
   without a reviewer, and later the same day #3537, #3539, #3542 and
   #3543, each with **All Checks Passed** green. That word covered those
