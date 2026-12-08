@@ -175,6 +175,27 @@ final class ProjectFileRepository extends ServiceEntityRepository
     }
 
     /**
+     * How many files of the project wait for the background unit: handed
+     * over since `$since`, not yet in a group, and not placed by a person.
+     */
+    public function countWaiting(int $projectId, int $since): int
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'SELECT COUNT(*) FROM BPROJECTFILES
+              WHERE BPROJECTID = :project
+                AND BGROUP IS NULL
+                AND BGROUPBY = :by
+                AND CAST(JSON_VALUE(BMETA, :path) AS UNSIGNED) >= :since'
+        );
+        $statement->bindValue('project', $projectId);
+        $statement->bindValue('by', ProjectFile::BY_AI);
+        $statement->bindValue('path', '$.'.ProjectFile::META_READ_QUEUED);
+        $statement->bindValue('since', $since);
+
+        return (int) $statement->executeQuery()->fetchOne();
+    }
+
+    /**
      * The files of the project's folder, counted in the database.
      */
     public function countFilesInFolder(int $userId, string $groupKey): int

@@ -82,7 +82,7 @@ echo "Case 1: worker waits for initialization and preserves Messenger defaults"
     run_worker_role
 )
 assert_contains "doctrine:migrations:up-to-date --no-interaction" "$COMMAND_LOG" "worker waits until migrations are current"
-assert_contains "messenger:consume async_ai_high async_extract async_index --time-limit=3600 --memory-limit=512M -v" "$COMMAND_LOG" "worker consumes all current transports with current limits"
+assert_contains "messenger:consume async_ai_high async_extract async_index async_project_files async_project_files_bulk --time-limit=3600 --memory-limit=512M -v" "$COMMAND_LOG" "worker consumes all current transports with current limits"
 
 # PATH stubs: `timeout` does not see a shell function named php, and the claim
 # call may be either a direct php or a child of timeout. Both go through PATH.

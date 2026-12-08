@@ -480,6 +480,7 @@ services:
         echo "[worker] db + cache ready, starting messenger:consume"
         exec php bin/console --env=dev messenger:consume \
           async_ai_high async_extract async_index \
+          async_project_files async_project_files_bulk \
           --time-limit=3600 --memory-limit=512M -v
     # Healthy, not just started: the backend entrypoint is still running
     # `composer install` into the shared ./backend/vendor at that point.

@@ -32,7 +32,7 @@ class ProjectFile
 
     public const VISIBILITY_PROJECT = 'project';
 
-    private const META_READ_QUEUED = 'readQueuedAt';
+    public const META_READ_QUEUED = 'readQueuedAt';
 
     #[ORM\Id]
     #[ORM\Column(name: 'BFILEID', type: 'bigint')]

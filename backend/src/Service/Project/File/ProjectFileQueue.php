@@ -14,7 +14,6 @@ use App\Repository\ProjectFileRepository;
 use App\Service\Project\ProjectException;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Hands project files to the background unit ({@see ProcessProjectFile}):
@@ -25,7 +24,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 final readonly class ProjectFileQueue
 {
     public function __construct(
-        private MessageBusInterface $bus,
+        private ProjectFileLane $lane,
         private ProjectFileRepository $rows,
         private FileRepository $files,
         private RateLimitService $rates,
@@ -72,9 +71,7 @@ final readonly class ProjectFileQueue
             $handOver[] = (int) $file->getId();
         }
         $this->em->flush();
-        foreach ($handOver as $fileId) {
-            $this->bus->dispatch(new ProcessProjectFile((int) $project->getId(), $fileId));
-        }
+        $this->lane->handOver((int) $project->getId(), $handOver);
     }
 
     /**
@@ -86,7 +83,7 @@ final readonly class ProjectFileQueue
     {
         $row->setReadQueuedAt(time());
         $this->em->flush();
-        $this->bus->dispatch(new ProcessProjectFile((int) $project->getId(), (int) $file->getId()));
+        $this->lane->handOver((int) $project->getId(), [(int) $file->getId()]);
     }
 
     /**
@@ -113,9 +110,7 @@ final readonly class ProjectFileQueue
             }
         }
         $this->em->flush();
-        foreach ($queued as $fileId) {
-            $this->bus->dispatch(new ProcessProjectFile((int) $project->getId(), $fileId));
-        }
+        $this->lane->handOver((int) $project->getId(), $queued);
 
         return \count($queued);
     }

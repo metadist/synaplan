@@ -5,7 +5,7 @@
 # top-level side effects so its control flow can be characterized in shell tests.
 
 SYNAPLAN_RUNTIME_DIR="${SYNAPLAN_RUNTIME_DIR:-/var/www/backend/var/run/synaplan}"
-SYNAPLAN_WORKER_TRANSPORTS="${SYNAPLAN_WORKER_TRANSPORTS:-async_ai_high async_extract async_index}"
+SYNAPLAN_WORKER_TRANSPORTS="${SYNAPLAN_WORKER_TRANSPORTS:-async_ai_high async_extract async_index async_project_files async_project_files_bulk}"
 # Composer autoloader used by the first-admin configuration check. Relative to
 # the application directory the entrypoint already runs in, like `bin/console`.
 SYNAPLAN_AUTOLOAD_PATH="${SYNAPLAN_AUTOLOAD_PATH:-vendor/autoload.php}"
@@ -304,7 +304,7 @@ run_worker_role() {
     runtime_log "Starting Messenger consumer (env=${env})."
 
     # Word splitting is intentional: transports are a space-separated list of
-    # trusted Symfony transport names, with the current three as the default.
+    # trusted Symfony transport names, with every routed transport as the default.
     # shellcheck disable=SC2086
     exec php bin/console --env="$env" messenger:consume \
         $SYNAPLAN_WORKER_TRANSPORTS \
