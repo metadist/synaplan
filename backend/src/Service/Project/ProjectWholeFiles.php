@@ -50,13 +50,7 @@ final readonly class ProjectWholeFiles
             return $passages;
         }
 
-        $best = [];
-        foreach ($passages as $passage) {
-            $fileId = self::fileOf($passage, $userId, $groupKey);
-            if (null !== $fileId) {
-                $best[$fileId] = max($best[$fileId] ?? 0.0, self::score($passage));
-            }
-        }
+        $best = ProjectPassage::bestByFile($passages, $userId, $groupKey);
         if ([] === $best) {
             return $passages;
         }
@@ -67,7 +61,7 @@ final readonly class ProjectWholeFiles
         $out = [];
         $placed = [];
         foreach ($passages as $passage) {
-            $fileId = self::fileOf($passage, $userId, $groupKey);
+            $fileId = ProjectPassage::fileOf($passage, $userId, $groupKey);
             if (null === $fileId || !isset($texts[$fileId])) {
                 $out[] = $passage;
                 continue;
@@ -119,7 +113,6 @@ final readonly class ProjectWholeFiles
      */
     private static function fitting(array $best, array $texts): array
     {
-        arsort($best);
         $room = self::TOTAL_MAX_CHARS;
         $whole = [];
         foreach (array_keys($best) as $fileId) {
@@ -135,24 +128,6 @@ final readonly class ProjectWholeFiles
     }
 
     /**
-     * The file of a row that is the person's own and lies in this folder, or null.
-     *
-     * @param array<string, mixed> $passage
-     */
-    private static function fileOf(array $passage, int $userId, string $groupKey): ?int
-    {
-        $fileId = $passage['file_id'] ?? null;
-        if (!is_numeric($fileId) || (int) $fileId < 1 || !empty($passage['shared'])) {
-            return null;
-        }
-        if (($passage['group_key'] ?? null) !== $groupKey || (int) ($passage['owner_id'] ?? $userId) !== $userId) {
-            return null;
-        }
-
-        return (int) $fileId;
-    }
-
-    /**
      * The file's found piece that starts earliest, so the source row opens at the start.
      *
      * @param list<array<string, mixed>> $passages
@@ -163,7 +138,7 @@ final readonly class ProjectWholeFiles
     {
         $first = [];
         foreach ($passages as $passage) {
-            if (self::fileOf($passage, $userId, $groupKey) !== $fileId) {
+            if (ProjectPassage::fileOf($passage, $userId, $groupKey) !== $fileId) {
                 continue;
             }
             if ([] === $first || (int) ($passage['start_line'] ?? 0) < (int) ($first['start_line'] ?? 0)) {
@@ -189,13 +164,5 @@ final readonly class ProjectWholeFiles
             'end_line' => 0,
             self::WHOLE => true,
         ] + $piece;
-    }
-
-    /** @param array<string, mixed> $passage */
-    private static function score(array $passage): float
-    {
-        $score = $passage['score'] ?? null;
-
-        return is_numeric($score) ? (float) $score : 0.0;
     }
 }

@@ -21,6 +21,7 @@ use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectService;
 use App\Service\Project\ProjectSourceIndexer;
 use App\Service\Project\ProjectSourceService;
+use App\Service\Project\ProjectTableCounts;
 use App\Service\Project\ProjectWholeFiles;
 
 /**
@@ -123,6 +124,7 @@ final class ProjectsModule implements FeatureModuleInterface
             ProjectChatScope::class,
             ProjectChatMembership::class,
             ProjectWholeFiles::class,
+            ProjectTableCounts::class,
             ProjectItemService::class,
             ProjectItemInput::class,
             ProjectItemChanger::class,

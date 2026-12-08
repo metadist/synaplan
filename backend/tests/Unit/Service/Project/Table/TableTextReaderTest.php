@@ -72,6 +72,17 @@ final class TableTextReaderTest extends TestCase
         self::assertSame([['Cake', '80'], ['Room', '400']], $sheets[1]->rows, 'a formula counts with its result');
     }
 
+    public function testALineOfTotalsIsNotARowOfTheTable(): void
+    {
+        $text = "## Budget\n\n|   | A | B | C |\n| --- | --- | --- | --- |\n| 1 | Item | Cost | Twice |\n"
+            ."| 2 | Cake | 80 | =SUM(B2:B2)*2 → 160 |\n| 3 | Room | 400 | =B3*2 → 800 |\n| 4 |  | =SUM(B2:B3) → 480 | =SUM(\$C\$2:\$C\$3) → 960 |";
+
+        $sheets = (new TableTextReader())->sheets($text);
+
+        self::assertCount(1, $sheets);
+        self::assertSame([['Cake', '80', '160'], ['Room', '400', '800']], $sheets[0]->rows, 'a sum over several rows would be added a second time');
+    }
+
     public function testASheetWhoseRowsWereCutIsNotCounted(): void
     {
         $text = "## Guests\n\n|   | A | B |\n| --- | --- | --- |\n| 1 | Name | Status |\n| 2 | Anna | yes |\n| 3 | Ben | no |\n\n_4500 more rows_";
