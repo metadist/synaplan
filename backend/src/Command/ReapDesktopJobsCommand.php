@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Service\Desktop\DesktopAgentConfig;
 use App\Service\Desktop\DesktopJobResultNotifier;
 use App\Service\Desktop\DesktopJobStore;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -22,6 +21,11 @@ use Symfony\Component\Lock\LockFactory;
  * A job under its attempt budget goes back to `queued` (the next check-in leases
  * it again); a job that exhausted its attempts is failed with `timeout`.
  *
+ * It reaps every job, whoever owns it: Synaplan Desktop can be on for a user or
+ * a group while the global switch is off, and a job leased before its owner lost
+ * the feature still needs its chat to stop waiting. With no device paired there
+ * are no jobs, so the run does nothing (C8).
+ *
  * Intended to run as a cron job (e.g. every minute). The cluster-wide lock makes
  * it safe to schedule on every node — only one run executes at a time.
  *
@@ -36,7 +40,6 @@ final class ReapDesktopJobsCommand extends Command
 {
     public function __construct(
         private readonly DesktopJobStore $jobStore,
-        private readonly DesktopAgentConfig $desktopAgentConfig,
         private readonly LockFactory $lockFactory,
         private readonly DesktopJobResultNotifier $resultNotifier,
     ) {
@@ -46,14 +49,6 @@ final class ReapDesktopJobsCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
-
-        // Flag off means idle, not broken (C8): shipping this to main before any
-        // device exists must be a no-op on every production install.
-        if (!$this->desktopAgentConfig->isEnabled(null)) {
-            $io->writeln('Synaplan Desktop is turned off. Nothing to reap.');
-
-            return Command::SUCCESS;
-        }
 
         // Outlasts the scheduler's 300 s cap plus its 30 s kill grace, so runs on two
         // nodes never overlap.
