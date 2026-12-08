@@ -44,6 +44,7 @@ menu entry, and every new route answers 404.
 | 8 | **Install paths in this plan.** Recommended: the developer stack (`make up`, `install.sh` try mode), self-hosted servers (`install.sh` server mode, `deploy/`) and the `synaplan` chart. Quickstart, Coolify, Umbrel and CasaOS come later. | ☐ open |
 | 9 | **API key scopes.** Recommended: `agentmemory:read` and `agentmemory:write`. Legacy full-access keys do not inherit them, as with `hub:*` and `compute:run`. | ☐ open |
 | 10 | **CI.** The journeys need AgentMemory in the E2E stack. Recommended: a profile in `docker-compose.test.yml` that only the `@agentmemory` specs start. `@minimal` keeps proving that nothing is there without it. CI configuration needs the owner. | ☐ open |
+| 11 | **Purge intent on account deletion** (§6.5). AgentMemory holds the only copy of these entries, so the request to delete them must survive a failure after the commit. (a) A small table `BAGENTMEMORYPURGES` (user id, requested at, attempts), written in the deletion transaction. It is a schema change, so the owner decides. (b) No new table: the audit entry `agentmemory.erase_requested` in the same transaction, and the sweep looks for requests that have no `agentmemory.erased` yet. Recommended: (a); the audit log stays a log. | ☐ open |
 
 ## 1. What AgentMemory is
 
@@ -57,7 +58,7 @@ menu entry, and every new route answers 404.
 | Access | One bearer secret (`AGENTMEMORY_SECRET`) for everything. No accounts, no roles. | S1 |
 | Scoping | `agentId` on a request tags what it writes and filters `smart-search`, `memories`, `observations` and `sessions`. The README names no other filtered endpoint. A request without `agentId` sees every agent's entries. | S1, W1 |
 | Search | BM25 without a key. Vectors only with an embedding provider. Summaries, consolidation and the graph only with an LLM provider. A key alone never chooses a provider. | S1, S7 |
-| Privacy | API keys, bearer tokens, private keys and credentials in URLs are redacted before text is stored. | S1 |
+| Privacy | The README says API keys, bearer tokens, private keys and credentials in URLs are redacted on every write path, `remember` included. The pinned code does not do it there: `POST /agentmemory/remember` calls `mem::remember`, which stores `content: data.content` as given and imports no privacy helper. Synaplan redacts before it saves (§6.4). | S1, S13, S14 |
 | Interface | 148 REST endpoints. 48 MCP tools by default (W1), 54 with slots on. | S1, S8, W1 |
 | Telemetry | `III_TELEMETRY_ENABLED=false` in the image and in its worker file. | S4, S5 |
 | First start | Downloads the `http` and `state` workers from `api.workers.iii.dev` once and keeps them on the volume. | S12, W2 |
@@ -409,7 +410,23 @@ minutes, so the console gets a session of its own:
    `Sec-Fetch-Site: same-origin`. Otherwise Caddy forwards nothing: the page
    itself (`X-Forwarded-Uri` = `/agentmemory/viewer`) gets a redirect to the
    admin tab, every other request 401, a missing module 404.
-4. Sign-out deletes the Redis entries of the account and clears the cookie.
+4. The authorize path needs a firewall of its own. The `api` firewall
+   (`backend/config/packages/security.yaml`, lines 53–68) knows only the
+   existing authenticators, and the access rule for `^/api` demands full
+   authentication. Without its own firewall, an expired access cookie would
+   end the request before the Redis check, and the eight-hour session would
+   be worth five minutes. AM4 adds a stateless firewall for exactly this path,
+   placed before `api` like `wopi`, whose only authenticator reads the console
+   cookie, with an access rule for administrators. The session endpoint of
+   step 1 stays on `api` and accepts the browser session only, no API key and
+   no query token.
+5. The console session ends when the account signs out
+   (`AuthController::logout`), uses *Log out everywhere*
+   (`AuthController::revokeAll`, which today revokes refresh tokens and cloud
+   grants), resets its password (`AuthController::resetPassword`), is locked or
+   deleted, or loses administrator rights. The store keeps the session ids per
+   account, so each of these paths removes them in one call. `authorize` also
+   runs `AccountStatusChecker` and the administrator check on every request.
 
 `{env.AGENTMEMORY_SECRET}` is read per request, so the secret is not part of
 Caddy's configuration, and Caddy logs `Authorization` as `REDACTED` (W2). The
@@ -504,6 +521,12 @@ same entries.
   (1,128 lines, 21 constructor parameters). AM7a adds a tagged tool-contributor
   interface and moves one existing tool family behind it, so the constructor
   does not grow. AM7b adds the agent memory tools as a new contributor.
+- Every save is redacted in Synaplan before it reaches AgentMemory, because
+  the pinned `remember` stores what it gets (§1, Privacy). One redactor masks
+  provider keys, bearer and basic credentials, private-key blocks, credentials
+  in URLs and `key=value` secrets. It is built from the patterns that
+  `App\Service\Tool\ApprovalArgsRedactor` and `App\Observability\EventScrubber`
+  already use, and AM7b tests it with one corpus of credential shapes.
 - Limits: rate limiter `agentmemory_writes` at 60 per minute per person, 8 KiB
   per entry, 5,000 entries per person (checked on save through the list total),
   `project` at most 100 characters. AM7b may adjust the numbers.
@@ -512,12 +535,22 @@ same entries.
 
 ### 6.5 Account deletion and export (AM5)
 
-- `AgentMemoryEraser` implements `UserDataEraserInterface` with
-  `covers(): []`. After the commit it dispatches
-  `PurgeAgentMemoryForUser(userId)`. The handler pages through
-  `GET /agentmemory/memories?agentId=…` and forgets each id, with Messenger
-  retries: AgentMemory being down delays the purge, it does not skip it.
-  `UserErasureCoverageTest` gets the eraser in its order.
+- AgentMemory holds the only copy of these entries. A failed Qdrant purge
+  "only leaves orphaned vectors" (`MemoryEraser`); a failed purge here would
+  leave a deleted person's memories behind. An after-commit message alone is
+  not enough: `UserDeletionService::runCleanups()` logs and swallows a failure
+  after the commit, and the Messenger transports are Redis, outside the
+  database transaction.
+- So `AgentMemoryEraser` (`UserDataEraserInterface`, `covers(): []`) writes the
+  purge intent inside the deletion transaction (§0 #11). After the commit it
+  dispatches `PurgeAgentMemoryForUser(userId)`, and a scheduler sweep every ten
+  minutes picks up every intent still open. The handler pages through
+  `GET /agentmemory/memories?agentId=…` and forgets each id. It is idempotent,
+  closes the intent only when the list is empty, and then records
+  `agentmemory.erased`. AgentMemory being down delays the purge; it does not
+  skip it.
+- AM5 tests the recovery: the dispatch after the commit fails, and the sweep
+  still purges. `UserErasureCoverageTest` gets the eraser in its order.
 - The memories export (`GET /api/v1/user/memories/export`) gains an
   `agentMemory` section.
 - Whether `forget` also removes earlier versions, audit entries and index terms
@@ -535,11 +568,11 @@ request as the code they describe.
 | AM1 | `feat: optional AgentMemory sidecar in the developer stack` — service, question, `make` targets, `.env.example`, boot page, `AgentMemoryModule` and its status row, `install.sh` try mode | synaplan | `no-app-impact`, `backend-only` | root test of the question (terminal, CI, preset, existing profiles, secret never printed); `@minimal` unchanged; J-AM-3 walked | §0 #1–#3, #8 |
 | AM2 | `feat: optional AgentMemory on self-hosted servers` — `deploy/compose.yaml`, secret file, `install.sh` server mode, backup, restore, update | synaplan | `no-app-impact` | deploy tests; a fresh server install walked | AM1 |
 | AM3 | `feat: choose who can use agent memory` — settings and seeder, `PolicyAllowList`, admin tab, routes, audit, runtime flag, Keycloak dev group | synaplan | `ota-candidate` | `FeatureFlagChainTest`, `AdminSwitchReachesMembersTest`, `AdminRoutesRequireAdminTest`; Vitest; J-AM-2 up to the group; `npm run test:e2e:oidc` | AM1 |
-| AM4 | `feat: open the AgentMemory console from the admin area` — console session, Caddy route, authorize endpoint, Vite proxy, button | synaplan | `ota-candidate` | E2E: the console opens without a secret form; a non-administrator gets 403 from **Open console** and no console; an install without the module answers 404; `make test-e2e-full` (the Caddyfile ships in the image) | AM3, §0 #7 |
-| AM5 | `feat: see, export and delete your agent memory` — client, routes, tab, eraser, export | synaplan | `ota-candidate` | `RouteAccessProbe`, `UserErasureCoverageTest`; E2E; U1 checked | AM3 |
+| AM4 | `feat: open the AgentMemory console from the admin area` — console session, Caddy route, authorize endpoint, Vite proxy, button | synaplan | `ota-candidate` | PHPUnit: authorize with an expired access cookie and a live console cookie answers 204; without the console cookie, or with an API key or query token, 401; the console session ends on sign-out, *Log out everywhere*, password reset, lock, deletion and loss of administrator rights. E2E: the console opens without a secret form; a non-administrator gets 403 from **Open console** and no console; an install without the module answers 404. `make test-e2e-full` (the Caddyfile ships in the image) | AM3, §0 #7 |
+| AM5 | `feat: see, export and delete your agent memory` — client, routes, tab, eraser, export | synaplan | `ota-candidate` | `RouteAccessProbe`, `UserErasureCoverageTest`; a failed dispatch after the commit is still purged by the sweep; E2E; U1 checked | AM3, §0 #11 |
 | AM6 | `feat: agent memory as a chat source` | synaplan | `ota-candidate` | E2E chip journey; Vitest for the marker | AM5, §0 #5 |
 | AM7a | `refactor: tool contributors for the MCP server` | synaplan | `backend-only` | size ratchet does not grow | — |
-| AM7b | `feat: agent memory tools for coding agents` — tools, scopes, Apps → Claude Code copy | synaplan | `ota-candidate` | MCP and scope tests; J-AM-1 walked | AM5, AM7a, §0 #4, #9 |
+| AM7b | `feat: agent memory tools for coding agents` — tools, scopes, Apps → Claude Code copy | synaplan | `ota-candidate` | MCP and scope tests; redaction corpus (no credential reaches AgentMemory); J-AM-1 walked | AM5, AM7a, §0 #4, #9 |
 | AM8 | `docs: agent memory module page` | synaplan-docs | — | — | AM7b |
 | AM9 | `feat: optional AgentMemory sidecar` | synaplan-charts | — | `make all` | AM2 |
 | AM10 | Our own image (§0 #2) | synaplan | — | SBOM, signature, first start without network, start without root | §0 #2 |
@@ -594,6 +627,8 @@ All read on 2026-12-08.
 | S10 | `src/viewer/index.html`, lines as cited |
 | S11 | `INSTALL_FOR_AGENTS.md`: ports, first boot, data directories |
 | S12 | `deploy/README.md`: prebuilt image, `/data`, network on first start, the generated secret |
+| S13 | `src/functions/remember.ts` @ `041527b4c`: the stored memory takes `content: data.content` (line 165); the file imports no privacy helper |
+| S14 | `src/triggers/api.ts` @ `041527b4c`: `POST /agentmemory/remember` calls `mem::remember` (lines 1794, 1814) |
 
 Synaplan facts cite their paths in place.
 
