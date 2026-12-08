@@ -74,16 +74,18 @@ is in English because text that leaves the chat is English from now on
 
 ### Next, in this order
 
-1. **Production worker lists, before PJ53.** Production sets
-   `SYNAPLAN_WORKER_TRANSPORTS` itself (the platform's compose file and
-   the Helm chart), so the default list in this repository does not reach
-   it. Both new queues go on a worker there, fast before bulk, and only
-   **after** the app release with #3543 is deployed: a worker that names a
-   transport the deployed image does not define fails at start. Until
-   then nothing is lost, because `PROJECTS.ENABLED` is off in production
-   and no project file is queued. Those two repositories were not
-   touched; the owner's go-ahead on 2026-12-08 covered this repository's
-   compose files and runtime script only. Ask before changing them.
+1. **Production worker list, before PJ53.** The platform sets
+   `SYNAPLAN_WORKER_TRANSPORTS` itself, so the default list in this
+   repository does not reach it. metadist/synaplan-platform#50 adds both
+   queues to `worker-bulk`, fast before bulk; the owner merges and rolls
+   it. It goes to the nodes only **after** the app release with #3543 is
+   deployed: a worker that names a transport the deployed image does not
+   define exits at start. A node whose env file overrides the list needs
+   the queues added by hand; the env files were not read. Until then
+   nothing is lost, because `PROJECTS.ENABLED` is off in production. The
+   Helm chart needs no change: `worker.transports` is empty by default
+   and the image default applies; an environment that sets it needs the
+   two queues.
 2. **PJ53** (section 9, item 3) stays the next plan step. Staging and the
    migration that turns the flags on are ask-first.
 3. Follow-ups, none started, each its own step: counting over a long

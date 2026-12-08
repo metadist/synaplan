@@ -1955,8 +1955,8 @@ Finding 2 of the G33 walk, pull request #3543. The owner's word
 - **Not what was first proposed.** The limit of 10 is a constant, not an
   admin setting. A fair share per project across more than two queues was
   not built; two queues remove the wait that was measured.
-- **Still open.** Production sets `SYNAPLAN_WORKER_TRANSPORTS` on its
-  workers (the platform's compose file and the Helm chart). Both queues go
-  on a worker there after the release with #3543 is deployed and before
-  the projects flag is turned on (PJ53). Not done; it needs the owner's
-  word.
+- **Production.** The platform sets `SYNAPLAN_WORKER_TRANSPORTS` on its
+  workers; metadist/synaplan-platform#50 adds both queues to
+  `worker-bulk`. It is rolled out after the release with #3543 and before
+  the projects flag is turned on (PJ53). The Helm chart uses the image
+  default unless `worker.transports` is set, so it needs no change.
