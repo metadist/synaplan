@@ -26,6 +26,7 @@ use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
 use App\Service\Runtime\RuntimeProfile;
+use App\Service\Vision\VisionAttachmentEncoder;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -61,6 +62,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         private ?GeneratedDocumentStore $documents = null,
         private DocumentFailure $failures = new DocumentFailure(),
         private ?TurnStop $stop = null,
+        private ?VisionAttachmentEncoder $vision = null,
     ) {
     }
 
@@ -188,7 +190,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
                 'model_id' => $modelId,
             ]);
 
-            return $this->failures->thrown($e, $language, $modelId);
+            return $this->seeing($synthetic, $this->failures->thrown($e, $language, $modelId));
         }
 
         $metadata = is_array($result['metadata'] ?? null) ? $result['metadata'] : [];
@@ -199,7 +201,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
                 'model_id' => $usedModelId ?? $modelId,
             ]);
 
-            return $this->failures->noFile($language, $modelId, $usedModelId);
+            return $this->seeing($synthetic, $this->failures->noFile($language, $modelId, $usedModelId));
         }
 
         $descriptor = $this->fileDescriptor($metadata);
@@ -214,7 +216,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
                 'metadata_keys' => array_keys($metadata),
             ]);
 
-            return $this->withoutFile($metadata, $language, $modelId, $usedModelId);
+            return $this->seeing($synthetic, $this->withoutFile($metadata, $language, $modelId, $usedModelId));
         }
 
         $filename = is_string($metadata['generated_file']['filename'] ?? null) ? $metadata['generated_file']['filename'] : 'document';
@@ -422,6 +424,31 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         }
 
         return null;
+    }
+
+    /**
+     * A document that includes an image is made again only by a model that
+     * can see. A text-only model would be replaced by the configured image
+     * model, which may be the one that just stalled.
+     */
+    private function seeing(Message $message, NodeResult $result): NodeResult
+    {
+        if (null === $this->vision || !$this->vision->hasAttachedImages($message)) {
+            return $result;
+        }
+        $failure = $result->metadata[ModelFallbackRunner::META_FAILURE] ?? null;
+        if (!\is_array($failure)) {
+            return $result;
+        }
+        $failure['features'] = ['vision'];
+
+        return new NodeResult(
+            $result->status,
+            $result->text,
+            $result->files,
+            array_merge($result->metadata, [ModelFallbackRunner::META_FAILURE => $failure]),
+            $result->error,
+        );
     }
 
     /**

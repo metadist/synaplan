@@ -48,7 +48,7 @@ final readonly class ModelFallbackRecovery
 
         $deadline = $this->now() + self::BUDGET_SECONDS;
         $attempts = 0;
-        foreach ($this->models->after($context->userId, $failure['provider'], $failure['model_id']) as $modelId) {
+        foreach ($this->models->after($context->userId, $failure['provider'], $failure['model_id'], $failure['features']) as $modelId) {
             if ($attempts > 0 && $this->now() > $deadline) {
                 $this->logger->info('ModelFallbackRecovery: time used up, no further model', ['node' => $node->id]);
                 break;
@@ -87,7 +87,7 @@ final readonly class ModelFallbackRecovery
     }
 
     /**
-     * @return array{retryable: bool, provider: ?string, model_id: ?int}|null null when the step did not fail on its model
+     * @return array{retryable: bool, provider: ?string, model_id: ?int, features: list<string>}|null null when the step did not fail on its model
      */
     private static function failureOf(NodeResult $result): ?array
     {
@@ -100,7 +100,26 @@ final readonly class ModelFallbackRecovery
             'retryable' => true === ($failure['retryable'] ?? false),
             'provider' => \is_string($failure['provider'] ?? null) && '' !== $failure['provider'] ? $failure['provider'] : null,
             'model_id' => \is_int($failure['model_id'] ?? null) && $failure['model_id'] > 0 ? $failure['model_id'] : null,
+            'features' => self::featuresOf($failure['features'] ?? null),
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function featuresOf(mixed $features): array
+    {
+        if (!\is_array($features)) {
+            return [];
+        }
+        $out = [];
+        foreach ($features as $feature) {
+            if (\is_string($feature) && '' !== $feature) {
+                $out[] = $feature;
+            }
+        }
+
+        return $out;
     }
 
     private function now(): float

@@ -40,9 +40,16 @@ final readonly class FallbackModels
      * it is not known and the person's own model is from the provider that
      * failed, the own model was most likely the one, so it goes last.
      *
+     * `$features` names what the step needs. A candidate without one of them
+     * is left out before the limit of two, so a text-only model is not
+     * offered for a document that includes an image: the chat path would
+     * replace it with the image model, which may be the one that just stalled.
+     *
+     * @param list<string> $features
+     *
      * @return list<int> model ids
      */
-    public function after(?int $userId, ?string $failedProvider, ?int $failedModelId): array
+    public function after(?int $userId, ?string $failedProvider, ?int $failedModelId, array $features = []): array
     {
         $ownId = $this->config->getDefaultModel(self::CAPABILITY, $userId) ?? 0;
         $own = $ownId > 0 ? $this->models->find($ownId) : null;
@@ -57,6 +64,20 @@ final readonly class FallbackModels
         }
         foreach ($this->alternatives->usableLike($like, $userId, self::CAPABILITY) as $alternative) {
             $candidates[(int) $alternative->getId()] ??= $alternative;
+        }
+        if ([] !== $features) {
+            $candidates = array_filter(
+                $candidates,
+                static function (Model $model) use ($features): bool {
+                    foreach ($features as $feature) {
+                        if (!$model->hasFeature($feature)) {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                },
+            );
         }
 
         $failedProvider = null === $failedProvider ? null : strtolower($failedProvider);

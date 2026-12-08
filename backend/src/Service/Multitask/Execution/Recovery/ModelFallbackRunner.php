@@ -18,8 +18,9 @@ interface ModelFallbackRunner extends TaskRunner
 {
     /**
      * Metadata key a failed result uses to say what went wrong with the
-     * model: `['retryable' => bool, 'provider' => ?string, 'model_id' => ?int]`.
-     * `retryable` is true when another model could do better.
+     * model: `['retryable' => bool, 'provider' => ?string, 'model_id' => ?int, 'features' => list<string>]`.
+     * `retryable` is true when another model could do better. `features`
+     * names what that model must be able to do.
      */
     public const META_FAILURE = 'model_failure';
 

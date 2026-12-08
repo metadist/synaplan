@@ -211,6 +211,44 @@ final class DocumentEditCoordinatorTest extends TestCase
         }
     }
 
+    public function testStopDuringAFailedToolCallEndsTheEdit(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willThrowException(new \RuntimeException('Idle timeout reached'));
+
+        $this->expectException(StreamCancelledException::class);
+
+        $this->storingNothing($loop)->run(
+            [['role' => 'user', 'content' => 'Write a Word document about Berlin.']],
+            $this->wordRequest(),
+            [],
+            null,
+            false,
+            static function (): void {
+                throw new StreamCancelledException('Stream cancelled by user');
+            },
+        );
+    }
+
+    public function testAHeartbeatErrorAfterAFailedToolCallStillFallsBack(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willThrowException(new \RuntimeException('Idle timeout reached'));
+
+        $result = $this->storingNothing($loop)->run(
+            [['role' => 'user', 'content' => 'Write a Word document about Berlin.']],
+            $this->wordRequest(),
+            [],
+            null,
+            false,
+            static function (): void {
+                throw new \RuntimeException('typing indicator failed');
+            },
+        );
+
+        self::assertNull($result);
+    }
+
     public function testABeatThatFailsForAnotherReasonFallsBackLikeAnyLoopFailure(): void
     {
         $loop = $this->createStub(ChatToolLoop::class);

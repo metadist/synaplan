@@ -473,9 +473,18 @@ final class ResultAssembler
             // the failure, so a plan without a successful step is not run
             // again through the legacy router.
             $metadata[NodeResult::META_EXPLAINED] = true;
-            $answer = '' !== $text && !in_array($textFrom, self::MATERIAL_CAPABILITIES, true) ? [rtrim($text)] : [];
+            $kept = '' !== $text && !in_array($textFrom, self::MATERIAL_CAPABILITIES, true) ? rtrim($text) : '';
+            $added = [];
+            foreach ($explained as $sentence) {
+                // A reply step may already have written the sentence, for
+                // example before a later spoken-answer step failed.
+                if ('' === $kept || !$this->isRedundantText($sentence, $kept)) {
+                    $added[] = $sentence;
+                }
+            }
+            $parts = '' !== $kept ? [$kept] : [];
 
-            return [implode("\n\n", array_merge($answer, $explained)), $files, $metadata];
+            return [implode("\n\n", array_merge($parts, $added)), $files, $metadata];
         }
         if ('' === $text) {
             $mediaMarker = $this->markerForFiles($files);

@@ -108,6 +108,19 @@ final readonly class DocumentEditCoordinator
             // Stop ends the turn. The classic envelope must not start now.
             throw $e;
         } catch (\Throwable $e) {
+            // A buffered tool call can time out after the person pressed Stop
+            // without ever reporting a step. Ask once more before the classic
+            // envelope starts another model. A heartbeat that fails for
+            // another reason still falls back.
+            if (null !== $beat) {
+                try {
+                    $beat();
+                } catch (StreamCancelledException $cancelled) {
+                    throw $cancelled;
+                } catch (\Throwable) {
+                    // The classic envelope is the fallback.
+                }
+            }
             $this->logger->warning('DocumentEditCoordinator: loop failed, falling back', [
                 'error' => $e->getMessage(),
             ]);

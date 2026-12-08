@@ -58,8 +58,31 @@ final class ModelFallbackRecoveryTest extends TestCase
     public function testTheFailedProviderAndModelAreHandedToTheModelList(): void
     {
         $models = $this->createMock(FallbackModels::class);
-        $models->expects(self::once())->method('after')->with(7, 'google', 31)->willReturn([]);
+        $models->expects(self::once())->method('after')->with(7, 'google', 31, [])->willReturn([]);
         $failed = self::failure(true, 'google', 31);
+
+        $result = (new ModelFallbackRecovery($models, new NullLogger(), $this->clock))->recover(
+            $this->runner(static fn (): NodeResult => NodeResult::ok('unused')),
+            $this->node(),
+            $this->context(7),
+            $failed,
+        );
+
+        self::assertSame($failed, $result);
+    }
+
+    public function testAStepThatNeedsVisionHandsThatOn(): void
+    {
+        $models = $this->createMock(FallbackModels::class);
+        $models->expects(self::once())->method('after')->with(7, 'google', 31, ['vision'])->willReturn([]);
+        $failed = NodeResult::explainedFailure('I could not create the document.', [
+            ModelFallbackRunner::META_FAILURE => [
+                'retryable' => true,
+                'provider' => 'google',
+                'model_id' => 31,
+                'features' => ['vision'],
+            ],
+        ]);
 
         $result = (new ModelFallbackRecovery($models, new NullLogger(), $this->clock))->recover(
             $this->runner(static fn (): NodeResult => NodeResult::ok('unused')),

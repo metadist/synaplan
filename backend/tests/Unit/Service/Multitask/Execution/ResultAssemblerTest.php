@@ -665,4 +665,28 @@ final class ResultAssemblerTest extends TestCase
         $this->assertTrue($result['all_failed']);
         $this->assertTrue($result['metadata'][NodeResult::META_EXPLAINED]);
     }
+
+    public function testAnExplainedFailureAlreadyWrittenIsNotRepeated(): void
+    {
+        $sentence = 'I could not create the document: the AI model did not answer in time. Please try again in a few minutes.';
+        $reply = "The document was not created.\n\n".$sentence;
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n3',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'document_generation', 'inputs' => ['prompt' => '$message.text']],
+                ['id' => 'n2', 'capability' => 'compose_reply', 'depends_on' => ['n1']],
+                ['id' => 'n3', 'capability' => 'text2sound', 'depends_on' => ['n2']],
+            ],
+        ]);
+        $ctx = $this->context('Write the plan as a Word file and read it aloud');
+        $ctx->setResult('n1', NodeResult::explainedFailure($sentence));
+        $ctx->setResult('n2', NodeResult::ok($reply));
+        $ctx->setResult('n3', NodeResult::failed('The spoken answer could not be made.'));
+
+        $result = $this->assembler->assemble($plan, $ctx);
+
+        $this->assertSame($reply, $result['content']);
+        $this->assertSame(1, substr_count($result['content'], $sentence));
+        $this->assertTrue($result['metadata'][NodeResult::META_EXPLAINED]);
+    }
 }

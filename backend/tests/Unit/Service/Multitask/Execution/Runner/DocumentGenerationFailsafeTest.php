@@ -17,6 +17,7 @@ use App\Service\Multitask\Execution\Runner\DocumentGenerationRunner;
 use App\Service\Multitask\Execution\TurnStop;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
+use App\Service\Vision\VisionAttachmentEncoder;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -219,6 +220,18 @@ final class DocumentGenerationFailsafeTest extends TestCase
         self::assertSame('not_written', $result->metadata[ModelFallbackRunner::META_FAILURE]['reason']);
     }
 
+    public function testADocumentWithAnImageAsksForAModelThatCanSee(): void
+    {
+        $handler = $this->createStub(ChatHandler::class);
+        $handler->method('handle')->willThrowException(new \RuntimeException('Idle timeout reached'));
+        $vision = $this->createStub(VisionAttachmentEncoder::class);
+        $vision->method('hasAttachedImages')->willReturn(true);
+
+        $result = $this->runner($handler, vision: $vision)->run($this->node(), $this->context('en'));
+
+        self::assertSame(['vision'], $result->metadata[ModelFallbackRunner::META_FAILURE]['features']);
+    }
+
     public function testStopEndsTheTurnAndIsNotAFailedStep(): void
     {
         $handler = $this->createStub(ChatHandler::class);
@@ -229,12 +242,12 @@ final class DocumentGenerationFailsafeTest extends TestCase
         $this->runner($handler)->run($this->node(), $this->context());
     }
 
-    private function runner(ChatHandler $handler, ?TurnStop $stop = null): DocumentGenerationRunner
+    private function runner(ChatHandler $handler, ?TurnStop $stop = null, ?VisionAttachmentEncoder $vision = null): DocumentGenerationRunner
     {
         $guard = $this->createStub(UnreadSourceGuard::class);
         $guard->method('refusalFor')->willReturn(null);
 
-        return new DocumentGenerationRunner($handler, new NullLogger(), $guard, stop: $stop);
+        return new DocumentGenerationRunner($handler, new NullLogger(), $guard, stop: $stop, vision: $vision);
     }
 
     private function node(): TaskNode

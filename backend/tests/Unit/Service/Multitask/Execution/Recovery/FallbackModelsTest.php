@@ -114,6 +114,29 @@ final class FallbackModelsTest extends TestCase
         self::assertSame([40, 32], $models->after(7, 'google', null));
     }
 
+    public function testADocumentWithAnImageFallsBackOnlyToModelsThatCanSee(): void
+    {
+        $models = $this->models('Google', [
+            $this->model(32, 'Google'),
+            $this->model(40, 'OpenAI', features: ['vision']),
+            $this->model(50, 'Anthropic', features: ['vision']),
+            $this->model(60, 'Mistral'),
+        ]);
+
+        self::assertSame([40, 50], $models->after(7, 'google', null, ['vision']));
+    }
+
+    public function testAnotherModelThatCanSeeComesBeforeOneOfTheProviderThatStalled(): void
+    {
+        $models = $this->models('Google', [
+            $this->model(32, 'Google', features: ['vision']),
+            $this->model(40, 'OpenAI', features: ['vision']),
+            $this->model(60, 'Mistral'),
+        ], features: ['vision']);
+
+        self::assertSame([40, 32], $models->after(7, 'google', self::OWN, ['vision']));
+    }
+
     public function testAnOwnModelThatCannotServeIsNotOffered(): void
     {
         $models = $this->models('Google', [$this->model(40, 'OpenAI')], ownUsable: false);
@@ -150,25 +173,34 @@ final class FallbackModelsTest extends TestCase
     /**
      * @param list<Model> $others in catalog order
      */
-    private function models(string $ownService, array $others, bool $ownUsable = true): FallbackModels
+    /**
+     * @param list<string> $features features of the person's own model
+     */
+    private function models(string $ownService, array $others, bool $ownUsable = true, array $features = []): FallbackModels
     {
         $config = $this->createStub(ModelConfigService::class);
         $config->method('getDefaultModel')->willReturn(self::OWN);
         $config->method('isConfiguredModelUsable')->willReturn($ownUsable);
         $repository = $this->createStub(ModelRepository::class);
-        $repository->method('find')->willReturn($this->model(self::OWN, $ownService));
+        $repository->method('find')->willReturn($this->model(self::OWN, $ownService, features: $features));
         $alternatives = $this->createStub(ModelAlternatives::class);
         $alternatives->method('usableLike')->willReturn($others);
 
         return new FallbackModels($config, $repository, $alternatives);
     }
 
-    private function model(int $id, string $service, float $priceOut = self::OWN_PRICE): Model
+    /**
+     * @param list<string> $features
+     */
+    private function model(int $id, string $service, float $priceOut = self::OWN_PRICE, array $features = []): Model
     {
         $model = $this->createStub(Model::class);
         $model->method('getId')->willReturn($id);
         $model->method('getService')->willReturn($service);
         $model->method('getPriceOut')->willReturn($priceOut);
+        $model->method('hasFeature')->willReturnCallback(
+            static fn (string $feature): bool => in_array($feature, $features, true),
+        );
 
         return $model;
     }
