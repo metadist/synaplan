@@ -1834,12 +1834,8 @@ part of this walk and are still owed.
    (`BSEARCHRESULTS.BQUERY`), with the company's name in it. Cause: the
    sorter votes on `BWEBSEARCH` from the question alone, before the
    project's files are searched, so a name that lives in the files looks
-   like an unknown real-world subject. Proposed, waiting for the owner's
-   word: in a project chat the sorter's vote does not search; a search runs
-   on the person's request or when the answering model asks for one after
-   it saw the project passages (`FreshInfoRequest`); the phrase is never
-   the question itself; and a project setting "web search: automatic / ask
-   first / off" as its own step.
+   like an unknown real-world subject. **Fixed in #3534**, see
+   "2026-12-08 — Web search in a project chat" below.
 4. **Counting over a long table is off by one.** The guest list has 72
    confirmed guests, 16 of them vegetarian; the chat said 71 and 15, from
    retrieved passages, with no word of doubt. A count over a whole file
@@ -1847,8 +1843,7 @@ part of this walk and are still owed.
 5. **Short sources lose to long ones.** 14 of 20 sources came from one
    42-page report; the law firm's mail on the same clause was not used.
 6. **The file preview on the project page showed `files.download`.** The
-   route did not load the `files` namespace. Fixed on branch
-   `fix/projects-preview-download-label`.
+   route did not load the `files` namespace. **Fixed in #3532.**
 7. **Language.** Group names and "Read:" lines follow the person's locale
    (`ProjectFilePlacer` passes `User::getLocale()`), so German files under
    an English account get English groups. The plan says "the project's
@@ -1860,5 +1855,56 @@ part of this walk and are still owed.
    rows with an icon do not line up; the selection bar offers "Move to …"
    but no delete.
 
-**Open for PJ53.** 1 and 3 are blockers in my reading. 2: the owner chose
-a queue of its own for project files (2026-12-08). The rest are follow-ups.
+**Open for PJ53.** 1 is a blocker in my reading. 3 is fixed (#3534). 2: the
+owner chose a queue of its own for project files (2026-12-08). The rest are
+follow-ups.
+
+## 2026-12-08 — Web search in a project chat
+
+Finding 3 of the G33 walk, merged as #3534. The owner's word (2026-12-08):
+web search first, before the other findings.
+
+**What a project chat does now.**
+
+- The sorter's `BWEBSEARCH` vote does not search (`TurnWebSearch`, reason
+  `project_files_first`). The mark is the processing option
+  `ProjectTurnContext::TURN_OPTION`, set in `StreamTurnPreparer::withProject()`.
+- The person's own request still searches: the Web Search toggle and
+  `/search`.
+- The answering model may ask for one search after it saw the project's
+  passages (`FreshInfoRequest`). In a project its instruction adds: the
+  files are the first source, ask only for facts about the outside world,
+  keep names, amounts, dates and wording from the files out of the phrase.
+- That request was only offered with multi-task routing off. With the
+  seeded default (`MULTITASK.ROUTING_ENABLED` = 1) a project chat would
+  never have searched on its own. `TurnDispatcher::returnsHandlerResult()`
+  now offers it for a project turn the sorter voted single-step. A turn
+  that is planned after all drops the option in `NodeContext`.
+- An automatic research run started from a project chat reads the
+  project's files only (`GateTurn::$filesOnly`), unless the person asked
+  for the web on that message.
+
+**Walked in the browser** (project "Firmenkauf Albrecht", multi-task
+routing on):
+
+| Question | Result |
+| --- | --- |
+| What the law firm says about Kessler AG | Answer from the files, no web row in `BSEARCHRESULTS` |
+| The ECB's key interest rate right now | Searched with "aktueller EZB Leitzins" |
+| Confidential details plus the transfer tax in Brandenburg | Searched with "Grunderwerbsteuer Brandenburg aktueller Satz 2026", none of the names or amounts |
+| Web Search toggle on, question with the firm's and the company's name | Searched with the question as typed |
+
+**Not what was first proposed.** "The phrase is never the question itself"
+holds for a search nobody asked for. With the toggle on, the question
+leaves as typed: that is the person's own request. A forced rewrite by the
+`tools:search` model was tried and taken out again, because it returned
+the question unchanged and kept every name.
+
+**Still open.**
+
+- A planned multi-step task (`WebSearchRunner`) and the chat loop
+  (`WebSearchTool`, off locally) can still search the web in a project.
+- A project setting "web search: automatic / ask first / off". A step of
+  its own; it may need a schema change, so it waits for the owner's word.
+- Seen on the walk: a research report saved into the project is cited as a
+  source by later chats, ahead of the original documents.
