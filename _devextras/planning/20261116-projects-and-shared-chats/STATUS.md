@@ -1822,12 +1822,15 @@ part of this walk and are still owed.
    lost unseen, but a quick reader deletes the wrong file. Needs a fix
    before PJ53 (rows keep their place while the pointer is in the list, or
    new rows land without moving the ones above).
+   **Fixed in #3539**, see "2026-12-08 — File rows stay put" below.
 2. **One big drop holds up every other project.** Project files share the
    `async_index` queue with the search index (273 search messages in the
    stream). After the 150 photos, the three newer projects had no file
    sorted for over 15 minutes; the lag went from 447 to 391 in that time.
    Owner's call: a queue of its own for `ProcessProjectFile`, a fair share
    per project, or more workers in production.
+   **Fixed in #3543**, see "2026-12-08 — Project files on queues of
+   their own" below.
 3. **A confidential project chat searched the web unasked, with the
    whole question as the search phrase.** The question on risks in the
    company purchase reached the search provider word for word
@@ -1908,3 +1911,52 @@ the question unchanged and kept every name.
   its own; it may need a schema change, so it waits for the owner's word.
 - Seen on the walk: a research report saved into the project is cited as a
   source by later chats, ahead of the original documents.
+
+## 2026-12-08 — File rows stay put
+
+Finding 1 of the G33 walk, pull request #3539.
+
+- **Cause.** `useProjectFiles` asks every 2 s while a file is read and
+  replaces the list; `groupFiles()` regroups it, so a file that gets its
+  group pushes the rows under the pointer. A click then hit another file.
+- **Fix.** `frontend/src/composables/useSteadyRows.ts`, used by
+  `ProjectFilesTab.vue`. While the pointer or the keyboard focus is in the
+  list, every row keeps its place and its group, with fresh data inside
+  the row. Files that arrive meanwhile are appended. Leaving the list lets
+  it regroup. The person's own move or rename calls `settle()` and shows
+  at once.
+- **Walked in the browser** with 24 photos: order and groups held while
+  11 files were read, the list regrouped on leaving, an own move and a
+  rename showed at once.
+- **Limits.** A touch device has no hover and gets no hold; the delete
+  dialog names the file. An own action re-reads every group, so files
+  sorted meanwhile move at that moment.
+
+## 2026-12-08 — Project files on queues of their own
+
+Finding 2 of the G33 walk, pull request #3543. The owner's word
+(2026-12-08): a queue of its own.
+
+- **Two transports.** `async_project_files` and
+  `async_project_files_bulk`. A worker reads its queues in the order they
+  are named, so the bulk queue is read only when the fast one is empty.
+- **The rule** (`ProjectFileLane`): the first 10 files a project has
+  waiting go to the fast queue, the rest of the drop to the bulk queue.
+  "Waiting" is a row with no group yet whose read was queued in the last
+  30 minutes (`ProjectFileRepository::countWaiting()`).
+- **Worker lists.** Both queues were added to the two compose files and
+  to the default list in `_docker/backend/lib/container-runtime.sh`.
+  `tests/worker-consumes-every-queue.test.mjs` fails when a routed queue
+  is on no worker list or bulk comes before fast.
+- **Walked in the browser.** 40 photos into one project: 10 fast, 30
+  bulk. Two photos added to a second project were read after 14 s while
+  23 of the first drop still waited. Before, three projects waited over
+  15 minutes behind 150 photos.
+- **Not what was first proposed.** The limit of 10 is a constant, not an
+  admin setting. A fair share per project across more than two queues was
+  not built; two queues remove the wait that was measured.
+- **Still open.** Production sets `SYNAPLAN_WORKER_TRANSPORTS` on its
+  workers (the platform's compose file and the Helm chart). Both queues go
+  on a worker there after the release with #3543 is deployed and before
+  the projects flag is turned on (PJ53). Not done; it needs the owner's
+  word.

@@ -57,51 +57,39 @@ is in English because text that leaves the chat is English from now on
   "confirmed by", and one index the model reads first. **Not decided**; the
   owner was asked whether to note it at PJ57. Do not build it unasked.
 
-### In work
+### Open pull requests, all waiting for the owner's merge
 
-- **Finding 1, rows move under the pointer.** Branch
-  `fix/projects-files-rows-stay-put`, off `main` at `7e18eb0ba`. No pull
-  request yet when this was written; check `gh pr list` first.
-  - Cause: `useProjectFiles` polls every 2 s and replaces the list;
-    `groupFiles()` regroups, so a file that gets its group pushes rows.
-  - Fix: new `frontend/src/composables/useSteadyRows.ts`, used by
-    `ProjectFilesTab.vue`. While the pointer or the keyboard focus is in
-    the list, every row keeps its place and its group, with fresh data
-    inside the row; files that arrive meanwhile are appended. Leaving the
-    list lets it regroup. The person's own move or rename calls
-    `settle()` and shows at once.
-  - Tests: `tests/unit/projects/useSteadyRows.spec.ts` and one case in
-    `ProjectFilesTab.spec.ts`.
-  - Walked in the browser with 24 photos: order and groups held while 11
-    files were read; the list regrouped on leaving; own move and rename
-    showed at once.
-  - Known limits: a touch device has no hover, so it gets no hold (the
-    delete dialog names the file). An own action re-reads every group, so
-    files sorted meanwhile move at that moment.
-  - Still owed: the local gate (frontend side was green, the backend side
-    failed once and was not yet diagnosed; the change touches no backend
-    file), the scoped E2E run, commit, push, pull request.
-- **#3537, open:** the `STATUS.md` note on the web search fix and this
-  section. Docs only. The owner merges.
+- **#3539, rows stay put (finding 1).** Checks green. While the pointer or
+  the keyboard focus is in the file list, every row keeps its place and
+  its group (`frontend/src/composables/useSteadyRows.ts`). Detail:
+  `STATUS.md`, "2026-12-08 — File rows stay put".
+- **#3543, queues of their own (finding 2).** `ProcessProjectFile` left
+  `async_index` for `async_project_files` and `async_project_files_bulk`;
+  `ProjectFileLane` picks the queue per file. Detail: `STATUS.md`,
+  "2026-12-08 — Project files on queues of their own".
+- **#3542, a test fix.** `UseLogRepositoryAgentAggregateTest` failed when
+  the seeded user ID happened to be a substring of a cost figure. Found by
+  the local gate on the rows branch; not part of the projects work.
+- **#3537, docs:** the `STATUS.md` notes and this section.
 
 ### Next, in this order
 
-1. Land the rows fix (above).
-2. **Finding 2: a queue of its own for `ProcessProjectFile`** (owner's
-   choice, 2026-12-08). Today project files share `async_index` with the
-   search index, so one drop of 150 photos held up three other projects
-   for over 15 minutes. One pull request. It touches the messenger config
-   and most likely the worker's command line; a change to Docker, compose
-   or the chart is ask-first, so name it to the owner before pushing.
-   Production needs a consumer for the new queue or the files are never
-   read: say so in the pull request.
-3. Notes in `STATUS.md` for 1 and 2.
-4. **PJ53** (section 9, item 3) stays the next plan step. Staging and the
+1. **Production worker lists, before PJ53.** Production sets
+   `SYNAPLAN_WORKER_TRANSPORTS` itself (the platform's compose file and
+   the Helm chart), so the default list in this repository does not reach
+   it. Both new queues go on a worker there, fast before bulk, and only
+   **after** the app release with #3543 is deployed: a worker that names a
+   transport the deployed image does not define fails at start. Until
+   then nothing is lost, because `PROJECTS.ENABLED` is off in production
+   and no project file is queued. Those two repositories were not
+   touched; the owner's go-ahead on 2026-12-08 covered this repository's
+   compose files and runtime script only. Ask before changing them.
+2. **PJ53** (section 9, item 3) stays the next plan step. Staging and the
    migration that turns the flags on are ask-first.
-5. Follow-ups, none started, each its own step: counting over a long
+3. Follow-ups, none started, each its own step: counting over a long
    table (finding 4), short sources losing to long ones (5), group names
    in the project's language (7), the small list (8).
-6. Web search, still open: a planned multi-step task (`WebSearchRunner`)
+4. Web search, still open: a planned multi-step task (`WebSearchRunner`)
    and the chat loop (`WebSearchTool`) can still search the web in a
    project; a project setting "automatic / ask first / off" waits for the
    owner's word and may need a schema change; a research report saved
@@ -129,6 +117,17 @@ is in English because text that leaves the chat is English from now on
   side made PHPStan hit its 300 s process timeout and once hung the
   backend container. Run one thing at a time and restart the container
   when the app goes blank.
+- **A new queue needs a reader everywhere.** A message routed to a
+  transport no worker consumes waits forever, with no error. The root test
+  `tests/worker-consumes-every-queue.test.mjs` holds this repository's
+  worker lists to the routing; it cannot see the platform or the chart.
+- **The fast lane is a constant, not a setting.** `ProjectFileLane` sends
+  the first 10 waiting files of a project to the fast queue and counts a
+  file as waiting for 30 minutes. With one worker the tail of a big drop
+  takes as long as before; only the others stop waiting behind it.
+- **The local gate skips the root tests on the Mac** (no Node on the
+  PATH). Run them by hand with the Node under `~/.nvm` when a change
+  touches compose, `_docker/` or `tests/`.
 - **Flags.** `PROJECTS.ENABLED` and `FILES.MAIL_ENABLED` were set to 1 by
   hand in the local database only. Never in a commit or a migration before
   PJ53.
