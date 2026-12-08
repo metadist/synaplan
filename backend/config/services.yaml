@@ -885,6 +885,12 @@ services:
         arguments:
             $cache: '@cache.model_config'
 
+    # Clears that pool when the outbound rules change, so a host an
+    # administrator allows is not still cached as unreachable.
+    App\Service\Admin\SystemConfig\SystemConfigWriter:
+        arguments:
+            $modelConfigCache: '@cache.model_config'
+
     # Internal Email Service (system emails - uses SMTP from ENV)
     App\Service\Email\InternalEmailService: ~
 

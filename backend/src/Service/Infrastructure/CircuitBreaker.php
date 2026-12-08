@@ -5,6 +5,7 @@ namespace App\Service\Infrastructure;
 use App\AI\Exception\NoImageException;
 use App\AI\Exception\StructuredOutputViolationException;
 use App\AI\Exception\UpstreamRefusal;
+use App\Service\Egress\EgressRefusedException;
 use App\Service\Exception\StreamCancelledException;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
@@ -130,6 +131,7 @@ final readonly class CircuitBreaker
             || $e instanceof NoImageException
             || !$e instanceof \Exception
             || UpstreamRefusal::isRefusal($e)
+            || self::refusedByOutboundFilter($e)
         ) {
             return;
         }
@@ -141,6 +143,22 @@ final readonly class CircuitBreaker
             'error' => $e->getMessage(),
             'state' => $this->getState($serviceName),
         ]);
+    }
+
+    /**
+     * The outbound filter refused the call before it connected. That says
+     * nothing about the provider, and counting it would keep the circuit open
+     * after an administrator allowed the host.
+     */
+    private static function refusedByOutboundFilter(\Throwable $e): bool
+    {
+        for ($current = $e; null !== $current; $current = $current->getPrevious()) {
+            if ($current instanceof EgressRefusedException) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
