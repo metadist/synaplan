@@ -77,7 +77,7 @@ final readonly class SavedTaskResearchContinuation
         if (empty($limit['allowed'])) {
             return $this->stop($run, 'Your usage limit was reached, so the steps after the research did not run. '.self::RESULT_IN_CHAT, $task);
         }
-        $plan = $this->planFactory->fromTask($task);
+        $plan = $this->planFactory->forRun($task, $run->getPlanSnapshot());
         $node = $plan->nodeById($nodeId);
         if (null === $node || Capability::Research !== $node->capability) {
             return $this->stop($run, 'This step is no longer a research step, so the saved task stopped. '.self::RESULT_IN_CHAT, $task);
