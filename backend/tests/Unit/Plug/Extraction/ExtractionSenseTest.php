@@ -70,10 +70,25 @@ final class ExtractionSenseTest extends TestCase
             $rows[] = 'Margin: '.$n.' %';
             $rows[] = 'Churn '.$n.'.5';
             $rows[] = 'Invoice total € '.$n;
+            $rows[] = 'Product '.$n.' EUR '.(1000 + $n);
+            $rows[] = 'Share '.$n.'/100';
+            $rows[] = 'Lot '.$n.' of 500';
         }
         $text = implode("\n", $rows);
 
         self::assertSame(ExtractionSense::substance($text), ExtractionSense::distinctSubstance($text, 40));
+    }
+
+    /**
+     * `3 / 40` and `3 of 40` are page counters when 40 is the page count.
+     */
+    public function testACounterWithATotalNamesThePageCount(): void
+    {
+        foreach (['Page %d / 40', 'Page %d of 40', 'Seite %d von 40', 'ACME GmbH | %d/40'] as $footer) {
+            $pages = implode("\n", array_map(static fn (int $n): string => sprintf($footer, $n), range(1, 40)));
+
+            self::assertSame(ExtractionSense::substance(sprintf($footer, 1)), ExtractionSense::distinctSubstance($pages, 40), $footer);
+        }
     }
 
     /**

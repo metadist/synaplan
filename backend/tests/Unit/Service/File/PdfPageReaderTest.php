@@ -256,6 +256,8 @@ final class PdfPageReaderTest extends TestCase
         [, $meta] = $this->reader($capped, null, $ai)->read($this->dir.'/doc.pdf', 1, []);
         self::assertTrue($meta['pages_incomplete']);
         self::assertArrayNotHasKey('pages_total', $meta);
+        // The pages read are known all the same: the chain may have the total.
+        self::assertSame(2, $meta['pages_read']);
 
         $short = $this->createStub(PdfRasterizer::class);
         $short->method('pageCap')->willReturn(10);
@@ -285,6 +287,7 @@ final class PdfPageReaderTest extends TestCase
 
         self::assertSame(self::TEXT_PAGE, $text);
         self::assertTrue($meta['pages_incomplete']);
+        self::assertSame(1, $meta['pages_read']);
     }
 
     /**

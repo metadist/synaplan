@@ -64,10 +64,14 @@ not a read.
   repeat, such as a footer on every slide, count once, with or without a
   page number (`Page 3 of 40`). A numbered line counts as a footer only
   when it comes back on at least half of the pages and its number can be
-  a page of the document; every other figure is data, so two table rows
-  that differ in their numbers are two rows. Otherwise the text is one
-  more partial candidate with the known count. Between two candidates
-  with the same count, the one with fewer empty pages or slides wins.
+  a page of the document; a counter with a total (`3/40`, `3 of 40`)
+  must name the page count. Every other figure is data, so two table
+  rows that differ in their numbers are two rows. Otherwise the text is
+  one more partial candidate with the known count. Between two
+  candidates with the same count, the one with fewer empty pages or
+  slides wins. A partial read that could not count the pages itself (a
+  PDF read that stopped early) takes the total an earlier step counted,
+  with its own number of pages read.
 - **Deck reader** (`structured_office`). Chart figures are kept digit for
   digit. A chart is cut only past 50 series or 500 points per series, and
   the text then says how many were left out. A category axis with several

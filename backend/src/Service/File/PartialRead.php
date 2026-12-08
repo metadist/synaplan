@@ -115,6 +115,33 @@ final class PartialRead
         return ['verdict' => 'thin', 'passed' => false, 'pair' => $pair, 'gate' => $gate];
     }
 
+    /**
+     * A partial read that could not count the pages itself takes the total
+     * the chain already has, with its own number of pages read. A PDF read
+     * that stopped early knows it read 10 pages; an earlier step knows
+     * there are 40.
+     *
+     * @param Count|null $counted
+     * @param Pair       $pair
+     *
+     * @return Pair
+     */
+    public static function withKnownTotal(?array $counted, array $pair): array
+    {
+        $gate = $pair[1]['gate'] ?? null;
+        $read = $pair[1]['pages_read'] ?? null;
+        if (null === $counted || !\is_array($gate) || null !== self::countOf($gate)) {
+            return $pair;
+        }
+        if (!\is_int($read) || $read < 0 || $read > $counted['units']) {
+            return $pair;
+        }
+
+        $pair[1]['gate'] = ['units' => $counted['units'], 'unread' => $counted['units'] - $read] + $gate;
+
+        return $pair;
+    }
+
     public static function overBudget(int $startedNs, int $nowNs): bool
     {
         return $nowNs - $startedNs > self::CHAIN_BUDGET_SECONDS * 1_000_000_000;

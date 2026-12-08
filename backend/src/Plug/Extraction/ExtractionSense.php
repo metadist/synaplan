@@ -144,12 +144,18 @@ final readonly class ExtractionSense
      * The line with its page counter (`12`, `12/40`, `12 of 40`) replaced,
      * or null when it is not a numbered header or footer. Such a line has
      * words, one number that can be a page of this document, and no other
-     * figure: `Revenue 2024: 100`, `Margin 12 %` and `€ 30` are data.
+     * figure. A counter with a total names this document's page count:
+     * `1/100` in a 40-page document is a ratio. `Revenue 2024: 100`,
+     * `Margin 12 %`, `€ 30` and `Product 1 EUR 1001` are data.
      */
     private static function withoutPageCounter(string $line, int $units): ?string
     {
-        $counter = '/(?<![\d.,€$£])(?<![€$£]\s)(\d{1,4})(?:\s*(?:\/|\p{L}{1,3})\s*\d{1,4})?(?!\d)(?![.,]\d)(?!\s*[%‰€$£])/u';
+        $counter = '/(?<![\d.,€$£])(?<![€$£]\s)(\d{1,4})(?:(?:\s*\/\s*|\s+(?:of|von|de|sur)\s+)(\d{1,4}))?'
+            .'(?!\d)(?![.,]\d)(?!\s*(?:[%‰€$£]|(?:eur|usd|gbp|chf)\b))/u';
         if (1 !== preg_match($counter, $line, $found) || (int) $found[1] > $units) {
+            return null;
+        }
+        if ('' !== ($found[2] ?? '') && (int) $found[2] !== $units) {
             return null;
         }
 

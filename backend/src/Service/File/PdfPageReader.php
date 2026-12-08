@@ -140,7 +140,7 @@ final readonly class PdfPageReader
             $seen,
             $describe ? 'rasterize_vision_describe' : 'rasterize_vision',
             $total,
-            null === $total ? null : $read,
+            $read,
             $meta,
         );
     }
@@ -291,9 +291,12 @@ final readonly class PdfPageReader
             'bytes' => \strlen($text),
         ]);
 
-        $coverage = null === $total || null === $read
-            ? []
-            : ['pages_total' => $total, 'pages_read' => $read, 'pages_from_vision' => \count($seen)];
+        // The pages read are known also when the total is not: the chain may
+        // have the total from an earlier step.
+        $coverage = null === $read ? [] : ['pages_read' => $read, 'pages_from_vision' => \count($seen)];
+        if ([] !== $coverage && null !== $total) {
+            $coverage = ['pages_total' => $total] + $coverage;
+        }
 
         return [$text, ['strategy' => $strategy] + $coverage + $meta];
     }

@@ -55,6 +55,24 @@ final class PartialReadsTest extends TestCase
         self::assertTrue($reads->hasOne());
     }
 
+    /**
+     * The deck reader counted 40 empty slides. The PDF step then read 10
+     * pages and could not count the rest. The result knows both: 10 of 40.
+     */
+    public function testAReadThatCouldNotCountTakesTheTotalTheChainKnows(): void
+    {
+        $reads = new PartialReads(0);
+        $reads->judge(['verdict' => 'empty', 'passed' => false, 'gate' => ['passed' => false, 'reason' => 'empty', 'substance' => 0, 'units' => 40, 'unread' => 40]]);
+
+        $thin = ['passed' => false, 'reason' => 'thin', 'usable' => true, 'substance' => 900, 'units' => null, 'unread' => null];
+        $reads->judge(['verdict' => 'thin', 'passed' => false, 'gate' => $thin, 'pair' => ['Ten pages', ['ext' => 'pdf', 'converted_from' => 'pptx', 'pages_read' => 10, 'pages_incomplete' => true, 'gate' => $thin]]]);
+
+        $result = $reads->result([]);
+        self::assertNotNull($result);
+        self::assertSame(ReadingNote::partial(40, 30, ReadingNote::UNIT_SLIDE)."\n\nTen pages", $result[0]);
+        self::assertSame(['unit' => ReadingNote::UNIT_SLIDE, 'total' => 40, 'unread' => 30], $result[1]['coverage']);
+    }
+
     public function testAStepThatPassesIsNotKeptAsAPartialRead(): void
     {
         $reads = new PartialReads(0);

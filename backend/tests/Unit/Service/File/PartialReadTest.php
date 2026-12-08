@@ -256,4 +256,25 @@ final class PartialReadTest extends TestCase
         self::assertFalse(PartialRead::overBudget($started, $started + 45 * 1_000_000_000));
         self::assertTrue(PartialRead::overBudget($started, $started + 45 * 1_000_000_000 + 1));
     }
+
+    /**
+     * Only a read without a count of its own takes the chain's total, and
+     * only with a number of pages read that fits into it.
+     */
+    public function testTheKnownTotalIsOnlyLentToAReadThatHasNone(): void
+    {
+        $counted = ['units' => 40, 'unread' => 40, 'substance' => 0];
+        $thin = ['passed' => false, 'reason' => 'thin', 'usable' => true, 'substance' => 900, 'units' => null, 'unread' => null];
+
+        $lent = PartialRead::withKnownTotal($counted, ['Ten pages', ['pages_read' => 10, 'gate' => $thin]]);
+        self::assertSame(40, $lent[1]['gate']['units']);
+        self::assertSame(30, $lent[1]['gate']['unread']);
+        self::assertSame(900, $lent[1]['gate']['substance']);
+
+        $own = ['units' => 12, 'unread' => 2] + $thin;
+        self::assertSame($own, PartialRead::withKnownTotal($counted, ['Text', ['pages_read' => 10, 'gate' => $own]])[1]['gate']);
+        self::assertSame($thin, PartialRead::withKnownTotal($counted, ['Text', ['gate' => $thin]])[1]['gate']);
+        self::assertSame($thin, PartialRead::withKnownTotal($counted, ['Text', ['pages_read' => 55, 'gate' => $thin]])[1]['gate']);
+        self::assertSame($thin, PartialRead::withKnownTotal(null, ['Text', ['pages_read' => 10, 'gate' => $thin]])[1]['gate']);
+    }
 }

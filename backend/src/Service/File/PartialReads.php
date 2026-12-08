@@ -39,7 +39,8 @@ final class PartialReads
      * The step as the chain should treat it. A step that passed without a
      * page count is checked against what an earlier step counted
      * ({@see PartialRead::recheck()}); a rejected step leaves its count and,
-     * when its text is usable, its read behind.
+     * when its text is usable, its read behind. A read that could not count
+     * the pages is kept with the total an earlier step counted.
      *
      * @param Step $step
      *
@@ -50,7 +51,7 @@ final class PartialReads
         $step = PartialRead::recheck($this->counted, $step);
         $this->counted = PartialRead::counted($this->counted, $step);
         if (!$step['passed'] && isset($step['pair'])) {
-            $this->best = PartialRead::better($this->best, $step['pair']);
+            $this->best = PartialRead::better($this->best, PartialRead::withKnownTotal($this->counted, $step['pair']));
         }
 
         return $step;
