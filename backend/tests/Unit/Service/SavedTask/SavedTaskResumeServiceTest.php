@@ -161,7 +161,7 @@ final class SavedTaskResumeServiceTest extends TestCase
     private static function waitingRun(): array
     {
         $run = new SavedTaskRun(5, 'webhook');
-        $run->markWaitingApproval('n2');
+        $run->markWaitingApproval('n2', null, [SavedTaskPlanFactory::RUN_PLAN => TaskPlan::singleChatPlan()->toArray()]);
         (new \ReflectionProperty(SavedTaskRun::class, 'id'))->setValue($run, 8);
 
         return [$run, new SavedTask(9, 12, 'Weekly report'), self::approval(ownerId: 9, requestedBy: 'task_run:8:n2', approved: true)];
@@ -191,7 +191,11 @@ final class SavedTaskResumeServiceTest extends TestCase
         $registry->method('get')->willReturn($this->createStub(ToolDescriptor::class));
 
         $planFactory = $this->createMock(SavedTaskPlanFactory::class);
-        $planFactory->method('fromTask')->willReturn(TaskPlan::singleChatPlan());
+        // The run goes on with the plan it paused in, not one built afresh.
+        $planFactory->expects(self::once())
+            ->method('forRun')
+            ->with(self::identicalTo($task), self::identicalTo($run->getPlanSnapshot()))
+            ->willReturn(TaskPlan::singleChatPlan());
 
         $rehydrator = $this->createMock(NodeContextRehydrator::class);
         $rehydrator->expects(self::once())

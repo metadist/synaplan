@@ -21,6 +21,7 @@ use App\Service\Message\MessageProcessor;
 use App\Service\Multitask\TaskPlanExecutor;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
+use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
 use App\Service\Usage\AiChatUsageMeter;
 use App\Service\Usage\FacadeMeteredChat;
 use Doctrine\ORM\EntityManagerInterface;
@@ -155,13 +156,7 @@ final readonly class SavedTaskRunner
 
             $waitingNode = $this->waitingNodeFromResult($result, $snapshot);
             if (null !== $waitingNode) {
-                // The resume re-resolves step inputs; a webhook-started run needs
-                // its starting event again or `from: trigger` values come back null.
-                $waitingSnapshot = [] !== $snapshot ? ['cards' => $snapshot] : [];
-                if ([] !== $triggerPayload) {
-                    $waitingSnapshot['trigger_payload'] = $triggerPayload;
-                }
-                $run->markWaitingApproval($waitingNode, $messageId, [] !== $waitingSnapshot ? $waitingSnapshot : null);
+                $run->markWaitingApproval($waitingNode, $messageId, $this->waitingSnapshot($task, $result, $snapshot, $triggerPayload));
                 $this->runs->save($run);
 
                 return ['run' => $run, 'task' => $task];
@@ -466,6 +461,33 @@ final readonly class SavedTaskRunner
                 is_string($taskFile['source_text'] ?? null) ? $taskFile['source_text'] : null,
             );
         }
+    }
+
+    /**
+     * What the resume needs besides the step cards. It re-resolves step
+     * inputs, so a webhook-started run needs its starting event again or
+     * `from: trigger` values come back null. A task without steps of its own
+     * ran the plan the planner made for this run, which the task cannot
+     * rebuild, so the run keeps that plan.
+     *
+     * @param array<string, mixed>       $result
+     * @param list<array<string, mixed>> $snapshot
+     * @param array<string, mixed>       $triggerPayload
+     *
+     * @return array<string, mixed>|null
+     */
+    private function waitingSnapshot(SavedTask $task, array $result, array $snapshot, array $triggerPayload): ?array
+    {
+        $waiting = [] !== $snapshot ? ['cards' => $snapshot] : [];
+        if ([] !== $triggerPayload) {
+            $waiting['trigger_payload'] = $triggerPayload;
+        }
+        $definition = $result['response']['metadata'][TaskPlanExecutor::PLAN_DEFINITION_KEY] ?? null;
+        if (null === $task->getGraph() && is_array($definition) && [] !== ($definition['tasks'] ?? [])) {
+            $waiting[SavedTaskPlanFactory::RUN_PLAN] = $definition;
+        }
+
+        return [] !== $waiting ? $waiting : null;
     }
 
     /**

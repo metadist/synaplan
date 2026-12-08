@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Integration\SavedTask;
 
 use App\Entity\Model;
+use App\Entity\Prompt;
+use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
 use App\Entity\User;
 use App\Message\ContinueSavedTaskAfterResearch;
@@ -119,6 +121,31 @@ final class ResearchStepHandOverTest extends KernelTestCase
         self::assertEmailCount(1, null, 'A second delivery of the hand-over mailed the report again.');
     }
 
+    public function testATaskWithoutStepsGoesOnWithTheResearchItsPlanStarted(): void
+    {
+        $this->owner = $this->researchingOwner();
+        $units = $this->holdResearchUnits();
+        $task = $this->taskWithoutSteps($this->owner, 'Researchstep: '.self::QUESTION);
+        static::getContainer()->get(SavedTaskService::class)->update($task, ['delivery' => 'email']);
+
+        $run = $this->runTask($task);
+        self::assertSame(SavedTaskRun::STATUS_WAITING_APPROVAL, $run->getStatus(), (string) $run->getError());
+        self::assertSame('n1', $run->getWaitingNode(), 'The planner did not give the task a research step.');
+        self::assertGreaterThan(0, $units->held());
+
+        $units->release();
+        $handOver = $this->queued(ContinueSavedTaskAfterResearch::class);
+        self::assertCount(1, $handOver);
+        $this->deliver($handOver[0]);
+
+        $run = $this->freshRun($run);
+        self::assertSame(SavedTaskRun::STATUS_COMPLETED, $run->getStatus(), (string) $run->getError());
+        self::assertEmailCount(1, null, 'The report of a task without steps did not arrive by mail.');
+        $mail = self::getMailerMessage();
+        self::assertNotNull($mail);
+        self::assertEmailTextBodyContains($mail, self::FIXTURE_TEXT);
+    }
+
     /** Research is on, also for saved tasks, and the test model answers every research step. */
     private function researchingOwner(): User
     {
@@ -141,6 +168,25 @@ final class ResearchStepHandOverTest extends KernelTestCase
         }
 
         return $owner;
+    }
+
+    /** A task with no steps of its own: the planner plans every run from its instruction. */
+    private function taskWithoutSteps(User $owner, string $instruction): SavedTask
+    {
+        $prompt = new Prompt();
+        $prompt->setOwnerId((int) $owner->getId());
+        $prompt->setLanguage('en');
+        $prompt->setTopic('task-'.bin2hex(random_bytes(4)));
+        $prompt->setShortDescription('Research by the planner');
+        $prompt->setPrompt($instruction);
+        $this->em->persist($prompt);
+        $this->em->flush();
+
+        $task = new SavedTask((int) $owner->getId(), (int) $prompt->getId(), 'Research by the planner');
+        $this->em->persist($task);
+        $this->em->flush();
+
+        return $task;
     }
 
     private function holdResearchUnits(): HeldResearchUnits

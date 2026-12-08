@@ -100,7 +100,7 @@ final readonly class SavedTaskResumeService
             return $this->failResume($run, $task, $approval, (new ToolNotRegisteredException($approval->getTool()))->getMessage(), true);
         }
 
-        $plan = $this->planFactory->fromTask($task);
+        $plan = $this->planFactory->forRun($task, $run->getPlanSnapshot());
         $node = $plan->nodeById($nodeId);
         $options = [
             'saved_task_run_id' => $runId,
