@@ -58,6 +58,24 @@ final readonly class ProjectChatFullNotice
     }
 
     /**
+     * A continued answer has a hidden request. A mark a made file left on
+     * that request moves to the answer, the message the person sees. The
+     * caller flushes.
+     *
+     * @return bool whether the mark moved
+     */
+    public static function handOver(?Message $hidden, Message $answer): bool
+    {
+        if (!self::saidOn($hidden) || !$hidden instanceof Message) {
+            return false;
+        }
+        $hidden->removeMeta(MessageMeta::KEY_PROJECT_FULL);
+        $answer->setMeta(MessageMeta::KEY_PROJECT_FULL, self::SAID);
+
+        return true;
+    }
+
+    /**
      * Tells the open chat in the turn that found no room, so the sentence
      * does not wait for a reload.
      */

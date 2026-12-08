@@ -61,6 +61,26 @@ final class ProjectChatFullNoticeTest extends TestCase
         self::assertSame([], $this->framesOf(static fn (SseWriter $sse) => ProjectChatFullNotice::announce($sse, $message)));
     }
 
+    public function testTheMarkOfAHiddenContinuationRequestMovesToItsAnswer(): void
+    {
+        $hidden = $this->message(50);
+        $hidden->setMeta(MessageMeta::KEY_PROJECT_FULL, ProjectChatFullNotice::SAID);
+        $answer = $this->message(49);
+
+        self::assertTrue(ProjectChatFullNotice::handOver($hidden, $answer));
+        self::assertFalse(ProjectChatFullNotice::saidOn($hidden));
+        self::assertTrue(ProjectChatFullNotice::saidOn($answer));
+    }
+
+    public function testAnUnmarkedRequestHandsNothingOver(): void
+    {
+        $answer = $this->message(49);
+
+        self::assertFalse(ProjectChatFullNotice::handOver($this->message(50), $answer));
+        self::assertFalse(ProjectChatFullNotice::handOver(null, $answer));
+        self::assertFalse(ProjectChatFullNotice::saidOn($answer));
+    }
+
     private function notice(MessageMetaRepository $metas): ProjectChatFullNotice
     {
         return new ProjectChatFullNotice($metas, $this->createStub(EntityManagerInterface::class));

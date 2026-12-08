@@ -2061,6 +2061,9 @@ project to make room." Five locales, key `projects.composer.projectFull`.
 - **Where the mark sits.** A made file marks the person's message too:
   the generated-file stores pass the turn's incoming message. Only a
   research report marks the reply.
+- **A continued answer.** The request of "Continue" is a hidden message.
+  A mark a made file left on it moves to the answer at completion
+  (`ProjectChatFullNotice::handOver`), and the event marks the answer.
 - **Frontend.** `utils/messageNotes.ts` holds the sentences under a
   message (failed voice reply, stopped reading, full project); the voice
   fields moved there from `history.ts` and `messageMapper.ts`, which are
