@@ -24,7 +24,7 @@
     "src/components/widgets/AdvancedWidgetConfig.vue": 3005,
     "src/components/widgets/ChatWidget.vue": 2939,
     "src/router/index.ts": 1182,
-    "src/services/api/chatApi.ts": 1003,
+    "src/services/api/chatApi.ts": 989,
     "src/services/api/httpClient.ts": 848,
     "src/services/api/widgetsApi.ts": 825,
     "src/services/filesService.ts": 1276,

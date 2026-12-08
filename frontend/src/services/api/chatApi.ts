@@ -21,6 +21,7 @@ export {
   type ConversationFileRow,
 } from './conversationFileSchema'
 import type { StreamUpdatePayload } from '@/types/chatStream'
+import type { ChatFileUploadResult } from './chatFileUploadResult'
 import { runStreamPost } from './streamPost'
 
 /**
@@ -850,22 +851,7 @@ export const chatApi = {
        */
       incognito?: boolean
     }
-  ): Promise<{
-    success: boolean
-    file_id: number
-    filename: string
-    size: number
-    mime: string
-    file_type: string
-    status: string
-    extracted_text_length: number
-    extraction_error?: 'audio_transcription_failed' | 'document_extraction_failed'
-    speech_failure?: 'speech_off' | 'binary_missing' | 'model_missing' | 'transcription_failed'
-    extraction_strategy?: string
-    text?: string
-    language?: string
-    duration?: number
-  }> {
+  ): Promise<ChatFileUploadResult> {
     const formData = new FormData()
     formData.append('file', file)
     if (options?.incognito) {

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\File\Office;
 
 use App\Service\File\Office\StructuredTextExtractor;
+use App\Service\File\ReadingNote;
 use PhpOffice\PhpPresentation\PhpPresentation;
+use PhpOffice\PhpPresentation\Shape\Drawing\Gd;
 use PhpOffice\PhpPresentation\Style\Color;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -156,5 +158,32 @@ final class StructuredTextExtractorTest extends TestCase
         $this->assertStringContainsString('Welcome', $markdown);
         $this->assertStringContainsString('_Notes:_ Say hello', $markdown);
         $this->assertStringContainsString('## Slide 2 — Agenda', $markdown);
+    }
+
+    /**
+     * A slide that is one picture has no text to give. The extract says so,
+     * so a reader does not take the bare heading for an empty slide.
+     */
+    public function testAPictureOnlySlideIsNamedAsOne(): void
+    {
+        $presentation = new PhpPresentation();
+        $presentation->getActiveSlide()->createRichTextShape()->createTextRun('Cover');
+
+        $picture = new Gd();
+        $picture->setName('screenshot')
+            ->setImageResource(imagecreatetruecolor(8, 8))
+            ->setRenderingFunction(Gd::RENDERING_PNG)
+            ->setMimeType(Gd::MIMETYPE_DEFAULT);
+        $presentation->createSlide()->addShape($picture);
+
+        $path = $this->tmpDir.'/pictures.pptx';
+        \PhpOffice\PhpPresentation\IOFactory::createWriter($presentation, 'PowerPoint2007')->save($path);
+
+        $markdown = (new StructuredTextExtractor(new NullLogger()))->extract($path, 'pptx');
+
+        $this->assertNotNull($markdown);
+        $this->assertStringContainsString('## Slide 1 — Cover', $markdown);
+        $this->assertStringNotContainsString("## Slide 1 — Cover\n\n".ReadingNote::PICTURE_ONLY_SLIDE, $markdown);
+        $this->assertStringContainsString("## Slide 2 — Untitled\n\n".ReadingNote::PICTURE_ONLY_SLIDE, $markdown);
     }
 }

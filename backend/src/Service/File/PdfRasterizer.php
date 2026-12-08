@@ -67,12 +67,70 @@ final class PdfRasterizer
      * @param string   $absolutePdfPath Absolute path to the PDF file
      * @param int|null $pageCap         Override the configured page cap (e.g. 1 for a poster)
      *
-     * @return array<int, string> Absolute paths to the generated PNG files
+     * @return list<string> Absolute paths to the generated PNG files, in page order
      */
     public function pdfToPng(string $absolutePdfPath, ?int $pageCap = null): array
     {
         $cap = max(1, $pageCap ?? $this->rasterizePageCap);
 
+        return array_values($this->rasterize($absolutePdfPath, 1, $cap));
+    }
+
+    /**
+     * Convert the named pages only, so a caller that knows which pages need a
+     * picture does not pay for the rest.
+     *
+     * @param list<int> $pages 1-based page numbers
+     *
+     * @return array<int, string> page number => absolute PNG path
+     */
+    public function pagesToPng(string $absolutePdfPath, array $pages): array
+    {
+        $images = [];
+        foreach (self::ranges($pages) as [$first, $last]) {
+            $images += $this->rasterize($absolutePdfPath, $first, $last);
+        }
+        ksort($images);
+
+        return $images;
+    }
+
+    public function pageCap(): int
+    {
+        return max(1, $this->rasterizePageCap);
+    }
+
+    /**
+     * Consecutive page numbers folded into [first, last] ranges, one
+     * rasterizer call each.
+     *
+     * @param list<int> $pages
+     *
+     * @return list<array{0: int, 1: int}>
+     */
+    private static function ranges(array $pages): array
+    {
+        $pages = array_values(array_unique(array_filter($pages, static fn (int $page): bool => $page >= 1)));
+        sort($pages);
+
+        $ranges = [];
+        foreach ($pages as $page) {
+            $last = array_key_last($ranges);
+            if (null !== $last && $ranges[$last][1] === $page - 1) {
+                $ranges[$last][1] = $page;
+                continue;
+            }
+            $ranges[] = [$page, $page];
+        }
+
+        return $ranges;
+    }
+
+    /**
+     * @return array<int, string> page number => absolute PNG path
+     */
+    private function rasterize(string $absolutePdfPath, int $firstPage, int $lastPage): array
+    {
         if (!is_file($absolutePdfPath) || 0 === filesize($absolutePdfPath)) {
             $this->logger->warning('Rasterizer: PDF file missing or empty', ['file' => $absolutePdfPath]);
 
@@ -80,22 +138,22 @@ final class PdfRasterizer
         }
 
         $targetDir = $this->resolveTargetDir($absolutePdfPath);
-        $basename = pathinfo($absolutePdfPath, PATHINFO_FILENAME);
-        $images = [];
+        // A prefix of its own per call: two reads of the same PDF never share
+        // page files, and every file this call wrote can be found again.
+        $prefix = $targetDir.'/'.pathinfo($absolutePdfPath, PATHINFO_FILENAME).'-'.bin2hex(random_bytes(4));
 
         // Imagick only when the PDF coder is permitted. The shipped policy
         // denies it; probing once avoids a warning on every scanned PDF.
         if ($this->imagickCanReadPdf()) {
-            $images = $this->pdfToPngViaImagick($absolutePdfPath, $targetDir, $basename, $cap);
-            if (!empty($images)) {
+            $images = $this->pdfToPngViaImagick($absolutePdfPath, $prefix, $firstPage, $lastPage);
+            if ([] !== $images) {
                 return $images;
             }
         }
 
-        // Fallback to pdftoppm
-        $images = $this->pdfToPngViaPdftoppm($absolutePdfPath, $targetDir, $basename, $cap);
+        $images = $this->pdfToPngViaPdftoppm($absolutePdfPath, $prefix, $firstPage, $lastPage);
 
-        if (!empty($images)) {
+        if ([] !== $images) {
             $this->lastEngine = 'pdftoppm';
             $this->lastDpi = $this->rasterizeDpi;
             $this->lastPages = count($images);
@@ -197,27 +255,26 @@ final class PdfRasterizer
     }
 
     /**
-     * @return list<string>
+     * @return array<int, string> page number => absolute PNG path
      */
-    private function pdfToPngViaImagick(string $absolutePdfPath, string $targetDir, string $basename, int $pageCap): array
+    private function pdfToPngViaImagick(string $absolutePdfPath, string $prefix, int $firstPage, int $lastPage): array
     {
         try {
             $imagick = new \Imagick();
             $imagick->setResolution($this->rasterizeDpi, $this->rasterizeDpi);
             // The explicit coder keeps a non-PDF file with a .pdf name away from other coders.
             $imagick->readImage('pdf:'.$absolutePdfPath);
-            $pages = min($pageCap, $imagick->getNumberImages());
-            $imagick->setIteratorIndex(0);
+            $lastPage = min($lastPage, $imagick->getNumberImages());
 
             $images = [];
-            for ($i = 0; $i < $pages; ++$i) {
-                $imagick->setIteratorIndex($i);
+            for ($page = $firstPage; $page <= $lastPage; ++$page) {
+                $imagick->setIteratorIndex($page - 1);
                 $imagick->setImageFormat('png');
-                $outputPath = $targetDir.'/'.$basename.'-'.($i + 1).'.png';
+                $outputPath = $prefix.'-'.$page.'.png';
 
                 if ($imagick->writeImage($outputPath)) {
                     if (is_file($outputPath) && filesize($outputPath) > 0) {
-                        $images[] = $outputPath;
+                        $images[$page] = $outputPath;
                     } else {
                         $this->logger->warning('Rasterizer Imagick: write failed', ['output' => $outputPath]);
                     }
@@ -251,29 +308,51 @@ final class PdfRasterizer
 
     /**
      * Fallback method using pdftoppm command-line tool.
+     *
+     * @return array<int, string> page number => absolute PNG path
      */
-    private function pdfToPngViaPdftoppm(string $absolutePdfPath, string $targetDir, string $basename, int $pageCap): array
+    private function pdfToPngViaPdftoppm(string $absolutePdfPath, string $prefix, int $firstPage, int $lastPage): array
     {
-        $prefix = $targetDir.'/'.$basename;
         $cmd = sprintf(
-            'pdftoppm -png -r %d -f 1 -l %d %s %s',
+            'pdftoppm -png -r %d -f %d -l %d %s %s',
             $this->rasterizeDpi,
-            $pageCap,
+            $firstPage,
+            $lastPage,
             escapeshellarg($absolutePdfPath),
             escapeshellarg($prefix)
         );
 
         $this->execWithTimeout($cmd);
 
-        $images = [];
-        for ($i = 1; $i <= $pageCap; ++$i) {
-            $file = $prefix.'-'.$i.'.png';
-            if (is_file($file) && filesize($file) > 0) {
-                $images[] = $file;
+        return self::writtenPages($prefix);
+    }
+
+    /**
+     * The page files one pdftoppm call wrote. pdftoppm pads the page number
+     * to the width of the document's page count (`-7`, `-07`, `-007`), so the
+     * files are listed and their number read, never guessed from the name.
+     *
+     * @return array<int, string> page number => absolute PNG path
+     */
+    private static function writtenPages(string $prefix): array
+    {
+        $dir = dirname($prefix);
+        $stem = basename($prefix).'-';
+        $pages = [];
+
+        foreach (scandir($dir) ?: [] as $entry) {
+            if (!str_starts_with($entry, $stem) || !str_ends_with($entry, '.png')) {
+                continue;
+            }
+            $number = substr($entry, strlen($stem), -4);
+            $file = $dir.'/'.$entry;
+            if (ctype_digit($number) && is_file($file) && filesize($file) > 0) {
+                $pages[(int) $number] = $file;
             }
         }
+        ksort($pages);
 
-        return $images;
+        return $pages;
     }
 
     /**

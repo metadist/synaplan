@@ -379,6 +379,11 @@
     "filesPasted": "{count} dosya yapıştırıldı",
     "uploadError": "Dosya yüklenemedi. Lütfen tekrar deneyin.",
     "documentExtractionFailed": "\"{filename}\" dosyasından metin okunamadı. Belge boş, OCR olmadan taranmış, parola korumalı veya desteklenmeyen bir formatta olabilir.",
+    "documentPartiallyRead": {
+      "pages": "\"{filename}\" dosyasının {total} sayfasından yalnızca {read} tanesi okunabildi. Diğer sayfalar görsel veya tarama olduğundan yanıtlar onları kapsamaz.",
+      "slides": "\"{filename}\" dosyasının {total} slaytından yalnızca {read} tanesi okunabildi. Diğer slaytlar görsel olduğundan yanıtlar onları kapsamaz.",
+      "unknown": "\"{filename}\" dosyasından çok az metin okunabildi. Belge görsellerden veya taramalardan oluşuyor gibi görünüyor; yanıtlar eksik olabilir."
+    },
     "audioTranscriptionFailed": "\"{filename}\" dosyası dönüştürülemedi. Ses dosyası boş, bozuk veya desteklenmeyen bir formatta olabilir.",
     "voiceReply": "Seslendir",
     "voiceReplyTooltip": "Yapay zeka yanıtı sesli okur",

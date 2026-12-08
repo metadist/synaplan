@@ -382,6 +382,11 @@
     "filesPasted": "{count} file pasted | {count} files pasted",
     "uploadError": "File upload failed. Please try again.",
     "documentExtractionFailed": "Could not read text from \"{filename}\". The document may be empty, scanned without OCR, password-protected, or in an unsupported format.",
+    "documentPartiallyRead": {
+      "pages": "Only {read} of {total} pages of \"{filename}\" could be read. The other pages are pictures or scans, so answers will not cover them.",
+      "slides": "Only {read} of {total} slides of \"{filename}\" could be read. The other slides are pictures, so answers will not cover them.",
+      "unknown": "Only a little text could be read from \"{filename}\". It seems to consist of pictures or scans, so answers may be incomplete."
+    },
     "audioTranscriptionFailed": "Could not transcribe \"{filename}\". The audio may be empty, corrupted, or in an unsupported format.",
     "voiceReply": "Voice reply",
     "voiceReplyTooltip": "Include audio response (MP3)",

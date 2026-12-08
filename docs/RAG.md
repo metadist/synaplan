@@ -36,10 +36,55 @@ Extraction is governed by per-family chains (`EXTRACTION.CHAIN.*` in `BCONFIG` g
 | Family | Supported Formats | Extraction Chain (Order of Execution) |
 | ------ | ----------------- | ------------------------------------- |
 | **Plain Text** | `.txt`, `.md`, `.csv`, `.html` | Native parser |
-| **Documents & Office** | `.pdf`, `.doc`, `.docx`, `.rtf`, `.odt`, `.xls`, `.xlsx`, `.ods`, `.ppt`, `.pptx`, `.odp`, Apple iWork (`.pages`, `.numbers`, `.key`) | Optional **Docling** sidecar (layout/table-aware markdown) → structured Office reader (sheet-by-sheet with `A1` coordinates; slide-by-slide with speaker notes) → **Collabora CODE** conversion → **Apache Tika** → PDF Vision fallback (when extracted text fails the length/entropy quality gate) |
+| **Documents & Office** | `.pdf`, `.doc`, `.docx`, `.rtf`, `.odt`, `.xls`, `.xlsx`, `.ods`, `.ppt`, `.pptx`, `.odp`, Apple iWork (`.pages`, `.numbers`, `.key`) | Optional **Docling** sidecar (layout/table-aware markdown) → structured Office reader (sheet-by-sheet with `A1` coordinates; slide-by-slide with grouped shapes, tables, chart data, picture alt text and speaker notes) → **Collabora CODE** conversion → **Apache Tika** → PDF page reader (text layer per page, vision model only for picture pages). Each step's text passes a sense check before it is accepted; see [Sense check and partial reads](#sense-check-and-partial-reads) |
 | **Images** | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.tiff`, `.bmp` | Vision model description / Tesseract OCR |
 | **Audio** | `.mp3`, `.wav`, `.ogg`, `.m4a`, `.opus`, `.flac`, `.webm`, `.aac`, `.wma` | Cloud STT provider or local **Whisper.cpp** (with FFmpeg) |
 | **Video** | `.mp4`, `.mov`, `.webm` | Audio transcript + key-frame vision description |
+
+### Sense check and partial reads
+
+A step in the document chain wins only when its text makes sense for the
+file. Text that is long enough is not enough: a 40-slide deck that yields 40
+empty slide headings, or a scanned PDF that yields only its page footers, is
+not a read.
+
+- **Sense check.** For PDFs, text documents and decks, the gate counts the
+  letters and digits on each page or slide. A step is `thin` when more than
+  half of the pages or slides hold almost nothing, and `unreadable` when the
+  text is mostly broken glyphs. Neither wins; the chain moves on to the next
+  step. This check always runs for these formats and does not depend on
+  `EXTRACTION.QUALITY.apply_to`.
+- **A count beats a flat text.** Once a step has counted the pages or
+  slides and found some empty, a later step that cannot count them (Tika
+  reads a deck as one flat text) does not end the chain as a complete read
+  unless it brings more than twice the text. Otherwise it is one more
+  partial candidate with the known count.
+- **Deck reader** (`structured_office`). Chart figures are kept digit for
+  digit. A chart is cut only past 50 series or 500 points per series, and
+  the text then says how many were left out.
+- **PDF page reader** (`pdf_vision`). Reads the PDF's text layer page by
+  page. Pages with real text are kept as they are. Pages without text, and
+  pages whose text is broken glyphs (`(cid:12)` codes from fonts without a
+  character map), are rendered and sent to the vision model, up to
+  `RASTERIZE_PAGE_CAP` pages. No new page is sent once 60 seconds have
+  passed or after two provider failures in a row; what was read by then is
+  kept. A call that is already running ends on the provider's own timeout.
+- **Partial read.** When no step reads the whole file, the best thin result
+  is kept instead of an error. Its text starts with one line,
+  `[Reading note: only 10 of 40 pages of this document could be read. …]`,
+  so the chat model and the search index both see that pages are missing.
+  The Markdown form of the result, which the index is built from when
+  there is one, starts with the same line.
+  The file's extraction meta carries `quality: partial` and
+  `coverage: {unit, total, unread}`. The chat upload response
+  (`POST /api/v1/messages/upload-file`) reports the same as
+  `extraction_quality` and `extraction_coverage`, and the chat shows a
+  warning with the page count.
+- **Nothing readable.** When every step returns nothing or broken glyphs,
+  the upload fails with the normal "could not read this file" error.
+- **Time.** Once one step has produced a usable partial read, later steps
+  are skipped after 45 seconds in the chain. Tika is not retried on a
+  timeout or a 4xx reply, because the same file gets the same answer.
 
 ### Document Processing Levels on Upload
 

@@ -9,6 +9,7 @@ use App\AI\Exception\ChatFailureReason;
 use App\AI\Service\AiFacade;
 use App\Service\Context\ContextCondenser;
 use App\Service\Context\ModelContextWindow;
+use App\Service\File\ReadingNote;
 use App\Service\ModelConfigService;
 use Psr\Log\LoggerInterface;
 
@@ -134,7 +135,7 @@ final readonly class DocumentAnalysis
             });
 
             $note = $result->provenanceNote();
-            $doc['text'] = null !== $note ? $note."\n\n".$result->text : $result->text;
+            $doc['text'] = ReadingNote::carriedOver($text, null !== $note ? $note."\n\n".$result->text : $result->text);
             $doc['fit_strategy'] = $result->strategy;
             $fitted[] = $doc;
 
@@ -183,7 +184,7 @@ final readonly class DocumentAnalysis
             foreach ($documents as $doc) {
                 $text = (string) ($doc['text'] ?? '');
                 $halved = $this->contextCondenser->trimmed($text, max(1000, (int) floor(mb_strlen($text) / 2)));
-                $doc['text'] = $halved->text;
+                $doc['text'] = ReadingNote::carriedOver($text, $halved->text);
                 $doc['fit_strategy'] = 'retry_'.$halved->strategy;
                 $retryDocs[] = $doc;
             }
@@ -213,7 +214,7 @@ final readonly class DocumentAnalysis
             $prompt .= "=== END OF CONTENT ===\n\n";
             $prompt .= 'Answer the user\'s question about this document. If they ask what\'s in the file, summarize the key points. Spreadsheet extracts are sheet-by-sheet Markdown tables with A1 coordinates — cite cells as SheetName!B12 when that helps.';
 
-            return $prompt;
+            return $prompt.$this->partialReadRule($documents);
         }
 
         $count = count($documents);
@@ -231,7 +232,25 @@ final readonly class DocumentAnalysis
 
         $prompt .= 'Answer the user\'s question using information from any of the files above. When summarizing, list the key points per file so the user can tell which document each statement came from.';
 
-        return $prompt;
+        return $prompt.$this->partialReadRule($documents);
+    }
+
+    /**
+     * A document read only in part says so in its first line. The model then
+     * has to say it too: an answer that sounds complete about a third of a
+     * business plan is the failure this rule exists for.
+     *
+     * @param list<array<string, mixed>> $documents
+     */
+    private function partialReadRule(array $documents): string
+    {
+        foreach ($documents as $doc) {
+            if (ReadingNote::isPartial((string) ($doc['text'] ?? ''))) {
+                return "\n\nA content block that starts with \"[Reading note:\" was read only in part. Tell the user plainly, in one sentence at the start of your answer, how much of that file could be read. Answer from the text you have and never guess what the unread pages or slides contain.";
+            }
+        }
+
+        return '';
     }
 
     /**

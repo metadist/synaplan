@@ -9,7 +9,7 @@ use App\Plug\Extraction\Adapter\NativeTextExtractor;
 use App\Plug\Extraction\ExtractionRequest;
 use App\Service\File\FileProcessor;
 use App\Service\File\HeicConverter;
-use App\Service\File\PdfRasterizer;
+use App\Service\File\PdfPageReader;
 use App\Service\File\TextCleaner;
 use App\Service\File\TikaClient;
 use App\Service\File\VideoAnalysisService;
@@ -62,7 +62,7 @@ final class ExtractionGoldenCorpusTest extends TestCase
         $this->assertNotSame('', $mime);
         $processor = new FileProcessor(
             $this->createStub(TikaClient::class),
-            $this->createStub(PdfRasterizer::class),
+            $this->createStub(PdfPageReader::class),
             new TextCleaner(),
             $this->createStub(AiFacade::class),
             $this->createStub(WhisperService::class),
