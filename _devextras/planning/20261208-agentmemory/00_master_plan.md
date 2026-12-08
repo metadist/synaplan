@@ -9,7 +9,7 @@
 rohitg00/agentmemory `main` @ `041527b4c` (release `v0.9.35`, 2026-12-06),
 image `ghumarerohit/agentmemory:0.9.35@sha256:f544ccb019c8d6bd84b1a2d76032396ebb62bd29b87356cced27508ecc8d88d4`,
 iii engine `0.25.1`. Every statement about AgentMemory names its source in
-§10. W1 and W2 are the two walks in [`STATUS.md`](./STATUS.md). What was not
+§10. W1, W2 and W3 are the walks in [`STATUS.md`](./STATUS.md). What was not
 verified is listed in §9 and is not stated as fact anywhere else.
 
 ## Goal
@@ -26,6 +26,10 @@ gets a working memory service without filling in anything else. From then on:
    and recall memories through Synaplan, under that person's account.
 4. Synaplan chat uses those memories as a source and shows which ones it
    used. The person sees, exports and deletes them under Memories.
+
+An operator who already runs an AgentMemory server answers *connect* instead
+and gives its address and secret once; everything above then uses that server
+(§4.6).
 
 An install that answered *no* has none of it: no container, no setting, no
 menu entry, and every new route answers 404.
@@ -45,6 +49,7 @@ menu entry, and every new route answers 404.
 | 9 | **API key scopes.** Recommended: `agentmemory:read` and `agentmemory:write`. Legacy full-access keys do not inherit them, as with `hub:*` and `compute:run`. | ☐ open |
 | 10 | **CI.** The journeys need AgentMemory in the E2E stack. Recommended: a profile in `docker-compose.test.yml` that only the `@agentmemory` specs start. `@minimal` keeps proving that nothing is there without it. CI configuration needs the owner. | ☐ open |
 | 11 | **Purge intent on account deletion** (§6.5). AgentMemory holds the only copy of these entries, so the request to delete them must survive a failure after the commit. (a) A small table `BAGENTMEMORYPURGES` (user id, requested at, attempts), written in the deletion transaction. It is a schema change, so the owner decides. (b) No new table: the audit entry `agentmemory.erase_requested` in the same transaction, and the sweep looks for requests that have no `agentmemory.erased` yet. Recommended: (a); the audit log stays a log. | ☐ open |
+| 12 | **A server the operator already runs.** Synaplan reaches AgentMemory only through an address and a secret, so an existing server can replace the container (§4.6, W3). Recommended: allowed on all three install paths and from the admin tab; `https://` required off the machine; every person's scope carries an installation id, so two installs on one server never mix; the admin tab names the server and says that everyone with its secret can read the entries Synaplan stores there; the console only where that server's viewer is reachable. | ☐ open |
 
 ## 1. What AgentMemory is
 
@@ -120,11 +125,14 @@ Coding agent ── API key ──► /mcp ──► PHP (same client)
 
 ### 3.2 Rules for every step
 
-1. Synaplan holds the only key. The container publishes no port; the app
-   reaches it on the compose network or through the cluster Service.
-2. Every request Synaplan makes for a person carries `agentId = user:<id>`
-   from the signed-in account. A client cannot choose or override it. A
-   delete reads the entry first and refuses one with another `agentId`.
+1. With the bundled container, Synaplan holds the only key. The container
+   publishes no port; the app reaches it on the compose network or through the
+   cluster Service. A server the operator already runs has other key holders
+   (§4.6).
+2. Every request Synaplan makes for a person carries
+   `agentId = synaplan:<install>:user:<id>` from the signed-in account
+   (§3.3). A client cannot choose or override it. A delete reads the entry
+   first and refuses one with another `agentId`.
 3. People reach five operations through Synaplan: save, search, list, delete
    their own, export their own. Graph, lessons, profile, audit, import, mesh
    and the rest stay in the console, because the README lists no per-agent
@@ -139,12 +147,12 @@ Coding agent ── API key ──► /mcp ──► PHP (same client)
 | Thing | Name |
 | ----- | ---- |
 | Compose profile, service, volume, module id | `agentmemory`, `agentmemory`, `agentmemory_data`, `agentmemory` |
-| Choice in the project `.env` | `SYNAPLAN_AGENTMEMORY=yes` or `no` |
-| App environment | `AGENTMEMORY_URL`, `AGENTMEMORY_SECRET`, `AGENTMEMORY_CONSOLE_UPSTREAM_ADDR` |
+| Choice in the project `.env` | `SYNAPLAN_AGENTMEMORY=yes`, `connect` or `no` |
+| App environment | `AGENTMEMORY_URL`, `AGENTMEMORY_SECRET`, `AGENTMEMORY_CONSOLE_UPSTREAM_ADDR`, `AGENTMEMORY_CONSOLE_HOST` |
 | Settings, BCONFIG group `AGENTMEMORY` | `ENABLED` (who may use it; a group policy key), `CHAT_RECALL`, `CONSOLE_ENABLED` |
 | Environment pin | `FEATURE_AGENTMEMORY_ENABLED` (`FeatureFlagEnv`) |
 | API key scopes | `agentmemory:read`, `agentmemory:write` |
-| A person's scope | `agentId` = `user:<id>`; `project` = the client's project name, `synaplan` for chat |
+| A person's scope | `agentId` = `synaplan:<install>:user:<id>`. `<install>` is a random id written once (BCONFIG `AGENTMEMORY.INSTALL_ID`, insert-if-missing), so two installs on one server never share a scope. `project` = the client's project name, `synaplan` for chat |
 | Copy | "Agent memory" for people; "AgentMemory" for the product in admin and install text |
 
 ## 4. Installation
@@ -159,10 +167,12 @@ AgentMemory keeps what your coding agents and chats should remember, in its
 own container next to Synaplan (about 600 MB to download, about 200 MB of
 memory). Its engine is licensed under the Elastic License 2.0.
 Change this later with `make agentmemory-on` or `make agentmemory-off`.
-Add AgentMemory? [y/N] y
+Add AgentMemory? y = add it here, c = connect a server you already run [y/c/N] y
 AgentMemory added. Its secret is in .env and it starts with the stack.
 Administrators find it under Admin → AI infrastructure → Agent memory.
 ```
+
+With `c`, the script asks for the address and the secret instead (§4.6).
 
 - The question lives in `scripts/optional-services.sh`, which
   `scripts/compose-up.sh` sources, so a root test can drive it without Docker.
@@ -171,7 +181,7 @@ Administrators find it under Admin → AI infrastructure → Agent memory.
   `SYNAPLAN_AGENTMEMORY` is set neither in the shell nor in the project `.env`;
   stdin and stdout are a terminal; `CI` is unset.
 - The answer goes to the project `.env` (ignored by git) as
-  `SYNAPLAN_AGENTMEMORY=yes` or `no`. With yes, `agentmemory` joins
+  `SYNAPLAN_AGENTMEMORY=yes`, `connect` or `no`. With yes, `agentmemory` joins
   `COMPOSE_PROFILES` (existing profiles kept, no duplicate), and
   `AGENTMEMORY_SECRET` is generated with `openssl rand -hex 32` when missing.
   The secret is never printed.
@@ -273,8 +283,8 @@ agentmemory:
   `helm.sh/resource-policy: keep`, as `c2paSigner` does
   (`templates/c2pa-token-secret.yaml`).
 - `synaplan.env` gives web, worker and scheduler `AGENTMEMORY_URL`,
-  `AGENTMEMORY_SECRET` (a `secretKeyRef`) and
-  `AGENTMEMORY_CONSOLE_UPSTREAM_ADDR`. The keys join `$managed`
+  `AGENTMEMORY_SECRET` (a `secretKeyRef`), `AGENTMEMORY_CONSOLE_UPSTREAM_ADDR`
+  and `AGENTMEMORY_CONSOLE_HOST`. The keys join `$managed`
   (`templates/_helpers.tpl`, line 736), so a raw `env` entry cannot set them a
   second time. The sidecar gets `VIEWER_ALLOWED_HOSTS=<fullname>-agentmemory:3113`.
 - No Ingress change: the console is served through the web pod's Caddy on the
@@ -283,8 +293,9 @@ agentmemory:
   `fsGroup: 1000`. A namespace that enforces `runAsNonRoot` needs our own
   image (§0 #2).
 - Tests: `charts/synaplan/tests/agentmemory_test.yaml` (off: no documents; on:
-  the four documents and the three keys on web, worker and scheduler; an
-  existing `secretRef` is used), lint values with the block on, `make all`.
+  the four documents and the four keys on web, worker and scheduler; an
+  existing `secretRef` is used; `external`: the keys and no sidecar), lint
+  values with the block on, `make all`.
 - Helmfile: `technical.synaplan.agentmemory.enabled: false`, the mapping in
   `helmfile/apps/synaplan/values-synaplan.yaml.gotmpl`, and `images.agentmemory`.
   The `opendesk` environment keeps it off (§0 #1, #2).
@@ -296,19 +307,78 @@ agentmemory:
 | The choice | `.env` `SYNAPLAN_AGENTMEMORY` and `COMPOSE_PROFILES` | `deploy/.env` `COMPOSE_PROFILES` | `agentmemory.enabled` |
 | Secret | `.env` `AGENTMEMORY_SECRET` | `deploy/data/agentmemory.secret` | Secret `<fullname>-agentmemory` |
 | `AGENTMEMORY_URL` | from the profile | from the profile | `http://<fullname>-agentmemory:3111` |
-| Console upstream | default `agentmemory:3113` | default `agentmemory:3113` | `<fullname>-agentmemory:3113` |
+| Console upstream and host | default `agentmemory:3113` | default `agentmemory:3113` | `<fullname>-agentmemory:3113` |
 | Who may use it | seeded: everyone (§0 #3) | same | same |
 | Chat recall, console | seeded: on | same | same |
+| An existing server instead (§4.6) | `.env` `AGENTMEMORY_URL`, `AGENTMEMORY_SECRET` | `deploy/.env` `AGENTMEMORY_URL`, `deploy/data/agentmemory.secret` | `agentmemory.external.url`, `agentmemory.external.secretRef` |
+
+### 4.6 A server the operator already runs (AM1–AM3, AM9)
+
+Synaplan reaches AgentMemory only through `AGENTMEMORY_URL` and
+`AGENTMEMORY_SECRET`. A server that already runs, on the same machine or
+elsewhere, can therefore replace the container for chat recall, the tools for
+coding agents, the Memories tab and account deletion. W3 used the server from
+W1 this way, from a container.
+
+- **Choosing it.** The install question gets a third answer, `c` for
+  *connect a server you already run*. It asks for the address and the secret
+  once, reads the secret without echo, and writes `AGENTMEMORY_URL` and
+  `AGENTMEMORY_SECRET` instead of the profile: to `.env` on the developer
+  stack, to `deploy/.env` and `deploy/data/agentmemory.secret` on a server.
+  `install.sh` takes `--agentmemory-url` and reads the secret from the
+  environment. The chart takes `agentmemory.external.url` and
+  `agentmemory.external.secretRef` instead of `agentmemory.enabled`.
+- **Later, in the admin area.** An install that answered *no* has no Agent
+  memory tab (§5.2), but Admin → System status lists AgentMemory as not
+  installed, and that row offers **Connect a server you already run**: address,
+  secret, **Test connection**. The secret is stored encrypted in BCONFIG and
+  counts without a restart, as `FeatureModuleInterface::isConfigured()`
+  allows; the tab of §5.2 appears and keeps the form. A value in the
+  environment wins, and the form then shows it read-only.
+- **Reachable from the backend.** The address is what the backend container
+  dials. W3: a server bound to `127.0.0.1` on a developer's machine answered
+  from a container through `host.docker.internal` (Docker Desktop). On a Linux
+  server that bind is expected not to be reachable from containers (§9 U9);
+  there AgentMemory runs in Docker on Synaplan's network, or behind HTTPS.
+- **HTTPS.** The secret travels with every call. Synaplan refuses `http://`
+  except for the bundled service, loopback and `host.docker.internal`, as
+  AgentMemory's own clients refuse to send the secret over plain HTTP to a host
+  that is not loopback (S1).
+- **A shared store.** Everyone who holds that server's secret (the operator's
+  own coding agents, other tools) can read the entries Synaplan stores there.
+  The entries already on the server stay invisible to people, because every
+  request carries a Synaplan scope, and they show in the console. The admin tab
+  names the server and says so. The installation id in each scope (§3.3) keeps
+  two Synaplan installs on one server apart.
+- **Version.** Synaplan does not pin an external server. The status row shows
+  its version and warns when it is outside the versions the contract test
+  covers (§8).
+- **Console.** It works when that server's viewer is reachable from Synaplan's
+  edge and accepts the `Host` Synaplan sends, set with
+  `AGENTMEMORY_CONSOLE_UPSTREAM_ADDR` and `AGENTMEMORY_CONSOLE_HOST` in the
+  environment. W3: the viewer of a server bound to loopback refuses the dialed
+  host (403) and answers `Host: localhost:3113` without asking for a secret,
+  because a loopback viewer adds the secret itself. Every caller that reaches
+  such a viewer can read everything: acceptable on a developer's machine, not
+  on a server. Deployments that keep the viewer private (the Railway and Render
+  templates, S12) get no **Open console**. Neither does a server connected only
+  through the admin form, because Caddy reads the environment.
+- **License.** Synaplan ships no part of the Elastic License engine in this
+  mode; whoever runs the server runs it under that license (§0 #1).
+- **Deletion and backups.** The purge of §6.5 is the same. The server's own
+  backups and retention are the operator's.
 
 ## 5. Administration
 
 ### 5.1 Status (AM1)
 
 `AgentMemoryModule` (`App\Module\Sidecar`, shaped like `SearxngModule`) is
-configured when `AGENTMEMORY_URL` and `AGENTMEMORY_SECRET` are set. `status()`
+configured when `AGENTMEMORY_URL` and `AGENTMEMORY_SECRET` are set, in the
+environment or through the admin form (§4.6). `status()`
 asks `GET /agentmemory/livez`, then with the bearer `/agentmemory/health`
 (version) and `/agentmemory/counts`, two seconds each. Admin → System status
-(`FeatureStatusView`) shows the row with version and health, and the docs link
+(`FeatureStatusView`) shows the row with version, health and whether the
+server is the bundled container or an external host, and the docs link
 `modules/agentmemory`. `routeNames()` lists the people routes
 (`api_agentmemory_*`), so they answer 404 `feature_not_configured` when the
 module is absent and its gate is on. The runtime configuration gains
@@ -392,7 +462,7 @@ minutes, so the console gets a session of its own:
    		uri /api/v1/admin/agentmemory/console/authorize
    	}
    	reverse_proxy {$AGENTMEMORY_CONSOLE_UPSTREAM_ADDR:agentmemory:3113} {
-   		header_up Host {upstream_hostport}
+   		header_up Host {$AGENTMEMORY_CONSOLE_HOST:agentmemory:3113}
    		header_up Authorization "Bearer {env.AGENTMEMORY_SECRET}"
    		header_up -Origin
    		header_up -Cookie
@@ -564,17 +634,17 @@ request as the code they describe.
 
 | Step | Pull request | Repository | Release class | Gate beyond `make ci-local` and `make test-e2e-scope` | After |
 | ---- | ------------ | ---------- | ------------- | ----------------------------------------------------- | ----- |
-| AM0 | Decisions in §0; spike done (W1, W2) | — | — | — | — |
-| AM1 | `feat: optional AgentMemory sidecar in the developer stack` — service, question, `make` targets, `.env.example`, boot page, `AgentMemoryModule` and its status row, `install.sh` try mode | synaplan | `no-app-impact`, `backend-only` | root test of the question (terminal, CI, preset, existing profiles, secret never printed); `@minimal` unchanged; J-AM-3 walked | §0 #1–#3, #8 |
-| AM2 | `feat: optional AgentMemory on self-hosted servers` — `deploy/compose.yaml`, secret file, `install.sh` server mode, backup, restore, update | synaplan | `no-app-impact` | deploy tests; a fresh server install walked | AM1 |
-| AM3 | `feat: choose who can use agent memory` — settings and seeder, `PolicyAllowList`, admin tab, routes, audit, runtime flag, Keycloak dev group | synaplan | `ota-candidate` | `FeatureFlagChainTest`, `AdminSwitchReachesMembersTest`, `AdminRoutesRequireAdminTest`; Vitest; J-AM-2 up to the group; `npm run test:e2e:oidc` | AM1 |
+| AM0 | Decisions in §0; spike done (W1–W3) | — | — | — | — |
+| AM1 | `feat: optional AgentMemory sidecar in the developer stack` — service, question with *connect* (§4.6), `make` targets, `.env.example`, boot page, `AgentMemoryModule` and its status row, `install.sh` try mode | synaplan | `no-app-impact`, `backend-only` | root test of the question (terminal, CI, preset, *connect*, existing profiles, secret never printed); `@minimal` unchanged; J-AM-3 walked, also against an existing server | §0 #1–#3, #8, #12 |
+| AM2 | `feat: optional AgentMemory on self-hosted servers` — `deploy/compose.yaml`, secret file, `install.sh` server mode with *connect*, backup, restore, update | synaplan | `no-app-impact` | deploy tests; a fresh server install walked | AM1 |
+| AM3 | `feat: choose who can use agent memory` — settings and seeder (installation id included), `PolicyAllowList`, admin tab with the form for an existing server and **Test connection**, routes, audit, runtime flag, Keycloak dev group | synaplan | `ota-candidate` | `FeatureFlagChainTest`, `AdminSwitchReachesMembersTest`, `AdminRoutesRequireAdminTest`; the `http://` rule of §4.6; Vitest; J-AM-2 up to the group; `npm run test:e2e:oidc` | AM1 |
 | AM4 | `feat: open the AgentMemory console from the admin area` — console session, Caddy route, authorize endpoint, Vite proxy, button | synaplan | `ota-candidate` | PHPUnit: authorize with an expired access cookie and a live console cookie answers 204; without the console cookie, or with an API key or query token, 401; the console session ends on sign-out, *Log out everywhere*, password reset, lock, deletion and loss of administrator rights. E2E: the console opens without a secret form; a non-administrator gets 403 from **Open console** and no console; an install without the module answers 404. `make test-e2e-full` (the Caddyfile ships in the image) | AM3, §0 #7 |
 | AM5 | `feat: see, export and delete your agent memory` — client, routes, tab, eraser, export | synaplan | `ota-candidate` | `RouteAccessProbe`, `UserErasureCoverageTest`; a failed dispatch after the commit is still purged by the sweep; E2E; U1 checked | AM3, §0 #11 |
 | AM6 | `feat: agent memory as a chat source` | synaplan | `ota-candidate` | E2E chip journey; Vitest for the marker | AM5, §0 #5 |
 | AM7a | `refactor: tool contributors for the MCP server` | synaplan | `backend-only` | size ratchet does not grow | — |
 | AM7b | `feat: agent memory tools for coding agents` — tools, scopes, Apps → Claude Code copy | synaplan | `ota-candidate` | MCP and scope tests; redaction corpus (no credential reaches AgentMemory); J-AM-1 walked | AM5, AM7a, §0 #4, #9 |
 | AM8 | `docs: agent memory module page` | synaplan-docs | — | — | AM7b |
-| AM9 | `feat: optional AgentMemory sidecar` | synaplan-charts | — | `make all` | AM2 |
+| AM9 | `feat: optional AgentMemory sidecar` — `agentmemory.enabled` or `agentmemory.external` | synaplan-charts | — | `make all` | AM2 |
 | AM10 | Our own image (§0 #2) | synaplan | — | SBOM, signature, first start without network, start without root | §0 #2 |
 | AM11 | Later: session capture from coding-agent hooks through a Synaplan gateway | synaplan | — | spike first (§9 U2) | §0 #4 |
 | AM12 | Later: vectors and consolidation through Synaplan's `/v1` API | synaplan | — | — | §0 #6 |
@@ -594,6 +664,7 @@ files.
 | Elastic License 2.0 engine | Sovereign editions and the hosted service | §0 #1 |
 | First start needs network | Air-gapped installs fail on first start | Our own image with the workers built in (AM10) |
 | Store growth | Disk | Per-person limit; PVC size; counts on the admin tab |
+| A server the operator already runs | Other holders of its secret read people's entries; its version is not ours | The admin tab names the server and says so; installation id in every scope; version warning (§4.6) |
 
 ## 9. Not verified
 
@@ -607,7 +678,8 @@ files.
 | U6 | Search latency and memory with 10,000 entries | AM6 |
 | U7 | Does offering agent memory on a hosted service fall under the hosted-service limitation of the Elastic License 2.0? | Legal review (§0 #1) |
 | U8 | Does the image start under a restricted Pod Security Standard? Expected: no (§1, Process) | AM9 |
-| U9 | Does `header_up Host {upstream_hostport}` give the viewer the host it allows? (W2 set the host literally) | AM4 |
+| U9 | Is a server bound to `127.0.0.1` on a Linux Docker host unreachable from Synaplan's containers, as expected? (W3 ran on Docker Desktop, where it was reachable) | AM1, on a Linux host |
+| U10 | Which AgentMemory versions answer Synaplan's calls the same way (the range the version warning uses) | The contract test, AM5 |
 
 ## 10. Sources
 

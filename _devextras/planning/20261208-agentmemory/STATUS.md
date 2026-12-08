@@ -6,7 +6,7 @@ to them.
 
 | Step | State | PR | Notes |
 | ---- | ----- | -- | ----- |
-| AM0 | spike done 2026-12-08; §0 open | — | W1 and W2 below |
+| AM0 | spike done 2026-12-08; §0 open | — | W1, W2 and W3 below |
 | AM1 | not started | — | waits for §0 #1–#3, #8 |
 | AM2 | not started | — | |
 | AM3 | not started | — | |
@@ -144,3 +144,23 @@ Search shapes for the same query: `POST /agentmemory/smart-search` returned
 `facts`, `files`, `id`, `importance`, `memoryType`, `narrative`, `sessionId`,
 `timestamp`, `title` and `type`, plus the fields `excluded_by_budget`,
 `excluded_results` and `matched_count`.
+
+## W3 — a server that already runs, 2026-12-08
+
+The W1 server, still running on the host and bound to `127.0.0.1` (3111 and
+3113), was called from a throwaway container with the backend's mapping
+`--add-host host.docker.internal:host-gateway` (`docker-compose.yml`, backend
+`extra_hosts`). Docker Desktop resolved `host.docker.internal` to
+`fdc4:f303:9324::254`. The secret came from `~/.agentmemory/secret` through a
+temporary env file (mode 0600, deleted afterwards) and was never printed.
+
+| Request from the container | Result |
+| -------------------------- | ------ |
+| `GET http://host.docker.internal:3111/agentmemory/livez` | 200, `{"service":"agentmemory","status":"ok",…}` |
+| `GET …:3111/agentmemory/health` with the bearer | 200 |
+| `GET …:3111/agentmemory/health` without the bearer | 401 |
+| `GET http://host.docker.internal:3113/agentmemory/viewer` (Host as dialed) | 403 |
+| `GET …:3113/agentmemory/memories` with `Host: localhost:3113`, no bearer | 200 (a loopback viewer adds the secret itself) |
+
+Not tried here: a Linux Docker host, where a server bound to `127.0.0.1` is
+expected not to be reachable from containers (plan §9 U9).
