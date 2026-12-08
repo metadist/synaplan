@@ -1988,13 +1988,17 @@ the planner wrote, and an address can carry a name in its path or query.
 the turn is a project chat (`ProjectTurnContext::TURN_OPTION`) and the
 person did not ask for the web on this message (toggle, `/search`, or the
 request in words). `TurnWebSearch` and `AutoResearchGate` now read the same
-rule; their behavior is unchanged.
+rule. `TurnWebSearch` behaves as before. The research gate now also takes
+the request in words; before, only the toggle and `/search` opened the web
+for a research run in a project (review of the pull request).
 
 **What a planned turn does when the rule holds.**
 
 - `WebSearchRunner` makes no phrase and sends no search. The step ends as
   done with a fixed sentence, so the steps after it still run and answer
   from the files. A failed step would have skipped them.
+  The check comes before the runner's other exits, so the step is done
+  even where no search is set up.
 - `SearchRecovery` does not widen a step that was held back.
 - `UrlFetchRunner` opens only an address written in the message (a trailing
   slash does not count as a difference).

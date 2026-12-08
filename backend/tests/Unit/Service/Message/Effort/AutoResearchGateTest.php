@@ -138,6 +138,20 @@ final class AutoResearchGateTest extends ResearchUnitCase
         self::assertTrue(ResearchSources::fromStored($run->sourcesOn, ['grp_p1'])->web);
     }
 
+    public function testAProjectChatResearchesOnTheWebWhenThePersonAsksInWords(): void
+    {
+        $gate = $this->gate();
+        $inProject = $this->rated('research', 'comparison') + ['rag_group_key' => 'grp_p1'];
+        $message = $this->message();
+        $message->setText('Search the web for the current transfer tax in Brandenburg and compare it with our files');
+
+        $decision = $gate->decide($message, $inProject, [ProjectTurnContext::TURN_OPTION => true]);
+
+        $run = $this->store->load((string) $decision->runId);
+        self::assertNotNull($run);
+        self::assertTrue(ResearchSources::fromStored($run->sourcesOn, ['grp_p1'])->web);
+    }
+
     public function testAUsedUpBudgetHoldsTheRunBack(): void
     {
         $this->budgetAllowed = false;

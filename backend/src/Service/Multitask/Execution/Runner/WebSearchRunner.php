@@ -61,15 +61,9 @@ final readonly class WebSearchRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
-        if (AssistantPlanLimits::internetDisabled($this->profile($context))) {
-            return NodeResult::failed('This assistant is not allowed to search the web.');
-        }
-        if (!$this->webSearch->isEnabled($context->userId)) {
-            return NodeResult::failed('web search is not configured');
-        }
         // A plan is written from the question and the files. In a project chat
         // its search phrase would carry the files' names out, so the step is
-        // held back unless the person asked for the web. It still succeeds:
+        // held back unless the person asked for the web, before any other exit:
         // the steps after it run and answer from the files.
         if (ProjectFilesFirst::holds($context->options, $context->classification, $context->message->getText())) {
             $this->logger->info('WebSearchRunner: held back, project chat answers from its files');
@@ -78,6 +72,12 @@ final readonly class WebSearchRunner implements TaskRunner
                 'web_search' => false,
                 ProjectFilesFirst::META_HELD_BACK => ProjectFilesFirst::REASON,
             ]);
+        }
+        if (AssistantPlanLimits::internetDisabled($this->profile($context))) {
+            return NodeResult::failed('This assistant is not allowed to search the web.');
+        }
+        if (!$this->webSearch->isEnabled($context->userId)) {
+            return NodeResult::failed('web search is not configured');
         }
 
         $inputs = $context->resolveInputs($node);

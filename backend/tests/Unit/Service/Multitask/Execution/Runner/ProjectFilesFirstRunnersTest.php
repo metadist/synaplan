@@ -54,6 +54,21 @@ final class ProjectFilesFirstRunnersTest extends TestCase
         self::assertArrayNotHasKey('search_results', $result->metadata);
     }
 
+    public function testAHeldBackSearchIsDoneEvenWhereNoSearchIsSetUp(): void
+    {
+        $brave = $this->createMock(BraveSearchService::class);
+        $brave->method('isEnabled')->willReturn(false);
+        $brave->expects(self::never())->method('search');
+
+        $result = $this->search($brave, $this->createMock(SearchQueryGenerator::class))->run(
+            new TaskNode('n1', Capability::WebSearch, [], ['query' => 'Kessler AG purchase risks']),
+            $this->context(self::QUESTION, self::PROJECT),
+        );
+
+        self::assertTrue($result->isSuccessful(), 'A failed step would skip the steps that answer from the files.');
+        self::assertSame(ProjectFilesFirst::NO_SEARCH, $result->text);
+    }
+
     public function testResultsFetchedBeforeThePlanAreNotHandedOnEither(): void
     {
         $brave = $this->createMock(BraveSearchService::class);
