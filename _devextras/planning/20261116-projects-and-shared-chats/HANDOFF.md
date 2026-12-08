@@ -1,5 +1,9 @@
 # HANDOFF — Projects and shared chats
 
+**Last updated 2026-12-08. Section 0 is the current state and wins over the
+German header below, which is from 2026-12-07: the next step is no longer
+PJ53 but finding 5 of the G33 walk (section 0, "Next, in this order").**
+
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
 mit Schrittkarten. Code-Stand: **PJ48–PJ51 sind gemergt** (PJ51 als #3492), dazu
@@ -92,10 +96,28 @@ is in English because text that leaves the chat is English from now on
   `PROJECTS.ENABLED=admins`. Detail and the browser walk: `STATUS.md`,
   "2026-12-08 — Projects can be on for admins only".
 
-Open: the pull request of branch `fix/projects-count-long-table`
-(finding 4: a project chat gets a short file whole, and the server counts
-its tables). Detail and the browser walk: `STATUS.md`, "2026-12-08 — A
-project chat counts over the whole table".
+- **#3560, a project chat counts over the whole table (merged
+  2026-12-08).** Finding 4: a short file comes whole, and the server
+  counts the tables. Detail and the browser walk: `STATUS.md`,
+  "2026-12-08 — A project chat counts over the whole table".
+
+- **#3561, docs: apps stay on, and a page of an app can be a source.**
+  A change of the plan, no code. §0 #43 and #45 are decided, #163 is new,
+  PJ75 is a new step, PJ16, PJ17 and PJ70 are adjusted (`00_master_plan.md`,
+  `03_contracts.md` §2.5, §6.2–§6.4a, `04_sprints.md`,
+  `02_journeys_and_ui.md` J-PJ-8 and J-PJ-8a, `06_release_plan.md`). This
+  handoff update is part of it.
+
+### Where the track stands
+
+- **In the code, flags off:** PJ48–PJ52, PJ54, and the G33 fixes for
+  findings 1, 2, 3, 4 and 6, plus the admin-only switch.
+- **Open before the switch-on:** findings 5, 7 and 8, then PJ53.
+- **Not built at all:** shared chats (PJ12, PJ16, PJ17 and their
+  neighbors), `AppUseCheck`, `BCHATAPPGRANTS`, PJ70, PJ75. The plan
+  describes them; no line of them is on `main`.
+- **Production:** every flag of this track is off. It stays off until the
+  owner says so.
 
 ### Next, in this order
 
@@ -107,9 +129,15 @@ The owner chose on 2026-12-08: close the gaps before the flags go on.
 2. **Findings 5, 7 and 8 of the G33 walk**, each its own step, all
    before the switch-on: short sources losing to long ones, group names
    in the project's language, the small list. Finding 4 (counting over a
-   long table) is the open pull request. Finding 5 now also covers: a
+   long table) is done (#3560). Finding 5 now also covers: a
    question about two tables gets no word of the one the search did not
-   return (`STATUS.md`, the finding 4 section).
+   return (`STATUS.md`, the finding 4 section). Seen on the walk: all 20
+   passages came from the long table, and the chat said the other file did
+   not exist. The idea put to the owner, not yet built: every file of the
+   project gets at least one place among the passages, and the chat is
+   told the project's list of files, so it can say "I did not read that
+   one" instead of "there is no such file". Tests first (G0), its own
+   branch off `main`, its own pull request.
 3. **PJ53** (section 9, item 3) after those. The migration that turns the
    flags on is ask-first.
 4. Web search, still open: the chat loop (`WebSearchTool`) and
@@ -122,6 +150,14 @@ The owner chose on 2026-12-08: close the gaps before the flags go on.
 6. The "project is full" sentence: nothing open. When a tool of the chat
    loop starts to store project files, it sends `project_full` itself
    (`STATUS.md`, that section).
+7. Changed in the plan on 2026-12-08, not built: connected apps stay on
+   in shared and project chats (§0 #43, #45), and a Notion page or a cloud
+   folder can be a project source (§0 #163, PJ75, PJ70). Both come after
+   the switch-on. The boss's word on #134 is owed before PJ75
+   (`STATUS.md`, "Apps stay on, and a page of an app can be a source").
+8. Open with the owner: §0 #46 is not ticked (asked on 2026-12-08, no
+   answer yet); the Open Knowledge Format note at PJ57 (above). Ask
+   again before the step that needs the answer; do not decide either.
 
 ### What to watch
 
@@ -129,14 +165,50 @@ The owner chose on 2026-12-08: close the gaps before the flags go on.
   reads files in slices and would miscount a table again (finding 4).
   Before `LOOP.ENABLED` is turned on, `read_document` hands out the
   server's counts (`ProjectTableCounts`). The owner's word, 2026-12-08.
+- **What the table counts do not cover.** Only tables among the files the
+  search returned for the question, at most 3 files and 5 sheets each. A
+  file read in part, a sheet whose rows were cut, a text over 4 MB and a
+  column with ambiguous numbers are not counted, and the chat is told
+  nothing rather than a guess. A line of totals is left out: a formula
+  over several rows, or a typed last line whose cells are each empty, a
+  total word, or the sum of the column (`TableCounter::endsWithTotals`).
+  A typed total that is wrong is counted as a row. Do not loosen these
+  rules to make a case pass: a count handed on as exact must be exact.
+- **Apps in shared chats are a security step, not a setting.** With
+  apps on by default (§0 #43), the rule that carries the safety is: an
+  app acts only on the request of its own owner, in that person's own
+  message, and never because of text another member, a file or a tool
+  result put into the chat. The model still reads the whole chat, so the
+  check sits on the server (`AppUseCheck`, PJ16), not in the prompt. Do
+  not build PJ16 or PJ17 without it and its tests. Known limit, stated
+  in `03_contracts.md` §6.3: once the owner asked for the app, another
+  member's text can still colour what is looked up in it. Writes always
+  need the owner's approval in a shared chat.
+- **Sources from apps reuse what exists.** `NotionWatch` /
+  `NotionWatchService` (follows a page, checks every 15 minutes, on
+  `main` since #2625) and `CloudWatch` already do the fetching. PJ75 and
+  PJ70 hang a project on them; do not write a second poller. An MCP
+  server is per user (`McpServerConfig.BUSERID`), so a source one member
+  adds is fetched with that member's connection only, and every member
+  reads the copy; the dialog says so first (`03_contracts.md` §6.4a).
 - **Merging.** On 2026-12-08 the owner allowed merging #3532 and #3534
   without a reviewer, and later the same day #3537, #3539, #3542 and
   #3543, each with **All Checks Passed** green. That word covered those
   pull requests only. Every later one is merged by the owner unless the
-  owner says otherwise for it.
+  owner says otherwise for it. The same day the owner allowed #3560 and
+  #3561 to be merged with admin rights and without a review, again for
+  those two only. Before adding a commit to a branch, check that its pull
+  request is still open (`gh pr view <n> --json state`); a merged one
+  means a new branch and a new pull request.
 - **Copilot reviews again.** It reviewed #3551 and left two threads.
   Every thread gets a reply and is resolved; when it answers "unable to
-  review", report it and wait for the checks.
+  review", report it and wait for the checks. On #3560 it left no review
+  at all; that was reported to the owner, who merged on the green checks.
+- **A cancelled E2E job is not a red test.** On #3560 "E2E Tests
+  (firefox)" was cancelled while it installed the browser's system
+  packages. That is the runner; `gh run rerun <id> --failed` and wait.
+  Read the log before a re-run: a failing test is fixed, never re-run
+  until it passes.
 - **Multi-task routing is on by default** (`MULTITASK.ROUTING_ENABLED`
   = 1). A fix that works with routing off can be dead in production; the
   on-request web search was. Test with the seeded default.

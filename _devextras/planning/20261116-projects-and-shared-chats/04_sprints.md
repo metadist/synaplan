@@ -549,8 +549,12 @@ writing into calendars (§0 #103).
 - **Tests first:** the injection corpus (20 cases: planted orders, indirect
   asks, orders inside a file, orders inside a tool result) → zero
   unasked calls; another member's app is never in the tool list; a write
-  asks even with "always allow"; a grant is gone when the member leaves.
-- **Do:** `BCHATAPPGRANTS`; the tool list from the sender's grants;
+  asks even with "always allow"; a member's app is in their own tool
+  list without any switch; the owner of the chat cannot switch it; the
+  member's own "off" for this chat holds; a row is gone when the member
+  leaves.
+- **Do:** `BCHATAPPGRANTS` (a row is the member's own off or scope, §0
+  #43); the tool list from the sender's apps;
   `AppUseCheck`; the approval override; `apps_used`; the endpoints. Works
   with the loop on and, with the loop off, for the document and planner
   paths that call apps today.
@@ -561,7 +565,8 @@ writing into calendars (§0 #103).
 - **Goal:** J-PJ-8 in the browser.
 - **Reads:** `ToolsDropdown.vue`, `apps/catalog.ts`.
 - **Do:** "My apps in this chat" in the plus menu, shown only in a shared
-  chat; app marks in the member list; the chip.
+  chat, every switch on from the start (§0 #43); app marks in the member
+  list; the chip.
 - **Tests first:** Playwright with two accounts and a stub MCP server.
 - **Exit:** the five bullets.
 
@@ -1316,6 +1321,29 @@ spike comes before each connector.
   project file can be copied there. Built on the copy and the watched
   folders of roadmap row 9, with no second WebDAV path.
 - **Needs:** row 9 on `main`, PJ50.
+- **Added 2026-12-08 (§0 #163):** the folder or file is chosen in "Add
+  source", next to files, links and text; `03` §6.4a.
+
+### PJ75 — a Notion page as a project source
+
+- **Goal:** §0 #163 and `03` §6.4a for Notion: "Add source → From Notion"
+  lists recently viewed pages and favorites, searches, takes a link; each
+  chosen page is a project file that the existing page watch keeps
+  current. Nothing is said in a chat.
+- **Reads:** `NotionWatchService`, `NotionPageIndexer`, `NotionGateway`,
+  `PollNotionWatchesCommand`, `ProjectSourceService`, `AddSourceDialog.vue`.
+- **Tests first:** a watch whose target is a project the person does not
+  belong to is refused; a changed page replaces the copy and no second
+  file appears; removing the source removes copy and watch; a full project
+  refuses with the project's own sentence; another person's connection is
+  never used for a refresh.
+- **Do:** the picker endpoints; a project as the target of a watch; the
+  source row with origin, last refresh and reason; a limit per project and
+  slower checks for quiet pages; "Refresh now".
+- **Needs:** PJ53. Ask first: the schema, if the watch needs a column.
+  The boss's word on #134 before the first line.
+- **Not here:** the sentence for a shared project and what happens when
+  the adder leaves come with shared projects (PJ62).
 
 ### PJ71 — "Save to project" in the Outlook add-in
 

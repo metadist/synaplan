@@ -2041,6 +2041,33 @@ read. A step of its own.
   config change is asked first.
 - Findings 4, 5, 7 and 8 of the G33 walk all block the switch-on.
 
+## 2026-12-08 — Apps stay on, and a page of an app can be a source
+
+Decided with the owner on 2026-12-08. Plan only; no product code.
+
+- **Apps are on (§0 #43, changed).** A member's own connected apps work in
+  a shared chat and in a project chat without a switch. The owner of the
+  chat or project cannot forbid them. The app's owner can switch their own
+  app off for a chat; the installation's admin keeps today's switches.
+- **What makes that safe (§0 #45, now agreed).** The model that answers
+  sees the whole chat and can be talked into calling an app. The call is
+  caught in code, and `AppUseCheck` sees only the sender's own message of
+  this turn. #44, #46 and #47 stay as written; #46 is still not ticked.
+- **Known limit, unchanged.** Once the sender asked for the app, another
+  member's text can still colour what is looked up. The chip on the answer
+  shows it.
+- **Sources from apps (§0 #163, new).** A Notion page (PJ75) or a cloud
+  folder (PJ70, already planned) is chosen in "Add source". Both reuse a
+  watch that exists; the Notion page watch has been on `main` since
+  2026-10-27 (#2625) and was not built for projects. Contract: `03` §6.4a.
+  Journey: J-PJ-8a.
+- **Nothing of this is built.** `AppUseCheck`, the per-chat row and shared
+  chats are PJ16 and PJ17. Today a project chat of one person uses that
+  person's apps as any chat does.
+- **Open.** The boss's word on #134 for Notion pages as sources. Whether
+  Synaplan's Notion connection sees the list of recent pages was read from
+  the tool description of Notion's hosted server, not tried.
+
 ## 2026-12-08 — The chat says once that its project is full
 
 Branch `feat/projects-full-notice`. The backend already marked the message
