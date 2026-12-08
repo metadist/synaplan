@@ -183,9 +183,15 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
         }
     }
 
-    public function testEveryGroupPolicyKeyWithoutAProbeIsStillAPolicyKey(): void
+    public function testEveryGroupPolicyKeyWithoutAProbeIsStillAPolicyKeyWithoutOne(): void
     {
         self::assertSame([], array_values(array_diff(array_keys(self::NO_GROUP_PROBE), PolicyAllowList::FEATURE_KEYS)));
+
+        $probedSince = array_values(array_filter(
+            array_keys(self::NO_GROUP_PROBE),
+            static fn (string $key): bool => isset(self::PROBES[self::adminSwitchStoredAt($key) ?? '']),
+        ));
+        self::assertSame([], $probedSince, 'These keys have a member probe now; drop them from NO_GROUP_PROBE.');
     }
 
     /**

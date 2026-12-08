@@ -7,9 +7,9 @@ import type { ConfigSchema } from '@/services/api/adminConfigApi'
 /**
  * A switch in System configuration reaches the server: the click on a
  * section's switch ends as the PUT the backend stores. ConfigField, the
- * section body, useSystemConfig and the API client run as they ship; only
- * the HTTP call itself is faked. AdminSwitchReachesMembersTest picks up from
- * that request on the server.
+ * section body, useSystemConfig and adminConfigApi run as they ship; httpClient
+ * is faked, so the answers below skip its response parsing.
+ * AdminSwitchReachesMembersTest picks up from that request on the server.
  */
 
 const { httpClient, reload, success, showError } = vi.hoisted(() => ({

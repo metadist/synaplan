@@ -193,7 +193,8 @@ These ledgers only shrink. Do not add a row to hide a new violation.
   outside `/admin` goes into `AdminRoutesRequireAdminTest::ADMIN_ONLY_ELSEWHERE`.
 - **Admin switches.** A new boolean setting gets a member probe in
   `AdminSwitchReachesMembersTest` or a reason it has none. A new group policy
-  switch goes into `FeatureFlagChainTest`.
+  switch goes into `FeatureFlagChainTest`, and into
+  `AdminSwitchReachesMembersTest` through a probe or a `NO_GROUP_PROBE` reason.
 - **Routing snapshots.** Changes to `MessageClassifier`, `MessageSorter`, or
   the sorter response drift `backend/tests/Characterization/`. Re-record
   with `UPDATE_ROUTING_SNAPSHOTS=1` and review every line.
