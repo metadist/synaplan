@@ -114,6 +114,11 @@ The owner chose on 2026-12-08: close the gaps before the flags go on.
 6. The "project is full" sentence: nothing open. When a tool of the chat
    loop starts to store project files, it sends `project_full` itself
    (`STATUS.md`, that section).
+7. Changed in the plan on 2026-12-08, not built: connected apps stay on
+   in shared and project chats (§0 #43, #45), and a Notion page or a cloud
+   folder can be a project source (§0 #163, PJ75, PJ70). Both come after
+   the switch-on. The boss's word on #134 is owed before PJ75
+   (`STATUS.md`, "Apps stay on, and a page of an app can be a source").
 
 ### What to watch
 

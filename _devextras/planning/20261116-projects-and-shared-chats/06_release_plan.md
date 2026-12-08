@@ -302,6 +302,7 @@ after its own gate. The order below is the proposal; demand decides.
 | PJ68 🔒 | A project linked to an OpenProject project | ota-candidate | PJ67, #149 | G45 |
 | PJ69 | Vikunja as an optional companion (compose profile, chart) | no-app-impact | PJ66, #143, ask first: Docker and chart | walked on Docker and Kubernetes |
 | PJ70 | A cloud folder linked to a project (WebDAV, roadmap row 9) | ota-candidate | row 9 | its own gate |
+| PJ75 | A Notion page as a project source (the existing page watch) | ota-candidate | PJ53, #163; #134 answered | its own gate |
 | PJ40, PJ41 🔒 | Forward mails to a project; share from the phone | ota / store | §0 #91, #105 | G15 |
 | PJ71 | "Save to project" in the Outlook add-in (`Synamail`, own PR there) | — | PJ49 | walked in Outlook |
 | PJ72 | Contacts of a project, with vCard and CSV in and out | ota-candidate | PJ20, #149, #150 | its own gate |

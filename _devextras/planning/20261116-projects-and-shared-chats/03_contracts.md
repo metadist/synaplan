@@ -291,9 +291,13 @@ amount for others.
 | `BSOURCE` | varchar(16) | `connection` (`BCONNECTIONS`) \| `mcp` (`BMCPSERVERS`) |
 | `BREFID` | bigint | row in that table |
 | `BSCOPE` | json null | §6.4; null = the whole connection |
+| `BON` | tinyint, default 1 | 0 = the member switched this app of theirs off for this chat |
 | `BCREATED` | datetime | |
 
-Unique on (`BCHATID`, `BUSERID`, `BSOURCE`, `BREFID`). A row means "on".
+Unique on (`BCHATID`, `BUSERID`, `BSOURCE`, `BREFID`). No row means
+"on, the whole connection" (§0 #43, changed 2026-12-08). A row holds the
+member's own choice for this chat: off, or a narrower scope. Only the
+member whose app it is writes the row.
 Rows are deleted when the member leaves, the share ends or the connection
 is removed.
 
@@ -570,15 +574,20 @@ member's own budget; nobody pays for someone else.
 | Memory extraction | skipped |
 | Digests (`app:digest:run`) | the chat is excluded |
 | "Most recent other chat" tail | a shared chat is never the source and never gets one |
-| Connected apps | off unless granted, §6.3 |
+| Connected apps | on for their owner, used only when the owner's own message asks, §6.3 |
 | "Always allow" for writes | ignored, §6.3 |
 
 ### 6.3 Apps
 
 ```
 tools of a turn = the base tools
-                + for every grant of the SENDER in this chat: that app's tools, scoped
+                + for every app of the SENDER that the sender did not switch off
+                  in this chat: that app's tools, scoped
 ```
+
+There is no switch to turn on (§0 #43). The owner of the chat or of the
+project has no say over a member's apps. A switch of the installation
+(the app or the connector turned off by the admin) holds as in any chat.
 
 Another member's app is never in the list. That is the wall.
 
@@ -616,6 +625,38 @@ card read-only.
 | Dropbox | none; no read path exists | — |
 | Notion | `{"pages": ["id", …]}` — fetch only, search off, a fetched page must be one of them or have one as ancestor | after PJ18 |
 | Other MCP servers | none in v1 | — |
+
+### 6.4a A source from a connected app (§0 #163)
+
+| App | What is chosen | Kept current by | Step |
+| --- | -------------- | --------------- | ---- |
+| Notion | pages, one row each; sub-pages are chosen on their own | `NotionWatch` with the project's folder as its target; the page is fetched with the adder's connection, and a newer `page_last_edited_at` replaces the copy | PJ75 |
+| Nextcloud, OpenCloud, ownCloud | a folder or a file | the watched folders of roadmap row 9 | PJ70 |
+| WebDAV without the cloud app, Dropbox | nothing | — (Dropbox has no read path) | — |
+| Other MCP servers | nothing in this step; later the server's MCP resources | — | §9 |
+
+- **The copy is a project file.** Search, "the whole file", the server's
+  table counts, the file limit of the project and "the project is full"
+  hold for it as for an upload. Its row names where it came from, when it
+  was last refreshed, and the reason when a refresh fails.
+- **Whose account.** The target must be a project the person owns or is a
+  member of; the check is on the server. Every refresh runs with the
+  adder's connection. No other member's app is touched, ever.
+- **In a shared project** the dialog says before the source is added that
+  every member will read the copy. When the adder leaves the project or
+  disconnects the app, the copy stays and its row says "no longer
+  refreshed"; the adder can remove their sources.
+- **Removing the source** removes the copy and its watch.
+- **Checking.** A page is looked at every 15 minutes today, and a person
+  has at most 20 followed pages. For sources the limit counts per project,
+  a page that did not change for days is looked at less often, and the row
+  has "Refresh now". The numbers are fixed in PJ75.
+- **Picking a Notion page.** The dialog lists the person's recently viewed
+  pages and favorites, has a search, and takes a pasted link. Notion has
+  no list of every page of a workspace, and sorting by last edit and a
+  search by title only are tied to its Business plan, so the dialog does
+  not depend on them. PJ75 first checks that Synaplan's connection sees
+  the list tool.
 
 ### 6.5 What an answer records
 

@@ -150,10 +150,12 @@ sentence; inside a run the answer wraps up with what it has.
 
 ### J-PJ-8 — Ben's Notion, only for Ben
 
-1. Composer → plus menu → "My apps in this chat". All switches are off. One
-   line says: "Only your own messages can use your apps."
-2. Ben switches Notion on. Ana sees nothing change in her menu; in the
-   member list Ben has a small Notion mark.
+1. Composer → plus menu → "My apps in this chat". Ben's connected apps are
+   listed and on; he did not have to switch anything (§0 #43, changed
+   2026-12-08). One line says: "Only your own messages can use your apps."
+2. Ana has no switch for Ben's apps, and neither has the owner of the
+   project. In the member list Ben has a small Notion mark. Ben can switch
+   his own Notion off for this chat.
 3. Ben: "What did I note about the worktop in Notion?" The answer carries a
    chip: "Contains data from Ben's Notion".
 4. Ana: "What is in Ben's Notion about the worktop?" The answer: it cannot
@@ -162,9 +164,29 @@ sentence; inside a run the answer wraps up with what it has.
    pages." Ben later asks about the weather. Notion is not touched.
 
 - **Found:** composer plus menu.
-- **Undo:** switch off; leaving the chat switches everything off.
+- **Undo:** Ben switches his own app off for this chat; leaving the chat
+  ends its use there.
 - **Must survive:** G8 and G9 of the master plan; a write ("add this to my
   Notion page") always asks Ben first.
+
+### J-PJ-8a — A Notion page as a source (after the switch-on)
+
+1. Project → Files → "Add source" → "From Notion". The pages Ana viewed
+   last and her favorites are listed at once; a search field finds any
+   other page; a pasted Notion link works too.
+2. Ana ticks two pages and adds them. Two rows appear, "Reading…", then
+   each with "From Notion" and when it was last refreshed.
+3. She asks in a project chat about the page. The answer cites it like any
+   project file. She never mentioned Notion in the chat.
+4. She edits the page in Notion. Within the checking time the row shows the
+   new time; "Refresh now" does it at once.
+5. In a shared project the dialog says first: "Everyone in this project
+   will be able to read these pages."
+
+- **Found:** "Add source" in the project's Files.
+- **Undo:** remove the source; the copy goes with it.
+- **Must survive:** only Ana's own connection is used; a sub-page is not
+  added unless she ticks it; a full project says so (§0 #163, `03` §6.4a).
 
 ### J-PJ-9 — A shared project remembers who wants what
 
@@ -702,8 +724,8 @@ Folded when done: `Worked 24 min · 31 sources · 6 files read  ▾`.
  My apps in this chat
  Only your own messages can use your apps.
   Notion           ( ●)   Only these pages ▸
-  Nextcloud        (○ )
-  Microsoft 365    (○ )
+  Nextcloud        ( ●)
+  Microsoft 365    ( ●)
 ```
 
 ### 3.8a Mail preview
