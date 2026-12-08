@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Plugin\CastingData;
+namespace App\Tests\Plugin\CastingData;
 
 use App\Service\Security\HostResolver;
 use App\Service\Security\SsrfGuard;
