@@ -50,6 +50,23 @@ function extractPlainFromMultipart(decoded: string): string {
   return decoded
 }
 
+/**
+ * Subject header with its RFC 2047 encoded words (=?utf-8?Q?…?=, =?utf-8?B?…?=)
+ * decoded. Symfony Mailer always encodes as UTF-8.
+ */
+export function subjectOf(msg: MailHogMessage): string {
+  const raw = msg.Content?.Headers?.Subject ?? []
+  const value = (Array.isArray(raw) ? raw.join(' ') : raw)
+    .replace(/\r?\n[ \t]+/g, ' ')
+    // Only the space between two encoded words is not part of the text.
+    .replace(/(\?=)\s+(?==\?)/g, '$1')
+  return value.replace(/=\?[^?]+\?([QqBb])\?([^?]*)\?=/g, (_, encoding: string, text: string) =>
+    encoding.toUpperCase() === 'B'
+      ? Buffer.from(text, 'base64').toString('utf8')
+      : Buffer.from(decodeQP(text.replace(/_/g, ' ')), 'latin1').toString('utf8')
+  )
+}
+
 /** Quoted-printable decode (Symfony Mailer sends HTML as QP). */
 export function decodeQP(s: string): string {
   const noSoft = s.replace(/=\r?\n/g, '')

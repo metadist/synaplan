@@ -7,14 +7,16 @@ namespace App\Service\SavedTask;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\SavedTask;
+use App\Entity\User;
 use App\Repository\ChatRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Posts what the steps after a pause produced into the task's chat. The
- * person may have closed the window long ago, so the chat is where they find
- * it. Best effort: a failed post is logged and never undoes the run.
+ * Hands what the steps after a pause produced to the person. The person may
+ * have closed the window long ago, so the result goes into the task's chat,
+ * and by mail when the task chose email, as it does for a run that never
+ * paused. A failed chat post is logged and never undoes the run.
  */
 final readonly class SavedTaskResumeReply
 {
@@ -22,7 +24,22 @@ final readonly class SavedTaskResumeReply
         private ChatRepository $chats,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
+        private SavedTaskResultMail $resultMail,
     ) {
+    }
+
+    /**
+     * Mails the result when the task chose email. Returns why it should have
+     * gone out and did not.
+     *
+     * @param array<string, mixed> $assembled the resumed plan's result
+     * @param string               $report    the research report, when the pause was a research step
+     */
+    public function mail(SavedTask $task, User $user, array $assembled, string $report = ''): ?string
+    {
+        $content = is_string($assembled['content'] ?? null) ? trim($assembled['content']) : '';
+
+        return $this->resultMail->deliver($task, $user, '' !== $content ? $content : $report);
     }
 
     /**

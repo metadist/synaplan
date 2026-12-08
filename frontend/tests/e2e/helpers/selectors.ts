@@ -715,6 +715,8 @@ export const selectors = {
     /** One card per task; rendered on /tasks and inline on the prompt editor */
     card: '[data-testid="saved-task-card"]',
     runNow: '[data-testid="btn-run-now"]',
+    /** "Where the result goes" on the card: the run mails its reply to the owner */
+    deliveryEmail: '[data-testid="btn-delivery-email"]',
     delete: '[data-testid="btn-delete-saved-task"]',
     /** Only rendered once the task has a chat (i.e. after it has run at least once) */
     showResults: '[data-testid="btn-show-results"]',

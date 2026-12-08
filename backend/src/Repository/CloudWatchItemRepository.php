@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\CloudWatch;
 use App\Entity\CloudWatchItem;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -91,12 +92,17 @@ class CloudWatchItemRepository extends ServiceEntityRepository
     public function due(int $cutoff): array
     {
         /** @var list<CloudWatchItem> $rows */
+        // Files of a paused or stopped watch wait for it; left in, they would
+        // fill every batch and no other watch's files would come through.
         $rows = $this->createQueryBuilder('i')
+            ->innerJoin(CloudWatch::class, 'w', 'WITH', 'w.id = i.watchId')
             ->where('i.state = :waiting')
             ->andWhere('i.reason IS NULL')
             ->andWhere('i.updated <= :cutoff')
+            ->andWhere('w.state = :active')
             ->setParameter('waiting', CloudWatchItem::STATE_WAITING)
             ->setParameter('cutoff', $cutoff)
+            ->setParameter('active', CloudWatch::STATE_ACTIVE)
             ->setMaxResults(100)
             ->getQuery()
             ->getResult();

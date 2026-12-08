@@ -442,7 +442,7 @@ final readonly class SavedTaskService
                 $config['hmacSecret'] = $existing['hmacSecret'];
             }
         }
-        $task->setTrigger($type, $config);
+        $task->setTrigger($type, $this->delivery->keepChoice($task, $config));
     }
 
     private function randomToken(): string
