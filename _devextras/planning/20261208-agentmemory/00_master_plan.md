@@ -48,7 +48,7 @@ menu entry, and every new route answers 404.
 | 8 | **Install paths in this plan.** Recommended: the developer stack (`make up`, `install.sh` try mode), self-hosted servers (`install.sh` server mode, `deploy/`) and the `synaplan` chart. Quickstart, Coolify, Umbrel and CasaOS come later. | ☐ open |
 | 9 | **API key scopes.** Recommended: `agentmemory:read` and `agentmemory:write`. Legacy full-access keys do not inherit them, as with `hub:*` and `compute:run`. | ☐ open |
 | 10 | **CI.** The journeys need AgentMemory in the E2E stack. Recommended: a profile in `docker-compose.test.yml` that only the `@agentmemory` specs start. `@minimal` keeps proving that nothing is there without it. CI configuration needs the owner. | ☐ open |
-| 11 | **Purge intent on account deletion** (§6.5). AgentMemory holds the only copy of these entries, so the request to delete them must survive a failure after the commit. (a) A small table `BAGENTMEMORYPURGES` (user id, requested at, attempts), written in the deletion transaction. It is a schema change, so the owner decides. (b) No new table: the audit entry `agentmemory.erase_requested` in the same transaction, and the sweep looks for requests that have no `agentmemory.erased` yet. Recommended: (a); the audit log stays a log. | ☐ open |
+| 11 | **Purge intent on account deletion** (§6.5). AgentMemory holds the only copy of these entries, so the request to delete them must survive a failure after the commit. (a) A small table `BAGENTMEMORYPURGES` (scope, server address, encrypted secret reference, requested at, attempts), written in the deletion transaction. It is a schema change, so the owner decides. (b) No new table: the audit entry `agentmemory.erase_requested` in the same transaction, recording the scope and the server address, and the sweep looks for requests that have no `agentmemory.erased` yet. An audit entry cannot hold a secret, so under (b) a request waits until its server is connected again. Recommended: (a); the audit log stays a log. | ☐ open |
 | 12 | **A server the operator already runs.** Synaplan reaches AgentMemory only through an address and a secret, so an existing server can replace the container (§4.6, W3). Recommended: allowed on all three install paths and from the admin tab; `https://` required off the machine; every person's scope carries an installation id, so two installs on one server never mix; the admin tab names the server and says that everyone with its secret can read the entries Synaplan stores there; the console only where that server's viewer is reachable. | ☐ open |
 
 ## 1. What AgentMemory is
@@ -216,17 +216,24 @@ agentmemory:
   # GET /agentmemory/livez.
 ```
 
-- Backend, worker and scheduler get `AGENTMEMORY_SECRET: ${AGENTMEMORY_SECRET:-}`.
-  Their start command exports `AGENTMEMORY_URL=http://agentmemory:3111` when
-  `COMPOSE_PROFILES` contains `agentmemory`, the way `local-ai` sets
-  `OLLAMA_BASE_URL` (`docker-compose.yml`, lines 485–487). The profile stays
-  the one switch.
+- Compose uses the project `.env` only to fill `${…}` in the compose files;
+  the app services load `backend/.env`. So backend, worker and scheduler get
+  all four values explicitly: `AGENTMEMORY_URL: ${AGENTMEMORY_URL:-}`,
+  `AGENTMEMORY_SECRET: ${AGENTMEMORY_SECRET:-}`,
+  `AGENTMEMORY_CONSOLE_UPSTREAM_ADDR: ${AGENTMEMORY_CONSOLE_UPSTREAM_ADDR:-}`
+  and `AGENTMEMORY_CONSOLE_HOST: ${AGENTMEMORY_CONSOLE_HOST:-}`. The *connect*
+  answer (§4.6) writes them to the project `.env` and reaches the app this way.
+- For the bundled service, the start command exports
+  `AGENTMEMORY_URL=http://agentmemory:3111` when `COMPOSE_PROFILES` contains
+  `agentmemory` and `AGENTMEMORY_URL` is empty, the way `local-ai` sets
+  `OLLAMA_BASE_URL` (`docker-compose.yml`, lines 485–487). An address given
+  explicitly always wins.
 - The boot page lists the companion (`agentmemory=agentmemory:3111` in
   `BOOT_STATUS_COMPANIONS`) with a block that names the on and off commands
   (`_docker/frontend/boot-status/`).
-- `.env.example` gets both keys, empty. That also keeps
-  `scripts/check-project-env.sh` quiet about them: it never reports a name
-  listed there. The CI overlay
+- `.env.example` gets `SYNAPLAN_AGENTMEMORY` and the four values, empty. That
+  also keeps `scripts/check-project-env.sh` quiet about them: it never reports
+  a name listed there. The CI overlay
   (`docker-compose.minimal.yml`, `backend/.env.minimal`,
   `scripts/minimal-module-env.sh`) keeps `AGENTMEMORY_URL` empty, so
   `app:modules:list --assert-none-configured` stays green.
@@ -243,8 +250,10 @@ agentmemory:
 
 ### 4.3 Self-hosted server (AM2)
 
-- `deploy/compose.yaml` gets the service under the profile. `x-app-command`
-  exports `AGENTMEMORY_URL` from the profile list, as it does for `compute`.
+- `deploy/compose.yaml` gets the service under the profile.
+  `x-app-environment` passes the four values of §4.1 to every app role.
+  `x-app-command` exports the bundled `AGENTMEMORY_URL` from the profile list
+  only when no address is set, as it does for `compute`.
 - `deploy/scripts/lib.sh` gets `ensure_agentmemory_secret` next to
   `ensure_compute_token`: `openssl rand -hex 32` into
   `deploy/data/agentmemory.secret` (mode 0600), read by the app and the
@@ -365,6 +374,9 @@ W1 this way, from a container.
   through the admin form, because Caddy reads the environment.
 - **License.** Synaplan ships no part of the Elastic License engine in this
   mode; whoever runs the server runs it under that license (§0 #1).
+- **Changing the server.** Entries stay on the server that holds them;
+  Synaplan does not move them. Pending purges keep going to the server they
+  were made for (§6.5), and the status row lists them until they close.
 - **Deletion and backups.** The purge of §6.5 is the same. The server's own
   backups and retention are the operator's.
 
@@ -532,8 +544,19 @@ V2 and 320 px.
    uses the entry, and an *Agent memory* chip opens it.
 4. Account menu → Memories → **Agent memory**: the entry with its source
    (agent and project) and date, **Delete** with an Undo toast, **Export**.
-5. To stop: delete entries, revoke the key, or an administrator removes her
-   group. Chat and tools stop at the next call, and the tab disappears.
+5. Stopping has three different meanings, and the copy says which one a
+   control does:
+   - **Her entries.** **Delete** or **Delete all** removes what is stored. Her
+     agents can still save new entries.
+   - **One agent.** Revoking its key stops that agent at its next call. Chat
+     recall, her other keys and the tab stay.
+   - **The feature.** An administrator removes her group or turns agent memory
+     off. Chat recall, the tools and the tab stop at the next call. Stored
+     entries stay until she or an administrator deletes them, and the memories
+     export still includes them.
+
+   Her memories switch in the settings stops recall in chat only; her agents
+   can still save.
 
 **J-AM-2, an administrator (AM1, AM3, AM4).** Install with *yes* → Admin →
 System status shows AgentMemory running → AI infrastructure → Agent memory →
@@ -613,14 +636,25 @@ same entries.
   database transaction.
 - So `AgentMemoryEraser` (`UserDataEraserInterface`, `covers(): []`) writes the
   purge intent inside the deletion transaction (§0 #11). After the commit it
-  dispatches `PurgeAgentMemoryForUser(userId)`, and a scheduler sweep every ten
-  minutes picks up every intent still open. The handler pages through
+  dispatches `PurgeAgentMemoryForUser(intentId)`, and a scheduler sweep every
+  ten minutes picks up every intent still open. The handler pages through
   `GET /agentmemory/memories?agentId=…` and forgets each id. It is idempotent,
   closes the intent only when the list is empty, and then records
   `agentmemory.erased`. AgentMemory being down delays the purge; it does not
   skip it.
+- An intent is bound to the server that holds the entries. It records the
+  person's scope (`agentId`), the server's address and a reference to the
+  secret that was valid then (stored encrypted, like the secret of the admin
+  form). The handler purges there, never on the server connected now. Without
+  that binding, an operator who connects a new server while the old one is
+  down would let the new server's empty list close the intent, and the old
+  server would keep the entries. While intents for an earlier server are open,
+  the status row lists them. An administrator can close one by hand, with an
+  audit entry, when that server is gone for good.
 - AM5 tests the recovery: the dispatch after the commit fails, and the sweep
-  still purges. `UserErasureCoverageTest` gets the eraser in its order.
+  still purges; the server is replaced while an intent is open, and the intent
+  still purges the old server and stays open while that server is down.
+  `UserErasureCoverageTest` gets the eraser in its order.
 - The memories export (`GET /api/v1/user/memories/export`) gains an
   `agentMemory` section.
 - Whether `forget` also removes earlier versions, audit entries and index terms
@@ -639,7 +673,7 @@ request as the code they describe.
 | AM2 | `feat: optional AgentMemory on self-hosted servers` — `deploy/compose.yaml`, secret file, `install.sh` server mode with *connect*, backup, restore, update | synaplan | `no-app-impact` | deploy tests; a fresh server install walked | AM1 |
 | AM3 | `feat: choose who can use agent memory` — settings and seeder (installation id included), `PolicyAllowList`, admin tab with the form for an existing server and **Test connection**, routes, audit, runtime flag, Keycloak dev group | synaplan | `ota-candidate` | `FeatureFlagChainTest`, `AdminSwitchReachesMembersTest`, `AdminRoutesRequireAdminTest`; the `http://` rule of §4.6; Vitest; J-AM-2 up to the group; `npm run test:e2e:oidc` | AM1 |
 | AM4 | `feat: open the AgentMemory console from the admin area` — console session, Caddy route, authorize endpoint, Vite proxy, button | synaplan | `ota-candidate` | PHPUnit: authorize with an expired access cookie and a live console cookie answers 204; without the console cookie, or with an API key or query token, 401; the console session ends on sign-out, *Log out everywhere*, password reset, lock, deletion and loss of administrator rights. E2E: the console opens without a secret form; a non-administrator gets 403 from **Open console** and no console; an install without the module answers 404. `make test-e2e-full` (the Caddyfile ships in the image) | AM3, §0 #7 |
-| AM5 | `feat: see, export and delete your agent memory` — client, routes, tab, eraser, export | synaplan | `ota-candidate` | `RouteAccessProbe`, `UserErasureCoverageTest`; a failed dispatch after the commit is still purged by the sweep; E2E; U1 checked | AM3, §0 #11 |
+| AM5 | `feat: see, export and delete your agent memory` — client, routes, tab, eraser, export | synaplan | `ota-candidate` | `RouteAccessProbe`, `UserErasureCoverageTest`; a failed dispatch after the commit is still purged by the sweep; an intent still purges the server it was made for after the connection changes; E2E; U1 checked | AM3, §0 #11 |
 | AM6 | `feat: agent memory as a chat source` | synaplan | `ota-candidate` | E2E chip journey; Vitest for the marker | AM5, §0 #5 |
 | AM7a | `refactor: tool contributors for the MCP server` | synaplan | `backend-only` | size ratchet does not grow | — |
 | AM7b | `feat: agent memory tools for coding agents` — tools, scopes, Apps → Claude Code copy | synaplan | `ota-candidate` | MCP and scope tests; redaction corpus (no credential reaches AgentMemory); J-AM-1 walked | AM5, AM7a, §0 #4, #9 |
