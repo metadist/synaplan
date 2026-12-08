@@ -2154,3 +2154,66 @@ exactly what "off" gives.
 owner says so (PJ53 is ask-first). There is no admin screen for the
 switch; it is set in the row or the variable.
 
+
+## 2026-12-08 — A project chat counts over the whole table
+
+Finding 4 of the G33 walk. Decided with the owner on 2026-12-08: the
+server counts, in the same pull request as "a short file comes whole". No
+schema change, no new dependency.
+
+- **The cause.** The classic chat path hands the model the 20 best pieces
+  of the search. In a project with several files not every piece of a
+  table arrives, and the pieces overlap by a row. A count from pieces is
+  a guess.
+- **A short file comes whole.** `ProjectWholeFiles` replaces the pieces of
+  the person's own file in the project's folder by the whole stored text,
+  best-scored file first, up to 24,000 characters a file and 48,000 in
+  all. The source is marked "the whole file"; pieces of a file that did
+  not fit are marked "a part of the file", with the rule not to count
+  from parts (`KnowledgeContextFormatter`).
+- **Whole was not enough.** With all 400 rows in view once, the model
+  still answered 217 where 214 is right. So the server counts.
+- **The server counts.** `ProjectTableCounts` adds a block "Tables counted
+  by the server" for the tables among the found files, at most 3 files,
+  best first, whatever their size: rows, how often each value stands in a
+  column with at most 12 different values, how often two such values
+  stand in one row, and sum, smallest and largest of a column of numbers
+  (`TableCounter`). `TableTextReader` reads the stored text: separated
+  text of a csv, tsv or txt file (every line the same width, a first line
+  of names), and the sheets of a spreadsheet as `StructuredTextExtractor`
+  writes them.
+- **When it does not count.** A text that was only partly read
+  (`ReadingNote`), a sheet cut at `OFFICE_TEXT_MAX_ROWS`, a text over
+  4 MB, a column whose numbers can be read two ways (`1.234`, or comma and
+  dot decimals mixed). A line of totals in a spreadsheet (a formula over
+  several rows) is left out, so that a sum is not added twice.
+- **Who is counted.** Only the person's own files in this project's
+  folder; a shared row, another folder and a chat outside a project get
+  nothing (`ProjectPassage`).
+
+| Walked, local, project "50. Geburtstag" with three tables | Before | Now |
+| --- | --- | --- |
+| Guest list, 120 rows: accepted / of those vegetarian (72 / 16) | wrong with other files in the project | 72 / 16 |
+| Suppliers, 400 rows: active / active and organic (214 / 69) | 217 with the whole file in view | 214 / 69 |
+| Customers, 2,000 rows: active / active and organic (972 / 309) | "I only see parts" | 972 / 309 |
+| The same question in a chat without a project | no project file | no project file, unchanged |
+
+A spreadsheet was not uploaded in the browser. A generated xlsx of 300
+rows with a line of totals went through the real extractor and the
+counter in the container: 300 rows, sum 48,000, the totals line left out.
+
+**Not done here, open.**
+
+- **The chat loop is unchanged.** It reads files with `read_document` in
+  slices of 8,000 characters and gets no counts. It ships off.
+- **A file the search did not find is not counted.** One question about
+  two tables ("customers and suppliers") got the right numbers for the
+  table the search returned and "I have no supplier file" for the other:
+  all 20 pieces came from the long table. This is finding 5 (short
+  sources losing to long ones) seen from another side; it belongs to that
+  step.
+- **A typed line of totals** (a number, no formula) cannot be told from a
+  row and is counted. The rule in the block says the numbers count rows.
+- **Counts by a condition the block does not list** (three columns, a
+  range of numbers) are not computed. The rule tells the model to count
+  from a whole file and say so, or to say that it cannot.
