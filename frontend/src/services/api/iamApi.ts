@@ -317,7 +317,7 @@ export const iamApi = {
   }> {
     const data = await httpClient(`/api/v1/admin/groups/${groupId}/config`, {
       method: 'PUT',
-      body: JSON.stringify({ settings: body }),
+      body: JSON.stringify(body),
       schema: GroupConfigResponseSchema,
     })
     return readGroupConfig(data)
