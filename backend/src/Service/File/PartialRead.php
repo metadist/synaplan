@@ -87,8 +87,9 @@ final class PartialRead
      * To stand as a complete read, such a step has to bring enough new text
      * to fill the unread pages: {@see ExtractionSense::MIN_UNIT_SUBSTANCE}
      * for each of them, on top of what the counted read had. Repeated lines
-     * count once, so a footer on every slide fills nothing. Otherwise the
-     * step is one more partial candidate with the known count.
+     * count once, so a footer on every slide fills nothing, with or without
+     * a page number. Otherwise the step is one more partial candidate with
+     * the known count.
      *
      * @param Count|null $counted
      * @param Step       $step
@@ -104,7 +105,7 @@ final class PartialRead
 
         $text = ReadingNote::withoutNotes($pair[0]);
         $needed = $counted['substance'] + $counted['unread'] * ExtractionSense::MIN_UNIT_SUBSTANCE;
-        if (ExtractionSense::distinctSubstance($text) >= $needed) {
+        if (ExtractionSense::distinctSubstance($text, $counted['units']) >= $needed) {
             return $step;
         }
 

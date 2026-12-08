@@ -18,6 +18,9 @@ final readonly class ExtractionSense
     /** Letters and digits a page or slide needs before it counts as read. */
     public const MIN_UNIT_SUBSTANCE = 40;
 
+    /** A numbered line on fewer pages than this is not taken for a header or footer. */
+    private const MIN_FURNITURE_REPEATS = 3;
+
     /** Below this a whole document says next to nothing. */
     public const MIN_DOCUMENT_SUBSTANCE = 20;
 
@@ -97,18 +100,65 @@ final readonly class ExtractionSense
     }
 
     /**
-     * Letters and digits on the lines that differ from each other. A footer
-     * repeated on every page is one line, whatever page number it carries.
+     * Letters and digits of the text, with the lines that only repeat
+     * counted once.
+     *
+     * A line that comes back word for word is one line. A header or footer
+     * also carries the page number, so `Page 3 of 40` and `Page 4 of 40`
+     * are one line too: lines that differ only in a page counter count once
+     * when they come back on at least half of the pages. Every other figure
+     * is data and stays. Two table rows that differ in their numbers are
+     * two rows.
+     *
+     * @param int $units pages or slides the document is known to have
      */
-    public static function distinctSubstance(string $text): int
+    public static function distinctSubstance(string $text, int $units): int
     {
         $lines = [];
+        $numbered = [];
         foreach (preg_split('/\R/u', $text) ?: [] as $line) {
-            $key = mb_strtolower(trim((string) preg_replace('/[\p{N}\s]+/u', ' ', $line)));
-            $lines[$key] ??= $line;
+            $key = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $line)));
+            if ('' === $key || isset($lines[$key])) {
+                continue;
+            }
+            $lines[$key] = $line;
+            $furniture = self::withoutPageCounter($key, $units);
+            if (null !== $furniture) {
+                $numbered[$furniture][] = $key;
+            }
+        }
+
+        $onMostPages = max(self::MIN_FURNITURE_REPEATS, (int) ceil($units / 2));
+        foreach ($numbered as $keys) {
+            if (\count($keys) >= $onMostPages) {
+                foreach (\array_slice($keys, 1) as $key) {
+                    unset($lines[$key]);
+                }
+            }
         }
 
         return self::substance(implode("\n", $lines));
+    }
+
+    /**
+     * The line with its page counter (`12`, `12/40`, `12 of 40`) replaced,
+     * or null when it is not a numbered header or footer. Such a line has
+     * words, one number that can be a page of this document, and no other
+     * figure: `Revenue 2024: 100`, `Margin 12 %` and `€ 30` are data.
+     */
+    private static function withoutPageCounter(string $line, int $units): ?string
+    {
+        $counter = '/(?<![\d.,€$£])(?<![€$£]\s)(\d{1,4})(?:\s*(?:\/|\p{L}{1,3})\s*\d{1,4})?(?!\d)(?![.,]\d)(?!\s*[%‰€$£])/u';
+        if (1 !== preg_match($counter, $line, $found) || (int) $found[1] > $units) {
+            return null;
+        }
+
+        $rest = (string) preg_replace($counter, '#', $line, 1);
+        if (1 === preg_match('/\d/', $rest) || 1 !== preg_match('/\p{L}/u', $rest)) {
+            return null;
+        }
+
+        return $rest;
     }
 
     /**

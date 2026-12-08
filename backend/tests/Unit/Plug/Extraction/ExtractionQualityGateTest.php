@@ -241,7 +241,7 @@ final class ExtractionQualityGateTest extends TestCase
     public function testAReadThatStoppedAtThePageCapIsNotTakenForTheWhole(): void
     {
         $verdict = $this->senseGate()->verdict(
-            ExtractionResult::of('Invoice 4711 was paid on 3 March 2026 by bank transfer.', 'rasterize_vision', ['pages_capped' => true]),
+            ExtractionResult::of('Invoice 4711 was paid on 3 March 2026 by bank transfer.', 'rasterize_vision', ['pages_incomplete' => true]),
             $this->pdfRequest(),
         );
 

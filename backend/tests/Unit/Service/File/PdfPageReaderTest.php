@@ -237,7 +237,7 @@ final class PdfPageReaderTest extends TestCase
         self::assertSame(self::TEXT_PAGE."\n\n".self::TEXT_PAGE, $text);
         self::assertSame(40, $meta['pages_total']);
         self::assertSame(2, $meta['pages_read']);
-        self::assertArrayNotHasKey('pages_capped', $meta);
+        self::assertArrayNotHasKey('pages_incomplete', $meta);
     }
 
     /**
@@ -254,14 +254,55 @@ final class PdfPageReaderTest extends TestCase
         $capped->method('pageCap')->willReturn(2);
         $capped->method('pdfToPng')->willReturn([$this->png('p1'), $this->png('p2')]);
         [, $meta] = $this->reader($capped, null, $ai)->read($this->dir.'/doc.pdf', 1, []);
-        self::assertTrue($meta['pages_capped']);
+        self::assertTrue($meta['pages_incomplete']);
         self::assertArrayNotHasKey('pages_total', $meta);
 
         $short = $this->createStub(PdfRasterizer::class);
         $short->method('pageCap')->willReturn(10);
         $short->method('pdfToPng')->willReturn([$this->png('q1'), $this->png('q2')]);
         [, $meta] = $this->reader($short, null, $ai)->read($this->dir.'/doc.pdf', 1, []);
-        self::assertArrayNotHasKey('pages_capped', $meta);
+        self::assertArrayNotHasKey('pages_incomplete', $meta);
+    }
+
+    /**
+     * No page count, three pages rendered, and the provider went down after
+     * the first: two pages are known to be missing. One long transcript must
+     * not pass for the whole document.
+     */
+    public function testWithoutAPageCountAnUnansweredPageMakesTheReadIncomplete(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pdfToPng')->willReturn([$this->png('p1'), $this->png('p2'), $this->png('p3')]);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willReturnOnConsecutiveCalls(
+            ['content' => self::TEXT_PAGE],
+            self::throwException(new \RuntimeException('provider down')),
+            self::throwException(new \RuntimeException('provider down')),
+        );
+
+        [$text, $meta] = $this->reader($rasterizer, null, $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame(self::TEXT_PAGE, $text);
+        self::assertTrue($meta['pages_incomplete']);
+    }
+
+    /**
+     * No page count, and the rendering was cut off by its time limit: the
+     * pages that were written are read, and the document may go on.
+     */
+    public function testWithoutAPageCountACutRenderingMakesTheReadIncomplete(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pdfToPng')->willReturn([$this->png('p1'), $this->png('p2')]);
+        $rasterizer->method('lastRunWasCut')->willReturn(true);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willReturn(['content' => self::TEXT_PAGE]);
+
+        [, $meta] = $this->reader($rasterizer, null, $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertTrue($meta['pages_incomplete']);
     }
 
     /**

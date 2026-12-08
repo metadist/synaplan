@@ -128,10 +128,11 @@ final readonly class PdfPageReader
 
         $read = \count($readable + $seen);
         $meta = ['pages' => \count($images), 'engine' => $this->rasterizer->getLastEngine()] + $baseMeta;
-        // No page count and as many pictures as the cap allows: the document
-        // may go on. The gate must not take this for the whole of it.
-        if (null === $total && \count($images) === $this->rasterizer->pageCap()) {
-            $meta['pages_capped'] = true;
+        // Without a page count nobody can tell that this is the whole
+        // document once the read stopped early. The gate must not take it
+        // for the whole.
+        if (null === $total && $this->stoppedEarly($images, $seen)) {
+            $meta['pages_incomplete'] = true;
         }
 
         return $this->result(
@@ -142,6 +143,21 @@ final readonly class PdfPageReader
             null === $total ? null : $read,
             $meta,
         );
+    }
+
+    /**
+     * The document may go on past what was read: as many pictures as the
+     * cap allows, a rendering that was cut off, or a rendered page that got
+     * no answer from the vision model.
+     *
+     * @param array<int, string> $images
+     * @param array<int, string> $seen
+     */
+    private function stoppedEarly(array $images, array $seen): bool
+    {
+        return \count($images) >= $this->rasterizer->pageCap()
+            || $this->rasterizer->lastRunWasCut()
+            || \count($seen) < \count($images);
     }
 
     /**

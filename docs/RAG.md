@@ -61,10 +61,13 @@ not a read.
   ends the chain as a complete read only when its text is enough to fill
   the empty pages or slides as well: the letters and digits the counting
   step read, plus 40 for each page or slide it found empty. Lines that
-  repeat, such as a footer on every slide, count once. Otherwise the text
-  is one more partial candidate with the known count. Between two
-  candidates with the same count, the one with fewer empty pages or slides
-  wins.
+  repeat, such as a footer on every slide, count once, with or without a
+  page number (`Page 3 of 40`). A numbered line counts as a footer only
+  when it comes back on at least half of the pages and its number can be
+  a page of the document; every other figure is data, so two table rows
+  that differ in their numbers are two rows. Otherwise the text is one
+  more partial candidate with the known count. Between two candidates
+  with the same count, the one with fewer empty pages or slides wins.
 - **Deck reader** (`structured_office`). Chart figures are kept digit for
   digit. A chart is cut only past 50 series or 500 points per series, and
   the text then says how many were left out. A category axis with several
@@ -78,8 +81,10 @@ not a read.
   kept. A call that is already running ends on the provider's own timeout.
   Rendering the pages has one time limit for the whole file, however the
   pages are spread. When the text layer cannot be read at all, the page
-  count comes from `pdfinfo`. When that fails too and the read stopped at
-  the page cap, the result counts as partial, not as the whole file.
+  count comes from `pdfinfo`. When that fails too and the read stopped
+  early (the page cap was reached, the rendering was cut off, or a
+  rendered page got no answer), the result counts as partial, not as the
+  whole file.
 - **Partial read.** When no step reads the whole file, the best thin result
   is kept instead of an error. Its text starts with one line,
   `[Reading note: only 10 of 40 pages of this document could be read. …]`,

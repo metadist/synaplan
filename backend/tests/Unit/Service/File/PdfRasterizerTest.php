@@ -181,6 +181,36 @@ final class PdfRasterizerTest extends TestCase
 
         try {
             self::assertSame([1], array_keys($images));
+            self::assertTrue($rasterizer->lastRunWasCut());
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
+    /**
+     * A rendering that ran to its end is not cut, and the mark of an
+     * earlier cut run does not stay on the next one.
+     */
+    public function testARenderingThatFinishedIsNotCut(): void
+    {
+        if (!$this->pdftoppmAvailable()) {
+            self::markTestSkipped('pdftoppm is required to rasterize a multi-page PDF');
+        }
+
+        $dir = $this->workDir();
+        $pdf = $dir.'/short.pdf';
+        TestPdf::writeWithPages($pdf, ['Page 1', 'Page 2', 'Page 3']);
+
+        try {
+            $hurried = new PdfRasterizer(new NullLogger(), $dir, 20, 10, 1, false);
+            $hurried->pagesToPng($pdf, [1, 3]);
+            self::assertTrue($hurried->lastRunWasCut());
+
+            $rasterizer = new PdfRasterizer(new NullLogger(), $dir, 20, 10, 20000, false);
+            self::assertCount(3, $rasterizer->pdfToPng($pdf));
+            self::assertFalse($rasterizer->lastRunWasCut());
+            self::assertSame([1, 3], array_keys($rasterizer->pagesToPng($pdf, [1, 3])));
+            self::assertFalse($rasterizer->lastRunWasCut());
         } finally {
             $this->removeDir($dir);
         }

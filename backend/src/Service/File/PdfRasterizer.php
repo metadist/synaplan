@@ -21,6 +21,7 @@ final class PdfRasterizer
     private string $lastEngine = '';
     private int $lastDpi = 0;
     private int $lastPages = 0;
+    private bool $lastRunCut = false;
 
     /**
      * @param bool|null $imagickPdfAllowed When non-null, skip the process-wide
@@ -72,6 +73,7 @@ final class PdfRasterizer
     public function pdfToPng(string $absolutePdfPath, ?int $pageCap = null): array
     {
         $cap = max(1, $pageCap ?? $this->rasterizePageCap);
+        $this->lastRunCut = false;
 
         return array_values($this->rasterize($absolutePdfPath, 1, $cap));
     }
@@ -89,6 +91,7 @@ final class PdfRasterizer
         // One time limit for the whole request. Ten scattered pages are ten
         // rasterizer calls, and each used to get the full limit for itself.
         $deadline = hrtime(true) + $this->rasterizeTimeoutMs * 1_000_000;
+        $this->lastRunCut = false;
         $images = [];
         foreach (self::ranges($pages) as $index => [$first, $last]) {
             $remainingMs = (int) (($deadline - hrtime(true)) / 1_000_000);
@@ -97,6 +100,7 @@ final class PdfRasterizer
                     'pages_done' => \count($images),
                     'first_page_skipped' => $first,
                 ]);
+                $this->lastRunCut = true;
                 break;
             }
             $images += $this->rasterize($absolutePdfPath, $first, $last, max(1, $remainingMs));
@@ -380,6 +384,7 @@ final class PdfRasterizer
         exec($fullCmd, $output, $returnCode);
 
         if (0 !== $returnCode) {
+            $this->lastRunCut = true;
             $this->logger->error('Rasterizer exec failed', [
                 'command' => $cmd,
                 'return_code' => $returnCode,
@@ -428,6 +433,16 @@ final class PdfRasterizer
     public function getLastEngine(): string
     {
         return $this->lastEngine;
+    }
+
+    /**
+     * Whether the last call ended before it had rendered every page it was
+     * asked for: the time limit ran out, or the renderer stopped with an
+     * error. The pages it did write are returned all the same.
+     */
+    public function lastRunWasCut(): bool
+    {
+        return $this->lastRunCut;
     }
 
     /**

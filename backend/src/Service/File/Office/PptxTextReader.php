@@ -370,21 +370,28 @@ final readonly class PptxTextReader
             $byLevel[] = $points;
         }
 
+        // One pass: the points come in order, so each outer level only ever
+        // moves forward to the group that started at or before the point.
+        $outer = [];
+        foreach (array_reverse(\array_slice($byLevel, 1)) as $points) {
+            $outer[] = ['starts' => array_keys($points), 'names' => array_values($points), 'next' => 0, 'name' => ''];
+        }
+
         $labels = [];
-        foreach (array_keys($byLevel[0] ?? []) as $index) {
+        foreach ($byLevel[0] ?? [] as $index => $name) {
             $path = [];
-            foreach (array_reverse($byLevel) as $points) {
-                // The group this point belongs to: the last one that started at or before it.
-                $group = '';
-                foreach ($points as $start => $name) {
-                    if ($start > $index) {
-                        break;
-                    }
-                    $group = $name;
+            foreach ($outer as $depth => $level) {
+                while (isset($level['starts'][$level['next']]) && $level['starts'][$level['next']] <= $index) {
+                    $level['name'] = $level['names'][$level['next']];
+                    ++$level['next'];
                 }
-                if ('' !== $group) {
-                    $path[] = $group;
+                $outer[$depth] = $level;
+                if ('' !== $level['name']) {
+                    $path[] = $level['name'];
                 }
+            }
+            if ('' !== $name) {
+                $path[] = $name;
             }
             $labels[$index] = implode(' / ', $path);
         }

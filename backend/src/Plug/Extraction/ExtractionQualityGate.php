@@ -88,9 +88,9 @@ final readonly class ExtractionQualityGate
         if (SenseVerdict::EMPTY === $sense->state || SenseVerdict::UNREADABLE === $sense->state) {
             return GateVerdict::fail($sense->state)->withCoverage($sense->substance, $sense->units, $sense->unread);
         }
-        // The reader stopped at its page cap and could not learn how many
-        // pages there are: what it read is real, and it may not be all.
-        if (true === ($result->meta['pages_capped'] ?? false)) {
+        // The reader stopped early and could not learn how many pages there
+        // are: what it read is real, and it may not be all.
+        if (true === ($result->meta['pages_incomplete'] ?? false)) {
             return GateVerdict::thin($sense->substance);
         }
 

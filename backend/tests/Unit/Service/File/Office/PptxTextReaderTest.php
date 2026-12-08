@@ -195,6 +195,38 @@ final class PptxTextReaderTest extends TestCase
     }
 
     /**
+     * Three levels, and outer groups of different sizes: each point takes
+     * the group that started last at or before it, on every level. A point
+     * before the first group of a level has no name from that level.
+     */
+    public function testEveryLevelOfADeepAxisFollowsItsOwnGroups(): void
+    {
+        $months = '';
+        $values = '';
+        foreach (['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'] as $index => $month) {
+            $months .= '<c:pt idx="'.$index.'"><c:v>'.$month.'</c:v></c:pt>';
+            $values .= '<c:pt idx="'.$index.'"><c:v>'.($index + 1).'</c:v></c:pt>';
+        }
+        $this->writeChartDeck(
+            '<c:ser><c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>Units</c:v></c:pt></c:strCache></c:strRef></c:tx>'
+            .'<c:cat><c:multiLvlStrRef><c:multiLvlStrCache>'
+            .'<c:lvl>'.$months.'</c:lvl>'
+            .'<c:lvl><c:pt idx="1"><c:v>Q1</c:v></c:pt><c:pt idx="3"><c:v>Q2</c:v></c:pt><c:pt idx="6"><c:v>Q3</c:v></c:pt></c:lvl>'
+            .'<c:lvl><c:pt idx="0"><c:v>2026</c:v></c:pt><c:pt idx="6"><c:v>2027</c:v></c:pt></c:lvl>'
+            .'</c:multiLvlStrCache></c:multiLvlStrRef></c:cat>'
+            .'<c:val><c:numRef><c:numCache>'.$values.'</c:numCache></c:numRef></c:val></c:ser>',
+        );
+
+        $line = (new PptxTextReader())->slides($this->path)[0]->lines[1];
+
+        self::assertSame(
+            'Units: 2026 / Jan = 1; 2026 / Q1 / Feb = 2; 2026 / Q1 / Mar = 3; 2026 / Q2 / Apr = 4; '
+            .'2026 / Q2 / May = 5; 2026 / Q2 / Jun = 6; 2027 / Q3 / Jul = 7',
+            $line,
+        );
+    }
+
+    /**
      * A plot of thousands of points is cut, and the text says by how much.
      */
     public function testAChartCutAtTheLimitSaysHowMuchIsMissing(): void
