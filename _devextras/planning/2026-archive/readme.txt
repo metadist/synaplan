@@ -76,6 +76,5 @@ text, with the decision log up to 2026-12-08, is frozen here as
 `20261021-notion-chat/` (#2625), `20261202-connection-hub/` (#3396,
 #3399), `20261109-assistants-are-agents/` (#3053; the docs site, Desktop
 and website follow-ups stay in their repositories). Each has a dated note
-at the top. Plugin platform quality moves here with its last step, PQ4,
-in a pull request of its own. Relative links in the moved files were
-rewritten for their new place.
+at the top. Relative links in the moved files were rewritten for their
+new place.
