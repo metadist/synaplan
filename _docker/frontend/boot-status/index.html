@@ -132,8 +132,8 @@
   .tile.pending .dot { background: var(--warn); opacity: 1; }
   .tile-name { font-size: 13px; font-weight: 650; line-height: 1.3; }
   .tile-role { color: var(--muted); font-size: 12px; line-height: 1.3; }
-  .tile-cmd { grid-column: 2 / -1; margin: -2px 0 2px; }
-  .tile-cmd .kbd { font-size: 11px; }
+  .tile-cmd { grid-column: 2 / -1; margin: -2px 0 2px; min-width: 0; }
+  .tile-cmd .kbd { font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
   .pill {
     font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px;
     background: var(--track); color: var(--muted); letter-spacing: .02em;
@@ -245,7 +245,9 @@
   <div class="catalog" id="blockList"></div>
   <p class="hint page-hint">
     <b>On</b> is running now. <b>Off</b> is part of Synaplan and not running.
+    <b>Not answering</b> has not replied. It may still be starting, or it was stopped. The command under it brings it back.
     <b>Key</b> is a web-search account you add after sign-in.
+    <b>Optional</b> works with no key. A key is optional.
     <b>Not here</b> is not in this install.
     Turn an off block on with the command under its name.
     Details: <a href="https://github.com/metadist/synaplan#lean-by-design-core-vs-optional-building-blocks" target="_blank" rel="noopener">README → Lean by design</a>.
@@ -399,14 +401,14 @@
     { id: 'brave', group: 'search', name: 'Brave Search', role: 'Web search', kind: 'key' },
     { id: 'tavily', group: 'search', name: 'Tavily', role: 'Web search', kind: 'key' },
     { id: 'exa', group: 'search', name: 'Exa', role: 'Web search', kind: 'key' },
-    { id: 'you', group: 'search', name: 'You.com', role: 'Web search', kind: 'key' },
+    { id: 'you', group: 'search', name: 'You.com', role: 'Web search without a key. A key is optional.', kind: 'optional' },
     { id: 'perplexity', group: 'search', name: 'Perplexity', role: 'Web search', kind: 'key' },
     { id: 'firecrawl', group: 'search', name: 'Firecrawl', role: 'Web search', kind: 'key' },
     { id: 'specstream', group: 'search', name: 'SpecStream', role: 'Web search, hosted in the EU', kind: 'key' },
     { id: 'qdrant', group: 'memories', name: 'Agent memories', role: 'Qdrant — memories kept across chats',
-      defaultOn: true, secondWave: true, stop: 'docker compose stop qdrant' },
+      defaultOn: true, secondWave: true, stop: 'docker compose stop qdrant', restart: 'docker compose up -d qdrant' },
     { id: 'compute', group: 'sidecars', name: 'File work', role: 'Short Python and Node jobs for an agent',
-      defaultOn: true, standardOnly: true, stop: 'docker compose stop compute' },
+      defaultOn: true, standardOnly: true, stop: 'docker compose stop compute', restart: 'docker compose up -d compute' },
     { id: 'docling', group: 'sidecars', name: 'Docling', role: 'Tables and layout from complex documents',
       defaultOn: false, standardOnly: true, start: 'docker compose --profile docling up -d' },
     { id: 'transcriber', group: 'sidecars', name: 'Meeting notes', role: 'Live notes from a meeting',
@@ -417,13 +419,13 @@
       defaultOn: false, standardOnly: true, start: 'docker compose --profile voice up -d',
       hint: 'In backend/.env set LIVE_VOICE_GATEWAY_SECRET to at least 32 characters and LIVE_VOICE_GATEWAY_URL=http://voice:8096. The gateway reads that same file and exits without the secret.' },
     { id: 'centrifugo', group: 'included', name: 'Live support', role: 'Take over a widget chat',
-      defaultOn: true, stop: 'REALTIME_ENABLED=false docker compose up -d' },
+      defaultOn: true, stop: 'REALTIME_ENABLED=false docker compose up -d', restart: 'docker compose up -d' },
     { id: 'tika', group: 'included', name: 'Apache Tika', role: 'Text from PDF, Word and Excel',
-      defaultOn: true, stop: 'docker compose stop tika' },
+      defaultOn: true, stop: 'docker compose stop tika', restart: 'docker compose up -d tika' },
     { id: 'collabora', group: 'included', name: 'Office files', role: 'Preview, PDF and editing',
-      defaultOn: true, secondWave: true, stop: 'docker compose stop collabora' },
+      defaultOn: true, secondWave: true, stop: 'docker compose stop collabora', restart: 'docker compose up -d collabora' },
     { id: 'tts', group: 'included', name: 'Spoken answers', role: 'Read a reply aloud',
-      defaultOn: true, stop: 'docker compose stop tts' },
+      defaultOn: true, stop: 'docker compose stop tts', restart: 'docker compose up -d tts' },
     { id: 'ollama', group: 'included', name: 'Local AI', role: 'Models on this machine',
       defaultOn: false, start: 'COMPOSE_PROFILES=local-ai docker compose up -d' },
   ]
@@ -459,6 +461,9 @@
         defaultOn: false,
         notInStack: true,
       }
+    }
+    if (block.restart) {
+      return { ...block, restart: block.restart.replace('docker compose ', 'docker compose -f docker-compose-minimal.yml ') }
     }
     return block
   }
@@ -519,6 +524,11 @@
   }
 
   const paintTile = (row, state, mode, command, block) => {
+    // The status feed repeats every few seconds. Rebuilding an unchanged
+    // command drops a focused setup link, so the keyboard user loses their place.
+    const signature = [mode, command || '', block && block.hint || '', block && block.guide || ''].join('\n')
+    if (row.dataset.paint === signature) return
+    row.dataset.paint = signature
     row.classList.remove('on', 'pending')
     if (mode === 'on') row.classList.add('on')
     if (mode === 'wait') row.classList.add('pending')
@@ -527,7 +537,9 @@
     pill.className = 'pill' + (mode === 'on' ? ' on' : mode === 'wait' ? ' wait' : '')
     pill.textContent = mode === 'on' ? 'On'
       : mode === 'wait' ? 'Starting'
+      : mode === 'down' ? 'Not answering'
       : mode === 'key' ? 'Key'
+      : mode === 'optional' ? 'Optional'
       : mode === 'absent' ? 'Not here'
       : 'Off'
     state.append(pill)
@@ -561,8 +573,8 @@
       const b = blockForStack(raw, stack)
       const row = $('block-' + b.id)
       const state = $('blockstate-' + b.id)
-      if (b.kind === 'key') {
-        paintTile(row, state, 'key', null, b)
+      if (b.kind === 'key' || b.kind === 'optional') {
+        paintTile(row, state, b.kind, null, b)
         continue
       }
       if (b.kind === 'database') {
@@ -581,7 +593,7 @@
       } else if (probe.reachable) {
         paintTile(row, state, 'on', null, b)
       } else if (b.defaultOn) {
-        paintTile(row, state, 'wait', null, b)
+        paintTile(row, state, 'down', b.restart, { ...b, hint: 'It may still be starting, or it was stopped.' })
       } else {
         paintTile(row, state, 'off', b.start, b)
       }

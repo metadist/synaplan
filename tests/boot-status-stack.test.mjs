@@ -83,6 +83,9 @@ test('search, memories and sidecars are named for a first start', () => {
   }
   assert.equal(blockOn('qdrant', 'standard').name, 'Agent memories')
   assert.equal(blockOn('brave', 'standard').kind, 'key')
+  assert.equal(blockOn('you', 'standard').kind, 'optional')
+  assert.match(blockOn('you', 'standard').role, /without a key/)
+  assert.match(blockOn('you', 'standard').role, /optional/)
   assert.equal(blockOn('compute', 'minimal').notInStack, true)
   assert.equal(blockOn('searxng', 'minimal').notInStack, true)
 })
@@ -98,6 +101,11 @@ test('meeting notes and live voice say what they need before they are started', 
   assert.match(voice.hint, /32 characters/)
   const page = read('_docker/frontend/boot-status/index.html')
   assert.match(page, /\.pill\.on\s*\{[^}]*color:\s*var\(--text\)/)
+  assert.match(page, /\.tile-cmd \.kbd\s*\{[^}]*white-space:\s*normal/)
+  assert.match(page, /row\.dataset\.paint === signature/)
+  assert.equal(blockOn('tts', 'standard').restart, 'docker compose up -d tts')
+  assert.equal(blockOn('qdrant', 'minimal').restart, 'docker compose -f docker-compose-minimal.yml up -d qdrant')
+  assert.equal(blockOn('centrifugo', 'minimal').restart, 'docker compose -f docker-compose-minimal.yml up -d')
 })
 
 test('the standard boot page probes search, memories and sidecars', () => {
