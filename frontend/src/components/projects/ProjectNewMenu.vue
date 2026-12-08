@@ -51,7 +51,6 @@ import {
   ChevronDownIcon,
   CloudArrowUpIcon,
   DocumentTextIcon,
-  GlobeAltIcon,
   LinkIcon,
   PencilSquareIcon,
   PresentationChartBarIcon,
@@ -60,7 +59,7 @@ import {
 import ProjectPopMenu from './ProjectPopMenu.vue'
 
 export type NewFileKind = 'upload' | 'link' | 'text'
-export type CreateKind = 'document' | 'sheet' | 'slides' | 'page'
+export type CreateKind = 'document' | 'sheet' | 'slides'
 
 /**
  * "New": add what exists (upload, link, text), or have the AI make a file.
@@ -78,7 +77,6 @@ const CREATE = [
   { id: 'document', icon: DocumentTextIcon },
   { id: 'sheet', icon: TableCellsIcon },
   { id: 'slides', icon: PresentationChartBarIcon },
-  { id: 'page', icon: GlobeAltIcon },
 ] as const
 
 function pick(run: () => void, close: (refocus?: boolean) => void): void {

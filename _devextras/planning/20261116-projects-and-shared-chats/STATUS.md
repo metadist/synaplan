@@ -33,8 +33,9 @@ to them.
 | PJ51 | merged | #3492 | What a project chat drops or makes belongs to the project. Gate G26. Behind `PROJECTS.ENABLED`. See "2026-12-07 — PJ51" below. |
 | Library reads project files | merged | #3499 | Found on the walk of PJ51, already on `main`: the files list failed in the frontend on the source `project_file`, so the library and the chat's file picker stayed empty. The frontend source list follows `File::SOURCES` with a drift test, and folders shaped `project:<uuid>` are hidden in the library and the picker. |
 | PJ54 | merged, walked | #3513 | The mockup of the project page per release. The owner ticked the tabs of §0 #137 on 2026-12-07; #158 is still ☐. See "2026-12-07 — PJ54" below. |
-| PJ52 | built, in review | branch `feat/projects-files-tab` | The Files tab: drop anywhere, groups, preview. Gates G30 and G32. See "2026-12-07 — PJ52" below. |
-| PJ53 (R1) | not started | — | Waits for PJ52; staging and the flag migration are ask-first; order and gates in `06` §5 and §6. Open before it: the chat does not make a web page as a file (see PJ52). |
+| PJ52 | merged | #3514, #3516 | The Files tab: drop anywhere, groups, preview. Gates G30 and G32. #3516 fixed the tab bar on phones. See "2026-12-07 — PJ52" below. |
+| "Web page" out of "Create with AI" | built, in review | branch `fix/projects-remove-web-page-entry` | Owner's word, 2026-12-08: the entry goes for now, because the chat makes no web page as a file. It comes back with the made `.html` file (`03` line 1187). See "2026-12-08 — Web page entry" below. |
+| PJ53 (R1) | not started | — | Waits for PJ52; staging and the flag migration are ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
@@ -138,7 +139,8 @@ locales.
   produces DOCX, XLSX, PPTX, CSV and PDF only. The closed frame was
   therefore walked only with the routed list of the G30 test. Before PJ53:
   build the made `.html` file (`03` line 1187) or take "Web page" out of
-  the menu; the owner decides.
+  the menu; the owner decides. **Decided 2026-12-08: out of the menu for
+  now, see "2026-12-08 — Web page entry".**
 - The refusal of a file type is the server's English sentence in every
   locale.
 - The picture row has no thumbnail (`thumbUrl` is null from the list); a
@@ -1751,3 +1753,28 @@ the stack has no Ollama.
 - Not walked: the Sources tab does not draw groups or the "Read:" line
   yet (PJ52); they were read from the list's answer. The 429 over the
   budget and a drop of more than 20 files are unit tests only.
+
+## 2026-12-08 — Web page entry
+
+**Decided by the owner, 2026-12-08:** "Create with AI → Web page" leaves the
+"New" menu for now. The approved mockup of PJ54 still shows four entries;
+the product shows three (Document, Sheet, Slides) until the step below lands.
+
+**Why.** The entry opened a project chat with "Create a web page about …",
+and the chat answered with markup as text: the backend makes DOCX, XLSX,
+PPTX, CSV and PDF only. Nothing landed under Files. With PJ53 every account
+would have met that dead end.
+
+**Changed.** The entry, its type member, its label and its started sentence
+in five locales, and its unused E2E selector are gone. The preview of a made
+page or SVG in the closed frame (G30) is untouched and stays tested.
+
+**Owed, its own step, before the entry returns**
+
+- The chat makes a `.html` file in a project chat and it lands under Files
+  (`03` line 1187).
+- G30 is walked by hand with a page the chat really made, not only with the
+  routed list of the test: closed frame, `sandbox="allow-scripts"`, no same
+  origin; upload of `.html` and `.svg` stays refused.
+- Then the entry, its copy in five locales and its selector come back, and
+  the product matches the mockup again.
