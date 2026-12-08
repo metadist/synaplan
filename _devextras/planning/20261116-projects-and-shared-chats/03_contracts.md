@@ -1235,7 +1235,15 @@ file, with the project and with the account (`ProjectEraser`, G29).
 
 ### 20.4 Groups and the "Read:" line
 
-- After a file is read and indexed, its unit on `async_index` places it.
+- **Queues (changed 2026-12-08, owner).** The unit of a project file
+  (`ProcessProjectFile`) runs on queues of its own, not on `async_index`:
+  `async_project_files` and `async_project_files_bulk`. The first 10
+  files a project has waiting go to the first, the rest of a drop to the
+  second, which a worker reads only when the first is empty. Where this
+  section names another queue for that unit, this line wins. A
+  deployment that sets its worker's queue list itself names both, in
+  that order.
+- After a file is read and indexed, its unit places it.
   The files of one person that wait in the project are placed in **one
   call** of that person's sort model (at most 20 files per call; changed
   2026-12-03, owner), with a structured answer
