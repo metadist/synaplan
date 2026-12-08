@@ -1,14 +1,19 @@
 import { test, expect } from '../test-setup'
 import { request as playwrightRequest } from '@playwright/test'
-import { openApp, getAuthHeaders } from '../helpers/auth'
+import { openApp, getAuthHeaders, login } from '../helpers/auth'
 import { ChatHelper } from '../helpers/chat'
+import { selectors } from '../helpers/selectors'
 import { CREDENTIALS } from '../config/credentials'
 import { getApiUrl, URLS, TIMEOUTS } from '../config/config'
 import { PROMPTS } from '../config/test-data'
 import { resetStub, configureStub, getStubRequests, getChatRequests } from '../helpers/ollama-stub'
 
 const DEFAULTS_PATH = '/api/v1/config/models/defaults'
+const CONFIG_VALUES_PATH = '/api/v1/admin/config/values'
 const OLLAMA_CHAT_MODEL_ID = -10
+// The backend reaches the stub through OLLAMA_BASE_URL (docker-compose.test.yml),
+// a host the outbound filter does not know until an administrator allows it.
+const STUB_DESTINATION = 'ollama-stub:11434'
 
 /**
  * Switch the global CHAT default to the Ollama stub model via API.
@@ -50,12 +55,17 @@ async function restoreDefaults(
 // switchToOllamaChat below changes the CHAT default for the entire
 // installation, so every chat test running at the same time would talk to the
 // stub instead of its own model. Do not drop the tag to "just run it with the
-// rest" — see playwright.config.ts.
+// rest" — see playwright.config.ts. The outbound filter journey at the end
+// switches EGRESS.MODE for the whole installation too, so it stays in this
+// serial file: in a file of its own it could run beside the chats above.
 test.describe('@ci @smoke @ollama Ollama Integration', () => {
   test.describe.configure({ mode: 'serial' })
 
   let apiCtx: Awaited<ReturnType<typeof playwrightRequest.newContext>>
   let previousDefaults: Record<string, number> = {}
+  // Set by the outbound filter journey. Restored here, not in the test, so a
+  // timed-out test cannot leave the installation in enforce for the retry.
+  let restoreEgress: (() => Promise<void>) | undefined
 
   test.beforeAll(async () => {
     apiCtx = await playwrightRequest.newContext({ baseURL: URLS.BASE_URL })
@@ -64,6 +74,7 @@ test.describe('@ci @smoke @ollama Ollama Integration', () => {
   })
 
   test.afterAll(async () => {
+    await restoreEgress?.()
     await restoreDefaults(apiCtx, previousDefaults)
     await apiCtx.dispose()
   })
@@ -130,5 +141,94 @@ test.describe('@ci @smoke @ollama Ollama Integration', () => {
       const chatReqs = getChatRequests(allRequests)
       expect(chatReqs.length).toBeGreaterThan(0)
     })
+  })
+
+  // Ollama's readiness is cached for up to a minute, and a probe the filter
+  // refuses would be cached as "not reachable". So the journey only refuses
+  // at its end: a refusal earlier would hide the stub from the steps after it.
+  test('the outbound filter: report lists the stub, Allow keeps it open in enforce, Remove shuts it', async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(TIMEOUTS.EXTREME + TIMEOUTS.VERY_LONG)
+    const api = getApiUrl()
+    const admin = await getAuthHeaders(apiCtx, CREDENTIALS.getAdminCredentials())
+    const putConfig = (key: string, value: string) =>
+      apiCtx.put(`${api}${CONFIG_VALUES_PATH}`, { headers: admin, data: { key, value } })
+    const setConfig = async (key: string, value: string) => {
+      expect((await putConfig(key, value)).ok(), `set ${key} to ${value}`).toBeTruthy()
+    }
+    const current = await apiCtx.get(`${api}${CONFIG_VALUES_PATH}`, { headers: admin })
+    expect(current.ok()).toBeTruthy()
+    const values =
+      ((await current.json()) as { values?: Record<string, { value?: string | null }> }).values ??
+      {}
+    const previousMode = values.EGRESS_MODE?.value || 'off'
+    const previousAllow = values.EGRESS_ALLOW?.value || '[]'
+    restoreEgress = async () => {
+      await putConfig('EGRESS_MODE', previousMode)
+      await putConfig('EGRESS_ALLOW', previousAllow)
+    }
+    const stubChats = async () => getChatRequests(await getStubRequests(apiCtx)).length
+
+    const chat = new ChatHelper(page)
+    const adminContext = await browser.newContext()
+    const adminPage = await adminContext.newPage()
+    const outbound = adminPage.locator(selectors.capacity.outbound)
+    const stubRow = adminPage.locator(
+      `${selectors.capacity.outboundRow}[data-destination="${STUB_DESTINATION}"]`
+    )
+    let reached = 0
+
+    try {
+      await test.step('report: the call goes out and the stub shows as not listed', async () => {
+        await resetStub(apiCtx)
+        await setConfig('EGRESS_MODE', 'report')
+        await openApp(page)
+        await chat.startNewChat()
+        const answer = await chat.waitForAnswer(await chat.sendMessage(PROMPTS.CHAT_SMOKE))
+        expect(answer).toContain('ollama stub response')
+        reached = await stubChats()
+        expect(reached).toBeGreaterThan(0)
+
+        await login(adminPage, CREDENTIALS.getAdminCredentials())
+        await adminPage.goto('/admin/capacity?tab=outbound')
+        await expect(outbound).toHaveAttribute('data-mode', 'report', {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(stubRow).toHaveAttribute('data-state', 'not_listed')
+        await stubRow.locator(selectors.capacity.outboundAllow).click()
+        await expect(stubRow).toHaveAttribute('data-state', 'listed')
+      })
+
+      await test.step('enforce: the allowed stub still answers', async () => {
+        await setConfig('EGRESS_MODE', 'enforce')
+        const answer = await chat.waitForAnswer(await chat.sendMessage(PROMPTS.CHAT_SMOKE))
+        expect(answer).toContain('ollama stub response')
+        expect(await stubChats()).toBeGreaterThan(reached)
+        reached = await stubChats()
+      })
+
+      await test.step('Remove: the next call is refused before it reaches the stub', async () => {
+        await adminPage.reload()
+        await expect(outbound).toHaveAttribute('data-mode', 'enforce', {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await stubRow.locator(selectors.capacity.outboundRemove).click()
+        await adminPage.locator(selectors.dialog.confirmBtn).click()
+        await expect(stubRow).toHaveAttribute('data-state', 'not_listed')
+
+        // Whether the refusal hits the chat call or the readiness probe before
+        // it, the stub hears nothing and gives no answer.
+        const bubble = chat.conversationBubbles().nth(await chat.sendMessage(PROMPTS.CHAT_SMOKE))
+        await expect(
+          bubble.locator(`${selectors.chat.messageDone}, ${selectors.chat.chatError}`).first()
+        ).toBeVisible({ timeout: TIMEOUTS.VERY_LONG })
+        expect((await bubble.innerText()).toLowerCase()).not.toContain('ollama stub response')
+        expect(await stubChats()).toBe(reached)
+      })
+    } finally {
+      await adminContext.close()
+    }
   })
 })
