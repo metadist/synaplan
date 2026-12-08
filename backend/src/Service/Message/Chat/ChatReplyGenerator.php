@@ -64,7 +64,8 @@ final readonly class ChatReplyGenerator
         if ($capture) {
             $this->transcripts->enable();
         }
-        $documentEdit = $this->documents->tryToolsEdit($turn->topic(), $model->modelId, $messages, $turn->message, $this->withDocumentBody($aiOptions, $turn), $progressCallback, !empty($options['incognito']));
+        $heartbeat = is_callable($options['heartbeat'] ?? null) ? $options['heartbeat'] : null;
+        $documentEdit = $this->documents->tryToolsEdit($turn->topic(), $model->modelId, $messages, $turn->message, $this->withDocumentBody($aiOptions, $turn), $progressCallback, !empty($options['incognito']), $heartbeat);
         if (null !== $documentEdit) {
             $this->transcripts->seal();
 
@@ -79,7 +80,6 @@ final readonly class ChatReplyGenerator
             $this->transcripts->record($messages);
         }
 
-        $heartbeat = is_callable($options['heartbeat'] ?? null) ? $options['heartbeat'] : null;
         $listener = self::answerListener($turn, $aiOptions, $options);
         if (null !== $heartbeat || null !== $listener) {
             $reply = $this->collectFromStream($messages, $userId, $aiOptions, $heartbeat, $listener, $model);

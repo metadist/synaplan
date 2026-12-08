@@ -663,5 +663,6 @@ final class ResultAssemblerTest extends TestCase
 
         $this->assertSame($sentence, $result['content']);
         $this->assertTrue($result['all_failed']);
+        $this->assertTrue($result['metadata'][NodeResult::META_EXPLAINED]);
     }
 }

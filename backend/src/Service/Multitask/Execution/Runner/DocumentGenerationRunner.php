@@ -6,6 +6,7 @@ namespace App\Service\Multitask\Execution\Runner;
 
 use App\Entity\Message;
 use App\Service\Agent\Policy\AssistantPlanLimits;
+use App\Service\Document\ChatDocumentOutput;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\File\DocumentImageCatalog;
 use App\Service\File\FileGenerationEnvelope;
@@ -20,6 +21,7 @@ use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\Recovery\ModelFallbackRunner;
 use App\Service\Multitask\Execution\StepFiles;
 use App\Service\Multitask\Execution\TaskRunner;
+use App\Service\Multitask\Execution\TurnStop;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
@@ -58,6 +60,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         private ?InputFileText $fileText = null,
         private ?GeneratedDocumentStore $documents = null,
         private DocumentFailure $failures = new DocumentFailure(),
+        private ?TurnStop $stop = null,
     ) {
     }
 
@@ -153,8 +156,12 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
             'document_body' => $documentBody,
             // A heartbeat makes the handler read the answer as a stream, so
             // a long document never sits silent past the provider's idle
-            // limit. Nothing has to happen on a beat.
-            'heartbeat' => static function (): void {
+            // limit. Each beat asks whether the person pressed Stop: nothing
+            // of this answer is shown, so no relay would notice it. The
+            // document tool loop beats after each tool step and before it
+            // stores the file.
+            'heartbeat' => function () use ($context): void {
+                $this->stop?->check($context);
             },
         ];
         $upstreamImages = $this->upstreamImagePaths($node, $context, $inputs);
@@ -173,6 +180,9 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
             // Stop ends the whole turn. It is not a failure of this step.
             throw $e;
         } catch (\Throwable $e) {
+            // A provider may wrap what the stream callback threw into an
+            // error of its own. Stop is still Stop.
+            $this->stop?->check($context);
             $this->logger->warning('DocumentGenerationRunner: handler threw', [
                 'error' => $e->getMessage(),
                 'model_id' => $modelId,
@@ -204,7 +214,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
                 'metadata_keys' => array_keys($metadata),
             ]);
 
-            return $this->failures->noFile($language, $modelId, $usedModelId);
+            return $this->withoutFile($metadata, $language, $modelId, $usedModelId);
         }
 
         $filename = is_string($metadata['generated_file']['filename'] ?? null) ? $metadata['generated_file']['filename'] : 'document';
@@ -412,6 +422,22 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         }
 
         return null;
+    }
+
+    /**
+     * The model's document could not be written: that is our error, and
+     * another model would run into it too. Anything else without a file is
+     * an answer the model got wrong, and another model may get it right.
+     *
+     * @param array<string, mixed> $metadata the handler's metadata
+     */
+    private function withoutFile(array $metadata, string $language, ?int $modelId, ?int $usedModelId): NodeResult
+    {
+        $reason = is_array($metadata['document_generation'] ?? null) ? ($metadata['document_generation']['reason'] ?? null) : null;
+
+        return ChatDocumentOutput::REASON_NOT_STORED === $reason
+            ? $this->failures->notWritten($language)
+            : $this->failures->noFile($language, $modelId, $usedModelId);
     }
 
     /**

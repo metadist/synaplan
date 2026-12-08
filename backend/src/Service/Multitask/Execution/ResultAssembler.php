@@ -469,6 +469,10 @@ final class ResultAssembler
         }
         $explained = $this->explainedFailures($plan, $context);
         if ([] !== $explained) {
+            // Tells the caller that the reply is the steps' own account of
+            // the failure, so a plan without a successful step is not run
+            // again through the legacy router.
+            $metadata[NodeResult::META_EXPLAINED] = true;
             $answer = '' !== $text && !in_array($textFrom, self::MATERIAL_CAPABILITIES, true) ? [rtrim($text)] : [];
 
             return [implode("\n\n", array_merge($answer, $explained)), $files, $metadata];

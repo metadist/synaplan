@@ -197,7 +197,13 @@ final readonly class AiCallPipeline
         };
 
         try {
-            $value = $transport($call, $wrappedChunk);
+            try {
+                $value = $transport($call, $wrappedChunk);
+            } catch (\Throwable $thrown) {
+                // A provider may wrap what the chunk callback threw into an
+                // error of its own. Stop is still Stop, not a provider failure.
+                throw StreamCancelledException::within($thrown) ?? $thrown;
+            }
             $providerMs = (($this->clockNs)() - $providerStart) / 1_000_000.0;
         } catch (StreamCancelledException $cancelled) {
             $providerMs = (($this->clockNs)() - $providerStart) / 1_000_000.0;

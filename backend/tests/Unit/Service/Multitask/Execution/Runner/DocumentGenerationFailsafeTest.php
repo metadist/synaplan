@@ -6,16 +6,20 @@ namespace App\Tests\Unit\Service\Multitask\Execution\Runner;
 
 use App\AI\Exception\ProviderException;
 use App\Entity\Message;
+use App\Service\Document\ChatDocumentOutput;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\File\UnreadSourceGuard;
+use App\Service\Media\MediaCancellationStore;
 use App\Service\Message\Handler\ChatHandler;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\Recovery\ModelFallbackRunner;
 use App\Service\Multitask\Execution\Runner\DocumentGenerationRunner;
+use App\Service\Multitask\Execution\TurnStop;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\Exception\TimeoutException;
 
 /**
@@ -148,6 +152,73 @@ final class DocumentGenerationFailsafeTest extends TestCase
         self::assertSame('openai', $result->metadata[ModelFallbackRunner::META_FAILURE]['provider']);
     }
 
+    public function testStopIsNoticedWhileTheAnswerStreams(): void
+    {
+        $stops = new MediaCancellationStore(new ArrayAdapter());
+        $handler = $this->createStub(ChatHandler::class);
+        $handler->method('handle')->willReturnCallback(
+            static function (Message $message, array $thread, array $classification, ?callable $progress, array $options) use ($stops): array {
+                $options['heartbeat']();
+                $stops->requestCancel('track-7');
+                $options['heartbeat']();
+
+                return ['metadata' => ['generated_file' => ['path' => '1/plan.docx', 'filename' => 'plan.docx']]];
+            },
+        );
+
+        $this->expectException(StreamCancelledException::class);
+
+        $this->runner($handler, new TurnStop($stops))->run($this->node(), $this->context('de', 'track-7'));
+    }
+
+    public function testStopThatAProviderWrappedIsStillStop(): void
+    {
+        $stops = new MediaCancellationStore(new ArrayAdapter());
+        $stops->requestCancel('track-7');
+        $handler = $this->createStub(ChatHandler::class);
+        $handler->method('handle')->willThrowException(
+            new ProviderException('Google streaming error: Stream cancelled by user', 'google', null, 0, new StreamCancelledException('Stream cancelled by user')),
+        );
+
+        $this->expectException(StreamCancelledException::class);
+
+        $this->runner($handler, new TurnStop($stops))->run($this->node(), $this->context('de', 'track-7'));
+    }
+
+    public function testAnotherTurnsStopDoesNotEndThisStep(): void
+    {
+        $stops = new MediaCancellationStore(new ArrayAdapter());
+        $stops->requestCancel('track-8');
+        $handler = $this->createStub(ChatHandler::class);
+        $handler->method('handle')->willReturnCallback(
+            static function (Message $message, array $thread, array $classification, ?callable $progress, array $options): array {
+                $options['heartbeat']();
+
+                return ['metadata' => ['generated_file' => ['path' => '1/plan.docx', 'filename' => 'plan.docx']]];
+            },
+        );
+
+        $result = $this->runner($handler, new TurnStop($stops))->run($this->node(), $this->context('de', 'track-7'));
+
+        self::assertTrue($result->isSuccessful());
+    }
+
+    public function testADocumentThatCouldNotBeStoredIsNotTriedWithAnotherModel(): void
+    {
+        $handler = $this->createStub(ChatHandler::class);
+        $handler->method('handle')->willReturn([
+            'content' => '__FILE_GENERATION_FAILED__',
+            'metadata' => ['model_id' => 31, 'document_generation' => ['created' => false, 'reason' => ChatDocumentOutput::REASON_NOT_STORED]],
+        ]);
+
+        $result = $this->runner($handler)->run($this->node(), $this->context('en'));
+
+        self::assertFalse($result->isSuccessful());
+        self::assertSame('I could not create the document: something went wrong on our side. Please try again.', $result->error);
+        self::assertFalse($result->metadata[ModelFallbackRunner::META_FAILURE]['retryable']);
+        self::assertSame('not_written', $result->metadata[ModelFallbackRunner::META_FAILURE]['reason']);
+    }
+
     public function testStopEndsTheTurnAndIsNotAFailedStep(): void
     {
         $handler = $this->createStub(ChatHandler::class);
@@ -158,12 +229,12 @@ final class DocumentGenerationFailsafeTest extends TestCase
         $this->runner($handler)->run($this->node(), $this->context());
     }
 
-    private function runner(ChatHandler $handler): DocumentGenerationRunner
+    private function runner(ChatHandler $handler, ?TurnStop $stop = null): DocumentGenerationRunner
     {
         $guard = $this->createStub(UnreadSourceGuard::class);
         $guard->method('refusalFor')->willReturn(null);
 
-        return new DocumentGenerationRunner($handler, new NullLogger(), $guard);
+        return new DocumentGenerationRunner($handler, new NullLogger(), $guard, stop: $stop);
     }
 
     private function node(): TaskNode
@@ -171,12 +242,12 @@ final class DocumentGenerationFailsafeTest extends TestCase
         return new TaskNode('n1', Capability::DocumentGeneration, [], ['prompt' => self::PROMPT]);
     }
 
-    private function context(string $language = 'de'): NodeContext
+    private function context(string $language = 'de', ?string $trackId = null): NodeContext
     {
         $message = new Message();
         $message->setText(self::PROMPT);
         $message->setUserId(1);
 
-        return new NodeContext($message, [], 1, ['language' => $language]);
+        return new NodeContext($message, [], 1, ['language' => $language], null === $trackId ? [] : ['track_id' => $trackId]);
     }
 }

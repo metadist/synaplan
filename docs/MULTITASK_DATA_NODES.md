@@ -97,6 +97,7 @@ could do better:
 | did not answer in time, could not be reached, was overloaded or rate limited | yes |
 | answered without a usable file | yes |
 | has no key, or the account has no quota left | no |
+| wrote a document that could not be stored (`document_generation.reason` is `not_stored`) | no |
 | was not the cause (an error in our own code) | no |
 
 `ModelFallbackRecovery` then runs the step again with at most two other
@@ -114,13 +115,36 @@ the working chat models the person may select:
 No further model is started after 180 seconds. While the step runs
 again its card says "The AI model failed. Trying another one…"
 (`task_update` with `retrying: true` and `retry: "model"`). Only this step
-uses the other model; no default is changed. Stop still ends the whole turn.
+uses the other model; no default is changed.
+
+Stop still ends the whole turn. Nothing of the document answer is shown in
+the chat, so no chunk relay would notice the click: `TurnStop` asks the
+cancellation store on each beat of the stream, when the model call threw
+(a provider may wrap the stop into an error of its own), and before each
+other model is started. The document tool loop makes buffered model calls
+and gets the same beat after each tool step and before it stores the
+file, so a stopped turn ends with the model call that is running and
+leaves no file behind. Stop is not noticed inside one buffered call, or
+while a provider's stream forwards nothing (a model that thinks, or
+writes its whole answer before the first chunk).
+
+A provider's stream loop wraps what the chunk callback threw into an error
+of its own. `AiCallPipeline::stream()` takes the Stop out of such an error
+(`StreamCancelledException::within()`), so a person's Stop is a cancelled
+call for every hook and never a failure counted against the provider's
+circuit.
 
 When no model delivers, the reply is the step's sentence. `compose_reply`
 shows it as a paragraph of its own, without a step label, and the assembler
 does the same when the document step was the reply node. Text an earlier
 step wrote for a model (search results, a fetched page, extracted text) is
 not shown in its place.
+
+A plan in which no step succeeded is normally run again through the legacy
+router. A plan whose reply is an explained failure is not
+(`PlanFallbackRule`): the router would start the same generation again and
+put another answer in place of the sentence. The assembled metadata
+carries `explained_failure` for that.
 
 A runner whose step can run with another model implements
 `ModelFallbackRunner`.

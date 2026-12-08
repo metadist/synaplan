@@ -7,6 +7,7 @@ namespace App\Service\Multitask\Execution\Recovery;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\TaskRunner;
+use App\Service\Multitask\Execution\TurnStop;
 use App\Service\Multitask\Plan\TaskNode;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -31,6 +32,7 @@ final readonly class ModelFallbackRecovery
         private FallbackModels $models,
         private LoggerInterface $logger,
         private ClockInterface $clock,
+        private ?TurnStop $stop = null,
     ) {
     }
 
@@ -51,6 +53,8 @@ final readonly class ModelFallbackRecovery
                 $this->logger->info('ModelFallbackRecovery: time used up, no further model', ['node' => $node->id]);
                 break;
             }
+            // No other model is started for a turn the person stopped.
+            $this->stop?->check($context);
             ++$attempts;
             $this->logger->info('ModelFallbackRecovery: running the step again with another model', [
                 'node' => $node->id,

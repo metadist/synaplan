@@ -5,17 +5,21 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Multitask\Execution\Recovery;
 
 use App\Entity\Message;
+use App\Service\Exception\StreamCancelledException;
+use App\Service\Media\MediaCancellationStore;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\Recovery\FallbackModels;
 use App\Service\Multitask\Execution\Recovery\ModelFallbackRecovery;
 use App\Service\Multitask\Execution\Recovery\ModelFallbackRunner;
 use App\Service\Multitask\Execution\TaskRunner;
+use App\Service\Multitask\Execution\TurnStop;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Tests\Support\RecordingFallbackRunner;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 
 final class ModelFallbackRecoveryTest extends TestCase
@@ -158,6 +162,27 @@ final class ModelFallbackRecoveryTest extends TestCase
 
         self::assertFalse($result->isSuccessful());
         self::assertSame([5], $runner->models);
+    }
+
+    public function testNoOtherModelIsStartedForATurnThePersonStopped(): void
+    {
+        $stops = new MediaCancellationStore(new ArrayAdapter());
+        $stops->requestCancel('track-7');
+        $models = $this->createStub(FallbackModels::class);
+        $models->method('after')->willReturn([5, 6]);
+        $runner = $this->runner(static fn (): NodeResult => NodeResult::ok('unused'));
+        $message = new Message();
+        $message->setText('Write the plan as a Word file');
+        $message->setUserId(1);
+        $context = new NodeContext($message, [], 1, ['language' => 'en'], ['track_id' => 'track-7']);
+        $recovery = new ModelFallbackRecovery($models, new NullLogger(), $this->clock, new TurnStop($stops));
+
+        try {
+            $recovery->recover($runner, $this->node(), $context, self::failure(true, 'google'));
+            self::fail('Stop must end the turn.');
+        } catch (StreamCancelledException) {
+            self::assertSame([], $runner->models);
+        }
     }
 
     /**

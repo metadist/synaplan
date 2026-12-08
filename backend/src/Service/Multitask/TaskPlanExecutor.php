@@ -93,19 +93,6 @@ final readonly class TaskPlanExecutor
         Capability::DocumentGeneration,
     ];
 
-    /**
-     * Capabilities the legacy chat router cannot perform. Falling back to it
-     * after such a plan failed produces an answer that denies the capability
-     * ("I can't execute code", "there is no Backblaze connection") and hides
-     * the real error (U8). Surface the node's own failure instead.
-     */
-    private const NO_CHAT_FALLBACK = [
-        Capability::CodeRun,
-        Capability::McpFetch,
-        Capability::McpAction,
-        Capability::FolderFetch, Capability::Research,
-    ];
-
     public function __construct(
         private InferenceRouter $router,
         private ClassificationPlanMapper $mapper,
@@ -160,7 +147,7 @@ final readonly class TaskPlanExecutor
         $assembled = $this->runDag($message, $thread, $classification, $options, $plan, $progressCallback);
 
         if ($assembled['all_failed']) {
-            if ($plan->authored || $this->planNeedsCapabilityChatCannotPerform($plan->plan)) {
+            if ($plan->authored || PlanFallbackRule::keepsOwnFailure($plan->plan, $assembled)) {
                 $this->logger->info('TaskPlanExecutor: DAG produced no successful node, not falling back to chat', [
                     'message_id' => $message->getId(),
                     'authored' => $plan->authored,
@@ -239,7 +226,7 @@ final readonly class TaskPlanExecutor
         $assembled = $this->runDag($message, $thread, $classification, $options, $plan, $progressCallback);
 
         if ($assembled['all_failed']) {
-            if ($plan->authored || $this->planNeedsCapabilityChatCannotPerform($plan->plan)) {
+            if ($plan->authored || PlanFallbackRule::keepsOwnFailure($plan->plan, $assembled)) {
                 $this->logger->info('TaskPlanExecutor: DAG produced no successful node, not falling back to chat', [
                     'message_id' => $message->getId(),
                     'authored' => $plan->authored,
@@ -305,17 +292,6 @@ final readonly class TaskPlanExecutor
             $node->capability,
             $this->mapper->capabilityForClassification($classification),
         );
-    }
-
-    private function planNeedsCapabilityChatCannotPerform(TaskPlan $plan): bool
-    {
-        foreach ($plan->nodes as $node) {
-            if (in_array($node->capability, self::NO_CHAT_FALLBACK, true)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**

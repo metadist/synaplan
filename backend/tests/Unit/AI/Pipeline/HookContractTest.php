@@ -429,6 +429,57 @@ final class HookContractTest extends \PHPUnit\Framework\TestCase
         self::assertSame(['ok', 'cancelled'], $afterOutcomes);
     }
 
+    public function testAStopTheProviderWrappedIsACancelAndDoesNotCountAgainstTheCircuit(): void
+    {
+        $breaker = new CircuitBreaker(new ArrayAdapter(), new NullLogger(), failureThreshold: 1);
+        $pipeline = new AiCallPipeline([new CircuitBreakerHook($breaker)]);
+        // What a provider's stream loop does with anything its callback throws.
+        $wrapping = static function (AiCall $call, callable $onChunk): array {
+            try {
+                $onChunk('partial');
+            } catch (\Exception $e) {
+                throw new ProviderException('Provider streaming error: '.$e->getMessage(), 'openai', null, 0, $e);
+            }
+
+            return [];
+        };
+
+        try {
+            $pipeline->stream($this->sampleCall(AiCapability::ChatStream), $wrapping, static function (): never {
+                throw new StreamCancelledException('Stream cancelled by user');
+            });
+            self::fail('Expected StreamCancelledException was not thrown.');
+        } catch (StreamCancelledException $stop) {
+            self::assertSame('Stream cancelled by user', $stop->getMessage());
+        }
+
+        // One counted failure would have opened this circuit and refused the next call.
+        $next = $pipeline->stream($this->sampleCall(AiCapability::ChatStream), static fn (): array => [], static function (): void {
+        });
+
+        self::assertSame(AiCallOutcome::Ok, $next->outcome);
+    }
+
+    public function testAProviderErrorWithoutAStopInsideStillCountsAgainstTheCircuit(): void
+    {
+        $breaker = new CircuitBreaker(new ArrayAdapter(), new NullLogger(), failureThreshold: 1);
+        $pipeline = new AiCallPipeline([new CircuitBreakerHook($breaker)]);
+
+        try {
+            $pipeline->stream($this->sampleCall(AiCapability::ChatStream), static function (): never {
+                throw new ProviderException('Provider HTTP 500', 'openai', null, 500, new \RuntimeException('upstream'));
+            }, static function (): void {
+            });
+            self::fail('Expected the provider failure to throw.');
+        } catch (ProviderException) {
+        }
+
+        $this->expectException(ProviderException::class);
+
+        $pipeline->stream($this->sampleCall(AiCapability::ChatStream), static fn (): array => [], static function (): void {
+        });
+    }
+
     public function testCircuitBreakerHookAccumulatesConsecutiveFailuresUntilOpen(): void
     {
         $breaker = new CircuitBreaker(new ArrayAdapter(), new NullLogger(), failureThreshold: 2);
