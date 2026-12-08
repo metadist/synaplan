@@ -25,9 +25,10 @@ use Psr\Log\LoggerInterface;
  *
  * The turn context holds what the system looked up for this one message:
  * the clock, the knowledge base, memories, feedback, digests, plugin and
- * widget API data, fetched pages, the conversation's files, a quoted
- * excerpt and web results. It is marked as data and goes at the start of
- * the current user turn ({@see TurnContextBlock}).
+ * widget API data, fetched pages, the conversation's files, the note on an
+ * unread connected folder, a quoted excerpt and web results. It is marked
+ * as data and goes at the start of the current user turn
+ * ({@see TurnContextBlock}).
  *
  * The channels differ on purpose. Only the web chat carries live widget API
  * data and the continuation and voice-mode rules; only a question from the
@@ -73,6 +74,7 @@ final readonly class ChatSystemPromptAssembler
         ]);
         $sections[] = $this->linkedPages($turn);
         $sections[] = $this->sections->conversationFileContext($turn->message, $turn->thread);
+        $sections[] = $this->sections->connectedFolderReadHonesty($turn->message, $turn->thread);
         [$quote, $options] = $this->quote($options);
         $sections[] = $quote;
         $sections[] = $this->webSearch($turn->knowledge->webResults, $languageDirective, $turn->language());
@@ -104,6 +106,7 @@ final readonly class ChatSystemPromptAssembler
         $sections[] = $this->sections->pluginContext($turn->message, $turn->classification, $options);
         $sections[] = $this->linkedPages($turn);
         $sections[] = $this->sections->conversationFileContext($turn->message, $turn->thread);
+        $sections[] = $this->sections->connectedFolderReadHonesty($turn->message, $turn->thread);
         [$quote, $options] = $this->quote($options);
         $sections[] = $quote;
         $searchResults = $options['search_results'] ?? null;
@@ -170,8 +173,6 @@ final readonly class ChatSystemPromptAssembler
                 'summary_length' => \strlen($conversationSummary),
             ]);
         }
-
-        $prompt .= $this->sections->connectedFolderReadHonesty($turn->message, $turn->thread);
 
         return ['prompt' => $prompt, 'docs' => $decorated['docs']];
     }

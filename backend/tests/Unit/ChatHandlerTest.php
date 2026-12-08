@@ -620,6 +620,46 @@ class ChatHandlerTest extends TestCase
         $this->assertStringNotContainsString('Web Search Results', $words);
     }
 
+    /**
+     * The note on an unread connected folder depends on the question, so it
+     * rides with that question: a follow-up without it keeps the system
+     * prompt, and the cached prefix, of the turn before.
+     */
+    public function testTheUnreadFolderNoteGoesIntoTheTurnContext(): void
+    {
+        $this->promptRepository->method('findOneBy')->willReturn(null);
+        $this->modelConfigService->method('getDefaultModel')->willReturn(null);
+        $captured = [];
+        $this->aiFacade
+            ->method('chat')
+            ->willReturnCallback(function (array $messages) use (&$captured): array {
+                $captured[] = $messages;
+
+                return ['content' => 'Noted.', 'provider' => 'test', 'model' => 'test'];
+            });
+
+        foreach (['List the invoice table from my Nextcloud folder', 'Thanks, and in short?'] as $text) {
+            $message = $this->createMock(Message::class);
+            $message->method('getUserId')->willReturn(1);
+            $message->method('getText')->willReturn($text);
+            $message->method('getUnixTimestamp')->willReturn(time());
+            $message->method('getDateTime')->willReturn('20260612120000');
+            $message->method('getFilePath')->willReturn('');
+            $message->method('getFileType')->willReturn('');
+            $message->method('getTopic')->willReturn('CHAT');
+            $message->method('getLanguage')->willReturn('en');
+            $message->method('getFileText')->willReturn('');
+            $message->method('getFiles')->willReturn(new \Doctrine\Common\Collections\ArrayCollection());
+
+            $this->handler->handle($message, [], ['topic' => 'CHAT', 'language' => 'en'], null, []);
+        }
+
+        $this->assertCount(2, $captured);
+        $this->assertStringContainsString('CONNECTED FOLDER READ HONESTY', self::turnContextOf($captured[0]));
+        $this->assertStringNotContainsString('CONNECTED FOLDER READ HONESTY', self::turnContextOf($captured[1]));
+        $this->assertSame($captured[0][0]['content'], $captured[1][0]['content'], 'both turns send the same system prompt');
+    }
+
     public function testHandleIncludesThreadMessages(): void
     {
         $message = $this->createMock(Message::class);

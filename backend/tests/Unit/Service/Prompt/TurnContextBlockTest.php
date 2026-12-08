@@ -45,6 +45,19 @@ final class TurnContextBlockTest extends TestCase
         self::assertSame($turn, TurnContextBlock::withoutSection($turn, 'not there'));
     }
 
+    public function testWhatThePersonPastedAfterTheBlockStays(): void
+    {
+        $knowledge = "[Sources]\nThe hob is 60 cm wide.";
+        $words = "Is this right?\n\n".$knowledge;
+        $turn = TurnContextBlock::prependTo($words, TurnContextBlock::render(['## Time', $knowledge]));
+
+        self::assertSame(
+            TurnContextBlock::prependTo($words, TurnContextBlock::render(['## Time'])),
+            TurnContextBlock::withoutSection($turn, $knowledge),
+        );
+        self::assertSame($words, TurnContextBlock::withoutSection($words, $knowledge), 'a text without a leading block is left alone');
+    }
+
     public function testTheWordsOfThePersonCanBeReadPastTheBlock(): void
     {
         $turn = TurnContextBlock::prependTo('{"BTEXT":"hello"}', TurnContextBlock::render(['## Time', 'Noon.']));

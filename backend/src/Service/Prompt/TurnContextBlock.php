@@ -95,17 +95,20 @@ final class TurnContextBlock
     }
 
     /**
-     * The text without one section of its block, as {@see render()} wrote
-     * it. A section that is not there leaves the text unchanged.
+     * The text without one section of its leading block, as {@see render()}
+     * wrote it. Only the block changes: the person's words after it stay as
+     * they are, even when they quote the same text. A section that is not
+     * there, or a text without a leading block, is left unchanged.
      */
     public static function withoutSection(string $text, string $section): string
     {
         $section = trim($section);
-        if ('' === $section) {
+        $close = str_starts_with($text, self::OPEN) ? strpos($text, self::CLOSE) : false;
+        if ('' === $section || false === $close) {
             return $text;
         }
 
-        return str_replace("\n\n".self::defuse($section), '', $text);
+        return str_replace("\n\n".self::defuse($section), '', substr($text, 0, $close)).substr($text, $close);
     }
 
     /**
