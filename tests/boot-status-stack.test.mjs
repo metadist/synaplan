@@ -87,6 +87,19 @@ test('search, memories and sidecars are named for a first start', () => {
   assert.equal(blockOn('searxng', 'minimal').notInStack, true)
 })
 
+test('meeting notes and live voice say what they need before they are started', () => {
+  const transcriber = blockOn('transcriber', 'standard')
+  const voice = blockOn('voice', 'standard')
+  assert.match(transcriber.hint, /TRANSCRIBER_AUTH_TOKEN/)
+  assert.match(transcriber.hint, /SYNAPLAN_TRANSCRIBER_SECRET/)
+  assert.equal(transcriber.guide, 'https://docs.synaplan.com/meeting-notes')
+  assert.match(voice.hint, /LIVE_VOICE_GATEWAY_SECRET/)
+  assert.match(voice.hint, /LIVE_VOICE_GATEWAY_URL=http:\/\/voice:8096/)
+  assert.match(voice.hint, /32 characters/)
+  const page = read('_docker/frontend/boot-status/index.html')
+  assert.match(page, /\.pill\.on\s*\{[^}]*color:\s*var\(--text\)/)
+})
+
 test('the standard boot page probes search, memories and sidecars', () => {
   const companions = read('docker-compose.yml').match(/BOOT_STATUS_COMPANIONS:.*$/m)?.[0] ?? ''
   for (const id of ['qdrant', 'searxng', 'docling', 'compute', 'transcriber', 'voice']) {

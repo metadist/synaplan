@@ -138,8 +138,9 @@
     font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px;
     background: var(--track); color: var(--muted); letter-spacing: .02em;
   }
-  .pill.on { background: var(--ok-soft); color: var(--ok); }
+  .pill.on { background: var(--ok-soft); color: var(--text); }
   .pill.wait { background: var(--warn-soft); color: var(--warn); }
+  .tile-hint { color: var(--muted); font-size: 12px; line-height: 1.35; margin: 2px 0 0; white-space: normal; }
   .page-hint { margin-top: 10px; }
 
   .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
@@ -409,9 +410,12 @@
     { id: 'docling', group: 'sidecars', name: 'Docling', role: 'Tables and layout from complex documents',
       defaultOn: false, standardOnly: true, start: 'docker compose --profile docling up -d' },
     { id: 'transcriber', group: 'sidecars', name: 'Meeting notes', role: 'Live notes from a meeting',
-      defaultOn: false, standardOnly: true, start: 'docker compose --profile transcriber up -d' },
+      defaultOn: false, standardOnly: true, start: 'docker compose --profile transcriber up -d',
+      hint: 'Set TRANSCRIBER_AUTH_TOKEN first, and SYNAPLAN_TRANSCRIBER_SECRET or SYNAPLAN_API_KEY. The default mode is opendesk and the container exits without them.',
+      guide: 'https://docs.synaplan.com/meeting-notes', guideLabel: 'Meeting notes setup' },
     { id: 'voice', group: 'sidecars', name: 'Live voice', role: 'A spoken conversation',
-      defaultOn: false, standardOnly: true, start: 'docker compose --profile voice up -d' },
+      defaultOn: false, standardOnly: true, start: 'docker compose --profile voice up -d',
+      hint: 'In backend/.env set LIVE_VOICE_GATEWAY_SECRET to at least 32 characters and LIVE_VOICE_GATEWAY_URL=http://voice:8096. The gateway reads that same file and exits without the secret.' },
     { id: 'centrifugo', group: 'included', name: 'Live support', role: 'Take over a widget chat',
       defaultOn: true, stop: 'REALTIME_ENABLED=false docker compose up -d' },
     { id: 'tika', group: 'included', name: 'Apache Tika', role: 'Text from PDF, Word and Excel',
@@ -514,7 +518,7 @@
     blocksBuiltFor = stack
   }
 
-  const paintTile = (row, state, mode, command) => {
+  const paintTile = (row, state, mode, command, block) => {
     row.classList.remove('on', 'pending')
     if (mode === 'on') row.classList.add('on')
     if (mode === 'wait') row.classList.add('pending')
@@ -529,7 +533,22 @@
     state.append(pill)
     const cmd = $('blockcmd-' + row.id.slice('block-'.length))
     cmd.replaceChildren()
-    if (command) cmd.append(kbd(command))
+    if (!command) return
+    cmd.append(kbd(command))
+    if (!block || !block.hint) return
+    const note = document.createElement('p')
+    note.className = 'tile-hint'
+    note.textContent = block.hint
+    if (block.guide) {
+      note.append(' ')
+      const link = document.createElement('a')
+      link.href = block.guide
+      link.target = '_blank'
+      link.rel = 'noopener'
+      link.textContent = block.guideLabel || 'Setup'
+      note.append(link)
+    }
+    cmd.append(note)
   }
 
   const renderBlocks = (s) => {
@@ -543,28 +562,28 @@
       const row = $('block-' + b.id)
       const state = $('blockstate-' + b.id)
       if (b.kind === 'key') {
-        paintTile(row, state, 'key', null)
+        paintTile(row, state, 'key', null, b)
         continue
       }
       if (b.kind === 'database') {
-        if (!s.db) paintTile(row, state, 'absent', null)
-        else if (s.db.reachable) paintTile(row, state, 'on', null)
-        else paintTile(row, state, 'wait', null)
+        if (!s.db) paintTile(row, state, 'absent', null, b)
+        else if (s.db.reachable) paintTile(row, state, 'on', null, b)
+        else paintTile(row, state, 'wait', null, b)
         continue
       }
       if (b.notInStack) {
-        paintTile(row, state, 'absent', null)
+        paintTile(row, state, 'absent', null, b)
         continue
       }
       const probe = feed[b.id]
       if (!probe) {
-        paintTile(row, state, b.defaultOn ? 'absent' : 'off', b.defaultOn ? null : b.start)
+        paintTile(row, state, b.defaultOn ? 'absent' : 'off', b.defaultOn ? null : b.start, b)
       } else if (probe.reachable) {
-        paintTile(row, state, 'on', null)
+        paintTile(row, state, 'on', null, b)
       } else if (b.defaultOn) {
-        paintTile(row, state, 'wait', null)
+        paintTile(row, state, 'wait', null, b)
       } else {
-        paintTile(row, state, 'off', b.start)
+        paintTile(row, state, 'off', b.start, b)
       }
     }
   }
