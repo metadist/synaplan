@@ -14,6 +14,7 @@ use App\Service\Research\Run\MessengerResearchUnitBus;
 use App\Service\Research\Run\ResearchConfig;
 use App\Service\Research\Run\ResearchStateStore;
 use App\Service\Research\Run\ResearchUnitBus;
+use App\Service\SavedTask\SavedTaskService;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -86,6 +87,36 @@ final class ResearchStepHandOverTest extends KernelTestCase
         $this->deliver($handOver[0]);
         self::assertEmailCount(1, null, 'A second delivery of the hand-over ran the next step again.');
         self::assertSame(SavedTaskRun::STATUS_COMPLETED, $this->freshRun($run)->getStatus());
+    }
+
+    public function testATaskThatMailsItsResultMailsTheReportOnceTheResearchEnds(): void
+    {
+        $this->owner = $this->researchingOwner();
+        $units = $this->holdResearchUnits();
+        $task = $this->taskWithSteps($this->owner, 'Research and report', [
+            ['id' => 'n1', 'capability' => 'research', 'depends_on' => [], 'inputs' => [], 'params' => ['question' => self::QUESTION, 'depth' => 'quick']],
+        ], 'n1');
+        static::getContainer()->get(SavedTaskService::class)->update($task, ['delivery' => 'email']);
+
+        $run = $this->runTask($task);
+        self::assertSame(SavedTaskRun::STATUS_WAITING_APPROVAL, $run->getStatus(), (string) $run->getError());
+        self::assertEmailCount(0);
+        self::assertGreaterThan(0, $units->held());
+
+        $units->release();
+        $handOver = $this->queued(ContinueSavedTaskAfterResearch::class);
+        self::assertCount(1, $handOver);
+        $this->deliver($handOver[0]);
+
+        self::assertSame(SavedTaskRun::STATUS_COMPLETED, $this->freshRun($run)->getStatus());
+        self::assertEmailCount(1, null, 'The task chose email, but the report did not arrive by mail.');
+        $mail = self::getMailerMessage();
+        self::assertNotNull($mail);
+        self::assertEmailAddressContains($mail, 'To', $this->owner->getMail());
+        self::assertEmailTextBodyContains($mail, self::FIXTURE_TEXT);
+
+        $this->deliver($handOver[0]);
+        self::assertEmailCount(1, null, 'A second delivery of the hand-over mailed the report again.');
     }
 
     /** Research is on, also for saved tasks, and the test model answers every research step. */
