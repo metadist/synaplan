@@ -6,6 +6,7 @@ namespace App\Service\Message\Chat;
 
 use App\Service\Document\ChatDocumentOutput;
 use App\Service\Project\ProjectMemoryWall;
+use App\Service\Project\ProjectTurnContext;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\ChatSystemPromptBuilder;
 use App\Service\Prompt\LanguageDirectiveBuilder;
@@ -86,7 +87,7 @@ final readonly class ChatSystemPromptAssembler
             $searchResults = null;
         }
         if (null !== $prompt && !empty($options[FreshInfoRequest::OPTION])) {
-            $prompt .= FreshInfoRequest::instruction();
+            $prompt .= FreshInfoRequest::instruction(true === ($options[ProjectTurnContext::TURN_OPTION] ?? false));
         }
 
         if (null !== $prompt && !empty($options['quoted_text'])) {
@@ -164,7 +165,7 @@ final readonly class ChatSystemPromptAssembler
         // The model may ask for the web when the sorter saw no need for it;
         // the processor sets the option only while it can still honour that.
         if (null !== $prompt && !empty($options[FreshInfoRequest::OPTION])) {
-            $prompt .= FreshInfoRequest::instruction();
+            $prompt .= FreshInfoRequest::instruction(true === ($options[ProjectTurnContext::TURN_OPTION] ?? false));
         }
 
         return new ChatSystemPrompt($prompt, $fallback, $docs, $options);

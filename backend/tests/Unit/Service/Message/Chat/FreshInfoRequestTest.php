@@ -118,4 +118,15 @@ final class FreshInfoRequestTest extends TestCase
         self::assertSame('a query', FreshInfoRequest::fromHandlerResult($result));
         self::assertNull(FreshInfoRequest::fromHandlerResult(['content' => 'an answer', 'metadata' => []]));
     }
+
+    public function testAProjectChatIsToldToAnswerFromItsFilesFirst(): void
+    {
+        $plain = FreshInfoRequest::instruction();
+        $project = FreshInfoRequest::instruction(true);
+
+        self::assertStringStartsWith($plain, $project);
+        self::assertStringNotContainsString('project', $plain);
+        self::assertStringContainsString('Its files are your first source', $project);
+        self::assertStringContainsString('Leave out names of people and companies', $project);
+    }
 }

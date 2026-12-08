@@ -15,6 +15,7 @@ use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\TaskPlanExecutor;
 use App\Service\Multitask\TaskPlanner;
 use App\Service\Multitask\TaskPlanStore;
+use App\Service\Project\ProjectTurnContext;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -80,10 +81,24 @@ final readonly class TurnDispatcher
      * returned it. The task-plan executor folds node results into a plan, so
      * a handler's request to dispatch again ({@see FreshInfoRequest}) can
      * only be honoured on the direct route.
+     *
+     * A chat in a project holds its automatic search back until the model
+     * has seen the files, so there the request is its only way to the web.
+     * Such a turn counts as direct when the sorter voted it single-step: the
+     * executor then skips the plan and returns the handler's result as it
+     * is. A turn that is planned after all loses the option at its nodes
+     * ({@see \App\Service\Multitask\Execution\NodeContext}).
+     *
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $classification
      */
-    public function returnsHandlerResult(Message $message): bool
+    public function returnsHandlerResult(Message $message, array $options = [], array $classification = []): bool
     {
-        return !$this->isMultitaskRoutingEnabled($message);
+        if (!$this->isMultitaskRoutingEnabled($message)) {
+            return true;
+        }
+
+        return true === ($options[ProjectTurnContext::TURN_OPTION] ?? false) && false === ($classification['multi_step'] ?? null);
     }
 
     /**
