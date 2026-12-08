@@ -740,6 +740,7 @@ export const selectors = {
     featureStatus: '[data-testid="page-feature-status"]',
     setupStatus: '[data-testid="page-setup-status"]',
     capacity: '[data-testid="page-capacity"]',
+    notFound: '[data-testid="page-not-found"]',
   },
 
   capacity: {
@@ -825,6 +826,10 @@ export const selectors = {
     sectionPolicyDefaults: '[data-testid="section-policy-defaults"]',
     sectionPolicyLocks: '[data-testid="section-policy-locks"]',
     selectPolicyGroup: '[data-testid="select-policy-group"]',
+    sectionPolicyFeatures: '[data-testid="section-policy-features"]',
+    /** Policy key with dots as underscores, e.g. SAVEDTASKS_ENABLED. */
+    selectPolicyFeature: (key: string) => `[data-testid="select-feature-${key}"]`,
+    btnSavePolicies: '[data-testid="btn-save-policies"]',
     tabSignupCodes: '[data-testid="tab-signup-codes"]',
     tabAudit: '[data-testid="tab-audit"]',
     auditFilters: '[data-testid="audit-filters"]',
