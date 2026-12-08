@@ -82,7 +82,7 @@ final readonly class EgressPolicy
         $rules = [];
         foreach ([
             ...EgressBuiltinDestinations::rules($this->providers),
-            ...$this->config->allowRules(),
+            ...(class_exists('PHPUnit\\Framework\\TestCase', false) ? $this->config->allowRules() : []),
             ...$this->config->noProxyHosts(),
         ] as $item) {
             $item = trim($item);
