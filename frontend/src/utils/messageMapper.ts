@@ -18,6 +18,7 @@ import { collapseApiToolTurn } from '@/utils/apiToolTurn'
 import { adoptGeneratedFileMarker, generatedFileParts } from '@/utils/generatedFileMarker'
 import { extractPastedBlocks } from '@/utils/pastedContent'
 import { adoptEffort, effortFields, type MessageEffort } from '@/utils/messageEffort'
+import { adoptNotes, noteFields, type ApiMessageNotes } from '@/utils/messageNotes'
 import {
   buildUploadUrl,
   isAudioFileType,
@@ -287,7 +288,7 @@ export interface ApiLoadedAttachmentFile {
 }
 
 /** Message row from GET /chats/{id}/messages and GET /messages/{id} */
-export interface ApiLoadedMessageRow extends MessageEffort {
+export interface ApiLoadedMessageRow extends MessageEffort, ApiMessageNotes {
   id: number
   direction?: string
   text?: string
@@ -299,8 +300,6 @@ export interface ApiLoadedMessageRow extends MessageEffort {
   errorReason?: string | null
   canRetryModel?: boolean | null
   errorDebug?: string | null
-  /** Voice-reply failure reason when TTS was requested but no audio was stored (#2282). */
-  voiceReplyFailed?: 'provider_error' | 'empty_text' | 'rate_limited' | null
   provider?: string
   aiModels?: Message['aiModels']
   webSearch?: Message['webSearch']
@@ -583,13 +582,7 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
     canRetryModel: role === 'assistant' ? (m.canRetryModel ?? undefined) : undefined,
     errorDebug: role === 'assistant' ? (m.errorDebug ?? null) : null,
     errorMessage: mediaFailureSentence(role, text, m.errorReason, parseMediaJobPayload(m.mediaJob)),
-    voiceReplyFailed:
-      role === 'assistant' &&
-      (m.voiceReplyFailed === 'provider_error' ||
-        m.voiceReplyFailed === 'empty_text' ||
-        m.voiceReplyFailed === 'rate_limited')
-        ? m.voiceReplyFailed
-        : undefined,
+    ...noteFields(role, m),
     backendMessageId: m.id,
     quotedText: m.quotedText ?? null,
     quotedMessageId: m.quotedMessageId ?? null,
@@ -796,9 +789,7 @@ export function reconcileLocalMessage(local: Message, persisted: Message): void 
     local.errorDebug = persisted.errorDebug ?? null
   }
   adoptPersistedFailure(local, persisted)
-  if (persisted.voiceReplyFailed) {
-    local.voiceReplyFailed = persisted.voiceReplyFailed
-  }
+  adoptNotes(local, persisted)
   adoptEffort(local, persisted)
   if (persisted.wasMultitask) {
     local.wasMultitask = true

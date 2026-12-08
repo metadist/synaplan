@@ -1427,7 +1427,9 @@
       "saveFailed": "Les instructions n’ont pas pu être enregistrées."
     },
     "composer": {
-      "inProject": "Dans le projet : {name}"
+      "inProject": "Dans le projet : {name}",
+      "projectFull": "Ce projet est plein. Le fichier reste dans cette conversation et n'a pas été ajouté au projet. Retirez un fichier du projet pour faire de la place.",
+      "projectFullOpen": "Ouvrir les fichiers du projet"
     },
     "picker": {
       "label": "Projet : {name}",

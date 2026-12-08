@@ -78,33 +78,37 @@ is in English because text that leaves the chat is English from now on
   went, and how the next change of this kind goes: `STATUS.md`, the
   production note in "2026-12-08 — Project files on queues of their own".
 
-Open: the pull request of branch `fix/projects-planned-task-web-search`
-(a planned multi-step task stays off the web in a project chat). Detail
-and the browser walk: `STATUS.md`, "2026-12-08 — A planned task stays off
-the web in a project".
+- **#3551, a planned task stays off the web (merged 2026-12-08).** A
+  planned multi-step task of a project chat sends nothing to the web the
+  person did not ask for. Detail and the browser walk: `STATUS.md`,
+  "2026-12-08 — A planned task stays off the web in a project".
+
+Open: the pull request of branch `feat/projects-full-notice` (the chat
+says once that its project is full). Detail and the browser walk:
+`STATUS.md`, "2026-12-08 — The chat says once that its project is full".
 
 ### Next, in this order
 
 The owner chose on 2026-12-08: close the gaps before the flags go on.
 
-1. **The "project is full" sentence in the chat.** The backend sets
-   `MessageMeta::KEY_PROJECT_FULL` (`ProjectChatFullNotice`); the frontend
-   does not show it yet. Five locales. Its own pull request.
-2. **Projects on for admins only at first.** The owner's answer to "there
+1. **Projects on for admins only at first.** The owner's answer to "there
    is no staging". `ProjectsConfig::isEnabled()` is global today. Design
    it and ask before a schema or config change.
-3. **Findings 4, 5, 7 and 8 of the G33 walk**, each its own step, all
+2. **Findings 4, 5, 7 and 8 of the G33 walk**, each its own step, all
    before the switch-on: counting over a long table, short sources losing
    to long ones, group names in the project's language, the small list.
-4. **PJ53** (section 9, item 3) after those. The migration that turns the
+3. **PJ53** (section 9, item 3) after those. The migration that turns the
    flags on is ask-first.
-5. Web search, still open: the chat loop (`WebSearchTool`) and
+4. Web search, still open: the chat loop (`WebSearchTool`) and
    `ResearchRunner` in a saved task are not held to the project rule; a
    project setting "automatic / ask first / off" waits for the owner's
    word and may need a schema change; a research report saved into the
    project is cited ahead of the original documents.
-6. Seen on the last walk: automatic research in a small project stops at
-   its round limit without an answer (`STATUS.md`, same section).
+5. Seen on the #3551 walk: automatic research in a small project stops at
+   its round limit without an answer (`STATUS.md`, that section).
+6. The "project is full" sentence: nothing open. When a tool of the chat
+   loop starts to store project files, it sends `project_full` itself
+   (`STATUS.md`, that section).
 
 ### What to watch
 
@@ -113,8 +117,9 @@ The owner chose on 2026-12-08: close the gaps before the flags go on.
   #3543, each with **All Checks Passed** green. That word covered those
   pull requests only. Every later one is merged by the owner unless the
   owner says otherwise for it.
-- **Copilot has no quota.** Every pull request gets "unable to review".
-  Report it and wait for the checks; there is no thread to answer.
+- **Copilot reviews again.** It reviewed #3551 and left two threads.
+  Every thread gets a reply and is resolved; when it answers "unable to
+  review", report it and wait for the checks.
 - **Multi-task routing is on by default** (`MULTITASK.ROUTING_ENABLED`
   = 1). A fix that works with routing off can be dead in production; the
   on-request web search was. Test with the seeded default.

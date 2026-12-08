@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Service\Message\MessageForwardingService;
+use App\Service\Project\File\ProjectChatFullNotice;
 use App\Service\Project\File\ProjectFileIntake;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectTurnContext;
@@ -294,6 +295,7 @@ final readonly class StreamTurnPreparer
             foreach ($state->incoming()->getFiles() as $attached) {
                 $this->projectFiles->attached($attached, $state->chat, $state->incoming());
             }
+            ProjectChatFullNotice::announce($sse, $state->incoming());
         }
 
         $this->logger->info('StreamController: Files attached and entity reloaded', [
