@@ -1,10 +1,12 @@
+> **Archived 2026-12-08.** I18N-01 to I18N-06 shipped together in [#2032](https://github.com/metadist/synaplan/pull/2032) on 2026-09-20: `frontend/src/i18n/locales/<lang>/<namespace>.json`, the lazy loader, route `meta.i18n`, the widget loader, the parity and route-coverage tests and the mobile-impact rule. The status line below was never updated after the merge. The follow-up in §7, splitting `config.json`, is not scheduled.
+
 # i18n split — per-locale directories + lazy-loaded namespaces
 
 **Status:** 2026-09-20 — **planned, postponed**. Not started. No code changed.
 **Trigger:** all five locale files were truncated to invalid JSON by a failed
 Cursor write on 2026-09-20 15:45 (20,559 lines lost, restored from git). Files
 at 6k+ lines each are no longer safe to edit with AI tooling.
-**Binding contracts:** [`../20260907_ux_user_flows.md`](../20260907_ux_user_flows.md)
+**Binding contracts:** [`20260907_ux_user_flows.md`](../20260907_ux_user_flows/20260907_ux_user_flows.md)
 (U1–U12, §6 sprint-file contract) and AGENTS.md "Perfect UX & Stability".
 **Class:** every step is `ota-candidate` (`frontend/**` only, no backend change).
 
