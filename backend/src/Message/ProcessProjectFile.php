@@ -11,8 +11,8 @@ namespace App\Message;
  * 150 units read one after another on the budget of the person who added
  * them.
  *
- * Queued in: async_index (the low-priority stream the worker already
- * consumes; it never holds up a chat turn).
+ * Queued in: async_project_files, or async_project_files_bulk for the
+ * tail of a big drop ({@see \App\Service\Project\File\ProjectFileLane}).
  */
 final readonly class ProcessProjectFile
 {

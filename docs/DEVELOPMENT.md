@@ -51,7 +51,7 @@ docker compose restart worker
 
 ### The `worker` service (async jobs)
 
-Async jobs — chat `ProcessMessageCommand`, re-vectorization, plugin installs, widget crawling, and the background media-render advancer (`AdvanceMediaJobCommand`) — run in the dedicated `worker` container, which consumes the Redis Streams transports (`async_ai_high`, `async_extract`, `async_index`) via `messenger:consume`. Without it, queued work never executes and the UI hangs on any "running in background" flow (including async video generation).
+Async jobs — chat `ProcessMessageCommand`, re-vectorization, plugin installs, widget crawling, and the background media-render advancer (`AdvanceMediaJobCommand`) — run in the dedicated `worker` container, which consumes the Redis Streams transports (`async_ai_high`, `async_extract`, `async_index`, `async_project_files`, `async_project_files_bulk`) via `messenger:consume`. Without it, queued work never executes and the UI hangs on any "running in background" flow (including async video generation).
 
 The worker boot script (`docker-compose.yml`) is **fail-fast**:
 
@@ -334,7 +334,7 @@ The backend uses **Redis** (`redis` service in Compose) as the canonical cross-n
 | Symfony Cache (`cache.app` + `cache.provider_status` / `cache.model_config` / `cache.user_config`) | `backend/config/packages/cache.yaml` | A node-local filesystem cache silently desyncs when ≥3 backend nodes are behind a load balancer (production setup). Redis keeps Stripe idempotency, WhatsApp dedupe, JWKS, CircuitBreaker, etc. consistent across the cluster. |
 | **Native PHP sessions** (`Symfony\Component\HttpFoundation\Session\Storage\Handler\RedisSessionHandler`) | `backend/config/packages/framework.yaml` + `backend/config/services.yaml` | File-based sessions force sticky routing or silently log users out as they bounce between backend nodes. Prefix `synaplan_sess_`, TTL 7 days. |
 | `LOCK_DSN` (cron-style commands, WhatsApp dedupe) | `backend/.env.example` | Cluster-wide mutex; `flock` would only synchronise one node. |
-| **Async Messenger** transports (`async_ai_high`, `async_extract`, `async_index`, `failed`) | `backend/config/packages/messenger.yaml` | Redis Streams give blocking consumers + at-least-once delivery without amplifying writes across the Galera cluster. |
+| **Async Messenger** transports (`async_ai_high`, `async_extract`, `async_index`, `async_project_files`, `async_project_files_bulk`, `failed`) | `backend/config/packages/messenger.yaml` | Redis Streams give blocking consumers + at-least-once delivery without amplifying writes across the Galera cluster. |
 | Centrifugo realtime engine (logical separation through Centrifugo's own key prefix) | `_docker/centrifugo/config.json` | Cross-node WebSocket fan-out. |
 | **Embedding cache** (`AiFacade::embed()` and `AiFacade::embedBatch()` share `embed.v1.*` keys, TTL 7 days) | `backend/src/AI/Service/AiFacade.php` | Same `(text, provider, model)` tuple is deterministic. `embedBatch()` looks up every input text individually against the same pool, sends only the misses to the provider as one batch call, and writes the new vectors back so a later `embed()` (or another batch) reuses them. The fallback path is intentionally NOT cached under the primary key — different model spaces must never mix. |
 

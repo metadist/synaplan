@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Message\ProcessProjectFile;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
+use App\Service\Project\File\ProjectFileLane;
 use App\Service\Project\File\ProjectFileQueue;
 use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\File\ProjectSourcePresenter;
@@ -143,7 +144,7 @@ final class ProjectFileQueueTest extends TestCase
         });
         $rates = $this->createStub(RateLimitService::class);
 
-        (new ProjectFileQueue($bus, $this->createStub(ProjectFileRepository::class), $this->createStub(FileRepository::class), $rates, $em, $this->createStub(ProjectFileRows::class)))
+        (new ProjectFileQueue(new ProjectFileLane($bus, $this->createStub(ProjectFileRepository::class)), $this->createStub(ProjectFileRepository::class), $this->createStub(FileRepository::class), $rates, $em, $this->createStub(ProjectFileRows::class)))
             ->addedAll($this->project(), $drop);
 
         self::assertCount(3, $this->sent, 'the failed file is not handed over');
@@ -181,7 +182,7 @@ final class ProjectFileQueueTest extends TestCase
         $rates->method('checkLimit')->willReturn(['allowed' => true]);
         $rates->method('checkCostBudget')->willReturn(['allowed' => $allowed]);
 
-        return new ProjectFileQueue($bus, $rows, $repo, $rates, $this->createStub(EntityManagerInterface::class), $recorder);
+        return new ProjectFileQueue(new ProjectFileLane($bus, $rows), $rows, $repo, $rates, $this->createStub(EntityManagerInterface::class), $recorder);
     }
 
     private function photo(): File
