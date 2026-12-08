@@ -99,6 +99,10 @@ final readonly class MediaReferenceResolver
         }
 
         $catalog = $this->conversationFileCatalog->build($message, $thread, [], ConversationFile::CATEGORY_IMAGE);
+        if ([] === $skipPaths) {
+            return $this->conversationFileCatalog->latestImage($catalog);
+        }
+
         foreach ($catalog as $image) {
             if (!$image->isImage() || in_array($image->absolutePath, $skipPaths, true)) {
                 continue;
