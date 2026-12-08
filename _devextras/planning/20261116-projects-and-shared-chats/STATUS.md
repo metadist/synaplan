@@ -1828,10 +1828,18 @@ part of this walk and are still owed.
    sorted for over 15 minutes; the lag went from 447 to 391 in that time.
    Owner's call: a queue of its own for `ProcessProjectFile`, a fair share
    per project, or more workers in production.
-3. **A confidential project chat searched the web unasked.** The question
-   on risks in the company purchase sent "Kessler AG" and a law firm to the
-   web search, then said the results were unrelated. Owner's call: web
-   search off by default in project chats, or a project switch for it.
+3. **A confidential project chat searched the web unasked, with the
+   whole question as the search phrase.** The question on risks in the
+   company purchase reached the search provider word for word
+   (`BSEARCHRESULTS.BQUERY`), with the company's name in it. Cause: the
+   sorter votes on `BWEBSEARCH` from the question alone, before the
+   project's files are searched, so a name that lives in the files looks
+   like an unknown real-world subject. Proposed, waiting for the owner's
+   word: in a project chat the sorter's vote does not search; a search runs
+   on the person's request or when the answering model asks for one after
+   it saw the project passages (`FreshInfoRequest`); the phrase is never
+   the question itself; and a project setting "web search: automatic / ask
+   first / off" as its own step.
 4. **Counting over a long table is off by one.** The guest list has 72
    confirmed guests, 16 of them vegetarian; the chat said 71 and 15, from
    retrieved passages, with no word of doubt. A count over a whole file
@@ -1852,5 +1860,5 @@ part of this walk and are still owed.
    rows with an icon do not line up; the selection bar offers "Move to …"
    but no delete.
 
-**Open for PJ53.** 1 is a blocker in my reading; 2 and 3 need the owner's
-word. The rest are follow-ups.
+**Open for PJ53.** 1 and 3 are blockers in my reading. 2: the owner chose
+a queue of its own for project files (2026-12-08). The rest are follow-ups.
