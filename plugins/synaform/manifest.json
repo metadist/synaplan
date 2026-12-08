@@ -32,6 +32,9 @@
     {"path": "/candidates/{candidateId}", "method": "DELETE", "description": "Delete candidate"},
     {"path": "/candidates/{candidateId}/upload-cv", "method": "POST", "description": "Upload CV PDF"},
     {"path": "/candidates/{candidateId}/upload-doc", "method": "POST", "description": "Upload additional document"},
+    {"path": "/candidates/{candidateId}/files/{slot}/{fileIndex}", "method": "DELETE", "description": "Delete a source file (CV or additional document) from an entry"},
+    {"path": "/candidates/{candidateId}/files/{slot}/{fileIndex}/download", "method": "GET", "description": "Download an uploaded source file; PDFs and images inline, everything else as an attachment"},
+    {"path": "/candidates/{candidateId}/parse-documents", "method": "POST", "description": "Parse uploaded documents with AI to fill form fields"},
     {"path": "/candidates/{candidateId}/urls", "method": "POST", "description": "Attach a web URL (e.g. LinkedIn) as an AI-readable source"},
     {"path": "/candidates/{candidateId}/urls/{urlIndex}", "method": "DELETE", "description": "Remove an attached URL source"},
     {"path": "/candidates/{candidateId}/urls/{urlIndex}/refresh", "method": "POST", "description": "Re-fetch an attached URL source"},
@@ -56,7 +59,8 @@
     {"path": "/candidates/{candidateId}/documents/{documentId}", "method": "DELETE", "description": "Delete generated document"},
     {"path": "/candidates/{candidateId}/image/{key}", "method": "POST", "description": "Upload an image for an image-typed variable"},
     {"path": "/candidates/{candidateId}/image/{key}", "method": "GET", "description": "Stream the stored image for a variable (thumbnail + preview)"},
-    {"path": "/candidates/{candidateId}/image/{key}", "method": "DELETE", "description": "Remove the stored image for a variable"}
+    {"path": "/candidates/{candidateId}/image/{key}", "method": "DELETE", "description": "Remove the stored image for a variable"},
+    {"path": "/assets/{path}", "method": "GET", "description": "Download a file from the Synaform page"}
   ],
   "migrations": [
     "001_setup.sql"

@@ -16,6 +16,7 @@
     {"path": "/api/v1/plugins/synascriber/jitsi/sessions", "method": "POST", "description": "Start meeting notes in a room"},
     {"path": "/api/v1/plugins/synascriber/jitsi/sessions/{ref}/stop", "method": "POST", "description": "Stop meeting notes"},
     {"path": "/api/v1/plugins/synascriber/me/sessions", "method": "GET", "description": "Meeting notes the signed-in person started or received, each named Jitsi or OpenTalk, plus which meeting apps are on"},
+    {"path": "/api/v1/plugins/synascriber/public/transcriber/check", "method": "GET", "description": "Transcriber: connection check; the secret is accepted, which meeting apps are on, whether speech and Jitsi answer (X-Transcriber-Secret)"},
     {"path": "/api/v1/plugins/synascriber/public/transcriber/sessions", "method": "POST", "description": "Transcriber: open a subtitle session for one OpenTalk meeting (X-Transcriber-Secret)"},
     {"path": "/api/v1/plugins/synascriber/public/transcriber/sessions/{ref}", "method": "GET", "description": "Transcriber: bind to an active session (X-Transcriber-Secret)"},
     {"path": "/api/v1/plugins/synascriber/public/transcriber/sessions/{ref}/audio", "method": "POST", "description": "Transcriber: one audio window (Ogg Opus) for one speaker"},
