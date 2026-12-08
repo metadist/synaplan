@@ -2,16 +2,18 @@ import { test, expect } from '../test-setup'
 import { openApp } from '../helpers/auth'
 import { ChatHelper } from '../helpers/chat'
 import { selectors } from '../helpers/selectors'
+import { fetchMessages, subjectOf, toMatches } from '../helpers/email'
 import { TIMEOUTS } from '../config/config'
 
 const TASKS = selectors.savedTasks
 
 /**
  * Saved Task roundtrip — the one flow that unit/integration tests can't cover:
- * creating a task from the Tasks page, running it, and landing in the task's
- * chat with a real reply. The runner itself (pipeline, run recording,
- * scheduling) is covered by backend integration tests, so we only assert the
- * UI seams here.
+ * creating a task from the Tasks page, choosing email as the place its result
+ * goes, running it, landing in the task's chat with a real reply, and finding
+ * that reply in the inbox exactly once. The runner itself (pipeline, run
+ * recording, scheduling) is covered by backend integration tests, so we only
+ * assert the UI seams here.
  *
  * Deterministic because globalSetup pins CHAT to the TestProvider, and the
  * /run endpoint executes the pipeline synchronously before returning. The
@@ -19,7 +21,11 @@ const TASKS = selectors.savedTasks
  * prompt, task, chat and messages.
  */
 test.describe('@ci Saved Task roundtrip', () => {
-  test('create a task, run it, and land in its chat', async ({ page }) => {
+  test('create a task, run it, land in its chat, and get the result by mail', async ({
+    page,
+    request,
+    credentials,
+  }) => {
     // Arrange + synchronous /run + chat land exceeds the 60s default under
     // CI shard load. VERY_LONG covers the run; EXTREME is headroom for setup.
     test.setTimeout(TIMEOUTS.EXTREME + TIMEOUTS.VERY_LONG)
@@ -44,6 +50,13 @@ test.describe('@ci Saved Task roundtrip', () => {
       await expect(card).toBeVisible({ timeout: TIMEOUTS.STANDARD })
     })
 
+    await test.step('Act: send the result by email', async () => {
+      const email = card.locator(TASKS.deliveryEmail)
+      await email.click()
+      // Checked only once the task has saved the choice.
+      await expect(email).toHaveAttribute('aria-checked', 'true', { timeout: TIMEOUTS.STANDARD })
+    })
+
     await test.step('Act: run the task now', async () => {
       await card.locator(TASKS.runNow).click()
       // Run now executes the pipeline synchronously, then router.push('/?chat=').
@@ -62,6 +75,15 @@ test.describe('@ci Saved Task roundtrip', () => {
       expect(aiText.length).toBeGreaterThan(0)
     })
 
+    const resultMails = async () =>
+      (await fetchMessages(request)).filter(
+        (msg) => toMatches(msg, credentials.user) && subjectOf(msg).includes(taskName)
+      ).length
+
+    await test.step('Assert: the result arrives as exactly one mail', async () => {
+      await expect.poll(resultMails, { timeout: TIMEOUTS.STANDARD }).toBe(1)
+    })
+
     await test.step('Assert: the run is recorded on the task', async () => {
       await page.goto('/tasks')
       await expect(card).toBeVisible({ timeout: TIMEOUTS.STANDARD })
@@ -70,6 +92,8 @@ test.describe('@ci Saved Task roundtrip', () => {
 
       await card.locator(TASKS.viewRuns).click()
       await expect(card.locator(TASKS.runsList)).toBeVisible({ timeout: TIMEOUTS.SHORT })
+      // Counted again later, so a copy that arrives after the first one is caught too.
+      expect(await resultMails()).toBe(1)
     })
 
     await test.step('Act: delete the task from the Saved Tasks page', async () => {
