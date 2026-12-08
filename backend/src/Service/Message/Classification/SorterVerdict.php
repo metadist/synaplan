@@ -3,6 +3,7 @@
 namespace App\Service\Message\Classification;
 
 use App\Entity\Message;
+use App\Service\Media\ImageFollowUpPlan;
 use App\Service\Message\Capability\TopicIntentRule;
 use App\Service\Message\Effort\EffortVerdict;
 use App\Service\Message\MessageSorter;
@@ -121,16 +122,17 @@ final readonly class SorterVerdict
             'sorting_usage' => $result['sorting_usage'] ?? null,
         ], $effort->toClassificationFields(), $aiSortingDecision->toClassificationFields()), $message);
 
-        return $this->withOverlays($classification, $result, $message, $text, $overrideModelId, $forceWebSearch, $spokenOutput);
+        return $this->withOverlays($classification, $result, $message, $text, $overrideModelId, $forceWebSearch, $spokenOutput, $conversationHistory);
     }
 
     /**
      * @param array<string, mixed> $classification
-     * @param array<string, mixed> $result         the sorter's raw answer
+     * @param array<string, mixed> $result              the sorter's raw answer
+     * @param array<int, Message>  $conversationHistory
      *
      * @return array<string, mixed>
      */
-    private function withOverlays(array $classification, array $result, Message $message, string $text, ?int $overrideModelId, bool $forceWebSearch, bool $spokenOutput): array
+    private function withOverlays(array $classification, array $result, Message $message, string $text, ?int $overrideModelId, bool $forceWebSearch, bool $spokenOutput, array $conversationHistory): array
     {
         $messageId = $message->getId();
 
@@ -175,7 +177,7 @@ final readonly class SorterVerdict
             $classification['input_mode'] = $inputMode;
         }
 
-        return $this->withImageEditRouting($classification, $message, $text);
+        return $this->withImageEditRouting($classification, $message, $text, $conversationHistory);
     }
 
     /**
@@ -254,10 +256,11 @@ final readonly class SorterVerdict
      * the planner so it can ask before it picks `code_run`.
      *
      * @param array<string, mixed> $classification
+     * @param array<int, Message>  $conversationHistory
      *
      * @return array<string, mixed>
      */
-    private function withImageEditRouting(array $classification, Message $message, string $text): array
+    private function withImageEditRouting(array $classification, Message $message, string $text, array $conversationHistory): array
     {
         if (AttachedDocumentRequest::rewrites($message, $text)) {
             $this->logger->info('MessageClassifier: attached document requested as a file stays off the image path', [
@@ -291,6 +294,41 @@ final readonly class SorterVerdict
                 'message_id' => $message->getId(),
             ]);
             $classification['multi_step'] = true;
+        }
+
+        return $this->withPictureFollowUp($classification, $message, $text, $conversationHistory);
+    }
+
+    /**
+     * A change to the picture already in the chat is image generation, even
+     * when the sorter read "look at the current posters" as a web search or
+     * a chat answer. The lookup stays inside that edit.
+     *
+     * @param array<string, mixed> $classification
+     * @param array<int, Message>  $conversationHistory
+     *
+     * @return array<string, mixed>
+     */
+    private function withPictureFollowUp(array $classification, Message $message, string $text, array $conversationHistory): array
+    {
+        if (!ImageFollowUpPlan::editsPictureInThread($text, $message, $conversationHistory)) {
+            return $classification;
+        }
+        $media = $classification['media_type'] ?? null;
+        if ('video' === $media || 'audio' === $media) {
+            return $classification;
+        }
+
+        $this->logger->info('MessageClassifier: picture edit stays image generation', [
+            'message_id' => $message->getId(),
+        ]);
+        $classification['topic'] = 'mediamaker';
+        $classification['intent'] = 'image_generation';
+        $classification['media_type'] = 'image';
+        $classification['input_mode'] = 'reference_images';
+        $classification['multi_step'] = false;
+        if (true !== ($classification['force_web_search'] ?? null)) {
+            $classification['web_search'] = false;
         }
 
         return $classification;

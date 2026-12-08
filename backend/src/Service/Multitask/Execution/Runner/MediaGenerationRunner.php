@@ -49,10 +49,10 @@ final readonly class MediaGenerationRunner implements TaskRunner
             new SkillDescriptor(
                 Capability::ImageGeneration,
                 'Generate or edit an image from a prompt and/or reference images. A follow-up that changes what a conversation image shows (pose, subjects, style, background, text painted into the scene) is this node — never code_run. The runner reuses the latest conversation image when params.input_mode is reference_images.',
-                planAdjuster: static function (array $payload, string $messageText, ?int $userId, ?array $allowed, string $topic): array {
+                planAdjuster: static function (array $payload, string $messageText, ?int $userId, ?array $allowed, string $topic, ?Message $message = null, array $thread = []): array {
                     unset($userId, $allowed, $topic);
 
-                    return ImageFollowUpPlan::adjustPlan($payload, $messageText);
+                    return ImageFollowUpPlan::adjustPlan($payload, $messageText, $message, $thread);
                 },
             ),
             new SkillDescriptor(Capability::VideoGeneration, 'Generate a video clip (params.duration, params.resolution).'),
