@@ -5,6 +5,7 @@ import {
   rememberStreamBaseline,
 } from '@/services/chat/stream/handlers/content'
 import { assistantMessage, fakeMemberTurn, fakeTurn } from './fakeTurn'
+import type { Message } from '@/stores/history'
 
 const runningPlan = { active: true, replyNode: 'n3', cards: [] }
 
@@ -127,6 +128,17 @@ describe('content handlers', () => {
 
     expect(turn.message()?.voiceReplyFailed).toBe('provider_error')
     expect(stop).toHaveBeenCalled()
+  })
+
+  it('marks the message of the person when its file found the project full', () => {
+    const turn = fakeTurn()
+    const asked = { id: 'user-1', role: 'user', parts: [], timestamp: new Date() } as Message
+    turn.history.messages.unshift(asked)
+
+    contentHandlers.project_full({ status: 'project_full' }, turn)
+
+    expect(asked.projectFull).toBe(true)
+    expect(turn.message()?.projectFull).toBeUndefined()
   })
 
   it('drops reasoning this turn already folded when the stream is rebuilt', () => {
