@@ -56,3 +56,43 @@ test('boot status feed reports the stack the page branches on', () => {
   assert.match(server, /BOOT_STATUS_STACK === 'minimal' \? 'minimal' : 'standard'/)
   assert.match(server, /stack:\s*STACK/)
 })
+
+const blockOn = (id, stack) => {
+  const html = read('_docker/frontend/boot-status/index.html')
+  const start = html.indexOf('const MINIMAL_OFFICE_START')
+  const end = html.indexOf('const kbd =')
+  const source = html.slice(start, end)
+  return vm.runInNewContext(
+    `${source}\nblockForStack(BLOCKS.find((block) => block.id === ${JSON.stringify(id)}), ${JSON.stringify(stack)})`,
+  )
+}
+
+test('spoken answers are on by default on the standard stack and opt-in on minimal', () => {
+  const standard = blockOn('tts', 'standard')
+  const minimal = blockOn('tts', 'minimal')
+  assert.equal(standard.defaultOn, true)
+  assert.equal(standard.stop, 'docker compose stop tts')
+  assert.equal(minimal.defaultOn, false)
+  assert.equal(minimal.start, 'docker compose -f docker-compose-minimal.yml --profile tts up -d')
+})
+
+test('search, memories and sidecars are named for a first start', () => {
+  for (const id of ['documents', 'searxng', 'brave', 'qdrant', 'compute', 'docling', 'transcriber', 'voice']) {
+    const block = blockOn(id, 'standard')
+    assert.equal(block.id, id)
+  }
+  assert.equal(blockOn('qdrant', 'standard').name, 'Agent memories')
+  assert.equal(blockOn('brave', 'standard').kind, 'key')
+  assert.equal(blockOn('compute', 'minimal').notInStack, true)
+  assert.equal(blockOn('searxng', 'minimal').notInStack, true)
+})
+
+test('the standard boot page probes search, memories and sidecars', () => {
+  const companions = read('docker-compose.yml').match(/BOOT_STATUS_COMPANIONS:.*$/m)?.[0] ?? ''
+  for (const id of ['qdrant', 'searxng', 'docling', 'compute', 'transcriber', 'voice']) {
+    assert.match(companions, new RegExp(`${id}=`))
+  }
+  const minimal = read('docker-compose-minimal.yml').match(/BOOT_STATUS_COMPANIONS:.*$/m)?.[0] ?? ''
+  assert.doesNotMatch(minimal, /compute=/)
+  assert.doesNotMatch(minimal, /searxng=/)
+})
