@@ -149,6 +149,14 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         $this->send($route, $url);
 
         self::assertSame($expected, $this->client->getResponse()->getStatusCode(), $method.' '.$url.' as '.$who.': '.$this->client->getResponse()->getContent());
+        if ('feature off' === $who || 'admins only: member' === $who) {
+            // The body the app reads to hide projects: the module gate's own.
+            self::assertSame(
+                ['error' => 'feature_not_configured', 'module' => 'projects', 'docs' => 'modules/projects'],
+                json_decode((string) $this->client->getResponse()->getContent(), true),
+                $method.' '.$url.' as '.$who,
+            );
+        }
     }
 
     /**
