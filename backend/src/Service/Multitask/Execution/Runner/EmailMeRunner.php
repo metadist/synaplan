@@ -88,7 +88,7 @@ final readonly class EmailMeRunner implements TaskRunner
 
         $inputs = $context->resolveInputs($node);
 
-        $text = $inputs['text'] ?? '';
+        $text = array_key_exists('text', $node->inputs) ? ($inputs['text'] ?? '') : $this->previousText($node, $context);
         if (is_array($text)) {
             $text = implode("\n\n", array_filter($text, 'is_string'));
         }
@@ -320,5 +320,22 @@ final readonly class EmailMeRunner implements TaskRunner
         }
 
         return substr($address, 0, 1).'***'.substr($address, $at);
+    }
+
+    /**
+     * A mail step added in the steps editor names no input of its own: it
+     * mails the text of the steps it follows (not their files).
+     */
+    private function previousText(TaskNode $node, NodeContext $context): string
+    {
+        $parts = [];
+        foreach ($node->dependsOn as $id) {
+            $text = $context->getResult($id)?->text;
+            if (null !== $text && '' !== trim($text)) {
+                $parts[] = $text;
+            }
+        }
+
+        return implode("\n\n", $parts);
     }
 }

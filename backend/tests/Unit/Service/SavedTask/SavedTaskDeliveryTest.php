@@ -96,6 +96,16 @@ final class SavedTaskDeliveryTest extends TestCase
         self::assertSame('calendar', $this->delivery->summaryCode($this->task($this->graphWith('calendar_event'))));
     }
 
+    public function testANewTriggerKeepsTheChosenTargetUnlessItNamesOne(): void
+    {
+        $task = $this->task(config: ['kind' => 'daily', 'delivery' => SavedTaskDelivery::EMAIL]);
+
+        self::assertSame(['watch_id' => 4, 'delivery' => 'email'], $this->delivery->keepChoice($task, ['watch_id' => 4]));
+        self::assertSame(['delivery' => 'email'], $this->delivery->keepChoice($task, null));
+        self::assertSame(['kind' => 'weekly', 'delivery' => 'chat'], $this->delivery->keepChoice($task, ['kind' => 'weekly', 'delivery' => 'chat']));
+        self::assertNull($this->delivery->keepChoice($this->task(), null), 'A task that chose nothing gets nothing added.');
+    }
+
     public function testUnknownTargetIsRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);

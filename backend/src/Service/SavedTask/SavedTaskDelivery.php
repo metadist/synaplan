@@ -54,6 +54,28 @@ final class SavedTaskDelivery
     }
 
     /**
+     * The choice lives in the trigger config, and a new trigger (a schedule,
+     * a watch, no schedule) replaces that config. Carries the current choice
+     * into the new config unless it names one itself, so changing when a
+     * task runs never changes where its result goes.
+     *
+     * @param array<string, mixed>|null $config
+     *
+     * @return array<string, mixed>|null
+     */
+    public function keepChoice(SavedTask $task, ?array $config): ?array
+    {
+        $chosen = $this->chosen($task);
+        if (null === $chosen || (is_array($config) && array_key_exists('delivery', $config))) {
+            return $config;
+        }
+        $config ??= [];
+        $config['delivery'] = $chosen;
+
+        return $config;
+    }
+
+    /**
      * Records the person's choice on the task and drops any `email_me` step:
      * from now on the chosen target is the only mail path for this task.
      */
