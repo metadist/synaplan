@@ -54,7 +54,7 @@ final class ProjectItemControllerTest extends WebTestCase
         $this->send('POST', $project, '', ['kind' => 'task', 'title' => 'Measure']);
 
         self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus());
-        self::assertSame('feature_not_configured', $this->json()['code'] ?? null);
+        self::assertSame('feature_not_configured', $this->json()['error'] ?? null);
     }
 
     public function testEachKindIsCreatedOpenAndShapedForItsKind(): void

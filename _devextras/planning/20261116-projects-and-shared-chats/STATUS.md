@@ -2108,3 +2108,49 @@ loop, and no tool of a run stores a file for a message
 `ProjectFileIntake`. A tool that makes project files in a run has to send
 the event with it.
 
+## 2026-12-08 — Projects can be on for admins only
+
+The owner's answer to "there is no staging": projects go on for admin
+accounts first. Decided with the owner on 2026-12-08: no new row and no
+schema change, the existing switch gets a third value; everyone else gets
+exactly what "off" gives.
+
+- **The switch.** `PROJECTS.ENABLED` and `PROJECTS_ENABLED` read `admins`
+  next to on and off (`ProjectsConfig::audience()`, `ProjectsAudience`). A
+  value it does not know is off. The variable still pins the row.
+- **Who has projects.** `ProjectsAccess`: `allows(User)` for a request,
+  `allowsOwner(userId)` for a chat's owner. Admin is the account level
+  `ADMIN`. The account is read only while the switch says `admins`.
+- **Where it is asked.** The two controllers (`deny`), the chat's project
+  for a turn (`ProjectChatScope::projectOf`, which the file intake and the
+  research report go through) and joining a project
+  (`ProjectChatMembership::move`). Leaving stays possible. The memory wall
+  does not depend on the switch, as before.
+- **Module status.** `isEnabled()` now means "on for someone", so the
+  module is configured and its routes are not gated away; the controller
+  refuses the member.
+- **Found on the walk, fixed.** The controllers' own 404 had another body
+  than the module gate's, and the app hides projects only on the gate's
+  (`error`, `module`, `docs`). A member got 404 and still saw an empty
+  Projects section and the picker. Both controllers now answer with
+  `ProjectsModule::notConfigured()`. The same held before for the three
+  routes the module does not list (`sources_read`, `sources_move`,
+  `groups_rename`) with the feature off.
+- **Tests.** `ProjectsAudienceTest`, `ProjectsAccessTest`, the scope and
+  membership tests, and two more columns in `ProjectAccessMatrixTest`:
+  every project route as a member (404 with the gate's body) and as an
+  admin (the owner's status).
+
+| Walked, local row `PROJECTS.ENABLED=admins` | Result |
+| --- | --- |
+| Admin: sidebar, project page, Files tab | as with the feature on |
+| Admin: new project chat, question about the contract | answer from the project's files, with sources |
+| Member (seeded PRO account): sidebar, composer | no Projects section, no project picker |
+| Member: list, create, sources, items by API | 404, the gate's body |
+| Member: the address of a project page | "Projects are not available here." |
+| Admin lowered to PRO for the walk: old project chat | a plain chat in the history; a question about the contract gets no project file |
+
+**Not done here.** No install is switched: production stays off until the
+owner says so (PJ53 is ask-first). There is no admin screen for the
+switch; it is set in the row or the variable.
+

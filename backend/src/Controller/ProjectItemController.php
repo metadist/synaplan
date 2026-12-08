@@ -6,11 +6,11 @@ namespace App\Controller;
 
 use App\Entity\Project;
 use App\Entity\User;
-use App\Module\Http\ModuleGateListener;
+use App\Module\Chat\ProjectsModule;
 use App\Service\Project\Item\ProjectItemPresenter;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\ProjectException;
-use App\Service\Project\ProjectsConfig;
+use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -36,7 +36,7 @@ final class ProjectItemController extends AbstractController
         private readonly ProjectService $projects,
         private readonly ProjectItemService $items,
         private readonly ProjectItemPresenter $presenter,
-        private readonly ProjectsConfig $config,
+        private readonly ProjectsAccess $access,
     ) {
     }
 
@@ -215,15 +215,21 @@ final class ProjectItemController extends AbstractController
         }
     }
 
+    /** While projects are for admins only, everyone else gets the 404 of a board that is off. */
     private function deny(?User $user): ?JsonResponse
     {
-        if (!$this->config->isBoardEnabled()) {
-            return $this->json(['error' => 'The project board is not available', 'code' => ModuleGateListener::ERROR_CODE], Response::HTTP_NOT_FOUND);
+        if (!$this->access->boardExists()) {
+            return $this->unavailable();
         }
         if (!$user instanceof User) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
 
-        return null;
+        return $this->access->allowsBoard($user) ? null : $this->unavailable();
+    }
+
+    private function unavailable(): JsonResponse
+    {
+        return $this->json(ProjectsModule::notConfigured(), Response::HTTP_NOT_FOUND);
     }
 }

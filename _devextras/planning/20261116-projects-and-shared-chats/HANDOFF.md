@@ -83,17 +83,22 @@ is in English because text that leaves the chat is English from now on
   person did not ask for. Detail and the browser walk: `STATUS.md`,
   "2026-12-08 — A planned task stays off the web in a project".
 
-Open: the pull request of branch `feat/projects-full-notice` (the chat
-says once that its project is full). Detail and the browser walk:
-`STATUS.md`, "2026-12-08 — The chat says once that its project is full".
+- **#3553, the chat says once that its project is full (merged
+  2026-12-08).** With a link to the project's files. Detail and the
+  browser walk: `STATUS.md`, "2026-12-08 — The chat says once that its
+  project is full".
+
+Open: the pull request of branch `feat/projects-admin-first` (projects
+can be on for admins only). Detail and the browser walk: `STATUS.md`,
+"2026-12-08 — Projects can be on for admins only".
 
 ### Next, in this order
 
 The owner chose on 2026-12-08: close the gaps before the flags go on.
 
-1. **Projects on for admins only at first.** The owner's answer to "there
-   is no staging". `ProjectsConfig::isEnabled()` is global today. Design
-   it and ask before a schema or config change.
+1. **Projects on for admins only at first**: the switch can do it
+   (`PROJECTS.ENABLED=admins`, the open pull request). Setting it on an
+   install is the owner's step and comes with PJ53.
 2. **Findings 4, 5, 7 and 8 of the G33 walk**, each its own step, all
    before the switch-on: counting over a long table, short sources losing
    to long ones, group names in the project's language, the small list.

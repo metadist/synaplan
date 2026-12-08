@@ -7,13 +7,13 @@ namespace App\Controller;
 use App\Entity\Chat;
 use App\Entity\Project;
 use App\Entity\User;
-use App\Module\Http\ModuleGateListener;
+use App\Module\Chat\ProjectsModule;
 use App\Repository\ChatRepository;
 use App\Service\Project\File\ProjectFileGroups;
 use App\Service\Project\ProjectChatMembership;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectPresenter;
-use App\Service\Project\ProjectsConfig;
+use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
 use App\Service\Project\ProjectSourceService;
 use OpenApi\Attributes as OA;
@@ -40,7 +40,7 @@ final class ProjectController extends AbstractController
         private readonly ProjectChatMembership $membership,
         private readonly ProjectPresenter $presenter,
         private readonly ChatRepository $chats,
-        private readonly ProjectsConfig $config,
+        private readonly ProjectsAccess $access,
         private readonly ProjectFileGroups $groups,
     ) {
     }
@@ -654,16 +654,22 @@ final class ProjectController extends AbstractController
     /**
      * The flag is checked here as well as by the module gate: an install
      * whose gate row is missing must still answer 404 while projects are off.
+     * While projects are for admins only, everyone else gets the same 404.
      */
     private function deny(?User $user): ?JsonResponse
     {
-        if (!$this->config->isEnabled()) {
-            return $this->json(['error' => 'Projects are not available', 'code' => ModuleGateListener::ERROR_CODE], Response::HTTP_NOT_FOUND);
+        if (!$this->access->exists()) {
+            return $this->unavailable();
         }
         if (!$user instanceof User) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
 
-        return null;
+        return $this->access->allows($user) ? null : $this->unavailable();
+    }
+
+    private function unavailable(): JsonResponse
+    {
+        return $this->json(ProjectsModule::notConfigured(), Response::HTTP_NOT_FOUND);
     }
 }

@@ -11,14 +11,15 @@ use App\Repository\ProjectRepository;
 /**
  * Resolves the project of a chat for one turn. The folder comes from the
  * chat's own `BPROJECTID`, never from a request parameter. A chat whose
- * project is gone, belongs to someone else, or whose feature is off, is a
- * plain chat.
+ * project is gone, belongs to someone else, or whose owner has no projects
+ * ({@see ProjectsAccess}), is a plain chat.
  */
 final readonly class ProjectChatScope
 {
     public function __construct(
         private ProjectsConfig $config,
         private ProjectRepository $projects,
+        private ProjectsAccess $access,
     ) {
     }
 
@@ -42,7 +43,7 @@ final readonly class ProjectChatScope
     public function projectOf(?Chat $chat): ?Project
     {
         $projectId = $chat?->getProjectId();
-        if (null === $chat || null === $projectId || !$this->config->isEnabled()) {
+        if (null === $chat || null === $projectId || !$this->access->allowsOwner($chat->getUserId())) {
             return null;
         }
         $project = $this->projects->findById($projectId);
