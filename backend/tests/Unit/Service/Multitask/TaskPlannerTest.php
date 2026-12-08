@@ -20,6 +20,7 @@ use App\Service\ModelConfigService;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskPlanValidator;
 use App\Service\Multitask\TaskPlanner;
+use App\Service\Project\ProjectFilesFirst;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Prompt\PromptService;
 use App\Service\Prompt\TimeContextBuilder;
@@ -450,6 +451,7 @@ final class TaskPlannerTest extends TestCase
 
         self::assertStringNotContainsString('- "web_search":', $system);
         self::assertStringContainsString('- "chat":', $system);
+        self::assertStringContainsString(ProjectFilesFirst::PLANNER_NOTE, $system);
     }
 
     public function testAProjectChatPlanMaySearchWhenThePersonTurnedTheWebOn(): void
@@ -460,11 +462,15 @@ final class TaskPlannerTest extends TestCase
         ]);
 
         self::assertStringContainsString('- "web_search":', $system);
+        self::assertStringNotContainsString(ProjectFilesFirst::PLANNER_NOTE, $system);
     }
 
     public function testAPlainChatPlanIsOfferedWebSearchAsBefore(): void
     {
-        self::assertStringContainsString('- "web_search":', $this->plannerPromptFor('latest mars news and a memo', []));
+        $system = $this->plannerPromptFor('latest mars news and a memo', []);
+
+        self::assertStringContainsString('- "web_search":', $system);
+        self::assertStringNotContainsString(ProjectFilesFirst::PLANNER_NOTE, $system);
     }
 
     /**

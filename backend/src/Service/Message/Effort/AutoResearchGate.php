@@ -7,7 +7,7 @@ namespace App\Service\Message\Effort;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\UserRepository;
-use App\Service\Project\ProjectTurnContext;
+use App\Service\Project\ProjectFilesFirst;
 use App\Service\RateLimitService;
 use App\Service\Research\Run\ResearchBudgetConfig;
 use App\Service\Research\Run\ResearchBudgetStore;
@@ -148,11 +148,7 @@ final readonly class AutoResearchGate
      */
     private static function projectFilesFirst(array $classification, array $options): bool
     {
-        if (true !== ($options[ProjectTurnContext::TURN_OPTION] ?? false)) {
-            return false;
-        }
-
-        return empty($options['web_search']) && empty($options['force_web_search']) && empty($classification['force_web_search']);
+        return ProjectFilesFirst::holds($options, $classification);
     }
 
     private static function ordinaryChatTurn(Message $message, array $classification, array $options): bool

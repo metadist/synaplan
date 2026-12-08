@@ -14,7 +14,7 @@ use App\Service\Message\Chat\FreshInfoRequest;
 use App\Service\Message\ReadPagesPolicy;
 use App\Service\Message\SearchQueryGenerator;
 use App\Service\Message\WebSearchTopicPolicy;
-use App\Service\Project\ProjectTurnContext;
+use App\Service\Project\ProjectFilesFirst;
 use App\Service\Research\WebResearchService;
 use App\Service\Runtime\RuntimeProfile;
 use Psr\Log\LoggerInterface;
@@ -42,7 +42,7 @@ use Psr\Log\LoggerInterface;
 final readonly class TurnWebSearch
 {
     /** Decision-log reason: a project chat answers from its files before the web. */
-    public const REASON_PROJECT_FILES_FIRST = 'project_files_first';
+    public const REASON_PROJECT_FILES_FIRST = ProjectFilesFirst::REASON;
 
     /** `searching` metadata: the answering model, not the sorter, asked for this search. */
     public const REASON_MODEL_REQUESTED = 'model_requested';
@@ -99,7 +99,7 @@ final readonly class TurnWebSearch
             $shouldSearch = false;
             $triggerReason = 'link_only_message_answered_from_page';
         }
-        if ($shouldSearch && !$userRequestedSearch && self::inProject($options)) {
+        if ($shouldSearch && !$userRequestedSearch && ProjectFilesFirst::inProject($options)) {
             $shouldSearch = false;
             $triggerReason = self::REASON_PROJECT_FILES_FIRST;
         }
@@ -264,14 +264,6 @@ final readonly class TurnWebSearch
             // Results that already arrived before the failure still count.
             return $searchResults;
         }
-    }
-
-    /**
-     * @param array<string, mixed> $options
-     */
-    private static function inProject(array $options): bool
-    {
-        return true === ($options[ProjectTurnContext::TURN_OPTION] ?? false);
     }
 
     /**

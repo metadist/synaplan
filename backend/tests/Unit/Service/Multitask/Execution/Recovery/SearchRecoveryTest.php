@@ -16,6 +16,7 @@ use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Plan\TaskPlan;
+use App\Service\Project\ProjectFilesFirst;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -69,6 +70,29 @@ final class SearchRecoveryTest extends TestCase
         );
 
         self::assertSame($corrected, $result);
+    }
+
+    public function testASearchHeldBackInAProjectChatIsNotTriedAgain(): void
+    {
+        $relaxer = $this->createMock(QueryRelaxer::class);
+        $relaxer->expects(self::never())->method('suggest');
+        $relaxer->expects(self::never())->method('broaden');
+        $heldBack = NodeResult::ok(null, [], [ProjectFilesFirst::META_HELD_BACK => ProjectFilesFirst::REASON]);
+        $runs = 0;
+
+        $result = $this->recovery($relaxer)->recover(
+            $this->runner(static function () use (&$runs): NodeResult {
+                ++$runs;
+
+                return NodeResult::ok('{"results":[{"title":"x"}]}');
+            }),
+            new TaskNode('n1', Capability::WebSearch, [], ['query' => 'Kessler AG purchase']),
+            $this->context('Compare the risks in the Kessler AG purchase'),
+            $heldBack,
+        );
+
+        self::assertSame($heldBack, $result);
+        self::assertSame(0, $runs);
     }
 
     public function testAnApprovedReadIsNotWidened(): void
