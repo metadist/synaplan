@@ -72,6 +72,18 @@ final class MessageApiFormatterProjectFullTest extends TestCase
         self::assertFalse($row['projectFull']);
     }
 
+    public function testAPubliclySharedChatDoesNotTellItsReader(): void
+    {
+        $message = $this->message('IN');
+        $message->setMeta(MessageMeta::KEY_PROJECT_FULL, ProjectChatFullNotice::SAID);
+
+        $rows = $this->formatter->formatManyForPublicShare([$message]);
+
+        self::assertCount(1, $rows);
+        self::assertFalse($rows[0]['projectFull']);
+        self::assertSame('Here is the contract.', $rows[0]['text']);
+    }
+
     private function message(string $direction): Message
     {
         $message = new Message();

@@ -1368,7 +1368,8 @@
       "saveFailed": "Talimatlar kaydedilemedi."
     },
     "composer": {
-      "inProject": "Projede: {name}"
+      "inProject": "Projede: {name}",
+      "projectFull": "Bu proje dolu. Dosya bu sohbette kalır ve projeye eklenmedi. Yer açmak için projeden bir dosya kaldır."
     },
     "picker": {
       "label": "Proje: {name}",

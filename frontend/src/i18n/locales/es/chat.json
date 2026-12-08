@@ -1368,7 +1368,8 @@
       "saveFailed": "No se pudieron guardar las instrucciones."
     },
     "composer": {
-      "inProject": "En el proyecto: {name}"
+      "inProject": "En el proyecto: {name}",
+      "projectFull": "Este proyecto está lleno. El archivo se queda en este chat y no se añadió al proyecto. Quita un archivo del proyecto para hacer sitio."
     },
     "picker": {
       "label": "Proyecto: {name}",

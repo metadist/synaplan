@@ -1425,7 +1425,8 @@
       "saveFailed": "Die Anweisungen konnten nicht gespeichert werden."
     },
     "composer": {
-      "inProject": "Im Projekt: {name}"
+      "inProject": "Im Projekt: {name}",
+      "projectFull": "Dieses Projekt ist voll. Die Datei bleibt in diesem Chat und wurde nicht zum Projekt hinzugefügt. Entferne eine Datei aus dem Projekt, um Platz zu schaffen."
     },
     "picker": {
       "label": "Projekt: {name}",

@@ -2041,3 +2041,50 @@ read. A step of its own.
   config change is asked first.
 - Findings 4, 5, 7 and 8 of the G33 walk all block the switch-on.
 
+## 2026-12-08 — The chat says once that its project is full
+
+Branch `feat/projects-full-notice`. The backend already marked the message
+(`03` §20.2, meta `project_full` = `1`); nothing showed it. Now the chat
+shows one line under that message: "This project is full. The file stays
+in this chat and was not added to the project. Remove a file from the
+project to make room." Five locales, key `projects.composer.projectFull`.
+
+- **The row.** `MessageApiFormatter` adds `projectFull` (boolean) to the
+  history row and the single-message row. The public shared-chat endpoint
+  always sends `false` (`formatManyForPublicShare`): its reader is not
+  told about the owner's project.
+- **Live.** `ProjectChatFullNotice::announce()` sends the stream event
+  `project_full` (no data): after the attached files
+  (`StreamTurnPreparer`), and again before `complete`
+  (`StreamCompletion`, `NonStreamingTurn`) for a file the turn made. The
+  frontend marks the person's message that the running answer replies to.
+- **Where the mark sits.** A made file marks the person's message too:
+  the generated-file stores pass the turn's incoming message. Only a
+  research report marks the reply.
+- **Frontend.** `utils/messageNotes.ts` holds the sentences under a
+  message (failed voice reply, stopped reading, full project); the voice
+  fields moved there from `history.ts` and `messageMapper.ts`, which are
+  at their size limits. `components/projects/ProjectFullNotice.vue` is
+  rendered by `ChatView` after the marked message.
+
+**Walked in the browser** (project "Firmenkauf Albrecht", 4 files,
+`PROJECTS.MAX_SOURCES` set to 1 locally for the walk and removed after):
+
+| Step | Result |
+| --- | --- |
+| New project chat, attach a text file, ask about it | The line appears under the message while the answer streams; the answer reads the file; the file has no project folder |
+| Second file in the same chat | No second line (1 line, 2 messages) |
+| Reload | The line is under the same message, once |
+| New project chat, ask for a Word file | The line under the request; the Word file stays in the chat |
+| New project chat, plain question first, Word file in the second turn | No line after the first turn; the line under the second request, without a reload |
+| Owner's history against the public share link of that chat | `projectFull` true on the marked row for the owner, false on every row for the public reader; the share was switched off again |
+| Limit removed, new project chat with a file | No line; the file is in the project folder, 5 project rows |
+| Dark theme | The line reads 9:1 on its card (light: about 10:1) |
+
+`BMESSAGEMETA` holds one `project_full` row per chat that hit the limit
+(three chats, three rows, all on the person's message).
+
+**Still open.** A turn of the chat loop (`LOOP.ENABLED`, off) does not
+send the live event; the stored mark shows after a reload. The line has
+no link to the project's files.
+

@@ -28,8 +28,12 @@ describe('message notes', () => {
     expect(noteFields('assistant', { voiceReplyFailed: 'rate_limited' }).voiceReplyFailed).toBe(
       'rate_limited'
     )
-    expect(noteFields('user', { voiceReplyFailed: 'rate_limited' }).voiceReplyFailed).toBeUndefined()
-    expect(noteFields('assistant', { voiceReplyFailed: 'nonsense' }).voiceReplyFailed).toBeUndefined()
+    expect(
+      noteFields('user', { voiceReplyFailed: 'rate_limited' }).voiceReplyFailed
+    ).toBeUndefined()
+    expect(
+      noteFields('assistant', { voiceReplyFailed: 'nonsense' }).voiceReplyFailed
+    ).toBeUndefined()
   })
 
   it('carries the notes of the stored message onto the streamed one', () => {

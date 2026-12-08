@@ -14,6 +14,7 @@ import {
   isVoiceReplyFailedReason,
   shouldAutoplayVoiceReply,
 } from '@/utils/voiceReply'
+import { markProjectFull } from '@/utils/messageNotes'
 import { appendReasoning, applyDocsToMessage, linksPart } from '../messageUpdates'
 import type { MemberTurn, StreamHandlers, StreamStatusHandler, StreamTurn } from '../streamTurn'
 
@@ -127,6 +128,11 @@ const voiceReplyFailedForMember: StreamStatusHandler<MemberTurn> = (payload, tur
   turn.voice.stop()
 }
 
+/** The file of this turn found the chat's project full; the server says so once per chat. */
+const projectFull: StreamStatusHandler<StreamTurn> = (_payload, turn) => {
+  markProjectFull(turn.history.messages, turn.messageId)
+}
+
 const links: StreamStatusHandler<StreamTurn> = (payload, turn) => {
   if (planIsRunning(turn)) return
   const message = turn.message()
@@ -174,6 +180,7 @@ export const contentHandlers: StreamHandlers<StreamTurn> = {
   tts_generating: ttsGenerating,
   audio,
   voice_reply_failed: voiceReplyFailed,
+  project_full: projectFull,
   links,
   docs_loaded: docsLoaded,
 }
