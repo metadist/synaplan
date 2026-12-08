@@ -16,7 +16,6 @@ use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
-use App\Service\Email\InternalEmailService;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Message\MessageProcessor;
 use App\Service\Multitask\TaskPlanExecutor;
@@ -40,8 +39,6 @@ final readonly class SavedTaskRunner
      */
     public const CHAT_INSTRUCTION_TOPIC_PREFIX = 'saved-';
 
-    private SavedTaskDelivery $delivery;
-
     public function __construct(
         private SavedTaskConfig $config,
         private SavedTaskRepository $tasks,
@@ -54,13 +51,10 @@ final readonly class SavedTaskRunner
         private RateLimitService $rateLimits,
         private TaskPlanStore $planStore,
         private GeneratedFileRegistrar $generatedFiles,
-        private InternalEmailService $mail,
+        private SavedTaskResultMail $resultMail,
         private LoggerInterface $logger,
         private SavedTaskOutcomeNarrator $outcomeNarrator = new SavedTaskOutcomeNarrator(),
     ) {
-        // Stateless derivation; kept out of the constructor on purpose so the
-        // frozen constructor size (size ratchet) does not grow.
-        $this->delivery = new SavedTaskDelivery();
     }
 
     /**
@@ -557,11 +551,10 @@ final readonly class SavedTaskRunner
     {
         $this->recordRun($user, $result, $chat, $text);
 
-        if ($this->delivery->runnerMailsTheReply($task)) {
-            $mailError = $this->mailReplyToOwner($task, $user, $result);
-            if (null !== $mailError) {
-                return $this->fail($task, $run, $mailError, $messageId, $snapshot);
-            }
+        $content = $result['response']['content'] ?? null;
+        $mailError = $this->resultMail->deliver($task, $user, is_string($content) ? $content : '');
+        if (null !== $mailError) {
+            return $this->fail($task, $run, $mailError, $messageId, $snapshot);
         }
 
         $run->markCompleted($messageId, [] !== $snapshot ? ['cards' => $snapshot] : null);
@@ -575,66 +568,11 @@ final readonly class SavedTaskRunner
         return ['run' => $run, 'task' => $task];
     }
 
-    /**
-     * Mails the run's reply to the account owner when the task's delivery
-     * target is email. Returns the user-facing reason when nothing was sent.
-     *
-     * @param array<string, mixed> $result
-     */
-    private function mailReplyToOwner(SavedTask $task, User $user, array $result): ?string
-    {
-        $content = is_string($result['response']['content'] ?? null) ? trim($result['response']['content']) : '';
-        if ('' === $content) {
-            return null;
-        }
-        $address = trim($user->getMail());
-        if ('' === $address || str_ends_with(strtolower($address), '@synaplan.local')) {
-            return 'This task should mail its result, but this account has no email address.';
-        }
-        if (!$user->isEmailVerified()) {
-            return 'This task should mail its result, but the account email address is not verified yet.';
-        }
-
-        try {
-            $this->mail->sendTaskResultEmail(
-                $address,
-                $task->getName(),
-                $this->mail->withAutomaticAgentNotice($content, $user->getLocale()),
-            );
-        } catch (\Throwable $e) {
-            $this->logger->warning('SavedTaskRunner: result mail failed', [
-                'task_id' => $task->getId(),
-                'error' => $e->getMessage(),
-            ]);
-
-            return 'The result could not be emailed. It is saved in the task chat.';
-        }
-
-        return null;
-    }
-
     private function notifyPaused(SavedTask $task, string $reason): void
     {
         $user = $this->users->find($task->getOwnerId());
-        if (!$user instanceof User) {
-            return;
-        }
-        $address = trim($user->getMail());
-        if ('' === $address || str_ends_with(strtolower($address), '@synaplan.local')) {
-            return;
-        }
-
-        try {
-            $this->mail->sendTaskResultEmail(
-                $address,
-                'Saved Task paused: '.$task->getName(),
-                "The Saved Task “{$task->getName()}” was paused automatically after repeated failures.\n\nReason: {$reason}\n\nGo to AI Instructions to resume it.",
-            );
-        } catch (\Throwable $e) {
-            $this->logger->warning('SavedTaskRunner: pause notice failed', [
-                'task_id' => $task->getId(),
-                'error' => $e->getMessage(),
-            ]);
+        if ($user instanceof User) {
+            $this->resultMail->pauseNotice($task, $user, $reason);
         }
     }
 }
