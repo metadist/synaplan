@@ -95,17 +95,19 @@ final class ChatHandlerSlashDocsCitationTest extends TestCase
         ]);
 
         self::assertNotNull($capturedMessages);
-        $systemPrompt = '';
-        foreach ($capturedMessages as $row) {
-            if (($row['role'] ?? '') === 'system' && is_string($row['content'] ?? null)) {
-                $systemPrompt .= $row['content'];
-            }
-        }
+        // The excerpts and the rule that goes with them ride together in the
+        // turn context of the current turn.
+        $turnContext = (string) (end($capturedMessages)['content'] ?? '');
 
-        self::assertStringContainsString('invoice-march.pdf', $systemPrompt);
+        self::assertStringContainsString('invoice-march.pdf', $turnContext);
         self::assertStringContainsString(
             'name the source file you used from the knowledge context above',
-            $systemPrompt,
+            $turnContext,
+        );
+        self::assertLessThan(
+            strpos($turnContext, 'name the source file'),
+            strpos($turnContext, 'invoice-march.pdf'),
+            'the rule follows the excerpts it refers to',
         );
     }
 

@@ -13,6 +13,7 @@ use App\AI\Interface\VisionProviderInterface;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\Tool\CatalogToolUse;
 use App\Service\Media\PublicMediaName;
+use App\Service\Prompt\TurnContextBlock;
 
 class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInterface, EmbeddingProviderInterface, VisionProviderInterface, ImageGenerationProviderInterface, SpeechToTextProviderInterface, TextToSpeechProviderInterface, FileAnalysisProviderInterface
 {
@@ -308,7 +309,9 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
     }
 
     /**
-     * Flatten a chat message's content to plain text.
+     * Flatten a chat message's content to plain text, without the turn
+     * context the system puts in front of the person's words: a model reads
+     * past it, and a canned reply must not echo it.
      *
      * Once a vision-capable model is selected, ChatHandler sends the same
      * multimodal shape real providers receive: an array of parts
@@ -322,7 +325,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
     private function flattenContent(mixed $content): array
     {
         if (is_string($content)) {
-            return [$content, 0];
+            return [TurnContextBlock::strip($content), 0];
         }
 
         if (!is_array($content)) {
@@ -342,7 +345,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
             }
         }
 
-        return [implode("\n", $textParts), $imageCount];
+        return [TurnContextBlock::strip(implode("\n", $textParts)), $imageCount];
     }
 
     /**

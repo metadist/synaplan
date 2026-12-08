@@ -11,7 +11,7 @@ use App\Entity\User;
 use App\Service\Context\ContextCondenser;
 use App\Service\Context\ModelContextWindow;
 use App\Service\Exception\VisionImageUnprocessableException;
-use App\Service\Prompt\ChatPromptBlocks;
+use App\Service\Prompt\TurnContextBlock;
 use App\Service\Vision\VisionAttachmentEncoder;
 use Psr\Log\LoggerInterface;
 
@@ -23,6 +23,12 @@ use Psr\Log\LoggerInterface;
  * as plain text. Both replay the thread under the same history rules,
  * fit attachments into the context window, and attach images for
  * vision models.
+ *
+ * The order serves the provider caches, which match a prefix: the stable
+ * system prompt, then the stored thread, then the current turn. Only the
+ * current turn carries the turn context (clock, knowledge, memories, web
+ * results …), in front of the person's words; the thread is replayed from
+ * stored text, so the next turn sends the same prefix again.
  */
 final readonly class ChatMessageAssembler
 {
@@ -40,8 +46,7 @@ final readonly class ChatMessageAssembler
 
     /**
      * The messages of a buffered turn: system prompt, thread, and the current
-     * turn with its attachment text, images, quoted excerpt and any web
-     * results the system role could not take.
+     * turn with its turn context, attachment text and images.
      *
      * @return list<array<string, mixed>>
      */
@@ -49,12 +54,9 @@ final readonly class ChatMessageAssembler
     {
         $options = $prompt->options;
         $messages = $this->buffered($prompt->prompt, $turn->thread, $turn->message, [
-            'search_results' => $prompt->searchResults,
-            'rag_context' => $turn->knowledge->context,
+            'turn_context' => $prompt->turnContext,
             'include_images' => $model->includeImages,
             'include_generated_images' => $options['include_generated_images'] ?? false,
-            'quoted_text' => $options['quoted_text'] ?? null,
-            'quoted_message_id' => $options['quoted_message_id'] ?? null,
             'attachment_text' => $this->fitAttachmentText($turn->message, $model->modelId, null),
             'plain_user_turn' => $turn->isLiveVoice(),
         ]);
@@ -84,8 +86,9 @@ final readonly class ChatMessageAssembler
         }
 
         $options['attachment_text'] = $this->fitAttachmentText($turn->message, $model->modelId, is_int($options['max_tokens'] ?? null) ? $options['max_tokens'] : null);
+        $options['turn_context'] = $prompt->turnContext;
         $messages = $this->streaming($prompt->prompt, $turn->thread, $turn->message, $options);
-        unset($options['attachment_text']);
+        unset($options['attachment_text'], $options['turn_context']);
 
         return [$this->withUserTurnFallback($messages, $prompt), $options];
     }
@@ -159,7 +162,7 @@ final readonly class ChatMessageAssembler
 
         $messages[] = [
             'role' => 'user',
-            'content' => $this->bufferedCurrentTurn($systemPrompt, $currentMessage, $options, $generatedImages, $includeImages),
+            'content' => $this->bufferedCurrentTurn($currentMessage, $options, $generatedImages, $includeImages),
         ];
 
         return $messages;
@@ -271,7 +274,8 @@ final readonly class ChatMessageAssembler
     }
 
     /**
-     * Build the content for the current user message (files, search results, images).
+     * Build the content for the current user message: the turn context, the
+     * person's words, attached files and images.
      *
      * @param list<string> $extraImageUrls generated-image data URLs to attach
      *                                     to this user turn (Anthropic rejects
@@ -288,7 +292,7 @@ final readonly class ChatMessageAssembler
         array $extraImageUrls = [],
         string $extraImageNote = '',
     ): string|array {
-        $content = $currentMessage->getText();
+        $content = TurnContextBlock::prependTo($currentMessage->getText(), self::turnContext($options));
         $allFilesText = $currentMessage->getAllFilesText();
 
         $this->logger->debug('ChatHandler: File text debug', [
@@ -316,21 +320,6 @@ final readonly class ChatMessageAssembler
             $content .= "\n\n\n---\n\n\nUser provided $fileInfo:\n\n".
                        $attachmentText.
                        "\n\n";
-        }
-
-        // Fallback only: ChatHandler::handleStream()/handle() move search results into the
-        // system prompt and unset this option. It is still set here solely for
-        // models without system-message support (issue #1067).
-        if (isset($options['search_results']) && !empty($options['search_results']['results'])) {
-            $searchContext = ChatPromptBlocks::webSearchResults($options['search_results']);
-            $content .= "\n\n".$searchContext;
-        }
-
-        // Fallback only: same rationale as search results above. ChatHandler::handleStream()
-        // unsets the quote once it lands in the system prompt, so this branch
-        // fires solely for models without system-message support.
-        if (!empty($options['quoted_text'])) {
-            $content .= "\n\n".ChatPromptBlocks::quotedReference($options);
         }
 
         $imageUrls = $includeImages ? $this->vision->imageDataUrls($currentMessage) : [];
@@ -527,16 +516,15 @@ final readonly class ChatMessageAssembler
     }
 
     /**
-     * The current turn of a buffered channel: the legacy BTEXT JSON envelope,
-     * with the context a model without a system role cannot get elsewhere
-     * and the images a vision model should see.
+     * The current turn of a buffered channel: the turn context, the legacy
+     * BTEXT JSON envelope, and the images a vision model should see.
      *
      * @param array<string, mixed>                      $options
      * @param array{urls: list<string>, notice: string} $generatedImages
      *
      * @return string|array<int, array<string, mixed>>
      */
-    private function bufferedCurrentTurn(?string $systemPrompt, Message $currentMessage, array $options, array $generatedImages, bool $includeImages): string|array
+    private function bufferedCurrentTurn(Message $currentMessage, array $options, array $generatedImages, bool $includeImages): string|array
     {
         $msgArr = [
             'BUNIXTIMES' => $currentMessage->getUnixTimestamp(),
@@ -551,30 +539,6 @@ final readonly class ChatMessageAssembler
                 : ($currentMessage->getFileText() ?: ''),
         ];
 
-        $ragContext = $options['rag_context'] ?? '';
-        if (null === $systemPrompt && !empty($ragContext)) {
-            $msgArr['BTEXT'] .= "\n\n".trim($ragContext);
-        }
-
-        // Fallback only: ChatHandler::handle() moves search results into the system prompt
-        // and clears this option for models with system-message support (#1067).
-        if (isset($options['search_results']) && !empty($options['search_results']['results'])) {
-            $searchContext = ChatPromptBlocks::webSearchResults($options['search_results']);
-            $msgArr['BTEXT'] .= "\n\n".$searchContext;
-
-            $this->logger->info('ChatHandler: Web search results appended to BTEXT', [
-                'results_count' => count($options['search_results']['results']),
-                'query' => $options['search_results']['query'] ?? '',
-            ]);
-        }
-
-        // Fallback only: ChatHandler::handle() injects the quote into the system prompt and
-        // clears this option for models with system-message support. Models
-        // without it (e.g. o1) keep the quote here on the user turn.
-        if (!empty($options['quoted_text'])) {
-            $msgArr['BTEXT'] .= "\n\n".ChatPromptBlocks::quotedReference($options);
-        }
-
         // The provenance sentence has to go INTO the JSON body: the text part of
         // this turn is the encoded $msgArr, so appending after json_encode()
         // would hand the model a payload it can no longer parse.
@@ -582,8 +546,12 @@ final readonly class ChatMessageAssembler
             $msgArr['BTEXT'] .= "\n\n".$generatedImages['notice'];
         }
 
-        // Extract images from current message for vision support (only if enabled)
-        $textContent = json_encode($msgArr, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // The turn context stays outside the envelope: BTEXT is what the
+        // person wrote, and the block is data the system attached to it.
+        $textContent = TurnContextBlock::prependTo(
+            (string) json_encode($msgArr, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            self::turnContext($options),
+        );
 
         $imageUrls = $includeImages ? $this->vision->imageDataUrls($currentMessage) : [];
         $imageUrls = array_merge($imageUrls, $generatedImages['urls']);
@@ -599,5 +567,13 @@ final readonly class ChatMessageAssembler
         }
 
         return $messageContent;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private static function turnContext(array $options): string
+    {
+        return is_string($options['turn_context'] ?? null) ? $options['turn_context'] : '';
     }
 }

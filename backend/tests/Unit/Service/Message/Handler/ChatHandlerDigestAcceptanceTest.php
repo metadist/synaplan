@@ -35,6 +35,7 @@ use App\Service\Message\Routing\RoutingToolset;
 use App\Service\ModelConfigService;
 use App\Service\Prompt\PromptService;
 use App\Service\Prompt\TimeContextBuilder;
+use App\Service\Prompt\TurnContextBlock;
 use App\Service\RAG\VectorSearchService;
 use App\Service\RateLimitService;
 use App\Service\VectorSearch\QdrantClientInterface;
@@ -138,13 +139,16 @@ class ChatHandlerDigestAcceptanceTest extends TestCase
 
         self::assertNotNull($capturedMessages);
         self::assertSame('system', $capturedMessages[0]['role'] ?? '');
-        $systemPrompt = $capturedMessages[0]['content'] ?? '';
+        // Digests are found per question: they ride in the turn context of
+        // the current turn, not in the cached system prompt.
+        $systemPrompt = (string) (end($capturedMessages)['content'] ?? '');
+        self::assertStringStartsWith(TurnContextBlock::OPEN, $systemPrompt);
 
         // 1. The digest line (reference the model can cite).
         self::assertStringContainsString(
             sprintf('[Msg: %d', self::RENT_MESSAGE_ID),
             $systemPrompt,
-            'digest line with the message id must be in the system prompt'
+            'digest line with the message id must be in the turn context'
         );
         self::assertStringContainsString('office rent letter to realtor', $systemPrompt);
 
@@ -251,7 +255,7 @@ class ChatHandlerDigestAcceptanceTest extends TestCase
         $result = $handler->handle($prompt, [$windowMessage], ['topic' => 'CHAT', 'language' => 'en']);
 
         self::assertNotNull($capturedMessages);
-        $systemPrompt = $capturedMessages[0]['content'] ?? '';
+        $systemPrompt = (string) (end($capturedMessages)['content'] ?? '');
         self::assertStringContainsString('office rent rises to 1450 euros from June', $systemPrompt);
         self::assertStringNotContainsString('lunch order for the team on Friday', $systemPrompt);
 

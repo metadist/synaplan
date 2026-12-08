@@ -1219,8 +1219,8 @@ final class XaiProvider implements ChatProviderInterface, ToolCallingChatProvide
         // Sticky routing for xAI's prompt cache. Without a stable key a
         // follow-up turn often lands on a cache-cold server and the whole
         // prompt is billed at the full input rate instead of the cached one.
-        $cacheKey = $options['cache_key'] ?? null;
-        if (is_string($cacheKey) && '' !== $cacheKey) {
+        $cacheKey = PromptCacheKey::from($options);
+        if (null !== $cacheKey) {
             $request['prompt_cache_key'] = $cacheKey;
         }
 
