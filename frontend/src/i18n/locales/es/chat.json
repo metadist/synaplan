@@ -698,6 +698,7 @@
     "searchedInstead": "Nada para «{original}». Se buscó «{matched}» en su lugar.",
     "searchedNothing": "Buscado: {queries} — no se encontró nada.",
     "searchingAgain": "Buscando de nuevo…",
+    "tryingAnotherModel": "El modelo de IA falló. Probando con otro…",
     "retryWith": "Reintentar con {model}",
     "state": {
       "pending": "En cola",

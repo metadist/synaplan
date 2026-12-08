@@ -222,6 +222,29 @@ describe('task handlers', () => {
     expect(turn.message()?.taskPlan?.cards[0]?.retrying).toBeUndefined()
   })
 
+  it('marks a step that runs again with another model, and clears the mark when it settles', () => {
+    const turn = planned()
+
+    taskHandlers.task_update(
+      {
+        status: 'task_update',
+        metadata: { node_id: 'n1', state: 'running', retrying: true, retry: 'model' },
+      },
+      turn
+    )
+    expect(turn.message()?.taskPlan?.cards[0]).toMatchObject({
+      state: 'running',
+      retryingModel: true,
+    })
+    expect(turn.message()?.taskPlan?.cards[0]?.retrying).toBeUndefined()
+
+    taskHandlers.task_update(
+      { status: 'task_update', metadata: { node_id: 'n1', state: 'done' } },
+      turn
+    )
+    expect(turn.message()?.taskPlan?.cards[0]?.retryingModel).toBeUndefined()
+  })
+
   it('leaves a message without a plan alone', () => {
     const message = assistantMessage()
     const turn = fakeTurn(message)

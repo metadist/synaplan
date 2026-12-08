@@ -34,6 +34,9 @@ final readonly class NodeResult
     /** In-memory flag: answer steps may still run and explain this failure. */
     public const META_REPORTABLE = 'reportable_failure';
 
+    /** In-memory flag: the error is a sentence for the person and is shown as it is. */
+    public const META_EXPLAINED = 'explained_failure';
+
     /**
      * @param list<array<string, mixed>> $files
      * @param array<string, mixed>       $metadata
@@ -76,6 +79,21 @@ final readonly class NodeResult
         $metadata[self::META_REPORTABLE] = true;
 
         return new self(NodeStatus::Failed, error: $error, metadata: $metadata);
+    }
+
+    /**
+     * The step failed and says so itself: the error is one plain sentence
+     * for the person, in the run's language. The card stays `failed`,
+     * answer-type dependents still run, and a reply shows the sentence as
+     * it is, without a step label.
+     *
+     * @param array<string, mixed> $metadata
+     */
+    public static function explainedFailure(string $sentence, array $metadata = []): self
+    {
+        $metadata[self::META_EXPLAINED] = true;
+
+        return self::reportableFailure($sentence, $metadata);
     }
 
     public static function skipped(string $reason): self
@@ -150,6 +168,11 @@ final readonly class NodeResult
     public function isReportableFailure(): bool
     {
         return NodeStatus::Failed === $this->status && true === ($this->metadata[self::META_REPORTABLE] ?? false);
+    }
+
+    public function isExplainedFailure(): bool
+    {
+        return $this->isReportableFailure() && true === ($this->metadata[self::META_EXPLAINED] ?? false);
     }
 
     public function isRunning(): bool

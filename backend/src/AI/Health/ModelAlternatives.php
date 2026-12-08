@@ -14,8 +14,9 @@ use App\Service\ModelConfigService;
 /**
  * Other models a person could use for the same task.
  *
- * Suggestions only. Callers show them and wait for a click; nothing here
- * writes a default or switches a model off.
+ * Suggestions only. Callers show them and wait for a click, or use one for
+ * a single step that failed; nothing here writes a default or switches a
+ * model off.
  */
 final readonly class ModelAlternatives
 {
@@ -36,30 +37,9 @@ final readonly class ModelAlternatives
      */
     public function forModel(Model $model, ?int $userId = null, ?string $capability = null): array
     {
-        $capability ??= $this->defaultCapability($model);
-        $selfId = (int) $model->getId();
-        $offline = array_flip($this->offlineIds());
         $same = [];
         $other = [];
-
-        foreach ($this->models->findByTag($model->getTag(), true) as $candidate) {
-            $id = (int) $candidate->getId();
-            if ($id === $selfId || $id < 1) {
-                continue;
-            }
-            if (1 !== $candidate->getActive() || $candidate->isRetired() || $candidate->isHiddenBecauseFree()) {
-                continue;
-            }
-            if (!$this->fits($candidate, $capability)) {
-                continue;
-            }
-            if (isset($offline[$id]) || !$this->usable->isConfiguredModelUsable($id)) {
-                continue;
-            }
-            if (!$this->allowedFor($userId, $id, $capability)) {
-                continue;
-            }
-
+        foreach ($this->usableLike($model, $userId, $capability) as $candidate) {
             if (0 === strcasecmp($candidate->getService(), $model->getService())) {
                 $same[] = $candidate;
             } else {
@@ -80,6 +60,43 @@ final readonly class ModelAlternatives
         }
 
         return $listed;
+    }
+
+    /**
+     * Every selectable, working model of the same task that the person may
+     * use, in catalog order (best first), without a limit. The model itself
+     * is left out.
+     *
+     * @return list<Model>
+     */
+    public function usableLike(Model $model, ?int $userId = null, ?string $capability = null): array
+    {
+        $capability ??= $this->defaultCapability($model);
+        $selfId = (int) $model->getId();
+        $offline = array_flip($this->offlineIds());
+        $usable = [];
+
+        foreach ($this->models->findByTag($model->getTag(), true) as $candidate) {
+            $id = (int) $candidate->getId();
+            if ($id === $selfId || $id < 1) {
+                continue;
+            }
+            if (1 !== $candidate->getActive() || $candidate->isRetired() || $candidate->isHiddenBecauseFree()) {
+                continue;
+            }
+            if (!$this->fits($candidate, $capability)) {
+                continue;
+            }
+            if (isset($offline[$id]) || !$this->usable->isConfiguredModelUsable($id)) {
+                continue;
+            }
+            if (!$this->allowedFor($userId, $id, $capability)) {
+                continue;
+            }
+            $usable[] = $candidate;
+        }
+
+        return $usable;
     }
 
     /**

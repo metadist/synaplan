@@ -64,6 +64,17 @@ final class ResultAssembler
     ];
 
     /**
+     * Steps whose text is written for a model, not for the person. When a
+     * later step failed and says so itself, that sentence is the reply and
+     * this text is left out.
+     */
+    private const MATERIAL_CAPABILITIES = [
+        ...self::INPUT_CAPABILITIES,
+        Capability::WebSearch,
+        Capability::UrlFetch,
+    ];
+
+    /**
      * Appended by {@see bestEffort()} for each failed visible step when the
      * reply node produced nothing. `{label}` and `{error}` stay in this order
      * in every language so the sentence does not depend on grammar around them.
@@ -456,6 +467,25 @@ final class ResultAssembler
 
             return [$text, $files, $metadata];
         }
+        $explained = $this->explainedFailures($plan, $context);
+        if ([] !== $explained) {
+            // Tells the caller that the reply is the steps' own account of
+            // the failure, so a plan without a successful step is not run
+            // again through the legacy router.
+            $metadata[NodeResult::META_EXPLAINED] = true;
+            $kept = '' !== $text && !in_array($textFrom, self::MATERIAL_CAPABILITIES, true) ? rtrim($text) : '';
+            $added = [];
+            foreach ($explained as $sentence) {
+                // A reply step may already have written the sentence, for
+                // example before a later spoken-answer step failed.
+                if ('' === $kept || !$this->isRedundantText($sentence, $kept)) {
+                    $added[] = $sentence;
+                }
+            }
+            $parts = '' !== $kept ? [$kept] : [];
+
+            return [implode("\n\n", array_merge($parts, $added)), $files, $metadata];
+        }
         if ('' === $text) {
             $mediaMarker = $this->markerForFiles($files);
             if (null !== $mediaMarker) {
@@ -476,6 +506,26 @@ final class ResultAssembler
         }
 
         return [$text, $files, $metadata];
+    }
+
+    /**
+     * The sentences of the steps that failed and say so themselves
+     * ({@see NodeResult::explainedFailure()}), each once, in plan order.
+     *
+     * @return list<string>
+     */
+    private function explainedFailures(TaskPlan $plan, NodeContext $context): array
+    {
+        $sentences = [];
+        foreach ($plan->topologicalOrder() as $node) {
+            $result = $context->getResult($node->id);
+            $sentence = null !== $result && $result->isExplainedFailure() ? trim((string) $result->error) : '';
+            if ('' !== $sentence && !in_array($sentence, $sentences, true)) {
+                $sentences[] = $sentence;
+            }
+        }
+
+        return $sentences;
     }
 
     /**

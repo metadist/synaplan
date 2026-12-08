@@ -682,6 +682,7 @@
     "searchedInstead": "Nichts zu „{original}“ – stattdessen „{matched}“ gesucht.",
     "searchedNothing": "Gesucht: {queries} – nichts gefunden.",
     "searchingAgain": "Suche nochmal…",
+    "tryingAnotherModel": "Das KI-Modell hat es nicht geschafft. Ich versuche ein anderes…",
     "retryWith": "Nochmal mit {model}",
     "state": {
       "pending": "Wartet",
