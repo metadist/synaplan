@@ -16,7 +16,8 @@ use App\Plug\Extraction\GateVerdict;
  * gate's verdict in `meta.gate`.
  *
  * @phpstan-type Pair array{0: string, 1: array<string, mixed>}
- * @phpstan-type Step array{verdict: string, passed: bool, pair?: Pair, converted?: array{path: string, ext: string, mime: string}}
+ * @phpstan-type Step array{verdict: string, passed: bool, pair?: Pair, gate?: array<string, mixed>, converted?: array{path: string, ext: string, mime: string}}
+ * @phpstan-type Count array{units: int, unread: int, substance: int}
  */
 final class PartialRead
 {
@@ -32,17 +33,15 @@ final class PartialRead
     private const DECK_EXTENSIONS = ['ppt', 'pptx', 'odp', 'key'];
 
     /**
-     * How much more a step must say before it overrules a step that counted
-     * the pages. Pages found empty are pictures; a step that really read
-     * them brings far more text, one that only repeats the same text does not.
-     */
-    private const CLEARLY_MORE_FACTOR = 2;
-
-    /**
+     * The fuller of two partial reads. When both counted the same pages, the
+     * one that left fewer unread is fuller, however short its text: ten
+     * short transcripts say more than forty footers. Otherwise the one with
+     * more letters and digits, and the earlier one on a tie.
+     *
      * @param Pair|null $best
      * @param Pair      $candidate
      *
-     * @return Pair the one that says more
+     * @return Pair
      */
     public static function better(?array $best, array $candidate): array
     {
@@ -50,44 +49,69 @@ final class PartialRead
             return $candidate;
         }
 
+        $known = self::countOf($best[1]['gate'] ?? null);
+        $new = self::countOf($candidate[1]['gate'] ?? null);
+        if (null !== $known && null !== $new && $known['units'] === $new['units'] && $known['unread'] !== $new['unread']) {
+            return $new['unread'] < $known['unread'] ? $candidate : $best;
+        }
+
         return self::substance($candidate) > self::substance($best) ? $candidate : $best;
     }
 
     /**
-     * A step that passed without counting pages or slides does not overrule
-     * an earlier step that counted them and found some empty. Tika reads a
-     * deck with text on 10 of 40 slides as one flat text; that text looks
-     * complete and is the same partial read. Unless the step says clearly
-     * more, it becomes one more partial candidate with the known coverage.
+     * What the chain knows about the document's pages or slides so far: the
+     * count of the step that left the fewest unread. A step that found every
+     * slide empty has no usable text, and still counted them.
      *
-     * @param Pair|null $best the best partial read so far
-     * @param Step      $step
+     * @param Count|null $counted
+     * @param Step       $step
+     *
+     * @return Count|null
+     */
+    public static function counted(?array $counted, array $step): ?array
+    {
+        $count = $step['passed'] ? null : self::countOf($step['gate'] ?? null);
+        if (null === $count || $count['unread'] < 1) {
+            return $counted;
+        }
+
+        return null === $counted || $count['unread'] < $counted['unread'] ? $count : $counted;
+    }
+
+    /**
+     * A step that passed without counting pages or slides does not overrule
+     * a step that counted them and found some empty. Tika reads a deck as
+     * one flat text: the text on 10 of 40 slides, or only the footers of a
+     * deck of pictures. Either looks complete and is not.
+     *
+     * To stand as a complete read, such a step has to bring enough new text
+     * to fill the unread pages: {@see ExtractionSense::MIN_UNIT_SUBSTANCE}
+     * for each of them, on top of what the counted read had. Repeated lines
+     * count once, so a footer on every slide fills nothing. Otherwise the
+     * step is one more partial candidate with the known count.
+     *
+     * @param Count|null $counted
+     * @param Step       $step
      *
      * @return Step
      */
-    public static function recheck(?array $best, array $step): array
+    public static function recheck(?array $counted, array $step): array
     {
         $pair = $step['pair'] ?? null;
-        if (null === $best || null === $pair || !$step['passed']) {
+        if (null === $counted || null === $pair || !$step['passed'] || null !== self::countOf($pair[1]['gate'] ?? null)) {
             return $step;
         }
 
-        $known = \is_array($best[1]['gate'] ?? null) ? $best[1]['gate'] : [];
-        $units = $known['units'] ?? null;
-        $unread = $known['unread'] ?? null;
-        $gate = \is_array($pair[1]['gate'] ?? null) ? $pair[1]['gate'] : [];
-        if (!\is_int($units) || !\is_int($unread) || $unread < 1 || \is_int($gate['units'] ?? null)) {
+        $text = ReadingNote::withoutNotes($pair[0]);
+        $needed = $counted['substance'] + $counted['unread'] * ExtractionSense::MIN_UNIT_SUBSTANCE;
+        if (ExtractionSense::distinctSubstance($text) >= $needed) {
             return $step;
         }
 
-        $substance = ExtractionSense::substance(ReadingNote::withoutNotes($pair[0]));
-        if ($substance > self::CLEARLY_MORE_FACTOR * self::substance($best)) {
-            return $step;
-        }
+        $gate = GateVerdict::thin(ExtractionSense::substance($text), $counted['units'], $counted['unread'])->toArray();
+        $pair[1]['gate'] = $gate;
 
-        $pair[1]['gate'] = GateVerdict::thin($substance, $units, $unread)->toArray();
-
-        return ['verdict' => 'thin', 'passed' => false, 'pair' => $pair];
+        return ['verdict' => 'thin', 'passed' => false, 'pair' => $pair, 'gate' => $gate];
     }
 
     public static function overBudget(int $startedNs, int $nowNs): bool
@@ -156,6 +180,24 @@ final class PartialRead
                 'total' => \is_int($coverage['total'] ?? null) ? $coverage['total'] : null,
                 'unread' => \is_int($coverage['unread'] ?? null) ? $coverage['unread'] : null,
             ],
+        ];
+    }
+
+    /**
+     * The pages or slides a gate verdict counted, when it counted any.
+     *
+     * @return Count|null
+     */
+    private static function countOf(mixed $gate): ?array
+    {
+        if (!\is_array($gate) || !\is_int($gate['units'] ?? null) || !\is_int($gate['unread'] ?? null)) {
+            return null;
+        }
+
+        return [
+            'units' => $gate['units'],
+            'unread' => $gate['unread'],
+            'substance' => \is_int($gate['substance'] ?? null) ? $gate['substance'] : 0,
         ];
     }
 

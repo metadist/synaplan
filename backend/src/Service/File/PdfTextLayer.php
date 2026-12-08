@@ -17,6 +17,8 @@ final class PdfTextLayer implements ResetInterface
 {
     private const TIMEOUT_SECONDS = 20;
 
+    private const COUNT_TIMEOUT_SECONDS = 10;
+
     private const PAGE_BREAK = "\f";
 
     /** @var array{key: string, pages: list<string>|null}|null the last PDF read, so the gate and the reader share one run */
@@ -25,7 +27,35 @@ final class PdfTextLayer implements ResetInterface
     public function __construct(
         private readonly LoggerInterface $logger,
         private readonly string $binary = 'pdftotext',
+        private readonly string $infoBinary = 'pdfinfo',
     ) {
+    }
+
+    /**
+     * How many pages the PDF has, asked of `pdfinfo`. It reads the page tree
+     * only, so it still answers for a file whose text `pdftotext` gave up on.
+     * A reader that stops at a page cap needs this to say what it left out.
+     */
+    public function pageCount(string $absolutePdfPath): ?int
+    {
+        if (!is_file($absolutePdfPath)) {
+            return null;
+        }
+
+        $process = new Process([$this->infoBinary, $absolutePdfPath]);
+        $process->setTimeout(self::COUNT_TIMEOUT_SECONDS);
+
+        try {
+            $process->run();
+        } catch (\Throwable $e) {
+            $this->logger->info('PdfTextLayer: pdfinfo did not run', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        return $process->isSuccessful() && 1 === preg_match('/^Pages:\s+(\d+)\s*$/m', $process->getOutput(), $match) && (int) $match[1] > 0
+            ? (int) $match[1]
+            : null;
     }
 
     /**

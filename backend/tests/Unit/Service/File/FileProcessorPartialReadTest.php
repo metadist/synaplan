@@ -104,16 +104,44 @@ final class FileProcessorPartialReadTest extends TestCase
         $structured->method('supports')->willReturn(true);
         $structured->method('extract')->willReturn("## Slide 1 — Untitled\n\n## Slide 2 — Untitled\n\n## Slide 3 — Untitled");
 
+        $everything = implode("\n\n", [self::PAGE, 'The second slide names the three markets the plan starts in.', 'The third slide lists the team and its open positions.']);
         $tika = $this->createStub(TikaClient::class);
         $tika->method('isEnabled')->willReturn(true);
-        $tika->method('extractText')->willReturn([self::PAGE, []]);
+        $tika->method('extractText')->willReturn([$everything, []]);
 
         [$text, $meta] = $this->processor($this->createStub(AiFacade::class), chain: ['structured_office', 'tika'], tika: $tika, structured: $structured)
             ->extractText('plan.pptx', 'pptx', 1);
 
-        self::assertSame(self::PAGE, $text);
+        self::assertSame($everything, $text);
         self::assertSame('tika', $meta['strategy']);
+        self::assertArrayNotHasKey('quality', $meta);
         self::assertSame(['structured_office' => 'empty', 'tika' => 'not_applicable'], $this->verdicts($meta));
+    }
+
+    /**
+     * A deck of pictures. The deck reader finds no text and counts three
+     * slides. Tika returns the footer of each slide as flat text, which
+     * used to pass as the whole deck. It is kept, and marked as partial.
+     */
+    public function testFootersOfAPictureOnlyDeckDoNotPassAsTheWholeDeck(): void
+    {
+        file_put_contents($this->dir.'/plan.pptx', "PK\x03\x04");
+        $structured = $this->createStub(StructuredTextExtractor::class);
+        $structured->method('supports')->willReturn(true);
+        $structured->method('extract')->willReturn(implode("\n\n", array_map(
+            static fn (int $slide): string => '## Slide '.$slide." — Untitled\n\n".ReadingNote::PICTURE_ONLY_SLIDE,
+            [1, 2, 3],
+        )));
+
+        [$text, $meta] = $this->processor($this->createStub(AiFacade::class), chain: ['structured_office', 'tika'], structured: $structured)
+            ->extractText('plan.pptx', 'pptx', 1);
+
+        self::assertStringStartsWith(ReadingNote::partial(3, 3, ReadingNote::UNIT_SLIDE), $text);
+        self::assertStringContainsString('Confidential - ACME GmbH - 3', $text);
+        self::assertSame('tika', $meta['strategy']);
+        self::assertSame('partial', $meta['quality']);
+        self::assertSame(['unit' => 'slide', 'total' => 3, 'unread' => 3], $meta['coverage']);
+        self::assertSame(['structured_office' => 'empty', 'tika' => 'thin'], $this->verdicts($meta));
     }
 
     /**

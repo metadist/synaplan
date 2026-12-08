@@ -216,6 +216,41 @@ final class ExtractionQualityGateTest extends TestCase
         self::assertSame('not_applicable', $note->reason);
     }
 
+    /**
+     * A deck of pictures has no text to keep, and the gate still reports
+     * how many slides it counted.
+     */
+    public function testAnEmptyDeckFailsAndReportsItsSlideCount(): void
+    {
+        $verdict = $this->senseGate()->verdict(
+            ExtractionResult::of("## Slide 1 — Untitled\n\n## Slide 2 — Untitled\n\n## Slide 3 — Untitled", 'structured_office'),
+            new ExtractionRequest('/tmp/plan.pptx', 'plan.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'pptx', 1, false, 'document'),
+        );
+
+        self::assertFalse($verdict->passed);
+        self::assertFalse($verdict->usable);
+        self::assertSame('empty', $verdict->reason);
+        self::assertSame(3, $verdict->units);
+        self::assertSame(3, $verdict->unread);
+    }
+
+    /**
+     * The reader stopped at its page cap and could not learn the page
+     * count. What it read is kept as a partial read, never as the whole.
+     */
+    public function testAReadThatStoppedAtThePageCapIsNotTakenForTheWhole(): void
+    {
+        $verdict = $this->senseGate()->verdict(
+            ExtractionResult::of('Invoice 4711 was paid on 3 March 2026 by bank transfer.', 'rasterize_vision', ['pages_capped' => true]),
+            $this->pdfRequest(),
+        );
+
+        self::assertFalse($verdict->passed);
+        self::assertTrue($verdict->usable);
+        self::assertSame('thin', $verdict->reason);
+        self::assertNull($verdict->units);
+    }
+
     private function senseGate(?PdfTextLayer $layer = null): ExtractionQualityGate
     {
         $config = $this->createStub(PlugConfigService::class);

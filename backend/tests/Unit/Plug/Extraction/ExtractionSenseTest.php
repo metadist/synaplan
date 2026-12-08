@@ -24,6 +24,34 @@ final class ExtractionSenseTest extends TestCase
         self::assertSame(SenseVerdict::EMPTY, (new ExtractionSense())->assess($text)->state);
     }
 
+    /**
+     * Empty, and still a count: the chain needs to know that forty slides
+     * exist when a later step returns a text without slide headings.
+     */
+    public function testEmptySlidesAreStillCounted(): void
+    {
+        $verdict = (new ExtractionSense())->assess(
+            "## Slide 1 — Untitled\n\n".ReadingNote::PICTURE_ONLY_SLIDE."\n\n## Slide 2 — Untitled\n\n".ReadingNote::PICTURE_ONLY_SLIDE."\n\n## Slide 3 — Untitled",
+        );
+
+        self::assertSame(SenseVerdict::EMPTY, $verdict->state);
+        self::assertSame(3, $verdict->units);
+        self::assertSame(3, $verdict->unread);
+        self::assertNull((new ExtractionSense())->assess('   ')->units);
+    }
+
+    /**
+     * A footer repeated on every page is one line, whatever page number it
+     * carries. Lines that say different things all count.
+     */
+    public function testRepeatedLinesCountOnce(): void
+    {
+        $footers = "Confidential - ACME GmbH - 1\nConfidential - ACME GmbH - 2\nconfidential  -  ACME GmbH - 40";
+
+        self::assertSame(ExtractionSense::substance('Confidential - ACME GmbH - 1'), ExtractionSense::distinctSubstance($footers));
+        self::assertSame(ExtractionSense::substance("Revenue grew\nCosts fell"), ExtractionSense::distinctSubstance("Revenue grew\nCosts fell"));
+    }
+
     public function testADeckWithTextOnMostSlidesMakesSense(): void
     {
         $slides = array_map(

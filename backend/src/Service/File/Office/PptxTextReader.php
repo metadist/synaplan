@@ -320,6 +320,11 @@ final readonly class PptxTextReader
             return [];
         }
 
+        $levels = iterator_to_array($this->descendants($holder, 'lvl'), false);
+        if ([] !== $levels) {
+            return $this->levelLabels($levels);
+        }
+
         $values = [];
         foreach ($this->descendants($holder, 'pt') as $point) {
             $value = $this->child($point, 'v');
@@ -338,6 +343,53 @@ final readonly class PptxTextReader
         }
 
         return $values;
+    }
+
+    /**
+     * Category labels of a chart whose axis has levels (year, then quarter).
+     * Each level numbers its points from zero again, the innermost level
+     * first, and an outer level names a point only where its group starts.
+     * The label of a point is its whole path: `2026 / Q1`.
+     *
+     * @param list<\DOMElement> $levels innermost first, as the deck stores them
+     *
+     * @return array<int, string>
+     */
+    private function levelLabels(array $levels): array
+    {
+        $byLevel = [];
+        foreach ($levels as $level) {
+            $points = [];
+            foreach ($this->descendants($level, 'pt') as $point) {
+                $value = $this->child($point, 'v');
+                if (null !== $value) {
+                    $points[(int) $point->getAttribute('idx')] = trim($value->textContent);
+                }
+            }
+            ksort($points);
+            $byLevel[] = $points;
+        }
+
+        $labels = [];
+        foreach (array_keys($byLevel[0] ?? []) as $index) {
+            $path = [];
+            foreach (array_reverse($byLevel) as $points) {
+                // The group this point belongs to: the last one that started at or before it.
+                $group = '';
+                foreach ($points as $start => $name) {
+                    if ($start > $index) {
+                        break;
+                    }
+                    $group = $name;
+                }
+                if ('' !== $group) {
+                    $path[] = $group;
+                }
+            }
+            $labels[$index] = implode(' / ', $path);
+        }
+
+        return $labels;
     }
 
     /**

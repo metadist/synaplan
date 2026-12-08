@@ -159,6 +159,33 @@ final class PdfRasterizerTest extends TestCase
         }
     }
 
+    /**
+     * Scattered pages are one rasterizer call each. They share one time
+     * limit: once it is used up, the pages already written come back and
+     * the rest are skipped, instead of every call getting the full limit.
+     */
+    public function testScatteredPagesShareOneTimeLimit(): void
+    {
+        if (!$this->pdftoppmAvailable()) {
+            self::markTestSkipped('pdftoppm is required to rasterize a multi-page PDF');
+        }
+
+        $dir = $this->workDir();
+        $pdf = $dir.'/long.pdf';
+        TestPdf::writeWithPages($pdf, array_map(static fn (int $n): string => 'Page '.$n, range(1, 5)));
+
+        // One millisecond for the whole request: the first page is always
+        // tried, and by the time it is written the limit has passed.
+        $rasterizer = new PdfRasterizer(new NullLogger(), $dir, 20, 10, 1, false);
+        $images = $rasterizer->pagesToPng($pdf, [1, 3, 5]);
+
+        try {
+            self::assertSame([1], array_keys($images));
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
     public function testTwoReadsOfOnePdfDoNotShareFiles(): void
     {
         if (!$this->pdftoppmAvailable()) {

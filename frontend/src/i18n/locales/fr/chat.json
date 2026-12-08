@@ -385,7 +385,7 @@
     "documentPartiallyRead": {
       "pages": "Seules {read} pages sur {total} de « {filename} » ont pu être lues. Les autres sont des images ou des scans : les réponses n’en tiendront pas compte.",
       "slides": "Seules {read} diapositives sur {total} de « {filename} » ont pu être lues. Les autres sont des images : les réponses n’en tiendront pas compte.",
-      "unknown": "Très peu de texte a pu être lu dans « {filename} ». Le document semble composé d’images ou de scans : les réponses peuvent être incomplètes."
+      "unknown": "Seule une partie de « {filename} » a pu être lue. Le reste semble composé d’images ou de scans : les réponses peuvent être incomplètes."
     },
     "audioTranscriptionFailed": "Impossible de transcrire « {filename} ». L’audio est peut-être vide, corrompu ou dans un format non pris en charge.",
     "voiceReply": "Réponse vocale",

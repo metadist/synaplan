@@ -62,7 +62,7 @@ final readonly class PdfPageReader
     public function read(string $absolutePath, ?int $userId, array $baseMeta, bool $describe = false): array
     {
         $layer = $this->layerByPage($absolutePath);
-        $total = null === $layer ? null : \count($layer);
+        $total = null === $layer ? $this->textLayer->pageCount($absolutePath) : \count($layer);
         $readable = array_filter($layer ?? [], ExtractionSense::isRead(...));
 
         if (null !== $layer && \count($readable) === $total) {
@@ -105,7 +105,7 @@ final readonly class PdfPageReader
             'pages_total' => $total,
         ]);
 
-        $seen = $this->look($images, $userId, $describe, $deadline);
+        [$seen, $providerDown] = $this->look($images, $userId, $describe, $deadline);
         if ([] === $seen) {
             // No page got an answer: the provider is down, has no key, or is
             // rate limited. A describe retry would only send every page again.
@@ -118,14 +118,21 @@ final readonly class PdfPageReader
 
         // A scanned voucher or photo page often gives an empty transcript
         // though the page is full of marks. When the document has no other
-        // text, describe those pages so something searchable lands.
-        if (!$describe && [] === $readable && '' === trim(implode('', $seen))) {
+        // text, describe those pages so something searchable lands. Not
+        // after the provider went down: it would only be asked again.
+        if (!$describe && !$providerDown && [] === $readable && '' === trim(implode('', $seen))) {
             $this->logger->info('PdfPageReader: PDF OCR empty, retrying pages with describe prompt');
-            $seen = $this->look($images, $userId, true, $deadline) + $seen;
+            $seen = $this->look($images, $userId, true, $deadline)[0] + $seen;
             $describe = true;
         }
 
         $read = \count($readable + $seen);
+        $meta = ['pages' => \count($images), 'engine' => $this->rasterizer->getLastEngine()] + $baseMeta;
+        // No page count and as many pictures as the cap allows: the document
+        // may go on. The gate must not take this for the whole of it.
+        if (null === $total && \count($images) === $this->rasterizer->pageCap()) {
+            $meta['pages_capped'] = true;
+        }
 
         return $this->result(
             $layer,
@@ -133,7 +140,7 @@ final readonly class PdfPageReader
             $describe ? 'rasterize_vision_describe' : 'rasterize_vision',
             $total,
             null === $total ? null : $read,
-            ['pages' => \count($images), 'engine' => $this->rasterizer->getLastEngine()] + $baseMeta,
+            $meta,
         );
     }
 
@@ -189,7 +196,9 @@ final readonly class PdfPageReader
      *
      * @param array<int, string> $images page => PNG
      *
-     * @return array<int, string> page => text, for every page that got an answer (the text may be empty)
+     * @return array{0: array<int, string>, 1: bool} page => text for every page that got an answer (the text
+     *                                               may be empty), and whether the provider failed often enough
+     *                                               in a row to count as down
      */
     private function look(array $images, ?int $userId, bool $describe, float $deadline): array
     {
@@ -227,7 +236,7 @@ final readonly class PdfPageReader
             }
         }
 
-        return $seen;
+        return [$seen, $failures >= self::MAX_CONSECUTIVE_FAILURES];
     }
 
     /**

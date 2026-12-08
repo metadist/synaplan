@@ -163,6 +163,38 @@ final class PptxTextReaderTest extends TestCase
     }
 
     /**
+     * An axis with two levels: quarters under years. Each level numbers its
+     * points from zero, and a year is named only where it starts. Every
+     * figure keeps its year and its quarter.
+     */
+    public function testCategoryLabelsKeepEveryLevelOfTheAxis(): void
+    {
+        $quarters = '';
+        foreach (['Q1', 'Q2', 'Q3', 'Q4', 'Q1', 'Q2'] as $index => $quarter) {
+            $quarters .= '<c:pt idx="'.$index.'"><c:v>'.$quarter.'</c:v></c:pt>';
+        }
+        $values = '';
+        foreach ([10, 20, 30, 40, 50, 60] as $index => $value) {
+            $values .= '<c:pt idx="'.$index.'"><c:v>'.$value.'</c:v></c:pt>';
+        }
+        $this->writeChartDeck(
+            '<c:ser><c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>Revenue</c:v></c:pt></c:strCache></c:strRef></c:tx>'
+            .'<c:cat><c:multiLvlStrRef><c:multiLvlStrCache>'
+            .'<c:lvl>'.$quarters.'</c:lvl>'
+            .'<c:lvl><c:pt idx="0"><c:v>2026</c:v></c:pt><c:pt idx="4"><c:v>2027</c:v></c:pt></c:lvl>'
+            .'</c:multiLvlStrCache></c:multiLvlStrRef></c:cat>'
+            .'<c:val><c:numRef><c:numCache>'.$values.'</c:numCache></c:numRef></c:val></c:ser>',
+        );
+
+        $line = (new PptxTextReader())->slides($this->path)[0]->lines[1];
+
+        self::assertSame(
+            'Revenue: 2026 / Q1 = 10; 2026 / Q2 = 20; 2026 / Q3 = 30; 2026 / Q4 = 40; 2027 / Q1 = 50; 2027 / Q2 = 60',
+            $line,
+        );
+    }
+
+    /**
      * A plot of thousands of points is cut, and the text says by how much.
      */
     public function testAChartCutAtTheLimitSaysHowMuchIsMissing(): void

@@ -40,14 +40,16 @@ final readonly class ExtractionSense
     {
         $text = ReadingNote::withoutNotes($text);
         $substance = self::substance($text);
+        $units ??= self::unitsIn($text);
         if (0 === $substance) {
-            return SenseVerdict::empty();
+            // Forty slide headings with nothing under them are no text, but
+            // they are a count: the chain remembers that forty slides exist.
+            return SenseVerdict::empty(null !== $units && \count($units) >= 2 ? \count($units) : null);
         }
         if (self::isUnreadable($text)) {
             return SenseVerdict::unreadable($substance);
         }
 
-        $units ??= self::unitsIn($text);
         if (null === $units || \count($units) < 2) {
             $thin = $substance < self::MIN_DOCUMENT_SUBSTANCE
                 && null !== $sourceBytes
@@ -92,6 +94,21 @@ final readonly class ExtractionSense
         );
 
         return (int) preg_match_all('/[\p{L}\p{N}]/u', $text);
+    }
+
+    /**
+     * Letters and digits on the lines that differ from each other. A footer
+     * repeated on every page is one line, whatever page number it carries.
+     */
+    public static function distinctSubstance(string $text): int
+    {
+        $lines = [];
+        foreach (preg_split('/\R/u', $text) ?: [] as $line) {
+            $key = mb_strtolower(trim((string) preg_replace('/[\p{N}\s]+/u', ' ', $line)));
+            $lines[$key] ??= $line;
+        }
+
+        return self::substance(implode("\n", $lines));
     }
 
     /**

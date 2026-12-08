@@ -47,8 +47,11 @@ final readonly class SenseVerdict
         return new self(self::UNREADABLE, $substance);
     }
 
-    public static function empty(): self
+    /**
+     * @param int|null $units pages or slides that were counted and all found empty
+     */
+    public static function empty(?int $units = null): self
     {
-        return new self(self::EMPTY, 0);
+        return new self(self::EMPTY, 0, $units, $units);
     }
 }

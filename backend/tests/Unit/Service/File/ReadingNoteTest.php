@@ -25,8 +25,17 @@ final class ReadingNoteTest extends TestCase
     {
         $note = ReadingNote::partial(null, null);
 
-        self::assertStringStartsWith('[Reading note: very little text could be read', $note);
+        self::assertStringStartsWith('[Reading note: only part of this document could be read', $note);
         self::assertTrue(ReadingNote::isPartial($note."\n\nSome text"));
+    }
+
+    /**
+     * "Only 0 of 3 slides could be read" above a text is a contradiction.
+     * When no page counts as read, the note stays general.
+     */
+    public function testWithNoPageReadTheNoteNamesNoCount(): void
+    {
+        self::assertSame(ReadingNote::partial(null, null), ReadingNote::partial(3, 3, ReadingNote::UNIT_SLIDE));
     }
 
     public function testATextWithoutANoteIsNotPartial(): void
