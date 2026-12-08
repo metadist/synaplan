@@ -1316,14 +1316,12 @@
       "createMenu": {
         "document": "Document",
         "sheet": "Feuille de calcul",
-        "slides": "Diapositives",
-        "page": "Page web"
+        "slides": "Diapositives"
       },
       "createPrompt": {
         "document": "Crée un document Word sur ",
         "sheet": "Crée une feuille Excel avec ",
-        "slides": "Crée des diapositives sur ",
-        "page": "Crée une page web sur "
+        "slides": "Crée des diapositives sur "
       },
       "empty": "Déposez des fichiers n'importe où sur cette page ou appuyez sur Nouveau. Toutes les conversations de ce projet peuvent les utiliser.",
       "noMatch": "Aucun fichier ne correspond à votre recherche.",

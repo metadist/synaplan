@@ -7,7 +7,7 @@ import { useChatsStore } from '@/stores/chats'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { downloadFile } from '@/services/filesService'
 
-type CreateKind = 'document' | 'sheet' | 'slides' | 'page'
+type CreateKind = 'document' | 'sheet' | 'slides'
 
 /**
  * What a person does with one file of a project beyond moving it: download

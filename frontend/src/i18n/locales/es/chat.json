@@ -1257,14 +1257,12 @@
       "createMenu": {
         "document": "Documento",
         "sheet": "Hoja de cálculo",
-        "slides": "Diapositivas",
-        "page": "Página web"
+        "slides": "Diapositivas"
       },
       "createPrompt": {
         "document": "Crea un documento de Word sobre ",
         "sheet": "Crea una hoja de Excel con ",
-        "slides": "Crea unas diapositivas sobre ",
-        "page": "Crea una página web sobre "
+        "slides": "Crea unas diapositivas sobre "
       },
       "empty": "Suelta archivos en cualquier parte de esta página o pulsa Nuevo. Todos los chats de este proyecto pueden usarlos.",
       "noMatch": "Ningún archivo coincide con tu búsqueda.",

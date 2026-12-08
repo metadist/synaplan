@@ -614,7 +614,6 @@ export const selectors = {
     filesNew: '[data-testid="btn-project-files-new"]',
     filesNewUpload: '[data-testid="btn-project-files-new-upload"]',
     filesNewText: '[data-testid="btn-project-files-new-text"]',
-    filesCreatePage: '[data-testid="btn-project-files-create-page"]',
     filesUploadInput: '[data-testid="input-project-files-upload"]',
     filesSearch: '[data-testid="input-project-files-search"]',
     filesEmpty: '[data-testid="text-project-files-empty"]',

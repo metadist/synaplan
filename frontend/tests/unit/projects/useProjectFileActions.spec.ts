@@ -45,13 +45,13 @@ describe('useProjectFileActions: create with AI', () => {
   it('opens the new project chat first, then starts the sentence in the composer', async () => {
     create.mockResolvedValue({ id: 42 })
 
-    await actions().createWithAi('page')
+    await actions().createWithAi('slides')
 
     expect(create).toHaveBeenCalledWith('p-1')
     expect(setActiveChat).toHaveBeenCalledWith(42)
     expect(routerPush).toHaveBeenCalledWith({
       path: '/',
-      query: { prefill: 'Create a web page about ' },
+      query: { prefill: 'Create slides about ' },
     })
     // A chat that opens after the sentence would empty the composer.
     expect(calls).toEqual(['open', 'push'])

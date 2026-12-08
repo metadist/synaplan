@@ -1314,14 +1314,12 @@
       "createMenu": {
         "document": "Dokument",
         "sheet": "Tabelle",
-        "slides": "Folien",
-        "page": "Webseite"
+        "slides": "Folien"
       },
       "createPrompt": {
         "document": "Erstelle ein Word-Dokument über ",
         "sheet": "Erstelle eine Excel-Tabelle mit ",
-        "slides": "Erstelle Folien über ",
-        "page": "Erstelle eine Webseite über "
+        "slides": "Erstelle Folien über "
       },
       "empty": "Zieh Dateien irgendwo auf diese Seite oder drück auf Neu. Jeder Chat in diesem Projekt kann sie nutzen.",
       "noMatch": "Keine Datei passt zu deiner Suche.",

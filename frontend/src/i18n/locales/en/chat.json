@@ -1316,14 +1316,12 @@
       "createMenu": {
         "document": "Document",
         "sheet": "Sheet",
-        "slides": "Slides",
-        "page": "Web page"
+        "slides": "Slides"
       },
       "createPrompt": {
         "document": "Create a Word document about ",
         "sheet": "Create an Excel sheet with ",
-        "slides": "Create slides about ",
-        "page": "Create a web page about "
+        "slides": "Create slides about "
       },
       "empty": "Drop files anywhere on this page, or press New. Every chat in this project can use them.",
       "noMatch": "No file matches your search.",

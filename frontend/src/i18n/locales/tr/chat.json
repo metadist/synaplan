@@ -1257,14 +1257,12 @@
       "createMenu": {
         "document": "Belge",
         "sheet": "Tablo",
-        "slides": "Slaytlar",
-        "page": "Web sayfası"
+        "slides": "Slaytlar"
       },
       "createPrompt": {
         "document": "Şu konuda bir Word belgesi oluştur: ",
         "sheet": "Şunları içeren bir Excel tablosu oluştur: ",
-        "slides": "Şu konuda slaytlar oluştur: ",
-        "page": "Şu konuda bir web sayfası oluştur: "
+        "slides": "Şu konuda slaytlar oluştur: "
       },
       "empty": "Dosyaları bu sayfanın herhangi bir yerine bırak ya da Yeni'ye bas. Bu projedeki her sohbet onları kullanabilir.",
       "noMatch": "Aramanla eşleşen dosya yok.",
