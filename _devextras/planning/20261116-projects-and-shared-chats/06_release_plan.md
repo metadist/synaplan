@@ -52,7 +52,7 @@ Five rules:
 Lane B is the chat that works as long as it needs (PJ8–PJ11 and
 PJ76–PJ79, gates G2–G7; PJ7c stays parked). Since 2026-12-09 it comes
 first: PJ53 waits for it, because the loop is what closes finding 5 of the
-G33 walk (§0 #164). Order: PJ8 → PJ9 → PJ76 → PJ77 → PJ78 → PJ10 → PJ79,
+G33 walk (§0 #164). Order: PJ8 → PJ9 → PJ76 → PJ77 → PJ78 → PJ80 → PJ10 → PJ79,
 which takes the place of PJ11. Findings 7 and 8 are built beside it.
 
 ## 3. What this page changes

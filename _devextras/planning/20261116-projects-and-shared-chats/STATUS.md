@@ -2278,3 +2278,19 @@ Decided with the owner on 2026-12-09. Plan only; no product code.
   "Read:" lines comes from the files. Not built yet.
 - **Not decided here.** §0 #13 ("Keep going"), #20 and #31 still wait for
   their steps (PJ8, PJ10, PJ9).
+
+## 2026-12-09 — The loop has no cost limit of its own
+
+Owner, 2026-12-09, after #3578. Plan only.
+
+- **The word.** Nothing blocks the loop and the person sets nothing for
+  it. When the monthly budget is used up it stops and says so. That is
+  all.
+- **What it changes.** §0 #170 replaces #12 (the share per answer, default
+  10 %, chosen in Settings → Chat) and corrects #169, which still named
+  that limit. On `main` @ `b310d92af` the share lives in
+  `ChatRunCostLimit`, `MonthlyChatRunBudget`, `ChatRunCostGuard` and
+  `ChatRunLimitController`.
+- **New step.** PJ80, before PJ10 and PJ79.
+- **Stays.** Circle detection and Stop (#15), and that everyone pays for
+  their own use (#160).
