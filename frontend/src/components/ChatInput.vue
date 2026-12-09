@@ -20,9 +20,8 @@
     data-testid="comp-chat-input"
     @paste="handlePaste"
   >
-    <!-- On mobile the horizontal padding matches the drawer toggle's left
-         offset (left-3 = 12px) so the composer aligns with the menu button and
-         uses the full width; md+ keeps the roomier px-4. -->
+    <!-- On mobile the padding matches the drawer toggle's offset (left-3 = 12px),
+         so the composer aligns with the menu button; md+ keeps the roomier px-4. -->
     <div class="max-w-[70rem] mx-auto px-3 py-2 md:px-4 md:py-4">
       <ComposerAttachmentStrip
         v-if="uploadedFiles.length > 0 || quote || pastedBlocks.length > 0"
