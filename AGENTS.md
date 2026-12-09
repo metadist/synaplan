@@ -114,12 +114,21 @@ already on an open pull request, edit it out.
 
 ## Gate
 
-`All Checks Passed` on GitHub is the gate. It runs everything on every
-pull request: lint, PHPStan, deptrac, PHPUnit, Vitest, vue-tsc, the root
-tests, Semgrep, and every Playwright project (chromium shards, mobile,
-Firefox, OIDC, Ollama, minimal). Do not run that suite locally and then
-wait for it again on GitHub. Write the change the way CI expects it, check
-what you changed, and push once.
+`All Checks Passed` on GitHub is the gate. CI sizes its run from the
+changed paths (`scripts/ci-change-scope.mjs`, modes at the top of
+`.github/workflows/ci.yml`) and falls back to the full run for any path it
+does not list. An application change runs everything: lint, PHPStan,
+deptrac, PHPUnit, Vitest, vue-tsc, the root tests, Semgrep, and every
+Playwright project (chromium shards, mobile, Firefox, OIDC, Ollama,
+minimal). Two kinds of pull request run only the jobs every mode
+requires (the guards, lint, Semgrep, the deployment templates, and the
+release tooling tests): docs only (`docs/`, root Markdown, `LICENSE`) and
+deployment catalog pins only. Their green check says only that those jobs
+passed.
+
+Do not run the full suite locally and then wait for it again on GitHub.
+Write the change the way CI expects it, check what you changed, and push
+once.
 
 Before the push:
 
