@@ -106,6 +106,9 @@ final readonly class ChatRunStarter
         if (null === $seeded) {
             return;
         }
+        if ('' !== trim($seeded->said)) {
+            $this->events->append($runId, ChatRunEvents::SAID, ChatRunStepDetail::said(1, $seeded->said));
+        }
         if ([] !== $seeded->plan) {
             $this->events->append($runId, ChatRunEvents::PLAN, ['items' => $seeded->plan]);
         }

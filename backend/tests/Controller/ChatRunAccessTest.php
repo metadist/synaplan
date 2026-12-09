@@ -8,10 +8,14 @@ use App\Entity\Chat;
 use App\Entity\Run;
 use App\Entity\User;
 use App\Repository\RunRepository;
+use App\Repository\RunStepRepository;
+use App\Service\Chat\ChatDeletionService;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Chat\Loop\ChatRunStepDetail;
 use App\Service\Chat\Loop\ChatRunStore;
+use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunKeyRemoval;
 use App\Service\Run\RunKeys;
@@ -43,6 +47,7 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
     private const MATRIX = [
         'chat_run_show' => ['GET', '/api/v1/runs/{id}'],
         'chat_run_events' => ['GET', '/api/v1/runs/{id}/events'],
+        'chat_run_steps' => ['GET', '/api/v1/runs/{id}/steps'],
         'chat_run_stop' => ['POST', '/api/v1/runs/{id}/stop'],
     ];
 
@@ -65,6 +70,7 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
     {
         $removal = new RunKeyRemoval(static::getContainer()->get(RunKeys::class), RunKeyspace::runs());
         $runs = static::getContainer()->get(RunRepository::class);
+        static::getContainer()->get(RunStepRepository::class)->deleteForRuns($this->runIds);
         foreach ($this->runIds as $runId) {
             $removal->delete($runId);
             $row = $runs->findOneByUuid($runId);
@@ -157,6 +163,48 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
 
         $this->client->request('GET', '/api/v1/runs/'.$runId.'/events?after=-4');
         self::assertCount(3, $this->json()['events'] ?? []);
+    }
+
+    public function testTheStepsStayReadableAfterTheEventLogIsGone(): void
+    {
+        $owner = $this->createUser('chat-run-steps');
+        $chat = $this->chat($owner);
+        $runId = $this->openRun($owner, $chat, Run::STATUS_COMPLETED);
+        $events = static::getContainer()->get(ChatRunEvents::class);
+        $call = ['id' => 'call_1', 'name' => 'web_search', 'args' => ['query' => 'loan offers', 'token' => 'fake-token-for-the-test']];
+        $events->append($runId, ChatRunEvents::THOUGHT, ChatRunStepDetail::thought(1, 4000, 'Compare them one by one.'));
+        $events->append($runId, ChatRunEvents::TEXT, ['text' => 'Not a step.']);
+        $events->append($runId, ChatRunEvents::TOOL_RESULT, ChatRunStepDetail::tool($call, ChatToolResult::text('Three offers.'), 120));
+        (new RunKeyRemoval(static::getContainer()->get(RunKeys::class), RunKeyspace::runs()))->delete($runId);
+        $this->authenticateClient($this->client, $owner);
+
+        $this->client->request('GET', '/api/v1/runs/'.$runId.'/steps');
+
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $body = $this->json();
+        self::assertSame('completed', $body['status'] ?? null);
+        self::assertSame(['plan.updated', 'thought', 'tool.result'], array_column($body['steps'] ?? [], 'event'));
+        self::assertSame('Compare them one by one.', $body['steps'][1]['data']['text'] ?? null);
+        self::assertSame('Three offers.', $body['steps'][2]['data']['result'] ?? null);
+        self::assertStringNotContainsString('fake-token-for-the-test', (string) $this->client->getResponse()->getContent());
+        self::assertGreaterThan(0, $body['steps'][0]['at'] ?? 0);
+        self::assertLessThan($body['steps'][2]['seq'], $body['steps'][1]['seq']);
+    }
+
+    public function testTheStepsGoWithTheirChat(): void
+    {
+        $owner = $this->createUser('chat-run-steps-gone');
+        $chat = $this->chat($owner);
+        $kept = $this->chat($owner);
+        $runId = $this->openRun($owner, $chat, Run::STATUS_COMPLETED);
+        $other = $this->openRun($owner, $kept, Run::STATUS_COMPLETED);
+        $steps = static::getContainer()->get(RunStepRepository::class);
+        self::assertCount(1, $steps->ofRun($runId, 10));
+
+        static::getContainer()->get(ChatDeletionService::class)->deleteOwnedChat((int) $owner->getId(), $chat);
+
+        self::assertSame([], $steps->ofRun($runId, 10), 'The steps quote the chat; they must not outlive it.');
+        self::assertCount(1, $steps->ofRun($other, 10), 'Another chat keeps its steps.');
     }
 
     public function testStopAsksARunningRunToStopAndLeavesAFinishedOneAlone(): void

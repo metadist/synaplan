@@ -65,7 +65,8 @@ final readonly class ChatRunTail
                     }
                     continue;
                 }
-                ProgressCallback::notify($progress, self::STATUS, $event['event'], [...$event['data'], 'run_id' => $runId, 'event' => $event['event']]);
+                // The seq lets a reader that also reads the log keep each step once.
+                ProgressCallback::notify($progress, self::STATUS, $event['event'], [...$event['data'], 'run_id' => $runId, 'event' => $event['event'], 'seq' => $event['seq']]);
             }
             if (null === $state || $state->isTerminal() || ChatRunStatus::Waiting === $state->status) {
                 return $state;

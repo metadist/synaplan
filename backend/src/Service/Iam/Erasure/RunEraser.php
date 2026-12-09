@@ -6,6 +6,7 @@ namespace App\Service\Iam\Erasure;
 
 use App\Entity\Run;
 use App\Repository\RunRepository;
+use App\Repository\RunStepRepository;
 use App\Service\Run\RunKeyRemoval;
 use App\Service\Run\RunKeys;
 use App\Service\Run\RunKeyspace;
@@ -13,8 +14,8 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
 /**
- * A deleted account takes its runs with it, before its assistants, and its id
- * leaves the runs it started in other accounts. The rows go in the
+ * A deleted account takes its runs and their kept steps with it, before its
+ * assistants, and its id leaves the runs it started in other accounts. The rows go in the
  * transaction; the Redis keys go after the commit, because Redis is not part
  * of it.
  */
@@ -23,6 +24,7 @@ final readonly class RunEraser implements UserDataEraserInterface
 {
     public function __construct(
         private RunRepository $runs,
+        private RunStepRepository $steps,
         private RunKeys $keys,
         private LoggerInterface $logger,
     ) {
@@ -32,7 +34,9 @@ final readonly class RunEraser implements UserDataEraserInterface
     {
         $userId = $erasure->userId;
         $keyspace = RunKeyspace::runs();
-        $uuids = array_values(array_filter($this->runs->uuidsForUser($userId), $keyspace->isValid(...)));
+        $all = $this->runs->uuidsForUser($userId);
+        $uuids = array_values(array_filter($all, $keyspace->isValid(...)));
+        $this->steps->deleteForRuns($all);
         $this->runs->deleteForUser($userId);
         $this->runs->clearStartedBy($userId);
         if ([] === $uuids) {

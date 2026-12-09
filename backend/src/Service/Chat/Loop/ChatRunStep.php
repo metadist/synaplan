@@ -174,8 +174,21 @@ final readonly class ChatRunStep
         } finally {
             $speaker?->close();
         }
+        $this->narrate($state, $reply);
 
         return $this->answers->apply($state, $reply);
+    }
+
+    /** What the step list keeps of a model answer: the thought, and a sentence written before a tool call. */
+    private function narrate(ChatRunState $state, ChatRunReply $reply): void
+    {
+        $step = $state->steps + 1;
+        if ($reply->thoughtMs > 0 || '' !== trim($reply->thought)) {
+            $this->events->append($state->runId, ChatRunEvents::THOUGHT, ChatRunStepDetail::thought($step, $reply->thoughtMs, $reply->thought));
+        }
+        if (ChatRunState::MODE_FREE === $state->mode && [] !== $reply->toolCalls && '' !== trim($reply->content)) {
+            $this->events->append($state->runId, ChatRunEvents::SAID, ChatRunStepDetail::said($step, $reply->content));
+        }
     }
 
     /**
@@ -192,6 +205,7 @@ final readonly class ChatRunStep
                 return false;
             }
             $call = $state->pending[0];
+            $began = hrtime(true);
             $decision = $call['decision'] ?? null;
             if (null === $decision && isset($call['approval'])) {
                 $state->waitForApproval();
@@ -210,7 +224,7 @@ final readonly class ChatRunStep
 
                 return false;
             }
-            $this->record($state, $call, $result->text);
+            $this->record($state, $call, $result, intdiv(hrtime(true) - $began, 1_000_000));
             $this->stall->record($state, $call, $result);
             array_shift($state->pending);
             $claim->renew();
@@ -239,8 +253,9 @@ final readonly class ChatRunStep
     /**
      * @param array{id: string, name: string, args: array<string, mixed>} $call
      */
-    private function record(ChatRunState $state, array $call, string $text): void
+    private function record(ChatRunState $state, array $call, ChatToolResult $result, int $ms): void
     {
+        $text = $result->text;
         $state->messages[] = [
             'role' => 'tool',
             'tool_call_id' => $call['id'],
@@ -250,7 +265,7 @@ final readonly class ChatRunStep
         if ($this->tools->isRead($call['name'])) {
             $state->reads[self::hash($call)] = \count($state->messages) - 1;
         }
-        $this->events->append($state->runId, ChatRunEvents::TOOL_RESULT, ['tool' => $call['name'], 'chars' => mb_strlen($text)]);
+        $this->events->append($state->runId, ChatRunEvents::TOOL_RESULT, ChatRunStepDetail::tool($call, $result, $ms));
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Iam\Erasure;
 
 use App\Repository\RunRepository;
+use App\Repository\RunStepRepository;
 use App\Service\Iam\Erasure\RunEraser;
 use App\Service\Iam\Erasure\UserErasure;
 use App\Service\Run\RunIds;
@@ -29,8 +30,11 @@ final class RunEraserTest extends TestCase
         $runs->expects(self::once())->method('deleteForUser')->with(7);
         $runs->expects(self::once())->method('clearStartedBy')->with(7);
 
+        $steps = $this->createMock(RunStepRepository::class);
+        $steps->expects(self::once())->method('deleteForRuns')->with([$runId, 'not-a-ulid']);
+
         $erasure = new UserErasure(7, 'gone@example.test');
-        (new RunEraser($runs, $keys, new NullLogger()))->erase($erasure);
+        (new RunEraser($runs, $steps, $keys, new NullLogger()))->erase($erasure);
 
         self::assertNotNull($keys->get($keyspace->cancel($runId)));
         foreach ($erasure->pendingCleanups() as $cleanup) {
