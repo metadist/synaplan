@@ -81,6 +81,8 @@ create the administrator; `BOOTSTRAP_ADMIN_*` creates it without the browser.
 A deployment can supply the token itself in `SETUP_TOKEN`, so the operator
 copies it from the hosting panel instead of a log. That value is then the only
 token that works, it is never printed, and the setup page names the variable.
+Where the panel keeps the generated value under a name of its own, the page
+names that one: on Coolify, `SERVICE_PASSWORD_SETUPTOKEN`.
 It needs at least 20 letters and digits (case and separators do not count); a
 shorter value is ignored and the backend prints a random token as before. Let
 the platform generate it — the Coolify template does — and never reuse a value

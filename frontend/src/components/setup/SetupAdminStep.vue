@@ -22,7 +22,7 @@
         fromEnvironment ? $t('setup.admin.tokenHintEnvironment') : $t('setup.admin.tokenHint')
       }}</span>
       <code class="text-xs txt-secondary break-all" data-testid="setup-admin-token-command">{{
-        fromEnvironment ? TOKEN_VARIABLE : TOKEN_COMMAND
+        fromEnvironment ? tokenVariable : TOKEN_COMMAND
       }}</code>
     </label>
 
@@ -104,10 +104,12 @@ import { getErrorMessage } from '@/utils/errorMessage'
 
 const props = withDefaults(
   defineProps<{
-    /** Where the operator finds the token: the server log, or SETUP_TOKEN. */
+    /** Where the operator finds the token: the server log, or a variable. */
     tokenSource?: SetupState['tokenSource']
+    /** The variable that shows the token's value; a hosting panel may rename it. */
+    tokenVariable?: SetupState['tokenVariable']
   }>(),
-  { tokenSource: 'log' }
+  { tokenSource: 'log', tokenVariable: 'SETUP_TOKEN' }
 )
 
 const emit = defineEmits<{
@@ -132,8 +134,6 @@ const fromEnvironment = computed(() => 'environment' === props.tokenSource)
 
 /** Shown as is: a shell command reads the same in every language. */
 const TOKEN_COMMAND = 'docker compose exec backend php bin/console app:setup:token'
-/** The variable a hosting panel fills in; its name is the same everywhere. */
-const TOKEN_VARIABLE = 'SETUP_TOKEN'
 /** The shape of a token the server prints; a supplied one looks different. */
 const TOKEN_PLACEHOLDER = 'XXXX-XXXX-XXXX-XXXX-XXXX'
 
@@ -185,7 +185,7 @@ function describe(err: unknown): string {
   if (err instanceof ApiError) {
     if ('SETUP_TOKEN_INVALID' === err.code) {
       return fromEnvironment.value
-        ? t('setup.admin.errorTokenEnvironment')
+        ? t('setup.admin.errorTokenEnvironment', { variable: props.tokenVariable })
         : t('setup.admin.errorToken')
     }
     if ('SETUP_IN_PROGRESS' === err.code) return t('setup.admin.errorInProgress')

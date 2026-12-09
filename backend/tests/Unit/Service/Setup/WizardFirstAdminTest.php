@@ -12,7 +12,9 @@ use App\Service\Plugin\DefaultUserPluginProvisioner;
 use App\Service\Setup\FirstAdminCreator;
 use App\Service\Setup\FreshInstallDefaults;
 use App\Service\Setup\SetupTokenService;
+use App\Service\Setup\SetupTokenVariable;
 use App\Service\Setup\WizardFirstAdmin;
+use App\Service\Update\UpdatePlatformGuide;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\SharedLockInterface;
@@ -53,6 +55,7 @@ final class WizardFirstAdminTest extends TestCase
                 new FreshInstallDefaults($this->createStub(ConfigRepository::class)),
                 $plugins,
             ),
+            new SetupTokenVariable(new UpdatePlatformGuide('selfhost')),
         );
 
         $user = $wizard->create('admin@example.com', 'SecurePass123!', 'TOKEN');
