@@ -17,6 +17,7 @@ use App\Service\Mcp\McpArgumentCheck;
 use App\Service\Mcp\McpClient;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpFetchArguments;
+use App\Service\Mcp\McpToolPrompt;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Notion\NotionFetchArguments;
 use App\Service\Mcp\Notion\NotionImageAttach;
@@ -624,5 +625,81 @@ final class McpFetchRunnerTest extends TestCase
         self::assertStringContainsString('plan mcp_fetch with one of these calls: keep its arguments and change only what the message asks for.', $note);
         self::assertStringNotContainsString('Old', $note, 'a connection that is no longer offered is left out');
         self::assertStringContainsString('search_customers — Find CRM customers', $note, 'the connection of the previous turn comes with its schemas');
+    }
+
+    /**
+     * The incident behind #3392: the planner saw six argument names and 140
+     * characters of each description, so it could not ask OpenCloud's search
+     * for what the search offers. Every read tool of OpenCloud's own tool list
+     * reaches the planner with each argument and its whole description (each
+     * is under the description cap), and with its full schema when the
+     * message names the connection.
+     */
+    public function testThePlannerReadsEveryArgumentOfARealServersTools(): void
+    {
+        $listed = json_decode((string) file_get_contents(dirname(__DIR__, 5).'/Fixtures/mcp-apps/opencloud-mcp-tools-list-text.json'), true);
+        $this->serverTools = $listed['result']['tools'];
+        $reads = array_filter($this->serverTools, static fn (array $tool): bool => true === ($tool['annotations']['readOnlyHint'] ?? null));
+        self::assertGreaterThanOrEqual(3, count($reads));
+        $descriptor = $this->runner()->describe()[0];
+        $context = ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true]];
+
+        $named = ($descriptor->dynamicNote)(self::USER_ID, $context + ['message_text' => 'Search my files in Company CRM']);
+        $other = ($descriptor->dynamicNote)(self::USER_ID, $context + ['message_text' => 'Search my files']);
+
+        self::assertIsString($named);
+        self::assertIsString($other);
+        foreach ($reads as $tool) {
+            $line = self::toolLine($other, $tool['name']);
+            self::assertStringContainsString(McpToolPrompt::oneLine($tool['description'], PHP_INT_MAX), $line, $tool['name'].': the whole description');
+            // The arguments are read from the signature only: the description names some of them too.
+            $signature = explode(' — ', $line, 2)[0];
+            foreach (array_keys($tool['inputSchema']['properties']) as $argument) {
+                self::assertMatchesRegularExpression('/(?:\(|, |; |optional: )'.preg_quote($argument, '/').'(?=[:,;)])/', $signature, $tool['name'].': argument '.$argument);
+            }
+
+            $line = self::toolLine($named, $tool['name']);
+            self::assertStringContainsString("\n          arguments, as JSON of this schema: {", $line, $tool['name'].': the schema of a named connection');
+            foreach (self::propertyNames($tool['inputSchema']) as $property) {
+                self::assertStringContainsString('"'.$property.'":', $line, $tool['name'].': schema field '.$property);
+            }
+        }
+    }
+
+    /**
+     * The planner note's entry of one tool: its line and the schema line under it.
+     */
+    private static function toolLine(string $note, string $tool): string
+    {
+        self::assertSame(1, preg_match('/^      - '.preg_quote($tool, '/').'\b.*(?:\n {10}\S.*)*/m', $note, $match), $tool.' is offered');
+
+        return $match[0];
+    }
+
+    /**
+     * Every property name of a JSON schema, nested ones included.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return list<string>
+     */
+    private static function propertyNames(array $schema): array
+    {
+        $names = [];
+        foreach ($schema as $key => $value) {
+            if (!is_array($value)) {
+                continue;
+            }
+            if ('properties' === $key) {
+                foreach ($value as $name => $property) {
+                    $names[] = (string) $name;
+                    $names = [...$names, ...(is_array($property) ? self::propertyNames($property) : [])];
+                }
+                continue;
+            }
+            $names = [...$names, ...self::propertyNames($value)];
+        }
+
+        return $names;
     }
 }
