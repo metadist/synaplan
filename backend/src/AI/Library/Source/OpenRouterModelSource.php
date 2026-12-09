@@ -74,24 +74,16 @@ final readonly class OpenRouterModelSource implements ModelSource
             return null;
         }
 
-        return $this->cache->hosts(self::ID, $providerId, function () use ($providerId): array {
+        $hosts = $this->cache->hosts(self::ID, $providerId, function () use ($providerId): array {
             $body = $this->fetcher->getJson(self::BASE_URI.'/models/'.$providerId.'/endpoints');
             $endpoints = is_array($body['data'] ?? null) ? ($body['data']['endpoints'] ?? null) : null;
             if (!is_array($endpoints) || !array_is_list($endpoints)) {
                 throw new ModelSourceUnavailableException('openrouter.ai answered without the hosts of '.$providerId);
             }
 
-            // The zero-retention hosts come from the listing; without one,
-            // whether a host keeps prompt data stays unknown.
-            $listing = $this->listing();
-            $zeroRetentionTags = $listing->ok || [] !== $listing->models
-                ? array_map(static fn (ListedHost $host): string => $host->id, $listing->find($providerId)->hosts ?? [])
-                : null;
-
             $hosts = [];
             foreach ($endpoints as $endpoint) {
-                $zeroRetention = null === $zeroRetentionTags ? null : in_array($endpoint['tag'] ?? null, $zeroRetentionTags, true);
-                $host = is_array($endpoint) ? self::host($endpoint, $zeroRetention) : null;
+                $host = is_array($endpoint) ? self::host($endpoint, null) : null;
                 if (null !== $host) {
                     $hosts[] = $host;
                 }
@@ -102,6 +94,30 @@ final readonly class OpenRouterModelSource implements ModelSource
 
             return $hosts;
         });
+        if (null === $hosts) {
+            return null;
+        }
+
+        // Zero retention comes from the current listing on every call, so a
+        // refreshed listing is never contradicted by hosts cached earlier.
+        // Without a listing, whether a host keeps prompt data is unknown.
+        $listing = $this->listing();
+        $zeroRetentionTags = $listing->ok || [] !== $listing->models
+            ? array_map(static fn (ListedHost $host): string => $host->id, $listing->find($providerId)->hosts ?? [])
+            : null;
+
+        return array_map(static fn (ListedHost $host): ListedHost => new ListedHost(
+            $host->id,
+            $host->name,
+            $host->prices,
+            $host->quantization,
+            $host->contextWindow,
+            $host->maxOutput,
+            $host->uptimeDay,
+            $host->live,
+            null === $zeroRetentionTags ? null : in_array($host->id, $zeroRetentionTags, true),
+            $host->features,
+        ), $hosts);
     }
 
     /**

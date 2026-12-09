@@ -6,9 +6,12 @@ namespace App\Tests\Unit\AI\Library\Source;
 
 use App\AI\Library\ListedHost;
 use App\AI\Library\ListedModel;
+use App\AI\Library\ListingFetcher;
 use App\AI\Library\Source\OpenRouterModelSource;
 use App\Tests\Unit\AI\Library\LibraryTestKit;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class OpenRouterModelSourceTest extends TestCase
 {
@@ -232,6 +235,30 @@ final class OpenRouterModelSourceTest extends TestCase
         $this->assertNull($source->hosts('qwen/qwen4-35b-a3b'));
         $this->assertNull($source->hosts('qwen/qwen4-35b-a3b'));
         $this->assertCount(2, array_filter($this->requestedUrls(), static fn (string $url): bool => self::QWEN_ENDPOINTS === $url));
+    }
+
+    public function testHostZeroRetentionFollowsTheCurrentListing(): void
+    {
+        $zdr = json_decode(self::fixture('openrouter-zdr.json'), true, flags: JSON_THROW_ON_ERROR);
+        $withoutIoNet = json_encode(['data' => array_values(array_filter($zdr['data'], static fn (array $endpoint): bool => 'io-net/fp8' !== $endpoint['tag']))], JSON_THROW_ON_ERROR);
+        $zdrReads = 0;
+        $fetcher = new ListingFetcher(new MockHttpClient(static function (string $method, string $url) use (&$zdrReads, $withoutIoNet): MockResponse {
+            return match ($url) {
+                self::MODELS => new MockResponse(self::fixture('openrouter-models.json')),
+                self::ZDR => 1 === ++$zdrReads ? new MockResponse(self::fixture('openrouter-zdr.json')) : new MockResponse($withoutIoNet),
+                self::QWEN_ENDPOINTS => new MockResponse(self::fixture('openrouter-endpoints-qwen4.json')),
+                default => new MockResponse('', ['http_code' => 404]),
+            };
+        }));
+        $cache = $this->listingCache();
+        $source = new OpenRouterModelSource($fetcher, $cache, $this->connection());
+        $ioNet = static fn (array $hosts): ?bool => array_values(array_filter($hosts, static fn (ListedHost $host): bool => 'io-net/fp8' === $host->id))[0]->zeroRetention ?? null;
+
+        $this->assertTrue($ioNet($source->hosts('qwen/qwen4-35b-a3b') ?? []));
+        $cache->forget(OpenRouterModelSource::ID);
+
+        $this->assertFalse($ioNet($source->hosts('qwen/qwen4-35b-a3b') ?? []), 'the hosts come from the cache, their zero retention from the new listing');
+        $this->assertSame(2, $zdrReads);
     }
 
     public function testHostZeroRetentionIsUnknownWhenTheListingCannotBeRead(): void
