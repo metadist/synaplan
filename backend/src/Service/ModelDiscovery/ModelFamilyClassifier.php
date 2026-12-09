@@ -154,7 +154,7 @@ final class ModelFamilyClassifier
             ];
         }
 
-        if ($lineKnown && null !== $exactGenDisplay) {
+        if ($lineKnown) {
             $label = 'New generation '.$exactGenDisplay.' of '.$lineDisplay.self::knownSuffix($knownOfLine);
 
             return [
@@ -165,11 +165,11 @@ final class ModelFamilyClassifier
             ];
         }
 
-        if (!$lineKnown && $generationKnown && null !== $tokens['generation']) {
-            if ($exactGenerationKnown && null !== $exactGenDisplay) {
+        if ($generationKnown && null !== $tokens['generation']) {
+            if ($exactGenerationKnown) {
                 $label = 'New line in '.$exactGenDisplay.self::knownSuffix($knownOfExactGeneration);
             } else {
-                $label = 'New line in '.($majorGenDisplay ?? $exactGenDisplay ?? 'Unknown')
+                $label = 'New line in '.($majorGenDisplay ?? $exactGenDisplay)
                     .self::knownSuffix($knownOfMajorGeneration);
             }
 

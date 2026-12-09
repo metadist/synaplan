@@ -20,6 +20,7 @@ use App\Service\Agent\Definition\AgentDefinitionValidator;
 use App\Service\Agent\Exception\AgentArchivedException;
 use App\Service\Agent\Exception\AgentNotAccessibleException;
 use App\Service\Agent\Exception\AgentNotPublishedException;
+use App\Service\Agent\Exception\AgentPausedException;
 use App\Service\Agent\Policy\ToolPolicySourceInterface;
 use App\Service\Iam\Permission;
 use App\Service\ModelConfigService;
@@ -68,6 +69,10 @@ final readonly class AgentRuntimeResolver
 
         if (!$this->access->can($user, $agent, Permission::Use)) {
             throw AgentNotAccessibleException::forId($agentId);
+        }
+
+        if ($agent->isPaused()) {
+            throw AgentPausedException::forId($agentId);
         }
 
         if ($agent->isArchived()) {

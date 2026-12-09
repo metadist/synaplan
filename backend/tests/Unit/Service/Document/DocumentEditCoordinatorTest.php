@@ -24,6 +24,7 @@ use App\Service\Document\Render\DocumentRenderer;
 use App\Service\Document\Serializer\DocumentModelSerializer;
 use App\Service\Document\Tool\DocumentSession;
 use App\Service\Document\Tool\DocumentToolResult;
+use App\Service\Exception\StreamCancelledException;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -153,6 +154,126 @@ final class DocumentEditCoordinatorTest extends TestCase
         self::assertStringNotContainsString('Huge reference', $text);
     }
 
+    public function testStopOnAToolStepEndsTheEditAndStoresNothing(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session, array $options = [], ?int $userId = null, ?callable $onStep = null): ChatToolLoopResult {
+            unset($messages, $options, $userId);
+            $step = self::insertTitle($session);
+            self::assertNotNull($onStep, 'A beat alone must reach the tool steps.');
+            $onStep($step, 1);
+
+            return new ChatToolLoopResult('done', $session);
+        });
+
+        $this->expectException(StreamCancelledException::class);
+
+        $this->storingNothing($loop)->run(
+            [['role' => 'user', 'content' => 'Write a Word document about Berlin.']],
+            $this->wordRequest(),
+            [],
+            null,
+            false,
+            static function (): void {
+                throw new StreamCancelledException('Stream cancelled by user');
+            },
+        );
+    }
+
+    public function testStopDuringTheLastModelCallIsNoticedBeforeTheFileIsStored(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+            unset($messages);
+            // The loop reports no step after its last call, so only the
+            // beat before storing can see a Stop pressed during that call.
+            self::insertTitle($session);
+
+            return new ChatToolLoopResult('done', $session);
+        });
+        $beats = 0;
+
+        try {
+            $this->storingNothing($loop)->run(
+                [['role' => 'user', 'content' => 'Write a Word document about Berlin.']],
+                $this->wordRequest(),
+                [],
+                null,
+                false,
+                static function () use (&$beats): void {
+                    ++$beats;
+                    throw new StreamCancelledException('Stream cancelled by user');
+                },
+            );
+            self::fail('Stop must leave the edit.');
+        } catch (StreamCancelledException) {
+            self::assertSame(1, $beats);
+        }
+    }
+
+    public function testStopDuringAFailedToolCallEndsTheEdit(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willThrowException(new \RuntimeException('Idle timeout reached'));
+
+        $this->expectException(StreamCancelledException::class);
+
+        $this->storingNothing($loop)->run(
+            [['role' => 'user', 'content' => 'Write a Word document about Berlin.']],
+            $this->wordRequest(),
+            [],
+            null,
+            false,
+            static function (): void {
+                throw new StreamCancelledException('Stream cancelled by user');
+            },
+        );
+    }
+
+    public function testAHeartbeatErrorAfterAFailedToolCallStillFallsBack(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willThrowException(new \RuntimeException('Idle timeout reached'));
+
+        $result = $this->storingNothing($loop)->run(
+            [['role' => 'user', 'content' => 'Write a Word document about Berlin.']],
+            $this->wordRequest(),
+            [],
+            null,
+            false,
+            static function (): void {
+                throw new \RuntimeException('typing indicator failed');
+            },
+        );
+
+        self::assertNull($result);
+    }
+
+    public function testABeatThatFailsForAnotherReasonFallsBackLikeAnyLoopFailure(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session, array $options = [], ?int $userId = null, ?callable $onStep = null): ChatToolLoopResult {
+            unset($messages, $options, $userId);
+            self::assertNotNull($onStep);
+            $onStep(self::insertTitle($session), 1);
+
+            return new ChatToolLoopResult('done', $session);
+        });
+
+        $result = $this->storingNothing($loop)->run(
+            [['role' => 'user', 'content' => 'Write a Word document about Berlin.']],
+            $this->wordRequest(),
+            [],
+            null,
+            false,
+            static function (): void {
+                throw new \RuntimeException('typing indicator failed');
+            },
+        );
+
+        self::assertNull($result);
+    }
+
     public function testCasualPowerPointRequestStartsADeck(): void
     {
         $config = $this->createMock(DocumentToolsConfig::class);
@@ -167,6 +288,50 @@ final class DocumentEditCoordinatorTest extends TestCase
         self::assertSame(DocumentKind::DOCX, $method->invoke($coordinator, 'mach ein Dokument dazu'));
         self::assertSame(DocumentKind::PPTX, $method->invoke($coordinator, 'mach ein paar Slides dazu'));
         self::assertNull($method->invoke($coordinator, 'erzähl mir was über Synaplan'));
+    }
+
+    private static function insertTitle(DocumentSession $session): DocumentToolResult
+    {
+        $word = $session->word();
+        self::assertInstanceOf(WordModel::class, $word);
+        $word->blocks[] = new WordBlock('title', WordBlock::TYPE_HEADING, ['text' => 'Berlin', 'level' => 1]);
+        $step = DocumentToolResult::ok('Inserted title', 'processing.documentStepInsertBlock');
+        $session->record($step);
+
+        return $step;
+    }
+
+    private function wordRequest(): Message
+    {
+        $message = new Message();
+        $message->setUserId(2);
+        $message->setText('Write a Word document about Berlin.');
+
+        return $message;
+    }
+
+    /** A coordinator that fails the test when it renders or records a document. */
+    private function storingNothing(ChatToolLoop $loop): DocumentEditCoordinator
+    {
+        $renderer = $this->createMock(DocumentRenderer::class);
+        $renderer->expects(self::never())->method('render');
+        $revisions = $this->createMock(DocumentRevisionService::class);
+        $revisions->expects(self::never())->method('append');
+
+        return new DocumentEditCoordinator(
+            $this->createStub(DocumentToolsConfig::class),
+            $loop,
+            $revisions,
+            $this->createStub(DocumentImporter::class),
+            $this->createStub(DocumentModelSerializer::class),
+            $renderer,
+            new DocumentTextProjector(),
+            $this->createStub(FileRepository::class),
+            new UserUploadPathBuilder(),
+            $this->createStub(EntityManagerInterface::class),
+            new NullLogger(),
+            sys_get_temp_dir(),
+        );
     }
 
     private function coordinator(DocumentToolsConfig $config): DocumentEditCoordinator

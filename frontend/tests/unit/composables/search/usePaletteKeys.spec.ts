@@ -8,7 +8,7 @@ import type { SearchResult, SettingControl } from '@/composables/search/types'
 const result = (id: string) =>
   ({ id, kind: 'page', title: id, icon: FolderIcon, run: () => {} }) as SearchResult
 
-function setup(options: { open?: boolean; canOpen?: boolean } = {}) {
+function setup(options: { open?: boolean; canOpen?: boolean; modalAbove?: boolean } = {}) {
   const state = {
     query: ref(''),
     results: ref([result('a'), result('b'), result('c')]),
@@ -20,6 +20,8 @@ function setup(options: { open?: boolean; canOpen?: boolean } = {}) {
     toggle: vi.fn(),
     isOpen: () => options.open ?? true,
     canOpen: () => options.canOpen ?? true,
+    modalAbove: () => options.modalAbove ?? false,
+    focusField: vi.fn(),
     focusSetting: vi.fn(() => true),
     actions: { isOpen: ref(false), open: vi.fn(() => true), handle: vi.fn(() => false) },
   }
@@ -114,6 +116,7 @@ describe('usePaletteKeys', () => {
     const input = document.createElement('input')
     document.body.appendChild(input)
     input.addEventListener('keydown', keydown)
+    input.focus()
 
     input.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })
@@ -134,6 +137,39 @@ describe('usePaletteKeys', () => {
     wrapper.unmount()
   })
 
+  it('keeps Escape from also closing a modal under the palette', () => {
+    const { state, wrapper, keydown } = setup()
+    const modalOnDocument = vi.fn()
+    document.addEventListener('keydown', modalOnDocument)
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    input.addEventListener('keydown', keydown)
+    input.focus()
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+
+    expect(state.close).toHaveBeenCalledTimes(1)
+    expect(modalOnDocument).not.toHaveBeenCalled()
+    document.removeEventListener('keydown', modalOnDocument)
+    input.remove()
+    wrapper.unmount()
+  })
+
+  it('leaves Enter, Escape and the arrows to an IME while it composes', () => {
+    const { state, press, wrapper } = setup()
+    press('Enter', { isComposing: true })
+    press('Escape', { isComposing: true })
+    press('ArrowDown', { isComposing: true })
+    // Safari sends the Enter that commits the text after compositionend.
+    press('Enter', { keyCode: 229 })
+
+    expect(state.select).not.toHaveBeenCalled()
+    expect(state.close).not.toHaveBeenCalled()
+    expect(state.activeIndex.value).toBe(0)
+    expect(state.actions.handle).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('toggles on Ctrl/Cmd+K only where the palette may open, and stops after unmount', () => {
     const shortcut = () =>
       window.dispatchEvent(
@@ -151,6 +187,71 @@ describe('usePaletteKeys', () => {
     allowed.wrapper.unmount()
     shortcut()
     expect(allowed.state.toggle).toHaveBeenCalledTimes(1)
+  })
+
+  it('neither opens nor closes on Ctrl/Cmd+K while a modal sits above the palette', () => {
+    const shortcut = () => {
+      const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true })
+      window.dispatchEvent(event)
+      return event
+    }
+
+    const closed = setup({ open: false, modalAbove: true })
+    // Swallowed, so the browser does not move focus out of the dialog either.
+    expect(shortcut().defaultPrevented).toBe(true)
+    expect(closed.state.toggle).not.toHaveBeenCalled()
+    closed.wrapper.unmount()
+
+    const open = setup({ open: true, modalAbove: true })
+    shortcut()
+    expect(open.state.toggle).not.toHaveBeenCalled()
+    open.wrapper.unmount()
+  })
+
+  describe('when focus has fallen to the page', () => {
+    const onWindow = (key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      document.body.dispatchEvent(event)
+      return event
+    }
+
+    it('sends the palette keys to the field and keeps them from the page', () => {
+      const { state, wrapper } = setup()
+      const pageListener = vi.fn()
+      document.addEventListener('keydown', pageListener)
+      expect(document.activeElement).toBe(document.body)
+
+      expect(onWindow('ArrowDown').defaultPrevented).toBe(true)
+      expect(state.activeIndex.value).toBe(1)
+      onWindow('Escape')
+      expect(state.close).toHaveBeenCalledTimes(1)
+      expect(state.focusField).toHaveBeenCalledTimes(2)
+      expect(pageListener).not.toHaveBeenCalled()
+
+      document.removeEventListener('keydown', pageListener)
+      wrapper.unmount()
+    })
+
+    it('leaves typing, a focused control, a closed palette and a modal on top alone', () => {
+      const typing = setup()
+      onWindow('a')
+      expect(typing.state.focusField).not.toHaveBeenCalled()
+      const field = document.createElement('input')
+      document.body.appendChild(field)
+      field.focus()
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      expect(typing.state.close).not.toHaveBeenCalled()
+      field.remove()
+      typing.wrapper.unmount()
+
+      for (const options of [{ open: false }, { modalAbove: true }]) {
+        const { state, wrapper } = setup(options)
+        onWindow('Escape')
+        expect(state.close).not.toHaveBeenCalled()
+        expect(state.focusField).not.toHaveBeenCalled()
+        wrapper.unmount()
+      }
+    })
   })
 
   it('ignores a keydown that has no key', () => {

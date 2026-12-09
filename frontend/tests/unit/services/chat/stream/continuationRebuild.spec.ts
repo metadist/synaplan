@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createContinueStreamHandler } from '@/services/chat/stream/streamUpdateHandler'
 import type { ContinueTurn } from '@/services/chat/stream/streamTurn'
-import { assistantMessage } from './fakeTurn'
+import { continuationHandlers } from '@/services/chat/stream/handlers/continuation'
+import { assistantMessage, fakeContinueTurn } from './fakeTurn'
 
 describe('continue stream rebuild', () => {
   it('restores the pre-continuation answer before the replay appends', () => {
@@ -35,5 +36,15 @@ describe('continue stream rebuild', () => {
       { type: 'thinking', content: 'earlier' },
     ])
     expect(renderContent).toHaveBeenCalledWith('Started')
+  })
+})
+
+describe('a continued answer in a full project', () => {
+  it('carries the project-full line itself, because its request is hidden', () => {
+    const message = assistantMessage({ id: 'assistant-9' })
+
+    continuationHandlers.project_full({ status: 'project_full' }, fakeContinueTurn(message))
+
+    expect(message.projectFull).toBe(true)
   })
 })

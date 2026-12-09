@@ -23,6 +23,7 @@ use App\Service\File\TextCleaner;
 use App\Service\File\TikaClient;
 use App\Service\File\VideoAnalysisService;
 use App\Service\Stt\WhisperService;
+use App\Tests\Support\PdfPageReaderFactory;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -346,11 +347,13 @@ final class FileProcessorConfiguredChainTest extends TestCase
         $plugConfig ??= $this->plugConfig($chain);
         $extractors = null !== $extra ? [$extra] : [];
 
+        $ai ??= $this->createStub(AiFacade::class);
+
         return new FileProcessor(
             $tika ?? $this->createStub(TikaClient::class),
-            $rasterizer ?? $this->createStub(PdfRasterizer::class),
+            PdfPageReaderFactory::withoutTextLayer($rasterizer ?? $this->createStub(PdfRasterizer::class), $ai, $uploadDir),
             new TextCleaner(),
-            $ai ?? $this->createStub(AiFacade::class),
+            $ai,
             $whisper ?? $this->createStub(WhisperService::class),
             $this->createStub(VideoAnalysisService::class),
             new HeicConverter(new NullLogger()),

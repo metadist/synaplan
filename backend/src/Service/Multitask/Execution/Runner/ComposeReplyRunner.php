@@ -47,6 +47,9 @@ final readonly class ComposeReplyRunner implements TaskRunner
             $text = implode("\n\n", array_filter($text, 'is_string'));
         }
         $text = is_string($text) ? $text : '';
+        // A step that failed with a sentence of its own is shown as that
+        // sentence. Every other reportable failure keeps its labelled block.
+        $text = UpstreamHandover::withExplainedFailures($node, $context, $text);
         // No model call here. Append only reportable failures. The full
         // handover also lists successful steps and file references, and those
         // would leak raw paths into a reply that already copied `$nX.text`.

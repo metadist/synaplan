@@ -65,4 +65,33 @@ describe('TaskCard search recovery', () => {
     expect(wrapper.get('[data-testid="task-card-searching-again"]').text()).toBe('Searching again…')
     expect(wrapper.find('[data-testid="task-card-recovery"]').exists()).toBe(false)
   })
+
+  it('says it is trying another model while the step runs again', () => {
+    const wrapper = mountCard(
+      card({
+        capability: 'document_generation',
+        kind: 'document',
+        state: 'running',
+        retryingModel: true,
+      })
+    )
+
+    expect(wrapper.get('[data-testid="task-card-trying-another-model"]').text()).toBe(
+      'The AI model failed. Trying another one…'
+    )
+    expect(wrapper.find('[data-testid="task-card-searching-again"]').exists()).toBe(false)
+  })
+
+  it('drops the line once the step has settled', () => {
+    const wrapper = mountCard(
+      card({
+        capability: 'document_generation',
+        kind: 'document',
+        state: 'failed',
+        retryingModel: true,
+      })
+    )
+
+    expect(wrapper.find('[data-testid="task-card-trying-another-model"]').exists()).toBe(false)
+  })
 })

@@ -3,7 +3,9 @@
     The row selects on click and keeps focus in the search field on
     mousedown; the control must receive both itself, or the switch would
     navigate and the select would never open. Tab from the search field
-    reaches it; Esc or Shift+Tab goes back to the field.
+    reaches it; Esc or Shift+Tab goes back to the field. While a change is
+    saved the control is aria-disabled, not disabled: a disabled control
+    drops focus to the page, and the confirmation could not return it here.
   -->
   <span
     class="flex-shrink-0 flex items-center gap-2"
@@ -32,10 +34,10 @@
         role="switch"
         :aria-checked="value === 'true'"
         :aria-label="$t('search.palette.setting.switchLabel', { name })"
-        :disabled="saving"
-        class="relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)] disabled:opacity-50 disabled:cursor-not-allowed"
+        :aria-disabled="saving"
+        class="relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)] aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
         data-testid="btn-smart-search-setting-toggle"
-        @click="emit('change', value === 'true' ? 'false' : 'true')"
+        @click="onToggle"
       >
         <span
           :class="[
@@ -55,10 +57,10 @@
       v-else
       :value="value"
       :aria-label="$t('search.palette.setting.selectLabel', { name })"
-      :disabled="saving"
-      class="max-w-[9rem] px-2 py-1 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-xs focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed"
+      :aria-disabled="saving"
+      class="max-w-[9rem] px-2 py-1 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-xs focus:outline-none focus:ring-2 focus:ring-[var(--brand)] aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
       data-testid="select-smart-search-setting"
-      @change="emit('change', ($event.target as HTMLSelectElement).value)"
+      @change="onSelect"
     >
       <option v-for="option in control.options" :key="option" :value="option">
         {{ optionLabel(control.key, option) }}
@@ -70,7 +72,7 @@
 <script setup lang="ts">
 import type { SettingControl } from '@/composables/search/types'
 
-defineProps<{
+const props = defineProps<{
   control: SettingControl
   /** Value in force, including a change made in this session. */
   value: string
@@ -84,4 +86,21 @@ const emit = defineEmits<{
   change: [value: string]
   leave: []
 }>()
+
+const onToggle = () => {
+  if (props.saving) return
+  emit('change', props.value === 'true' ? 'false' : 'true')
+}
+
+/**
+ * The select shows the value in force, like the switch: the pick waits for
+ * a confirmation that may be cancelled, and a save may fail. A saved change
+ * comes back through the value prop.
+ */
+const onSelect = (event: Event) => {
+  const select = event.target as HTMLSelectElement
+  const picked = select.value
+  select.value = props.value
+  if (!props.saving) emit('change', picked)
+}
 </script>

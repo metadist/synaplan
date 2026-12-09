@@ -8,6 +8,7 @@ use App\Entity\AuditLogEntry;
 use App\Entity\User;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,6 +28,7 @@ final class AdminEgressControllerTest extends WebTestCase
     private KernelBrowser $client;
     private EntityManagerInterface $em;
     private string|false $previous = false;
+    private string|false $previousMode = false;
 
     protected function setUp(): void
     {
@@ -35,6 +37,9 @@ final class AdminEgressControllerTest extends WebTestCase
         $this->em = static::getContainer()->get('doctrine')->getManager();
         $this->previous = $this->em->getConnection()->fetchOne(
             "SELECT BVALUE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = 'EGRESS' AND BSETTING = 'ALLOW'",
+        );
+        $this->previousMode = $this->em->getConnection()->fetchOne(
+            "SELECT BVALUE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = 'EGRESS' AND BSETTING = 'MODE'",
         );
     }
 
@@ -47,6 +52,14 @@ final class AdminEgressControllerTest extends WebTestCase
             $conn->executeStatement(
                 "UPDATE BCONFIG SET BVALUE = ? WHERE BOWNERID = 0 AND BGROUP = 'EGRESS' AND BSETTING = 'ALLOW'",
                 [$this->previous],
+            );
+        }
+        if (false === $this->previousMode) {
+            $conn->executeStatement("DELETE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = 'EGRESS' AND BSETTING = 'MODE'");
+        } else {
+            $conn->executeStatement(
+                "UPDATE BCONFIG SET BVALUE = ? WHERE BOWNERID = 0 AND BGROUP = 'EGRESS' AND BSETTING = 'MODE'",
+                [$this->previousMode],
             );
         }
         $conn->executeStatement("DELETE FROM BAUDITLOG WHERE BRESOURCEKIND = 'egress_rule' AND BRESOURCEID = ?", [self::RULE]);
@@ -83,6 +96,32 @@ final class AdminEgressControllerTest extends WebTestCase
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         self::assertNotContains(self::RULE, $this->json()['rules']);
         self::assertSame(1, $this->auditCount('egress.allow_removed', $admin));
+    }
+
+    /**
+     * Readiness and model resolution cache whether a provider can be reached,
+     * and a probe the filter refused is cached as unreachable. Allow, Remove
+     * and a mode switch drop that cache, so the change reaches the chat at once.
+     */
+    public function testEveryOutboundRuleChangeForgetsWhichProvidersWereReachable(): void
+    {
+        $this->authenticateClient($this->client, $this->createUser('egress-allow-admin@synaplan.internal', 'ADMIN'));
+        $cache = static::getContainer()->get('cache.model_config');
+        self::assertInstanceOf(CacheItemPoolInterface::class, $cache);
+
+        $changes = [
+            'Allow' => fn () => $this->send('POST', ['rule' => self::RULE]),
+            'Remove' => fn () => $this->send('DELETE', ['rule' => self::RULE]),
+            'mode' => fn () => $this->client->request('PUT', '/api/v1/admin/config/values', [], [], ['CONTENT_TYPE' => 'application/json'], json_encode(['key' => 'EGRESS_MODE', 'value' => 'report'], \JSON_THROW_ON_ERROR)),
+        ];
+        foreach ($changes as $change => $send) {
+            $cache->save($cache->getItem('egress-test.reachability')->set(false));
+
+            $send();
+
+            self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), $change);
+            self::assertFalse($cache->hasItem('egress-test.reachability'), $change.' left the cached reachability in place');
+        }
     }
 
     public function testARuleThatIsNotADestinationIsRefused(): void

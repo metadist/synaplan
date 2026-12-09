@@ -6,6 +6,7 @@ export const selectors = {
     /** Error toast – use for fail-fast when racing with success state */
     error: notificationError,
     success: '[data-testid="comp-notification-item"][data-notification-type="success"]',
+    action: '[data-testid="btn-notification-action"]',
   },
   login: {
     email: '#email',
@@ -603,14 +604,48 @@ export const selectors = {
     sidebarRowPin: '[data-testid="btn-sidebar-project-pin"]',
     sidebarRowPinned: '[data-testid="icon-sidebar-project-pinned"]',
     name: '[data-testid="text-project-name"]',
-    tabSources: '[data-testid="tab-project-sources"]',
+    page: '[data-testid="page-project"]',
+    tabFiles: '[data-testid="tab-project-files"]',
     tabChats: '[data-testid="tab-project-chats"]',
-    addSource: '[data-testid="btn-project-add-source"]',
-    addSourceTextTab: '[data-testid="tab-project-add-source-text"]',
-    sourceTextTitle: '[data-testid="input-project-source-text-title"]',
-    sourceText: '[data-testid="input-project-source-text"]',
-    addSourceSubmit: '[data-testid="btn-project-add-source-submit"]',
-    sourceItem: '[data-testid^="item-project-source-"]',
+    tabAi: '[data-testid="tab-project-ai"]',
+    memoryRule: '[data-testid="text-project-memory-rule"]',
+    /** Files tab: "New" and its entries */
+    filesNew: '[data-testid="btn-project-files-new"]',
+    filesNewUpload: '[data-testid="btn-project-files-new-upload"]',
+    filesNewText: '[data-testid="btn-project-files-new-text"]',
+    filesUploadInput: '[data-testid="input-project-files-upload"]',
+    filesSearch: '[data-testid="input-project-files-search"]',
+    filesEmpty: '[data-testid="text-project-files-empty"]',
+    filesNoFile: '[data-testid="text-project-files-no-file"]',
+    dropOverlay: '[data-testid="overlay-project-drop"]',
+    addTextTitle: '[data-testid="input-project-source-text-title"]',
+    addText: '[data-testid="input-project-source-text"]',
+    addSubmit: '[data-testid="btn-project-add-source-submit"]',
+    /** One `li` per file; `data-state` is reading, ready, failed or unread */
+    fileItem: '[data-testid^="item-project-file-"]',
+    fileSelect: '[data-testid="input-project-file-select"]',
+    fileOpen: '[data-testid="btn-project-file-open"]',
+    fileMeta: '[data-testid="text-project-file-meta"]',
+    fileMove: '[data-testid="btn-project-file-move"]',
+    /** "Move to …": a group, "Other", "New group …" */
+    moveGroup: '[data-testid="btn-project-file-move-group"]',
+    moveOther: '[data-testid="btn-project-file-move-other"]',
+    moveNew: '[data-testid="btn-project-file-move-new"]',
+    moveSelected: '[data-testid="btn-project-files-move-selected"]',
+    selectionBar: '[data-testid="bar-project-files-selection"]',
+    /** One section per group; `data-group` is its name, empty for "Other" */
+    fileGroup: '[data-testid="section-project-file-group"]',
+    fileGroupName: '[data-testid="text-project-file-group-name"]',
+    fileGroupRename: '[data-testid="btn-project-file-group-rename"]',
+    /** A mail opened from its row */
+    filePreview: '[data-testid="modal-project-file-preview"]',
+    filePreviewClose: '[data-testid="btn-project-file-preview-close"]',
+    mailHead: '[data-testid="list-project-mail-head"]',
+    mailBody: '[data-testid="text-project-mail-body"]',
+    mailAttachment: '[data-testid="btn-project-mail-attachment"]',
+    /** A web page or an SVG opens in the closed frame of the artifact panel */
+    pageFrame: '[data-testid="artifact-frame"]',
+    pageClose: '[data-testid="btn-artifact-close"]',
     newChat: '[data-testid="btn-project-new-chat"]',
     delete: '[data-testid="btn-project-delete"]',
     /** Composer: the project picker, its options and the link to the project page */
@@ -679,6 +714,8 @@ export const selectors = {
     /** One card per task; rendered on /tasks and inline on the prompt editor */
     card: '[data-testid="saved-task-card"]',
     runNow: '[data-testid="btn-run-now"]',
+    /** "Where the result goes" on the card: the run mails its reply to the owner */
+    deliveryEmail: '[data-testid="btn-delivery-email"]',
     delete: '[data-testid="btn-delete-saved-task"]',
     /** Only rendered once the task has a chat (i.e. after it has run at least once) */
     showResults: '[data-testid="btn-show-results"]',
@@ -704,6 +741,7 @@ export const selectors = {
     featureStatus: '[data-testid="page-feature-status"]',
     setupStatus: '[data-testid="page-setup-status"]',
     capacity: '[data-testid="page-capacity"]',
+    notFound: '[data-testid="page-not-found"]',
   },
 
   capacity: {
@@ -789,6 +827,10 @@ export const selectors = {
     sectionPolicyDefaults: '[data-testid="section-policy-defaults"]',
     sectionPolicyLocks: '[data-testid="section-policy-locks"]',
     selectPolicyGroup: '[data-testid="select-policy-group"]',
+    sectionPolicyFeatures: '[data-testid="section-policy-features"]',
+    /** Policy key with dots as underscores, e.g. SAVEDTASKS_ENABLED. */
+    selectPolicyFeature: (key: string) => `[data-testid="select-feature-${key}"]`,
+    btnSavePolicies: '[data-testid="btn-save-policies"]',
     tabSignupCodes: '[data-testid="tab-signup-codes"]',
     tabAudit: '[data-testid="tab-audit"]',
     auditFilters: '[data-testid="audit-filters"]',
@@ -822,6 +864,8 @@ export const selectors = {
     cancelBtn: '[data-testid="btn-dialog-cancel"]',
     /** Text input rendered by useDialog().prompt() */
     promptInput: '[data-testid="input-dialog-prompt"]',
+    /** The panel while it or a control in it has focus. */
+    panelWithFocus: '[data-testid="modal-dialog"]:focus-within',
   },
   /** ConfirmDialog.vue component (used by FilesView etc. — NOT useDialog()) */
   confirmDialog: {
@@ -921,6 +965,9 @@ export const selectors = {
     accountDoor: (id: string) => `[data-testid="account-door-${id}"]`,
     accountDoorSwitch: (id: string) => `[data-testid="account-door-${id}-switch"]`,
     accountDoorPeople: '[data-testid="account-door-operator-people"]',
+    /** System configuration: the open tab's panel and the field a `?highlight=` rings. */
+    configTab: (id: string) => `[data-testid="config-tab-${id}"]`,
+    configFieldHighlighted: '[data-testid="config-field-highlighted"]',
   },
   impersonation: {
     banner: '[data-testid="banner-impersonation"]',

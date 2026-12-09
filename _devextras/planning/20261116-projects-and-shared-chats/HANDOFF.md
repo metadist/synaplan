@@ -1,15 +1,23 @@
 # HANDOFF — Projects and shared chats
 
-Stand: 2026-12-01. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
+**Last updated 2026-12-09. Section 0 is the current state and wins over
+everything below it. The next step is PJ8 (the run card): the owner put
+the loop before the switch-on of projects (section 0, "Update
+2026-12-09").**
+
+Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
-mit Schrittkarten. Code-Stand: PJ48 (#3358) gemergt, PJ49 (#3371) offen und bereit
-zum Merge (Copilot ohne offene Threads, "All Checks Passed" grün), alle Flags dieses
-Tracks aus. Neu am 2026-12-01: **jede Person zahlt ihre eigene Nutzung** (§0 #160),
-das Projektbudget PJ61 und die Beträge pro Chat (PJ14, PJ15) sind gestrichen.
-Die Abschnitte 1, 2 (PJ49), 6 (PJ49), 8, 9 und 10 sind auf diesem Stand; der Rest
-von 2–7 und 11 beschreibt den Code bis PJ7b und gilt weiter. Geschrieben für einen Agenten ohne
-Zugriff auf den bisherigen Chat. Jede Aussage wurde gegen `main` und die
-Planungsdateien geprüft. Was nicht geprüft wurde, steht unter "Nicht verifiziert".
+mit Schrittkarten. Code-Stand: **PJ48–PJ51 sind gemergt** (PJ51 als #3492), dazu
+#3499 (Bibliothek und Datei-Auswahl lesen wieder Dateien mit Projekt-Herkunft). Alle
+Flags dieses Tracks sind aus. **PJ54 (Mockup) ist gemergt und durchgegangen
+(§0 #137 getickt, #158 offen); PJ52 (Tab "Dateien") ist gemergt (#3514);
+als Nächstes PJ53** (Abschnitt 9). Jede Person zahlt ihre eigene Nutzung (§0 #160); das
+Projektbudget PJ61 und die Beträge pro Chat (PJ14, PJ15) sind gestrichen.
+Die Abschnitte 1, 2 (PJ49–PJ51), 6 (PJ49–PJ51), 8, 9 und 10 sind auf diesem Stand;
+der Rest von 2–7 und 11 beschreibt den Code bis PJ7b und gilt weiter. Geschrieben für
+einen Agenten ohne Zugriff auf den bisherigen Chat. Jede Aussage wurde gegen `main`
+und die Planungsdateien geprüft. Was nicht geprüft wurde, steht unter "Nicht
+verifiziert".
 
 Lies zuerst: `/AGENTS.md` (die Schleife und das Gate), dann in diesem Ordner
 `06_release_plan.md` (was ein Projekt ist, die Releases, die Seite, die Schritte in
@@ -20,6 +28,265 @@ zweiter Durchgang). Danach
 (§1.1 ist der Vertrag für PJ5). Für den Kernel:
 `../20261023-agent-handling/STATUS.md` (AH8a, AH8b). Für den Loop:
 `../20261021-architecture-update/STATUS.md` (AU26).
+
+## 0. Update 2026-12-08 — read this first
+
+This section is newer than everything below and wins where they differ. It
+is in English because text that leaves the chat is English from now on
+(owner's rule); the older sections stay as they are.
+
+### Update 2026-12-09 — the loop comes first
+
+The owner's word of 2026-12-09 (§0 #164–#169). It wins over "Next, in this
+order" below where they differ.
+
+- **Finding 5 is closed by the loop, not by a fix on the classic path.**
+  Nothing is built for it there.
+- **Order now:** PJ8 → PJ9 → PJ76 (every provider) → PJ77 (messages with
+  files) → PJ78 (the server's counts in `read_document`) → PJ80 (no cost limit of
+  its own) → PJ10 → PJ79
+  (on for good, flag removed). Briefs: `04_sprints.md`, "Lane B,
+  2026-12-09". Then PJ53.
+- **Beside it:** finding 7 (group names and "Read:" lines in the language
+  of the files, not of the account; where groups exist, their language
+  stays; no schema change; owner, 2026-12-09) and finding 8, each its own
+  pull request.
+- **No switch.** Once on, the loop has no setting for a person or an
+  admin. Until PJ79 `LOOP.ENABLED` stays 0.
+- **Cost is not a gate** (#169), **and the loop has no limit of its own**
+  (#170): no share per answer, no setting. Only the monthly budget stops a
+  run, which then says so. PJ80 removes the share.
+- **No "Answer now" on a chat run** (#171, owner, 2026-12-09): the run
+  card has Stop only. Research keeps its own button.
+- **PJ8 is three pull requests:** the run by its id (API), the card,
+  then "Keep going". See the PJ8 brief in `04_sprints.md`.
+- **Watch:** with every provider on the loop, a model that calls no tools
+  works through a tool protocol in text. Only the model's own reply is
+  ever parsed for a call, never a file, a page or a tool result. PJ76 and
+  PJ77 get the second pass.
+
+### Done on 2026-12-08
+
+- **G33 walked on the local stack** (four reference projects, real
+  material). Eight findings, by weight, in `STATUS.md`,
+  "2026-12-08 — G33 walked locally". The five working days of team use are
+  still owed.
+- **#3532, merged:** the file preview on the project page showed the raw
+  key `files.download`; the route now loads the `files` namespace
+  (finding 6).
+- **#3534, merged:** a project chat answers from its files before the web
+  (finding 3). The sorter's vote no longer searches in a project; the
+  person's own request (toggle, `/search`) still does; the answering model
+  may ask for one search with a phrase about the outside world only. Detail
+  and the browser walk: `STATUS.md`, "2026-12-08 — Web search in a project
+  chat".
+- **"Create with AI → Web page" left the menu** (owner, 2026-12-08). It
+  comes back when the chat really makes the `.html` file and G30 is walked
+  by hand.
+- **Open Knowledge Format (Google, v0.2) looked at.** A folder of Markdown
+  files with a YAML head, only `type` required, plus `index.md` and
+  `log.md`. Verdict given to the owner: not a base for projects, no change
+  to release 1; at most a shape for the knowledge part of the export
+  (PJ57), with `project.json`, the CSV files and `dates.ics` staying the
+  lossless source. Worth taking as ideas: "written by" kept apart from
+  "confirmed by", and one index the model reads first. **Not decided**; the
+  owner was asked whether to note it at PJ57. Do not build it unasked.
+
+### Merged and rolled out on 2026-12-08
+
+- **#3539, rows stay put (finding 1).** While the pointer or the keyboard
+  focus is in the file list, every row keeps its place and its group
+  (`frontend/src/composables/useSteadyRows.ts`). Detail: `STATUS.md`,
+  "2026-12-08 — File rows stay put".
+- **#3543, queues of their own (finding 2).** `ProcessProjectFile` left
+  `async_index` for `async_project_files` and `async_project_files_bulk`;
+  `ProjectFileLane` picks the queue per file. Detail: `STATUS.md`,
+  "2026-12-08 — Project files on queues of their own".
+- **#3542, a test fix.** `UseLogRepositoryAgentAggregateTest` failed when
+  the seeded user ID happened to be a substring of a cost figure. Not
+  part of the projects work.
+- **#3537, docs.**
+- **Production reads the new queues.** metadist/synaplan-platform#50 is
+  merged, and the owner rolled all three web nodes: `worker-bulk`
+  consumes `async_extract async_index async_project_files
+  async_project_files_bulk`. Nothing is open here before PJ53. How it
+  went, and how the next change of this kind goes: `STATUS.md`, the
+  production note in "2026-12-08 — Project files on queues of their own".
+
+- **#3551, a planned task stays off the web (merged 2026-12-08).** A
+  planned multi-step task of a project chat sends nothing to the web the
+  person did not ask for. Detail and the browser walk: `STATUS.md`,
+  "2026-12-08 — A planned task stays off the web in a project".
+
+- **#3553, the chat says once that its project is full (merged
+  2026-12-08).** With a link to the project's files. Detail and the
+  browser walk: `STATUS.md`, "2026-12-08 — The chat says once that its
+  project is full".
+
+- **#3554, projects can be on for admins only (merged 2026-12-08).**
+  `PROJECTS.ENABLED=admins`. Detail and the browser walk: `STATUS.md`,
+  "2026-12-08 — Projects can be on for admins only".
+
+- **#3560, a project chat counts over the whole table (merged
+  2026-12-08).** Finding 4: a short file comes whole, and the server
+  counts the tables. Detail and the browser walk: `STATUS.md`,
+  "2026-12-08 — A project chat counts over the whole table".
+
+- **#3561, docs: apps stay on, and a page of an app can be a source.**
+  A change of the plan, no code. §0 #43 and #45 are decided, #163 is new,
+  PJ75 is a new step, PJ16, PJ17 and PJ70 are adjusted (`00_master_plan.md`,
+  `03_contracts.md` §2.5, §6.2–§6.4a, `04_sprints.md`,
+  `02_journeys_and_ui.md` J-PJ-8 and J-PJ-8a, `06_release_plan.md`). This
+  handoff update is part of it.
+
+### Where the track stands
+
+- **In the code, flags off:** PJ48–PJ52, PJ54, and the G33 fixes for
+  findings 1, 2, 3, 4 and 6, plus the admin-only switch.
+- **Open before the switch-on:** findings 5, 7 and 8, then PJ53.
+- **Not built at all:** shared chats (PJ12, PJ16, PJ17 and their
+  neighbors), `AppUseCheck`, `BCHATAPPGRANTS`, PJ70, PJ75. The plan
+  describes them; no line of them is on `main`.
+- **Production:** every flag of this track is off. It stays off until the
+  owner says so.
+
+### Next, in this order
+
+The owner chose on 2026-12-08: close the gaps before the flags go on.
+
+1. **Projects on for admins only at first**: the switch can do it
+   (`PROJECTS.ENABLED=admins`, #3554). Setting it on an install is the
+   owner's step and comes with PJ53.
+2. **Findings 5, 7 and 8 of the G33 walk**, each its own step, all
+   before the switch-on: short sources losing to long ones, group names
+   in the project's language, the small list. Finding 4 (counting over a
+   long table) is done (#3560). Finding 5 now also covers: a
+   question about two tables gets no word of the one the search did not
+   return (`STATUS.md`, the finding 4 section). Seen on the walk: all 20
+   passages came from the long table, and the chat said the other file did
+   not exist. The idea put to the owner, not yet built: every file of the
+   project gets at least one place among the passages, and the chat is
+   told the project's list of files, so it can say "I did not read that
+   one" instead of "there is no such file". Tests first (G0), its own
+   branch off `main`, its own pull request.
+3. **PJ53** (section 9, item 3) after those. The migration that turns the
+   flags on is ask-first.
+4. Web search, still open: the chat loop (`WebSearchTool`) and
+   `ResearchRunner` in a saved task are not held to the project rule; a
+   project setting "automatic / ask first / off" waits for the owner's
+   word and may need a schema change; a research report saved into the
+   project is cited ahead of the original documents.
+5. Seen on the #3551 walk: automatic research in a small project stops at
+   its round limit without an answer (`STATUS.md`, that section).
+6. The "project is full" sentence: nothing open. When a tool of the chat
+   loop starts to store project files, it sends `project_full` itself
+   (`STATUS.md`, that section).
+7. Changed in the plan on 2026-12-08, not built: connected apps stay on
+   in shared and project chats (§0 #43, #45), and a Notion page or a cloud
+   folder can be a project source (§0 #163, PJ75, PJ70). Both come after
+   the switch-on. The boss's word on #134 is owed before PJ75
+   (`STATUS.md`, "Apps stay on, and a page of an app can be a source").
+8. Open with the owner: §0 #46 is not ticked (asked on 2026-12-08, no
+   answer yet); the Open Knowledge Format note at PJ57 (above). Ask
+   again before the step that needs the answer; do not decide either.
+
+### What to watch
+
+- **The chat loop goes on only with the table counts.** A loop chat
+  reads files in slices and would miscount a table again (finding 4).
+  Before `LOOP.ENABLED` is turned on, `read_document` hands out the
+  server's counts (`ProjectTableCounts`). The owner's word, 2026-12-08.
+- **What the table counts do not cover.** Only tables among the files the
+  search returned for the question, at most 3 files and 5 sheets each. A
+  file read in part, a sheet whose rows were cut, a text over 4 MB and a
+  column with ambiguous numbers are not counted, and the chat is told
+  nothing rather than a guess. A line of totals is left out: a formula
+  over several rows, or a typed last line whose cells are each empty, a
+  total word, or the sum of the column (`TableCounter::endsWithTotals`).
+  A typed total that is wrong is counted as a row. Do not loosen these
+  rules to make a case pass: a count handed on as exact must be exact.
+- **Apps in shared chats are a security step, not a setting.** With
+  apps on by default (§0 #43), the rule that carries the safety is: an
+  app acts only on the request of its own owner, in that person's own
+  message, and never because of text another member, a file or a tool
+  result put into the chat. The model still reads the whole chat, so the
+  check sits on the server (`AppUseCheck`, PJ16), not in the prompt. Do
+  not build PJ16 or PJ17 without it and its tests. Known limit, stated
+  in `03_contracts.md` §6.3: once the owner asked for the app, another
+  member's text can still colour what is looked up in it. Writes always
+  need the owner's approval in a shared chat.
+- **Sources from apps reuse what exists.** `NotionWatch` /
+  `NotionWatchService` (follows a page, checks every 15 minutes, on
+  `main` since #2625) and `CloudWatch` already do the fetching. PJ75 and
+  PJ70 hang a project on them; do not write a second poller. An MCP
+  server is per user (`McpServerConfig.BUSERID`), so a source one member
+  adds is fetched with that member's connection only, and every member
+  reads the copy; the dialog says so first (`03_contracts.md` §6.4a).
+- **Merging.** On 2026-12-08 the owner allowed merging #3532 and #3534
+  without a reviewer, and later the same day #3537, #3539, #3542 and
+  #3543, each with **All Checks Passed** green. That word covered those
+  pull requests only. Every later one is merged by the owner unless the
+  owner says otherwise for it. The same day the owner allowed #3560 and
+  #3561 to be merged with admin rights and without a review, again for
+  those two only. Before adding a commit to a branch, check that its pull
+  request is still open (`gh pr view <n> --json state`); a merged one
+  means a new branch and a new pull request.
+- **Copilot reviews again.** It reviewed #3551 and left two threads.
+  Every thread gets a reply and is resolved; when it answers "unable to
+  review", report it and wait for the checks. On #3560 it left no review
+  at all; that was reported to the owner, who merged on the green checks.
+- **A cancelled E2E job is not a red test.** On #3560 "E2E Tests
+  (firefox)" was cancelled while it installed the browser's system
+  packages. That is the runner; `gh run rerun <id> --failed` and wait.
+  Read the log before a re-run: a failing test is fixed, never re-run
+  until it passes.
+- **Multi-task routing is on by default** (`MULTITASK.ROUTING_ENABLED`
+  = 1). A fix that works with routing off can be dead in production; the
+  on-request web search was. Test with the seeded default.
+- **`TaskPlanExecutor` is at its size limit** (969 lines, ratcheted). New
+  behavior goes into its own class; `NodeContext` strips the option
+  instead.
+- **A stale container cache looks like a broken feature.** After pulling
+  `main` the worker kept an old container and every `ProcessProjectFile`
+  failed with a `TypeError` in `FileProcessor::__construct()`, so files
+  sat on "Reading…" forever. Clear `var/cache/dev` and restart the worker
+  before blaming the change.
+- **The gate under load.** Running the local gate and other work side by
+  side made PHPStan hit its 300 s process timeout and once hung the
+  backend container. Run one thing at a time and restart the container
+  when the app goes blank.
+- **The platform's live compose is not a git checkout.** It sits on
+  NFS, shared by the three web nodes; a merged pull request in
+  `synaplan-platform` does not deploy. The owner runs the commands on
+  the nodes. Compare the live file with the repository first and change
+  the one line in place; do not have the whole file copied over.
+  `updatewebN.sh` pulls the image tagged `latest`, which CI publishes on
+  every push to `main`, so wait for every CI run on `main` to finish
+  before a node is rolled.
+- **A new queue needs a reader everywhere.** A message routed to a
+  transport no worker consumes waits forever, with no error. The root test
+  `tests/worker-consumes-every-queue.test.mjs` holds this repository's
+  worker lists to the routing; it cannot see the platform or the chart.
+- **The fast lane is a constant, not a setting.** `ProjectFileLane` sends
+  the first 10 waiting files of a project to the fast queue and counts a
+  file as waiting for 30 minutes. With one worker the tail of a big drop
+  takes as long as before; only the others stop waiting behind it.
+- **The local gate skips the root tests on the Mac** (no Node on the
+  PATH). Run them by hand with the Node under `~/.nvm` when a change
+  touches compose, `_docker/` or `tests/`.
+- **Flags.** `PROJECTS.ENABLED` and `FILES.MAIL_ENABLED` were set to 1 by
+  hand in the local database only. Never in a commit or a migration before
+  PJ53.
+- **Privacy in a project chat.** Whatever leaves the stack on a turn
+  nobody asked to search for must not carry names, amounts or wording from
+  the files. Prove it with `BSEARCHRESULTS.BQUERY` after a walk.
+- **Rewriting a search phrase with a model did not work.** The
+  `tools:search` model returned the question unchanged, names included.
+  Do not rely on it as a privacy filter.
+- **Test data.** The local projects ("Flat Berlin", "Wohnung
+  Schliemannstraße", "Sales-Demo Q1", "Firmenkauf Albrecht", "Jos 50.
+  Geburtstag") and their chats are test data; "Flat Berlin" has a group
+  renamed to "PhotosRooms" by a walk.
 
 ## 1. Ziel und aktuelle Aufgabe
 
@@ -59,8 +326,15 @@ geteilt: **PJ7a** (Chat-Suche und Dateien per ID) ist gemergt. Gemergt sind auch
 im Lauf (#3269), **PJ7b** (Notizen und Verdichtung, #3270) und **PJ30** (Projekt-Items
 über die API, #3307) und **PJ48** (Memory-Mauer, #3358). PJ7c ist geparkt (Owner,
 2026-11-27). **PJ49** (Mails sind Dateien, #3371) ist gemergt. PJ50 ist
-geteilt: **PJ50a** (Tabelle, Listenfelder, Verschieben, Umbenennen) ist offen;
-danach kommt **PJ50b** (Abschnitt 9).
+geteilt: **PJ50a** (#3387) und **PJ50b Teil 1** (#3435) sind gemergt;
+**PJ50b Teil 2** (Sortierer, G27, #3459) ist gemergt. **PJ51** (was ein
+Projekt-Chat ablegt oder erzeugt, gehört zum Projekt; G26, #3492) ist gemergt:
+`ProjectFileIntake` und seine Aufrufstellen stehen in `STATUS.md` unter
+"2026-12-07 — PJ51". Damit sind die Backend-Funktionen von Release 1
+(PJ48–PJ51) gebaut. Das Mockup (PJ54) ist gemergt, der Owner hat die Tabs
+freigegeben. PJ52 (Tab "Dateien") ist gemergt. Offen ist PJ53
+(Gates auf dem Auslieferungs-Head, Staging, die Migration, die beide Flags
+anschaltet).
 
 | Schritt | Zustand | PR |
 | ------- | ------- | -- |
@@ -93,9 +367,15 @@ danach kommt **PJ50b** (Abschnitt 9).
 | PJ48 Projekt-Chat bleibt beim Projekt (Memory-Mauer) | gemergt | #3358 |
 | PJ49 Mails sind Dateien, mit Anhängen (Flag aus) | gemergt | #3371 |
 | Jede Person zahlt selbst (§0 #160; PJ14, PJ15, PJ61 gestrichen) | gemergt (Doku) | #3371 |
-| PJ50a Projektdateien: Tabelle, Listenfelder, Verschieben, Umbenennen (G28, G29, G31) | offen | — |
-| PJ50b Sortierer, ungelesene Medien, `…/sources/read`, G27 | **nächster Schritt** | — |
-| PJ51–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
+| PJ50a Projektdateien: Tabelle, Listenfelder, Verschieben, Umbenennen (G28, G29, G31) | gemergt | #3387 |
+| PJ50b Teil 1: Medien im Hintergrund lesen, `…/sources/read`, Aufnahmezeit | gemergt | #3435 |
+| PJ50b Teil 2: Sortierer (ein Aufruf je Drop), G27 | gemergt | #3459 |
+| PJ51 Was ein Projekt-Chat ablegt oder erzeugt, gehört zum Projekt (G26) | gemergt | #3492 |
+| Bibliothek und Datei-Auswahl: Herkunft `project_*` gültig, Projektordner ausgeblendet | gemergt | #3499 |
+| PJ54 Mockup der Projektseite je Release | gemergt, durchgegangen (#137 getickt, #158 offen) | #3513 |
+| PJ52 Tab "Dateien" | gemergt | #3514, #3516 |
+| PJ53 Flags an | nicht begonnen | — |
+| PJ55–PJ74 und PJ8–PJ47 ohne PJ30 | nicht begonnen | — |
 
 ## 2. Bisherige Implementierungen
 
@@ -332,6 +612,78 @@ Was gebaut ist (Details und Walk-Protokoll in `STATUS.md`, "2026-12-01 — PJ49"
   `UPDATE_MAIL_GOLD=1` und jede Zeile lesen. Fixtures sind `-text` in
   `.gitattributes`, weil die Aufnahmen per SHA-256 der Bytes gefunden werden.
 
+### PJ50a, PJ50b (#3387, #3435, #3459): Projektdateien in Gruppen
+
+- Tabelle `BPROJECTFILES` (Entity `ProjectFile`, Migration
+  `Version20261202100000`): eine Zeile je Datei im Projekt mit Gruppe,
+  `BGROUPBY` (`ai` oder `person`), Zusammenfassung, Herkunft (`BORIGIN`:
+  `upload`, `link`, `text`, `chat`, `made`, `mail`), Eltern-Mail, Aufnahmezeit,
+  `BREADQUEUEDAT`. Die Datei selbst bleibt eine `BFILES`-Zeile unter dem Ordner
+  `project:<uuid>`.
+- Code unter `backend/src/Service/Project/File/`: `ProjectFileRows` (Zeile
+  anlegen, Platz prüfen), `ProjectFileQueue` (Übergabe an den Hintergrund),
+  `ProcessProjectFile` → `ProjectFileUnit` → `ProjectFileReader` (lesen) →
+  `ProjectFileSorter` / `ProjectDropSorter` (Gruppe und "Read:"-Zeile, ein Aufruf
+  je Drop), `ProjectSourcePresenter` (die Liste, zwei Abfragen, G31).
+- Bilder, Filme und Aufnahmen werden im Hintergrund gelesen, eins nach dem
+  anderen, mit dem Budget der Person als Bremse. Hält das Budget an, zeigt die
+  Zeile `unread` mit "Read now" (`POST …/sources/read`,
+  `POST …/sources/{fileId}/refresh`).
+- Gates: G27 (Sortierer, Korpus `backend/tests/Eval/ProjectFiles/`), G28
+  (`ProjectAccessMatrixTest`), G29 (`ProjectErasureCoverageTest`), G31
+  (`ProjectFilesLoadShapeTest`).
+
+### PJ51 (#3492): Chat-Dateien gehören zum Projekt
+
+Nur Backend, hinter `PROJECTS.ENABLED`, keine Schemaänderung. Vertrag `03` §20.2,
+Protokoll in `STATUS.md` ("2026-12-07 — PJ51").
+
+- **`ProjectFileIntake`** ist der einzige Einstieg, mit drei Methoden:
+  `attached(File, ?Chat, ?Message)` für eine angehängte Datei (Herkunft `chat`),
+  `made(?File, ?int $messageId)` für eine erzeugte Datei (Herkunft `made`) und
+  `edited(?File, ?int $messageId)` für ein an Ort und Stelle geändertes Dokument
+  (wie `made`; ist die Datei schon im Index, wird sie neu indexiert). Das Projekt
+  kommt immer aus `ProjectChatScope::projectOf()` (Zeile des Chats, gleicher
+  Besitzer, Feature an), nie aus dem Request. Die Intake wirft nie.
+- **Wann eine Datei beitritt:** der Chat ist in einem Projekt, die Datei gehört
+  dem Besitzer, ist nicht kurzlebig (Inkognito) und liegt in keinem Ordner. Eine
+  Datei in einem Bibliotheksordner oder in einem anderen Projekt bleibt, wo sie
+  ist, und ist nur Anhang. Eine unsortierte Bibliotheksdatei tritt bei wie eine
+  abgelegte (Owner, 2026-12-07).
+- **Projekt voll** (`PROJECTS.MAX_SOURCES`): die Datei bleibt normaler
+  Chat-Anhang, die erste betroffene Nachricht bekommt die Meta `project_full` = `1`
+  (`ProjectChatFullNotice`), keine spätere Nachricht desselben Chats.
+- **Sperre:** Platzprüfung, Ordnerwechsel, Zeile und "voll"-Marke laufen unter
+  einer Sperre je Projekt (`LockFactory`, Schlüssel `project-file-intake-<id>`),
+  damit zwei gleichzeitige Turns die Grenze nicht überschreiten.
+- **Index:** `ProjectFileReader::index()` indexiert eine solche Datei im
+  Hintergrund unter dem Projektordner: den eigenen Text, wenn sie einen hat (ein
+  erzeugtes Dokument bleibt editierbar), sonst wird sie gelesen, Medien auf dem
+  Budget des Chat-Besitzers. Klappt das nicht, ist die Zeile `unread` mit "Read
+  now"; `ProjectSourceService::refresh` gibt sie dann wieder an die Einheit.
+- **Research-Bericht:** endet ein Research-Lauf in einem Projekt-Chat mit einem
+  Bericht, speichert `ProjectResearchReport` ihn einmal als Markdown-Datei mit
+  Quellenliste (Owner, 2026-12-07). Außerhalb eines Projekts wird nichts
+  gespeichert.
+- **Aufrufstellen** (jede kennt nur diesen einen Aufruf): `StreamTurnPreparer`,
+  `GeneratedFileRegistrar`, `GeneratedDocumentStore`, `GeneratedFileWriter`,
+  `ChatDocumentOutput::tryToolsEdit`, `ComputeArtefactStore`,
+  `ResearchReportDelivery`; Task-Plan und Live-Sprachchat reichen ihre Nachricht
+  jetzt durch. Dateien ohne Chat (Medienseite, Desktop-App, "Combine", Widget,
+  `POST /messages/send`) treten nirgends bei.
+- **Tests:** `tests/Integration/Service/Project/ProjectFileIntakeTest` (17 Fälle
+  gegen die echte Datenbank, G26), `ProjectFileReaderTest`, `StreamRagGroupKeyTest`.
+
+### #3499: Bibliothek und Datei-Auswahl
+
+Beim Walk von PJ51 gefunden, schon auf `main` vorhanden: `GET /api/v1/files`
+scheiterte im Frontend mit einem ZodError, sobald eine Datei die Herkunft
+`project_file` hatte, und Bibliothek und Datei-Auswahl im Chat blieben leer. Der
+Fix gleicht die Herkunftsliste im Frontend mit `File::SOURCES` ab (mit einem
+Test gegen Abweichung und Beschriftungen in fünf Sprachen) und blendet Ordner
+der Form `project:<uuid>` in Bibliothek und Datei-Auswahl aus. Dieser PR lief in
+einer zweiten Sitzung und wurde hier nicht gegengelesen.
+
 ## 3. Wichtige Architektur- und Designentscheidungen
 
 - **Quellen sind normale Dateien** (`BFILES`) unter dem Wissensordner des Projekts
@@ -470,6 +822,23 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
   über die Bibliothekssuche. Die laufende Chat-Blase zeigt die angehängten
   Anhänge erst nach einem Neuladen. `BORIGIN` / `BPARENTFILEID` gibt es noch
   nicht (PJ50/PJ51).
+- **PJ51, bekannte Grenzen:** Alte Anhänge kommen nicht mit, wenn ein Chat
+  nachträglich ins Projekt verschoben wird. Private Dateien in geteilten
+  Projekten gibt es noch nicht (PJ20). Der Satz im Chat zu "Projekt ist voll"
+  (Meta `project_full`) und die Marke "im Chat erzeugt" unter Dateien fehlen im
+  Frontend (PJ52).
+- **PJ51, nicht im Browser durchgeklickt** (nur durch Tests gedeckt): Inkognito,
+  der Research-Bericht, "Read now" für eine Chat-Datei, die Bibliotheksdatei im
+  Ordner, die bleibt, und die drei Review-Fixes (Sperre, doppelt zugestellter
+  Bericht, geändertes Dokument wird neu indexiert). Im Browser gegangen: Anhang
+  von einem zweiten Chat gefunden, erzeugtes Dokument, Neuladen, Chat löschen,
+  Chat herauslösen, volles Projekt mit genau einer Marke, unsortierte
+  Bibliotheksdatei tritt bei. PJ52 baut die Oberfläche dazu: diese Fälle dort
+  nachholen.
+- **Size-Ratchets nach PJ51:** `ProjectFileIntake` hat 10 Konstruktor-Parameter
+  (ab 11 schlägt der Ratchet an). `GeneratedFileRegistrar::register` liegt nach
+  dem Herausziehen von `refreshed()` unter 100 Zeilen und steht nicht mehr in
+  `sizeRatchetBaseline.json`; nicht wieder wachsen lassen.
 - **Size-Ratchets, die PJ49 ausgereizt hat:** `File.php` 800 Zeilen,
   `FileUploadService.php` 1008 (Grenze 1009), `FilesView.vue` genau auf 2782,
   `filesService.ts` 1276, `MessagePreProcessor` hat 10 Konstruktor-Parameter (11
@@ -507,6 +876,7 @@ Phasenbuchstaben bleiben nur Namen für Schrittgruppen. Kurzfassung:
    gehört zum Projekt (PJ51); das Mockup der Seite (PJ54), dessen Durchgang die Tabs
    aus #137 freigibt; Tab "Dateien" mit Ablegen auf der ganzen Seite (PJ52); dann
    `PROJECTS.ENABLED` und `FILES.MAIL_ENABLED` an (PJ53). Gates G24–G33.
+   **Gemergt: PJ48–PJ52, PJ54. Offen: PJ53.**
 2. **Release 2 — Planen**: PJ29, PJ31, PJ32, PJ33, PJ22 (nur noch die Notizliste
    unter KI → Erinnerungen), PJ42, PJ43, PJ34, dann PJ55 (Board an); danach PJ56
    (Kalenderdateien rein und raus), PJ37 (Kalender-Abo, nutzt den Writer aus PJ56),
@@ -537,32 +907,68 @@ Offene Zeilen in §0 **nicht** selbst entscheiden. Vor PJ49–PJ51: #145–#147 
 #149 (alle vier getickt, Owner, 2026-11-30; #149 nur der R1-Teil). Vor PJ52: die Tabs aus #137, freigegeben durch den Durchgang des Mockups
 (PJ54). Vor PJ56: #149 (`BPROJECTITEMS.BSOURCEUID`) und #150 (`sabre/vobject`).
 
-## 9. Exakt nächster Schritt: PJ50b
+## 9. Exakt nächster Schritt: PJ53
 
-PJ50 ist geteilt (2026-12-02, Grund in `STATUS.md`). PJ50a legt `BPROJECTFILES`
-an (Migration `Version20261202100000`, Entity `ProjectFile`), liefert die
-Listenfelder aus `03` §20.5 (ohne `unread`), `PATCH …/sources/{fileId}` und
-`POST …/groups/rename`, dazu G28 (`ProjectAccessMatrixTest`), G29
-(`ProjectErasureCoverageTest`) und G31 (`ProjectFilesLoadShapeTest`).
+Die Briefs stehen in `04_sprints.md` ("### PJ54", "### PJ52", "### PJ53"), die
+Seite in `06_release_plan.md` §4, die Texte in `02_journeys_and_ui.md` §4.
 
-PJ50b: `feat(projects): a sorter puts project files into groups`.
+1. **PJ54 — `docs(planning): mockup of the project page per release`
+   (#3513).** Das Mockup ist gebaut: `mockups/project-page.html` mit den
+   Schaltern R1 · R2 · R3, den zwei Fällen ("Wohnung in Hamburg", "Demo für
+   Nordwind", §0 #158), neu oder gefüllt, hell oder dunkel, und der
+   Telefonbreite mit dem Chat als erstem Tab. Was es zeigt, was fehlt und was
+   durchgeklickt wurde, steht in `STATUS.md` unter "2026-12-07 — PJ54". **Der
+   Schritt ist erst fertig, wenn der Owner es durchgegangen ist und die Tabs
+   aus §0 #137 (und die Fälle aus #158) getickt oder geändert hat**; die
+   Antwort kommt in `STATUS.md`. #137 und #158 nicht selbst ticken. Ändert der
+   Owner etwas, zuerst das Mockup und `06` §4 nachziehen, dann PJ52.
+   **Stand: gemergt; der Owner hat #137 am 2026-12-07 getickt, #158 ist offen.**
+2. **PJ52 — `feat(projects): the Files tab — drop anywhere, groups, preview`.**
+   Frontend. Erst starten, wenn #137 für die drei Tabs getickt ist (Stopp-Regel
+   im Brief). Tests zuerst (Vitest und Playwright `@ci`, Liste im Brief). Gates
+   G30 (erzeugte Seiten und SVG im geschlossenen Rahmen, Upload von `.html` und
+   `.svg` bleibt verboten) und G32. Dazu aus PJ51: der Satz zu `project_full`
+   im Chat und die Marke "im Chat erzeugt"; aus PJ49: die Frage, was beim
+   Löschen einer Mail mit ihren Anhängen passiert. Einmal von Hand: eine Mail
+   aus Outlook (klassisch, neu) und Thunderbird ziehen, auf Windows und macOS;
+   das kann nur der Owner, also früh ansprechen.
+   **Stand: gemergt (#3514, dazu #3516 für die Tab-Leiste am Telefon).**
+   Der Chat erzeugt keine Webseite als Datei ("Mit KI erstellen → Webseite"
+   endete mit Markup im Chat). **Entschieden vom Owner am 2026-12-08: der
+   Eintrag kommt vorerst aus dem Menü** (Branch
+   `fix/projects-remove-web-page-entry`). Er kommt zurück, wenn der Chat die
+   `.html`-Datei wirklich erzeugt und G30 damit von Hand geprüft ist; das ist
+   ein eigener Schritt (`STATUS.md`, "2026-12-08 — Web page entry").
+3. **PJ53 — `feat(projects): projects are on`.** Gates G24–G32 auf dem Head, der
+   ausgeliefert wird; Flags zuerst nur auf Staging; vier Referenzprojekte mit
+   echtem Material (G33) und fünf Arbeitstage Teamnutzung; Nutzerdoku; dann eine
+   idempotente Migration, die beide Flags auf 1 setzt. Staging und die
+   Migration sind Ask-first: vor jedem dieser Punkte den Owner fragen.
 
-1. Erst prüfen, ob der PR von PJ50a gemergt ist (`gh pr view <n> --json state`).
-   Dann `git checkout main && git pull --ff-only`, neuer Branch.
-2. **Tests zuerst** (G0): Korpus G27 unter `backend/tests/Eval/ProjectFiles/`,
-   Sortierer lässt `BGROUPBY = person` unberührt, Anhänge folgen ihrer Mail,
-   Medien werden immer gelesen, eins nach dem anderen im Hintergrund, mit
-   dem Budget als Bremse (§0 #146, geändert 2026-12-02): kein
-   `MEDIA_READ_AT_ONCE`, kein `selection`/`selectionMedia`. Der Zustand
-   `unread` und "Read now" für eine Zeile kommen schon aus PJ50a.
-3. `Service/Project/File/ProjectFileSorter` auf `async_ai_low` mit dem
-   SORT-Modell der Person (Antwort `{group, summary}`, Gruppe durch
-   `ProjectGroupName::clean()`), eine Einheit je Bild/Film/Aufnahme auf
-   `async_ai_low` (`describeVectorizeAndSort`), `POST …/sources/read`,
-   `BTAKENAT` (EXIF).
-4. Neue Zeilen für Dateien, die später in den Ordner kommen (Mail-Anhänge,
-   Chat-Dateien in PJ51), legt `ProjectFileRows::record()` an. Bis dahin leitet
-   die Liste Herkunft und Mail aus `BFILES` ab.
+Vor jedem Schritt: `git fetch`, neuer Branch von `origin/main`, ein Thema, ein
+PR. Der Subject von PJ52 und PJ53 beginnt mit `feat` und hebt damit die
+Minor-Version.
+
+**Aus PJ51 mitnehmen:**
+
+- Jeder neue Ort, der in einem Chat eine Datei speichert oder erzeugt, ruft
+  `ProjectFileIntake` (`attached`, `made` oder `edited`), sonst fehlt die Datei
+  im Projekt. Ein Ort, der ein Dokument an Ort und Stelle ändert, ruft `edited`,
+  nicht `made`: nur `edited` indexiert neu.
+- **Reihenfolge beim Ordnerwechsel:** `ProjectFileRowRemoval` löscht die
+  `BPROJECTFILES`-Zeile, sobald eine Datei den Ordner wechselt. Also erst den
+  Ordner setzen und flushen, dann die Zeile anlegen.
+- Die Intake wirft nie und bekommt nie ein Projekt als Parameter. Ein Fehler
+  dort darf keinen Chat-Turn abbrechen; das Projekt kommt aus der Zeile des
+  Chats.
+- Eine Datei in einem Ordner wird nie verschoben, auch nicht "nur dieses eine
+  Mal". Das war eine Entscheidung des Owners (Abschnitt 10).
+- Indexieren des eigenen Texts kostet nichts; nur das Lesen von Medien prüft
+  das Budget, und zwar im Reader selbst. In `refresh` steht der Zweig für
+  Chat-Dateien deshalb vor `assertBudget`.
+- Die Liste liest Herkunft und Zustand aus der Zeile (`isFromChat`, `isUnread`).
+  Eine Chat-Datei, die nicht im Index ist, zeigt `unread` mit "Read now", nie
+  endlos "Reading…".
 
 **Aus PJ49 mitnehmen:** Ein Mail-Anhang ist eine Datei mit
 `BSOURCE = mail_attachment` und `BSOURCEID` = Datei-ID der Mail, im Ordner der
@@ -578,8 +984,6 @@ bekommen einen Code und eine Übersetzung in `files.failure.*`.
 sich in `ProjectMemoryReadersTest` ein; sonst schlägt der Build fehl. Die Mauer
 hängt an den Daten (`BCHATS.BPROJECTID`, Meta `project` an der Nachricht), nicht an
 `PROJECTS.ENABLED`.
-
-Danach: PJ51 (Chat-Dateien gehören zum Projekt), PJ54 (Mockup).
 
 **Aus PJ50a mitnehmen:** Eine Zeile in `BPROJECTFILES` geht mit ihrer Datei
 (`ProjectFileRowRemoval`, `preRemove`), mit dem Projekt (`ProjectService::delete`)
@@ -638,6 +1042,24 @@ den neuen Lauf aus diesen Notizen.
 - **Sicherheit bei Dateien per ID:** jede Abfrage nach Dateien filtert auf den
   Besitzer (`BUSERID`), auch wenn die Eltern-Datei schon geprüft ist. Grenzen aus
   BCONFIG sind Obergrenzen, die ein Admin senken, aber nicht aufheben kann.
+- **Ein rotes Gate nicht stumm schalten:** Die Ledger schrumpfen nur. Bei PJ51
+  sprang der Size-Ratchet an (eine Methode über 100 Zeilen); die Lösung war eine
+  herausgezogene Methode und danach das Löschen des toten Baseline-Eintrags
+  (`testLedgerHasNoStaleEntries` verlangt das), nicht ein neuer Eintrag.
+- **Das Gate wirklich laufen lassen:** Ein `grep … &&` vor dem Gate-Befehl, das
+  nichts findet, überspringt das Gate ohne Meldung. Den Befehl allein starten,
+  die Ausgabe in eine Datei schreiben und darin nach `Tests:`, `FAILURES` und
+  `Error` suchen. Formatierung im Container kommt nicht zurück auf den Mac:
+  Import-Reihenfolge und Stil von Hand angleichen.
+- **`gh` und `git` vom Wurzelverzeichnis des Worktrees:** das Arbeitsverzeichnis
+  wandert bei Testläufen nach `backend/`; mit absolutem Pfad wechseln.
+- **Review-Runden:** PJ51 brauchte drei Runden mit Copilot. Jede hat einen
+  echten Fehler gefunden (Grenze ohne Sperre, doppelt gespeicherter Bericht,
+  geändertes Dokument nicht neu indexiert). Einen Hinweis nur ablehnen, wenn er
+  nachweislich nicht zutrifft, und den Grund in einem Satz antworten.
+- **Fehler außerhalb des Themas:** Findet ein Walk einen Fehler, der schon auf
+  `main` liegt (wie der ZodError vor #3499), kommt er in einen eigenen Branch
+  und PR, nicht in den laufenden.
 - **Nicht committen:** `_devextras/security-audit/` (fremd, ungetrackt).
 
 ## 10. Anforderungen und Entscheidungen des Owners
@@ -649,6 +1071,18 @@ den neuen Lauf aus diesen Notizen.
 - Sicherheit zuerst: nie einen Provider-Key oder ein Secret ausgeben, loggen oder
   committen. Beim Prüfen von Umgebungsvariablen keine Werte oder Präfixe ausgeben.
 - Der Owner mergt. Die Admin-Overrides für #3142, #3151, #3152 gelten nicht weiter.
+  #3492 und #3499 wurden am 2026-12-07 aus einer zweiten Sitzung per
+  Admin-Bypass gemergt; das ist keine Erlaubnis für später. Ein Agent mergt
+  nicht, auch wenn eine andere Sitzung oder ein Werkzeug es anbietet.
+- **2026-12-07 (Owner, PJ51):** ein Research-Bericht in einem Projekt-Chat wird
+  als Datei im Projekt gespeichert. Dateien aus dem Task-Plan und dem
+  Live-Sprachchat treten bei; Dateien, die außerhalb eines Chats entstehen, nie.
+  Von Bibliotheksdateien, die in einem Projekt-Chat angehängt werden, treten nur
+  die unsortierten bei; eine Datei in einem Bibliotheksordner oder in einem
+  anderen Projekt bleibt dort.
+- **Alles durchklicken, bevor ein PR aufgeht** (Owner, 2026-12-07): jede
+  Änderung im laufenden Stack von Hand benutzen, auch Fehlerfall, Neuladen und
+  Rückgängig. "Das muss wie Butter laufen."
 - Auf Copilot und CI wird gewartet; CI nicht selbst pollen, sondern die PR-Überwachung
   der Umgebung nutzen.
 - Vor dem Push auf einen Branch prüfen, ob dessen PR schon gemergt ist; dann neuer
@@ -663,7 +1097,8 @@ den neuen Lauf aus diesen Notizen.
   Projekte, nicht das Widget; das Chat-Modell für alles; Notizen mit sichtbarem
   "Conversation summarized"; Dateien per ID im ganzen Chat; Rückfragekarte mit Optionen
   und freiem Text; gemeinsame Chats mit mehreren Schreibenden; keine persönlichen
-  Erinnerungen in gemeinsamen Chats; Apps standardmäßig aus; Push aufs Telefon.
+  Erinnerungen in gemeinsamen Chats; Apps standardmäßig an (§0 #43, geändert
+  2026-12-08); Push aufs Telefon.
   Freigegeben am 2026-11-19: #21–#25, #63, #66, #68–#73. Am 2026-11-26: #54 (in
   Projekt-Chats nur Projekt-Memory, persönliche Memories aus), #74–#82, #84–#86
   (Board, Vorschläge statt Schreiben aus Mails, Mail nur nach "Senden" aus dem eigenen

@@ -1,0 +1,134 @@
+import { describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import ProjectFileRow from '@/components/projects/ProjectFileRow.vue'
+import type { ProjectSourceItem } from '@/services/api/projectsApi'
+import { englishI18n, projectFile } from './fixtures'
+
+vi.mock('@/services/api/httpClient', () => ({
+  getApiBaseUrl: () => 'https://api.example.test',
+}))
+
+vi.mock('@/services/api/mediaAuth', () => ({
+  useMediaSrc: () => ({ mediaSrc: (url: string) => url }),
+}))
+
+function mountRow(file: ProjectSourceItem, props: Record<string, unknown> = {}) {
+  return mount(ProjectFileRow, {
+    props: { file, ...props },
+    global: { plugins: [englishI18n()], stubs: { Icon: true } },
+  })
+}
+
+const find = (wrapper: ReturnType<typeof mountRow>, id: string) =>
+  wrapper.find(`[data-testid="${id}"]`)
+
+describe('ProjectFileRow', () => {
+  it('shows what the AI read from a ready file', () => {
+    const wrapper = mountRow(projectFile({ summary: 'An offer for a kitchen, 12,400 EUR.' }))
+    expect(wrapper.attributes('data-state')).toBe('ready')
+    expect(find(wrapper, 'text-project-file-summary').text()).toBe(
+      'Read: An offer for a kitchen, 12,400 EUR.'
+    )
+    expect(find(wrapper, 'btn-project-file-read').exists()).toBe(false)
+    expect(find(wrapper, 'btn-project-file-retry').exists()).toBe(false)
+  })
+
+  it('shows "Reading…" while a file is read, with nothing to press', () => {
+    const wrapper = mountRow(projectFile({ state: 'reading' }))
+    expect(find(wrapper, 'text-project-file-reading').text()).toContain('Reading…')
+    expect(find(wrapper, 'btn-project-file-retry').exists()).toBe(false)
+  })
+
+  it('shows "Not read yet" with "Read now"', async () => {
+    const wrapper = mountRow(projectFile({ state: 'unread' }))
+    expect(find(wrapper, 'text-project-file-unread').text()).toContain('Not read yet')
+    const button = find(wrapper, 'btn-project-file-read')
+    expect(button.text()).toBe('Read now')
+    await button.trigger('click')
+    expect(wrapper.emitted('read')).toEqual([[7]])
+  })
+
+  it('shows "Reading…" for a file that is read again', () => {
+    const wrapper = mountRow(projectFile({ state: 'unread' }), { busy: true })
+    expect(wrapper.attributes('data-state')).toBe('reading')
+    expect(find(wrapper, 'btn-project-file-read').exists()).toBe(false)
+  })
+
+  it('shows why a file failed and offers "Try again"', async () => {
+    const wrapper = mountRow(projectFile({ state: 'failed', reason: 'The page needs a login.' }))
+    const failed = find(wrapper, 'text-project-file-failed')
+    expect(failed.text()).toContain('Could not be read')
+    expect(failed.text()).toContain('The page needs a login.')
+    await find(wrapper, 'btn-project-file-retry').trigger('click')
+    expect(wrapper.emitted('read')).toEqual([[7]])
+  })
+
+  it('has nothing to try again for pasted text', () => {
+    const wrapper = mountRow(projectFile({ kind: 'text', state: 'failed' }))
+    expect(find(wrapper, 'btn-project-file-retry').exists()).toBe(false)
+    expect(find(wrapper, 'btn-project-file-download').exists()).toBe(false)
+  })
+
+  it('names a mail by its sender and subject and counts its attachments', () => {
+    const wrapper = mountRow(
+      projectFile({
+        name: 'mail.eml',
+        origin: 'upload',
+        attachments: 2,
+        mail: { from: '"Dr. Weiss" <weiss@example.org>', date: null, subject: 'Your results' },
+      })
+    )
+    expect(find(wrapper, 'btn-project-file-open').text()).toBe('Dr. Weiss: Your results')
+    expect(find(wrapper, 'text-project-file-meta').text()).toContain('2 attachments')
+  })
+
+  it('says which mail an attachment came from', () => {
+    const wrapper = mountRow(projectFile({ origin: 'mail', parentId: 3 }), {
+      mailFrom: 'Dr. Weiss <weiss@example.org>',
+    })
+    expect(find(wrapper, 'text-project-file-meta').text()).toContain('from the mail of Dr. Weiss')
+  })
+
+  it('says when a file was made in the chat', () => {
+    const wrapper = mountRow(projectFile({ origin: 'made' }))
+    expect(find(wrapper, 'text-project-file-meta').text()).toContain('made in the chat')
+  })
+
+  it('links a web address only, never another scheme', () => {
+    const web = mountRow(projectFile({ kind: 'link', sourceUrl: 'https://example.org/a' }))
+    expect(find(web, 'link-project-file-url').attributes('href')).toBe('https://example.org/a')
+    expect(find(web, 'link-project-file-url').attributes('rel')).toBe('noopener noreferrer')
+
+    const script = mountRow(projectFile({ kind: 'link', sourceUrl: 'javascript:alert(1)' }))
+    expect(find(script, 'link-project-file-url').exists()).toBe(false)
+  })
+
+  it('shows a photo by its small picture', () => {
+    const wrapper = mountRow(projectFile({ name: 'a.jpg', thumbUrl: '/api/v1/files/7/thumb' }))
+    expect(find(wrapper, 'img-project-file-thumb').attributes('src')).toBe(
+      'https://api.example.test/api/v1/files/7/thumb'
+    )
+  })
+
+  it('offers open, download, move and delete in the house order', async () => {
+    const wrapper = mountRow(projectFile())
+    const ids = wrapper
+      .findAll('[data-testid^="btn-project-file-"]')
+      .map((button) => button.attributes('data-testid'))
+    expect(ids).toEqual([
+      'btn-project-file-open',
+      'btn-project-file-preview',
+      'btn-project-file-download',
+      'btn-project-file-move',
+      'btn-project-file-remove',
+    ])
+
+    await find(wrapper, 'btn-project-file-move').trigger('click')
+    const [id, button] = wrapper.emitted('move')![0]
+    expect(id).toBe(7)
+    expect(button).toBe(find(wrapper, 'btn-project-file-move').element)
+
+    await find(wrapper, 'input-project-file-select').setValue(true)
+    expect(wrapper.emitted('toggle')).toEqual([[7]])
+  })
+})

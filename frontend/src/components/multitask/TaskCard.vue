@@ -356,7 +356,14 @@ const outputShown = computed(() =>
     </div>
 
     <p
-      v-if="card.retrying && card.state === 'running'"
+      v-if="card.retryingModel && card.state === 'running'"
+      class="text-sm txt-secondary break-words mb-2"
+      data-testid="task-card-trying-another-model"
+    >
+      {{ $t('taskPlan.tryingAnotherModel') }}
+    </p>
+    <p
+      v-else-if="card.retrying && card.state === 'running'"
       class="text-sm txt-secondary break-words mb-2"
       data-testid="task-card-searching-again"
     >

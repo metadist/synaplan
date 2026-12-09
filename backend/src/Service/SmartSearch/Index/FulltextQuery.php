@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\SmartSearch\Index;
 
+use App\Model\SearchFold;
+
 /**
  * Turns free user input into a safe InnoDB boolean-mode FULLTEXT expression.
  *
@@ -28,7 +30,7 @@ final readonly class FulltextQuery
 
     public function __construct(public string $raw)
     {
-        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($raw), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $words = preg_split('/[^\p{L}\p{N}]+/u', SearchFold::fold($raw), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $terms = [];
         foreach ($words as $word) {
             if (mb_strlen($word) >= self::MIN_TOKEN_LENGTH && !in_array($word, $terms, true)) {

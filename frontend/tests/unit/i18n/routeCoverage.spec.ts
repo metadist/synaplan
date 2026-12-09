@@ -193,6 +193,11 @@ const EXPECTED_MINIMUM: readonly ExpectedMinimum[] = [
     reason: 'memory/feedback badges via MessageText (knowledge), demo setup CTA (auth)',
   },
   {
+    path: '/projects/:id',
+    namespaces: ['chat', 'files'],
+    reason: 'the file preview of a project file reuses the download and export labels (files)',
+  },
+  {
     path: '/channels/widgets',
     namespaces: ['widgets', 'config'],
     reason: 'the widget editor reuses the model capability labels (config)',

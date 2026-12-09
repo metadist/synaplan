@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\AI\Provider;
 
+use App\AI\Exception\ProviderException;
 use App\AI\Provider\OllamaProvider;
 use App\AI\StructuredOutput\StructuredOutputSchema;
+use App\Service\Egress\EgressDestination;
+use App\Service\Egress\EgressRefusedException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -70,6 +73,28 @@ final class OllamaProviderChatTest extends TestCase
         $provider->chatStream([['role' => 'user', 'content' => 'hi']], static fn () => null, ['model' => 'llama3.2']);
 
         $this->assertArrayNotHasKey('format', $captured);
+    }
+
+    /**
+     * When the outbound filter refuses the model list, the stream's error
+     * still carries the refusal, so the circuit breaker can tell it apart
+     * from a provider that is down.
+     */
+    public function testARefusedModelListStaysTheCauseOfTheStreamError(): void
+    {
+        $refused = new EgressRefusedException(new EgressDestination('http', 'ollama.invalid', 11434));
+        $client = new MockHttpClient(static function () use ($refused): never {
+            throw $refused;
+        });
+        $provider = new OllamaProvider(new NullLogger(), 'http://ollama.invalid:11434', $client);
+
+        try {
+            $provider->chatStream([['role' => 'user', 'content' => 'hi']], static function (): void {
+            }, ['model' => 'llama3']);
+            self::fail('The stream must fail when the model list was refused.');
+        } catch (ProviderException $e) {
+            self::assertSame($refused, $e->getPrevious());
+        }
     }
 
     public function testANamedDeadlineStopsTheChatAtThatTimeout(): void

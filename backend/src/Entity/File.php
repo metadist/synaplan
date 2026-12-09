@@ -29,9 +29,9 @@ class File
     use FileReadFailure;
 
     /**
-     * Allowed provenance values for {@see self::$source}. Keep in sync with the
-     * `source` whitelist in FileController and the file-world plan
-     * (03_file-management.md ?3.1).
+     * Allowed provenance values for {@see self::$source} (03_file-management.md
+     * ?3.1). `tests/file-sources-in-sync.test.mjs` keeps the frontend list
+     * (`fileSources.ts`) equal and FileController's upload whitelist a subset.
      */
     public const SOURCES = [
         'web_upload',

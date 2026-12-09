@@ -11,6 +11,7 @@ use App\Repository\SearchResultRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\Chat\Stream\StreamMessageMeta;
 use App\Service\File\DataUrlFixer;
+use App\Service\Project\File\ProjectChatFullNotice;
 
 /**
  * Serializes a persisted Message entity into the canonical API row shape.
@@ -45,6 +46,22 @@ final readonly class MessageApiFormatter
         }
 
         return MessageTurnView::present($rows);
+    }
+
+    /**
+     * The rows of a publicly shared chat. Its reader is not told about the
+     * owner's project, so no row says that the project is full.
+     *
+     * @param list<Message> $messages oldest first
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function formatManyForPublicShare(array $messages): array
+    {
+        return array_map(
+            static fn (array $row): array => ['projectFull' => false] + $row,
+            $this->formatMany($messages),
+        );
     }
 
     /**
@@ -281,7 +298,7 @@ final readonly class MessageApiFormatter
             'mediaJob' => $mediaJob,
             ...$errorFields,
             ...StreamMessageMeta::effortPayload($m),
-            'voiceReplyFailed' => $this->voiceReplyFailedReason($m),
+            ...$this->notes($m),
             'agentId' => $this->agentIdFromMeta($m),
             'agentVersionId' => $this->intMeta($m, 'AGENTVERSIONID'),
             'versionGroup' => $this->intMeta($m, MessageVersionService::VERSION_GROUP),
@@ -302,6 +319,19 @@ final readonly class MessageApiFormatter
     private function agentIdFromMeta(Message $m): ?int
     {
         return $this->intMeta($m, 'AGENTID');
+    }
+
+    /**
+     * The sentences a message shows under itself.
+     *
+     * @return array{voiceReplyFailed: ?string, projectFull: bool}
+     */
+    private function notes(Message $m): array
+    {
+        return [
+            'voiceReplyFailed' => $this->voiceReplyFailedReason($m),
+            'projectFull' => ProjectChatFullNotice::saidOn($m),
+        ];
     }
 
     /**

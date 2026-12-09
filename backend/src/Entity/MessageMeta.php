@@ -14,6 +14,9 @@ class MessageMeta
     /** Set on a message written while its chat was in a project; the value is the project id. */
     public const KEY_PROJECT = 'project';
 
+    /** Set once per chat, on the message whose file found the chat's project full. */
+    public const KEY_PROJECT_FULL = 'project_full';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]

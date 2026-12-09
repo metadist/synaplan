@@ -1,0 +1,101 @@
+# OpenCloud and its MCP server for the E2E tests of the paired cloud
+# (frontend/tests/e2e/tests/opencloud-mcp.spec.ts, Playwright project
+# chromium-opencloud). An overlay, not part of docker-compose.test.yml:
+# app_test gets the PLATFORM_LINKS_OIDC_CLOUD_* settings only here, so the
+# other jobs keep an installation without a paired cloud.
+#
+# Needs the Keycloak of the oidc profile, whose realm (_docker/keycloak/setup.sh)
+# has the clients opencloud and opencloud-mcp:
+#
+#   docker compose -f docker-compose.test.yml -f docker-compose.test.opencloud.yml \
+#     --profile oidc --profile opencloud up -d
+#
+# Everything reaches OpenCloud and Keycloak at host.docker.internal, the
+# address their tokens name (the issuer, OpenCloud's own URL), as in the dev
+# stack. The test runner needs that name too (CI adds it to /etc/hosts).
+
+services:
+  app_test:
+    environment:
+      PLATFORM_LINKS_OIDC_CLOUD_TYPE: opencloud
+      PLATFORM_LINKS_OIDC_CLOUD_URL: https://host.docker.internal:${OPENCLOUD_TEST_PORT:-9201}
+      PLATFORM_LINKS_OIDC_CLOUD_CLIENT_ID: synaplan-opencloud
+      PLATFORM_LINKS_OIDC_CLOUD_MCP_URL: http://opencloud_mcp_test:8090/mcp
+
+  opencloud_test:
+    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:2fe4d662d7fdbc47944e8b358133291d2e5567ff9d8dc5f3862fc45936c32d96}
+    container_name: synaplan-opencloud-test
+    entrypoint: /bin/sh
+    command: ["-c", "opencloud init || true; exec opencloud server"]
+    environment:
+      OC_URL: https://host.docker.internal:${OPENCLOUD_TEST_PORT:-9201}
+      OC_INSECURE: "true"
+      OC_LOG_LEVEL: warn
+      IDM_ADMIN_PASSWORD: admin
+      # People sign in at Keycloak, not at OpenCloud's built-in provider.
+      OC_EXCLUDE_RUN_SERVICES: idp
+      OC_OIDC_ISSUER: https://host.docker.internal:${KEYCLOAK_TEST_HTTPS_PORT:-8444}/realms/synaplan
+      PROXY_OIDC_REWRITE_WELLKNOWN: "true"
+      # Only tokens for OpenCloud, as in production: the ones opencloud-mcp
+      # exchanges for it, and its own client's.
+      PROXY_OIDC_AUDIENCES: opencloud
+      WEB_OIDC_CLIENT_ID: opencloud
+      WEB_OIDC_SCOPE: openid profile email
+      # An account is made at a person's first sign-in, named after their
+      # Keycloak user name.
+      PROXY_AUTOPROVISION_ACCOUNTS: "true"
+      PROXY_USER_OIDC_CLAIM: preferred_username
+      PROXY_USER_CS3_CLAIM: username
+      PROXY_AUTOPROVISION_CLAIM_USERNAME: preferred_username
+      PROXY_ROLE_ASSIGNMENT_DRIVER: default
+      GRAPH_ASSIGN_DEFAULT_USER_ROLE: "true"
+      GRAPH_USERNAME_MATCH: none
+    ports:
+      # Beyond loopback like Keycloak: the MCP server reaches it through
+      # host.docker.internal, which on Linux cannot see a 127.0.0.1 port.
+      - "${SYNAPLAN_OPENCLOUD_BIND:-0.0.0.0}:${OPENCLOUD_TEST_PORT:-9201}:9200"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-skf", "https://localhost:9200/status.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+    profiles: [opencloud]
+    restart: "no"
+    networks:
+      - synaplan-test-network
+
+  # Built from a commit until a release takes a token that names the server's
+  # client (opencloud-eu/opencloud-mcp#38); see the opencloud-mcp service of
+  # docker-compose.yml.
+  opencloud_mcp_test:
+    build:
+      context: https://github.com/opencloud-eu/opencloud-mcp.git#${SYNAPLAN_OPENCLOUD_MCP_REF:-fe46dea731cc9834727a0b755dfd37efd0ddddef}
+    container_name: synaplan-opencloud-mcp-test
+    environment:
+      OPENCLOUD_URL: https://host.docker.internal:${OPENCLOUD_TEST_PORT:-9201}
+      # OpenCloud and Keycloak have self-signed certificates here.
+      OPENCLOUD_INSECURE_TLS: "true"
+      OPENCLOUD_MCP_LISTEN: ":8090"
+      OPENCLOUD_MCP_OIDC_ISSUER: https://host.docker.internal:${KEYCLOAK_TEST_HTTPS_PORT:-8444}/realms/synaplan
+      OPENCLOUD_MCP_OIDC_CLIENT_ID: opencloud-mcp
+      OPENCLOUD_MCP_OIDC_CLIENT_SECRET: opencloud-mcp-secret
+      OPENCLOUD_MCP_OIDC_EXCHANGE_AUDIENCE: opencloud
+      OPENCLOUD_MCP_OIDC_EXCHANGE_SCOPE: openid profile email
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # It reads the realm's discovery document when it starts and gives up
+    # without it, so it tries again until keycloak_setup has created the realm.
+    # (Waiting for keycloak_setup to finish would run the setup again on
+    # `up --wait`, which fails: the realm exists by then.)
+    depends_on:
+      keycloak_test:
+        condition: service_healthy
+      opencloud_test:
+        condition: service_healthy
+    profiles: [opencloud]
+    restart: on-failure:30
+    networks:
+      - synaplan-test-network

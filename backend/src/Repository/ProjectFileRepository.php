@@ -67,6 +67,87 @@ final class ProjectFileRepository extends ServiceEntityRepository
     }
 
     /**
+     * The project's groups, the fullest first.
+     *
+     * @return list<string>
+     */
+    public function groupsInProject(int $projectId): array
+    {
+        $rows = $this->createQueryBuilder('pf')
+            ->select('pf.group AS name, COUNT(pf.fileId) AS files')
+            ->where('pf.projectId = :project')
+            ->andWhere('pf.group IS NOT NULL')
+            ->groupBy('pf.group')
+            ->orderBy('files', 'DESC')
+            ->addOrderBy('name', 'ASC')
+            ->setParameter('project', $projectId)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_values(array_map(static fn (array $row): string => (string) $row['name'], $rows));
+    }
+
+    /**
+     * The other files of the project's folder with the group each has, the
+     * newest first, for the sorter's view of the project. Attachments follow
+     * their mail and are left out.
+     *
+     * @param list<int> $exceptFileIds the files being placed right now
+     *
+     * @return list<array{name: string, group: ?string}>
+     */
+    public function otherFilesInFolder(int $projectId, int $userId, string $groupKey, array $exceptFileIds, int $limit): array
+    {
+        $rows = $this->getEntityManager()->createQueryBuilder()
+            ->select('f.fileName AS name, pf.group AS grp')
+            ->from(File::class, 'f')
+            ->leftJoin(ProjectFile::class, 'pf', 'WITH', 'pf.fileId = f.id AND pf.projectId = :project')
+            ->where('f.userId = :user')
+            ->andWhere('f.groupKey = :folder')
+            ->andWhere('f.id NOT IN (:except)')
+            ->andWhere('pf.parentFileId IS NULL')
+            ->orderBy('f.id', 'DESC')
+            ->setMaxResults($limit)
+            ->setParameter('project', $projectId)
+            ->setParameter('user', $userId)
+            ->setParameter('folder', $groupKey)
+            ->setParameter('except', [] === $exceptFileIds ? [0] : $exceptFileIds)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_values(array_map(
+            static fn (array $row): array => ['name' => (string) $row['name'], 'group' => null !== $row['grp'] ? (string) $row['grp'] : null],
+            $rows,
+        ));
+    }
+
+    /**
+     * The rows of one person in the project that the sorter has not placed:
+     * no group, not placed by a person, not an attachment. The oldest first.
+     *
+     * @return list<ProjectFile>
+     */
+    public function unplacedBy(int $projectId, int $addedBy, int $limit): array
+    {
+        /** @var list<ProjectFile> $rows */
+        $rows = $this->createQueryBuilder('pf')
+            ->where('pf.projectId = :project')
+            ->andWhere('pf.addedBy = :person')
+            ->andWhere('pf.group IS NULL')
+            ->andWhere('pf.groupBy = :by')
+            ->andWhere('pf.parentFileId IS NULL')
+            ->orderBy('pf.fileId', 'ASC')
+            ->setMaxResults($limit)
+            ->setParameter('project', $projectId)
+            ->setParameter('person', $addedBy)
+            ->setParameter('by', ProjectFile::BY_AI)
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
+    /**
      * The attachments of one mail that sit in the project's folder: owner,
      * folder and mail are all named, so a file of another account or another
      * folder never comes back.
@@ -91,6 +172,27 @@ final class ProjectFileRepository extends ServiceEntityRepository
             ->getResult();
 
         return $files;
+    }
+
+    /**
+     * How many files of the project wait for the background unit: handed
+     * over since `$since`, not yet in a group, and not placed by a person.
+     */
+    public function countWaiting(int $projectId, int $since): int
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'SELECT COUNT(*) FROM BPROJECTFILES
+              WHERE BPROJECTID = :project
+                AND BGROUP IS NULL
+                AND BGROUPBY = :by
+                AND CAST(JSON_VALUE(BMETA, :path) AS UNSIGNED) >= :since'
+        );
+        $statement->bindValue('project', $projectId);
+        $statement->bindValue('by', ProjectFile::BY_AI);
+        $statement->bindValue('path', '$.'.ProjectFile::META_READ_QUEUED);
+        $statement->bindValue('since', $since);
+
+        return (int) $statement->executeQuery()->fetchOne();
     }
 
     /**

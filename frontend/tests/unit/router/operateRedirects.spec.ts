@@ -105,6 +105,19 @@ describe('Operate redirects (topic regrouping)', () => {
     expect(systemConfigRedirect(route('/admin/config', { tab: 'tools' }))).toBe(true)
   })
 
+  it('sends a Smart Search link to a backend tab no topic claims to its More settings tab', () => {
+    expect(
+      systemConfigRedirect(
+        route('/admin/config', { tab: 'outbound', section: 'policy', highlight: 'EGRESS_MODE' })
+      )
+    ).toEqual({
+      path: '/admin/config',
+      query: { tab: 'more_outbound', section: 'policy', highlight: 'EGRESS_MODE' },
+      hash: '',
+    })
+    expect(systemConfigRedirect(route('/admin/config', { tab: 'more_outbound' }))).toBe(true)
+  })
+
   it('opens Model health for the old Model status page', () => {
     expect(modelStatusRedirect(route('/admin/model-status', { provider: 'openai' }))).toEqual({
       path: '/admin/setup',

@@ -65,13 +65,15 @@ vi.mock('@/services/api/chatApi', () => ({
   },
 }))
 
+const notifications = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+  info: vi.fn(),
+}))
+
 vi.mock('@/composables/useNotification', () => ({
-  useNotification: () => ({
-    success: vi.fn(),
-    error: vi.fn(),
-    warning: vi.fn(),
-    info: vi.fn(),
-  }),
+  useNotification: () => notifications,
 }))
 
 vi.mock('@/services/filesService', () => ({
@@ -330,6 +332,45 @@ describe('ChatInput staged attachments', () => {
 
     expect(deleteFile).toHaveBeenCalledWith(9)
     expect(wrapper.find('[data-testid="btn-remove-chat-file"]').exists()).toBe(false)
+  })
+
+  it('keeps a partially read document attached and says how much was read', async () => {
+    notifications.warning.mockClear()
+    vi.mocked(chatApi.uploadChatFile).mockResolvedValueOnce({
+      success: true,
+      file_id: 11,
+      filename: 'plan.pdf',
+      size: 3,
+      mime: 'application/pdf',
+      file_type: 'pdf',
+      status: 'extracted',
+      extracted_text_length: 900,
+      extraction_quality: 'partial',
+      extraction_coverage: { unit: 'page', total: 40, unread: 30 },
+    })
+
+    const wrapper = mountInput()
+    await (wrapper.vm as unknown as ChatInputExposed).uploadFiles([
+      new File(['x'], 'plan.pdf', { type: 'application/pdf' }),
+    ])
+    await flushPromises()
+
+    expect(deleteFile).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="btn-remove-chat-file"]').exists()).toBe(true)
+    expect(notifications.warning).toHaveBeenCalledTimes(1)
+    expect(notifications.warning).toHaveBeenCalledWith(
+      'chatInput.documentPartiallyRead.pages',
+      10000
+    )
+  })
+
+  it('does not warn about a document that was read in full', async () => {
+    notifications.warning.mockClear()
+
+    const wrapper = mountInput()
+    await attachPdf(wrapper)
+
+    expect(notifications.warning).not.toHaveBeenCalled()
   })
 })
 

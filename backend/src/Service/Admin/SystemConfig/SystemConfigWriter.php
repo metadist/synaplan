@@ -12,6 +12,7 @@ use App\Repository\ConfigRepository;
 use App\Service\Agent\AgentConfig;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Digest\MessageDigestConfig;
+use App\Service\Egress\EgressConfig;
 use App\Service\Email\SmartMailboxConfig;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Media\MediaJobConfig;
@@ -20,6 +21,7 @@ use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\SavedTask\SavedTaskConfig;
 use App\Service\SavedTask\WorkflowsConfig;
 use App\Service\Security\EncryptionService;
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -40,6 +42,7 @@ final readonly class SystemConfigWriter
         private ComputeSettingGuard $computeGuard,
         private LoggerInterface $logger,
         private ?LayeredConfigResolver $layeredConfigResolver = null,
+        private ?CacheItemPoolInterface $modelConfigCache = null,
     ) {
     }
 
@@ -296,6 +299,12 @@ final readonly class SystemConfigWriter
      */
     private function applyConfigSideEffects(string $group, string $key, string $value, ?int $actingUserId = null): void
     {
+        if (EgressConfig::CONFIG_GROUP === $group) {
+            $this->forgetProviderReachability();
+
+            return;
+        }
+
         // Every flag below resolves the per-user row before the global one, so an
         // admin still carrying an own override would not see the value they just
         // set. Some of those rows come from a migration (async media,
@@ -320,6 +329,21 @@ final readonly class SystemConfigWriter
 
                 return;
             }
+        }
+    }
+
+    /**
+     * Readiness, model resolution and the Ollama inventory cache for up to a
+     * minute whether a provider can be reached, and a probe the outbound
+     * filter refused is cached as unreachable. Without this, a host the
+     * administrator just allowed stays unusable until that runs out.
+     */
+    private function forgetProviderReachability(): void
+    {
+        try {
+            $this->modelConfigCache?->clear();
+        } catch (\Throwable $e) {
+            $this->logger->warning('Outbound rules changed, but the model config cache was not cleared', ['error' => $e->getMessage()]);
         }
     }
 

@@ -8,7 +8,10 @@ use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Service\Message\MessageForwardingService;
+use App\Service\Project\File\ProjectChatFullNotice;
+use App\Service\Project\File\ProjectFileIntake;
 use App\Service\Project\ProjectChatScope;
+use App\Service\Project\ProjectTurnContext;
 use App\Service\Realtime\SseWriter;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -32,6 +35,7 @@ final readonly class StreamTurnPreparer
         private LoggerInterface $logger,
         private ProjectChatScope $projects,
         private StreamAttachmentGate $attachments,
+        private ProjectFileIntake $projectFiles,
     ) {
     }
 
@@ -287,6 +291,12 @@ final readonly class StreamTurnPreparer
         if (!$turn->incognito && !$this->reloadWithFiles($sse, $turn, $state)) {
             return false;
         }
+        if (!$turn->incognito) {
+            foreach ($state->incoming()->getFiles() as $attached) {
+                $this->projectFiles->attached($attached, $state->chat, $state->incoming());
+            }
+            ProjectChatFullNotice::announce($sse, $state->incoming());
+        }
 
         $this->logger->info('StreamController: Files attached and entity reloaded', [
             'message_id' => $state->incoming()->getId(),
@@ -424,6 +434,7 @@ final readonly class StreamTurnPreparer
         $processingOptions['rag_group_key'] = $project->groupKey;
         $processingOptions['project_instructions'] = $project->instructions;
         $processingOptions['project_name'] = $project->name;
+        $processingOptions[ProjectTurnContext::TURN_OPTION] = true;
 
         return $processingOptions;
     }

@@ -11,25 +11,22 @@ use App\Repository\ProjectRepository;
 /**
  * Resolves the project of a chat for one turn. The folder comes from the
  * chat's own `BPROJECTID`, never from a request parameter. A chat whose
- * project is gone, belongs to someone else, or whose feature is off, is a
- * plain chat.
+ * project is gone, belongs to someone else, or whose owner has no projects
+ * ({@see ProjectsAccess}), is a plain chat.
  */
 final readonly class ProjectChatScope
 {
     public function __construct(
         private ProjectsConfig $config,
         private ProjectRepository $projects,
+        private ProjectsAccess $access,
     ) {
     }
 
     public function forChat(?Chat $chat): ?ProjectTurnContext
     {
-        $projectId = $chat?->getProjectId();
-        if (null === $chat || null === $projectId || !$this->config->isEnabled()) {
-            return null;
-        }
-        $project = $this->projects->findById($projectId);
-        if (!$project instanceof Project || $project->getUserId() !== $chat->getUserId()) {
+        $project = $this->projectOf($chat);
+        if (!$project instanceof Project) {
             return null;
         }
 
@@ -38,6 +35,23 @@ final readonly class ProjectChatScope
             $project->getName(),
             $this->cut($project->getInstructions()),
         );
+    }
+
+    /**
+     * The project a chat is in, under the same rules as {@see forChat()}.
+     */
+    public function projectOf(?Chat $chat): ?Project
+    {
+        $projectId = $chat?->getProjectId();
+        if (null === $chat || null === $projectId || !$this->access->allowsOwner($chat->getUserId())) {
+            return null;
+        }
+        $project = $this->projects->findById($projectId);
+        if (!$project instanceof Project || $project->getUserId() !== $chat->getUserId()) {
+            return null;
+        }
+
+        return $project;
     }
 
     private function cut(?string $instructions): ?string

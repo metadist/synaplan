@@ -9,6 +9,7 @@
       :aria-label="action.title"
       :data-testid="action.testid"
       :disabled="action.disabled"
+      :aria-haspopup="action.id === 'move' ? 'menu' : undefined"
       @click="action.onSelect"
     >
       <component :is="ACTION_ICONS[action.id]" class="w-4 h-4" />
@@ -23,6 +24,7 @@ import {
   ArrowDownTrayIcon,
   ChatBubbleLeftRightIcon,
   EyeIcon,
+  FolderArrowDownIcon,
   TrashIcon,
 } from '@heroicons/vue/24/outline'
 
@@ -33,11 +35,12 @@ import {
  * never ship two icons (U9/U12).
  */
 export interface FileRowAction {
-  id: 'openInChat' | 'preview' | 'download' | 'sendToNotion' | 'delete'
+  id: 'openInChat' | 'preview' | 'download' | 'sendToNotion' | 'move' | 'delete'
   title: string
   testid?: string
   disabled?: boolean
-  onSelect: () => void
+  /** The click reaches the handler, so an action that opens a menu knows its button. */
+  onSelect: (event: MouseEvent) => void
 }
 
 defineProps<{
@@ -50,6 +53,7 @@ const ACTION_ICONS = {
   download: ArrowDownTrayIcon,
   sendToNotion: (props: Record<string, unknown>) =>
     h(Icon, { ...props, icon: 'simple-icons:notion' }),
+  move: FolderArrowDownIcon,
   delete: TrashIcon,
 } as const
 

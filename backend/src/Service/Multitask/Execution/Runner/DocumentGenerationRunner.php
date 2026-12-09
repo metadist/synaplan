@@ -6,6 +6,8 @@ namespace App\Service\Multitask\Execution\Runner;
 
 use App\Entity\Message;
 use App\Service\Agent\Policy\AssistantPlanLimits;
+use App\Service\Document\ChatDocumentOutput;
+use App\Service\Exception\StreamCancelledException;
 use App\Service\File\DocumentImageCatalog;
 use App\Service\File\FileGenerationEnvelope;
 use App\Service\File\GeneratedDocumentBundle;
@@ -16,12 +18,15 @@ use App\Service\Message\Handler\ChatHandler;
 use App\Service\Multitask\Execution\InputFileText;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\Recovery\ModelFallbackRunner;
 use App\Service\Multitask\Execution\StepFiles;
 use App\Service\Multitask\Execution\TaskRunner;
+use App\Service\Multitask\Execution\TurnStop;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
 use App\Service\Runtime\RuntimeProfile;
+use App\Service\Vision\VisionAttachmentEncoder;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -37,8 +42,14 @@ use Psr\Log\LoggerInterface;
  *
  * Model selection, the LLM call, the JSON→OOXML conversion and disk persistence
  * all stay inside ChatHandler (resolved for the message owner).
+ *
+ * The model's answer is read as a stream. A long document takes minutes to
+ * write, and a call that waits for the whole answer sends no byte until the
+ * end, so the provider's idle limit cut it off (60 seconds at Google). When
+ * the model fails all the same, the step can be run again with another one
+ * ({@see ModelFallbackRunner}).
  */
-final readonly class DocumentGenerationRunner implements TaskRunner
+final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallbackRunner
 {
     /** A document illustrated by a whole gallery is not what the planner means. */
     private const MAX_UPSTREAM_IMAGES = 4;
@@ -49,6 +60,9 @@ final readonly class DocumentGenerationRunner implements TaskRunner
         private UnreadSourceGuard $unreadSourceGuard,
         private ?InputFileText $fileText = null,
         private ?GeneratedDocumentStore $documents = null,
+        private DocumentFailure $failures = new DocumentFailure(),
+        private ?TurnStop $stop = null,
+        private ?VisionAttachmentEncoder $vision = null,
     ) {
     }
 
@@ -68,6 +82,19 @@ final readonly class DocumentGenerationRunner implements TaskRunner
     }
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
+    {
+        return $this->attempt($node, $context, null);
+    }
+
+    public function runWithModel(TaskNode $node, NodeContext $context, int $modelId): NodeResult
+    {
+        return $this->attempt($node, $context, $modelId);
+    }
+
+    /**
+     * @param int|null $modelId the model to use; null leaves the choice to the handler
+     */
+    private function attempt(TaskNode $node, NodeContext $context, ?int $modelId): NodeResult
     {
         $inputs = $context->resolveInputs($node);
         $prompt = $this->stringInput($inputs['prompt'] ?? $inputs['text'] ?? null) ?? (string) $context->message->getText();
@@ -95,18 +122,18 @@ final readonly class DocumentGenerationRunner implements TaskRunner
             ]);
         }
 
-        $copied = $this->copyAttachedText($context);
+        $copied = $this->copyAttachedText($context, $language);
         if (null !== $copied) {
             return $copied;
         }
 
-        return $this->fromModel($node, $context, $prompt, $documentBody, $language, $inputs);
+        return $this->fromModel($node, $context, $prompt, $documentBody, $language, $inputs, $modelId);
     }
 
     /**
      * @param array<string, mixed> $inputs
      */
-    private function fromModel(TaskNode $node, NodeContext $context, string $prompt, string $documentBody, string $language, array $inputs): NodeResult
+    private function fromModel(TaskNode $node, NodeContext $context, string $prompt, string $documentBody, string $language, array $inputs, ?int $modelId): NodeResult
     {
         $synthetic = $this->syntheticMessage($context, $prompt, $language);
         $unread = $this->attachStepFiles($synthetic, $node, $context, $inputs);
@@ -122,10 +149,22 @@ final readonly class DocumentGenerationRunner implements TaskRunner
             'intent' => 'document_generation',
             'language' => $language,
         ];
+        if (null !== $modelId) {
+            $classification['model_id'] = $modelId;
+        }
 
         $options = [
             'disable_memories' => true,
             'document_body' => $documentBody,
+            // A heartbeat makes the handler read the answer as a stream, so
+            // a long document never sits silent past the provider's idle
+            // limit. Each beat asks whether the person pressed Stop: nothing
+            // of this answer is shown, so no relay would notice it. The
+            // document tool loop beats after each tool step and before it
+            // stores the file.
+            'heartbeat' => function () use ($context): void {
+                $this->stop?->check($context);
+            },
         ];
         $upstreamImages = $this->upstreamImagePaths($node, $context, $inputs);
         if ([] !== $upstreamImages) {
@@ -139,24 +178,32 @@ final readonly class DocumentGenerationRunner implements TaskRunner
             // disable_memories: an intermediate generation node must not trigger
             // memory extraction on the synthetic prompt.
             $result = $this->handler->handle($synthetic, $context->thread, $classification, null, $options);
+        } catch (StreamCancelledException $e) {
+            // Stop ends the whole turn. It is not a failure of this step.
+            throw $e;
         } catch (\Throwable $e) {
+            // A provider may wrap what the stream callback threw into an
+            // error of its own. Stop is still Stop.
+            $this->stop?->check($context);
             $this->logger->warning('DocumentGenerationRunner: handler threw', [
                 'error' => $e->getMessage(),
+                'model_id' => $modelId,
             ]);
 
-            return NodeResult::failed($this->failureText($e));
-        }
-
-        if (!($result['success'] ?? true)) {
-            $error = is_string($result['error'] ?? null) ? $result['error'] : '';
-            $this->logger->warning('DocumentGenerationRunner: handler failed', [
-                'error' => $error,
-            ]);
-
-            return NodeResult::failed($this->failureTextFromMessage($error));
+            return $this->seeing($synthetic, $this->failures->thrown($e, $language, $modelId));
         }
 
         $metadata = is_array($result['metadata'] ?? null) ? $result['metadata'] : [];
+        $usedModelId = is_int($metadata['model_id'] ?? null) ? $metadata['model_id'] : null;
+        if (!($result['success'] ?? true)) {
+            $this->logger->warning('DocumentGenerationRunner: handler failed', [
+                'error' => is_string($result['error'] ?? null) ? $result['error'] : '',
+                'model_id' => $usedModelId ?? $modelId,
+            ]);
+
+            return $this->seeing($synthetic, $this->failures->noFile($language, $modelId, $usedModelId));
+        }
+
         $descriptor = $this->fileDescriptor($metadata);
         if (null === $descriptor) {
             // The handler returned success but carried no usable file — e.g. a
@@ -169,7 +216,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner
                 'metadata_keys' => array_keys($metadata),
             ]);
 
-            return NodeResult::failed('document_generation produced no file'.(isset($metadata['error']) && is_string($metadata['error']) ? ': '.$metadata['error'] : ''));
+            return $this->seeing($synthetic, $this->withoutFile($metadata, $language, $modelId, $usedModelId));
         }
 
         $filename = is_string($metadata['generated_file']['filename'] ?? null) ? $metadata['generated_file']['filename'] : 'document';
@@ -380,10 +427,51 @@ final readonly class DocumentGenerationRunner implements TaskRunner
     }
 
     /**
+     * A document that includes an image is made again only by a model that
+     * can see. A text-only model would be replaced by the configured image
+     * model, which may be the one that just stalled.
+     */
+    private function seeing(Message $message, NodeResult $result): NodeResult
+    {
+        if (null === $this->vision || !$this->vision->hasAttachedImages($message)) {
+            return $result;
+        }
+        $failure = $result->metadata[ModelFallbackRunner::META_FAILURE] ?? null;
+        if (!\is_array($failure)) {
+            return $result;
+        }
+        $failure['features'] = ['vision'];
+
+        return new NodeResult(
+            $result->status,
+            $result->text,
+            $result->files,
+            array_merge($result->metadata, [ModelFallbackRunner::META_FAILURE => $failure]),
+            $result->error,
+        );
+    }
+
+    /**
+     * The model's document could not be written: that is our error, and
+     * another model would run into it too. Anything else without a file is
+     * an answer the model got wrong, and another model may get it right.
+     *
+     * @param array<string, mixed> $metadata the handler's metadata
+     */
+    private function withoutFile(array $metadata, string $language, ?int $modelId, ?int $usedModelId): NodeResult
+    {
+        $reason = is_array($metadata['document_generation'] ?? null) ? ($metadata['document_generation']['reason'] ?? null) : null;
+
+        return ChatDocumentOutput::REASON_NOT_STORED === $reason
+            ? $this->failures->notWritten($language)
+            : $this->failures->noFile($language, $modelId, $usedModelId);
+    }
+
+    /**
      * A long attached document is already the file. Retyping it in the model
      * times out or keeps a fragment, so the extracted text is written directly.
      */
-    private function copyAttachedText(NodeContext $context): ?NodeResult
+    private function copyAttachedText(NodeContext $context, string $language): ?NodeResult
     {
         if (null === $this->documents) {
             return null;
@@ -413,7 +501,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner
         ]);
         $bundle = $this->documents->store($fileData, $message);
         if (null === $bundle) {
-            return NodeResult::failed('document_generation produced no file');
+            return $this->failures->notWritten($language);
         }
 
         return $this->resultFromBundle($bundle);
@@ -460,19 +548,5 @@ final readonly class DocumentGenerationRunner implements TaskRunner
             ],
             'document_generation' => ['created' => true, 'source' => 'attached_text'],
         ]);
-    }
-
-    private function failureText(\Throwable $e): string
-    {
-        return $this->failureTextFromMessage($e->getMessage());
-    }
-
-    private function failureTextFromMessage(string $error): string
-    {
-        if (1 === preg_match('/timeout/i', $error)) {
-            return 'document_generation failed: it took too long';
-        }
-
-        return 'document_generation failed';
     }
 }

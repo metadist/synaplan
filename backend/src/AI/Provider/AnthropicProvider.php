@@ -9,6 +9,7 @@ use App\AI\Interface\ChatProviderInterface;
 use App\AI\Interface\MeteredVisionProviderInterface;
 use App\AI\Interface\ToolCallingChatProviderInterface;
 use App\AI\Messages\MessagesUsage;
+use App\AI\Provider\Anthropic\AnthropicPromptCache;
 use App\AI\Stream\AnthropicStreamDecoder;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputSchema;
@@ -382,13 +383,13 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
             // in prose instead, so any `tool_use` block coming back from them
             // really is a tool call.
             $schemaForcedToolUse = [] !== $translatedSchema;
-
             $options = $this->dropToolsConflictingWithSchema($options, $translatedSchema, $model);
             $requestBody = $this->applyAnthropicToolOptions($requestBody, $options);
             $requestBody = $this->applyMinimumThinkingEffort($requestBody, $model, $thinkingEnabled);
             $requestBody = $this->applyChosenEffort($requestBody, $model, $options);
             $requestBody = $this->applyProgressThinkingDisplay($requestBody, $model, $thinkingEnabled);
             $requestBody = $this->applyReasoningOffThinking($requestBody, $model, $thinkingEnabled);
+            $requestBody = AnthropicPromptCache::apply($requestBody, $options, isset($requestBody['tools']) && !$schemaForcedToolUse);
 
             $this->logger->info('Anthropic: Chat request', [
                 'model' => $model,
@@ -570,9 +571,8 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
             // schema tool also streams its `input` as `input_json_delta`, but
             // those fragments are the ANSWER and must reach the user as
             // content instead of being folded into a tool call.
-            $toolCalls = isset($requestBody['tools']) && [] === $translatedSchema
-                ? new ToolCallAccumulator()
-                : null;
+            $toolCalls = isset($requestBody['tools']) && [] === $translatedSchema ? new ToolCallAccumulator() : null;
+            $requestBody = AnthropicPromptCache::apply($requestBody, $options, null !== $toolCalls);
 
             $this->logger->info('Anthropic: Starting streaming chat', [
                 'model' => $model,

@@ -10,6 +10,7 @@ use App\Service\File\Office\DocumentExportService;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
 use App\Service\File\Office\OfficeConverterClient;
 use App\Service\File\Presentation\PptxRequestDirectiveResolver;
+use App\Service\Project\File\ProjectFileIntake;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -31,6 +32,7 @@ final readonly class GeneratedDocumentStore
         private LoggerInterface $logger,
         private string $uploadDir,
         private ?DocumentThumbnailDispatcher $documentThumbnailDispatcher = null,
+        private ?ProjectFileIntake $projectFiles = null,
     ) {
     }
 
@@ -119,6 +121,8 @@ final readonly class GeneratedDocumentStore
             }
 
             $export = $this->maybeExportPdf($source, $fileData, $content, $ephemeral);
+            $this->projectFiles?->made($source, $message->getId());
+            $this->projectFiles?->made($export, $message->getId());
 
             return new GeneratedDocumentBundle($source, $export);
         } catch (\Throwable $e) {

@@ -85,10 +85,11 @@ final readonly class StreamGeneratedFiles
      * always are.
      *
      * @param array<int|string, mixed> $taskFiles metadata['files'] descriptors from the task-plan executor
+     * @param int|null                 $messageId the message the plan answered, so a project chat keeps its files
      *
      * @return list<File>
      */
-    public function persistTaskPlanFiles(array $taskFiles, int $userId, bool $ephemeral = false): array
+    public function persistTaskPlanFiles(array $taskFiles, int $userId, bool $ephemeral = false, ?int $messageId = null): array
     {
         $entities = [];
 
@@ -109,7 +110,7 @@ final readonly class StreamGeneratedFiles
                 $userId,
                 $relativePath,
                 $type,
-                null,
+                $messageId,
                 null,
                 ephemeral: $ephemeral,
                 fileText: $sourceText,

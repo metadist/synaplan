@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Project;
+
+use App\Service\Message\WebSearchTopicPolicy;
+
+/**
+ * A chat in a project answers from the project's files before the web.
+ *
+ * The files hold names, sums and plans that are nobody else's business. A
+ * search phrase or a page address that a model writes from them would carry
+ * them to a search engine or a foreign server. So in a project chat the web is
+ * reached only when the person asked for it for this message: the chat toggle,
+ * `/search`, or the request in words.
+ */
+final class ProjectFilesFirst
+{
+    /** Decision-log and result reason. */
+    public const REASON = 'project_files_first';
+
+    /** Result metadata key of a step that was held back. */
+    public const META_HELD_BACK = 'held_back';
+
+    /** What the planner is told, because its rules name the search by word. */
+    public const PLANNER_NOTE = "## This chat belongs to a project\nThe person did not ask for the web in this message. Do not plan `web_search`, whatever a rule above says, and plan `url_fetch` only for an address written in the message. Plan the answer from the project's files. When the answer needs facts from outside, say in the reply that web search can be turned on for a message.";
+
+    /** What a held-back search step hands to the steps after it. */
+    public const NO_SEARCH = 'No web search was run. This chat belongs to a project and answers from the project\'s files. Answer from the files and say that web search can be turned on for a message when outside facts are needed.';
+
+    /** What a held-back page read hands to the steps after it. */
+    public const NO_PAGE = 'No web page was opened. This chat belongs to a project and only opens a page whose address the person wrote in the message. Answer from the project\'s files.';
+
+    /**
+     * True when this turn is a project chat and the person did not ask for the web.
+     *
+     * @param array<string, mixed> $options        the turn's options
+     * @param array<string, mixed> $classification the sorter's result
+     * @param string|null          $messageText    the person's message, when the caller reads requests in words
+     */
+    public static function holds(array $options, array $classification = [], ?string $messageText = null): bool
+    {
+        if (!self::inProject($options)) {
+            return false;
+        }
+
+        return !self::requested($options, $classification)
+            && !WebSearchTopicPolicy::isExplicitSearchRequest($messageText);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    public static function inProject(array $options): bool
+    {
+        return true === ($options[ProjectTurnContext::TURN_OPTION] ?? false);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $classification
+     */
+    private static function requested(array $options, array $classification): bool
+    {
+        return !empty($options['web_search'])
+            || !empty($options['force_web_search'])
+            || !empty($classification['force_web_search']);
+    }
+}

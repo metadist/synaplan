@@ -16,10 +16,12 @@ use App\Service\Message\Effort\EffortReason;
 use App\Service\Message\Effort\EffortVerdict;
 use App\Service\Message\Effort\GateDecision;
 use App\Service\Message\Effort\GateTurn;
+use App\Service\Project\ProjectTurnContext;
 use App\Service\RateLimitService;
 use App\Service\Research\Run\ResearchConfig;
 use App\Service\Research\Run\ResearchDepth;
 use App\Service\Research\Run\ResearchRunService;
+use App\Service\Research\Run\ResearchSources;
 use App\Tests\Unit\Service\Research\Run\ReplaySearch;
 use App\Tests\Unit\Service\Research\Run\ResearchUnitCase;
 use App\Tests\Unit\Service\Research\Run\SilentResearchReport;
@@ -108,6 +110,46 @@ final class AutoResearchGateTest extends ResearchUnitCase
 
         self::assertTrue($decision->startedRun(), 'a folder on the chat is a source');
         self::assertSame(['DESKTOP:42'], $this->store->load((string) $decision->runId)?->knowledgeKeys);
+    }
+
+    public function testAProjectChatResearchesInItsFilesAndStaysOffTheWeb(): void
+    {
+        $gate = $this->gate();
+        $inProject = $this->rated('research', 'comparison') + ['rag_group_key' => 'grp_p1'];
+
+        $decision = $gate->decide($this->message(), $inProject, [ProjectTurnContext::TURN_OPTION => true]);
+
+        self::assertTrue($decision->startedRun());
+        $run = $this->store->load((string) $decision->runId);
+        self::assertNotNull($run);
+        self::assertSame(['grp_p1'], $run->knowledgeKeys);
+        self::assertFalse(ResearchSources::fromStored($run->sourcesOn, ['grp_p1'])->web);
+    }
+
+    public function testAProjectChatResearchesOnTheWebWhenThePersonAsksForIt(): void
+    {
+        $gate = $this->gate();
+        $inProject = $this->rated('research', 'comparison') + ['rag_group_key' => 'grp_p1'];
+
+        $decision = $gate->decide($this->message(), $inProject, [ProjectTurnContext::TURN_OPTION => true, 'web_search' => true]);
+
+        $run = $this->store->load((string) $decision->runId);
+        self::assertNotNull($run);
+        self::assertTrue(ResearchSources::fromStored($run->sourcesOn, ['grp_p1'])->web);
+    }
+
+    public function testAProjectChatResearchesOnTheWebWhenThePersonAsksInWords(): void
+    {
+        $gate = $this->gate();
+        $inProject = $this->rated('research', 'comparison') + ['rag_group_key' => 'grp_p1'];
+        $message = $this->message();
+        $message->setText('Search the web for the current transfer tax in Brandenburg and compare it with our files');
+
+        $decision = $gate->decide($message, $inProject, [ProjectTurnContext::TURN_OPTION => true]);
+
+        $run = $this->store->load((string) $decision->runId);
+        self::assertNotNull($run);
+        self::assertTrue(ResearchSources::fromStored($run->sourcesOn, ['grp_p1'])->web);
     }
 
     public function testAUsedUpBudgetHoldsTheRunBack(): void

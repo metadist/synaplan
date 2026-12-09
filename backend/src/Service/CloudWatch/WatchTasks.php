@@ -7,14 +7,18 @@ namespace App\Service\CloudWatch;
 use App\Entity\CloudWatch;
 use App\Entity\SavedTask;
 use App\Repository\SavedTaskRepository;
+use App\Service\SavedTask\SavedTaskDelivery;
 
 /**
  * The task a watch runs, and putting it back when the watch stops.
  */
 final readonly class WatchTasks
 {
+    private SavedTaskDelivery $delivery;
+
     public function __construct(private SavedTaskRepository $tasks)
     {
+        $this->delivery = new SavedTaskDelivery();
     }
 
     /** @return list<array{id: int, name: string}> */
@@ -40,7 +44,33 @@ final readonly class WatchTasks
 
     public function bind(SavedTask $task, int $watchId): void
     {
-        $task->setTrigger(SavedTask::TRIGGER_FILE_EVENT, ['watch_id' => $watchId]);
+        $task->setTrigger(SavedTask::TRIGGER_FILE_EVENT, $this->delivery->keepChoice($task, ['watch_id' => $watchId]));
+    }
+
+    /**
+     * Why a watch can no longer start its task: the task was deleted
+     * (`task_gone`), or its owner gave it a schedule or another trigger, so
+     * it no longer runs for this watch (`by_owner`). Null while it still can.
+     */
+    public function lostReason(CloudWatch $watch): ?string
+    {
+        $taskId = $watch->getTaskId();
+        if (null === $taskId) {
+            return null;
+        }
+        $task = $this->tasks->findByIdAndOwner($taskId, $watch->getOwnerId());
+        if (!$task instanceof SavedTask) {
+            return CloudWatch::REASON_TASK_GONE;
+        }
+        if (CloudWatch::PRESET_TASK !== $watch->getPreset()) {
+            return null;
+        }
+        $boundTo = $task->getTriggerConfig()['watch_id'] ?? null;
+        if (SavedTask::TRIGGER_FILE_EVENT !== $task->getTriggerType() || !is_numeric($boundTo) || (int) $boundTo !== $watch->getId()) {
+            return CloudWatch::REASON_BY_OWNER;
+        }
+
+        return null;
     }
 
     public function release(CloudWatch $watch): void
@@ -54,7 +84,7 @@ final readonly class WatchTasks
             return;
         }
         if (CloudWatch::PRESET_TASK === $watch->getPreset()) {
-            $task->setTrigger(SavedTask::TRIGGER_MANUAL, null);
+            $task->setTrigger(SavedTask::TRIGGER_MANUAL, $this->delivery->keepChoice($task, null));
 
             return;
         }

@@ -19,7 +19,7 @@ final readonly class ProjectChatMembership
 
     public function __construct(
         private ProjectService $projects,
-        private ProjectsConfig $config,
+        private ProjectsAccess $access,
         private ChatRepository $chats,
     ) {
     }
@@ -51,7 +51,7 @@ final readonly class ProjectChatMembership
 
             return;
         }
-        if (!$this->config->isEnabled()) {
+        if (!$this->access->allowsOwner($chat->getUserId())) {
             throw ProjectException::notFound('Project');
         }
         if (Chat::SOURCE_WEB !== $chat->getSource()) {

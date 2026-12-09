@@ -1727,7 +1727,8 @@ final class RunnersTest extends TestCase
         $result = $runner->run($node, $this->context($this->message('make a doc')));
 
         self::assertFalse($result->isSuccessful());
-        self::assertStringContainsString('no file', (string) $result->error);
+        self::assertSame('I could not create the document: the AI model did not return a usable file. Please try again.', $result->error);
+        self::assertStringNotContainsString('llm error', (string) $result->error);
     }
 
     /**

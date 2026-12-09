@@ -174,11 +174,21 @@ for (const tabId of AI_TAB_IDS) {
 }
 
 const systemSectionHome = new Map<string, string>()
+/** Tab ids System configuration shows by name, and the backend tabs behind them. */
+const systemTabIds = new Set<string>()
 for (const group of SYSTEM_CONFIG_GROUPS) {
   for (const tab of group.tabs) {
+    systemTabIds.add(tab.id)
+    if (tab.backendTab) systemTabIds.add(tab.backendTab)
     for (const ref of tab.sections ?? []) systemSectionHome.set(sectionKey(ref), tab.id)
   }
 }
+
+/**
+ * A backend tab no topic claims shows under "More settings" with this prefix:
+ * backend tab `outbound` is the page's tab `more_outbound`.
+ */
+export const FALLBACK_TAB_PREFIX = 'more_'
 
 /**
  * Backend tabs that no longer exist as a tab of their own. A bookmark that
@@ -200,6 +210,8 @@ export interface OperateSettingsTarget {
  * Resolves a System configuration deep link written against the backend tab
  * ids (`/admin/config?tab=processing&section=docling`) to the page and tab
  * that shows it now. Returns null when the link already points at its home.
+ * A backend tab this map does not know (Smart Search links `tab=outbound`)
+ * goes to its tab under "More settings".
  */
 export function resolveConfigDeepLink(
   tab: string | undefined,
@@ -215,7 +227,10 @@ export function resolveConfigDeepLink(
     if (systemTab && systemTab !== tab) return { path: SYSTEM_CONFIG_PATH, tab: systemTab }
   }
 
-  return RETIRED_CONFIG_TAB_HOME[tab] ?? null
+  const retired = RETIRED_CONFIG_TAB_HOME[tab]
+  if (retired) return retired
+  if (systemTabIds.has(tab) || tab.startsWith(FALLBACK_TAB_PREFIX)) return null
+  return { path: SYSTEM_CONFIG_PATH, tab: `${FALLBACK_TAB_PREFIX}${tab}` }
 }
 
 /** AI infrastructure tab ids used before the topic regrouping. */

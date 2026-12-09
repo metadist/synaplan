@@ -82,9 +82,7 @@ final readonly class ProjectSourceService
             }
         }
         $this->em->flush();
-        foreach ($changed as [$file, $row]) {
-            $this->queue->added($project, $file, $row);
-        }
+        $this->queue->addedAll($project, $changed);
         $added = [] === $changed ? [] : $this->presenter->presentAll($project, $changed);
 
         $errors = [];
@@ -166,6 +164,14 @@ final readonly class ProjectSourceService
             throw ProjectException::invalid('Only a link, or a file that is unread or could not be read, can be read again');
         }
 
+        $row = $this->rows->record($project, $file, (int) $user->getId());
+        if (ProjectSource::STATE_UNREAD === $state && ProjectSourcePresenter::isFromChat($row)) {
+            // Indexing its own text costs nothing; the reader checks the
+            // budget itself before it has to read a picture or a recording.
+            $this->queue->arrived($project, $file, $row);
+
+            return $this->present($project, $file);
+        }
         $this->indexer->assertBudget($user);
         $result = $this->uploads->describeVectorizeAndSort($file, $user);
         if (!$result['success']) {

@@ -21,6 +21,8 @@ export async function retrieveOidcAccessToken(options: {
   username: string
   password: string
   grantType?: string
+  /** Space separated; the client's default scopes when left out. */
+  scope?: string
 }): Promise<string> {
   const response = await fetch(KEYCLOAK_TOKEN_ENDPOINT, {
     method: 'POST',
@@ -30,6 +32,7 @@ export async function retrieveOidcAccessToken(options: {
       client_id: options.clientId,
       username: options.username,
       password: options.password,
+      ...(options.scope ? { scope: options.scope } : {}),
     }),
   })
 

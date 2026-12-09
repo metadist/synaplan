@@ -3,6 +3,8 @@
 namespace App\Service\File;
 
 use Psr\Log\LoggerInterface;
+use Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -115,13 +117,28 @@ class TikaClient
                     'error' => $lastError,
                 ]);
 
+                if (!$this->isWorthRetrying($e)) {
+                    break;
+                }
+
                 if ($attempt <= $this->tikaRetries && $this->tikaRetryBackoffMs > 0) {
                     usleep($this->tikaRetryBackoffMs * 1000);
                 }
             }
         }
 
-        return [null, ['endpoint' => $this->tikaUrl, 'error' => $lastError]];
+        return [null, ['endpoint' => $this->tikaUrl, 'attempts' => $attempt, 'error' => $lastError]];
+    }
+
+    /**
+     * The same file gets the same answer. A refusal (4xx) or a timeout does
+     * not change on a second try, and every try costs the person waiting for
+     * their upload the full timeout again. A dropped connection or a 5xx can
+     * be Tika restarting, so those are tried again.
+     */
+    private function isWorthRetrying(\Throwable $e): bool
+    {
+        return !$e instanceof ClientExceptionInterface && !$e instanceof TimeoutExceptionInterface;
     }
 
     /**

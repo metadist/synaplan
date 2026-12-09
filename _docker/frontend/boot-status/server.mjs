@@ -19,9 +19,10 @@
  *   - tcp BOOT_STATUS_DB_HOST:3306 ......... database reachability
  *   - BOOT_PHASE_FILE ...................... this container's own phase (npm ci, schemas)
  *   - BOOT_STATUS_COMPANIONS ............... optional building blocks (Qdrant, Centrifugo,
- *                                            Tika, Collabora, TTS) as "id=host:port,..." --
- *                                            a TCP probe per entry tells the page which
- *                                            ones this stack actually runs right now.
+ *                                            Tika, Collabora, TTS, SearXNG, Docling,
+ *                                            file work, meeting notes, live voice) as
+ *                                            "id=host:port,...". A TCP probe per entry
+ *                                            tells the page which ones this stack runs.
  *   - BOOT_STATUS_STACK .................... "minimal" or "standard". The page is shared,
  *                                            and Collabora is opt-in only on the minimal file.
  */

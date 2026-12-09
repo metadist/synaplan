@@ -22,6 +22,7 @@ final readonly class ProjectSourcePresenter
 {
     /** A hand-over to the reader older than this shows as unread again. */
     public const QUEUE_STALE_SECONDS = 6 * 3600;
+    public const SORT_STALE_SECONDS = 600;
 
     public function __construct(
         private FileRepository $files,
@@ -106,6 +107,7 @@ final readonly class ProjectSourcePresenter
                 $failed ? null : MailHead::of($file->getFileType(), $file->getFileText()),
                 $row?->getTakenAt()?->format(\DATE_ATOM),
                 null !== $file->getThumbPath() ? '/api/v1/files/'.$id.'/thumb' : null,
+                $ready && self::isSorting($row),
             ),
         );
     }
@@ -142,18 +144,49 @@ final readonly class ProjectSourcePresenter
     }
 
     /**
+     * A read file is ready: a chat can use it. While the sorter still decides
+     * its group the row says `sorting` for a few minutes, so the list keeps
+     * asking and shows the group when it lands. A sorter that never answers
+     * does not keep the list asking longer, and a row a person placed or
+     * emptied meanwhile stops asking at once: the sorter leaves it alone.
+     */
+    private static function isSorting(?ProjectFile $row): bool
+    {
+        $queuedAt = $row?->getReadQueuedAt();
+
+        return null !== $queuedAt
+            && $queuedAt >= time() - self::SORT_STALE_SECONDS
+            && ProjectFile::BY_AI === $row->getGroupBy()
+            && null === $row->getGroup();
+    }
+
+    /**
      * A picture, film or recording is not read on upload. While it waits for
      * the background reader it shows "Reading…"; when nothing will read it
      * (the budget stopped it, or the hand-over is older than a reader can
      * take) it is `unread` with "Read now", so a row never spins forever.
+     * The same holds for a file a project chat dropped or made: it is
+     * indexed in the background, and when that did not happen it waits
+     * with "Read now".
      */
     public static function isUnread(File $file, ?ProjectFile $row): bool
     {
-        if (!$file->isMedia() || 'uploaded' !== $file->getStatus()) {
+        $media = $file->isMedia() && 'uploaded' === $file->getStatus();
+        if (!$media && !self::waitsFromChat($file, $row)) {
             return false;
         }
         $queuedAt = $row?->getReadQueuedAt();
 
         return null === $queuedAt || $queuedAt < time() - self::QUEUE_STALE_SECONDS;
+    }
+
+    public static function isFromChat(?ProjectFile $row): bool
+    {
+        return null !== $row && \in_array($row->getOrigin(), [ProjectFile::ORIGIN_CHAT, ProjectFile::ORIGIN_MADE], true);
+    }
+
+    private static function waitsFromChat(File $file, ?ProjectFile $row): bool
+    {
+        return self::isFromChat($row) && File::VECTOR_STATE_VECTORIZED !== $file->getVectorState();
     }
 }

@@ -82,7 +82,7 @@
     "@types/node": "26.6.11",
     "@typescript-eslint/eslint-plugin": "8.74.0",
     "@typescript-eslint/parser": "8.74.0",
-    "@vitejs/plugin-vue": "6.1.0",
+    "@vitejs/plugin-vue": "6.1.1",
     "@vitest/ui": "5.1.2",
     "@vue/eslint-config-prettier": "10.2.0",
     "@vue/eslint-config-typescript": "14.9.0",
@@ -96,13 +96,13 @@
     "happy-dom": "21.0.4",
     "openapi-zod-client": "1.18.3",
     "postcss": "8.5.34",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "tailwindcss": "4.3.5",
     "terser": "5.51.4",
     "typescript": "6.0.3",
     "vite": "8.4.1",
     "vitest": "5.1.2",
-    "vue-tsc": "3.3.14"
+    "vue-tsc": "3.4.0"
   },
   "overrides": {
     "minimatch": "11.0.10"

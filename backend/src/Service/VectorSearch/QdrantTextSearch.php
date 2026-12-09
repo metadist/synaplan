@@ -125,16 +125,23 @@ final class QdrantTextSearch
     }
 
     /**
-     * Words as the index stores them: lowercase, split on anything that is
-     * not a letter or digit, inside the index token length.
+     * Words as the index stores them: split on anything that is not a letter
+     * or digit, then lowercase, inside the index token length.
+     *
+     * The Turkish capital dotted I (U+0130) stays as it is. Qdrant splits a
+     * word before it lowercases it, and lowercases "İ" to "i" plus a combining
+     * dot, so "İstanbul" is stored with that dot. A word sent with the dot is
+     * split at it again and finds nothing; sent with "İ", Qdrant lowercases it
+     * the same way as the stored text.
      *
      * @return list<string>
      */
     public static function tokens(string $query): array
     {
-        $parts = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($query)) ?: [];
+        $parts = preg_split('/[^\p{L}\p{N}]+/u', mb_scrub($query)) ?: [];
         $tokens = [];
         foreach ($parts as $part) {
+            $part = implode('İ', array_map(mb_strtolower(...), explode('İ', $part)));
             $length = mb_strlen($part);
             if ($length >= self::MIN_TOKEN_LEN && $length <= self::MAX_TOKEN_LEN) {
                 $tokens[$part] = $part;

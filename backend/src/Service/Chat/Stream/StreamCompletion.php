@@ -8,6 +8,7 @@ use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\ProviderTranscriptCapture;
 use App\Service\Chat\Run\ChatRun;
 use App\Service\Chat\Run\ChatRunRecorder;
+use App\Service\Project\File\ProjectChatFullNotice;
 use App\Service\Realtime\SseWriter;
 use App\Service\Widget\WidgetSessionService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -103,6 +104,12 @@ final readonly class StreamCompletion
             $event->set('providerMessages', $transcript);
         }
 
+        // A file the turn made may have found the project full only now. The
+        // request of a continuation is hidden, so its answer takes the mark.
+        if (null !== $state->continued && ProjectChatFullNotice::handOver($state->incoming, $reply->outgoing)) {
+            $this->entityManager->flush();
+        }
+        ProjectChatFullNotice::announce($sse, null !== $state->continued ? $reply->outgoing : $state->incoming);
         $sse->send('complete', $event->data());
         $run?->finish(ChatRun::STATUS_COMPLETE, $reply->outgoing->getId());
 

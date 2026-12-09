@@ -8,7 +8,9 @@ use App\Entity\RevectorizeRun;
 use App\Entity\User;
 use App\Repository\RevectorizeRunRepository;
 use App\Service\SmartSearch\Index\BackfillTracker;
+use App\Service\SmartSearch\Provider\IndexHitResolver;
 use Psr\Log\LoggerInterface;
+use Random\Randomizer;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 /**
@@ -30,6 +32,13 @@ final readonly class SmartSearchService
      */
     private const TIME_BUDGET_MS = 1500;
 
+    /**
+     * Owners of shared items whose first build one search checks. More are
+     * sampled, so a search cannot queue hundreds of full builds at once on
+     * the queue that also sends sign-in mails; later searches check the rest.
+     */
+    private const MAX_OWNER_CHECKS = 20;
+
     /** @var list<SearchProviderInterface> */
     private array $providers;
 
@@ -40,6 +49,7 @@ final readonly class SmartSearchService
         #[AutowireIterator('app.smart_search.provider')]
         iterable $providers,
         private BackfillTracker $backfill,
+        private IndexHitResolver $resolver,
         private QueryVectorsFactory $vectors,
         private RevectorizeRunRepository $runs,
         private LoggerInterface $logger,
@@ -57,12 +67,15 @@ final readonly class SmartSearchService
         $kinds = null === $kinds ? self::KINDS : array_values(array_intersect(self::KINDS, $kinds));
         $limit = max(1, min(self::MAX_LIMIT, $limit));
         $userId = (int) $user->getId();
-        $request = new SearchRequest($user, $query, $kinds, $limit, $this->vectors->create($user, $query));
+        $started = hrtime(true);
+        $shared = $this->sharedItems($userId, $kinds);
+        $request = new SearchRequest($user, $query, $kinds, $limit, $this->vectors->create($user, $query), $shared);
+        // `indexing` reports the user's own build only, not their owners'.
         $indexing = $this->backfill->ensure($userId) || $this->reembedding();
+        $this->ensureOwnersBuilt($shared->ownerIds);
 
         $lists = [];
         $degraded = [];
-        $started = hrtime(true);
         foreach ($this->providers as $provider) {
             if ($this->elapsedMs($started) > self::TIME_BUDGET_MS) {
                 $degraded[] = $provider->name();
@@ -87,6 +100,39 @@ final readonly class SmartSearchService
             degraded: $degraded,
             indexing: $indexing,
         );
+    }
+
+    /**
+     * Looked up once per search and read by every index provider. A failure
+     * only drops the shared items: the user still finds their own.
+     *
+     * @param list<string> $kinds
+     */
+    private function sharedItems(int $userId, array $kinds): SharedItems
+    {
+        try {
+            return $this->resolver->sharedItems($userId, $kinds);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Smart Search shared items lookup failed', ['user_id' => $userId, 'error' => $e->getMessage()]);
+
+            return new SharedItems();
+        }
+    }
+
+    /**
+     * Shared items are found in their owners' rows, so an owner who never
+     * searched needs the first full build too.
+     *
+     * @param list<int> $ownerIds
+     */
+    private function ensureOwnersBuilt(array $ownerIds): void
+    {
+        if (count($ownerIds) > self::MAX_OWNER_CHECKS) {
+            $ownerIds = array_slice((new Randomizer())->shuffleArray($ownerIds), 0, self::MAX_OWNER_CHECKS);
+        }
+        foreach ($ownerIds as $ownerId) {
+            $this->backfill->ensure($ownerId);
+        }
     }
 
     /** A search model switch re-embeds every row; meaning matches are partial until it ends. */

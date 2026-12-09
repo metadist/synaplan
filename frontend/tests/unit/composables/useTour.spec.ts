@@ -33,19 +33,29 @@ vi.mock('@/services/api/httpClient', () => ({
 }))
 
 vi.mock('@/tours', () => ({
-  getTour: (id: string) =>
-    id === 'demo'
-      ? {
-          id: 'demo',
-          steps: [{ target: 'missing', stepKey: 'missing' }, { stepKey: 'intro' }],
-        }
-      : undefined,
+  getTour: (id: string) => {
+    if (id === 'demo') {
+      return { id, steps: [{ target: 'missing', stepKey: 'missing' }, { stepKey: 'intro' }] }
+    }
+    if (id === 'late') return { id, steps: [{ target: 'late', stepKey: 'late' }] }
+    return undefined
+  },
 }))
 
 import { useTour } from '@/composables/useTour'
 
+function addTarget(name: string): void {
+  const element = document.createElement('div')
+  element.dataset.tour = name
+  document.body.append(element)
+}
+
+/** Lets an automatic start run up to the point where it waits for its target. */
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
 describe('useTour', () => {
   beforeEach(() => {
+    document.body.innerHTML = ''
     localStorage.clear()
     driveSpy.mockReset()
     destroySpy.mockReset()
@@ -87,6 +97,67 @@ describe('useTour', () => {
     expect(JSON.parse(localStorage.getItem('synaplan.toursSeen') ?? '[]')).toEqual(['demo'])
     expect(useTour().startTour('demo')).toBe(true)
     lastConfig?.onDestroyStarted?.()
+  })
+
+  it('ends the running tour as the close button does, so another can start', () => {
+    useTour().startTour('demo')
+
+    useTour().endPageTour()
+
+    expect(destroySpy).toHaveBeenCalledOnce()
+    expect(useTour().activeTour.value).toBeNull()
+    expect(JSON.parse(localStorage.getItem('synaplan.toursSeen') ?? '[]')).toEqual(['demo'])
+    expect(useTour().startTour('demo')).toBe(true)
+    lastConfig?.onDestroyStarted?.()
+  })
+
+  it('does nothing when the page is left with no tour running', () => {
+    useTour().endPageTour()
+
+    expect(destroySpy).not.toHaveBeenCalled()
+    expect(localStorage.getItem('synaplan.toursSeen')).toBeNull()
+  })
+
+  it('starts an automatic tour once its target appears', async () => {
+    const start = useTour().maybeAutoStart('late')
+    await settle()
+
+    addTarget('late')
+    await start
+
+    expect(driveSpy).toHaveBeenCalledOnce()
+    lastConfig?.onDestroyStarted?.()
+  })
+
+  it('drops an automatic start whose page is left while the account loads', async () => {
+    authenticated = true
+    addTarget('late')
+    let answer: (value: unknown) => void = () => {}
+    httpClient.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    )
+    const start = useTour().maybeAutoStart('late')
+
+    useTour().endPageTour()
+    answer({ profile: { toursSeen: [] } })
+    await start
+
+    expect(driveSpy).not.toHaveBeenCalled()
+    expect(useTour().activeTour.value).toBeNull()
+  })
+
+  it('drops an automatic start whose page is left while it waits for its target', async () => {
+    const start = useTour().maybeAutoStart('late')
+    await settle()
+
+    useTour().endPageTour()
+    addTarget('late')
+    await start
+
+    expect(driveSpy).not.toHaveBeenCalled()
+    expect(JSON.parse(localStorage.getItem('synaplan.toursSeen') ?? '[]')).toEqual([])
   })
 
   it('refuses an unknown tour', () => {

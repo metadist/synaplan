@@ -51,7 +51,7 @@ docker compose restart worker
 
 ### The `worker` service (async jobs)
 
-Async jobs — chat `ProcessMessageCommand`, re-vectorization, plugin installs, widget crawling, and the background media-render advancer (`AdvanceMediaJobCommand`) — run in the dedicated `worker` container, which consumes the Redis Streams transports (`async_ai_high`, `async_extract`, `async_index`) via `messenger:consume`. Without it, queued work never executes and the UI hangs on any "running in background" flow (including async video generation).
+Async jobs — chat `ProcessMessageCommand`, re-vectorization, plugin installs, widget crawling, and the background media-render advancer (`AdvanceMediaJobCommand`) — run in the dedicated `worker` container, which consumes the Redis Streams transports (`async_ai_high`, `async_extract`, `async_index`, `async_project_files`, `async_project_files_bulk`) via `messenger:consume`. Without it, queued work never executes and the UI hangs on any "running in background" flow (including async video generation).
 
 The worker boot script (`docker-compose.yml`) is **fail-fast**:
 
@@ -237,8 +237,8 @@ For `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`: a person signed in to Synaplan
 through Keycloak asks in the chat and Synaplan looks into their OpenCloud,
 without a second sign-in. The `opencloud` profile adds an OpenCloud and its
 MCP server ([opencloud-mcp](https://github.com/opencloud-eu/opencloud-mcp),
-built from the branch of its pull request 20: Keycloak needs a version after
-0.2.0, the search with aggregations needs that branch) to the Keycloak of the
+built from a commit of its main branch: Keycloak needs a version after 0.2.0
+that takes a token naming its client, opencloud-eu/opencloud-mcp#38) to the Keycloak of the
 `oidc` profile:
 
 ```bash
@@ -246,8 +246,14 @@ docker compose --profile oidc --profile opencloud up -d --build \
   keycloak_certs keycloak keycloak_setup opencloud opencloud-mcp
 ```
 
-`keycloak_setup` creates the client `opencloud-mcp` and two audience mappers
-on Synaplan's client; a realm from before does not have them, so remove the
+`keycloak_setup` creates the client `opencloud-mcp` and sets the realm up
+strictly, like a production one: no audience mappers for the MCP server, and
+no client that sees every role of a person (Full Scope Allowed off for
+Synaplan's client, OpenCloud's and the MCP server's). The roles
+`opencloud/user` and `opencloud-mcp/user` (default roles here) reach a client
+through the client scopes `opencloud` and `opencloud-mcp`, and Keycloak names
+their clients as audiences by them. OpenCloud takes only tokens for itself
+(`PROXY_OIDC_AUDIENCES`). A realm from before has none of this, so remove the
 Keycloak container first. Then, besides the OIDC lines above, in
 `backend/.env`, followed by `docker compose up -d backend worker scheduler`:
 
@@ -328,7 +334,7 @@ The backend uses **Redis** (`redis` service in Compose) as the canonical cross-n
 | Symfony Cache (`cache.app` + `cache.provider_status` / `cache.model_config` / `cache.user_config`) | `backend/config/packages/cache.yaml` | A node-local filesystem cache silently desyncs when ≥3 backend nodes are behind a load balancer (production setup). Redis keeps Stripe idempotency, WhatsApp dedupe, JWKS, CircuitBreaker, etc. consistent across the cluster. |
 | **Native PHP sessions** (`Symfony\Component\HttpFoundation\Session\Storage\Handler\RedisSessionHandler`) | `backend/config/packages/framework.yaml` + `backend/config/services.yaml` | File-based sessions force sticky routing or silently log users out as they bounce between backend nodes. Prefix `synaplan_sess_`, TTL 7 days. |
 | `LOCK_DSN` (cron-style commands, WhatsApp dedupe) | `backend/.env.example` | Cluster-wide mutex; `flock` would only synchronise one node. |
-| **Async Messenger** transports (`async_ai_high`, `async_extract`, `async_index`, `failed`) | `backend/config/packages/messenger.yaml` | Redis Streams give blocking consumers + at-least-once delivery without amplifying writes across the Galera cluster. |
+| **Async Messenger** transports (`async_ai_high`, `async_extract`, `async_index`, `async_project_files`, `async_project_files_bulk`, `failed`) | `backend/config/packages/messenger.yaml` | Redis Streams give blocking consumers + at-least-once delivery without amplifying writes across the Galera cluster. |
 | Centrifugo realtime engine (logical separation through Centrifugo's own key prefix) | `_docker/centrifugo/config.json` | Cross-node WebSocket fan-out. |
 | **Embedding cache** (`AiFacade::embed()` and `AiFacade::embedBatch()` share `embed.v1.*` keys, TTL 7 days) | `backend/src/AI/Service/AiFacade.php` | Same `(text, provider, model)` tuple is deterministic. `embedBatch()` looks up every input text individually against the same pool, sends only the misses to the provider as one batch call, and writes the new vectors back so a later `embed()` (or another batch) reuses them. The fallback path is intentionally NOT cached under the primary key — different model spaces must never mix. |
 
@@ -386,6 +392,12 @@ make test
 # Security audit
 make audit
 ```
+
+The bundled plugins are inside this gate. For a change under `plugins/`,
+`make ci-local` runs php-cs-fixer, PHPStan and PHPUnit (`backend/tests/Plugin/`)
+on their PHP, and ESLint, Prettier and the locale parity test on their
+JavaScript, as CI does. [`plugins/README.md`](../plugins/README.md#checks-and-tests)
+names the CI job for each check.
 
 ---
 

@@ -2,7 +2,7 @@
   <div data-testid="section-users" data-tour="admin-users">
     <div class="surface-card rounded-lg p-4 mb-6">
       <div class="flex gap-4 flex-wrap">
-        <div class="flex-1 min-w-[300px]">
+        <div class="flex-1 min-w-0 sm:min-w-[300px]">
           <input
             v-model="userSearch"
             type="text"

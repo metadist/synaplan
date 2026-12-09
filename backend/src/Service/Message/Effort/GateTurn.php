@@ -13,7 +13,8 @@ namespace App\Service\Message\Effort;
 final readonly class GateTurn
 {
     /**
-     * @param list<array{role: string, text: string}> $turns earlier turns for the brief, newest last
+     * @param list<array{role: string, text: string}> $turns     earlier turns for the brief, newest last
+     * @param bool                                    $filesOnly the run reads the folder and stays off the web
      */
     public function __construct(
         public string $question,
@@ -24,6 +25,7 @@ final readonly class GateTurn
         public ?int $chatId,
         public ?int $assistantId,
         public string $idempotencyKey,
+        public bool $filesOnly = false,
     ) {
     }
 }

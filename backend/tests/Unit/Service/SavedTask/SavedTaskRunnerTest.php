@@ -20,10 +20,12 @@ use App\Service\Message\MessageProcessor;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskRunner;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\SecurityBundle\Security;
 
 final class SavedTaskRunnerTest extends TestCase
@@ -89,7 +91,7 @@ final class SavedTaskRunnerTest extends TestCase
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
             $this->createStub(GeneratedFileRegistrar::class),
-            $this->createStub(InternalEmailService::class),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
             $this->createStub(LoggerInterface::class),
         );
 
@@ -215,7 +217,7 @@ final class SavedTaskRunnerTest extends TestCase
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
             $registrar,
-            $this->createStub(InternalEmailService::class),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
             $this->createStub(LoggerInterface::class),
         );
 
@@ -349,7 +351,7 @@ final class SavedTaskRunnerTest extends TestCase
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
             $this->createStub(GeneratedFileRegistrar::class),
-            $this->createStub(InternalEmailService::class),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
             $this->createStub(LoggerInterface::class),
         );
 
@@ -425,7 +427,7 @@ final class SavedTaskRunnerTest extends TestCase
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
             $this->createStub(GeneratedFileRegistrar::class),
-            $this->createStub(InternalEmailService::class),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
             $this->createStub(LoggerInterface::class),
         );
 
@@ -492,7 +494,7 @@ final class SavedTaskRunnerTest extends TestCase
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
             $this->createStub(GeneratedFileRegistrar::class),
-            $this->createStub(InternalEmailService::class),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
             $this->createStub(LoggerInterface::class),
         );
 

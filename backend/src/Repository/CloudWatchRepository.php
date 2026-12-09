@@ -41,12 +41,17 @@ class CloudWatchRepository extends ServiceEntityRepository
             ->setParameter('owner', $ownerId)
             ->getQuery()
             ->getArrayResult();
-        $ids = [];
         foreach ($rows as $row) {
-            $id = (int) $row['id'];
-            $ids[] = $id;
-            $this->remember((string) $row['instanceId'], $id, $this->nextRevision((string) $row['instanceId']));
+            $this->remember((string) $row['instanceId'], (int) $row['id'], $this->nextRevision((string) $row['instanceId']));
         }
+        // The items of every watch go, also of a watch whose cloud link is
+        // already gone and so has no instance to record its removal for.
+        $ids = array_map('intval', array_column($this->createQueryBuilder('w')
+            ->select('w.id')
+            ->where('w.ownerId = :owner')
+            ->setParameter('owner', $ownerId)
+            ->getQuery()
+            ->getArrayResult(), 'id'));
         if ([] !== $ids) {
             $this->getEntityManager()->createQueryBuilder()
                 ->delete(CloudWatchItem::class, 'i')

@@ -52,16 +52,18 @@ export class LocalSearchIndex {
    * Returns doc ids ordered by relevance. Falls back to OR when AND finds
    * nothing, but then at least half of the words must match: otherwise a
    * sentence lists every command that shares one fuzzy word with it.
+   * `accept` limits the search to some docs before the result cap applies.
    */
-  search(query: string): Array<{ id: string; score: number }> {
+  search(query: string, accept?: (id: string) => boolean): Array<{ id: string; score: number }> {
     const trimmed = query.trim()
     if (trimmed === '') return []
-    let hits = this.index.search(trimmed)
+    const filter = accept ? (hit: { id: unknown }) => accept(String(hit.id)) : undefined
+    let hits = this.index.search(trimmed, { filter })
     if (hits.length === 0) {
       const words = new Set(MiniSearch.getDefault('tokenize')(trimmed).filter(Boolean)).size
       const needed = Math.ceil(words / 2)
       hits = this.index
-        .search(trimmed, { combineWith: 'OR' })
+        .search(trimmed, { combineWith: 'OR', filter })
         .filter((hit) => hit.queryTerms.length >= needed)
     }
     return hits.slice(0, MAX_LOCAL_RESULTS).map((hit) => ({ id: String(hit.id), score: hit.score }))

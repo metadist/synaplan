@@ -64,7 +64,7 @@ export default defineConfig({
           ],
         },
       },
-      grepInvert: /@oidc-redirect|@noci|@visual|@ollama|@minimal|@busy/,
+      grepInvert: /@oidc-redirect|@noci|@visual|@ollama|@minimal|@busy|@opencloud/,
     },
     {
       name: 'firefox',
@@ -130,6 +130,19 @@ export default defineConfig({
         },
       },
       grep: /@ollama/,
+    },
+    {
+      // OpenCloud and its MCP server, from docker-compose.test.opencloud.yml
+      // with the oidc and opencloud profiles: a stack no other job starts, so
+      // the tests get their own project and CI job.
+      name: 'chromium-opencloud',
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: {
+          args: ['--disable-features=LocalNetworkAccessChecks'],
+        },
+      },
+      grep: /@opencloud/,
     },
     {
       // Mobile viewport for the layout UI guard only — functional specs are

@@ -570,6 +570,7 @@ import type { LiveVoiceStageState } from '@/services/liveVoice/orb'
 import { liveStatusKeys } from '@/services/liveVoice/status'
 import LiveVoiceConsentDialog from '@/components/chat/LiveVoiceConsentDialog.vue'
 import { speechFailureMessageKey } from '@/utils/speechFailure'
+import { partialReadNotice } from '@/utils/partialRead'
 import { WebSpeechService, isWebSpeechSupported } from '@/services/webSpeechService'
 import { useConfigStore } from '@/stores/config'
 import { useI18n } from 'vue-i18n'
@@ -802,6 +803,8 @@ const selectedGroupLabel = computed(() => {
 })
 
 const SILENCE_TIMEOUT_MS = 4000
+/** A partial read is two sentences the person must not miss; the default toast is gone too fast. */
+const PARTIAL_READ_NOTICE_MS = 10000
 const silenceTimer = ref<ReturnType<typeof setTimeout> | null>(null)
 const autoSendPending = ref(false)
 
@@ -1827,6 +1830,13 @@ const uploadFiles = async (files: File[]) => {
       const index = uploadedFiles.value.findIndex((f) => f.name === file.name && f.processing)
       const previous = index === -1 ? undefined : uploadedFiles.value[index]
       if (previous) uploadedFiles.value[index] = readyUploadedFile(previous, result)
+
+      // The file stays attached: part of it was read. Say so now, before the
+      // person asks about pages the answer cannot cover.
+      if (result.extraction_quality === 'partial') {
+        const notice = partialReadNotice(result.filename, result.extraction_coverage)
+        warning(t(notice.key, notice.params), PARTIAL_READ_NOTICE_MS)
+      }
 
       if (result.text) {
         const preview = result.text.substring(0, 50) + (result.text.length > 50 ? '...' : '')

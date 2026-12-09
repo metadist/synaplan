@@ -11,21 +11,20 @@ use App\Entity\User;
 use App\Message\ProcessProjectFile;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
-use App\Service\File\Mail\MailFilesConfig;
 use App\Service\Project\ProjectException;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Hands project files to the background unit ({@see ProcessProjectFile}):
- * a picture, film or recording that waits unread is read there. There is no
- * count per drop; the person's rate limit and budget are the brake (§0 #146).
+ * a file that was just read is sorted, a picture, film or recording that
+ * waits unread is read first. There is no count per drop; the person's
+ * rate limit and budget are the brake (§0 #146).
  */
 final readonly class ProjectFileQueue
 {
     public function __construct(
-        private MessageBusInterface $bus,
+        private ProjectFileLane $lane,
         private ProjectFileRepository $rows,
         private FileRepository $files,
         private RateLimitService $rates,
@@ -37,8 +36,10 @@ final readonly class ProjectFileQueue
     /**
      * After a file was added or read. A picture, film or recording that
      * waits unread goes to the background reader and its row says
-     * "Reading…". A mail that was read gets a unit too, so its attachments
-     * find their rows. Any other file needs nothing here.
+     * "Reading…". A read file the sorter will place is marked too, so the
+     * list keeps asking until the group lands. A file that is neither read
+     * nor waiting to be read (it failed, or is still being read in the
+     * request) is left alone.
      */
     public function added(Project $project, File $file, ?ProjectFile $row = null): void
     {
@@ -46,13 +47,43 @@ final readonly class ProjectFileQueue
         if (!$row instanceof ProjectFile) {
             return;
         }
-        if (ProjectSourcePresenter::isUnread($file, $row)) {
-            $row->setReadQueuedAt(time());
-            $this->em->flush();
-        } elseif (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState() || !MailFilesConfig::isMailExtension($file->getFileType())) {
-            return;
+        $this->addedAll($project, [[$file, $row]]);
+    }
+
+    /**
+     * {@see added()} for the files of one drop. Every row is marked and
+     * stored before the first hand-over, so the unit that runs first
+     * already sees the whole drop waiting and sorts it in one call.
+     *
+     * @param list<array{File, ProjectFile}> $drop
+     */
+    public function addedAll(Project $project, array $drop): void
+    {
+        $handOver = [];
+        foreach ($drop as [$file, $row]) {
+            if (ProjectSourcePresenter::isUnread($file, $row)) {
+                $row->setReadQueuedAt(time());
+            } elseif (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
+                continue;
+            } elseif (ProjectFile::BY_AI === $row->getGroupBy() && null === $row->getGroup() && null === $row->getParentFileId()) {
+                $row->setReadQueuedAt(time());
+            }
+            $handOver[] = (int) $file->getId();
         }
-        $this->bus->dispatch(new ProcessProjectFile((int) $project->getId(), (int) $file->getId()));
+        $this->em->flush();
+        $this->lane->handOver((int) $project->getId(), $handOver);
+    }
+
+    /**
+     * A file a project chat dropped or made ({@see ProjectFileIntake}). It
+     * goes to the background unit whatever its state: the unit indexes it
+     * under the project's folder first, then sorts it.
+     */
+    public function arrived(Project $project, File $file, ProjectFile $row): void
+    {
+        $row->setReadQueuedAt(time());
+        $this->em->flush();
+        $this->lane->handOver((int) $project->getId(), [(int) $file->getId()]);
     }
 
     /**
@@ -79,9 +110,7 @@ final readonly class ProjectFileQueue
             }
         }
         $this->em->flush();
-        foreach ($queued as $fileId) {
-            $this->bus->dispatch(new ProcessProjectFile((int) $project->getId(), $fileId));
-        }
+        $this->lane->handOver((int) $project->getId(), $queued);
 
         return \count($queued);
     }

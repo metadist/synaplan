@@ -8,6 +8,7 @@
         @click.self="cancel"
       >
         <div
+          ref="panelRef"
           class="surface-card max-w-md w-full rounded-xl shadow-2xl overflow-hidden"
           data-testid="modal-confirm"
           @click.stop
@@ -106,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount } from 'vue'
+import { onMounted, onBeforeUnmount, ref } from 'vue'
 
 interface Props {
   isOpen: boolean
@@ -130,12 +131,29 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
-const confirm = () => emit('confirm')
-const cancel = () => emit('cancel')
+const panelRef = ref<HTMLElement | null>(null)
+
+// The buttons stay clickable during the leave transition; a second click of a
+// double click lands there and must not confirm the same delete again.
+const confirm = () => {
+  if (props.isOpen) emit('confirm')
+}
+const cancel = () => {
+  if (props.isOpen) emit('cancel')
+}
 
 const handleKeydown = (event: KeyboardEvent) => {
   if (!props.isOpen) return
   if (event.key === 'Enter') {
+    // A held Enter that opened the dialog must not confirm it too; an
+    // auto-repeat press is never a deliberate answer.
+    if (event.repeat) {
+      event.preventDefault()
+      return
+    }
+    // A focused dialog button (Cancel) clicks itself on Enter.
+    const target = event.target
+    if (target instanceof HTMLButtonElement && panelRef.value?.contains(target)) return
     event.preventDefault()
     confirm()
   }

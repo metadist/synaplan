@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\Agent;
 use App\Entity\SavedTask;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Types\Types;
@@ -92,12 +93,15 @@ class SavedTaskRepository extends ServiceEntityRepository
     public function findDueScheduled(int $limit, \DateTimeImmutable $now): array
     {
         return $this->createQueryBuilder('t')
+            ->leftJoin(Agent::class, 'agent', 'WITH', 'agent.promptId = t.promptId AND agent.ownerId = t.ownerId')
             ->where('t.enabled = true')
             ->andWhere('t.triggerType = :type')
             ->andWhere('t.nextRunAt IS NOT NULL')
             ->andWhere('t.nextRunAt <= :now')
+            ->andWhere('agent.id IS NULL OR agent.status <> :pausedAgent')
             ->setParameter('type', SavedTask::TRIGGER_SCHEDULE)
             ->setParameter('now', $now, Types::DATETIME_IMMUTABLE)
+            ->setParameter('pausedAgent', Agent::STATUS_PAUSED)
             ->orderBy('t.nextRunAt', 'ASC')
             ->setMaxResults($limit)
             ->getQuery()

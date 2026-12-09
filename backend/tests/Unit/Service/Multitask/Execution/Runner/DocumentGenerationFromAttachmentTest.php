@@ -11,6 +11,7 @@ use App\Service\File\GeneratedDocumentStore;
 use App\Service\File\UnreadSourceGuard;
 use App\Service\Message\Handler\ChatHandler;
 use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\Recovery\ModelFallbackRunner;
 use App\Service\Multitask\Execution\Runner\DocumentGenerationRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
@@ -67,6 +68,23 @@ final class DocumentGenerationFromAttachmentTest extends TestCase
         self::assertSame('The attached document has no readable text, so no new file was created.', $result->error);
     }
 
+    public function testAFileThatCannotBeWrittenIsNotBlamedOnAModel(): void
+    {
+        $handler = $this->createMock(ChatHandler::class);
+        $handler->expects($this->never())->method('handle');
+        $documents = $this->createStub(GeneratedDocumentStore::class);
+        $documents->method('store')->willReturn(null);
+
+        $result = $this->runner($handler, $documents)->run(
+            new TaskNode('n1', Capability::DocumentGeneration, [], ['prompt' => self::SCAN]),
+            new NodeContext($this->message(self::SCAN, str_repeat("1. Frage zur Anamnese? Ja / Nein\n", 80)), [], 1, ['language' => 'de']),
+        );
+
+        self::assertFalse($result->isSuccessful());
+        self::assertSame('Ich konnte das Dokument nicht erstellen: Bei uns ist etwas schiefgegangen. Bitte versuche es noch einmal.', $result->error);
+        self::assertFalse($result->metadata[ModelFallbackRunner::META_FAILURE]['retryable']);
+    }
+
     public function testAProviderTimeoutDoesNotNameTheProvider(): void
     {
         $handler = $this->createMock(ChatHandler::class);
@@ -80,7 +98,11 @@ final class DocumentGenerationFromAttachmentTest extends TestCase
         );
 
         self::assertFalse($result->isSuccessful());
-        self::assertSame('document_generation failed: it took too long', $result->error);
+        self::assertSame(
+            'Ich konnte das Dokument nicht erstellen: Das KI-Modell hat nicht rechtzeitig geantwortet. Bitte versuche es in ein paar Minuten noch einmal.',
+            $result->error,
+        );
+        self::assertStringNotContainsString('Google', (string) $result->error);
         self::assertStringNotContainsString('http', (string) $result->error);
     }
 

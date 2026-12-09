@@ -375,6 +375,14 @@ final readonly class AgentService
 
             return;
         }
+        if (Agent::STATUS_PAUSED === $status) {
+            if (!$agent->isPublished()) {
+                $this->failField('status', 'Only a published assistant can be paused');
+            }
+            $agent->setStatus(Agent::STATUS_PAUSED);
+
+            return;
+        }
         if (Agent::STATUS_PUBLISHED === $status) {
             if (!$agent->hasPublishedVersion()) {
                 $this->failField('status', 'This assistant has no published version');
@@ -384,7 +392,7 @@ final readonly class AgentService
             return;
         }
 
-        $this->failField('status', 'status must be archived or published');
+        $this->failField('status', 'status must be archived, paused, or published');
     }
 
     /**

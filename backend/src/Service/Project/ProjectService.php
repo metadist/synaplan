@@ -44,7 +44,7 @@ final readonly class ProjectService
             $userId,
             $this->cleanName($name),
             $uuid = Uuid::v4()->toRfc4122(),
-            'project:'.$uuid,
+            Project::GROUP_KEY_PREFIX.$uuid,
         );
         $this->em->persist($project);
         $this->em->flush();

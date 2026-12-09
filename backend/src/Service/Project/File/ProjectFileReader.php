@@ -33,9 +33,9 @@ final readonly class ProjectFileReader
     }
 
     /**
-     * A read file keeps its "queued" mark until the unit is done with it and
-     * clears it with {@see release()}. A stopped file loses it at once and
-     * shows "Read now".
+     * A read file keeps its "queued" mark: the unit clears it with
+     * {@see release()} once the file is sorted, so the list says "Reading…"
+     * until then. A stopped file loses it at once and shows "Read now".
      *
      * @return bool whether the file is read now
      */
@@ -64,6 +64,36 @@ final readonly class ProjectFileReader
         $this->em->flush();
 
         return $result['success'];
+    }
+
+    /**
+     * A file a project chat dropped or made is not in the index yet. Its own
+     * text is indexed under the project's folder; a picture, film or
+     * recording without text is read first, on the person's budget. A file
+     * that gives nothing stays listed as it is: its text is never replaced
+     * by a reason, a made document is edited from it.
+     *
+     * @return bool whether the file is in the index now
+     */
+    public function index(Project $project, File $file, ProjectFile $row, User $user): bool
+    {
+        if (!ProjectSourcePresenter::isFromChat($row)
+            || \in_array($file->getVectorState(), [File::VECTOR_STATE_FAILED, File::VECTOR_STATE_NOT_APPLICABLE], true)
+        ) {
+            return false;
+        }
+        if ('' !== trim($file->getFileText())) {
+            return $this->indexer->indexStored($file, $user, $project);
+        }
+        if (!$this->rates->checkCostBudget($user)['allowed']) {
+            return false;
+        }
+        $result = $file->isMedia()
+            ? $this->uploads->describeVectorizeAndSort($file, $user)
+            : $this->uploads->reVectorize($file, $user, $project->getGroupKey());
+        $this->em->flush();
+
+        return $result['success'] && File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
     }
 
     /**

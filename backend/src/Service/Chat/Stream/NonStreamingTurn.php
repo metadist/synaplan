@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Service\Chat\ProviderTranscriptCapture;
 use App\Service\Media\MediaJobRebinder;
 use App\Service\Message\MessageProcessor;
+use App\Service\Project\File\ProjectChatFullNotice;
 use App\Service\Realtime\SseWriter;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -103,6 +104,8 @@ final readonly class NonStreamingTurn
             $completeData['providerMessages'] = $transcript;
         }
 
+        // A file the turn made may have found the project full only now.
+        ProjectChatFullNotice::announce($sse, $state->incoming);
         $sse->send('complete', $completeData);
     }
 

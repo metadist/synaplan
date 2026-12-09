@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Message\ProcessProjectFile;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
+use App\Service\Project\File\ProjectFileLane;
 use App\Service\Project\File\ProjectFileQueue;
 use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\File\ProjectSourcePresenter;
@@ -94,28 +95,72 @@ final class ProjectFileQueueTest extends TestCase
         self::assertSame([], $this->sent);
     }
 
-    public function testAReadFileThatIsNoMailNeedsNoUnit(): void
+    public function testAFileThatWasReadGoesToTheSorter(): void
     {
         $file = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('pdf');
         $file->markVectorized();
+
         $row = new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7);
 
         $this->queue([], $this->createStub(ProjectFileRows::class), true)->added($this->project(), $file, $row);
 
-        self::assertSame([], $this->sent);
-        self::assertNull($row->getReadQueuedAt());
-        self::assertSame(ProjectSource::STATE_READY, $this->presenter()->present($file, $row)->state);
+        self::assertCount(1, $this->sent);
+        $shown = $this->presenter()->present($file, $row);
+        self::assertSame(ProjectSource::STATE_READY, $shown->state, 'a read file is usable before it has a group');
+        self::assertTrue($shown->place->sorting, 'the list keeps asking until the group lands');
+        $row->setReadQueuedAt(time() - ProjectSourcePresenter::SORT_STALE_SECONDS - 1);
+        self::assertFalse($this->presenter()->present($file, $row)->place->sorting, 'a sorter that never answers does not keep the list asking');
+        $row->setReadQueuedAt(time())->placeByPerson(null);
+        self::assertFalse($this->presenter()->present($file, $row)->place->sorting, 'a row a person emptied stops asking at once');
     }
 
-    public function testAReadMailGetsAUnitSoItsAttachmentsFindTheirRows(): void
+    public function testADropIsMarkedWaitingAsAWholeBeforeTheFirstHandOver(): void
     {
-        $mail = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('eml');
-        $mail->markVectorized();
+        $drop = [];
+        foreach ([1, 2, 3] as $id) {
+            $file = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('pdf');
+            $file->markVectorized();
+            (new \ReflectionProperty(File::class, 'id'))->setValue($file, $id);
+            $drop[] = [$file, new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7)];
+        }
+        $failed = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('pdf')->setStatus('failed');
+        $failed->setVectorState(File::VECTOR_STATE_FAILED);
+        $drop[] = [$failed, new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7)];
 
-        $this->queue([], $this->createStub(ProjectFileRows::class), true)
-            ->added($this->project(), $mail, new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7));
+        $stored = false;
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::once())->method('flush')->willReturnCallback(function () use (&$stored): void {
+            $stored = true;
+        });
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (object $message) use (&$stored, $drop): Envelope {
+            self::assertTrue($stored, 'the marks are stored before a worker can take the first file');
+            foreach ([0, 1, 2] as $i) {
+                self::assertNotNull($drop[$i][1]->getReadQueuedAt(), 'every file of the drop already waits');
+            }
+            $this->sent[] = $message;
 
-        self::assertCount(1, $this->sent);
+            return new Envelope($message);
+        });
+        $rates = $this->createStub(RateLimitService::class);
+
+        (new ProjectFileQueue(new ProjectFileLane($bus, $this->createStub(ProjectFileRepository::class)), $this->createStub(ProjectFileRepository::class), $this->createStub(FileRepository::class), $rates, $em, $this->createStub(ProjectFileRows::class)))
+            ->addedAll($this->project(), $drop);
+
+        self::assertCount(3, $this->sent, 'the failed file is not handed over');
+        self::assertNull($drop[3][1]->getReadQueuedAt());
+    }
+
+    public function testAFilePlacedByAPersonIsNotMarkedAsSorting(): void
+    {
+        $file = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('pdf');
+        $file->markVectorized();
+        $row = (new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7))->placeByPerson('Offers');
+
+        $this->queue([], $this->createStub(ProjectFileRows::class), true)->added($this->project(), $file, $row);
+
+        self::assertNull($row->getReadQueuedAt());
+        self::assertFalse($this->presenter()->present($file, $row)->place->sorting);
     }
 
     /**
@@ -137,7 +182,7 @@ final class ProjectFileQueueTest extends TestCase
         $rates->method('checkLimit')->willReturn(['allowed' => true]);
         $rates->method('checkCostBudget')->willReturn(['allowed' => $allowed]);
 
-        return new ProjectFileQueue($bus, $rows, $repo, $rates, $this->createStub(EntityManagerInterface::class), $recorder);
+        return new ProjectFileQueue(new ProjectFileLane($bus, $rows), $rows, $repo, $rates, $this->createStub(EntityManagerInterface::class), $recorder);
     }
 
     private function photo(): File

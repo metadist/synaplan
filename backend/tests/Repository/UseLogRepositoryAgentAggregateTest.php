@@ -11,6 +11,13 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 final class UseLogRepositoryAgentAggregateTest extends KernelTestCase
 {
+    private const array RESULT_KEYS = ['byVersion', 'byDay'];
+    private const array VERSION_ROW_KEYS = ['agentVersionId', 'version', 'messages', 'tokens', 'cost', 'distinctUsers'];
+    private const array DAY_ROW_KEYS = ['day', 'messages', 'tokens', 'cost'];
+
+    /** userId, userIds, user_id, BUSERID, uid, ownerId — but not distinctUsers. */
+    private const string USER_ID_KEY_PATTERN = '/^(b?user_?ids?|uids?|owner_?ids?)$/i';
+
     public function testAggregateCountsUsersWithoutReturningIds(): void
     {
         self::bootKernel();
@@ -60,11 +67,42 @@ final class UseLogRepositoryAgentAggregateTest extends KernelTestCase
         self::assertNotEmpty($out['byVersion']);
         self::assertSame(2, $out['byVersion'][0]['distinctUsers']);
         self::assertSame(15, $out['byVersion'][0]['messages'] > 0 ? $out['byVersion'][0]['tokens'] : 0);
-        $encoded = json_encode($out);
-        self::assertIsString($encoded);
-        self::assertStringNotContainsString((string) $userA->getId(), $encoded);
-        self::assertStringNotContainsString((string) $userB->getId(), $encoded);
-        self::assertArrayNotHasKey('userIds', $out['byVersion'][0]);
+
+        // The aggregate says how many users there were, never who. Check the
+        // shape, not the encoded text: a user ID is a small integer and can
+        // show up inside any other number (ID 500 inside cost "0.015000").
+        self::assertSame(self::RESULT_KEYS, array_keys($out));
+        self::assertNotEmpty($out['byDay']);
+        foreach ($out['byVersion'] as $row) {
+            self::assertSame(self::VERSION_ROW_KEYS, array_keys($row));
+        }
+        foreach ($out['byDay'] as $row) {
+            self::assertSame(self::DAY_ROW_KEYS, array_keys($row));
+        }
+        self::assertSame([], $this->userIdKeys($out));
+    }
+
+    /**
+     * Every key, at any depth, whose name marks a user-ID field.
+     *
+     * @param array<array-key, mixed> $data
+     *
+     * @return list<string>
+     */
+    private function userIdKeys(array $data, string $path = ''): array
+    {
+        $found = [];
+        foreach ($data as $key => $value) {
+            $here = '' === $path ? (string) $key : $path.'.'.$key;
+            if (\is_string($key) && 1 === preg_match(self::USER_ID_KEY_PATTERN, $key)) {
+                $found[] = $here;
+            }
+            if (\is_array($value)) {
+                $found = [...$found, ...$this->userIdKeys($value, $here)];
+            }
+        }
+
+        return $found;
     }
 
     private function user(EntityManagerInterface $em, string $email): User

@@ -17,6 +17,21 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['BUSERID'], name: 'idx_project_user')]
 class Project
 {
+    /** A project's knowledge folder key (`BGROUPKEY`) is this prefix and the project's UUID. */
+    public const GROUP_KEY_PREFIX = 'project:';
+
+    /** SQL LIKE pattern for exactly that shape; `_` stands for one character. */
+    public const GROUP_KEY_LIKE = 'project:________-____-____-____-____________';
+
+    /**
+     * True for a key of that shape. A folder a user named `project:notes` is
+     * an ordinary folder.
+     */
+    public static function isGroupKey(string $groupKey): bool
+    {
+        return 1 === preg_match('/^project:.{8}-.{4}-.{4}-.{4}-.{12}$/su', $groupKey);
+    }
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]

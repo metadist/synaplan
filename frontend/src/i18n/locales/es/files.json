@@ -339,7 +339,10 @@
       "api": "API",
       "generated": "Generado por IA",
       "compute": "Trabajo con archivos",
-      "notion": "Notion"
+      "notion": "Notion",
+      "project_file": "Archivo de proyecto",
+      "project_link": "Enlace de proyecto",
+      "project_text": "Nota de proyecto"
     },
     "vectorState": {
       "vectorized": "Consultable por IA",

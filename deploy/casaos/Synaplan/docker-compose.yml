@@ -1,6 +1,6 @@
 name: synaplan
 
-x-app-image: &app-image ghcr.io/metadist/synaplan:6.0.0
+x-app-image: &app-image ghcr.io/metadist/synaplan:6.1.0
 
 x-app-command: &app-command
   - |
@@ -19,7 +19,7 @@ x-app-environment: &app-environment
   FRANKENPHP_MAX_THREADS: ${FRANKENPHP_MAX_THREADS:-}
   FRANKENPHP_MAX_WAIT_TIME: ${FRANKENPHP_MAX_WAIT_TIME:-15s}
   SYNAPLAN_PLATFORM: selfhost
-  APP_VERSION: "6.0.0"
+  APP_VERSION: "6.1.0"
   APP_URL: ${SYNAPLAN_URL:-http://localhost:8300}
   FRONTEND_URL: ${SYNAPLAN_URL:-http://localhost:8300}
   REALTIME_ALLOWED_ORIGINS: ${SYNAPLAN_URL:-http://localhost:8300}
@@ -58,7 +58,7 @@ x-app-environment: &app-environment
 
 services:
   secrets-init:
-    image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     container_name: synaplan_secrets_init
     restart: "no"
     networks:
@@ -426,7 +426,7 @@ services:
     restart: unless-stopped
 
   db:
-    image: mariadb:13.1.2@sha256:b7738e01f283ab4d79d96777a587bb8dc2ad057554a11231e7c8d363a5892e6d
+    image: mariadb:13.1.2@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c
     container_name: synaplan_db
     entrypoint: ["/bin/sh", "-ec"]
     command:
@@ -460,7 +460,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:8.12-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8.12-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     container_name: synaplan_redis
     command: redis-server --appendonly yes --appendfsync everysec --maxmemory 256mb --maxmemory-policy allkeys-lru
     networks:
@@ -632,7 +632,7 @@ x-casaos:
   architectures:
     - amd64
     - arm64
-  version: "6.0.0"
+  version: "6.1.0"
   update_at: "2026-10-18"
   release_notes:
     en_US: "Synaplan 5.5.0"

@@ -16,6 +16,7 @@ class Agent
 {
     public const STATUS_DRAFT = 'draft';
     public const STATUS_PUBLISHED = 'published';
+    public const STATUS_PAUSED = 'paused';
     public const STATUS_ARCHIVED = 'archived';
 
     public const SOURCE_MANUAL = 'manual';
@@ -33,6 +34,7 @@ class Agent
     public const STATUSES = [
         self::STATUS_DRAFT,
         self::STATUS_PUBLISHED,
+        self::STATUS_PAUSED,
         self::STATUS_ARCHIVED,
     ];
 
@@ -176,6 +178,11 @@ class Agent
     public function isArchived(): bool
     {
         return self::STATUS_ARCHIVED === $this->status;
+    }
+
+    public function isPaused(): bool
+    {
+        return self::STATUS_PAUSED === $this->status;
     }
 
     public function setStatus(string $status): self

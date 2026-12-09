@@ -8,7 +8,7 @@ use App\AI\Service\AiFacade;
 use App\Service\File\FileProcessor;
 use App\Service\File\HeicConverter;
 use App\Service\File\Office\OfficeConverterClient;
-use App\Service\File\PdfRasterizer;
+use App\Service\File\PdfPageReader;
 use App\Service\File\TextCleaner;
 use App\Service\File\TikaClient;
 use App\Service\File\VideoAnalysisService;
@@ -134,7 +134,7 @@ final class FileProcessorOfficeMimeTest extends TestCase
     ): FileProcessor {
         return new FileProcessor(
             $tika,
-            $this->createStub(PdfRasterizer::class),
+            $this->createStub(PdfPageReader::class),
             new TextCleaner(),
             $this->createStub(AiFacade::class),
             $this->createStub(WhisperService::class),

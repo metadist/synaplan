@@ -77,7 +77,7 @@ final readonly class SavedTaskResearchContinuation
         if (empty($limit['allowed'])) {
             return $this->stop($run, 'Your usage limit was reached, so the steps after the research did not run. '.self::RESULT_IN_CHAT, $task);
         }
-        $plan = $this->planFactory->fromTask($task);
+        $plan = $this->planFactory->forRun($task, $run->getPlanSnapshot());
         $node = $plan->nodeById($nodeId);
         if (null === $node || Capability::Research !== $node->capability) {
             return $this->stop($run, 'This step is no longer a research step, so the saved task stopped. '.self::RESULT_IN_CHAT, $task);
@@ -97,7 +97,7 @@ final readonly class SavedTaskResearchContinuation
 
         // The next steps already ran. A retry from here would run them (and send mail) twice.
         try {
-            return $this->settle($run, $task, $plan, $nodeId, $args, $assembled);
+            return $this->settle($run, $task, $user, $plan, $nodeId, $args, $assembled);
         } catch (\Throwable $e) {
             $this->logger->error('Saved task ran after research, but the run was not recorded', [
                 'run_id' => $runId,
@@ -136,7 +136,7 @@ final readonly class SavedTaskResearchContinuation
      * @param array<string, mixed> $args
      * @param array<string, mixed> $assembled
      */
-    private function settle(SavedTaskRun $run, SavedTask $task, TaskPlan $plan, string $nodeId, array $args, array $assembled): SavedTaskRun
+    private function settle(SavedTaskRun $run, SavedTask $task, User $user, TaskPlan $plan, string $nodeId, array $args, array $assembled): SavedTaskRun
     {
         $messageId = $run->getMessageId();
         $statuses = [];
@@ -171,6 +171,10 @@ final readonly class SavedTaskResearchContinuation
         }
         if (!empty($assembled['all_failed'])) {
             return $this->stop($run, 'A step failed after the research finished. '.self::RESULT_IN_CHAT, $task);
+        }
+        $mailError = $this->reply->mail($task, $user, $assembled, $report);
+        if (null !== $mailError) {
+            return $this->stop($run, $mailError, $task);
         }
         $run->markCompleted($messageId, $run->getPlanSnapshot());
         $run->clearWaitingNode();

@@ -61,7 +61,7 @@ final class ChatRunReapTest extends ChatLoopCase
     {
         $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order', ['item' => 'paper']), ScriptedChatRunModel::says('Ordered.')));
         $state = $this->waitingRun();
-        $this->approval?->markApproved(self::USER_ID);
+        $this->waitingApproval()->markApproved(self::USER_ID);
 
         self::assertSame(1, $this->reaper()->reap()['waited']);
         $this->forwardMessages();
@@ -77,7 +77,7 @@ final class ChatRunReapTest extends ChatLoopCase
     {
         $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order'), ScriptedChatRunModel::says('I did not order it.')));
         $state = $this->waitingRun();
-        $this->approval?->markRejected(self::USER_ID);
+        $this->waitingApproval()->markRejected(self::USER_ID);
 
         $this->reaper()->reap();
         $this->forwardMessages();
@@ -154,6 +154,15 @@ final class ChatRunReapTest extends ChatLoopCase
         (new \ReflectionProperty(Approval::class, 'id'))->setValue($this->approval, FakeChatRunToolbox::APPROVAL_ID);
 
         return $stored;
+    }
+
+    private function waitingApproval(): Approval
+    {
+        if (null === $this->approval) {
+            self::fail('waitingRun() did not create the approval card.');
+        }
+
+        return $this->approval;
     }
 
     private function drainFailing(): void

@@ -10,6 +10,7 @@ use App\Plug\Extraction\ExtractionRegistry;
 use App\Plug\Extraction\ExtractionRequest;
 use App\Plug\Extraction\ExtractionResult;
 use App\Plug\Extraction\ExtractorRejectedException;
+use App\Plug\Extraction\GateVerdict;
 use App\Plug\PlugConfigService;
 use App\Service\File\Office\OfficeConverterClient;
 use App\Service\File\Office\StructuredTextExtractor;
@@ -22,8 +23,10 @@ use Symfony\Component\Process\Process;
 /**
  * Universal File Processor.
  *
- * Extracts text from plain text, documents (Tika, then rasterize plus vision),
- * images, and audio or video.
+ * Extracts text from plain text, documents (structured readers, Tika, then
+ * page by page with vision for picture pages), images, and audio or video.
+ * A document read that leaves most pages out is not a result: the chain goes
+ * on, and falls back to the fullest partial read, marked as partial.
  */
 final readonly class FileProcessor
 {
@@ -120,7 +123,7 @@ final readonly class FileProcessor
 
     public function __construct(
         private TikaClient $tikaClient,
-        private PdfRasterizer $rasterizer,
+        private PdfPageReader $pdfPages,
         private TextCleaner $textCleaner,
         private AiFacade $aiFacade,
         private WhisperService $whisperService,
@@ -220,7 +223,10 @@ final readonly class FileProcessor
 
     /**
      * Walk the configured family chain (built-ins and extras) in saved order.
-     * The first quality-ok result wins. Every step is recorded on meta.attempts.
+     * The first quality-ok result wins. A read the gate calls usable but thin
+     * is kept while later steps try for a better one; when none passes, the
+     * fullest of them is returned as a partial read. Every step is recorded
+     * on meta.attempts.
      *
      * @param array<string, mixed> $meta
      *
@@ -244,6 +250,7 @@ final readonly class FileProcessor
         $keys = $this->plugConfig->extractionChain($family, $hasCloudStt);
 
         $attempts = [];
+        $reads = new PartialReads(hrtime(true));
         $convertedTmp = null;
         $workingPath = $absolutePath;
         $workingExt = $ext;
@@ -253,7 +260,11 @@ final readonly class FileProcessor
         try {
             foreach ($keys as $key) {
                 $started = hrtime(true);
-                $step = $this->runChainStep(
+                if ($reads->outOfTime($started)) {
+                    $attempts[] = ['key' => $key, 'verdict' => 'skipped_budget', 'ms' => 0];
+                    continue;
+                }
+                $step = $reads->judge($this->runChainStep(
                     $key,
                     $workingPath,
                     $relativePath,
@@ -263,7 +274,7 @@ final readonly class FileProcessor
                     $describe,
                     $workingMeta,
                     $family,
-                );
+                ));
                 $attempts[] = [
                     'key' => $key,
                     'verdict' => $step['verdict'],
@@ -297,7 +308,13 @@ final readonly class FileProcessor
             $this->logger->info('FileProcessor: configured chain exhausted', [
                 'family' => $family,
                 'keys' => $keys,
+                'partial' => $reads->hasOne(),
             ]);
+
+            $partial = $reads->result($attempts);
+            if (null !== $partial) {
+                return $partial;
+            }
 
             $exhausted = ['strategy' => 'chain_exhausted', 'attempts' => $attempts] + $workingMeta;
             if ('audio' === $family) {
@@ -319,6 +336,7 @@ final readonly class FileProcessor
      *     verdict: string,
      *     passed: bool,
      *     pair?: array{0: string, 1: array<string, mixed>},
+     *     gate?: array<string, mixed>,
      *     converted?: array{path: string, ext: string, mime: string}
      * }
      */
@@ -534,7 +552,7 @@ final readonly class FileProcessor
     {
         if ($this->isPdfMime($request->mime) || 'pdf' === $request->ext) {
             return $this->gatePair(
-                $this->extractFromPdfViaVision($request->absolutePath, $request->userId, $meta, $request->describe),
+                $this->pdfPages->read($request->absolutePath, $request->userId, $meta, $request->describe),
                 $request,
             );
         }
@@ -555,7 +573,7 @@ final readonly class FileProcessor
         try {
             // Rasterize needs a PDF; gate as PDF so qualityApplyTo=['pdf'] applies.
             return $this->gatePair(
-                $this->extractFromPdfViaVision($pdf, $request->userId, $meta, $request->describe),
+                $this->pdfPages->read($pdf, $request->userId, $meta, $request->describe),
                 $this->asPdfRequest($request, $pdf),
             );
         } finally {
@@ -676,49 +694,28 @@ final readonly class FileProcessor
     }
 
     /**
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * A rejected step keeps its verdict in `gate`, and its pair when the
+     * read is usable: the chain remembers what was counted and what was read.
+     *
+     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}, gate?: array<string, mixed>}
      */
     private function gateResult(ExtractionResult $result, ExtractionRequest $request): array
     {
+        $verdict = $this->qualityGate?->verdict($result, $request) ?? GateVerdict::pass('quality_ok');
         if (null !== $this->qualityGate) {
-            $verdict = $this->qualityGate->verdict($result, $request);
             $result = $result->withMeta(array_merge($result->meta, ['gate' => $verdict->toArray()]));
-            if (!$verdict->passed) {
-                return ['verdict' => $verdict->reason, 'passed' => false];
-            }
-            if ($result->hasText() || (null !== $result->markdown && '' !== trim($result->markdown))) {
-                $pair = $result->hasText()
-                    ? $result->toLegacyPair()
-                    : ExtractionResult::of(
-                        (string) $result->markdown,
-                        $result->strategy,
-                        $result->meta,
-                        $result->markdown,
-                    )->toLegacyPair();
-
-                return ['verdict' => $verdict->reason, 'passed' => true, 'pair' => $pair];
-            }
-
-            return ['verdict' => 'empty', 'passed' => false];
         }
 
-        if ($result->hasText()) {
-            return ['verdict' => 'quality_ok', 'passed' => true, 'pair' => $result->toLegacyPair()];
-        }
-        if (null !== $result->markdown && '' !== trim($result->markdown)) {
-            return [
-                'verdict' => 'quality_ok',
-                'passed' => true,
-                'pair' => ExtractionResult::of(
-                    $result->markdown,
-                    $result->strategy,
-                    $result->meta,
-                    $result->markdown,
-                )->toLegacyPair(),
-            ];
+        $pair = $result->asPair();
+        if (!$verdict->passed) {
+            $rejected = ['verdict' => $verdict->reason, 'passed' => false, 'gate' => $verdict->toArray()];
+
+            return $verdict->usable && null !== $pair ? $rejected + ['pair' => $pair] : $rejected;
         }
 
-        return ['verdict' => 'empty', 'passed' => false];
+        return null !== $pair
+            ? ['verdict' => $verdict->reason, 'passed' => true, 'pair' => $pair]
+            : ['verdict' => 'empty', 'passed' => false];
     }
 
     /**
@@ -859,7 +856,7 @@ final readonly class FileProcessor
         if (!$this->tikaClient->isEnabled()) {
             // Tika disabled: Only support PDFs via vision
             if ($this->isPdfMime($mime) || 'pdf' === $ext) {
-                return $this->extractFromPdfViaVision($absolutePath, $userId, $meta);
+                return $this->pdfPages->read($absolutePath, $userId, $meta);
             }
 
             $this->logger->warning('FileProcessor: Tika disabled, cannot extract', $meta);
@@ -908,7 +905,7 @@ final readonly class FileProcessor
             if ($isPdf) {
                 $this->logger->info('FileProcessor: Tika quality too low, trying vision fallback');
 
-                return $this->extractFromPdfViaVision($absolutePath, $userId, $meta);
+                return $this->pdfPages->read($absolutePath, $userId, $meta);
             }
         }
 
@@ -963,72 +960,10 @@ final readonly class FileProcessor
                 }
             }
 
-            return $this->extractFromPdfViaVision($pdf, $userId, $meta + ['strategy' => 'office_pdf_vision']);
+            return $this->pdfPages->read($pdf, $userId, $meta + ['strategy' => 'office_pdf_vision']);
         } finally {
             @unlink($pdf);
         }
-    }
-
-    /**
-     * Extract text from PDF using rasterization + Vision AI.
-     *
-     * OCR-only first (unless `$describe` was requested). A scanned voucher or
-     * photo-PDF often yields an empty OCR reply even though the page is full of
-     * marks — retry once with a describe prompt so *some* searchable text lands.
-     *
-     * @param array<string, mixed> $baseMeta
-     *
-     * @return array{0: string, 1: array<string, mixed>}
-     */
-    private function extractFromPdfViaVision(string $absolutePath, ?int $userId, array $baseMeta, bool $describe = false): array
-    {
-        $images = $this->rasterizer->pdfToPng($absolutePath);
-
-        if (empty($images)) {
-            $this->logger->warning('FileProcessor: PDF rasterization failed');
-
-            return ['', ['strategy' => 'rasterize_failed'] + $baseMeta];
-        }
-
-        $this->logger->info('FileProcessor: PDF rasterized', ['pages' => count($images)]);
-
-        $usedDescribe = $describe;
-        [$fullText, $answeredPages] = $this->aggregateVisionResults($images, $userId, $describe);
-        $fullText = $this->textCleaner->clean($fullText);
-
-        // No page got an answer: the provider is down, has no key, or is rate
-        // limited. A describe retry would only send every page a second time
-        // into the same failure — report it instead of doubling the calls.
-        if (0 === $answeredPages) {
-            $this->logger->warning('FileProcessor: Vision AI answered no PDF page', ['pages' => count($images)]);
-
-            return ['', ['strategy' => 'vision_failed', 'pages' => count($images)] + $baseMeta];
-        }
-
-        if ('' === trim($fullText) && !$describe) {
-            $this->logger->info('FileProcessor: PDF OCR empty, retrying pages with describe prompt');
-            [$fullText] = $this->aggregateVisionResults($images, $userId, true);
-            $fullText = $this->textCleaner->clean($fullText);
-            $usedDescribe = true;
-        }
-
-        $strategy = $usedDescribe ? 'rasterize_vision_describe' : 'rasterize_vision';
-
-        if (mb_strlen(trim($fullText)) > 0) {
-            $this->logger->info('FileProcessor: Vision extraction success', [
-                'strategy' => $strategy,
-                'pages' => count($images),
-                'bytes' => strlen($fullText),
-            ]);
-
-            return [$fullText, [
-                'strategy' => $strategy,
-                'pages' => count($images),
-                'engine' => $this->rasterizer->getLastEngine(),
-            ] + $baseMeta];
-        }
-
-        return ['', ['strategy' => $strategy] + $baseMeta];
     }
 
     /**
@@ -1072,14 +1007,14 @@ final readonly class FileProcessor
             $result = $this->aiFacade->analyzeImage($relativePath, $prompt, $userId);
 
             $text = $result['content'] ?? '';
-            $text = $this->textCleaner->clean($this->stripVisionChrome((string) $text));
+            $text = $this->textCleaner->clean(VisionReplyText::clean((string) $text));
 
             // OCR-only mode: vision models routinely ignore the "return empty
             // string" instruction for text-less images and reply with prose
             // ("There is no visible text in the image ..."). Storing that as
             // fileText pollutes the RAG index, so normalise it to empty. The
             // describe mode intentionally wants prose, so it is left untouched.
-            if (!$describe && $this->isNoTextResponse((string) $text)) {
+            if (!$describe && VisionReplyText::saysNoText((string) $text)) {
                 $text = '';
             }
 
@@ -1100,54 +1035,6 @@ final readonly class FileProcessor
                 @unlink($tempJpegAbsolute);
             }
         }
-    }
-
-    /**
-     * Drop model reasoning wrappers and the test-fixture prefix so RAG stores
-     * the page text, not the model's scratchpad.
-     */
-    private function stripVisionChrome(string $text): string
-    {
-        $text = preg_replace('/<think\b[^>]*>[\s\S]*?<\/think>/i', '', $text) ?? $text;
-        $text = preg_replace('/^test image description:\s*/i', '', $text) ?? $text;
-
-        return trim($text);
-    }
-
-    /**
-     * Detect a vision model's "there is no text in this image" prose (returned
-     * instead of the requested empty string) so OCR of a text-less image
-     * produces an empty result rather than useless meta-content.
-     */
-    private function isNoTextResponse(string $text): bool
-    {
-        $normalized = trim($text);
-        if ('' === $normalized) {
-            return false;
-        }
-
-        // Genuine OCR output of a text-bearing image is typically far longer
-        // than a one-line refusal, so only short answers are candidates.
-        if (mb_strlen($normalized) > 300) {
-            return false;
-        }
-
-        $patterns = [
-            '/there\s+is\s+no\s+(visible|readable|legible|discernible)?\s*text/i',
-            '/no\s+(visible|readable|legible|discernible)?\s*text\s+(is\s+)?(present|found|visible|detected|in\s+(the|this)\s+image)/i',
-            '/does\s+not\s+contain\s+(any\s+)?(visible\s+)?text/i',
-            '/return(ing)?\s+an?\s+empty\s+string/i',
-            '/empty\s+string\s+as\s+requested/i',
-            '/(cannot|could\s+not|unable\s+to)\s+(find|detect|see|identify)\s+any\s+text/i',
-        ];
-
-        foreach ($patterns as $pattern) {
-            if (1 === preg_match($pattern, $normalized)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -1174,60 +1061,6 @@ final readonly class FileProcessor
         ]);
 
         return null;
-    }
-
-    /**
-     * Aggregate Vision AI results from multiple images (PDF pages).
-     *
-     * A page whose provider call throws is skipped; the second element counts
-     * the pages that did answer so the caller can tell "no text on the pages"
-     * from "the provider never answered".
-     *
-     * @param list<string> $imagePaths
-     *
-     * @return array{0: string, 1: int} [aggregated text, answered page count]
-     */
-    private function aggregateVisionResults(array $imagePaths, ?int $userId, bool $describe = false): array
-    {
-        $fullText = '';
-        $answeredPages = 0;
-
-        foreach ($imagePaths as $imgPath) {
-            $relativePath = $this->absoluteToRelative($imgPath);
-
-            try {
-                $prompt = $describe
-                    ? 'Describe this PDF page so it can be found by search later. '
-                        .'Cover any voucher, receipt, form, stamp, logo, amounts, dates, names, '
-                        .'and other printed or handwritten marks. '
-                        .'If any text is legible, transcribe it after a line "Text on page:". '
-                        .'Be factual and concise.'
-                    : 'Extract every piece of written text from this PDF page. '
-                        .'Return only the text exactly as it appears, preserving line breaks. '
-                        .'Do not provide any descriptions. '
-                        .'If no text is present, return an empty string.';
-                $result = $this->aiFacade->analyzeImage($relativePath, $prompt, $userId);
-                ++$answeredPages;
-                $text = $this->stripVisionChrome((string) ($result['content'] ?? ''));
-                if (!$describe && $this->isNoTextResponse($text)) {
-                    $text = '';
-                }
-
-                if ('' !== $text) {
-                    if (strlen($fullText) > 0) {
-                        $fullText .= "\n\n";
-                    }
-                    $fullText .= $text;
-                }
-            } catch (\Throwable $e) {
-                $this->logger->warning('FileProcessor: Vision AI failed for page', [
-                    'image' => basename($imgPath),
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
-
-        return [trim($fullText), $answeredPages];
     }
 
     /**

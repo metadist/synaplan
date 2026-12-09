@@ -19,4 +19,19 @@ namespace App\Service\Exception;
  */
 final class StreamCancelledException extends \RuntimeException
 {
+    /**
+     * The Stop inside an error. A provider's stream loop catches what the
+     * chunk callback threw and wraps it into an error of its own, which
+     * would count a person's Stop as a failure of the provider.
+     */
+    public static function within(\Throwable $error): ?self
+    {
+        for ($e = $error; null !== $e; $e = $e->getPrevious()) {
+            if ($e instanceof self) {
+                return $e;
+            }
+        }
+
+        return null;
+    }
 }

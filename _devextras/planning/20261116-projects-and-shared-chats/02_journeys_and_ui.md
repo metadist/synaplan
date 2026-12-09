@@ -68,7 +68,7 @@ what it **must survive**.
 1. Ana: "Compare induction hobs that fit an 80 cm cut-out, with test
    results and current prices."
 2. The answer bubble becomes a run card: a short plan (four lines), the
-   current step, a clock that counts up, "Stop" and "Answer now".
+   current step, a clock that counts up, and "Stop".
 3. She closes the tab. The chat row in the panel shows a small "working"
    mark.
 4. She comes back. The card shows the steps that happened. When it ends,
@@ -96,11 +96,16 @@ what it **must survive**.
   says so); reload between question 1 and 2; keyboard only (A/B/C are
   radio buttons, Enter sends).
 
-### J-PJ-4 — The cost limit ends a run with a result
+### J-PJ-4 — A run that circles ends with a result
 
-1. A long run reaches its limit. The last step is "Writing the result".
-2. The answer starts with one line: "Cost limit reached. Here is the result
-   so far." At the end, a short list "Still open".
+The loop has no cost limit of its own (§0 #170). A used-up monthly budget
+ends a run with one sentence and no button. This journey is the circling
+wrap-up.
+
+1. A long run repeats itself; after one nudge the last step is "Writing
+   the result".
+2. The answer starts with one line that says the run was ended and gives
+   the result so far. At the end, a short list "Still open".
 3. Below the answer: "Keep going". Pressing it starts a new run that reads
    the notes of the old one.
 
@@ -150,10 +155,12 @@ sentence; inside a run the answer wraps up with what it has.
 
 ### J-PJ-8 — Ben's Notion, only for Ben
 
-1. Composer → plus menu → "My apps in this chat". All switches are off. One
-   line says: "Only your own messages can use your apps."
-2. Ben switches Notion on. Ana sees nothing change in her menu; in the
-   member list Ben has a small Notion mark.
+1. Composer → plus menu → "My apps in this chat". Ben's connected apps are
+   listed and on; he did not have to switch anything (§0 #43, changed
+   2026-12-08). One line says: "Only your own messages can use your apps."
+2. Ana has no switch for Ben's apps, and neither has the owner of the
+   project. In the member list Ben has a small Notion mark. Ben can switch
+   his own Notion off for this chat.
 3. Ben: "What did I note about the worktop in Notion?" The answer carries a
    chip: "Contains data from Ben's Notion".
 4. Ana: "What is in Ben's Notion about the worktop?" The answer: it cannot
@@ -162,9 +169,29 @@ sentence; inside a run the answer wraps up with what it has.
    pages." Ben later asks about the weather. Notion is not touched.
 
 - **Found:** composer plus menu.
-- **Undo:** switch off; leaving the chat switches everything off.
+- **Undo:** Ben switches his own app off for this chat; leaving the chat
+  ends its use there.
 - **Must survive:** G8 and G9 of the master plan; a write ("add this to my
   Notion page") always asks Ben first.
+
+### J-PJ-8a — A Notion page as a source (after the switch-on)
+
+1. Project → Files → "Add source" → "From Notion". The pages Ana viewed
+   last and her favorites are listed at once; a search field finds any
+   other page; a pasted Notion link works too.
+2. Ana ticks two pages and adds them. Two rows appear, "Reading…", then
+   each with "From Notion" and when it was last refreshed.
+3. She asks in a project chat about the page. The answer cites it like any
+   project file. She never mentioned Notion in the chat.
+4. She edits the page in Notion. Within the checking time the row shows the
+   new time; "Refresh now" does it at once.
+5. In a shared project the dialog says first: "Everyone in this project
+   will be able to read these pages."
+
+- **Found:** "Add source" in the project's Files.
+- **Undo:** remove the source; the copy goes with it.
+- **Must survive:** only Ana's own connection is used; a sub-page is not
+  added unless she ticks it; a full project says so (§0 #163, `03` §6.4a).
 
 ### J-PJ-9 — A shared project remembers who wants what
 
@@ -584,12 +611,11 @@ sentence; inside a run the answer wraps up with what it has.
 [`06_release_plan.md`](./06_release_plan.md) §4** (§0 #137): Chats · Files ·
 AI in R1; two panes with Overview · Tasks · Calendar · Files · AI in R2;
 People added in R3. There is no "More" menu. Where the skeleton below
-shows "More", "Dates" or a bar on the phone, `06` §4 wins. PJ54 brings the
-mockup in line before PJ52 and PJ32 build the page.
+shows "More", "Dates" or a bar on the phone, `06` §4 wins.
 
-The look agreed on 2026-11-26 is
-[`mockups/project-page.html`](./mockups/project-page.html).
-The wireframes below are its skeleton.
+[`mockups/project-page.html`](./mockups/project-page.html) shows the page
+per release since PJ54. The wireframes below are the skeleton of the look
+agreed on 2026-11-26, kept for the parts `06` §4 did not change.
 
 **After two weeks** (laptop):
 
@@ -647,7 +673,7 @@ source" opens File · Link · Text. One dialog, one field each.
  │                                               │
  │  Reading: testberichte.de/…                   │
  │  ── Conversation summarized ──                │
- │                    [ Answer now ]  [ Stop ]   │
+ │                                    [ Stop ]   │
  └───────────────────────────────────────────────┘
 ```
 
@@ -703,8 +729,8 @@ Folded when done: `Worked 24 min · 31 sources · 6 files read  ▾`.
  My apps in this chat
  Only your own messages can use your apps.
   Notion           ( ●)   Only these pages ▸
-  Nextcloud        (○ )
-  Microsoft 365    (○ )
+  Nextcloud        ( ●)
+  Microsoft 365    ( ●)
 ```
 
 ### 3.8a Mail preview
@@ -753,7 +779,7 @@ Microsoft 365 mailbox; without one the "From" line reads "your mail app".
 
 Keys land in the namespace that owns their siblings (`chat`, `knowledge`,
 `settings`, `admin` for the share dialog). Existing keys are reused where
-the words match (`Answer now`, `Stop`, `Recommended`). German is informal
+the words match (`Stop`, `Recommended`). German is informal
 ("du"), French formal ("vous"), Spanish and Turkish informal. Placeholders
 are identical in every locale.
 
@@ -769,7 +795,6 @@ are identical in every locale.
 | Ready | Bereit | Listo | Prêt | Hazır |
 | Could not be read | Konnte nicht gelesen werden | No se pudo leer | Lecture impossible | Okunamadı |
 | Working · {minutes} min | Arbeitet · {minutes} Min. | Trabajando · {minutes} min | En cours · {minutes} min | Çalışıyor · {minutes} dk |
-| Answer now | Jetzt antworten | Responder ahora | Répondre maintenant | Şimdi yanıtla |
 | Stop | Stopp | Detener | Arrêter | Durdur |
 | Keep going | Weitermachen | Continuar | Continuer | Devam et |
 | Conversation summarized | Unterhaltung zusammengefasst | Conversación resumida | Conversation résumée | Sohbet özetlendi |

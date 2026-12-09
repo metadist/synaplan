@@ -98,7 +98,12 @@ final readonly class FileDocumentSource implements SearchDocumentSourceInterface
             }
         }
 
-        return array_map('strval', $this->files->findIdsInFolders($folders, self::MAX_SHARED));
+        $byOwner = [];
+        foreach ($this->files->findOwnerIdsInFolders($folders, self::MAX_SHARED) as $fileId => $ownerId) {
+            $byOwner[$ownerId][] = (string) $fileId;
+        }
+
+        return $byOwner;
     }
 
     public function resolve(int $userId, array $refIds): array

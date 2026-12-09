@@ -13,6 +13,7 @@ use App\Service\Exception\EnhancePromptMissingException;
 use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
+use App\Service\File\PartialRead;
 use App\Service\File\VectorizationService;
 use App\Service\Message\AgainHandler;
 use App\Service\Message\EnhanceChangeSummary;
@@ -422,6 +423,7 @@ class MessageController extends AbstractController
                                 new OA\Property(property: 'canRetryModel', type: 'boolean', nullable: true, description: 'Whether the user should retry with another model'),
                                 new OA\Property(property: 'errorDebug', type: 'string', nullable: true, description: 'Raw provider diagnostics. Sent only to an administrator, including one impersonating this account. Never sent to the account itself.'),
                                 new OA\Property(property: 'voiceReplyFailed', type: 'string', nullable: true, description: 'Voice-reply failure reason when TTS was requested but no audio was stored (provider_error, empty_text, rate_limited)'),
+                                new OA\Property(property: 'projectFull', type: 'boolean', example: false, description: 'True on the one message of a chat whose file found the chat\'s project full: the file stays an attachment of the chat and is not in the project'),
                                 new OA\Property(property: 'language', type: 'string', nullable: true), new OA\Property(property: 'thinking_seconds', type: 'integer', nullable: true, description: 'Seconds from the first reasoning chunk to the first answer token. Null when none was stored.'),
                                 new OA\Property(property: 'createdAt', type: 'string', nullable: true),
                                 new OA\Property(
@@ -628,6 +630,8 @@ class MessageController extends AbstractController
      * Audio that could not be transcribed also includes "extraction_error": "audio_transcription_failed"
      * and "speech_failure": one of speech_off, binary_missing, model_missing, transcription_failed.
      * speech_failure is a stable code. The provider's error text is not returned.
+     * A document read only in part includes "extraction_quality": "partial" and
+     * "extraction_coverage": { "unit": "page"|"slide", "total": 40, "unread": 30 }.
      */
     #[Route('/upload-file', name: 'upload_file', methods: ['POST'])]
     public function uploadFileForChat(
@@ -802,7 +806,7 @@ class MessageController extends AbstractController
                 'file_type' => $fileExtension,
                 'extracted_text_length' => strlen($messageFile->getFileText()),
                 'status' => $messageFile->getStatus(),
-            ];
+            ] + PartialRead::report($extractMeta);
 
             // Surface a clean error code when synchronous extraction failed
             // (issue #729). The frontend uses this to render a friendly

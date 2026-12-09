@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Repository\UserRepository;
+use App\Service\SmartSearch\Index\BackfillTracker;
 use App\Service\SmartSearch\Index\SearchIndexEmbedder;
 use App\Service\SmartSearch\Index\SearchIndexer;
 use App\Service\SmartSearch\Index\SettingsCatalog;
@@ -21,8 +22,10 @@ use Symfony\Component\Lock\LockFactory;
  * Rebuild the Smart Search index (BSEARCHINDEX) from the sources of truth —
  * the backfill after an upgrade and the repair path when a queued refresh was
  * lost. Idempotent: rows are upserted by (user, kind, ref) and rows whose item
- * no longer exists are dropped. Vectors are filled afterwards unless
- * `--no-embed` is given; rows without one are still found by keywords.
+ * no longer exists are dropped. A rebuilt user counts as built, so their next
+ * search does not queue the same build again ({@see BackfillTracker}). Vectors
+ * are filled afterwards unless `--no-embed` is given; rows without one are
+ * still found by keywords.
  */
 #[AsCommand(
     name: 'app:search:reindex',
@@ -38,6 +41,7 @@ final class SearchReindexCommand extends Command
         private readonly SearchIndexer $indexer,
         private readonly SearchIndexEmbedder $embedder,
         private readonly SettingsCatalog $catalog,
+        private readonly BackfillTracker $backfill,
         private readonly UserRepository $userRepository,
         private readonly EntityManagerInterface $em,
         private readonly LockFactory $lockFactory,
@@ -117,6 +121,7 @@ final class SearchReindexCommand extends Command
     {
         try {
             $written = $this->indexer->reindexUser($userId);
+            $this->backfill->markDone($userId);
             $embedded = $embed ? $this->embedder->embedPending($userId) : 0;
             ++$totals['users'];
             $totals['documents'] += $written;

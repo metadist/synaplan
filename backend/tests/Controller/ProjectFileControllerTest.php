@@ -110,7 +110,7 @@ final class ProjectFileControllerTest extends WebTestCase
         self::assertSame(2, $this->json()['source']['attachments']);
     }
 
-    public function testAFileTheFilesPageMovesOutOfTheFolderLeavesItsRowBehind(): void
+    public function testTheFilesRoutesCannotMoveAFileOutOfTheProject(): void
     {
         $project = $this->signedInProject();
         $file = $this->newProjectFile($project, 'offer.pdf');
@@ -118,9 +118,9 @@ final class ProjectFileControllerTest extends WebTestCase
 
         $this->client->request('PUT', '/api/v1/files/'.$fileId.'/group-key', server: ['CONTENT_TYPE' => 'application/json'], content: '{"groupKey":"elsewhere"}');
 
-        self::assertSame(Response::HTTP_OK, $this->httpStatus(), $this->body());
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus(), $this->body());
         $this->em->clear();
-        self::assertNull(static::getContainer()->get(ProjectFileRepository::class)->findInProject((int) $project->getId(), $fileId));
+        self::assertNotNull(static::getContainer()->get(ProjectFileRepository::class)->findInProject((int) $project->getId(), $fileId));
     }
 
     public function testABadGroupNameIsRefusedAndNothingChanges(): void

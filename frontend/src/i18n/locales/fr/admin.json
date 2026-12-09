@@ -632,6 +632,24 @@
         "FEATURE_DESKTOP_AGENT_ENABLED": "Synaplan Desktop, sous Apps › Synaplan Desktop. Un ordinateur associé peut discuter dans l’app et prendre les tâches en attente. Si c’est désactivé, cette page est masquée, l’association s’arrête, l’app ne peut pas discuter et les tâches en attente ne sont pas prises tant que vous ne le réactivez pas. Il n’y a pas encore d’installateur — l’app se construit à partir du dépôt source.",
         "FEATURE_SEARCH_AI_ENABLED": "Aide IA dans la palette de recherche (Ctrl/Cmd+K) : pour une question en langage courant, le modèle d’outils choisit le résultat le plus pertinent et l’explique en une phrase. Il ne modifie jamais rien de lui-même. Chaque utilisation est un court appel à l’IA. Désactivé : la recherche par mots-clés et par sens reste disponible."
       },
+      "fieldNames": {
+        "MEDIA_ASYNC_JOBS_ENABLED": "Génération de médias en arrière-plan",
+        "COMPUTE_ENABLED": "Travail sur fichiers",
+        "COMPUTE_REQUIRE_TIER": "Isolation minimale pour le travail sur fichiers",
+        "COMPUTE_WORKSPACES_ENABLED": "Espace de travail entre les exécutions",
+        "COMPUTE_EGRESS_ENABLED": "Accès web pour le travail sur fichiers",
+        "COMPUTE_EGRESS_REQUIRES_APPROVAL": "Approbation avant l’accès web",
+        "COMPUTE_EGRESS_MAX_HOSTS": "Sites web par exécution",
+        "COMPUTE_DEFAULT_TIMEOUT_SEC": "Durée par défaut (secondes)",
+        "COMPUTE_DEFAULT_MEMORY_MB": "Mémoire par défaut par exécution (Mo)",
+        "COMPUTE_DEFAULT_CPU": "Part de CPU par défaut par exécution",
+        "COMPUTE_DEFAULT_PIDS": "Plafond de processus par défaut par exécution",
+        "COMPUTE_DEFAULT_OUTPUT_MB": "Taille de sortie par défaut par exécution (Mo)",
+        "COMPUTE_MAX_TIMEOUT_SEC": "Durée maximale (secondes)",
+        "COMPUTE_POLICY_INTERACTIVE": "Travail sur fichiers en présence de la personne",
+        "COMPUTE_POLICY_UNATTENDED": "Travail sur fichiers dans les tâches enregistrées",
+        "COMPUTE_WORKSPACE_TTL_DAYS": "Jours de conservation d’un espace de travail inutilisé"
+      },
       "fieldOptions": {
         "REGISTRATION_MODE": {
           "open": "Ouverte — tout le monde peut s'inscrire",

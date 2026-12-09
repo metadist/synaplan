@@ -163,6 +163,7 @@ import { usePaletteStatus } from '@/composables/search/usePaletteStatus'
 import { usePaletteFocus } from '@/composables/search/usePaletteFocus'
 import { usePaletteKeys } from '@/composables/search/usePaletteKeys'
 import { usePaletteActions } from '@/composables/search/usePaletteActions'
+import { modalAbovePalette } from '@/composables/search/modalAbovePalette'
 import SearchResultRow from './SearchResultRow.vue'
 import SearchSettingControl from './SearchSettingControl.vue'
 import SearchPaletteFooter from './SearchPaletteFooter.vue'
@@ -282,6 +283,8 @@ const { onKeydown } = usePaletteKeys({
   toggle: () => store.toggle(),
   isOpen: () => store.isOpen,
   canOpen: () => authStore.isAuthenticated && route.meta.public !== true,
+  modalAbove: modalAbovePalette,
+  focusField: () => inputRef.value?.focus(),
   focusSetting: focusActiveSetting,
   actions: paneActions,
 })

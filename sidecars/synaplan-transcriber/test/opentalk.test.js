@@ -203,6 +203,65 @@ test("a signed init joins the meeting and a spoken window becomes a subtitle", a
   assert.equal(socket.sent.at(-1).payload.event.kind, "stopped");
 });
 
+test("a start request that names itself gets its id back in started, and one without an id gets none", async () => {
+  const startedFor = async (body) => {
+    const { sockets, openSocket } = socketPair();
+    const bridge = createOpenTalkBridge({
+      controllerUrl: "http://controller",
+      serviceKey,
+      initKey: key,
+      now: () => 1_700_000_000_000,
+      plugin: {
+        async create() {
+          return { ref: "Ab3dEf9hJkLmN0pQrStUvW", language: "de" };
+        },
+        async window() {
+          return { text: "" };
+        },
+        async event() {},
+      },
+      openSocket,
+      async fetchImpl() {
+        return {
+          status: 200,
+          async text() {
+            return JSON.stringify({
+              token: "admit",
+              roomserver_address: "http://room/",
+            });
+          },
+        };
+      },
+    });
+    const accepted = await bridge.accept(
+      `Bearer ${signServiceToken(key, 1_700_000_000_000)}`,
+      { room_id: "room-1", language: "de", ...body },
+    );
+    assert.equal(accepted.status, 204);
+    return sockets[0].sent
+      .map((message) => message.payload.event)
+      .find((event) => event?.kind === "started");
+  };
+
+  assert.deepEqual(
+    await startedFor({ request_id: "6f1c2a9e-0b7d-4a55-9c1e-2d3f4a5b6c7d" }),
+    {
+      kind: "started",
+      request_id: "6f1c2a9e-0b7d-4a55-9c1e-2d3f4a5b6c7d",
+      language: "de",
+    },
+  );
+  assert.deepEqual(await startedFor({}), { kind: "started", language: "de" });
+  assert.deepEqual(await startedFor({ request_id: { nested: "value" } }), {
+    kind: "started",
+    language: "de",
+  });
+  assert.deepEqual(await startedFor({ request_id: 'a"b' }), {
+    kind: "started",
+    language: "de",
+  });
+});
+
 test("a meeting that never answers is closed and the plugin session ends", async () => {
   const events = [];
   const bridge = createOpenTalkBridge({

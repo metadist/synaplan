@@ -1,5 +1,6 @@
 import path from 'path'
 import { fileURLToPath } from 'url'
+import type { Request } from '@playwright/test'
 import { test, expect } from '../test-setup'
 import { selectors } from '../helpers/selectors'
 import { openApp } from '../helpers/auth'
@@ -135,17 +136,58 @@ test.describe('@ci File Management', () => {
       })
     })
 
-    await test.step('Act: delete the file inside the folder', async () => {
+    const fileRow = page
+      .locator(FILES.fileRow)
+      .filter({ hasText: fixtureName })
+      .filter({ visible: true })
+    const openDeleteConfirm = async () => {
+      await fileRow.waitFor({ state: 'visible', timeout: TIMEOUTS.VERY_LONG })
+      await fileRow.locator(FILES.btnDeleteFile).click()
+      await page
+        .locator(selectors.confirmDialog.accept)
+        .waitFor({ state: 'visible', timeout: TIMEOUTS.SHORT })
+    }
+
+    await test.step('Act: Enter on a focused Cancel keeps the file', async () => {
       await page.goto('/files')
       await page.locator(FILES.page).waitFor({ state: 'visible', timeout: TIMEOUTS.STANDARD })
       await page.locator(FILES.folderCard(folderName)).click()
-      const row = page
-        .locator(FILES.fileRow)
-        .filter({ hasText: fixtureName })
-        .filter({ visible: true })
-      await row.waitFor({ state: 'visible', timeout: TIMEOUTS.VERY_LONG })
-      await row.locator(FILES.btnDeleteFile).click()
-      await page.locator(selectors.confirmDialog.accept).click()
+      await openDeleteConfirm()
+      // The dialog does not move focus; reach Cancel directly instead of
+      // counting Tab stops through the page behind it.
+      await page.locator(selectors.confirmDialog.cancel).focus()
+      await page.keyboard.press('Enter')
+
+      await expect(page.locator(selectors.confirmDialog.accept)).toBeHidden()
+      await expect(fileRow).toHaveCount(1)
+    })
+
+    await test.step('Act: holding Enter on the trash button opens the dialog only', async () => {
+      const deletes: string[] = []
+      const onRequest = (request: Request) => {
+        if (request.method() === 'DELETE') deletes.push(request.url())
+      }
+      page.on('request', onRequest)
+      await fileRow.locator(FILES.btnDeleteFile).focus()
+      await page.keyboard.down('Enter')
+      await page
+        .locator(selectors.confirmDialog.accept)
+        .waitFor({ state: 'visible', timeout: TIMEOUTS.SHORT })
+      // A second down without an up is the browser's auto-repeat (event.repeat).
+      await page.keyboard.down('Enter')
+      await page.keyboard.down('Enter')
+      await page.keyboard.up('Enter')
+      await page.locator(selectors.confirmDialog.cancel).click()
+      await expect(page.locator(selectors.confirmDialog.accept)).toBeHidden()
+      page.off('request', onRequest)
+
+      expect(deletes).toEqual([])
+      await expect(fileRow).toHaveCount(1)
+    })
+
+    await test.step('Act: delete the file inside the folder with Enter', async () => {
+      await openDeleteConfirm()
+      await page.keyboard.press('Enter')
     })
 
     await test.step('Assert: the folder is empty and disappears from the root grid', async () => {

@@ -1405,7 +1405,7 @@ import filesService, {
   UploadBlockedError,
 } from '@/services/filesService'
 import {
-  fileSourceSchema,
+  LIBRARY_FILTER_SOURCES,
   AI_CREATED_SOURCE_QUERY,
   librarySourceParams,
 } from '@/services/fileSources'
@@ -1423,7 +1423,7 @@ import { useNotionFilePush } from '@/composables/useNotionFilePush'
 import { useDialog } from '@/composables/useDialog'
 import { ApiError } from '@/services/api/httpClient'
 import { useFilePersistence } from '@/composables/useInputPersistence'
-import { useRouter, useRoute } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
@@ -1432,10 +1432,10 @@ import ShareDialog from '@/components/iam/ShareDialog.vue'
 import SharedResourceBanner from '@/components/iam/SharedResourceBanner.vue'
 import ChatKindPill from '@/components/iam/ChatKindPill.vue'
 import { kindOfSharedVia } from '@/utils/chatKind'
+import { useFileQueryLink } from '@/composables/useFileQueryLink'
 
 const { t, locale } = useI18n()
 const router = useRouter()
-const route = useRoute()
 const chatsStore = useChatsStore()
 
 type DisplayedFolder = {
@@ -1569,7 +1569,7 @@ const filterDateTo = ref('')
 // Feature 2 (§4.4, §4.2, §4.5) — provenance / searchable / incoming filters.
 const filterSource = ref('')
 const sourceFilterOptions = computed(() =>
-  fileSourceSchema.options.filter((s) => s !== 'telegram' || isModuleConfigured('telegram'))
+  LIBRARY_FILTER_SOURCES.filter((s) => s !== 'telegram' || isModuleConfigured('telegram'))
 )
 const filterVectorized = ref('')
 const filterIncoming = ref(false)
@@ -1740,8 +1740,9 @@ const isShareModalOpen = ref(false)
 const shareFileId = ref<number | null>(null)
 const shareFileName = ref('')
 
-// Confirm dialog state
+// Confirm dialog state; a second confirm while a delete runs is dropped.
 const isConfirmOpen = ref(false)
+const isDeletingFiles = ref(false)
 const fileToDelete = ref<number | null>(null)
 const isDeleteSelectedOpen = ref(false)
 const totalCount = ref(0)
@@ -2471,8 +2472,8 @@ const deleteSelected = () => {
 }
 
 const confirmDeleteSelected = async () => {
-  if (selectedFileIds.value.length === 0) return
-
+  if (selectedFileIds.value.length === 0 || isDeletingFiles.value) return
+  isDeletingFiles.value = true
   try {
     const results = await filesService.deleteMultipleFiles(selectedFileIds.value)
 
@@ -2490,19 +2491,18 @@ const confirmDeleteSelected = async () => {
     selectedFileIds.value = []
     await loadFiles()
     await loadFileGroups()
-    if (storageWidget.value) {
-      await storageWidget.value.refresh()
-    }
+    if (storageWidget.value) await storageWidget.value.refresh()
   } catch (error) {
     console.error('Delete error:', error)
     showError('Failed to delete files')
   } finally {
+    isDeletingFiles.value = false
     isDeleteSelectedOpen.value = false
   }
 }
 
 const cancelDeleteSelected = () => {
-  isDeleteSelectedOpen.value = false
+  if (!isDeletingFiles.value) isDeleteSelectedOpen.value = false
 }
 
 const deleteFile = (fileId: number) => {
@@ -2511,26 +2511,26 @@ const deleteFile = (fileId: number) => {
 }
 
 const confirmDelete = async () => {
-  if (!fileToDelete.value) return
-
+  if (!fileToDelete.value || isDeletingFiles.value) return
+  isDeletingFiles.value = true
   try {
     await filesService.deleteFile(fileToDelete.value)
     showSuccess('File deleted successfully')
     await loadFiles()
     await loadFileGroups()
-    if (storageWidget.value) {
-      await storageWidget.value.refresh()
-    }
+    if (storageWidget.value) await storageWidget.value.refresh()
   } catch (error) {
     console.error('Delete error:', error)
     showError('Failed to delete file')
   } finally {
+    isDeletingFiles.value = false
     isConfirmOpen.value = false
     fileToDelete.value = null
   }
 }
 
 const cancelDelete = () => {
+  if (isDeletingFiles.value) return
   isConfirmOpen.value = false
   fileToDelete.value = null
 }
@@ -2686,25 +2686,15 @@ const formatFileSize = (bytes: number): string => {
 const displayName = (file: FileItem): string =>
   fileDisplayName(file, (key, values) => t(key, values as never), locale.value)
 
+const openFileFromQuery = useFileQueryLink(viewFileContent)
+
 // Load initial data
 onMounted(async () => {
   document.addEventListener('click', closeFolderMenu)
   void notionPush.load()
   await Promise.all([loadFileGroups(), loadFiles(), loadFacets(), loadSharedFolders()])
 
-  // #1268: deep-link from /files/search "View file" (?file=<id>).
-  const fileQuery = route.query.file
-  const fileId =
-    'string' === typeof fileQuery
-      ? Number.parseInt(fileQuery, 10)
-      : Array.isArray(fileQuery) && 'string' === typeof fileQuery[0]
-        ? Number.parseInt(fileQuery[0], 10)
-        : NaN
-  if (Number.isFinite(fileId) && fileId > 0) {
-    viewFileContent(fileId)
-    // Drop the query so a later refresh / back navigation does not reopen.
-    router.replace({ path: '/files', query: { ...route.query, file: undefined } })
-  }
+  openFileFromQuery()
 
   const persistedFiles = loadFileMetadata()
   if (persistedFiles && persistedFiles.length > 0) {
