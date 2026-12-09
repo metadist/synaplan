@@ -132,9 +132,7 @@
               </span>
               <span>{{ $t('nav.profile') }}</span>
             </button>
-            <p
-              class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide txt-secondary"
-            >
+            <p class="px-3 pt-2 pb-1 type-label txt-secondary">
               {{ $t('nav.websites') }}
             </p>
             <a

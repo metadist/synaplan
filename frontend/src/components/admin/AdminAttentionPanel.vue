@@ -22,7 +22,7 @@
       data-testid="section-needs-attention"
       data-tour="admin-attention"
     >
-      <h2 class="text-lg font-semibold txt-primary mb-3">
+      <h2 class="type-section txt-primary mb-3">
         {{ $t('admin.attention.title') }}
       </h2>
       <div

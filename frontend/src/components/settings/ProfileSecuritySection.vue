@@ -1,7 +1,7 @@
 <template>
   <div id="security" class="space-y-6 scroll-mt-24">
     <section class="surface-card rounded-lg p-6" data-testid="section-change-password">
-      <h2 class="text-xl font-semibold txt-primary mb-2 flex items-center gap-2">
+      <h2 class="type-section txt-primary mb-2 flex items-center gap-2">
         <Icon icon="mdi:lock" class="w-5 h-5" />
         {{ $t('profile.changePassword.title') }}
       </h2>
@@ -136,7 +136,7 @@
       class="surface-card rounded-lg p-6"
       data-testid="section-app-security"
     >
-      <h2 class="text-xl font-semibold txt-primary mb-2 flex items-center gap-2">
+      <h2 class="type-section txt-primary mb-2 flex items-center gap-2">
         <Icon icon="mdi:fingerprint" class="w-5 h-5" />
         {{ $t('profile.appSecurity.title') }}
       </h2>

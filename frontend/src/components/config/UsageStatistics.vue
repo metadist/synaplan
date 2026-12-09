@@ -79,7 +79,7 @@
       <!-- Subscription Info -->
       <div class="surface-card p-6" data-testid="section-subscription">
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-semibold txt-primary">
+          <h3 class="type-section txt-primary">
             {{ $t('config.usage.subscription') }}
           </h3>
           <span
@@ -134,7 +134,7 @@
       <!-- Breakdown by Source -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="surface-card p-6" data-testid="section-breakdown-source">
-          <h3 class="text-lg font-semibold txt-primary mb-4">
+          <h3 class="type-section txt-primary mb-4">
             {{ $t('config.usage.bySource') }}
           </h3>
 
@@ -174,7 +174,7 @@
 
         <!-- Breakdown by Time -->
         <div class="surface-card p-6" data-testid="section-breakdown-time">
-          <h3 class="text-lg font-semibold txt-primary mb-1">
+          <h3 class="type-section txt-primary mb-1">
             {{ $t('config.usage.byTime') }}
           </h3>
           <p class="text-xs txt-secondary mb-4">
@@ -202,7 +202,7 @@
 
       <!-- Recent Activity -->
       <div class="surface-card p-6" data-testid="section-recent">
-        <h3 class="text-lg font-semibold txt-primary mb-4">
+        <h3 class="type-section txt-primary mb-4">
           {{ $t('config.usage.recentActivity') }}
         </h3>
 
@@ -380,7 +380,7 @@
                     {{ entry.prompt_tokens.toLocaleString() }}
                     <span
                       v-if="entry.estimated"
-                      class="inline-block px-1 py-0.5 text-[10px] rounded bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
+                      class="inline-block px-1 py-0.5 text-[11px] rounded bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
                       :title="$t('config.usage.estimatedTooltip')"
                       >~</span
                     >

@@ -56,7 +56,7 @@ const stateClass = (state: ServiceReadinessState): string => {
 <template>
   <section class="space-y-3" data-testid="section-services">
     <div class="flex items-center gap-3 px-2 flex-wrap">
-      <h2 class="text-xl font-semibold txt-primary">
+      <h2 class="type-section txt-primary">
         {{ t('settings.features.services.title') }}
       </h2>
       <span class="text-sm txt-secondary" data-testid="text-services-summary">
@@ -85,7 +85,7 @@ const stateClass = (state: ServiceReadinessState): string => {
       >
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="min-w-0">
-            <h3 class="text-base font-semibold txt-primary">{{ row.copy.name }}</h3>
+            <h3 class="type-card txt-primary">{{ row.copy.name }}</h3>
             <p class="text-sm txt-secondary">{{ row.copy.unlocks }}</p>
           </div>
           <span

@@ -1,6 +1,6 @@
 <template>
   <div v-if="allowed" class="surface-card p-6" data-testid="section-web-search-settings">
-    <h2 class="text-lg font-semibold txt-primary mb-2">
+    <h2 class="type-section txt-primary mb-2">
       {{ $t('settings.webSearch.title') }}
     </h2>
     <p class="txt-secondary text-sm mb-4">{{ $t('settings.webSearch.description') }}</p>

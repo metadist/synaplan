@@ -138,7 +138,7 @@
             >
               <span>{{ filter.label }}</span>
               <span
-                class="px-1.5 rounded-full text-[10px] font-semibold leading-none py-0.5"
+                class="px-1.5 rounded-full text-[11px] font-semibold leading-none py-0.5"
                 :class="
                   promptListFilter === filter.value
                     ? 'bg-white/20'
@@ -216,7 +216,7 @@
                   <Icon :icon="group.icon" class="w-3.5 h-3.5" />
                   <span class="flex-1 text-left">{{ group.label }}</span>
                   <span
-                    class="px-1.5 rounded-full text-[10px] font-semibold leading-none py-0.5 bg-light-border/30 dark:bg-dark-border/20"
+                    class="px-1.5 rounded-full text-[11px] font-semibold leading-none py-0.5 bg-light-border/30 dark:bg-dark-border/20"
                   >
                     {{ group.prompts.length }}
                   </span>
@@ -262,7 +262,7 @@
                           <!-- Inline mini-badges (always visible) -->
                           <span
                             v-if="prompt.isUserOverride"
-                            class="px-1 py-0.5 rounded text-[9px] font-medium uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 leading-none flex-shrink-0"
+                            class="px-1 py-0.5 rounded text-[11px] font-medium uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 leading-none flex-shrink-0"
                             :title="$t('config.taskPrompts.badgeOverride')"
                             data-testid="badge-override"
                           >
@@ -270,7 +270,7 @@
                           </span>
                           <span
                             v-if="prompt.shared"
-                            class="px-1 py-0.5 rounded text-[9px] font-medium uppercase bg-[var(--brand)]/10 text-[var(--brand)] leading-none flex-shrink-0"
+                            class="px-1 py-0.5 rounded text-[11px] font-medium uppercase bg-[var(--brand)]/10 text-[var(--brand)] leading-none flex-shrink-0"
                             data-testid="badge-shared-assistant"
                           >
                             {{ $t('iam.sharedWithMe') }}
@@ -278,7 +278,7 @@
                         </div>
                         <p
                           v-if="viewDensity === 'detailed'"
-                          class="text-[10px] txt-secondary font-mono truncate mt-0.5"
+                          class="text-xs txt-secondary font-mono truncate mt-0.5"
                         >
                           {{ prompt.topic }}
                         </p>
@@ -363,18 +363,18 @@
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
-                <h3 class="text-lg font-semibold txt-primary truncate">
+                <h3 class="type-section txt-primary truncate">
                   {{ topicTitle(currentPrompt) }}
                 </h3>
                 <span
                   v-if="currentPrompt.isDefault && !currentPrompt.isUserOverride"
-                  class="px-1.5 py-0.5 rounded text-[10px] font-medium uppercase bg-blue-500/10 text-blue-600 dark:text-blue-400 leading-none"
+                  class="px-1.5 py-0.5 rounded text-[11px] font-medium uppercase bg-blue-500/10 text-blue-600 dark:text-blue-400 leading-none"
                 >
                   {{ $t('config.taskPrompts.badgeSystem') }}
                 </span>
                 <span
                   v-else-if="currentPrompt.shared"
-                  class="px-1.5 py-0.5 rounded text-[10px] font-medium uppercase bg-[var(--brand)]/10 text-[var(--brand)] leading-none"
+                  class="px-1.5 py-0.5 rounded text-[11px] font-medium uppercase bg-[var(--brand)]/10 text-[var(--brand)] leading-none"
                 >
                   {{
                     currentPrompt.owner?.name
@@ -384,7 +384,7 @@
                 </span>
                 <span
                   v-else-if="!currentPrompt.isDefault"
-                  class="px-1.5 py-0.5 rounded text-[10px] font-medium uppercase bg-purple-500/10 text-purple-600 dark:text-purple-400 leading-none"
+                  class="px-1.5 py-0.5 rounded text-[11px] font-medium uppercase bg-purple-500/10 text-purple-600 dark:text-purple-400 leading-none"
                 >
                   {{ $t('config.taskPrompts.badgeCustom') }}
                 </span>
@@ -659,7 +659,7 @@
             <div class="surface-card p-6" data-testid="section-prompt-content">
               <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
                 <div>
-                  <h3 class="text-lg font-semibold txt-primary flex items-center gap-2">
+                  <h3 class="type-section txt-primary flex items-center gap-2">
                     <Icon icon="heroicons:code-bracket" class="w-5 h-5 text-[var(--brand)]" />
                     {{ $t('config.taskPrompts.promptContent') }}
                   </h3>
@@ -697,7 +697,7 @@
                   <Icon icon="heroicons:information-circle" class="w-3.5 h-3.5" />
                   {{ $t('config.taskPrompts.contentHelp') }}
                 </p>
-                <span class="text-[10px] txt-secondary" data-testid="text-content-stats">
+                <span class="type-meta txt-secondary" data-testid="text-content-stats">
                   {{
                     $t('config.taskPrompts.contentStats', {
                       chars: contentLength,
@@ -719,7 +719,7 @@
           >
             <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
               <div>
-                <h3 class="text-lg font-semibold txt-primary flex items-center gap-2">
+                <h3 class="type-section txt-primary flex items-center gap-2">
                   <Icon icon="heroicons:document-text" class="w-5 h-5 text-[var(--brand)]" />
                   {{ $t('config.taskPrompts.knowledgeTitle') }}
                 </h3>
@@ -740,7 +740,7 @@
 
             <!-- Linked files -->
             <div class="mb-6">
-              <h4 class="text-sm font-semibold txt-primary mb-3 flex items-center gap-2">
+              <h4 class="type-card txt-primary mb-3 flex items-center gap-2">
                 <Icon icon="heroicons:link" class="w-4 h-4" />
                 {{ $t('config.taskPrompts.linkedFiles', { n: promptFiles.length }) }}
               </h4>
@@ -805,7 +805,7 @@
 
             <!-- Link existing files -->
             <div class="space-y-4 pt-4 border-t border-light-border/30 dark:border-dark-border/20">
-              <h4 class="text-sm font-semibold txt-primary flex items-center gap-2">
+              <h4 class="type-card txt-primary flex items-center gap-2">
                 <Icon icon="heroicons:magnifying-glass" class="w-4 h-4" />
                 {{ $t('config.taskPrompts.linkExistingFiles') }}
               </h4>
@@ -918,9 +918,7 @@
             role="tabpanel"
             aria-labelledby="tab-danger"
           >
-            <h3
-              class="text-lg font-semibold text-rose-600 dark:text-rose-400 mb-2 flex items-center gap-2"
-            >
+            <h3 class="type-section text-rose-600 dark:text-rose-400 mb-2 flex items-center gap-2">
               <Icon icon="heroicons:exclamation-triangle" class="w-5 h-5" />
               {{ $t('config.taskPrompts.dangerZone') }}
             </h3>
@@ -969,7 +967,7 @@
             >
               <Icon icon="heroicons:cursor-arrow-ripple" class="w-8 h-8 text-[var(--brand)]" />
             </div>
-            <h3 class="text-lg font-semibold txt-primary mb-2">
+            <h3 class="type-card txt-primary mb-2">
               {{ $t('config.taskPrompts.selectPromptTitle') }}
             </h3>
             <p class="text-sm txt-secondary max-w-xl mx-auto mb-6">
@@ -1189,7 +1187,7 @@
               >
                 <div class="flex-1 min-w-0">
                   <p class="txt-primary font-medium truncate">{{ file.fileName }}</p>
-                  <p class="txt-secondary text-[10px]">
+                  <p class="txt-secondary text-xs">
                     {{ $t('config.taskPrompts.chunksCount', { n: file.chunks }, file.chunks) }}
                     <span
                       v-if="file.currentGroupKey"

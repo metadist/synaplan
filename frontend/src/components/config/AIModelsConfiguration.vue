@@ -48,7 +48,7 @@
       data-testid="section-default-config"
     >
       <h3
-        class="text-lg font-semibold txt-primary flex items-center gap-2 min-w-0"
+        class="type-section txt-primary flex items-center gap-2 min-w-0"
         :class="authStore.isAdmin ? 'mb-4' : 'mb-6'"
       >
         <CpuChipIcon class="w-5 h-5 flex-shrink-0 text-[var(--brand)]" />
@@ -136,7 +136,7 @@
               <span class="flex-1 min-w-0">{{ purposeLabels[capability as Capability] }}</span>
               <span
                 v-if="capability === 'VECTORIZE' && isVectorizeAdminOnly"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-[var(--status-warning-muted)] text-[var(--status-warning-text)] border border-amber-500/30"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-[var(--status-warning-muted)] text-[var(--status-warning-text)] border border-amber-500/30"
                 :title="$t('config.embeddingSwitch.adminOnly.lockTooltip')"
                 data-testid="badge-embedding-admin-only"
               >
@@ -145,7 +145,7 @@
               </span>
               <span
                 v-else-if="capability === 'VECTORIZE' && !canSwitchEmbedding"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
                 :title="$t('config.embeddingSwitch.premium.lockTooltip')"
                 data-testid="badge-embedding-premium"
               >
@@ -154,14 +154,14 @@
               </span>
               <span
                 v-if="isCapabilityLocked(capability as Capability)"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-[var(--brand)]/10 text-[var(--brand)] border border-[var(--brand)]/30"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-[var(--brand)]/10 text-[var(--brand)] border border-[var(--brand)]/30"
                 data-testid="badge-set-by-admin"
               >
                 {{ $t('config.setByAdmin') }}
               </span>
               <span
                 v-else-if="defaultSources[capability as Capability] === 'group'"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium txt-secondary"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium txt-secondary"
                 data-testid="badge-from-group"
               >
                 {{ $t('config.fromGroup') }}
@@ -336,7 +336,7 @@
                 : ''
             "
           >
-            <h4 class="text-base font-semibold txt-primary">{{ t('settings.voice.title') }}</h4>
+            <h4 class="type-card txt-primary">{{ t('settings.voice.title') }}</h4>
             <p class="mt-2 text-sm txt-secondary">
               {{
                 t('settings.voice.intro', { company: voiceCompany(liveSelected?.provider ?? '') })
@@ -367,7 +367,7 @@
 
     <div v-if="!isAdminScope" v-show="activeTab === 'list'" class="space-y-6">
       <div class="surface-card p-6" data-testid="section-purpose-filters">
-        <h2 class="text-xl font-semibold txt-primary mb-4 flex items-center gap-2">
+        <h2 class="type-section txt-primary mb-4 flex items-center gap-2">
           <FunnelIcon class="w-5 h-5" />
           {{ $t('config.aiModels.modelsPurposesTitle') }}
         </h2>
@@ -406,7 +406,7 @@
         <div
           class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4"
         >
-          <h2 class="text-xl font-semibold txt-primary flex items-center gap-2">
+          <h2 class="type-section txt-primary flex items-center gap-2">
             <ListBulletIcon class="w-5 h-5" />
             {{ $t('config.aiModels.availableModelsTitle') }}
           </h2>
@@ -557,7 +557,7 @@
                     <span class="txt-primary text-sm font-medium">{{ model.name }}</span>
                     <span
                       v-if="model.features?.includes('tool_use')"
-                      class="pill text-[10px] whitespace-nowrap"
+                      class="pill text-[11px] whitespace-nowrap"
                       :title="$t('config.aiModels.toolUseTooltip')"
                       data-testid="badge-model-tool-use"
                     >

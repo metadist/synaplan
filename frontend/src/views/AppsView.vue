@@ -65,7 +65,7 @@
             :key="section.id"
             :data-testid="`section-apps-${section.id}`"
           >
-            <h2 class="text-sm font-semibold txt-secondary mb-3">
+            <h2 class="type-section txt-primary mb-3">
               {{ $t(`apps.categories.${section.id}`) }}
             </h2>
             <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

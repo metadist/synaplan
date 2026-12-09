@@ -96,14 +96,14 @@
             class="flex flex-col items-center justify-center h-full max-w-lg mx-auto text-center"
           >
             <Icon icon="mdi:database-alert" class="w-20 h-20 text-orange-500 mb-4" />
-            <h2 class="text-xl font-semibold txt-primary mb-2">
+            <h2 class="type-card txt-primary mb-2">
               {{ $t('memories.unavailable.title') }}
             </h2>
             <p class="txt-secondary mb-6">
               {{ $t('memories.unavailable.message') }}
             </p>
             <div class="surface-chip p-4 rounded-lg mb-4 text-left w-full">
-              <h3 class="font-medium txt-primary mb-2">
+              <h3 class="type-card txt-primary mb-2">
                 {{ $t('memories.unavailable.reason') }}
               </h3>
               <ul class="txt-secondary text-sm space-y-1 list-disc list-inside">
@@ -200,7 +200,7 @@
 
             <!-- Title & Message -->
             <div class="text-center mb-6">
-              <h2 class="text-2xl font-bold txt-primary mb-3">
+              <h2 class="type-card txt-primary mb-3">
                 {{ $t('memories.userDisabled.title') }}
               </h2>
               <p class="txt-secondary text-base leading-relaxed">
