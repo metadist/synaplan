@@ -28,6 +28,7 @@ use App\Service\Tool\ToolExecutionGate;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ApprovalsTranslator;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -213,7 +214,7 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturn($owner);
 
-        return new ToolInvoker([], gate: new ToolExecutionGate($config, $registry, $policy, $this->createStub(ApprovalService::class)), users: $users);
+        return new ToolInvoker([], gate: new ToolExecutionGate($config, $registry, $policy, $this->createStub(ApprovalService::class), ApprovalsTranslator::create()), users: $users);
     }
 
     /**

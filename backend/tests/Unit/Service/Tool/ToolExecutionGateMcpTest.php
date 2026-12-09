@@ -19,6 +19,7 @@ use App\Service\Tool\ToolExecutionGate;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ApprovalsTranslator;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -35,6 +36,23 @@ final class ToolExecutionGateMcpTest extends TestCase
         self::assertSame(PolicyOutcome::Block, $decision['outcome']);
         self::assertStringContainsString('blocked in the permissions of this connection', (string) $decision['refusal']);
         self::assertStringEndsWith('[Change permission](/apps/notion?tab=permissions)', (string) $decision['refusal']);
+    }
+
+    /**
+     * The refusal reaches the person as it is (the chat reply after an
+     * approval), so it is written in the account language, link included.
+     */
+    public function testTheRefusalIsWrittenInTheAccountLanguage(): void
+    {
+        $german = $this->createStub(User::class);
+        $german->method('getLocale')->willReturn('de');
+
+        $blocked = (string) $this->inspect('block', approvalsOn: true, alreadyApproved: true, actor: $german)['refusal'];
+        $approvalsOff = (string) $this->inspect('approve', approvalsOn: false, actor: $german)['refusal'];
+
+        self::assertSame('Das kann ich nicht tun. Das Tool „search“ ist in den Berechtigungen dieser Verbindung blockiert. [Berechtigung ändern](/apps/notion?tab=permissions)', $blocked);
+        self::assertStringStartsWith('Das kann ich nicht tun. Das Tool „search“ braucht eine Freigabe', $approvalsOff);
+        self::assertStringEndsWith('[Berechtigung ändern](/apps/notion?tab=permissions)', $approvalsOff);
     }
 
     public function testABlockHoldsWithApprovalsOffAndForACallThatWasApprovedEarlier(): void
@@ -129,6 +147,7 @@ final class ToolExecutionGateMcpTest extends TestCase
         array $args = [],
         PolicyContext $context = PolicyContext::Interactive,
         bool $allowUnattended = false,
+        ?User $actor = null,
     ): array {
         $config = $this->createStub(ToolsConfig::class);
         $config->method('isApprovalsEnabled')->willReturn($approvalsOn);
@@ -149,11 +168,11 @@ final class ToolExecutionGateMcpTest extends TestCase
         $policy = new ApprovalPolicy($config, new NullGroupPolicyProvider(), $assistant);
         $approvals ??= $this->approvals();
 
-        return (new ToolExecutionGate($config, $registry, $policy, $approvals))->inspect(
+        return (new ToolExecutionGate($config, $registry, $policy, $approvals, ApprovalsTranslator::create()))->inspect(
             7,
             'mcp:1:'.$tool,
             $args,
-            $this->createStub(User::class),
+            $actor ?? $this->createStub(User::class),
             $context,
             'chat:11',
             allowUnattended: $allowUnattended,

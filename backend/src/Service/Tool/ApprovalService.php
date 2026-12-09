@@ -142,6 +142,7 @@ final readonly class ApprovalService
                 $address,
                 $approval->getTool(),
                 rtrim($frontendUrl, '/').'/channels/approvals',
+                $owner->getLocale(),
             );
         } catch (\Throwable) {
             // Mail is best-effort; the inbox row already exists.

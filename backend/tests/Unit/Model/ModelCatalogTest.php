@@ -1116,10 +1116,11 @@ class ModelCatalogTest extends TestCase
 
     /**
      * TrustedTokens (TNG, Germany) — chat + vision rows from
-     * https://trustedtokens.eu/api/billing/models (re-verified 2026-09-17;
-     * prices unchanged from the 2026-08-29 snapshot except BIDs 335–337 retired;
-     * BID 309 (GLM-5.2) retired 2026-11-26).
-     * Provider ids keep the upstream org/name form. Prices are USD/1M.
+     * https://trustedtokens.eu/api/public/models (read 2026-12-09; BIDs
+     * 335–337 retired; BID 309 (GLM-5.2) retired 2026-11-26).
+     * Provider ids keep the upstream org/name form. TrustedTokens publishes
+     * EUR per 1M; the live rows hold USD per 1M at 1 EUR = 1.1165 USD. The
+     * retired rows keep the figures they were last sold at.
      */
     public function testTrustedTokensModelsAreAvailableWithExpectedApiIds(): void
     {
@@ -1181,32 +1182,36 @@ class ModelCatalogTest extends TestCase
 
         $this->assertEqualsWithDelta(1.50, (float) $glm[0]['priceIn'], 1e-9);
         $this->assertEqualsWithDelta(4.50, (float) $glm[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(1.50, (float) $glm53[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(4.50, (float) $glm53[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.15, (float) $glm53Flash[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(0.30, (float) $glm53Flash[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.15, (float) $glm53FlashVision[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(0.30, (float) $glm53FlashVision[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(1.00, (float) $chimera[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(3.00, (float) $chimera[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(1.6748, (float) $glm53[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(5.0243, (float) $glm53[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.3350, (float) $glm53Flash[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(0.6699, (float) $glm53Flash[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.3350, (float) $glm53FlashVision[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(0.6699, (float) $glm53FlashVision[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(1.1165, (float) $chimera[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(3.3495, (float) $chimera[0]['priceOut'], 1e-9);
         $this->assertEqualsWithDelta(0.15, (float) $v4Flash[0]['priceIn'], 1e-9);
         $this->assertEqualsWithDelta(0.30, (float) $v4Flash[0]['priceOut'], 1e-9);
         $this->assertEqualsWithDelta(0.15, (float) $v4Flash0731[0]['priceIn'], 1e-9);
         $this->assertEqualsWithDelta(0.30, (float) $v4Flash0731[0]['priceOut'], 1e-9);
         $this->assertEqualsWithDelta(2.25, (float) $v4Pro[0]['priceIn'], 1e-9);
         $this->assertEqualsWithDelta(6.75, (float) $v4Pro[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.25, (float) $qwenChat[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(1.50, (float) $qwenChat[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.15, (float) $gptOss[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(0.60, (float) $gptOss[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.2791, (float) $qwenChat[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(1.6748, (float) $qwenChat[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.2791, (float) $qwenVision[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(1.6748, (float) $qwenVision[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.1675, (float) $gptOss[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(0.6699, (float) $gptOss[0]['priceOut'], 1e-9);
 
-        // Cache-read pricing for EVERY new row — a drift in any of them would
-        // silently mischarge cached tokens (Chimera's 0.20 is the only
-        // distinct value and the most drift-prone).
-        $this->assertEqualsWithDelta(0.30, (float) ($glm53[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
-        $this->assertEqualsWithDelta(0.03, (float) ($glm53Flash[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
-        $this->assertEqualsWithDelta(0.03, (float) ($glm53FlashVision[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
-        $this->assertEqualsWithDelta(0.20, (float) ($chimera[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        // Cache-read pricing for EVERY row — a drift in any of them would
+        // silently mischarge cached tokens.
+        $this->assertEqualsWithDelta(0.3350, (float) ($glm53[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.0670, (float) ($glm53Flash[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.0670, (float) ($glm53FlashVision[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.2233, (float) ($chimera[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.0558, (float) ($qwenChat[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.0558, (float) ($qwenVision[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.0558, (float) ($gptOss[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
         $this->assertEqualsWithDelta(0.03, (float) ($v4Flash[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
         $this->assertEqualsWithDelta(0.03, (float) ($v4Flash0731[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
         $this->assertEqualsWithDelta(0.45, (float) ($v4Pro[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);

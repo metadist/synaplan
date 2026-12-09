@@ -13,15 +13,22 @@ use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\McpToolMeta;
 use App\Service\Tool\Policy\PolicyContext;
 use App\Service\Tool\Policy\PolicyOutcome;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Single decision point the four execution loops call before running a tool.
+ *
+ * A refusal from inspect() is written in the actor's account language: it
+ * reaches the person as it is (the chat reply after an approval) as well as
+ * the model.
  */
 final readonly class ToolExecutionGate
 {
     /**
      * Refusal when an authored Saved Task step pins `params.approval = block`.
      * Applies even while the approvals flag is off — a step can only tighten.
+     * English text of `approval.refusal.node_block`; inspect() returns it
+     * translated, callers that refuse before inspect() use this text as is.
      */
     public const NODE_BLOCK_REFUSAL = 'I cannot do that. This step is set to never run this tool.';
 
@@ -30,6 +37,7 @@ final readonly class ToolExecutionGate
         private ToolRegistry $registry,
         private ApprovalPolicy $approvalPolicy,
         private ApprovalService $approvalService,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -86,10 +94,11 @@ final readonly class ToolExecutionGate
         }
 
         $nodeOverride = PolicyOutcome::tryFrom((string) $nodeApproval);
+        $locale = $actor->getLocale();
 
         // An MCP connection's Block holds in every path, also with approvals
         // off and for a call a person approved earlier.
-        $standing = $this->mcpStandingRefusal($descriptor, $args, $userId, $alreadyApproved);
+        $standing = $this->mcpStandingRefusal($descriptor, $args, $userId, $alreadyApproved, $locale);
         if (null !== $standing) {
             return $this->refused($descriptor, $standing);
         }
@@ -100,7 +109,7 @@ final readonly class ToolExecutionGate
             $deletesContent = $this->deletesContent($descriptor, $args);
             $now = $this->approvalPolicy->decide($this->classedForCall($descriptor, $deletesContent), $userId, $context, $assistantTools, $allowUnattended, $assistantKey, $nodeOverride, $deletesContent);
             if (PolicyOutcome::Block === $now) {
-                return $this->refused($descriptor, 'I cannot do that. An administrator has turned this off.');
+                return $this->refused($descriptor, $this->refusal('admin_off', $locale));
             }
         }
 
@@ -111,7 +120,7 @@ final readonly class ToolExecutionGate
                 'outcome' => $blocked ? PolicyOutcome::Block : PolicyOutcome::Auto,
                 'descriptor' => $descriptor,
                 'approval' => null,
-                'refusal' => $blocked ? self::NODE_BLOCK_REFUSAL : null,
+                'refusal' => $blocked ? $this->refusal('node_block', $locale) : null,
             ];
         }
 
@@ -131,7 +140,7 @@ final readonly class ToolExecutionGate
             $outcome = PolicyOutcome::Approve;
         }
         if (PolicyOutcome::Block === $outcome) {
-            return $this->refused($descriptor, 'I cannot do that. An administrator has turned this off.');
+            return $this->refused($descriptor, $this->refusal('admin_off', $locale));
         }
 
         if (PolicyOutcome::Approve === $outcome) {
@@ -193,7 +202,7 @@ final readonly class ToolExecutionGate
     /**
      * @param array<string, mixed> $args
      */
-    private function mcpStandingRefusal(ToolDescriptor $descriptor, array $args, int $userId, bool $alreadyApproved): ?string
+    private function mcpStandingRefusal(ToolDescriptor $descriptor, array $args, int $userId, bool $alreadyApproved, string $locale): ?string
     {
         $connection = $this->approvalPolicy->connectionOutcome($descriptor);
         if (null === $connection) {
@@ -201,11 +210,11 @@ final readonly class ToolExecutionGate
         }
         $label = is_string($descriptor->meta['tool'] ?? null) ? $descriptor->meta['tool'] : $descriptor->title;
         if (PolicyOutcome::Block === $connection) {
-            return sprintf('I cannot do that. The tool "%s" is blocked in the permissions of this connection.', $label).$this->permissionsHint($descriptor);
+            return $this->refusal('connection_block', $locale, ['%tool%' => $label]).$this->permissionsHint($descriptor, $locale);
         }
         $asks = PolicyOutcome::Approve === $connection || $this->deletesContent($descriptor, $args);
         if ($asks && !$alreadyApproved && !$this->toolsConfig->isApprovalsEnabled($userId)) {
-            return sprintf('I cannot do that. The tool "%s" needs your approval and approvals are turned off on this instance.', $label).$this->permissionsHint($descriptor);
+            return $this->refusal('approvals_off', $locale, ['%tool%' => $label]).$this->permissionsHint($descriptor, $locale);
         }
 
         return null;
@@ -215,7 +224,7 @@ final readonly class ToolExecutionGate
      * A markdown link to the connection's permissions, so a refusal says where
      * to change it. Empty when the descriptor does not name its connection.
      */
-    private function permissionsHint(ToolDescriptor $descriptor): string
+    private function permissionsHint(ToolDescriptor $descriptor, string $locale): string
     {
         $serverId = $descriptor->meta['serverId'] ?? null;
         $url = $descriptor->meta[McpToolMeta::SERVER_URL] ?? null;
@@ -223,7 +232,15 @@ final readonly class ToolExecutionGate
             return '';
         }
 
-        return sprintf(' [Change permission](%s)', McpPermissionsPath::for($serverId, $url));
+        return sprintf(' [%s](%s)', $this->refusal('change_permission', $locale), McpPermissionsPath::for($serverId, $url));
+    }
+
+    /**
+     * @param array<string, string> $parameters
+     */
+    private function refusal(string $key, string $locale, array $parameters = []): string
+    {
+        return $this->translator->trans('approval.refusal.'.$key, $parameters, 'approvals', $locale);
     }
 
     /**

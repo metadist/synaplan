@@ -55,7 +55,7 @@ final class DigestApprovalsCommand extends Command
                     static fn (Approval $approval): string => (string) $approval->getPreview(),
                     $row['approvals'],
                 );
-                $this->mail->sendApprovalDigestEmail($address, $previews, count($row['approvals']));
+                $this->mail->sendApprovalDigestEmail($address, $previews, count($row['approvals']), $user->getLocale());
                 ++$sent;
             }
             $io->writeln(sprintf('Sent %d approval digests.', $sent));

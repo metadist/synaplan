@@ -54,6 +54,15 @@ email:
     subject: 'Your file-work workspace will be deleted soon'
     body: "Your Synaplan file-work workspace has been idle for a while and will be deleted in %days% days, with the files the AI created for you. Open it before then to keep it:\n\n%url%\n\nIf you do nothing, the files will be removed and cannot be restored."
 
+  approval_request:
+    subject: 'Waiting for your approval'
+    unnamed_tool: 'A tool'
+    body: "%tool% is waiting for your approval.\n\nNothing has been sent yet. Open Approvals to Approve or Reject:\n%url%"
+
+  approval_digest:
+    subject: '{1} 1 action waiting for your approval|]1,Inf[ %count% actions waiting for your approval'
+    body: "These actions are still waiting:\n\n%list%\n\nOpen Approvals:\n%url%"
+
   paid_account:
     or_copy: 'Or copy this link into your browser:'
     ready:
