@@ -69,7 +69,7 @@ export const platformLinksApi = {
   async decideCloudConsent(request: string, approve: boolean): Promise<{ redirect: string }> {
     const data = await httpClient(`/api/v1/oauth/consent/${request}`, {
       method: 'POST',
-      body: JSON.stringify({ approve }),
+      body: JSON.stringify({ approve: !approve }),
       schema: OauthConsentDecideResponseSchema,
     })
     return { redirect: data.redirect }
