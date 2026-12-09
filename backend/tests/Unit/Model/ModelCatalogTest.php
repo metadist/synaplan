@@ -205,9 +205,15 @@ class ModelCatalogTest extends TestCase
             $this->assertNotEmpty($rows, "LITELLM_DEVIATIONS[$key] names no active catalog row");
             $this->assertSame($key, ModelCatalog::litellmDeviationKey($rows[0]['service'], $rows[0]['providerId']));
 
-            foreach (['litellm_in', 'litellm_out', 'source', 'verifiedOn', 'reason'] as $field) {
+            foreach (['source', 'verifiedOn', 'reason'] as $field) {
                 $this->assertArrayHasKey($field, $entry, "LITELLM_DEVIATIONS[$key] lacks '$field'");
             }
+            // An in/out pin is a pair; a cache or long-context pin stands alone
+            // (docs/PRICE_DRIFT_PROCEDURE.md, Path B).
+            $pinsInOut = isset($entry['litellm_in']) || isset($entry['litellm_out']);
+            $this->assertSame($pinsInOut, isset($entry['litellm_in'], $entry['litellm_out']), "LITELLM_DEVIATIONS[$key] pins only one of litellm_in / litellm_out");
+            $dimensionPins = array_diff(array_keys($entry), ['litellm_in', 'litellm_out', 'source', 'verifiedOn', 'reason']);
+            $this->assertTrue($pinsInOut || [] !== $dimensionPins, "LITELLM_DEVIATIONS[$key] pins no LiteLLM value");
             $this->assertStringStartsWith('https://', $entry['source'], "LITELLM_DEVIATIONS[$key]: source must be a URL the next person can open");
             $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $entry['verifiedOn'], "LITELLM_DEVIATIONS[$key]: verifiedOn must be YYYY-MM-DD");
             $this->assertNotSame('', trim($entry['reason']), "LITELLM_DEVIATIONS[$key]: reason must say what LiteLLM got wrong");
@@ -219,6 +225,14 @@ class ModelCatalogTest extends TestCase
                     $row['json'],
                     "LITELLM_DEVIATIONS[$key]: tiered rows are compared per tier and cannot be pinned",
                 );
+
+                if (array_key_exists('litellm_cache_read', $entry)) {
+                    $this->assertArrayHasKey('cache_read_price_per_1M', $row['json'], "LITELLM_DEVIATIONS[$key] pins a cache read the catalog does not author");
+                    $this->assertGreaterThan(1e-9, abs((float) $row['json']['cache_read_price_per_1M'] - $entry['litellm_cache_read']), "LITELLM_DEVIATIONS[$key] pins the catalog's own cache read — the entry silences nothing; delete it");
+                }
+                if (!$pinsInOut) {
+                    continue;
+                }
 
                 [$catalogIn, $catalogOut] = 'per_token' === $pricingMode
                     ? [(float) $row['priceIn'], (float) $row['priceOut']]

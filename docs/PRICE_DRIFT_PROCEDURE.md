@@ -50,6 +50,9 @@ Only two sections require action. Everything else is steady state and reported e
 | `Null-price protected` | LiteLLM reports 0 for a priced row | none |
 | `Unmatched` | model not in LiteLLM at all, or LiteLLM carries the bare id at another vendor (the line names it) | none here (manual re-verification is the doc's 30-day rule, not this procedure) — **except** when a named vendor is our own: then the service is missing from `BARE_MATCH_PROVIDERS` and the row is silently out of the check (Path C) |
 
+A retired row (`BRETIREDON` set) is never in the report. Its calls go to its
+successor, so its price is not billed.
+
 Do not "fix" rows in the no-action sections. A PR that touches them because they looked
 wrong in passing is out of scope for a drift fix.
 
@@ -108,7 +111,9 @@ enforces this).
    per-dimension keys (`litellm_cache_read`, `litellm_cache_write`,
    `litellm_cache_write_1h`, `litellm_in_above`, `litellm_out_above`,
    `litellm_cache_read_above`) that silence exactly one cache or long-context
-   dimension at exactly that LiteLLM value. Plus `source` (the URL you verified
+   dimension at exactly that LiteLLM value. A `litellm_cache_read` pin also
+   keeps the catalog's cache-read rate when the sync writes a new in/out price
+   for the row. Plus `source` (the URL you verified
    against), `verifiedOn` and a `reason` naming what LiteLLM got wrong. Tiered
    media rows (`resolution_prices`) cannot be pinned.
 2. Re-run Step 0: the row must now appear under `Known LiteLLM deviations` and the exit
