@@ -52,10 +52,12 @@ final readonly class FacadeChatRunModel implements ChatRunModel
             $options['tools'] = $tools;
             $options['tool_choice'] = $toolChoice ?? 'auto';
         }
+        $thinking = new ChatRunThinking();
         try {
             $response = $stream
-                ? $this->ai->chatStream($messages, static function (mixed $chunk) use ($onText): void {
+                ? $this->ai->chatStream($messages, static function (mixed $chunk) use ($onText, $thinking): void {
                     if (\is_string($chunk) || \is_array($chunk) || $chunk instanceof StreamChunk) {
+                        $thinking->saw(StreamChunk::fromProviderChunk($chunk));
                         $onText(StreamChunk::visibleText($chunk));
                     }
                 }, $state->userId, $options)
@@ -70,6 +72,8 @@ final readonly class FacadeChatRunModel implements ChatRunModel
             \is_string($response['content'] ?? null) ? $response['content'] : '',
             $this->calls($response['tool_calls'] ?? null),
             self::micro($response['facade_charged_cost'] ?? null),
+            $thinking->text(),
+            $thinking->ms(),
         );
     }
 

@@ -18,7 +18,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
- * A chat run by its id, for the run card: where it stands, its events, Stop,
+ * A chat run by its id: where it stands, its events, the steps it keeps, Stop,
  * and which chats work or wait. Only the person who started a run gets it.
  */
 #[Route('/api/v1/runs')]
@@ -94,7 +94,7 @@ final class ChatRunController extends AbstractController
                 required: ['seq', 'event', 'data'],
                 properties: [
                     new OA\Property(property: 'seq', type: 'integer', example: 13),
-                    new OA\Property(property: 'event', type: 'string', enum: ['run.started', 'step', 'text.delta', 'tool.call', 'tool.result', 'plan.updated', 'run.waiting', 'run.resumed', 'run.ended', 'run.checked', 'run.circling', 'run.wrap_up', 'notes.compacted'], example: 'tool.call'),
+                    new OA\Property(property: 'event', type: 'string', enum: ['run.started', 'step', 'text.delta', 'tool.call', 'tool.result', 'plan.updated', 'run.waiting', 'run.resumed', 'run.ended', 'run.checked', 'run.circling', 'run.wrap_up', 'notes.compacted', 'thought', 'said'], example: 'tool.call'),
                     new OA\Property(property: 'data', type: 'object', additionalProperties: true, example: ['tool' => 'knowledge_search']),
                 ],
                 type: 'object'
@@ -109,6 +109,33 @@ final class ChatRunController extends AbstractController
         $after = $request->query->getInt('after');
 
         return $this->answer($user, fn (int $callerId): array => $this->view->events($id, $callerId, $after));
+    }
+
+    #[Route('/{id}/steps', name: 'chat_run_steps', requirements: ['id' => self::ID], methods: ['GET'])]
+    #[OA\Get(path: '/api/v1/runs/{id}/steps', summary: 'The steps a chat run keeps in the chat', description: 'What the run thought, said and called, oldest first. Unlike the events, the steps stay after the run ended. Arguments and results are cut to a fixed length and carry no credentials.', security: [['Bearer' => []]], tags: ['Chat'])]
+    #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'), example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P')]
+    #[OA\Response(response: 200, description: 'The status and the kept steps', content: new OA\JsonContent(
+        required: ['status', 'steps'],
+        properties: [
+            new OA\Property(property: 'status', type: 'string', enum: ['queued', 'running', 'waiting_for_you', 'completed', 'stopped', 'budget_used', 'interrupted', 'failed'], example: 'completed'),
+            new OA\Property(property: 'steps', type: 'array', items: new OA\Items(
+                required: ['seq', 'event', 'data', 'at'],
+                properties: [
+                    new OA\Property(property: 'seq', type: 'integer', example: 13),
+                    new OA\Property(property: 'event', type: 'string', enum: ['thought', 'said', 'tool.result', 'plan.updated', 'notes.compacted', 'run.waiting', 'run.resumed', 'run.wrap_up', 'run.circling', 'run.ended'], example: 'tool.result'),
+                    new OA\Property(property: 'data', type: 'object', additionalProperties: true, example: ['tool' => 'web_search', 'id' => 'call_1', 'chars' => 5120, 'failed' => false, 'ms' => 840, 'args' => "{\n    \"query\": \"release notes\"\n}", 'result' => '1. Release notes …', 'truncated' => true]),
+                    new OA\Property(property: 'at', type: 'integer', format: 'int64', description: 'When the step happened, in Unix milliseconds', example: 1765270812345),
+                ],
+                type: 'object'
+            )),
+        ],
+        type: 'object'
+    ))]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 404, description: 'No such run of the caller')]
+    public function steps(string $id, #[CurrentUser] ?User $user): JsonResponse
+    {
+        return $this->answer($user, fn (int $callerId): array => $this->view->steps($id, $callerId));
     }
 
     #[Route('/{id}/stop', name: 'chat_run_stop', requirements: ['id' => self::ID], methods: ['POST'])]

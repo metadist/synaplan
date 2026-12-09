@@ -801,9 +801,8 @@ const knowledgeGroups = ref<Array<{ name: string; label?: string | null; count: 
 const selectedGroupKey = ref<string>('')
 const selectedGroupLabel = computed(() => {
   const key = selectedGroupKey.value
-  if (!key) return ''
   const label = knowledgeGroups.value.find((group) => group.name === key)?.label
-  return folderLabel(key, label, t('common.folder'))
+  return key ? folderLabel(key, label, t('common.folder')) : ''
 })
 
 const SILENCE_TIMEOUT_MS = 4000

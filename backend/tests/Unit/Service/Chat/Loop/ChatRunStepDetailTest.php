@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service\Chat\Loop;
+
+use App\AI\Stream\StreamChunk;
+use App\Service\Chat\Loop\ChatRunStepDetail;
+use App\Service\Chat\Loop\ChatRunThinking;
+use App\Service\Chat\Loop\ChatToolResult;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * What a kept step shows is cut to a fixed length and carries no credential.
+ */
+final class ChatRunStepDetailTest extends TestCase
+{
+    public function testAToolStepShowsItsArgumentsAndTheStartOfItsResult(): void
+    {
+        $call = ['id' => 'call_9', 'name' => 'web_search', 'args' => ['query' => 'release notes', 'limit' => 5]];
+
+        $data = ChatRunStepDetail::tool($call, ChatToolResult::text('1. Release notes of May'), 840);
+
+        self::assertSame('web_search', $data['tool']);
+        self::assertSame('call_9', $data['id']);
+        self::assertSame(840, $data['ms']);
+        self::assertFalse($data['failed']);
+        self::assertSame(23, $data['chars']);
+        self::assertSame('1. Release notes of May', $data['result']);
+        self::assertFalse($data['truncated']);
+        self::assertSame(['query' => 'release notes', 'limit' => 5], json_decode($data['args'], true));
+        self::assertArrayNotHasKey('title', $data);
+    }
+
+    public function testCredentialsNeverReachAKeptStep(): void
+    {
+        $call = ['id' => 'c', 'name' => 'custom_order', 'args' => [
+            'api_key' => 'fake-key-for-the-test',
+            'headers' => ['Authorization' => 'Bearer fake-token-0123456789abcdef', 'Accept' => 'application/json'],
+            'note' => 'Bearer fake-token-0123456789abcdef',
+            'city' => 'Bonn',
+        ]];
+        $result = ChatToolResult::failed('Sent with Authorization: Bearer fake-token-0123456789abcdef and failed.');
+
+        $data = ChatRunStepDetail::tool($call, $result, 3);
+
+        self::assertStringNotContainsString('fake-key-for-the-test', $data['args']);
+        self::assertStringNotContainsString('fake-token-0123456789abcdef', $data['args']);
+        self::assertStringContainsString('Bonn', $data['args']);
+        self::assertStringContainsString('application/json', $data['args']);
+        self::assertStringNotContainsString('fake-token-0123456789abcdef', $data['result']);
+        self::assertStringContainsString('[redacted]', $data['result']);
+        self::assertTrue($data['failed']);
+    }
+
+    public function testALongResultAndLongArgumentsAreCut(): void
+    {
+        $call = ['id' => 'c', 'name' => 'web_fetch', 'args' => ['text' => str_repeat('ä', 9000)]];
+
+        $data = ChatRunStepDetail::tool($call, ChatToolResult::text(str_repeat('ö', 12000)), 1);
+
+        self::assertSame(ChatRunStepDetail::RESULT_CHARS, mb_strlen($data['result']));
+        self::assertTrue($data['truncated']);
+        self::assertSame(12000, $data['chars']);
+        self::assertSame(ChatRunStepDetail::ARGS_CHARS + 1, mb_strlen($data['args']));
+        self::assertStringEndsWith('…', $data['args']);
+    }
+
+    public function testATitleAndASourceComeFromTheToolItself(): void
+    {
+        $result = ChatToolResult::text('ok')->named('  Fetch a page  ', 'mcp');
+
+        $data = ChatRunStepDetail::tool(['id' => 'c', 'name' => 'notion_fetch', 'args' => []], $result, 1);
+
+        self::assertSame('Fetch a page', $data['title']);
+        self::assertSame('mcp', $data['source']);
+        self::assertSame('{}', $data['args']);
+    }
+
+    public function testAThoughtAndASaidSentenceAreCutButNotChanged(): void
+    {
+        $thought = ChatRunStepDetail::thought(2, 4100, '  First the page, then each entry.  ');
+        self::assertSame(['step' => 2, 'ms' => 4100, 'text' => 'First the page, then each entry.', 'truncated' => false], $thought);
+
+        $said = ChatRunStepDetail::said(1, str_repeat('a', ChatRunStepDetail::SAID_CHARS + 5));
+        self::assertSame(ChatRunStepDetail::SAID_CHARS, mb_strlen($said['text']));
+        self::assertTrue($said['truncated']);
+        self::assertSame(0, ChatRunStepDetail::thought(1, -1, '')['ms'], 'A duration is never negative.');
+    }
+
+    public function testThinkingGathersReasoningAndEndsWithTheFirstWordOrCall(): void
+    {
+        $thinking = new ChatRunThinking();
+        $thinking->saw(StreamChunk::fromProviderChunk(['type' => 'reasoning', 'content' => 'The person wants ']));
+        $thinking->saw(StreamChunk::fromProviderChunk(['type' => 'reasoning', 'content' => 'a list.']));
+        $thinking->saw(StreamChunk::fromProviderChunk(['type' => 'content', 'content' => ' ']));
+        $thinking->saw(StreamChunk::fromProviderChunk('Here it is.'));
+        $ended = $thinking->ms();
+        usleep(3000);
+
+        self::assertSame('The person wants a list.', $thinking->text());
+        self::assertSame($ended, $thinking->ms(), 'The clock stopped with the first word.');
+        self::assertGreaterThanOrEqual(0, $ended);
+
+        $silent = new ChatRunThinking();
+        usleep(2000);
+        self::assertGreaterThanOrEqual(1, $silent->ms(), 'A call that does not stream thinks until it returns.');
+        self::assertSame('', $silent->text());
+    }
+}

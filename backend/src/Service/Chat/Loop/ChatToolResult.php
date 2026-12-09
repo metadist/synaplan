@@ -15,7 +15,15 @@ final readonly class ChatToolResult
         public string $text,
         public ?int $approvalId,
         public bool $failed = false,
+        public ?string $title = null,
+        public ?string $source = null,
     ) {
+    }
+
+    /** The same result, with the tool's own title and where it comes from, for the step list. */
+    public function named(string $title, string $source): self
+    {
+        return new self($this->text, $this->approvalId, $this->failed, '' === trim($title) ? null : mb_substr(trim($title), 0, 120), $source);
     }
 
     public static function text(string $text): self
