@@ -68,3 +68,13 @@ decisions.
 
 2026-11-18 housekeeping: `20261117-mcp-tool-permissions/` moved here.
 TP0–TP6 are on main and deployed. J-TP-5 was never walked in the browser.
+
+2026-12-08 housekeeping: the roadmap became one short page; its previous
+text, with the decision log up to 2026-12-08, is frozen here as
+`20261208_roadmap/`. Every live folder was checked against main
+(3f2e81f04). Shipped plans moved here: `20260920-i18n-split/` (#2032),
+`20261021-notion-chat/` (#2625), `20261202-connection-hub/` (#3396,
+#3399), `20261109-assistants-are-agents/` (#3053; the docs site, Desktop
+and website follow-ups stay in their repositories). Each has a dated note
+at the top. Relative links in the moved files were rewritten for their
+new place.
