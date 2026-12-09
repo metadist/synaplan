@@ -213,7 +213,9 @@ function auditInPage(): AuditRun {
     checked++
     if (m.ratio >= m.need) continue
     const pair = [m.fg, m.bg].map((c) => [c.r, c.g, c.b].map(Math.round).join(',')).join(' on ')
-    const entry = failures.get(pair) ?? {
+    // Keyed apart, so an approximate row cannot hide an exact one with the same colours.
+    const key = m.approx ? `${pair} ~` : pair
+    const entry = failures.get(key) ?? {
       ratio: Number(m.ratio.toFixed(2)),
       need: m.need,
       approx: m.approx,
@@ -230,7 +232,7 @@ function auditInPage(): AuditRun {
       .slice(0, 4)
       .join(' ')
     if (classes && !entry.classes.includes(classes)) entry.classes.push(classes)
-    failures.set(pair, entry)
+    failures.set(key, entry)
   }
 
   return {

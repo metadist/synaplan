@@ -22,8 +22,9 @@ import { afterAll, describe, expect, it } from 'vitest'
  * Every use that existed when the gate came in is frozen in
  * `rawColorLedger.json`, compared exactly as the locale ledger is: a file that
  * gains a use fails, and a file that loses one fails until the ledger is
- * regenerated, so the ledger only ever shrinks. The house error copy
- * `text-red-600 dark:text-red-400` (AGENTS.md) is not counted.
+ * regenerated, so the ledger only ever shrinks. The house error copy, the
+ * adjacent pair `text-red-600 dark:text-red-400` (AGENTS.md), is not counted;
+ * either class on its own is.
  *
  * Moved a file onto the tokens? Regenerate the ledger in the same change and
  * review the diff — removals and smaller numbers only:
@@ -32,7 +33,9 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 const RAW_STATUS_INK =
   /(?<![\w:/-])(?:[\w-]+:)*text-(?:green|red|amber|blue|purple|yellow|emerald|orange)-[4-7]00(?:\/\d+)?(?![\w/-])/g
-const HOUSE_ERROR_INK = new Set(['text-red-600', 'dark:text-red-400'])
+/** Each match holds two of the uses RAW_STATUS_INK counts. */
+const HOUSE_ERROR_INK =
+  /(?<![\w:/-])(?:text-red-600\s+dark:text-red-400|dark:text-red-400\s+text-red-600)(?![\w/-])/g
 const SOURCE_EXTENSIONS = ['.ts', '.vue']
 const EXCLUDED_DIRECTORIES = ['src/generated']
 const FRONTEND_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
@@ -92,7 +95,7 @@ describe('raw status colour ledger', () => {
     const root = mkdtempSync(join(tmpdir(), 'raw-color-ledger-'))
     afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-    it('counts raw status ink with any variant and skips tokens, other shades and the house error copy', () => {
+    it('counts raw status ink with any variant, a red class without its pair included, and skips tokens, other shades and the paired house error copy', () => {
       write(
         root,
         'src/Raw.vue',
@@ -101,16 +104,30 @@ describe('raw status colour ledger', () => {
       write(root, 'src/raw.ts', `export const tone = 'text-orange-600'`)
       write(
         root,
+        'src/LoneRed.vue',
+        [
+          `<p :class="ok ? 'text-[var(--status-success-text)]' : 'text-red-600'">No</p>`,
+          '<p class="text-red-700 dark:text-red-400">almost the house copy</p>',
+          '<p class="hover:text-red-600 dark:text-red-400">a variant, not the pair</p>',
+        ].join('\n')
+      )
+      write(
+        root,
         'src/Clean.vue',
         [
           '<p class="text-sm text-red-600 dark:text-red-400">error</p>',
+          `<p :class="['font-medium dark:text-red-400 text-red-600']">error</p>`,
           '<span class="status-pill status-pill--success text-[var(--status-success-text)]" />',
           '<span class="text-gray-600 text-green-300 bg-green-500 border-red-600" />',
         ].join('\n')
       )
       write(root, 'src/generated/schemas.ts', `export const x = 'text-green-600'`)
 
-      expect(scanRawStatusInk(root).files).toEqual({ 'src/Raw.vue': 4, 'src/raw.ts': 1 })
+      expect(scanRawStatusInk(root).files).toEqual({
+        'src/LoneRed.vue': 5,
+        'src/Raw.vue': 4,
+        'src/raw.ts': 1,
+      })
     })
   })
 })
@@ -119,9 +136,9 @@ function scanRawStatusInk(frontendRoot: string): Scan {
   const scan: Scan = { scanned: 0, files: {} }
   for (const path of sourceFiles(join(frontendRoot, 'src'))) {
     const file = relative(frontendRoot, path).split(sep).join('/')
-    const uses = [...readFileSync(path, 'utf8').matchAll(RAW_STATUS_INK)].filter(
-      ([token]) => !HOUSE_ERROR_INK.has(token)
-    ).length
+    const source = readFileSync(path, 'utf8')
+    const uses =
+      (source.match(RAW_STATUS_INK)?.length ?? 0) - 2 * (source.match(HOUSE_ERROR_INK)?.length ?? 0)
     scan.scanned++
     if (uses > 0) {
       scan.files[file] = uses
