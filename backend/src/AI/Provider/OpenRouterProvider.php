@@ -23,8 +23,11 @@ use App\AI\StructuredOutput\StructuredOutputDialect;
  *
  * Synaplan chooses the task and the model; OpenRouter chooses the host for
  * that model. Every request therefore carries a routing policy
- * ({@see routingPolicy()}): only hosts that keep no prompt data, no host that
- * trains on it, and none above the price cap. Nothing else is sent: no
+ * ({@see routingPolicy()}): only hosts OpenRouter lists as keeping no prompt
+ * data, no host that trains on it, and none above the price cap. `zdr`
+ * follows the account's Safety Retention choice: a self-serve account also
+ * allows hosts that keep prompts for abuse checks until its privacy settings
+ * say "ZDR only". No request field excludes them. Nothing else is sent: no
  * `HTTP-Referer` or `X-OpenRouter-Title` (they feed OpenRouter's public
  * rankings), no `user`, no plugin, no `sort`.
  *
@@ -67,7 +70,10 @@ class OpenRouterProvider extends AbstractChatCompletionsCloudProvider
         return new ProviderDescriptor(
             name: self::PROVIDER_NAME,
             displayName: 'OpenRouter',
-            capabilities: [ProviderCapability::Chat, ProviderCapability::Vision],
+            // Vision joins with the priced catalog rows. Without one,
+            // AiVisionExecutor's fallback to every keyed vision provider would
+            // send pictures to `openrouter/auto` with no price.
+            capabilities: [ProviderCapability::Chat],
             endpoints: [ProviderEndpoint::chatCompletions(self::BASE_URI.'/chat/completions')],
             key: ProviderKeySpec::platform(
                 envVar: 'OPENROUTER_API_KEY',
@@ -80,7 +86,7 @@ class OpenRouterProvider extends AbstractChatCompletionsCloudProvider
                 // this key must not end the Synaplan Demo or offer "Use as
                 // default", which would leave the install without a chat model.
                 servesChat: false,
-                fieldDescription: 'OpenRouter API key — one key for models of many labs; OpenRouter picks the host per request, only among hosts that keep no prompt data. Hosts may be outside the EU. Create it at https://openrouter.ai/settings/keys',
+                fieldDescription: 'OpenRouter API key — one key for models of many labs; OpenRouter picks the host per request among those it lists as keeping no prompt data. Set "ZDR only" in the account\'s privacy settings to also exclude hosts that keep prompts for abuse checks. Hosts may be outside the EU. Create it at https://openrouter.ai/settings/keys',
                 configSection: ProviderKeyPresentation::SECTION_CLOUD,
                 configOrder: 15,
             ),
@@ -102,7 +108,8 @@ class OpenRouterProvider extends AbstractChatCompletionsCloudProvider
     /**
      * OpenRouter's `provider` object on every request: hosts with zero data
      * retention only, no host that may train on the data, and a price cap
-     * in USD per million tokens.
+     * in USD per million tokens. Hosts with Safety Retention count as zero
+     * retention unless the account says "ZDR only".
      *
      * @return array{zdr: true, data_collection: 'deny', max_price: array{prompt: float, completion: float}}
      */
@@ -130,20 +137,17 @@ class OpenRouterProvider extends AbstractChatCompletionsCloudProvider
 
     public function getDescription(): string
     {
-        return 'OpenRouter — one key for models of many labs; OpenRouter picks a host that keeps no prompt data.';
+        return 'OpenRouter — one key for models of many labs; OpenRouter picks a host it lists as keeping no prompt data.';
     }
 
     public function getCapabilities(): array
     {
-        return ['chat', 'vision'];
+        return ['chat'];
     }
 
     public function getDefaultModels(): array
     {
-        return [
-            'chat' => self::DEFAULT_CHAT_MODEL,
-            'vision' => self::DEFAULT_CHAT_MODEL,
-        ];
+        return ['chat' => self::DEFAULT_CHAT_MODEL];
     }
 
     protected function baseUri(): string

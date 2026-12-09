@@ -459,7 +459,13 @@ request. Every request asks for hosts with zero data retention
 (`provider.zdr`), refuses hosts that may train on the data
 (`provider.data_collection: deny`) and caps the price at $5 per million
 input and $15 per million output tokens (`provider.max_price`), so a model
-whose every host costs more is refused. Hosts may be outside the EU. The key
+whose every host costs more is refused. `provider.zdr` follows the account's
+Safety Retention choice: a self-serve account also allows hosts that keep
+prompts for a while for abuse checks, until its privacy settings
+([openrouter.ai/settings/privacy](https://openrouter.ai/settings/privacy)) say
+"ZDR only" for Google and for all other models. No request field excludes
+them, so set "ZDR only" for the zero-retention rule to hold. Hosts may be
+outside the EU. The key
 is checked against `GET /api/v1/key`, because the model list answers without
 a key. LiteLLM does not price these rows. The catalog has no OpenRouter rows
 yet: after the key is saved the provider is listed under Providers & keys and

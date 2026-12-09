@@ -594,6 +594,22 @@ final class ProviderCatalogParityTest extends KernelTestCase
         self::assertDoesNotMatchRegularExpression('/name: \'app\.ai\.(chat|embedding|vision|image_generation|video_generation|speech_to_text|text_to_speech|file_analysis)\'/', $services, 'no capability tag is hand-kept');
     }
 
+    /**
+     * A platform key that serves no chat yet has no priced rows either. When
+     * no row serves pic2text, AiVisionExecutor falls back to every vision
+     * provider with a key, so such a provider declaring vision would be sent
+     * pictures with no price.
+     */
+    public function testAKeyThatServesNoChatDeclaresNoVision(): void
+    {
+        foreach ($this->catalog->withKey() as $descriptor) {
+            if (false === $descriptor->key?->servesChat) {
+                self::assertFalse($descriptor->hasCapability(ProviderCapability::Vision), $descriptor->name);
+            }
+        }
+        self::assertNotContains('openrouter', $this->registry->getRegisteredProviderNames('vision'));
+    }
+
     /** T22 */
     public function testProviderExceptionSpellingsEqualTheDisplayNames(): void
     {

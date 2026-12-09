@@ -29,7 +29,8 @@ final class OpenRouterProviderTest extends TestCase
         self::assertSame('https://openrouter.ai/api/v1/chat/completions', $descriptor->chatCompletionsUrl());
         self::assertContains('openrouter.ai', $descriptor->hosts());
         self::assertTrue($descriptor->hasCapability(ProviderCapability::Chat));
-        self::assertTrue($descriptor->hasCapability(ProviderCapability::Vision));
+        self::assertFalse($descriptor->hasCapability(ProviderCapability::Vision), 'vision joins with the priced rows: the key-only vision fallback must not pick it before');
+        self::assertSame(['chat'], (new OpenRouterProvider(new NullLogger()))->getCapabilities());
         self::assertSame('circle-flags:un', $descriptor->branding->flag, 'the host varies per request');
         self::assertSame('openrouter', $descriptor->branding->helpKey);
     }
