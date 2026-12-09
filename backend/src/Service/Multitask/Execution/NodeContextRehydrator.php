@@ -35,7 +35,11 @@ final readonly class NodeContextRehydrator
             throw new \RuntimeException('This run has no saved step results to resume from.');
         }
 
-        return $this->fromMessage($message, $options);
+        // The steps check the topic the run was sorted into (an MCP step may
+        // run only under a topic that allows MCP); the run's message keeps it.
+        $topic = $message->getTopic();
+
+        return $this->fromMessage($message, $options, '' !== $topic ? ['topic' => $topic] : []);
     }
 
     /**
