@@ -23,7 +23,7 @@ You do not have to install the releases in between: [the upgrade path](UPGRADE_P
 
 1. **Back up.** On the resource's **Backups** page, run the database backup and both storage backups (`Backend: synaplan-uploads`, `Qdrant: synaplan-qdrant`) and wait until all three show **Success**. If they are not set up yet, add them first as listed in [Backup](../deploy/coolify/README.md#backup), which also says what each one holds.
 2. **Set the new version.** Under **Environment Variables**, change `SYNAPLAN_VERSION` to the version shown in Synaplan, without a leading `v` (for example `5.9.0`, not `v5.9.0`).
-3. **Click Restart current version.** Coolify pulls the new image and recreates the containers.
+3. **Click Restart.** Coolify pulls the new image and recreates the containers. Coolify 4.7 labels the button **Restart**; other versions may call it **Restart current version**.
 4. **Verify.** The web role applies the database migrations when it starts. Expect about half a minute in which the address does not answer. Then sign in: accounts, files and settings are as they were, and the sidebar shows the new version.
 
 > **Step 1 is your only recovery point.** Coolify does not take a backup on its own before a restart, and database migrations are not reversed.
@@ -40,7 +40,7 @@ Setting the old version alone is not enough once the new version has migrated th
 
 ## Good to Know
 
-- **Pinned versions only:** A redeploy or restart on its own never installs a newer version. Always use a released version number, not `latest`.
+- **Pinned versions only:** A redeploy or restart on its own never installs a newer version. Always use a released version number, not `latest`. With a moving tag such as `latest`, **Restart** keeps the image the server already has; only **Restart (pull latest)** in the menu next to it fetches a newer one.
 - **Change the domain, not `APP_URL`:** Coolify writes the URL variables from the resource's domain on every start, so an edited `APP_URL` is overwritten. To move Synaplan to another address, change the domain.
 - **Keep the secrets with the backups:** a database backup without `SERVICE_PASSWORD_64_APPSECRET` cannot decrypt the stored provider keys. See [Secrets](../deploy/coolify/README.md#secrets).
 - **The update notice links here** because the file sets `SYNAPLAN_PLATFORM: coolify`. Leave that variable as it is.

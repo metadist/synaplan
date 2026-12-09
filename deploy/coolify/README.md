@@ -143,12 +143,15 @@ the proxy. This applies to every resource on that server.
 ## Update
 
 The three app roles run `ghcr.io/metadist/synaplan:${SYNAPLAN_VERSION}`.
-Redeploying never changes the version on its own.
+Redeploying never changes the version on its own. With a moving tag such as
+`latest`, **Restart** keeps the image the server already has; only
+**Restart (pull latest)** in the menu next to it fetches a newer one.
 
 1. Read the release notes of the target version.
 2. Back up (see below) and wait until all three backups show **Success**.
 3. Set `SYNAPLAN_VERSION` under **Environment Variables** to the release, for
-   example `5.9.0`, and click **Restart current version**.
+   example `5.9.0`, and click **Restart** (Coolify 4.7; other versions may
+   call it **Restart current version**).
 
 Coolify pulls the new image and recreates the containers; the web role applies
 the database migrations on start. Expect about half a minute in which the
