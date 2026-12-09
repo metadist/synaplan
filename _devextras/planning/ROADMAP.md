@@ -1,6 +1,6 @@
 # Synaplan roadmap
 
-**Updated** 2026-12-08 · **Owner** product owner · one page, edited in place.
+**Updated** 2026-12-09 · **Owner** product owner · one page, edited in place.
 The long version (order-of-work tables, every archived track with its
 evidence, the decision log up to 2026-12-08) is frozen in
 [`2026-archive/20261208_roadmap/`](./2026-archive/20261208_roadmap/20261208_roadmap.md).
@@ -80,7 +80,7 @@ never changes.
 
 | # | Plan | State and next step |
 | - | ---- | ------------------- |
-| 46 | [Projects and shared chats](./20261116-projects-and-shared-chats/00_master_plan.md) | Release 1 "Collect" is on `main`, off by default. Next: G33 findings 5, 7 and 8, then PJ53 turns projects on, administrators first |
+| 46 | [Projects and shared chats](./20261116-projects-and-shared-chats/00_master_plan.md) | Release 1 "Collect" is on `main`, off by default. Next: G33 findings 5 and 7, then PJ53 turns projects on, administrators first |
 | 51 | [MCP tool calls and views](./20261202-mcp-tool-calls/00_sprint.md) | Self-correcting calls (S1) and the view-aware client (S4.1) shipped. Next: S3 sound and pictures on the card, then the views host (S4.2–S4.10) |
 | 9 | [Cloud file sharing](./20261013-cloud-file-sharing/00_master_plan.md) | Copy, pickup and watches on `main`, `cloud_files` off. Next: watch templates and tab (CF5.2, CF5.3), watch files in the run (CF5.7), contract v1 (CF5.10), the Nextcloud release |
 | 22 | [Architecture update](./20261021-architecture-update/00_master_plan.md) | S0–S4, the stream pump and watchdog (S5) and Server load on `main`; pump and relay off, `EGRESS.MODE` off, `AI.USAGE_HOOK` legacy. Next: soak, AU32 on by default, AU34 in `synaplan-charts`, AU35 sizing guide |

@@ -2295,3 +2295,41 @@ Owner, 2026-12-09, after #3578. Plan only.
 - **New step.** PJ80, before PJ10 and PJ79.
 - **Stays.** Circle detection and Stop (#15), and that everyone pays for
   their own use (#160).
+
+## 2026-12-09 — The small things on the Files tab
+
+Finding 8 of the G33 walk. Frontend only; the list already carried the
+mail's head.
+
+- **A mail's date.** A mail row and the rows of its attachments show the
+  day the mail was sent (`mail.date`, which the server writes as
+  `Y-m-d H:i UTC`), not the day it was uploaded. A mail without a date
+  the page can read keeps the upload day.
+- **The preview in the reader's time.** The `Date` line of a mail is
+  shown in the browser's time zone and language ("Nov 2, 2026, 9:15 AM"
+  in Berlin for a mail sent at 08:15 UTC), no longer as
+  `2026-11-02 08:15 UTC`. A date it cannot read stays as written.
+- **No empty state under an upload.** While the first files of an empty
+  project upload, the tab shows "Uploading … 0 of 3" and no longer "Drop
+  files anywhere" below it.
+- **Names line up.** A row without a picture keeps a picture's room
+  (36 px), so the names start at the same place (before: 461 px beside
+  445 px).
+- **Delete from the selection bar.** Beside "Move to …" the bar offers
+  "Delete". Several picked files go after one question ("Delete 2
+  files?"); attachments that were not picked stay. One picked mail asks
+  about its attachments, as its row does.
+
+Walk on the dev stack (`main` `5cef17d82` plus this branch),
+`admin@synaplan.com`, 1280 × 860, Europe/Berlin. `PROJECTS.ENABLED` and
+`FILES.MAIL_ENABLED` were set to 1 in the local database for the walk and
+back to 0 after it. One project, one drop of a mail with one attachment, a
+note and a photo, with the upload request held back. The dev stack makes
+no thumbnails, so the walk gave the photo a thumbnail address in the list
+answer. 16 checks, none failed; the same walk on `main`'s sources failed 6
+and stopped where the bar had no Delete. At 375 px the tab with the
+selection bar does not scroll sideways. `projects.spec.ts` (5 tests)
+passed with the flags on. Undo: the walk's project and files deleted.
+
+Left before PJ53: findings 5 and 7 (PJ76–PJ80 and the language of the
+files, above), then the switch-on.
