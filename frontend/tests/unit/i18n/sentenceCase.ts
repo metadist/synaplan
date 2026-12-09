@@ -2,8 +2,9 @@
  * English sentence case (D14, UX polish UP5).
  *
  * A label is short copy with no sentence inside it: two to eight words, no
- * quotes. It is Title Case when every word that is not a small word (a, of,
- * the, ...) starts with a capital, or when every word does ("Sign In").
+ * quotes, no markup. It is Title Case when every word that is not a small
+ * word (a, of, the, ...) starts with a capital, or when every word does
+ * ("Sign In").
  * `toSentenceCase` returns what that label reads in sentence case: the first
  * word keeps its capital, every later capitalised word is lowercased unless
  * it is a proper name, a key name, or part of a product phrase. A word after
@@ -30,12 +31,13 @@ const START = /[.!?:…]["'”’)]?$|^[→←·|•]$/
 const PAGE_REF = /^(Open in |Open |Go to |Back to )/
 const CAPITALISED = /^[A-Z][a-z]+(['’]s)?$/
 
-const strip = (value: string): string => value.replace(/\{[^}]*\}/g, ' ').replace(/<[^>]+>/g, ' ')
-const core = (token: string): string =>
-  token.replace(/<[^>]+>/g, '').replace(/^[("'„“‘«]+|[)"'.,!?:;…“”’»]+$/g, '')
+const withoutPlaceholders = (value: string): string => value.replace(/\{[^}]*\}/g, ' ')
+const core = (token: string): string => token.replace(/^[("'„“‘«]+|[)"'.,!?:;…“”’»]+$/g, '')
 
 export function isTitleCaseLabel(branch: string): boolean {
-  const text = strip(branch).trim()
+  // Copy with markup in it is running text ("before the closing </body> tag").
+  if (/[<>]/.test(branch)) return false
+  const text = withoutPlaceholders(branch).trim()
   const words = text.split(/\s+/).filter((word) => /[A-Za-z]/.test(word))
   if (words.length < 2 || words.length > 8) return false
   if (/[.!?:;]\s+\S/.test(text) || /["“„‘]/.test(text)) return false
@@ -59,7 +61,6 @@ export function createSentenceCase(names: ProperNames): (value: string) => strin
     parts.forEach((part, index) => {
       const word = cores[index]
       if (word === null) return
-      const visible = part.replace(/<[^>]+>/g, '')
       const kept =
         atStart ||
         /^\{/.test(part) ||
@@ -74,8 +75,8 @@ export function createSentenceCase(names: ProperNames): (value: string) => strin
           part.slice(0, at) + word[0].toLowerCase() + word.slice(1) + part.slice(at + word.length)
       }
       previous = word
-      if (/[A-Za-z0-9{]/.test(visible)) atStart = START.test(visible)
-      else if (START.test(visible)) atStart = true
+      if (/[A-Za-z0-9{]/.test(part)) atStart = START.test(part)
+      else if (START.test(part)) atStart = true
     })
     return parts.join('')
   }
