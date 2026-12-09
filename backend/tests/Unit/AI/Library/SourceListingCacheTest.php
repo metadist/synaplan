@@ -74,6 +74,19 @@ final class SourceListingCacheTest extends TestCase
         $this->assertNull($listing->fetchedAt);
     }
 
+    public function testAFailedReadIsNotKeptPastTheLastGoodListingsDay(): void
+    {
+        $this->cache->listing('src', static fn (): array => [self::model('a/one')]);
+        $this->cache->forget('src');
+        $this->clock->sleep(SourceListingCache::LAST_GOOD_SECONDS - 60);
+
+        $listing = $this->cache->listing('src', static fn (): array => throw new ModelSourceUnavailableException('down'));
+
+        $this->assertSame(['a/one'], array_map(static fn (ListedModel $model): string => $model->providerId, $listing->models));
+        $expiries = (fn (): array => $this->expiries)->call($this->pool);
+        $this->assertLessThanOrEqual(microtime(true) + 61, $expiries['model_library.listing.src'] ?? INF, 'kept 60 seconds, not five minutes');
+    }
+
     public function testEachSourceHasItsOwnEntry(): void
     {
         $this->cache->listing('one', static fn (): array => [self::model('a/one')]);

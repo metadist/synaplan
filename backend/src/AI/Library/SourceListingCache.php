@@ -48,9 +48,11 @@ final readonly class SourceListingCache
                 $fresh = SourceListing::read($read(), $this->clock->now());
             } catch (ModelSourceUnavailableException $e) {
                 $this->logger->warning('Model source could not be read', ['source' => $sourceId, 'error' => $e->getMessage()]);
-                $item->expiresAfter(self::RETRY_SECONDS);
+                $lastGood = $this->lastGood($sourceId);
+                // Kept five minutes, but never past the last good listing's 24 hours.
+                $item->expiresAfter(null === $lastGood ? self::RETRY_SECONDS : min(self::RETRY_SECONDS, $this->secondsLeft($lastGood)));
 
-                return SourceListing::failed($e->getMessage(), $this->lastGood($sourceId));
+                return SourceListing::failed($e->getMessage(), $lastGood);
             }
 
             $item->expiresAfter(self::TTL_SECONDS);
@@ -90,6 +92,14 @@ final readonly class SourceListingCache
     public function forget(string $sourceId): void
     {
         $this->cache->delete(self::KEY_PREFIX.$sourceId);
+    }
+
+    /** How long a last good listing may still be served; at least one second. */
+    private function secondsLeft(SourceListing $lastGood): int
+    {
+        $age = $this->clock->now()->getTimestamp() - (int) $lastGood->fetchedAt?->getTimestamp();
+
+        return max(1, self::LAST_GOOD_SECONDS - $age);
     }
 
     private function lastGood(string $sourceId): ?SourceListing
