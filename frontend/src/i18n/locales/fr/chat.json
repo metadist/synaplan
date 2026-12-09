@@ -86,6 +86,9 @@
       "working": "En cours",
       "needsYou": "Vous attend",
       "stopFailed": "L'exécution n'a pas pu être arrêtée. Réessayez.",
+      "keepGoing": "Continuer",
+      "keepGoingFailed": "La réponse n'a pas pu être poursuivie. Réessayez.",
+      "keepGoingGone": "Cette réponse ne peut plus être poursuivie. Envoyez plutôt un nouveau message.",
       "summarized": "Conversation résumée",
       "plan": "Plan",
       "planState": {

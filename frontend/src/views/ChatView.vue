@@ -342,6 +342,12 @@
                   />
                 </template>
               </ChatMessage>
+              <RunKeepGoing
+                v-if="message.role === 'assistant'"
+                :message-id="message.id"
+                :stored-message-id="message.backendMessageId"
+                :busy="isStreaming || runWorking"
+              />
               <ProjectFullNotice v-if="message.projectFull" />
             </div>
           </template>
@@ -763,6 +769,7 @@ import { useMediaJobsStore } from '@/stores/mediaJobs'
 import { useApprovalsStore } from '@/stores/approvals'
 import { placeApprovals } from '@/utils/approvalPlacement'
 import { useRealtimeStore } from '@/stores/realtime'
+import RunKeepGoing from '@/components/chat/run/RunKeepGoing.vue'
 import RunSteps from '@/components/chat/run/RunSteps.vue'
 import RunStoppedRow from '@/components/chat/run/RunStoppedRow.vue'
 import { useChatRunView } from '@/composables/useChatRunView'

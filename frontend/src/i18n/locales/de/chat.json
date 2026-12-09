@@ -81,6 +81,9 @@
       "working": "Arbeitet",
       "needsYou": "Wartet auf dich",
       "stopFailed": "Der Lauf konnte nicht gestoppt werden. Versuch es noch einmal.",
+      "keepGoing": "Weitermachen",
+      "keepGoingFailed": "Die Antwort konnte nicht fortgesetzt werden. Versuche es erneut.",
+      "keepGoingGone": "Diese Antwort lässt sich nicht mehr fortsetzen. Schicke stattdessen eine neue Nachricht.",
       "summarized": "Unterhaltung zusammengefasst",
       "plan": "Plan",
       "planState": {

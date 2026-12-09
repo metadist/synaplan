@@ -86,6 +86,9 @@
       "working": "Trabajando",
       "needsYou": "Te está esperando",
       "stopFailed": "No se pudo detener la ejecución. Inténtalo de nuevo.",
+      "keepGoing": "Continuar",
+      "keepGoingFailed": "No se pudo continuar la respuesta. Inténtalo de nuevo.",
+      "keepGoingGone": "Esta respuesta ya no se puede continuar. Envía un mensaje nuevo.",
       "summarized": "Conversación resumida",
       "plan": "Plan",
       "planState": {

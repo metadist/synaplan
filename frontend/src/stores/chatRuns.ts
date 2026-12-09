@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import {
+  continueChatRun,
   fetchChatRun,
   fetchChatRunEvents,
   fetchChatRunMarks,
@@ -10,6 +11,7 @@ import {
   stopChatRun,
   type ChatRunView,
 } from '@/services/api/chatRunApi'
+import { ApiError } from '@/services/api/httpClient'
 import { applyRunEvent, emptyRunCard, isLive, type RunCardState } from '@/services/chat/run/runCard'
 import { addStep, stepFrom } from '@/services/chat/run/runSteps'
 
@@ -21,6 +23,9 @@ const WAITING_MS = 5000
 const FOLLOW_MAX_MS = 15000
 /** How often the marks are read while a run works or waits somewhere. */
 const MARKS_MS = 20000
+/** How often, and how many times, an ended run is asked for until the server stored its end. */
+const SETTLE_MS = 800
+const SETTLE_TRIES = 5
 /** A chat's runs are not asked for again within this time. */
 const CHAT_FRESH_MS = 5000
 
@@ -69,8 +74,22 @@ function createRunBook() {
     card.steps = Math.max(card.steps, view.steps)
     card.startedAt = view.startedAt * 1000
     card.finishedAt = view.finishedAt === null ? null : view.finishedAt * 1000
+    card.continuable = view.continuable
     if (!isLive(card.status)) card.stopping = false
     return card
+  }
+
+  /** A run that went on in a new one: its answer, and the page's message, now belong to that run. */
+  function handOver(from: string, to: ChatRunView): RunCardState {
+    const old = cards.value[from]
+    if (old !== undefined) {
+      old.messageId = null
+      old.continuable = false
+    }
+    for (const [local, id] of Object.entries(runOfLocalMessage.value)) {
+      if (id === from) runOfLocalMessage.value[local] = to.id
+    }
+    return adopt(to)
   }
 
   /** One event of a run, for its state and for its trail. Without a seq the trail cannot place it. */
@@ -109,7 +128,7 @@ function createRunBook() {
     needsYou.value = new Set()
   }
 
-  return { cards, working, needsYou, forMessage, mark, adopt, take, ingestStream, clear }
+  return { cards, working, needsYou, forMessage, mark, adopt, handOver, take, ingestStream, clear }
 }
 
 /** Shows the text a run wrote, when its chat is the open one and no stream writes there. */
@@ -257,6 +276,51 @@ function createMarksWatch(book: RunBook) {
   return { loadMarks, watchMarks, stopWatching }
 }
 
+/** What the person asks of a run: stop it, or let an ended one keep going. */
+function createRunActions(book: RunBook) {
+  async function stop(id: string): Promise<void> {
+    const card = book.cards.value[id]
+    if (card === undefined || !isLive(card.status)) return
+    card.stopping = true
+    try {
+      await stopChatRun(id)
+    } catch (error) {
+      card.stopping = false
+      throw error
+    }
+  }
+
+  /**
+   * Asks the server how an ended run stands. A run the stream saw end may
+   * not be stored as ended yet, so the read is repeated a few times.
+   */
+  async function settle(id: string): Promise<void> {
+    for (let attempt = 0; attempt < SETTLE_TRIES; attempt += 1) {
+      const view = await fetchChatRun(id)
+      if (!isLive(view.status)) {
+        book.mark(book.adopt(view))
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
+    }
+  }
+
+  /** "Keep going": the run goes on in a new run that writes into the same answer. */
+  async function keepGoing(id: string): Promise<void> {
+    const card = book.cards.value[id]
+    if (card === undefined || isLive(card.status)) return
+    try {
+      book.mark(book.handOver(id, await continueChatRun(id)))
+    } catch (error) {
+      // 409: this run cannot go on any more, so the button leaves.
+      if (error instanceof ApiError && error.status === 409) card.continuable = false
+      throw error
+    }
+  }
+
+  return { stop, settle, keepGoing }
+}
+
 /**
  * The chat runs the signed-in person can see: each run with its steps, and
  * the chats in which a run works or waits for them.
@@ -269,6 +333,7 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
   const book = createRunBook()
   const follower = createRunFollower(book)
   const marks = createMarksWatch(book)
+  const actions = createRunActions(book)
   const chatLoads = new Map<number, { at: number; pending: Promise<void> }>()
 
   /** Reads the runs of a chat, so its answers get their cards back after a reload. */
@@ -306,18 +371,6 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
     )
   }
 
-  async function stop(id: string): Promise<void> {
-    const card = book.cards.value[id]
-    if (card === undefined || !isLive(card.status)) return
-    card.stopping = true
-    try {
-      await stopChatRun(id)
-    } catch (error) {
-      card.stopping = false
-      throw error
-    }
-  }
-
   function reset(): void {
     follower.unfollowAll()
     marks.stopWatching()
@@ -344,7 +397,9 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
     unfollow: follower.unfollow,
     catchUp: follower.catchUp,
     loadSteps: follower.loadSteps,
-    stop,
+    stop: actions.stop,
+    settle: actions.settle,
+    keepGoing: actions.keepGoing,
     loadMarks: marks.loadMarks,
     watchMarks: marks.watchMarks,
     reset,

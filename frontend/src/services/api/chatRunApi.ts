@@ -5,6 +5,7 @@ import {
   GetChatRunListResponseSchema,
   GetChatRunShowResponseSchema,
   GetChatRunStepsResponseSchema,
+  PostChatRunContinueResponseSchema,
   PostChatRunStopResponseSchema,
 } from '@/generated/api-schemas'
 import { httpClient } from './httpClient'
@@ -47,6 +48,18 @@ export async function stopChatRun(
   id: string
 ): Promise<z.infer<typeof PostChatRunStopResponseSchema>> {
   return httpClient(`${path(id)}/stop`, { method: 'POST', schema: PostChatRunStopResponseSchema })
+}
+
+/**
+ * "Keep going": starts a run that goes on where an ended one stopped, in the
+ * same answer. Answers 409 when that run cannot go on any more.
+ */
+export async function continueChatRun(id: string): Promise<ChatRunView> {
+  return httpClient('/api/v1/runs', {
+    method: 'POST',
+    body: JSON.stringify({ continueFrom: id }),
+    schema: PostChatRunContinueResponseSchema,
+  })
 }
 
 /** The chats in which a run of the signed-in person works or waits for them. */
