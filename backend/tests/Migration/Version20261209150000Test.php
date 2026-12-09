@@ -237,6 +237,36 @@ final class Version20261209150000Test extends KernelTestCase
         $this->assertBillsTheCatalogRateFromHistory(76);
     }
 
+    /**
+     * The admin form can change the provider id and leave BJSON as it was.
+     * The history repair queued for the corrected row must not run then.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function columnEditsAfterTheRead(): iterable
+    {
+        yield 'provider id' => ["BPROVID = 'openai/gpt-oss-120b-custom'"];
+        yield 'name' => ["BNAME = 'Our gpt-oss'"];
+        yield 'input price' => ['BPRICEIN = 0.5'];
+    }
+
+    #[DataProvider('columnEditsAfterTheRead')]
+    public function testACorrectedRowEditedAfterTheReadKeepsItsHistory(string $edit): void
+    {
+        ModelCatalog::upsert($this->connection, $this->catalogRow(76));
+        $this->givenInterval(76, 'litellm', 0.33, 0.71, 0.165, '2026-12-05 00:00:00');
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+        $this->connection->executeStatement('UPDATE BMODELS SET '.$edit.' WHERE BID = 76');
+
+        $this->executeQueued($migration);
+
+        $open = $this->openIntervals(76);
+        self::assertCount(1, $open);
+        self::assertSame('litellm', $open[0]['BSOURCE']);
+        self::assertEqualsWithDelta(0.165, (float) $open[0]['BCACHEPRICEIN'], 1e-9);
+    }
+
     public function testTheToolUseExceptionCoversOnlyTheChatRows(): void
     {
         $this->givenPreviousRow(220);

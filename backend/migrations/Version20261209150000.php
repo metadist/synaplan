@@ -176,8 +176,9 @@ final class Version20261209150000 extends AbstractMigration
      * Billing reads the open price-history interval before the model row.
      * Close an interval the sync or a migration left open at another rate and
      * open the corrected rate. Both statements run only while BMODELS holds
-     * $bjson, so a row the guarded UPDATE skipped keeps its history as well.
-     * Earlier intervals stay as they were.
+     * the corrected row, every catalog-owned column and $bjson, so a row the
+     * guarded UPDATE skipped or an operator edited after the read keeps its
+     * history as well. Earlier intervals stay as they were.
      *
      * @param array<string, mixed> $model corrected catalog row
      * @param string               $bjson BMODELS.BJSON the corrected row holds
@@ -193,10 +194,30 @@ final class Version20261209150000 extends AbstractMigration
                     AND ABS(BPRICEIN - :priceIn) < 0.000001
                     AND ABS(BPRICEOUT - :priceOut) < 0.000001
                     AND ABS(COALESCE(BCACHEPRICEIN, -1) - :cache) < 0.000001)
-               AND EXISTS (SELECT 1 FROM BMODELS m WHERE m.BID = :id AND m.BJSON = :json)
+               AND EXISTS (
+                   SELECT 1 FROM BMODELS m
+                    WHERE m.BID = :id
+                      AND m.BSERVICE = :service
+                      AND m.BNAME = :name
+                      AND m.BTAG = :tag
+                      AND m.BPROVID = :providerId
+                      AND m.BINUNIT = :inUnit
+                      AND m.BOUTUNIT = :outUnit
+                      AND ABS(m.BPRICEIN - :priceIn) < 0.000001
+                      AND ABS(m.BPRICEOUT - :priceOut) < 0.000001
+                      AND ABS(m.BQUALITY - :quality) < 0.000001
+                      AND ABS(m.BRATING - :rating) < 0.000001
+                      AND m.BJSON = :json
+               )
             SQL;
         $params = [
             'id' => $model['id'],
+            'service' => $model['service'],
+            'name' => $model['name'],
+            'tag' => $model['tag'],
+            'providerId' => $model['providerId'],
+            'quality' => $model['quality'],
+            'rating' => $model['rating'],
             'priceIn' => $model['priceIn'],
             'priceOut' => $model['priceOut'],
             'inUnit' => $model['inUnit'],
