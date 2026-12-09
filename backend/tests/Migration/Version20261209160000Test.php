@@ -44,21 +44,23 @@ final class Version20261209160000Test extends KernelTestCase
     }
 
     /**
-     * Groq qwen had no `features` key, so the append created it. The Anthropic
-     * row listed vision and reasoning, so `tool_use` went to the end.
+     * Groq qwen had no `features` key, so the append created it, or an empty
+     * list it appended to. The Anthropic row listed vision and reasoning, so
+     * `tool_use` went to the end.
      *
-     * @return iterable<string, array{int}>
+     * @return iterable<string, array{int, bool}>
      */
     public static function frozenRows(): iterable
     {
-        yield 'features key created' => [324];
-        yield 'tool_use appended to a list' => [238];
+        yield 'features key created' => [324, false];
+        yield 'tool_use appended to an empty list' => [324, true];
+        yield 'tool_use appended to a list' => [238, false];
     }
 
     #[DataProvider('frozenRows')]
-    public function testTheSeederManagesAFrozenRowAgain(int $bid): void
+    public function testTheSeederManagesAFrozenRowAgain(int $bid, bool $emptyList): void
     {
-        $this->givenFrozenByTheAppend($bid);
+        $this->givenFrozenByTheAppend($bid, $emptyList);
         self::assertSame(self::FIRST_SEED_DESCRIPTION, $this->seedAndRead($bid)['json']['description']);
 
         $this->runMigration();
@@ -135,12 +137,12 @@ final class Version20261209160000Test extends KernelTestCase
      * The row as a seed before 2026-09-02 wrote it: without `tool_use` and
      * with a description the catalog changed since. Then the append itself.
      */
-    private function givenFrozenByTheAppend(int $bid): void
+    private function givenFrozenByTheAppend(int $bid, bool $emptyList = false): void
     {
         $seeded = $this->catalogRow($bid);
         $seeded['json']['description'] = self::FIRST_SEED_DESCRIPTION;
         $features = array_values(array_diff($seeded['json']['features'], ['tool_use']));
-        if ([] === $features) {
+        if ([] === $features && !$emptyList) {
             unset($seeded['json']['features']);
         } else {
             $seeded['json']['features'] = $features;
