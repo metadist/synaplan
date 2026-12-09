@@ -8,6 +8,7 @@ use App\Entity\Run;
 use App\Repository\MessageMetaRepository;
 use App\Repository\RunRepository;
 use App\Service\Run\RunNotFound;
+use Psr\Clock\ClockInterface;
 
 /**
  * What the chat asks about a chat run, and its Stop: where the run stands,
@@ -27,6 +28,7 @@ final readonly class ChatRunView
         private MessageMetaRepository $metas,
         private ChatRunStarter $starter,
         private ChatRunStepLog $kept,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -142,6 +144,7 @@ final readonly class ChatRunView
             'steps' => $run->getSteps(),
             'startedAt' => $run->getStarted() ?? $run->getCreated(),
             'finishedAt' => $run->getFinished(),
+            'continuable' => ChatRunContinuation::offered($run->getOutcome(), $run->getFinished(), null !== $reply, $this->clock->now()->getTimestamp()),
         ];
     }
 }

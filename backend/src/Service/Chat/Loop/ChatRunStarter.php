@@ -55,7 +55,7 @@ final readonly class ChatRunStarter
         }
         if ($start->opened) {
             $this->events->append($start->runId, ChatRunEvents::STARTED, ['chat_id' => $request->chatId]);
-            $this->announce($start->runId, $seeded);
+            $this->announce($start->runId, $seeded, null !== $request->continues);
         }
 
         return $start;
@@ -68,7 +68,7 @@ final readonly class ChatRunStarter
 
     /**
      * @param-out string|null       $row    the run whose row this call wrote
-     * @param-out ChatRunState|null $seeded the new run, when it took over a first answer
+     * @param-out ChatRunState|null $seeded the new run, when it took over a first answer or an ended run
      */
     private function open(ChatRunRequest $request, ?string &$row, ?ChatRunState &$seeded): RunStart
     {
@@ -93,6 +93,10 @@ final readonly class ChatRunStarter
                 $this->answers->seed($state, $request->first);
                 $seeded = $state;
             }
+            if (null !== $request->continues) {
+                ChatRunContinuation::carry($state, $request->continues);
+                $seeded = $state;
+            }
             $this->records->open($state, $request->startedBy, $request->job, $request->idempotencyKey);
             $row = $runId;
 
@@ -100,13 +104,14 @@ final readonly class ChatRunStarter
         });
     }
 
-    /** The calls and plan of a first answer, now that the run has its log. */
-    private function announce(string $runId, ?ChatRunState $seeded): void
+    /** The calls and plan of a first answer, or the plan a continued run took over, now that the run has its log. */
+    private function announce(string $runId, ?ChatRunState $seeded, bool $continued): void
     {
         if (null === $seeded) {
             return;
         }
-        if ('' !== trim($seeded->said)) {
+        // What a continued run took over is the answer so far, not a step of its own.
+        if ('' !== trim($seeded->said) && !$continued) {
             $this->events->append($runId, ChatRunEvents::SAID, ChatRunStepDetail::said(1, $seeded->said));
         }
         if ([] !== $seeded->plan) {

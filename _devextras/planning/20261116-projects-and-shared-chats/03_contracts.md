@@ -141,8 +141,13 @@ the run.
 | Tool errors in a row | 5 | `LOOP.STALL_ERRORS` |
 
 First trigger: one message to the model — what repeated, and "use what you
-have or change the approach". Counters reset. Second trigger: wrap-up with
-reason `circling`. A run that keeps finding new things never triggers.
+have or change the approach". Counters reset. Second trigger: one fresh
+start in the same run (§0 #172) — the model is told that it repeated
+itself, the counters reset again, and the run remembers that it used its
+second try. The trigger after that: wrap-up with reason `circling`. A run
+that keeps finding new things never triggers. A run that answers again and
+again without working on its open plan gets the same one fresh start
+before it ends `no_progress`.
 
 ### 1.5 Notes and compaction
 

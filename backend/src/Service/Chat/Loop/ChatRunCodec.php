@@ -52,6 +52,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'costMicro' => $state->costMicro,
             'nudges' => $state->nudges,
             'modelFailures' => $state->modelFailures,
+            'retried' => $state->retried,
             'dearestMicro' => $state->dearestMicro,
             'lastCallMicro' => $state->lastCallMicro,
             'lastCallChars' => $state->lastCallChars,
@@ -124,6 +125,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->costMicro = max(0, (int) ($data['costMicro'] ?? 0));
         $state->nudges = max(0, (int) ($data['nudges'] ?? 0));
         $state->modelFailures = max(0, (int) ($data['modelFailures'] ?? 0));
+        $state->retried = true === ($data['retried'] ?? false);
         $state->dearestMicro = max(0, (int) ($data['dearestMicro'] ?? 0));
         $state->lastCallMicro = max(0, (int) ($data['lastCallMicro'] ?? 0));
         $state->lastCallChars = max(0, (int) ($data['lastCallChars'] ?? 0));

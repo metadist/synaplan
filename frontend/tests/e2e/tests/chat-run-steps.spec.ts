@@ -13,12 +13,15 @@ import { PROMPTS } from '../config/test-data'
  * decides to call.
  */
 const RUN_ID = '01M9CQHZ8TTZT4GDPKQEQMQR78'
+const NEXT_RUN_ID = '01M9CQHZ8TTZT4GDPKQEQMQR79'
 const STARTED_AT = 1_800_000_000
 
 interface FakeRun {
   status: 'running' | 'completed' | 'stopped'
   finishedAt: number | null
   stopCalls: number
+  /** Set once "Keep going" was asked: the run that goes on. */
+  continuedAs?: string
 }
 
 const json = (route: Route, body: unknown): Promise<void> =>
@@ -38,7 +41,7 @@ async function serveRun(page: Page, run: FakeRun): Promise<void> {
   let chatId = 0
   let messageId = 0
   const view = () => ({
-    id: RUN_ID,
+    id: run.continuedAs ?? RUN_ID,
     chatId,
     messageId,
     status: run.status,
@@ -47,6 +50,7 @@ async function serveRun(page: Page, run: FakeRun): Promise<void> {
     steps: 3,
     startedAt: STARTED_AT,
     finishedAt: run.finishedAt,
+    continuable: run.status === 'stopped',
   })
   const steps = [
     { seq: 2, event: 'thought', data: { step: 1, ms: 4000, text: 'Two sources will do.' } },
@@ -83,6 +87,16 @@ async function serveRun(page: Page, run: FakeRun): Promise<void> {
     const url = new URL(request.url())
     if (url.pathname.endsWith('/runs/active')) {
       return json(route, { working: run.status === 'running' ? [chatId] : [], needsYou: [] })
+    }
+    if (url.pathname.endsWith('/runs') && request.method() === 'POST') {
+      run.continuedAs = NEXT_RUN_ID
+      run.status = 'running'
+      run.finishedAt = null
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(view()),
+      })
     }
     if (url.pathname.endsWith('/runs')) {
       chatId = Number(url.searchParams.get('chatId'))
@@ -176,6 +190,17 @@ test.describe('@ci Chat run steps', () => {
     expect(run.stopCalls).toBe(1)
     await expect(page.getByTestId('text-run-summary')).toContainText('Stopped after')
     await expect(stop).not.toHaveAttribute('aria-label', 'Stop')
+    await expect(chat.conversationBubbles().last()).toContainText(answer)
+
+    // A stopped answer can go on: one press starts the next run in the same answer.
+    const keepGoing = page.getByTestId('btn-run-keep-going')
+    await expect(keepGoing).toHaveText('Keep going')
+    await keepGoing.click()
+
+    await expect(steps).toHaveAttribute('data-status', 'running', { timeout: TIMEOUTS.LONG })
+    expect(run.continuedAs).toBe(NEXT_RUN_ID)
+    await expect(keepGoing).toHaveCount(0)
+    await expect(stop).toHaveAttribute('aria-label', 'Stop')
     await expect(chat.conversationBubbles().last()).toContainText(answer)
   })
 })

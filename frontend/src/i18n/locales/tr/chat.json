@@ -86,6 +86,9 @@
       "working": "Çalışıyor",
       "needsYou": "Seni bekliyor",
       "stopFailed": "Çalışma durdurulamadı. Tekrar dene.",
+      "keepGoing": "Devam et",
+      "keepGoingFailed": "Cevap sürdürülemedi. Tekrar deneyin.",
+      "keepGoingGone": "Bu cevap artık sürdürülemez. Bunun yerine yeni bir mesaj gönderin.",
       "summarized": "Sohbet özetlendi",
       "plan": "Plan",
       "planState": {

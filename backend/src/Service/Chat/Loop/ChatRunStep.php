@@ -12,7 +12,8 @@ use App\Service\Tool\Execution\ToolLimits;
  * tool calls of the last model answer, then make one model call.
  *
  * Before the paid call it reads the stop flag, the cost limit and circle
- * detection; a limit or a second circle turns the call into the wrap-up.
+ * detection; a limit turns the call into the wrap-up, and so does a circle
+ * the run could not leave after its one fresh start ({@see ChatRunSecondTry}).
  * A transcript near the model's window is folded into notes first, in a
  * unit of its own ({@see TranscriptCompactor}).
  * While a limit applies, each working call is told the budget left. A
@@ -115,7 +116,11 @@ final readonly class ChatRunStep
             $state->messages[] = ['role' => 'user', 'content' => ChatRunCostGuard::NEARLY_USED];
         }
         if (null === $reason && ChatRunState::MODE_FREE === $state->mode && $this->stall->check($state, $this->events)) {
-            $reason = ChatRunEnd::Circling;
+            if (ChatRunSecondTry::left($state)) {
+                ChatRunSecondTry::begin($state, ChatRunEnd::Circling, $this->events);
+            } else {
+                $reason = ChatRunEnd::Circling;
+            }
         }
         if (null !== $reason) {
             ChatRunWrapUp::begin($state, $reason, $this->events);
@@ -135,11 +140,14 @@ final readonly class ChatRunStep
     /**
      * The transcript is near the window: fold the older steps into notes in
      * this unit, and make the next call in the next one, after the guards ran
-     * again on the cost the compaction added. A failed compaction wraps up.
+     * again on the cost the compaction added. When the notes cannot be
+     * written the older steps are dropped instead and the run goes on; it
+     * wraps up only when there is nothing older left to drop.
      */
     private function compact(ChatRunState $state, ChatRunScope $scope): string
     {
-        if (!$this->compactor->compact($state, ChatLoopPrompt::system($state, $scope))) {
+        $system = ChatLoopPrompt::system($state, $scope);
+        if (!$this->compactor->compact($state, $system) && !$this->compactor->drop($state, $system)) {
             ChatRunWrapUp::begin($state, ChatRunEnd::ContextFull, $this->events);
         }
 

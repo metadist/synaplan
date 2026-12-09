@@ -44,6 +44,8 @@ export interface RunCardState {
   cursor: number
   /** Stop was asked for and the run has not ended yet. */
   stopping: boolean
+  /** "Keep going" can be asked of this run; null until the server said so. */
+  continuable: boolean | null
 }
 
 export interface RunEvent {
@@ -87,6 +89,7 @@ export function emptyRunCard(id: string, startedAt: number): RunCardState {
     sawStart: false,
     cursor: 0,
     stopping: false,
+    continuable: null,
   }
 }
 

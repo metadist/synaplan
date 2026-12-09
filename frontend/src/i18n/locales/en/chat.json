@@ -86,6 +86,9 @@
       "working": "Working",
       "needsYou": "Waiting for you",
       "stopFailed": "The run could not be stopped. Try again.",
+      "keepGoing": "Keep going",
+      "keepGoingFailed": "The answer could not be continued. Try again.",
+      "keepGoingGone": "This answer cannot be continued any more. Send a new message instead.",
       "summarized": "Conversation summarized",
       "plan": "Plan",
       "planState": {

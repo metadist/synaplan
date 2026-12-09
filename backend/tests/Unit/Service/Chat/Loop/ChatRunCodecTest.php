@@ -28,6 +28,7 @@ final class ChatRunCodecTest extends TestCase
         $state->costMicro = 4_200;
         $state->nudges = 1;
         $state->modelFailures = 1;
+        $state->retried = true;
         $state->replyMessageId = 31;
         $state->opened = ['notion-search', 'custom_order'];
         $state->analyzed = [4711, 4712];
@@ -46,6 +47,7 @@ final class ChatRunCodecTest extends TestCase
         self::assertSame(ChatRunStatus::Waiting, $read->status);
         self::assertSame(ChatRunState::WAIT_APPROVAL, $read->waitReason);
         self::assertSame([ChatRunState::MODE_FINISH, 3, 4_200, 1, 1], [$read->mode, $read->steps, $read->costMicro, $read->nudges, $read->modelFailures]);
+        self::assertTrue($read->retried);
         self::assertSame(31, $read->replyMessageId);
         self::assertSame(['notion-search', 'custom_order'], $read->opened);
         self::assertSame([4711, 4712], $read->analyzed);

@@ -197,8 +197,9 @@ their limits as profile input.
   run. The chat stream follows a run for 240 seconds at most, so the card
   needs this after that and after a reload. (2) The card, the marks and
   Stop in the frontend. (3) "Keep going" (`continueFrom`), backend and
-  button, offered after a circling wrap-up only: a used-up monthly budget
-  shows its sentence and no button (§0 #170).
+  button, offered after Stop, an interruption or a run that gave up
+  (§0 #172): a used-up monthly budget shows its sentence and no button
+  (§0 #170).
 - **Touches:** new `components/chat/run/*`; `ChatMessage.vue` gets a slot
   call, not the logic.
 - **User-flow:** J-PJ-2, J-PJ-4; two tabs; phone width.

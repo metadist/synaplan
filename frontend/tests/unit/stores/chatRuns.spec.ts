@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { useChatRunsStore } from '@/stores/chatRuns'
 import type { ChatRunView } from '@/services/api/chatRunApi'
+import { ApiError } from '@/services/api/httpClient'
 
 const api = vi.hoisted(() => ({
   fetchChatRuns: vi.fn(),
@@ -11,6 +12,7 @@ const api = vi.hoisted(() => ({
   fetchChatRunMarks: vi.fn(),
   fetchChatRunSteps: vi.fn(),
   stopChatRun: vi.fn(),
+  continueChatRun: vi.fn(),
 }))
 vi.mock('@/services/api/chatRunApi', () => api)
 
@@ -35,6 +37,7 @@ function view(over: Partial<ChatRunView> = {}): ChatRunView {
     steps: 2,
     startedAt: 1_800_000_000,
     finishedAt: null,
+    continuable: false,
     ...over,
   }
 }
@@ -323,5 +326,60 @@ describe('chat runs store', () => {
     ])
 
     expect(await useChatRunsStore().unfinishedAnswers(7)).toEqual([42])
+  })
+
+  it('hands the answer of a run over to the run that keeps going', async () => {
+    signIn()
+    const NEXT = '01M9CQHZ8TTZT4GDPKQEQMQR79'
+    api.fetchChatRuns.mockResolvedValue([view({ status: 'stopped', continuable: true })])
+    api.continueChatRun.mockResolvedValue(view({ id: NEXT, status: 'queued' }))
+    const runs = useChatRunsStore()
+    runs.ingestStream('local-1', 7, { run_id: RUN, event: 'run.started', chat_id: 7 })
+    await runs.openChat(7)
+    expect(runs.forMessage('local-9', 42)?.continuable).toBe(true)
+
+    await runs.keepGoing(RUN)
+
+    expect(api.continueChatRun).toHaveBeenCalledWith(RUN)
+    expect(runs.forMessage('local-9', 42)?.id).toBe(NEXT)
+    expect(runs.forMessage('local-1', null)?.id).toBe(NEXT)
+    expect(runs.cards[RUN].continuable).toBe(false)
+    expect(runs.working.has(7)).toBe(true)
+  })
+
+  it('takes the offer away when the server says the run cannot go on', async () => {
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view({ status: 'stopped', continuable: true })])
+    api.continueChatRun.mockRejectedValue(new ApiError(409, 'gone'))
+    const runs = useChatRunsStore()
+    await runs.openChat(7)
+
+    await expect(runs.keepGoing(RUN)).rejects.toBeInstanceOf(ApiError)
+
+    expect(runs.cards[RUN].continuable).toBe(false)
+    expect(runs.forMessage('local-9', 42)?.id).toBe(RUN)
+  })
+
+  it('does not ask a run that still works to keep going', async () => {
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view()])
+    const runs = useChatRunsStore()
+    await runs.openChat(7)
+
+    await runs.keepGoing(RUN)
+
+    expect(api.continueChatRun).not.toHaveBeenCalled()
+  })
+
+  it('learns from the server whether a run it saw end can go on', async () => {
+    signIn()
+    api.fetchChatRun.mockResolvedValue(view({ status: 'stopped', continuable: true }))
+    const runs = useChatRunsStore()
+    runs.ingestStream('local-1', 7, { run_id: RUN, event: 'run.ended', status: 'stopped' })
+    expect(runs.forMessage('local-1', null)?.continuable).toBeNull()
+
+    await runs.settle(RUN)
+
+    expect(runs.forMessage('local-1', null)?.continuable).toBe(true)
   })
 })

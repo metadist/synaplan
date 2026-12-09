@@ -73,11 +73,23 @@ final readonly class ChatRunDelivery
         return str_starts_with($text, $state->said) ? substr($text, \strlen($state->said)) : $text;
     }
 
+    /**
+     * What stays in the chat when the run is continued: what it said and its
+     * answer, without the sentence for why it ended and without the note.
+     */
+    public static function kept(ChatRunState $state): string
+    {
+        return self::join($state->said, null !== $state->answer && '' !== trim($state->answer) ? $state->answer : '');
+    }
+
     /** What the run said, then its answer when that was not said as it came. */
     private static function answered(ChatRunState $state): string
     {
-        $said = $state->said;
-        $last = self::last($state);
+        return self::join($state->said, self::last($state));
+    }
+
+    private static function join(string $said, string $last): string
+    {
         if ('' === trim($said)) {
             return $last;
         }

@@ -227,6 +227,45 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         self::assertFalse($this->store()->runs()->cancelRequested($finished));
     }
 
+    public function testKeepGoingIsRefusedToAStrangerAndStartsNothing(): void
+    {
+        $owner = $this->createUser('chat-run-continue-owner');
+        $stranger = $this->createUser('chat-run-continue-stranger');
+        $chat = $this->chat($owner);
+        $runId = $this->openRun($owner, $chat, Run::STATUS_STOPPED);
+        $runs = static::getContainer()->get(RunRepository::class);
+
+        $this->authenticateClient($this->client, $stranger);
+        $this->client->request('POST', '/api/v1/runs', [], [], ['CONTENT_TYPE' => 'application/json'], json_encode(['continueFrom' => $runId], \JSON_THROW_ON_ERROR));
+        self::assertSame(404, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        self::assertCount(1, $runs->chatRunsStartedBy((int) $owner->getId(), (int) $chat->getId(), 10), 'The stranger started a run in the owner\'s chat.');
+        self::assertSame([], $runs->chatRunsStartedBy((int) $stranger->getId(), (int) $chat->getId(), 10));
+
+        $this->client->getCookieJar()->clear();
+        $this->client->request('POST', '/api/v1/runs', [], [], ['CONTENT_TYPE' => 'application/json'], json_encode(['continueFrom' => $runId], \JSON_THROW_ON_ERROR));
+        self::assertSame(401, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testKeepGoingNeedsARunIdAndARunThatCanGoOn(): void
+    {
+        $owner = $this->createUser('chat-run-continue-rules');
+        $chat = $this->chat($owner);
+        $running = $this->openRun($owner, $chat, Run::STATUS_RUNNING);
+        $this->authenticateClient($this->client, $owner);
+
+        foreach ([[], ['continueFrom' => 'not-a-run-id'], ['continueFrom' => 7]] as $body) {
+            $this->client->request('POST', '/api/v1/runs', [], [], ['CONTENT_TYPE' => 'application/json'], json_encode($body, \JSON_THROW_ON_ERROR));
+            self::assertSame(400, $this->client->getResponse()->getStatusCode(), json_encode($body, \JSON_THROW_ON_ERROR));
+        }
+
+        $this->client->request('POST', '/api/v1/runs', [], [], ['CONTENT_TYPE' => 'application/json'], json_encode(['continueFrom' => $running], \JSON_THROW_ON_ERROR));
+        self::assertSame(409, $this->client->getResponse()->getStatusCode(), 'A run that still works cannot be continued.');
+        self::assertCount(1, static::getContainer()->get(RunRepository::class)->chatRunsStartedBy((int) $owner->getId(), (int) $chat->getId(), 10));
+
+        $this->client->request('GET', '/api/v1/runs/'.$running);
+        self::assertFalse($this->json()['continuable'] ?? null);
+    }
+
     public function testTheRunsOfAChatAreListedOnlyToWhoStartedThem(): void
     {
         $owner = $this->createUser('chat-run-lister');
