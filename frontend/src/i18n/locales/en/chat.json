@@ -82,6 +82,47 @@
     "sendNeedsChat": "This message was not sent. The chat could not be started. Try again.",
     "stillGenerating": "Still answering",
     "answerReady": "Answer ready",
+    "run": {
+      "working": "Working",
+      "needsYou": "Waiting for you",
+      "stop": "Stop",
+      "stopping": "Stopping…",
+      "stopFailed": "The run could not be stopped. Try again.",
+      "summarized": "Conversation summarized",
+      "plan": "Plan",
+      "noPlan": "There is no plan to show for this run.",
+      "steps": "Steps: {count}",
+      "planState": {
+        "pending": "To do",
+        "in_progress": "In progress",
+        "done": "Done"
+      },
+      "duration": {
+        "seconds": "{count} s",
+        "minutes": "{count} min"
+      },
+      "end": {
+        "completed": "Worked {duration}",
+        "stopped": "Stopped after {duration}",
+        "budget_used": "Monthly budget used up after {duration}",
+        "failed": "Ended early after {duration}"
+      },
+      "activity": {
+        "thinking": "Thinking",
+        "wrapUp": "Writing the result",
+        "web_search": "Searching the web",
+        "web_fetch": "Reading a page",
+        "knowledge_search": "Searching your files",
+        "read_document": "Reading a file",
+        "list_files": "Looking through your files",
+        "analyze_image": "Looking at an image",
+        "code_execution": "Running code",
+        "conversation_search": "Searching this chat",
+        "update_plan": "Updating the plan",
+        "ask_user": "Preparing a question",
+        "tool": "Using a tool"
+      }
+    },
     "listOrigin": {
       "web": "Chat",
       "whatsapp": "WhatsApp",

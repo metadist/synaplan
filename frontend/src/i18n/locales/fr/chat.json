@@ -82,6 +82,47 @@
     "sendNeedsChat": "Ce message n'a pas été envoyé. Le chat n'a pas pu être ouvert. Réessayez.",
     "stillGenerating": "Réponse en cours",
     "answerReady": "Réponse prête",
+    "run": {
+      "working": "En cours",
+      "needsYou": "Vous attend",
+      "stop": "Arrêter",
+      "stopping": "Arrêt en cours…",
+      "stopFailed": "L'exécution n'a pas pu être arrêtée. Réessayez.",
+      "summarized": "Conversation résumée",
+      "plan": "Plan",
+      "noPlan": "Aucun plan à afficher pour cette exécution.",
+      "steps": "Étapes : {count}",
+      "planState": {
+        "pending": "À faire",
+        "in_progress": "En cours",
+        "done": "Terminé"
+      },
+      "duration": {
+        "seconds": "{count} s",
+        "minutes": "{count} min"
+      },
+      "end": {
+        "completed": "A travaillé {duration}",
+        "stopped": "Arrêté après {duration}",
+        "budget_used": "Budget mensuel épuisé après {duration}",
+        "failed": "Terminé prématurément après {duration}"
+      },
+      "activity": {
+        "thinking": "Réflexion",
+        "wrapUp": "Rédaction du résultat",
+        "web_search": "Recherche sur le web",
+        "web_fetch": "Lecture d'une page",
+        "knowledge_search": "Recherche dans vos fichiers",
+        "read_document": "Lecture d'un fichier",
+        "list_files": "Parcours de vos fichiers",
+        "analyze_image": "Examen d'une image",
+        "code_execution": "Exécution de code",
+        "conversation_search": "Recherche dans ce chat",
+        "update_plan": "Mise à jour du plan",
+        "ask_user": "Préparation d'une question",
+        "tool": "Utilisation d'un outil"
+      }
+    },
     "listOrigin": {
       "web": "Chat",
       "whatsapp": "WhatsApp",
