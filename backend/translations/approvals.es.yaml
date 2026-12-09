@@ -6,3 +6,9 @@ approval:
     failed_generic: 'No se pudo ejecutar %preview%. No se envió nada.'
     rejected: 'De acuerdo, no lo ejecuté. No se envió nada.'
     unsupported: '%preview% aún no se puede ejecutar tras la aprobación. No se envió nada.'
+  refusal:
+    admin_off: 'No puedo hacer eso. Un administrador lo ha desactivado.'
+    node_block: 'No puedo hacer eso. Este paso está configurado para no ejecutar nunca esta herramienta.'
+    connection_block: 'No puedo hacer eso. La herramienta "%tool%" está bloqueada en los permisos de esta conexión.'
+    approvals_off: 'No puedo hacer eso. La herramienta "%tool%" necesita una aprobación y las aprobaciones están desactivadas en esta instancia.'
+    change_permission: 'Cambiar permiso'

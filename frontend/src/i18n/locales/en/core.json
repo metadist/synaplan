@@ -206,6 +206,7 @@
   "common": {
     "ok": "OK",
     "cancel": "Cancel",
+    "confirm": "Confirm",
     "delete": "Delete",
     "save": "Save",
     "accountLanguageSaveFailed": "The language on this device changed, but it could not be saved to your account. Emails and channel messages still use the previous language.",

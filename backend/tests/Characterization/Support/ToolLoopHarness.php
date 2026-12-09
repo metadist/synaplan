@@ -99,6 +99,7 @@ use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use App\Service\Usage\RecordedUsage;
 use App\Service\Usage\StorageQuotaService;
+use App\Tests\Support\ApprovalsTranslator;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Cache\CacheItemPoolInterface;
@@ -1039,7 +1040,7 @@ final class ToolLoopHarness
         ApprovalPolicy $policy,
         ApprovalService $approvalService,
     ): ToolExecutionGate {
-        $real = new ToolExecutionGate($toolsConfig, $registry, $policy, $approvalService);
+        $real = new ToolExecutionGate($toolsConfig, $registry, $policy, $approvalService, ApprovalsTranslator::create());
         $spy = $this->double(ToolExecutionGate::class);
         $spy->method('inspect')->willReturnCallback(
             function (
