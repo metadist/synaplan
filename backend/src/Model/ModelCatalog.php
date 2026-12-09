@@ -376,8 +376,9 @@ class ModelCatalog
         // --- 2026-09-17 (TrustedTokens dropped remaining DeepSeek V4 ids) ---
         // Hourly health check confirmed Gone (provider catalog 404/400) at
         // 2026-09-17 12:16 UTC for Flash-0731 and V4 Pro. No same-family
-        // DeepSeek V4 replacement remains; GLM-5.3-Flash matches the Flash
-        // price ($0.15/$0.30), GLM-5.3 is the remaining TrustedTokens flagship.
+        // DeepSeek V4 replacement remains; GLM-5.3-Flash matched the Flash
+        // list price of that day (0.15 / 0.30), GLM-5.3 is the remaining
+        // TrustedTokens flagship.
         336 => [
             'providerId' => 'deepseek-ai/DeepSeek-V4-Flash-0731',
             'retiredOn' => '2026-09-17',
@@ -5175,12 +5176,17 @@ class ModelCatalog
             ],
         ],
         // ==================== TRUSTEDTOKENS (TNG, Germany) ====================
-        // Snapshot 2026-08-29 from https://trustedtokens.eu/api/billing/models
-        // (USD per token → catalog per1M). Hosted on German sovereign GPU infra;
-        // OpenAI-compatible API at https://api.trustedtokens.eu/v1.
-        // Not covered by LiteLLM sync — verify manually against that endpoint.
+        // Read 2026-12-09 from https://trustedtokens.eu/api/public/models and
+        // https://trustedtokens.eu/models. TrustedTokens publishes EUR per 1M
+        // tokens (the JSON carries EUR per token and no currency field). The
+        // catalog holds the USD conversion at the ECB rate of 2026-11-06,
+        // 1 EUR = 1.1165 USD, the rate the Scaleway rows use. Hosted on German
+        // sovereign GPU infra; OpenAI-compatible API at
+        // https://api.trustedtokens.eu/v1.
+        // Not covered by LiteLLM sync — verify manually against the two URLs
+        // above.
         // GLM-5.3 / GLM-5.3-Flash / DeepSeek V4 + Chimera added 2026-08-29
-        // (BIDs 331–337). Existing 309–312 prices unchanged vs the 07-27 snapshot.
+        // (BIDs 331–337).
         // BID 335 retired 2026-09-08; BIDs 336 and 337 retired 2026-09-17;
         // BID 309 retired 2026-11-26.
         // See ModelCatalog::RETIREMENTS[309], [335], [336], [337].
@@ -5222,9 +5228,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'Qwen/Qwen3.6-35B-A3B-FP8',
-            'priceIn' => 0.25,
+            // €0.25 in / €1.50 out / €0.05 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 0.2791,
             'inUnit' => 'per1M',
-            'priceOut' => 1.50,
+            'priceOut' => 1.6748,
             'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 1,
@@ -5233,7 +5241,7 @@ class ModelCatalog
                 'max_tokens' => 32768,
                 'params' => ['model' => 'Qwen/Qwen3.6-35B-A3B-FP8'],
                 'features' => ['reasoning', 'tool_use', 'vision', 'multilingual'],
-                'cache_read_price_per_1M' => 0.05,
+                'cache_read_price_per_1M' => 0.0558,
                 'meta' => [
                     'family' => 'alibaba',
                     'context_window' => '262144',
@@ -5251,9 +5259,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'Qwen/Qwen3.6-35B-A3B-FP8',
-            'priceIn' => 0.25,
+            // €0.25 in / €1.50 out / €0.05 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 0.2791,
             'inUnit' => 'per1M',
-            'priceOut' => 1.50,
+            'priceOut' => 1.6748,
             'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 1,
@@ -5262,7 +5272,7 @@ class ModelCatalog
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'Qwen/Qwen3.6-35B-A3B-FP8'],
                 'features' => ['vision', 'ocr', 'multilingual'],
-                'cache_read_price_per_1M' => 0.05,
+                'cache_read_price_per_1M' => 0.0558,
                 'meta' => [
                     'supports_images' => true,
                     'host' => 'trustedtokens.eu',
@@ -5278,9 +5288,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'openai/gpt-oss-120b',
-            'priceIn' => 0.15,
+            // €0.15 in / €0.60 out / €0.05 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 0.1675,
             'inUnit' => 'per1M',
-            'priceOut' => 0.60,
+            'priceOut' => 0.6699,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
@@ -5289,7 +5301,7 @@ class ModelCatalog
                 'max_tokens' => 16384,
                 'params' => ['model' => 'openai/gpt-oss-120b'],
                 'features' => ['reasoning', 'tool_use', 'code', 'multilingual'],
-                'cache_read_price_per_1M' => 0.05,
+                'cache_read_price_per_1M' => 0.0558,
                 'meta' => [
                     'family' => 'openai',
                     'context_window' => '131072',
@@ -5307,9 +5319,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'zai-org/GLM-5.3',
-            'priceIn' => 1.50,
+            // €1.50 in / €4.50 out / €0.30 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 1.6748,
             'inUnit' => 'per1M',
-            'priceOut' => 4.50,
+            'priceOut' => 5.0243,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
@@ -5318,7 +5332,7 @@ class ModelCatalog
                 'max_tokens' => 32768,
                 'params' => ['model' => 'zai-org/GLM-5.3'],
                 'features' => ['reasoning', 'tool_use', 'code', 'multilingual'],
-                'cache_read_price_per_1M' => 0.30,
+                'cache_read_price_per_1M' => 0.3350,
                 'meta' => [
                     'family' => 'zhipu',
                     'context_window' => '1048576',
@@ -5336,9 +5350,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'zai-org/GLM-5.3-Flash',
-            'priceIn' => 0.15,
+            // €0.30 in / €0.60 out / €0.06 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 0.3350,
             'inUnit' => 'per1M',
-            'priceOut' => 0.30,
+            'priceOut' => 0.6699,
             'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 1,
@@ -5347,7 +5363,7 @@ class ModelCatalog
                 'max_tokens' => 32768,
                 'params' => ['model' => 'zai-org/GLM-5.3-Flash'],
                 'features' => ['reasoning', 'tool_use', 'vision', 'code', 'multilingual'],
-                'cache_read_price_per_1M' => 0.03,
+                'cache_read_price_per_1M' => 0.0670,
                 'meta' => [
                     'family' => 'zhipu',
                     'context_window' => '1048576',
@@ -5365,9 +5381,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'zai-org/GLM-5.3-Flash',
-            'priceIn' => 0.15,
+            // €0.30 in / €0.60 out / €0.06 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 0.3350,
             'inUnit' => 'per1M',
-            'priceOut' => 0.30,
+            'priceOut' => 0.6699,
             'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 1,
@@ -5376,7 +5394,7 @@ class ModelCatalog
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'zai-org/GLM-5.3-Flash'],
                 'features' => ['vision', 'ocr', 'multilingual'],
-                'cache_read_price_per_1M' => 0.03,
+                'cache_read_price_per_1M' => 0.0670,
                 'meta' => [
                     'supports_images' => true,
                     'host' => 'trustedtokens.eu',
@@ -5392,9 +5410,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'tngtech/DeepSeek-TNG-R1T2-Chimera',
-            'priceIn' => 1.00,
+            // €1.00 in / €3.00 out / €0.20 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 1.1165,
             'inUnit' => 'per1M',
-            'priceOut' => 3.00,
+            'priceOut' => 3.3495,
             'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 1,
@@ -5403,7 +5423,7 @@ class ModelCatalog
                 'max_tokens' => 32768,
                 'params' => ['model' => 'tngtech/DeepSeek-TNG-R1T2-Chimera'],
                 'features' => ['reasoning', 'tool_use', 'code', 'multilingual'],
-                'cache_read_price_per_1M' => 0.20,
+                'cache_read_price_per_1M' => 0.2233,
                 'meta' => [
                     'context_window' => '163840',
                     'max_output' => '32768',

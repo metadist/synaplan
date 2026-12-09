@@ -22,7 +22,7 @@ Step-by-step procedure for resolving a model price drift reported by the daily `
    from: (a) the `source:` URL printed on each flagged line of the report (LiteLLM's own
    reference), (b) a machine-readable provider catalog where one exists
    (`docs/PRICING_MAINTENANCE.md` § "Maintenance links" lists them, e.g. Jina `/v1/models`,
-   TrustedTokens `/api/billing/models`, A2Agent's `/models` page — its `GET /v1/models` is
+   TrustedTokens `/api/public/models`, A2Agent's `/models` page — its `GET /v1/models` is
    key-gated and answers `401`), (c) the provider pages linked in that same section.
 
 ## Step 0 — Reproduce locally
