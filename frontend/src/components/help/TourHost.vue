@@ -9,12 +9,14 @@ import { resolveRouteTourId } from '@/tours'
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const { maybeAutoStart, endActiveTour } = useTour()
+const { maybeAutoStart, endPageTour } = useTour()
 
 // Every view renders its own layout, so this component is replaced on a page
 // change. A route watcher would be torn down first; the hook runs before that.
-const removeLeaveHook = router.afterEach((to, from) => {
-  if (to.path !== from.path) endActiveTour()
+// A navigation that a guard stopped, or that a newer one replaced, reaches the
+// hook too, with `to` naming a page the person never saw.
+const removeLeaveHook = router.afterEach((to, from, failure) => {
+  if (!failure && to.path !== from.path) endPageTour()
 })
 onUnmounted(removeLeaveHook)
 

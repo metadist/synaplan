@@ -3,10 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
-const endActiveTour = vi.fn()
+const endPageTour = vi.fn()
 const maybeAutoStart = vi.fn()
 vi.mock('@/composables/useTour', () => ({
-  useTour: () => ({ endActiveTour, maybeAutoStart }),
+  useTour: () => ({ endPageTour, maybeAutoStart }),
 }))
 
 vi.mock('@/stores/auth', () => ({
@@ -28,6 +28,7 @@ async function mountAt(path: string) {
     routes: [
       { path: '/tasks', component: view('TasksView'), meta: { tour: 'tasks' } },
       { path: '/files', component: view('FilesView'), meta: { tour: 'library' } },
+      { path: '/locked', component: view('LockedView'), beforeEnter: () => false },
     ],
   })
   await router.push(path)
@@ -39,7 +40,7 @@ async function mountAt(path: string) {
 
 describe('TourHost', () => {
   beforeEach(() => {
-    endActiveTour.mockReset()
+    endPageTour.mockReset()
     maybeAutoStart.mockReset()
   })
 
@@ -47,17 +48,17 @@ describe('TourHost', () => {
     const { wrapper } = await mountAt('/tasks')
 
     expect(maybeAutoStart).toHaveBeenCalledWith('tasks')
-    expect(endActiveTour).not.toHaveBeenCalled()
+    expect(endPageTour).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
-  it('ends the running tour when the person leaves its page for another view', async () => {
+  it('ends the tour when the person leaves its page for another view', async () => {
     const { router, wrapper } = await mountAt('/tasks')
 
     await router.push('/files')
     await flushPromises()
 
-    expect(endActiveTour).toHaveBeenCalledOnce()
+    expect(endPageTour).toHaveBeenCalledOnce()
     expect(maybeAutoStart).toHaveBeenLastCalledWith('library')
     wrapper.unmount()
   })
@@ -68,7 +69,29 @@ describe('TourHost', () => {
     await router.push('/tasks?tab=runs')
     await flushPromises()
 
-    expect(endActiveTour).not.toHaveBeenCalled()
+    expect(endPageTour).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('keeps the tour when a guard stops the navigation', async () => {
+    const { router, wrapper } = await mountAt('/tasks')
+
+    await router.push('/locked')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/tasks')
+    expect(endPageTour).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('keeps the tour when a newer navigation replaces one to another page', async () => {
+    const { router, wrapper } = await mountAt('/tasks')
+
+    await Promise.all([router.push('/files'), router.push('/tasks?tab=runs')])
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/tasks?tab=runs')
+    expect(endPageTour).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -79,6 +102,6 @@ describe('TourHost', () => {
     await router.push('/files')
     await flushPromises()
 
-    expect(endActiveTour).not.toHaveBeenCalled()
+    expect(endPageTour).not.toHaveBeenCalled()
   })
 })
