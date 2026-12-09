@@ -181,10 +181,10 @@
       "registrations": "User registrations",
       "usageByAction": "Usage by action",
       "period": {
-        "7d": "7 Days",
-        "30d": "30 Days",
-        "90d": "90 Days",
-        "1y": "1 Year",
+        "7d": "7 days",
+        "30d": "30 days",
+        "90d": "90 days",
+        "1y": "1 year",
         "all": "All time"
       },
       "groupBy": {
@@ -300,9 +300,9 @@
     "usage": {
       "title": "Usage statistics",
       "period": {
-        "day": "24 Hours",
-        "week": "7 Days",
-        "month": "30 Days",
+        "day": "24 hours",
+        "week": "7 days",
+        "month": "30 days",
         "all": "All time"
       },
       "totalRequests": "Requests",

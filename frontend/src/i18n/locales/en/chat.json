@@ -197,7 +197,7 @@
       "allDates": "All dates",
       "noResults": "No chats found",
       "noResultsDesc": "Try using different search terms or filters",
-      "totalChats": "{count} Chats",
+      "totalChats": "{count} chats",
       "messages": "{count} messages",
       "sortBy": "Sort by",
       "sortNewest": "Newest first",

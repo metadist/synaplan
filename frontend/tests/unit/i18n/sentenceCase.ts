@@ -1,10 +1,10 @@
 /**
  * English sentence case (D14, UX polish UP5).
  *
- * A label is short copy with no sentence inside it: two to eight words, no
- * quotes, no markup. It is Title Case when every word that is not a small
- * word (a, of, the, ...) starts with a capital, or when every word does
- * ("Sign In").
+ * A label is short copy with no sentence inside it: two to eight words (a
+ * number or a placeholder counts as one), no quotes, no markup. It is Title
+ * Case when every word that is not a small word (a, of, the, ...) starts
+ * with a capital, or when every word does ("Sign In", "7 Days").
  * `toSentenceCase` returns what that label reads in sentence case: the first
  * word keeps its capital, every later capitalised word is lowercased unless
  * it is a proper name, a key name, or part of a product phrase. A word after
@@ -37,14 +37,19 @@ const core = (token: string): string => token.replace(/^[("'„“‘«]+|[)"'.,
 export function isTitleCaseLabel(branch: string): boolean {
   // Copy with markup in it is running text ("before the closing </body> tag").
   if (/[<>]/.test(branch)) return false
-  const text = withoutPlaceholders(branch).trim()
-  const words = text.split(/\s+/).filter((word) => /[A-Za-z]/.test(word))
+  // A number or a placeholder counts as a word: "7 Days", "{count} Chats".
+  const words = branch
+    .trim()
+    .split(/\s+/)
+    .filter((word) => /[A-Za-z0-9]|\{[^}]*\}/.test(word))
   if (words.length < 2 || words.length > 8) return false
-  if (/[.!?:;]\s+\S/.test(text) || /["“„‘]/.test(text)) return false
+  const prose = withoutPlaceholders(branch)
+  if (/[.!?:;]\s+\S/.test(prose) || /["“„‘]/.test(prose)) return false
+  const capitalised = (word: string): boolean => /^[A-Z]/.test(word)
   const letters = words.map(core).filter((word) => /^[A-Za-z]/.test(word))
-  if (letters.length >= 2 && letters.every((word) => /^[A-Z]/.test(word))) return true
+  if (letters.length === 0) return false
   const significant = letters.filter((word) => !SMALL.has(word.toLowerCase()))
-  return significant.length >= 2 && significant.every((word) => /^[A-Z]/.test(word))
+  return letters.every(capitalised) || (significant.length > 0 && significant.every(capitalised))
 }
 
 export function createSentenceCase(names: ProperNames): (value: string) => string {

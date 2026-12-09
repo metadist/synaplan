@@ -303,12 +303,17 @@ describe('English sentence case', () => {
     ['Press Enter to Send', 'Press Enter to send'],
     ['Turn it on in Features', 'Turn it on in Features'],
     ['Upload failed. Try Again.', 'Upload failed. Try Again.'],
+    ['7 Days', '7 days'],
+    ['{count} Chats', '{count} chats'],
+    ['{pct}% Match', '{pct}% match'],
   ])('reads "%s" as "%s" (detector contract)', (label, expected) => {
     expect(toSentenceCase(label)).toBe(expected)
   })
 
   it('tells a label from running text (detector contract)', () => {
     expect(isTitleCaseLabel('Default Model Configuration')).toBe(true)
+    expect(isTitleCaseLabel('24 Hours')).toBe(true)
+    expect(isTitleCaseLabel('Hours')).toBe(false)
     expect(isTitleCaseLabel('Saved under Automations → Saved tasks')).toBe(false)
     expect(isTitleCaseLabel('Open "Danger Zone" Now')).toBe(false)
   })
