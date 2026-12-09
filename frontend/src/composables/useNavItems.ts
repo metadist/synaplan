@@ -244,13 +244,6 @@ export function useNavItems() {
       const grouped = (groupKey: string, group: string) => ({ groupKey, group })
 
       const manageChildren: NavChild[] = [
-        {
-          key: 'ai-models',
-          path: '/ai/models',
-          label: t('nav.configAiModels'),
-          icon: CpuChipIcon,
-          ...grouped('assistants', assistants),
-        },
         ...(isAgentsEnabled()
           ? [
               {
@@ -293,6 +286,13 @@ export function useNavItems() {
               },
             ]
           : []),
+        {
+          key: 'ai-models',
+          path: '/ai/models',
+          label: t('nav.configAiModels'),
+          icon: CpuChipIcon,
+          ...grouped('settings', t('nav.groupSettings')),
+        },
         {
           key: 'apps',
           path: '/apps',

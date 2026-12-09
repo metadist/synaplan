@@ -59,7 +59,7 @@ export interface NavSection {
   gateFeature?: string
 }
 
-const ASSISTANT_GROUPS = new Set(['assistants', 'automations'])
+const ASSISTANT_GROUPS = new Set(['assistants', 'automations', 'settings'])
 const CHANNEL_GROUPS = new Set(['apps'])
 const LAST_SECTION_KEY = 'synaplan.nav.lastSection'
 
