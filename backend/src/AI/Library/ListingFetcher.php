@@ -14,7 +14,14 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final readonly class ListingFetcher
 {
+    /** Seconds without a byte before the read fails. */
     private const TIMEOUT_SECONDS = 15;
+
+    /**
+     * Seconds for the whole read. The shared client sets no limit, and a
+     * trickling answer would otherwise hold the listing cache's lock.
+     */
+    private const MAX_DURATION_SECONDS = 30;
 
     public function __construct(
         private HttpClientInterface $httpClient,
@@ -55,6 +62,7 @@ final readonly class ListingFetcher
     {
         $options = [
             'timeout' => self::TIMEOUT_SECONDS,
+            'max_duration' => self::MAX_DURATION_SECONDS,
             // The lists live at fixed addresses; a redirect is not followed.
             'max_redirects' => 0,
             'headers' => ['Accept' => 'application/json'],

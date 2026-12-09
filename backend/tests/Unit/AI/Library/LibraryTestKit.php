@@ -22,7 +22,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  */
 trait LibraryTestKit
 {
-    /** @var list<array{method: string, url: string, headers: list<string>}> */
+    /** @var list<array{method: string, url: string, headers: list<string>, max_duration: mixed}> */
     private array $requests = [];
 
     private static function fixture(string $name): string
@@ -43,7 +43,7 @@ trait LibraryTestKit
     private function fetcher(array $answers): ListingFetcher
     {
         return new ListingFetcher(new MockHttpClient(function (string $method, string $url, array $options) use ($answers): MockResponse {
-            $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $options['headers'] ?? []];
+            $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $options['headers'] ?? [], 'max_duration' => $options['max_duration'] ?? null];
             $answer = $answers[$url] ?? 404;
 
             if (is_int($answer)) {

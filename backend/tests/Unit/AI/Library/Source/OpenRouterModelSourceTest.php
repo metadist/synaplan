@@ -177,6 +177,7 @@ final class OpenRouterModelSourceTest extends TestCase
         $this->assertCount(2, $this->requests, 'the second read is served from the cache');
         foreach ($this->requests as $request) {
             $this->assertSame('GET', $request['method']);
+            $this->assertEquals(30, $request['max_duration'], 'a trickling answer must not hold the cache lock');
             $this->assertSame([], array_values(array_filter($request['headers'], static fn (string $header): bool => str_starts_with(strtolower($header), 'authorization'))));
         }
     }
