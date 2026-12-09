@@ -9,7 +9,7 @@ and a CI run are entries here, not chat messages.
 | ---- | ---- | ------------ | ----- | ----- |
 | 2026-10-23 | UP0 | — | written, not committed | plan, visual check, naming map |
 | 2026-10-23 | §0 | — | ticked | owner interview: D1–D15 all as proposed (D1 option A — "agent"); UP1 and UP6 start now, beside rows 21 and 22 |
-| 2026-12-09 | UP2 | the UP2 pull request | in review | `--status-info-{muted,text}` in light and dark and `.status-pill` with five modifiers (D10), on the widget chips and session cards, Statistics (phone, plan status, both budget bars), the cost pills, Apps "Connected" / "Needs attention" and the System status state, version and tier badges. Brand counters (tab bar, "N models") take `--on-brand` ink; the red error texts and links in API keys and Desktop, which had no dark variant, use the house error copy; the watermark is 0.035 in dark and 0.025 under OLED (D15). Gates: `rawColorLedger.json` (D11, 526 uses in 101 files, house error copy not counted) and the `@ci` `contrast.spec.ts` (D12); the walk's audit moved to `frontend/tests/e2e/helpers/contrastAudit.ts` |
+| 2026-12-09 | UP2 | the UP2 pull request | in review | `--status-info-{muted,text}` in light and dark and `.status-pill` with five modifiers (D10), on the widget chips and session cards, Statistics (phone, plan status, both budget bars), the cost pills, Apps "Connected" / "Needs attention" and the System status state, version and tier badges. Brand counters (tab bar, "N models") take `--on-brand` ink; the red error texts and links in API keys and Desktop, which had no dark variant, use the house error copy; the watermark is 0.035 in dark and 0.025 under OLED (D15). Gates: `rawColorLedger.json` (D11, 544 uses in 102 files, the paired house error copy not counted) and the `@ci` `contrast.spec.ts` (D12); the walk's audit moved to `frontend/tests/e2e/helpers/contrastAudit.ts` |
 
 ## Baselines
 
@@ -27,7 +27,7 @@ Taken on `main` at `a9f75713b`. Commands in
 | 2026-10-23 | English strings with "assistant(s)" / "agent(s)" | 189 / 26 |
 | 2026-10-23 | Contrast failures after settle, 13 pages | light 8, dark 4, OLED 2 (all chips, badges, the budget bar, one key badge) |
 | 2026-12-09 | Raw Tailwind status colours in `*.vue`, before / after UP2 | 801 in 160 files / 763 in 159 |
-| 2026-12-09 | The D11 ledger after UP2 (`*.vue` and `*.ts`, house error copy not counted) | 526 uses in 101 files |
+| 2026-12-09 | The D11 ledger after UP2 (`*.vue` and `*.ts`, the pair `text-red-600 dark:text-red-400` not counted) | 544 uses in 102 files |
 | 2026-12-09 | `--status-*-text` token uses, before / after UP2 | 103 / 121 |
 | 2026-12-09 | `text-red-600` without a `dark:` variant, before / after UP2 | 6 (one text, four `text-red-500` links, one checkbox) / 1 (the checkbox accent) |
 | 2026-12-09 | Contrast failures after settle, the six D12 pages and System status, before / after UP2 | light 18, dark 16, OLED 6 / 0, 0, 0 |
@@ -66,6 +66,11 @@ Exit checks: the `@ci` spec fails on `main`'s sources in all three themes
 with the rows above and passes on the branch; the ledger spec fails on a
 deliberate `text-green-600` in a clean file, an extra raw shade in a listed
 file and one fewer in another (scratch edits, discarded).
+
+Review follow-up: the audit keys an approximate row apart from an exact one
+with the same colours (a spec case fails with the old key), each page waits
+for content that renders only once its data is in, and a lone `text-red-600`
+or `dark:text-red-400` counts on the ledger; only the adjacent pair does not.
 
 ### 2026-10-23 — visual check (UP0)
 

@@ -76,7 +76,7 @@ the dark ones. The chip and the text-only ink meet AA in all three themes.
 - Text on a filled bar uses the `-text` token on the `-muted` background. Never put white on a solid status colour or a 500 shade; it misses AA in at least one theme.
 - Ink on a brand fill is `var(--on-brand)`, not `text-white`: in dark the brand is a light blue.
 - Error copy keeps the house style above, `text-sm text-red-600 dark:text-red-400`.
-- Raw Tailwind status ink (`text-green-600`, `dark:text-amber-400`, …) is frozen per file in `frontend/tests/unit/style/rawColorLedger.json`. A file may lose uses, never gain them; the house error copy is not counted.
+- Raw Tailwind status ink (`text-green-600`, `dark:text-amber-400`, …) is frozen per file in `frontend/tests/unit/style/rawColorLedger.json`. A file may lose uses, never gain them. The house error copy is not counted when it is written as the pair `text-red-600 dark:text-red-400`; either class alone is.
 - The `@ci` spec `frontend/tests/e2e/tests/contrast.spec.ts` audits the text on Chat, Library, AI settings, Apps, Chat widgets and Statistics in light, dark and OLED, and fails on anything below AA.
 
 ### Standard Layout
