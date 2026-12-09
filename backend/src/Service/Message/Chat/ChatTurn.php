@@ -76,12 +76,13 @@ final readonly class ChatTurn
 
     /**
      * The web chat asks the person to confirm before a memory is deleted
-     * (#3370), streamed or not. The live voice is spoken, and every other
-     * channel shows no such dialog.
+     * (#3370), streamed or not. The live voice shows no such dialog, also
+     * for a document it asks for, and neither does any other channel.
      */
     public function confirmsMemoryDeleteInChat(): bool
     {
-        return self::CHANNEL_WEB === $this->message->getProviderIndex() && !$this->isLiveVoice();
+        return self::CHANNEL_WEB === $this->message->getProviderIndex()
+            && self::SOURCE_LIVE_VOICE !== ($this->options['source'] ?? null);
     }
 
     public function withKnowledgeMiss(string $reply): self
