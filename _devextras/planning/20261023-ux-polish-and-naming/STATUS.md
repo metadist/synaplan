@@ -13,6 +13,7 @@ and a CI run are entries here, not chat messages.
 | 2026-12-09 | UP1 | [#3574](https://github.com/metadist/synaplan/pull/3574) | merged | a tour ends when its page is left: `useTour().endPageTour()`, called from a `router.afterEach` that `TourHost` registers and removes, closes a running tour and stops an automatic start that is still waiting for the account or its targets. A navigation that a guard stopped or a newer one replaced keeps the tour. People's search fits 320 px. `WidgetList.vue` is not rendered anywhere since [#2352](https://github.com/metadist/synaplan/pull/2352), so it is left as it is; the live Chat widgets page fits 320 px (walk below) |
 | 2026-12-09 | UP2 | [#3576](https://github.com/metadist/synaplan/pull/3576) | merged | `--status-info-{muted,text}` in light and dark and `.status-pill` with five modifiers (D10), on the widget chips and session cards, Statistics (phone, plan status, both budget bars), the cost pills, Apps "Connected" / "Needs attention" and the System status state, version and tier badges. Brand counters (tab bar, "N models") take `--on-brand` ink; the red error texts and links in API keys and Desktop, which had no dark variant, use the house error copy; the watermark is 0.035 in dark and 0.025 under OLED (D15). Gates: `rawColorLedger.json` (D11, 544 uses in 102 files, the paired house error copy not counted) and the `@ci` `contrast.spec.ts` (D12); the walk's audit moved to `frontend/tests/e2e/helpers/contrastAudit.ts` |
 | 2026-12-09 | UP4 | the UP4 pull request | in review | The file list rows carry `group_label` and the folder list `label` (OpenAPI `FileListItem`, `FileListPage`, `FileGroupList`), from `KnowledgeFolderLabels` with one query per owner kind per page: `TASKPROMPT:agent:{slug}` takes the agent's name, `TASKPROMPT:{topic}` the widget's when exactly one widget answers with it and the topic's description otherwise, `WIDGET:{id}` the widget's; an owner that is gone gives null and the screen says "Folder". D13 said null for plain folders too; a folder a person named keeps its own name as its label instead, so `group_label ?? "Folder"` holds everywhere. The Library tiles, file links, heading, breadcrumb, upload target, move menu and the chat's knowledge picker show names; the topic editor titles a topic by its description and says "Linked to: {name}" and "{n} passages"; purposes in plain words and "Email"; `files.introCta` was unused and is gone. Five locales |
+| 2026-12-09 | D8 | the D8 pull request | in review | The sidebar regroup that UP7 left out: the Agents panel reads **Agents** (Agents, Shortcuts), **Automations** (Tasks, Approvals), **Settings** (AI settings). AI settings sets workspace defaults, so it leaves the agents group for a group of its own (`nav.groupSettings`, five locales: Settings, Einstellungen, Ajustes, Réglages, Ayarlar). The rail button now opens the first agent page (`/ai/agents`, or Shortcuts with `AGENTS.ENABLED` off) instead of AI settings; with the flag off the first group shows Shortcuts only and the rail keeps its name. The phone drawer shows the same four groups under Manage. `useNavItems` stays inside its size ratchet; unit tests and the `@ci` navigation and layout specs follow the new groups |
 
 ## Baselines
 
@@ -36,6 +37,28 @@ Taken on `main` at `a9f75713b`. Commands in
 | 2026-12-09 | Contrast failures after settle, the six D12 pages and System status, before / after UP2 | light 18, dark 16, OLED 6 / 0, 0, 0 |
 
 ## Walks
+
+### 2026-12-09 — the Agents sidebar (D8)
+
+Dev stack on `main` `f0a5504fa` plus the D8 branch, `admin@synaplan.com`,
+headless Chromium 1440 × 900 (English and German) and 320 × 760.
+**Before** is the same walk with `main`'s sources served.
+
+1. Chats → the rail's **Agents**. **Before:** the page opens on
+   `/ai/models` and the panel lists "Agents: AI settings · Agents ·
+   Shortcuts", then "Automations". **After:** the page opens on
+   `/ai/agents`; the panel lists "Agents: Agents · Shortcuts",
+   "Automations: Tasks · Approvals", "Settings: AI settings". German:
+   "Agenten: Agenten · Schnellbefehle", "Automatisierungen: Aufgaben ·
+   Freigaben", "Einstellungen: KI-Einstellungen".
+2. **AI settings** under Settings opens `/ai/models`; the panel and the
+   rail's Agents mark stay. Back returns to `/ai/agents`.
+3. 320 px: drawer → More → Manage shows Agents, Automations, Settings,
+   Apps; Settings → AI settings opens the page; no sideways scroll.
+
+18 checks, none failed (before: the first four failed in English, and the
+walk stopped there). Undo: nothing to undo; only the last section the rail
+remembers changed.
 
 ### 2026-12-09 — J-UP-3, contrast half (UP2)
 
