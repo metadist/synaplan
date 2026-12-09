@@ -85,7 +85,7 @@ final class Version20261209150000 extends AbstractMigration
                 continue;
             }
             $open = $this->connection->fetchAllAssociative(
-                'SELECT BSOURCE, BPRICEIN, BPRICEOUT FROM BMODEL_PRICE_HISTORY WHERE BMODEL_ID = :id AND BVALID_TO IS NULL ORDER BY BVALID_FROM DESC',
+                'SELECT BSOURCE, BPRICEIN, BPRICEOUT, BCACHEPRICEIN FROM BMODEL_PRICE_HISTORY WHERE BMODEL_ID = :id AND BVALID_TO IS NULL ORDER BY BVALID_FROM DESC',
                 ['id' => $id],
             );
             if (in_array('admin', array_column($open, 'BSOURCE'), true)) {
@@ -282,9 +282,12 @@ final class Version20261209150000 extends AbstractMigration
 
     /**
      * Chat row 75 or 76 a price sync wrote after the `tool_use` freeze. The
-     * newest open interval is the sync's, at the price the row holds, so no
-     * operator set that price. Without the sync's price and keys and without
-     * `features`, the row hashes to the fingerprint of its first seed.
+     * newest open interval is the sync's, at the price and cache rate the row
+     * holds, and the row bills per token with no mode prices, as the sync
+     * writes it. An admin edit of the cache rate or the billing mode leaves no
+     * history interval, so these checks are what keep it. Without the sync's
+     * price and keys and without `features`, the row hashes to the fingerprint
+     * of its first seed.
      *
      * @param array<string, mixed>       $beforeToolUse the row in catalog shape, without `features`
      * @param array<string, mixed>       $previous      previous catalog snapshot
@@ -295,6 +298,14 @@ final class Version20261209150000 extends AbstractMigration
         $latest = $open[0] ?? null;
         if (null === $latest || 'litellm' !== $latest['BSOURCE']
             || !$this->samePrice($beforeToolUse, ['priceIn' => (float) $latest['BPRICEIN'], 'priceOut' => (float) $latest['BPRICEOUT']])) {
+            return false;
+        }
+        $json = $beforeToolUse['json'];
+        $cache = $json['cache_read_price_per_1M'] ?? null;
+        $sameCache = null === $latest['BCACHEPRICEIN']
+            ? null === $cache
+            : is_numeric($cache) && abs((float) $cache - (float) $latest['BCACHEPRICEIN']) < 0.000001;
+        if (!$sameCache || 'per_token' !== ($json['pricing_mode'] ?? null) || array_key_exists('mode_prices', $json)) {
             return false;
         }
 

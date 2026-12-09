@@ -160,6 +160,36 @@ final class Version20261209150000Test extends KernelTestCase
         $this->assertBillsTheCatalogRateFromHistory(76);
     }
 
+    /**
+     * An admin edit of the JSON alone writes no history interval, so the sync's
+     * interval is still the newest one. The edit must still keep the row.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function jsonEditsAfterTheSync(): iterable
+    {
+        yield 'cache rate' => ["JSON_SET(BJSON, '$.cache_read_price_per_1M', 0.2)"];
+        yield 'cache rate removed' => ["JSON_REMOVE(BJSON, '$.cache_read_price_per_1M')"];
+        yield 'billing mode' => ["JSON_SET(BJSON, '$.pricing_mode', 'per_request')"];
+        yield 'mode prices' => ["JSON_SET(BJSON, '$.mode_prices', JSON_OBJECT('input_cost_per_query', 0.01))"];
+    }
+
+    #[DataProvider('jsonEditsAfterTheSync')]
+    public function testAnAdminJsonEditAfterTheSyncKeepsTheFrozenRow(string $edit): void
+    {
+        $this->givenRowFrozenByTheToolUseFlag(76);
+        $this->givenSyncedAfterTheFreeze(76);
+        $this->connection->executeStatement('UPDATE BMODELS SET BJSON = '.$edit.' WHERE BID = 76');
+        $before = $this->fetchRow(76);
+
+        $this->runMigration();
+
+        self::assertSame($before, $this->fetchRow(76));
+        $open = $this->openIntervals(76);
+        self::assertCount(1, $open);
+        self::assertSame('litellm', $open[0]['BSOURCE']);
+    }
+
     public function testAPriceSetOnAFrozenRowOutsideTheSyncIsKept(): void
     {
         $this->givenRowFrozenByTheToolUseFlag(76);

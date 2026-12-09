@@ -1293,6 +1293,68 @@ class SyncModelPricesCommandTest extends TestCase
         $this->assertStringNotContainsString('Cache / long-context price drift', $output);
     }
 
+    /**
+     * LiteLLM moved input and output but still lists the pinned cache read.
+     * The sync writes the new pair and keeps the verified cache rate in the
+     * row and in price history (#3332).
+     */
+    public function testAWriteKeepsTheVerifiedCacheRateWhileTheCacheReadIsPinned(): void
+    {
+        $model = $this->createMock(Model::class);
+        $model->method('getId')->willReturn(76);
+        $model->method('getService')->willReturn('Groq');
+        $model->method('getTag')->willReturn('chat');
+        $model->method('getProviderId')->willReturn('openai/gpt-oss-120b');
+        $model->method('getPriceIn')->willReturn(0.33);
+        $model->method('getPriceOut')->willReturn(0.71);
+        $model->method('getInUnit')->willReturn('per1M');
+        $model->method('getOutUnit')->willReturn('per1M');
+        $model->method('getJson')->willReturn(['cache_read_price_per_1M' => 0.17]);
+        $written = [];
+        $model->method('setJson')->willReturnCallback(static function (array $json) use (&$written, $model): Model {
+            $written[] = $json;
+
+            return $model;
+        });
+        $tester = $this->buildCommandTester([
+            'groq:openai/gpt-oss-120b' => [
+                'litellm_cache_read' => 0.165,
+                'source' => 'https://console.groq.com/docs/model/openai/gpt-oss-120b',
+                'verifiedOn' => '2026-12-09',
+                'reason' => 'Groq prints $0.17 cached input.',
+            ],
+        ]);
+        $this->mockLiteLLMResponse([
+            'groq/openai/gpt-oss-120b' => [
+                'mode' => 'chat',
+                'litellm_provider' => 'groq',
+                'input_cost_per_token' => 0.0000004,
+                'output_cost_per_token' => 0.0000008,
+                'cache_read_input_token_cost' => 0.000000165,
+            ],
+        ]);
+        // @phpstan-ignore-next-line
+        $this->modelRepository->method('findAll')->willReturn([$model]);
+        // @phpstan-ignore-next-line
+        $this->priceHistoryRepository->method('findCurrentPrice')->willReturn(null);
+        $persisted = null;
+        $this->em->expects($this->once())->method('persist')->willReturnCallback(static function (object $entry) use (&$persisted): void {
+            $persisted = $entry;
+        });
+
+        $tester->execute([]);
+
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+        $this->assertStringContainsString('1 updated', $tester->getDisplay());
+        $this->assertInstanceOf(ModelPriceHistory::class, $persisted);
+        $this->assertSame('0.40000000', $persisted->getPriceIn());
+        $this->assertSame('0.17000000', $persisted->getCachePriceIn());
+        $this->assertNotSame([], $written);
+        foreach ($written as $json) {
+            $this->assertEqualsWithDelta(0.17, $json['cache_read_price_per_1M'], 1e-9);
+        }
+    }
+
     public function testObsoletePinnedCacheDeviationIsReported(): void
     {
         $model = $this->createModelMock('xAI', 'grok-cache-pin', 2.0, 6.0, id: 404, json: [

@@ -202,6 +202,34 @@ final class CatalogPriceOwnership
     }
 
     /**
+     * The pricing a sync writes, with the verified cache-read rate kept while
+     * LITELLM_DEVIATIONS pins LiteLLM's cache read as wrong. Without this, a
+     * sync that writes a new input or output price copies the pinned rate into
+     * the row and into price history. The verified rate is the catalog's, or
+     * the row's own when the catalog row has none. With neither, no cache rate
+     * is written and billing falls back to the default discount.
+     *
+     * @param array{pricing_mode: string, price_in: float, price_out: float, in_unit: string, out_unit: string, cache_price_in: float, mode_prices: array<string, float>} $pricing
+     * @param array<string, mixed>|null                                                                                                                                   $deviation  LITELLM_DEVIATIONS entry of the row
+     * @param array<string, mixed>|null                                                                                                                                   $catalogRow
+     * @param array<string, mixed>                                                                                                                                        $liveJson   BJSON of the row
+     *
+     * @return array{pricing_mode: string, price_in: float, price_out: float, in_unit: string, out_unit: string, cache_price_in: float, mode_prices: array<string, float>}
+     */
+    public static function keepVerifiedCacheRead(array $pricing, ?array $deviation, ?array $catalogRow, array $liveJson): array
+    {
+        if (!isset($deviation['litellm_cache_read'])) {
+            return $pricing;
+        }
+
+        $catalogJson = is_array($catalogRow['json'] ?? null) ? $catalogRow['json'] : [];
+        $verified = $catalogJson['cache_read_price_per_1M'] ?? $liveJson['cache_read_price_per_1M'] ?? null;
+        $pricing['cache_price_in'] = is_numeric($verified) ? (float) $verified : 0.0;
+
+        return $pricing;
+    }
+
+    /**
      * A row the sync already owns whose fingerprint is missing or stale, and
      * whose catalog price has not moved. Restamping must not hide a catalog
      * price change: when the snapshot differs, the seeder has to apply it.

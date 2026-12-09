@@ -111,7 +111,9 @@ enforces this).
    per-dimension keys (`litellm_cache_read`, `litellm_cache_write`,
    `litellm_cache_write_1h`, `litellm_in_above`, `litellm_out_above`,
    `litellm_cache_read_above`) that silence exactly one cache or long-context
-   dimension at exactly that LiteLLM value. Plus `source` (the URL you verified
+   dimension at exactly that LiteLLM value. A `litellm_cache_read` pin also
+   keeps the catalog's cache-read rate when the sync writes a new in/out price
+   for the row. Plus `source` (the URL you verified
    against), `verifiedOn` and a `reason` naming what LiteLLM got wrong. Tiered
    media rows (`resolution_prices`) cannot be pinned.
 2. Re-run Step 0: the row must now appear under `Known LiteLLM deviations` and the exit

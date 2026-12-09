@@ -406,7 +406,7 @@ class SyncModelPricesCommand extends Command
                     ));
                     ++$updated;
                 } else {
-                    $this->updateModelPrice($model, $pricing, $catalogRow);
+                    $this->updateModelPrice($model, $pricing, $catalogRow, $deviation);
                     ++$updated;
 
                     $io->text(sprintf(
@@ -1315,9 +1315,11 @@ class SyncModelPricesCommand extends Command
     /**
      * @param array{pricing_mode: string, price_in: float, price_out: float, in_unit: string, out_unit: string, cache_price_in: float, mode_prices: array<string, float>} $pricing
      * @param array<string, mixed>|null                                                                                                                                   $catalogRow
+     * @param array<string, mixed>|null                                                                                                                                   $deviation
      */
-    private function updateModelPrice(Model $model, array $pricing, ?array $catalogRow): void
+    private function updateModelPrice(Model $model, array $pricing, ?array $catalogRow, ?array $deviation): void
     {
+        $pricing = CatalogPriceOwnership::keepVerifiedCacheRead($pricing, $deviation, $catalogRow, $model->getJson());
         $now = new \DateTime();
 
         $this->priceHistoryRepository->closeCurrentPrice($model, $now);
