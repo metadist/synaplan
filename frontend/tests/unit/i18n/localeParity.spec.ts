@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { loadAllMessages } from '@/i18n/loadAllMessages'
 import baseline from './localeParityBaseline.json'
+import properNames from './sentenceCaseNames.json'
+import { createSentenceCase, isTitleCaseLabel } from './sentenceCase'
 
 const de = loadAllMessages('de')
 const en = loadAllMessages('en')
@@ -249,5 +251,65 @@ describe('i18n full-file locale parity', () => {
   it('has a fully translated fr.json, with no drift allowance', () => {
     expect(baseline.fr.missingFromLocale).toEqual([])
     expect(baseline.fr.notInEnglish).toEqual([])
+  })
+})
+
+/**
+ * English labels use sentence case (D14, UX polish UP5). Every English
+ * label was converted when this gate landed, so it has no ledger: a new
+ * Title Case label fails. A product name that keeps its capitals goes into
+ * `sentenceCaseNames.json`; a label that must stay as written goes into
+ * TITLE_CASE_KEPT with its reason. Other locales follow their own grammar
+ * (German nouns keep their capital) and are not gated.
+ */
+const TITLE_CASE_KEPT: Record<string, string> = {
+  'subscription.features.everythingInTeam': 'Team is the name of a plan.',
+  'profile.companyInfo.companyNamePlaceholder': 'A sample company name.',
+}
+
+describe('English sentence case', () => {
+  const english = flatten(en)
+  const toSentenceCase = createSentenceCase(properNames)
+
+  it('has no Title Case label in English', () => {
+    const titleCase = Object.entries(english)
+      .filter(([key, value]) => !(key in TITLE_CASE_KEPT) && toSentenceCase(value) !== value)
+      .map(([key, value]) => `${key} = "${value}" → "${toSentenceCase(value)}"`)
+    expect(
+      titleCase,
+      'Write English labels in sentence case. A product name that keeps its capitals ' +
+        'goes into tests/unit/i18n/sentenceCaseNames.json.'
+    ).toEqual([])
+  })
+
+  it('keeps no exception that has become sentence case', () => {
+    const stale = Object.keys(TITLE_CASE_KEPT).filter(
+      (key) => !(key in english) || toSentenceCase(english[key]) === english[key]
+    )
+    expect(stale, 'Remove these keys from TITLE_CASE_KEPT').toEqual([])
+  })
+
+  it.each([
+    ['Save Changes', 'Save changes'],
+    ['Sign In', 'Sign in'],
+    ['Delete Model?', 'Delete model?'],
+    ['Settings → AI Models', 'Settings → AI models'],
+    [
+      'Open Approvals ({count} waiting) | Open Approvals',
+      'Open Approvals ({count} waiting) | Open Approvals',
+    ],
+    ['Connect Google Drive', 'Connect Google Drive'],
+    ['Synaplan Desktop Setup', 'Synaplan Desktop setup'],
+    ['Press Enter to Send', 'Press Enter to send'],
+    ['Turn it on in Features', 'Turn it on in Features'],
+    ['Upload failed. Try Again.', 'Upload failed. Try Again.'],
+  ])('reads "%s" as "%s" (detector contract)', (label, expected) => {
+    expect(toSentenceCase(label)).toBe(expected)
+  })
+
+  it('tells a label from running text (detector contract)', () => {
+    expect(isTitleCaseLabel('Default Model Configuration')).toBe(true)
+    expect(isTitleCaseLabel('Saved under Automations → Saved tasks')).toBe(false)
+    expect(isTitleCaseLabel('Open "Danger Zone" Now')).toBe(false)
   })
 })

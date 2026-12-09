@@ -153,39 +153,39 @@
       "appServer": "App server"
     },
     "overview": {
-      "totalUsers": "Total Users",
-      "recentUsers": "Recent Users"
+      "totalUsers": "Total users",
+      "recentUsers": "Recent users"
     },
     "systemInfo": {
-      "title": "System Info",
+      "title": "System info",
       "refresh": "Refresh",
       "loadError": "Failed to load system info",
-      "phpVersion": "PHP Version",
-      "memoryLimit": "Memory Limit",
+      "phpVersion": "PHP version",
+      "memoryLimit": "Memory limit",
       "inUse": "{value} in use",
-      "diskFree": "Disk Free",
+      "diskFree": "Disk free",
       "ofTotal": "of {value} total",
       "diskUsage": "Disk usage",
       "opcache": "OPcache",
       "enabled": "Enabled",
       "disabled": "Disabled",
-      "peakMemory": "Peak Memory",
-      "uploadMax": "Max Upload Size",
-      "postMax": "Max POST Size",
-      "maxExecTime": "Max Execution Time",
-      "os": "Operating System",
+      "peakMemory": "Peak memory",
+      "uploadMax": "Max upload size",
+      "postMax": "Max POST size",
+      "maxExecTime": "Max execution time",
+      "os": "Operating system",
       "server": "Server",
       "hostname": "Hostname"
     },
     "analytics": {
-      "registrations": "User Registrations",
-      "usageByAction": "Usage by Action",
+      "registrations": "User registrations",
+      "usageByAction": "Usage by action",
       "period": {
         "7d": "7 Days",
         "30d": "30 Days",
         "90d": "90 Days",
         "1y": "1 Year",
-        "all": "All Time"
+        "all": "All time"
       },
       "groupBy": {
         "day": "Day",
@@ -224,7 +224,7 @@
       "unverified": "Unverified",
       "searchPlaceholder": "Search by email...",
       "noUsers": "No users found",
-      "deleteConfirmTitle": "Delete User?",
+      "deleteConfirmTitle": "Delete user?",
       "deleteConfirmDesc": "Are you sure you want to delete {email}? This action cannot be undone.",
       "deleteConfirmCheckbox": "Yes, I confirm deletion of all user data (including chats, widgets, documents)",
       "userDeleted": "User {email} has been successfully deleted",
@@ -281,9 +281,9 @@
       "stopFailed": "Could not exit impersonation"
     },
     "prompts": {
-      "shortDesc": "Short Description",
+      "shortDesc": "Short description",
       "prompt": "Prompt",
-      "selectionRules": "Selection Rules",
+      "selectionRules": "Selection rules",
       "selectionRulesPlaceholder": "Optional: Rules for automatic selection of this prompt",
       "edit": "Edit",
       "write": "Write",
@@ -298,32 +298,32 @@
       "discardMessage": "You have unsaved changes on another prompt. Those edits will be dropped."
     },
     "usage": {
-      "title": "Usage Statistics",
+      "title": "Usage statistics",
       "period": {
         "day": "24 Hours",
         "week": "7 Days",
         "month": "30 Days",
-        "all": "All Time"
+        "all": "All time"
       },
       "totalRequests": "Requests",
       "totalTokens": "Tokens",
       "totalCost": "Cost",
       "avgLatency": "Avg. Latency",
-      "byAction": "By Action",
-      "byProvider": "By Provider",
-      "topModels": "Top Models",
-      "topUsers": "Top Users",
+      "byAction": "By action",
+      "byProvider": "By provider",
+      "topModels": "Top models",
+      "topUsers": "Top users",
       "topUsersHint": "Users with the most API requests in the selected period (up to 25).",
       "topUsersEmpty": "No usage data for this period. Try \"All time\" or wait until users generate activity.",
       "model": "Model",
       "requests": "requests",
       "tokens": "tokens",
       "cost": "Cost",
-      "activeSubscriptions": "Active Subscriptions",
-      "subscriptionOverview": "Subscription Overview"
+      "activeSubscriptions": "Active subscriptions",
+      "subscriptionOverview": "Subscription overview"
     },
     "subscriptions": {
-      "title": "Subscription Plans",
+      "title": "Subscription plans",
       "description": "Manage prices, cost budgets and active status for each subscription tier. Prices are shown to users in onboarding and on the subscription page.",
       "level": "Level",
       "name": "Name",
@@ -456,9 +456,9 @@
         "unconfirmed": "We could not confirm whether the style was reset. Reload the page to see the current style."
       },
       "restartBanner": {
-        "title": "Configuration Updated — Restart Required",
+        "title": "Configuration updated — restart required",
         "message": "Your changes have been saved to the .env file. For the changes to take effect, you need to restart your Docker containers.",
-        "copyCommand": "Copy Command",
+        "copyCommand": "Copy command",
         "copyFailed": "Could not copy. Select the command and copy it manually."
       },
       "m365": {
@@ -841,14 +841,14 @@
   },
   "statistics": {
     "title": "Welcome to synaplan!",
-    "messageStats": "Message Statistics",
-    "totalMessages": "Total Messages",
-    "messagesSent": "Messages Sent",
-    "messagesReceived": "Messages Received",
-    "totalFiles": "Total Files",
-    "filesSent": "Files Sent",
-    "filesReceived": "Files Received",
-    "latestFiles": "Latest Files",
+    "messageStats": "Message statistics",
+    "totalMessages": "Total messages",
+    "messagesSent": "Messages sent",
+    "messagesReceived": "Messages received",
+    "totalFiles": "Total files",
+    "filesSent": "Files sent",
+    "filesReceived": "Files received",
+    "latestFiles": "Latest files",
     "received": "Received",
     "sent": "Sent"
   },
@@ -1012,7 +1012,7 @@
       }
     },
     "searchModels": {
-      "title": "Smart Search",
+      "title": "Smart search",
       "lead": "The models behind the search palette (Ctrl/Cmd+K). Search questions use each person's chat model until you pick one model for everyone. The search index follows the document embedding model until you pick another.",
       "loading": "Loading the search models…",
       "loadFailed": "The search models could not be loaded.",
@@ -1603,7 +1603,7 @@
         "knowledge_folder": "It appears in their Sources as shared.",
         "assistant": "They will find it under Agents → Shared with me.",
         "saved_task": "They can use it as a template under Automations.",
-        "widget": "They will find it under Chat Widgets."
+        "widget": "They will find it under Chat widgets."
       }
     }
   },

@@ -110,7 +110,7 @@ describe('SchedulerStatusCard', () => {
       'daily',
       'health',
     ])
-    expect(lanes[1]?.text()).toContain('Saved Tasks')
+    expect(lanes[1]?.text()).toContain('Saved tasks')
     expect(lanes[0]?.text()).toContain('5 minutes ago')
     expect(lanes[0]?.get('[data-testid="scheduler-lane-time"]').classes()).toContain(
       'text-[var(--status-success-text)]'

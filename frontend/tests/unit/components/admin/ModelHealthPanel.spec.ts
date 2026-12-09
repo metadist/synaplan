@@ -140,7 +140,7 @@ describe('ModelHealthPanel', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="item-model"]').text()).toContain('Chat / General AI')
+    expect(wrapper.get('[data-testid="item-model"]').text()).toContain('Chat / general AI')
     expect(wrapper.get('[data-testid="item-model"]').text()).not.toMatch(/\bchat\b/)
     wrapper.unmount()
   })
