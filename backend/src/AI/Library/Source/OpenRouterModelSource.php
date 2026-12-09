@@ -96,6 +96,9 @@ final readonly class OpenRouterModelSource implements ModelSource
                     $hosts[] = $host;
                 }
             }
+            if ([] === $hosts && [] !== $endpoints) {
+                throw ModelSourceUnavailableException::noUsableRows('openrouter.ai (hosts of '.$providerId.')', count($endpoints));
+            }
 
             return $hosts;
         });
@@ -135,15 +138,20 @@ final readonly class OpenRouterModelSource implements ModelSource
     private static function zeroRetentionHosts(array $endpoints): array
     {
         $byModel = [];
+        $readable = 0;
         foreach ($endpoints as $endpoint) {
-            if (false !== ($endpoint['safety_retention'] ?? null)) {
-                continue;
-            }
             $modelId = $endpoint['model_id'] ?? null;
             $host = self::host($endpoint, true);
-            if (is_string($modelId) && null !== $host) {
+            if (!is_string($modelId) || null === $host) {
+                continue;
+            }
+            ++$readable;
+            if (false === ($endpoint['safety_retention'] ?? null)) {
                 $byModel[$modelId][] = $host;
             }
+        }
+        if (0 === $readable && [] !== $endpoints) {
+            throw ModelSourceUnavailableException::noUsableRows('openrouter.ai (zero-retention list)', count($endpoints));
         }
 
         return $byModel;

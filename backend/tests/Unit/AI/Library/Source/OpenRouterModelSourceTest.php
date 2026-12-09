@@ -142,6 +142,14 @@ final class OpenRouterModelSourceTest extends TestCase
         $this->assertSame('openrouter.ai answered 1 row and none could be read', $listing->error);
     }
 
+    public function testAZeroRetentionListOfWhichNoneCanBeReadIsAFailedRead(): void
+    {
+        $listing = $this->source([self::MODELS => 'openrouter-models.json', self::ZDR => '{"data":[{"unexpected_format":true}]}'])->listing();
+
+        $this->assertFalse($listing->ok, 'otherwise every model would lose its zero retention for an hour');
+        $this->assertSame('openrouter.ai (zero-retention list) answered 1 row and none could be read', $listing->error);
+    }
+
     public function testAnEmptyListIsAGoodRead(): void
     {
         $listing = $this->source([self::MODELS => '{"data":[]}', self::ZDR => '{"data":[]}'])->listing();
@@ -208,6 +216,15 @@ final class OpenRouterModelSourceTest extends TestCase
         $this->assertNull($source->hosts('qwen/qwen4-35b-a3b'));
         $this->assertNull($source->hosts('qwen/qwen4-35b-a3b'));
         $this->assertCount(2, array_filter($this->requestedUrls(), static fn (string $url): bool => self::QWEN_ENDPOINTS === $url), 'a failed read is not kept');
+    }
+
+    public function testHostsOfWhichNoneCanBeReadAreUnknownAndAskedForAgain(): void
+    {
+        $source = $this->source([self::MODELS => 'openrouter-models.json', self::ZDR => 'openrouter-zdr.json', self::QWEN_ENDPOINTS => '{"data":{"endpoints":[{}]}}']);
+
+        $this->assertNull($source->hosts('qwen/qwen4-35b-a3b'));
+        $this->assertNull($source->hosts('qwen/qwen4-35b-a3b'));
+        $this->assertCount(2, array_filter($this->requestedUrls(), static fn (string $url): bool => self::QWEN_ENDPOINTS === $url));
     }
 
     public function testHostZeroRetentionIsUnknownWhenTheListingCannotBeRead(): void
