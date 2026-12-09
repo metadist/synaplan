@@ -12,6 +12,7 @@ import {
   shouldFinishWithoutErrorOnTransportDrop,
 } from '@/utils/chatErrorDisplay'
 import { isCancellationError, isRecoverableStreamError } from '@/utils/streamError'
+import { hasAnswerContent } from '../../stoppedAnswer'
 import { applyAssistantChatModelFooter, applyRouting } from '../messageUpdates'
 import type { MemberTurn, StreamStatusHandler } from '../streamTurn'
 
@@ -167,12 +168,11 @@ function endAsBusy(turn: MemberTurn): void {
   endTurn(turn)
 }
 
-/** The same translated notice as the Stop button, never the backend's English string. */
+/** Like the Stop button: what was written stays, an answer that wrote nothing goes, and nothing is added. */
 function endAsCancelled(turn: MemberTurn): void {
-  if (!hasAnswerText(turn.message())) {
-    turn.history.updateStreamingMessage(turn.messageId, turn.t('message.cancelledByUser'))
-  }
+  const kept = hasAnswerContent(turn.message()?.parts ?? [])
   turn.history.finishStreamingMessage(turn.messageId)
+  if (!kept) turn.history.removeMessage(turn.messageId)
   const chatId = turn.chats.streamingChatId()
   if (chatId) {
     turn.chats.clearLocalTurnFinished(chatId)

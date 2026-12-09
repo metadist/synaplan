@@ -19,7 +19,8 @@ use Psr\Clock\ClockInterface;
  * Posts a finished chat run into its chat, once, on the server. The text is
  * what the run already said while it worked, then its answer when that was
  * not said as it came; a run that ended without one gets the one true
- * sentence for why it ended. The note of the check before delivery closes it.
+ * sentence for why it ended, except a run its person stopped: that one keeps
+ * what it said and adds nothing. The note of the check before delivery closes it.
  */
 final readonly class ChatRunDelivery
 {
@@ -92,13 +93,17 @@ final readonly class ChatRunDelivery
         return str_ends_with($text, "\n\n") ? '' : "\n\n";
     }
 
-    /** The answer, or the sentence for why the run ended without one. */
+    /** The answer, or the sentence for why the run ended without one. A stop by its person adds nothing. */
     private static function last(ChatRunState $state): string
     {
         if (null !== $state->answer && '' !== trim($state->answer)) {
             return $state->answer;
         }
-        $sentence = ($state->end ?? ChatRunEnd::NoProgress)->sentence($state->locale);
+        $end = $state->end ?? ChatRunEnd::NoProgress;
+        if (ChatRunEnd::StoppedByUser === $end) {
+            return '';
+        }
+        $sentence = $end->sentence($state->locale);
 
         return '' !== $sentence ? $sentence : ChatRunEnd::NoProgress->sentence($state->locale);
     }

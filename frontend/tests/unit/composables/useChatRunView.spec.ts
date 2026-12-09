@@ -38,7 +38,7 @@ function answer(content: string): Message {
   } as Message
 }
 
-function run(status: 'running' | 'completed' = 'completed') {
+function run(status: 'running' | 'completed' | 'stopped' = 'completed') {
   const runs = useChatRunsStore()
   runs.cards[RUN] = { ...emptyRunCard(RUN, 0), chatId: 7, messageId: 42, status }
   return runs.cards[RUN]
@@ -82,6 +82,32 @@ describe('the answer the chat shows for a run', () => {
     expect(answerParts(answer('I will look that up.'))).toEqual([
       { type: 'code', content: 'echo 1' },
     ])
+  })
+})
+
+describe('a run its person stopped', () => {
+  it('shows no bubble when it had not answered yet', () => {
+    run('stopped')
+
+    expect(useChatRunView().stoppedSilent({ ...answer(''), parts: [] } as Message)).toBe(true)
+    expect(
+      useChatRunView().stoppedSilent({
+        ...answer(''),
+        parts: [{ type: 'text', content: '' }],
+      } as Message)
+    ).toBe(true)
+  })
+
+  it('keeps the bubble for what it had written', () => {
+    run('stopped')
+
+    expect(useChatRunView().stoppedSilent(answer('Half an answer'))).toBe(false)
+  })
+
+  it('keeps the bubble of every other answer', () => {
+    expect(useChatRunView().stoppedSilent({ ...answer(''), parts: [] } as Message)).toBe(false)
+    run('completed')
+    expect(useChatRunView().stoppedSilent({ ...answer(''), parts: [] } as Message)).toBe(false)
   })
 })
 

@@ -61,6 +61,10 @@ final class ChatRunPiecesTest extends TestCase
                 self::assertSame('', $end->sentence('en'), 'An answered run shows its answer, no sentence.');
                 continue;
             }
+            if (ChatRunEnd::StoppedByUser === $end) {
+                self::assertSame('', $end->sentence('en'), 'A run its person stopped says nothing more.');
+                continue;
+            }
             foreach (['en', 'de', 'es', 'fr', 'tr'] as $locale) {
                 self::assertNotSame('', $end->sentence($locale), $end->value.' '.$locale);
             }

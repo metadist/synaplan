@@ -76,14 +76,23 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame("\n\n---\n\nNot backed:\n\n- One.", ChatRunDelivery::rest($state));
     }
 
-    public function testARunStoppedAfterItSpokeKeepsItsTextAndSaysWhy(): void
+    public function testARunStoppedAfterItSpokeKeepsItsTextAndAddsNothing(): void
     {
         $state = new ChatRunState(self::RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'en', '', [], 1);
         $state->said = 'Half an answer';
         $state->finish(ChatRunEnd::StoppedByUser);
 
-        self::assertSame("Half an answer\n\n".ChatRunEnd::StoppedByUser->sentence('en'), ChatRunDelivery::text($state));
-        self::assertSame("\n\n".ChatRunEnd::StoppedByUser->sentence('en'), ChatRunDelivery::rest($state));
+        self::assertSame('Half an answer', ChatRunDelivery::text($state));
+        self::assertSame('', ChatRunDelivery::rest($state));
+    }
+
+    public function testARunStoppedBeforeItSpokeSaysNothing(): void
+    {
+        $state = new ChatRunState(self::RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'de', '', [], 1);
+        $state->finish(ChatRunEnd::StoppedByUser);
+
+        self::assertSame('', ChatRunDelivery::text($state));
+        self::assertSame('', ChatRunEnd::StoppedByUser->sentence('de'));
     }
 
     public function testTheAnswerIsPostedOnce(): void

@@ -1043,7 +1043,6 @@
         "audio": "Ses genelde birkaç dakika içinde hazır olur."
       }
     },
-    "cancelledByUser": "⚠️ Kullanıcı tarafından iptal edildi",
     "truncated": "Bu yanıt, model token sınırına ulaştığı için kesildi.",
     "continueButton": "Yanıtı sürdür",
     "jsonViewer": {
