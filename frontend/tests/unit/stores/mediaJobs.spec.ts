@@ -5,6 +5,7 @@ import { useHistoryStore } from '@/stores/history'
 import { useNotification } from '@/composables/useNotification'
 import type { Message } from '@/stores/history'
 import { fetchActiveMediaJobs, cancelMediaJob } from '@/services/api/mediaJobApi'
+import { liveCallActive } from '@/services/liveVoice/callState'
 
 vi.mock('@/services/api/mediaJobApi', () => ({
   fetchActiveMediaJobs: vi.fn(),
@@ -38,6 +39,7 @@ describe('mediaJobs store · applyUpdate', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     useNotification().notifications.value.splice(0)
+    liveCallActive.value = false
   })
 
   it('patches the loaded message to done, adds the media part, and toasts success with an action', () => {
@@ -60,6 +62,26 @@ describe('mediaJobs store · applyUpdate', () => {
     expect(notes).toHaveLength(1)
     expect(notes[0].type).toBe('success')
     expect(notes[0].action?.label).toBeTruthy()
+  })
+
+  it('shows the finished picture without a toast during a live conversation', () => {
+    const history = useHistoryStore()
+    const message = seedMessage(history, {
+      mediaJob: { jobId: 'job-1', type: 'image', state: 'running' },
+    })
+    liveCallActive.value = true
+
+    useMediaJobsStore().applyUpdate({
+      job_id: 'job-1',
+      message_id: 305,
+      chat_id: 201,
+      type: 'image',
+      state: 'done',
+      file: { url: '/api/v1/files/uploads/1/fox.png', type: 'image' },
+    })
+
+    expect(message.parts.some((part) => part.type === 'image')).toBe(true)
+    expect(useNotification().notifications.value).toHaveLength(0)
   })
 
   it('toasts an error and patches state on failure', () => {

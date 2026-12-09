@@ -21,4 +21,12 @@ final class VoiceLiveTransportTest extends TestCase
         self::assertSame('relay', VoiceLiveTransport::choose('openai', 'gpt-live-1', true, 'android'));
         self::assertSame('relay', VoiceLiveTransport::choose('compatible', 'qwen3-omni', true));
     }
+
+    public function testOnlyGptLiveIsFullDuplex(): void
+    {
+        self::assertTrue(VoiceLiveTransport::isFullDuplex('gpt-live-1.1'));
+        self::assertFalse(VoiceLiveTransport::isFullDuplex('gpt-realtime-2.1'));
+        self::assertFalse(VoiceLiveTransport::isFullDuplex('gemini-3.8-live'));
+        self::assertFalse(VoiceLiveTransport::isFullDuplex('grok-voice-3.0'));
+    }
 }

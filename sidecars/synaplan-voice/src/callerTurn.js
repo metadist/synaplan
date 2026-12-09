@@ -61,7 +61,7 @@ export function createCallerTurn({ emit, store, holdMs = CALLER_HOLD_MS }) {
     replyOpen = !turn.final
     if (turn.final && !talkedOver) flush()
     if (turn.final) talkedOver = false
-    emit({ role: 'assistant', text: turn.text, final: turn.final })
+    emit({ role: 'assistant', text: turn.text, final: turn.final, ...(turn.answer ? { answer: true } : {}) })
     if (turn.final) store('assistant', turn.text)
   }
 
@@ -74,6 +74,11 @@ export function createCallerTurn({ emit, store, holdMs = CALLER_HOLD_MS }) {
     /** The caller started to speak while a reply was running. */
     spokeOver() {
       if (replyOpen) talkedOver = true
+    },
+    /** The open reply was taken back: it does not count as an answer. */
+    dropped() {
+      replyOpen = false
+      talkedOver = false
     },
     /** Synaplan is asked now: what was said so far is the question. */
     asked() {

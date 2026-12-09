@@ -1,9 +1,12 @@
 import { CALLER_HOLD_MS, createCallerTurn } from './callerTurn.js'
+import { createSpokenReply } from './spokenReply.js'
 import { createLiveSideband } from './adapters/openai.js'
+import { createArtifactWatch } from './announce.js'
 import { createOpenAiRealtimeAdapter } from './adapters/realtime.js'
 import { sign } from './hmac.js'
 import { createPonger, PING_INTERVAL_MS, watchSocket } from './liveness.js'
 import { createMuteTail, MUTE_TAIL_MS } from './mute.js'
+import { readTypedTurn, typedResult } from './typedTurn.js'
 import { exchangeSdp } from './webrtc.js'
 
 export const AUDIO_BUFFER_LIMIT = 1_000_000
@@ -96,6 +99,23 @@ export function storedFrame(role, json, text) {
   if (!Number.isInteger(messageId) || messageId <= 0) return null
   if (typeof text !== 'string' || text.trim() === '') return null
   return { type: 'stored', role, messageId, text }
+}
+
+/** What Synaplan is told about a typed message besides its text. */
+export function typedBody(typed) {
+  return {
+    typed: true,
+    fileIds: typed.fileIds,
+    ...(typed.quote ? { quote: typed.quote } : {}),
+    ...(typed.folder ? { folder: typed.folder } : {}),
+  }
+}
+
+/** The chat row a typed message became. It may hold files and no text. */
+export function typedStoredFrame(json, id) {
+  const messageId = json?.messageId
+  if (!Number.isInteger(messageId) || messageId <= 0) return null
+  return { type: 'text_stored', id: String(id ?? ''), messageId }
 }
 
 /** A picture, video, audio or document Synaplan made, so the chat can show it. */
@@ -273,8 +293,20 @@ export function handleConnection(socket, request, deps) {
     holdMs: Number(deps.callerHoldMs ?? CALLER_HOLD_MS),
   })
 
+  // The chat gets the answer, not the sentences that bridge the wait for it.
+  const spoken = createSpokenReply({
+    pass: (turn) => callerTurn.turn(turn),
+    retract: () => {
+      send({ type: 'transcript', role: 'assistant', text: '', final: true })
+      openTurn.delete('assistant')
+      callerTurn.dropped()
+    },
+    ...(deps.preambleHoldMs === undefined ? {} : { holdMs: Number(deps.preambleHoldMs) }),
+  })
+
   const finish = async (reason) => {
     if (ended) return
+    spoken.end()
     ended = true
     clearInterval(tickTimer)
     clearInterval(idleTimer)
@@ -341,36 +373,89 @@ export function handleConnection(socket, request, deps) {
     }
   }
 
+  const watchArtifact = createArtifactWatch({
+    check: async (messageId) => (await post(`/internal/voice/sessions/${sessionId}/artifacts/${messageId}`, {})).json,
+    announce: (text) => {
+      if (!adapter?.announce) return
+      adapter.announce(text)
+      log({ event: 'artifact_announced' })
+    },
+    isOver: () => ended,
+    pollMs: deps.artifactPollMs,
+    shownWaitMs: deps.artifactShownWaitMs,
+  })
+
   /**
    * `say` takes each finished sentence while Synaplan still writes the
    * answer; `reply` then gets only what is left. An adapter that can take
-   * one reply only leaves `say` out and gets the whole answer.
+   * one reply only leaves `say` out and gets the whole answer. `typed`
+   * carries the files of a message the person typed into the call.
    */
-  const ask = async (question, reply, say = null) => {
+  const ask = async (question, reply, say = null, typed = null) => {
     let text = ''
     let spoke = false
+    let made = false
     try {
       const result = await post(
         `/internal/voice/sessions/${sessionId}/delegate`,
-        say ? { question, stream: true } : { question },
+        { question, ...(say ? { stream: true } : {}), ...(typed ? typedBody(typed) : {}) },
         DELEGATE_TIMEOUT_MS,
         say ? (line) => {
           if (line?.type !== 'say' || typeof line.text !== 'string' || line.text === '') return
           spoke = true
+          spoken.answered()
           say(line.text)
         } : null,
       )
       const frame = artifactFrame(result.json)
+      const stored = typed ? typedStoredFrame(result.json, typed.id) : null
+      if (stored) send(stored)
       if (frame) send(frame)
       text = String(result.json.text ?? '')
+      if (frame) watchArtifact(frame.artifact)
+      made = frame !== null
     } catch {
       log({ event: 'delegate_failed' })
     }
+    spoken.answered(made)
     reply(text)
     // No answer means nothing is spoken, so no audio moves the client on
     // from "thinking". The call is listening again. An answer that was
     // already said sentence by sentence leaves nothing for the end.
     if (text.trim() === '' && !spoke && !ended) send({ type: 'state', state: 'listening' })
+  }
+
+  let typing = false
+
+  /**
+   * A message the person typed into the call, with the files they attached.
+   * Synaplan answers it like a spoken question and the voice says the
+   * answer. One typed message is answered at a time; the next one is
+   * refused until then, so a held Enter key cannot start a row of turns.
+   */
+  const typedTurn = (message) => {
+    const turn = readTypedTurn(message)
+    const refused = turn.error ?? (typing || dropping ? 'busy' : null)
+    send(typedResult(turn.id, refused))
+    if (refused) return
+    typing = true
+    lastAudioAt = Date.now()
+    callerTurn.asked()
+    spoken.asked()
+    send({ type: 'state', state: 'thinking' })
+    void ask(turn.text, (text) => {
+      if (text.trim() === '' || ended) return
+      if (adapter.speak) {
+        adapter.speak(text)
+        return
+      }
+      // This provider cannot be handed a sentence to say: the answer is written.
+      callerTurn.turn({ role: 'assistant', text, final: true, answer: true })
+      send({ type: 'state', state: 'listening' })
+    }, null, turn).finally(() => {
+      typing = false
+      if (!ended) send({ type: 'text_done', id: turn.id })
+    })
   }
 
   void (async () => {
@@ -425,11 +510,18 @@ export function handleConnection(socket, request, deps) {
         lastAudioAt = Date.now()
         if (pausedAt !== null) setStandby(false)
         if (!turn?.text || !turn.role) return
-        callerTurn.turn({ role: turn.role, text: turn.text, final: turn.final === true })
+        const next = { role: turn.role, text: turn.text, final: turn.final === true }
+        if (next.role === 'assistant') {
+          spoken.turn(next)
+          return
+        }
+        spoken.callerSpoke()
+        callerTurn.turn(next)
       })
       adapter.on('delegate', (event) => {
         const question = callerTurn.text() || event.question
         callerTurn.asked()
+        spoken.asked()
         send({ type: 'state', state: 'thinking' })
         adapter.inject({ kind: 'thinking', text: 'One moment.', delegationId: event.id })
         let said = false
@@ -442,6 +534,7 @@ export function handleConnection(socket, request, deps) {
       })
       adapter.on('tool', (event) => {
         callerTurn.asked()
+        spoken.asked()
         send({ type: 'state', state: 'thinking' })
         void ask(event.question, (text) => {
           adapter.inject({ kind: 'tool', id: event.id, name: event.name, text })
@@ -458,9 +551,20 @@ export function handleConnection(socket, request, deps) {
       })
       adapter.on('interrupted', () => {
         callerTurn.spokeOver()
+        spoken.callerSpoke()
         send({ type: 'interrupted' })
       })
-      adapter.on('speech', () => callerTurn.spokeOver())
+      adapter.on('speech', () => {
+        callerTurn.spokeOver()
+        spoken.callerSpoke()
+      })
+      // The provider repeats a notice for every dropped chunk; one line per call is enough.
+      const noticed = new Set()
+      adapter.on('notice', (code) => {
+        if (noticed.has(code)) return
+        noticed.add(code)
+        log({ event: 'provider_notice', code })
+      })
       adapter.on('error', (error) => {
         log({ event: 'provider_error', code: error?.code ?? '', detail: error?.detail ?? '' })
         void finish('provider_error')
@@ -582,6 +686,8 @@ export function handleConnection(socket, request, deps) {
       muteTail?.unmute()
     }
     if (message.type === 'interrupt') adapter.interrupt()
+    if (message.type === 'artifact_shown') watchArtifact.shown(message.messageId)
+    if (message.type === 'text') typedTurn(message)
     if (message.type === 'end') void finish('user_end')
   }
   socket.on('message', onMessage)

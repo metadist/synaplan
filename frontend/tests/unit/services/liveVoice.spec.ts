@@ -110,6 +110,7 @@ describe('live voice socket', () => {
       onStored: (role: 'user' | 'assistant', messageId: number, text: string) => {
         stored.push({ role, messageId, text })
       },
+      onTyped: () => undefined,
       onPlaybackIdle: () => undefined,
       onInterrupted: () => undefined,
       onWrapUp: () => undefined,
@@ -138,6 +139,7 @@ describe('live voice socket', () => {
       onState: () => undefined,
       onTranscript: () => undefined,
       onStored: () => undefined,
+      onTyped: () => undefined,
       onPlaybackIdle: () => undefined,
       onInterrupted: () => undefined,
       onWrapUp: () => undefined,
@@ -218,6 +220,12 @@ describe('live voice orb', () => {
     expect(orbScale('speaking', 4)).toBeCloseTo(1.32)
     expect(orbScale('ended', 1)).toBeLessThan(1)
     expect(orbBreath('ended', 1)).toBe(0)
+  })
+
+  it('swells further when it is shown small next to a picture', () => {
+    expect(orbScale('listening', 0, true)).toBe(1)
+    expect(orbScale('listening', 1, true)).toBeCloseTo(1.8)
+    expect(orbScale('ended', 1, true)).toBeLessThan(1)
   })
 
   it('makes quiet speech visible', () => {

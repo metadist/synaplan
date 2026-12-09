@@ -369,6 +369,14 @@
     },
     "dictationUnavailable": "La dictée vocale n’est pas disponible sur ce serveur.",
     "liveVoice": {
+      "composerHint": "Conversation en direct en cours. Parlez ou écrivez.",
+      "typed": {
+        "too_long": "Ce message est trop long pour une conversation en direct. Raccourcissez-le et renvoyez-le.",
+        "too_many_files": "Un message dans une conversation en direct accepte jusqu’à 10 fichiers. Retirez-en et renvoyez-le.",
+        "busy": "Votre dernier message est encore en cours de réponse. Envoyez celui-ci dans un instant.",
+        "invalid": "Ce message n’a pas pu être envoyé. Vérifiez-le et réessayez.",
+        "failed": "Le message n’a pas atteint la conversation. Il est toujours dans le champ. Réessayez."
+      },
       "button": "Démarrer une conversation en direct",
       "consentTitle": "Autoriser une conversation en direct",
       "consentBody": "Votre voix est envoyée à {company} pendant que vous parlez. Parler utilise le même budget d’utilisation mensuel que le chat. Appuyez sur Terminer pour arrêter. La transcription est enregistrée dans ce chat.",
@@ -381,7 +389,9 @@
       "reconnecting": "Reconnexion…",
       "reconnectingHint": "La connexion a été coupée. Vous pourrez reparler dans un instant.",
       "listening": "Écoute…",
+      "mediaList": "Images et vidéos de cette conversation",
       "thinking": "Je consulte vos notes…",
+      "working": "Je traite votre message…",
       "speaking": "Parole…",
       "micInterrupted": "Microphone interrompu",
       "micInterruptedHint": "Rien de ce que vous dites n’est entendu pour l’instant. Le microphone revient tout seul.",

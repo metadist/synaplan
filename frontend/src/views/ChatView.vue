@@ -45,7 +45,12 @@
         </div>
       </Transition>
 
-      <LiveVoiceStage v-if="liveStage && !needsProviderSetup" v-bind="liveStage" />
+      <LiveVoiceStage
+        v-if="liveStage && !needsProviderSetup"
+        v-bind="liveStage"
+        :media="liveStageMedia"
+        :chat="liveStageChat"
+      />
 
       <!-- First-run: no usable AI provider — replace the chat, do not let
            the user send messages that can only fail with HTTP 500. -->
@@ -64,7 +69,7 @@
         class="flex-1 min-w-0 overflow-y-auto overflow-x-hidden bg-chat overscroll-contain"
         :class="{
           'flex flex-col items-center': isEmptyLanding,
-          'max-md:hidden': liveStage,
+          'max-md:hidden': liveStage && !liveStageChat,
         }"
         data-testid="section-messages"
         @scroll="handleScroll"
@@ -210,12 +215,22 @@
           </div>
 
           <template v-for="(group, groupIndex) in groupedMessages" :key="groupIndex">
-            <div class="flex items-center justify-center my-4" data-testid="item-message-group">
+            <div
+              class="flex items-center justify-center my-4"
+              :class="{ 'max-md:hidden': liveStageRows }"
+              data-testid="item-message-group"
+            >
               <div class="px-4 py-1.5 surface-chip text-xs font-medium txt-secondary">
                 {{ group.label }}
               </div>
             </div>
-            <template v-for="message in group.messages" :key="message.id">
+            <div
+              v-for="message in group.messages"
+              :key="message.id"
+              :class="
+                liveStageRows && !liveStageRows.has(message.id) ? 'max-md:hidden' : 'contents'
+              "
+            >
               <ChatMessage
                 :role="message.role"
                 :parts="message.parts"
@@ -274,7 +289,8 @@
                 :edits="message.edits"
                 :usage-taximeter-active="usageTaximeterStore.active"
                 :is-guest-mode="isGuestMode"
-                :can-rewrite="canRewriteConversation"
+                :can-rewrite="canRewriteConversation && liveStage === null"
+                :call-paused="canRewriteConversation && liveStage !== null"
                 :foreign-memory="sharedConversationLocked"
                 @regenerate="handleRegenerate(message, $event)"
                 @again="handleAgain"
@@ -319,7 +335,7 @@
                 </template>
               </ChatMessage>
               <ProjectFullNotice v-if="message.projectFull" />
-            </template>
+            </div>
           </template>
         </div>
       </div>
@@ -718,6 +734,8 @@ import {
 } from '@/composables/useScrollToMessage'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
 import LimitReachedModal from '@/components/common/LimitReachedModal.vue'
+import { useLiveStageChat } from '@/composables/useLiveStageChat'
+import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
 import { useHistoryStore, type MediaJobInfo, type Message, type Part } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
 import { useChatRunsStore } from '@/stores/chatRuns'
@@ -1320,6 +1338,12 @@ const isEmptyLanding = computed(
 // A running live conversation puts its orb above the messages, and the
 // welcome cards step aside until the first words arrive.
 const liveStage = computed(() => chatInputRef.value?.liveStage ?? null)
+const liveStageMedia = useLiveStageMedia(() => liveStage.value !== null)
+const { shown: liveStageChat, rows: liveStageRows } = useLiveStageChat(
+  () => liveStage.value !== null,
+  liveStageMedia,
+  () => scrollToBottom(true)
+)
 
 // Runtime-config first-run signal: the default chat model has no usable
 // provider. Replace the composer with a tombstone so a fresh install cannot

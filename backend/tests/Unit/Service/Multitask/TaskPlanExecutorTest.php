@@ -23,6 +23,7 @@ use App\Service\Multitask\TaskPlanExecutor;
 use App\Service\Multitask\TaskPlanner;
 use App\Service\Multitask\TaskPlanResult;
 use App\Service\Multitask\TaskPlanStore;
+use App\Service\RAG\ChatKnowledgeContextLoader;
 use App\Service\SavedTask\Graph\SavedTaskGraphValidator;
 use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
 use App\Service\SavedTask\SavedTaskConfig;
@@ -588,6 +589,30 @@ final class TaskPlanExecutorTest extends TestCase
         );
 
         self::assertSame('image', $result['metadata']['file']['type']);
+    }
+
+    public function testALoneKnowledgeQueryOfATurnThatSearchesKnowledgeItselfGoesToTheRouter(): void
+    {
+        // A question from a live voice call: the chat turn searches the
+        // user's knowledge and answers in spoken sentences, which the graph
+        // step would not.
+        $knowledgeQuery = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'de', 'reply_node' => 'n1',
+            'tasks' => [['id' => 'n1', 'capability' => 'rag_query', 'params' => []]],
+        ]);
+        $this->planner->method('plan')->willReturn(new TaskPlanResult($knowledgeQuery, fallback: false, modelId: 76));
+        $this->dagExecutor->expects(self::never())->method('execute');
+        $this->router->expects(self::once())->method('route')->willReturn(['content' => 'router answer']);
+
+        $result = $this->executor->execute(
+            $this->message(),
+            [],
+            ['intent' => 'chat', 'language' => 'de', 'source' => 'ai_sorting'],
+            null,
+            [ChatKnowledgeContextLoader::SEARCH_USER_KNOWLEDGE => true],
+        );
+
+        self::assertSame('router answer', $result['content'] ?? null);
     }
 
     public function testSingleCalendarEventNodeRunsDagNotLegacyRouter(): void
