@@ -3,7 +3,7 @@
  * Global ambient background: the brand bird watermark plus a faint wandering
  * spotlight, on every page of the app.
  *
- * The bird keeps the login page geometry (280px, 3.5% / 6% opacity) and drifts
+ * The bird keeps the login page geometry (280px, 3.5% opacity) and drifts
  * per page: up to +20 points right/down from its base corner and a random tilt
  * of up to 15 degrees counterclockwise from its base rotation. The spotlight is
  * a ~4% radial glow that wanders on a slow compositor-only loop — one
@@ -57,13 +57,20 @@ const birdStyle = computed(() => ({
       alt=""
       draggable="false"
       :style="birdStyle"
-      class="absolute w-[clamp(180px,30vw,300px)] opacity-[0.035] select-none pointer-events-none dark:opacity-[0.06]"
+      class="ambient-bird absolute w-[clamp(180px,30vw,300px)] select-none pointer-events-none"
       data-testid="ambient-bird"
     />
   </div>
 </template>
 
 <style scoped>
+.ambient-bird {
+  opacity: 0.035;
+}
+/* Pure black shows any grey through the glass cards, so OLED keeps the bird fainter. */
+.dark.theme-oled .ambient-bird {
+  opacity: 0.025;
+}
 .ambient-spotlight {
   position: absolute;
   inset: -25vmax;

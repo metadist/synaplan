@@ -173,7 +173,7 @@
                         <h4 class="text-base font-semibold txt-primary">{{ feature.name }}</h4>
                         <span
                           v-if="feature.version"
-                          class="px-2.5 py-1 rounded-md text-xs font-mono font-semibold bg-[var(--status-info)] text-white shadow-sm"
+                          class="status-pill status-pill--info font-mono"
                         >
                           v{{ feature.version }}
                         </span>
@@ -181,7 +181,7 @@
                           v-if="
                             feature.models_available !== undefined && feature.models_available > 0
                           "
-                          class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--brand)] text-white shadow-sm"
+                          class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--brand)] text-[var(--on-brand)] shadow-sm"
                         >
                           {{ feature.models_available }}
                           {{
@@ -200,7 +200,7 @@
                     </div>
                     <span
                       :class="[
-                        'px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wide whitespace-nowrap flex-shrink-0',
+                        'status-pill uppercase tracking-wide flex-shrink-0',
                         getStatusClass(feature.status),
                       ]"
                     >
@@ -390,14 +390,14 @@ async function showGap(gap: StatusGap): Promise<void> {
 const getStatusClass = (status: string) => {
   switch (status) {
     case 'healthy':
-      return 'bg-[var(--status-success)] text-white shadow-sm'
+      return 'status-pill--success'
     case 'active':
-      return 'bg-[var(--status-info)] text-white shadow-sm'
+      return 'status-pill--info'
     case 'unhealthy':
-      return 'bg-[var(--status-error)] text-white shadow-sm'
+      return 'status-pill--error'
     case 'disabled':
     default:
-      return 'bg-[var(--status-neutral)] text-white shadow-sm'
+      return 'status-pill--neutral'
   }
 }
 

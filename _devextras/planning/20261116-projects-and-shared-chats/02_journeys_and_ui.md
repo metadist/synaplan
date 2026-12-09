@@ -68,7 +68,7 @@ what it **must survive**.
 1. Ana: "Compare induction hobs that fit an 80 cm cut-out, with test
    results and current prices."
 2. The answer bubble becomes a run card: a short plan (four lines), the
-   current step, a clock that counts up, "Stop" and "Answer now".
+   current step, a clock that counts up, and "Stop".
 3. She closes the tab. The chat row in the panel shows a small "working"
    mark.
 4. She comes back. The card shows the steps that happened. When it ends,
@@ -96,11 +96,16 @@ what it **must survive**.
   says so); reload between question 1 and 2; keyboard only (A/B/C are
   radio buttons, Enter sends).
 
-### J-PJ-4 — The cost limit ends a run with a result
+### J-PJ-4 — A run that circles ends with a result
 
-1. A long run reaches its limit. The last step is "Writing the result".
-2. The answer starts with one line: "Cost limit reached. Here is the result
-   so far." At the end, a short list "Still open".
+The loop has no cost limit of its own (§0 #170). A used-up monthly budget
+ends a run with one sentence and no button. This journey is the circling
+wrap-up.
+
+1. A long run repeats itself; after one nudge the last step is "Writing
+   the result".
+2. The answer starts with one line that says the run was ended and gives
+   the result so far. At the end, a short list "Still open".
 3. Below the answer: "Keep going". Pressing it starts a new run that reads
    the notes of the old one.
 
@@ -668,7 +673,7 @@ source" opens File · Link · Text. One dialog, one field each.
  │                                               │
  │  Reading: testberichte.de/…                   │
  │  ── Conversation summarized ──                │
- │                    [ Answer now ]  [ Stop ]   │
+ │                                    [ Stop ]   │
  └───────────────────────────────────────────────┘
 ```
 
@@ -774,7 +779,7 @@ Microsoft 365 mailbox; without one the "From" line reads "your mail app".
 
 Keys land in the namespace that owns their siblings (`chat`, `knowledge`,
 `settings`, `admin` for the share dialog). Existing keys are reused where
-the words match (`Answer now`, `Stop`, `Recommended`). German is informal
+the words match (`Stop`, `Recommended`). German is informal
 ("du"), French formal ("vous"), Spanish and Turkish informal. Placeholders
 are identical in every locale.
 
@@ -790,7 +795,6 @@ are identical in every locale.
 | Ready | Bereit | Listo | Prêt | Hazır |
 | Could not be read | Konnte nicht gelesen werden | No se pudo leer | Lecture impossible | Okunamadı |
 | Working · {minutes} min | Arbeitet · {minutes} Min. | Trabajando · {minutes} min | En cours · {minutes} min | Çalışıyor · {minutes} dk |
-| Answer now | Jetzt antworten | Responder ahora | Répondre maintenant | Şimdi yanıtla |
 | Stop | Stopp | Detener | Arrêter | Durdur |
 | Keep going | Weitermachen | Continuar | Continuer | Devam et |
 | Conversation summarized | Unterhaltung zusammengefasst | Conversación resumida | Conversation résumée | Sohbet özetlendi |

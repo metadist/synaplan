@@ -444,6 +444,7 @@ wins where `00`–`05` differ. Research behind them: `01` §1.14 and §2.8.
 | 168 | **Once the loop is on, it cannot be switched off.** PJ79 turns it on for everyone and removes `LOOP.ENABLED`, its variable and the classic web chat path behind it in the same release: no setting for a person, none for an admin. Until PJ79 the flag stays, and stays 0, as the way to build it in steps. Replaces #65 where it says "flag"; the gates G2–G7 stay. | No switch | Yes — owner, 2026-12-09 |
 | 169 | **Cost is not a gate for the loop.** G1 no longer bounds what a turn on the loop costs against today's path; it keeps its two time numbers (first token, total for a simple turn) as a report, not a stop. What a person pays is bounded by their monthly budget alone (#170, #160). | No cost gate | Yes — owner, 2026-12-09 ("I do not care what it costs") |
 | 170 | **The loop has no cost limit of its own.** A person sets nothing for it: the share per answer of #12 and its setting in Settings → Chat go, with `ChatRunLimitController` and `ChatRunCostLimit`. The only amount that ends a run is the payer's monthly budget. When it is used up, a running turn stops, keeps what it has written and says in one sentence that the monthly budget is used up (the wrap-up `budget_used` of #11); a new turn gets today's sentence (`COST_BUDGET_EXCEEDED`). A plan without a monthly budget has no cost limit at all. Circle detection (#15) and Stop stay: they end a stuck run, not an expensive one. Replaces #12; narrows #10 to the monthly budget. PJ80. | Monthly budget only | Yes — owner, 2026-12-09 |
+| 171 | **A chat run has no "Answer now".** The run card carries Stop and nothing beside it while a run works. The loop ends a turn when the model has what it needs; a person who wants it to end presses Stop and keeps what was written. No `answer_now` wrap-up and no button are built for chat runs. The "Answer now" of research (`ResearchTurn`) is not touched by this. PJ8. | No "Answer now" on the loop | Yes — owner, 2026-12-09 |
 
 ---
 
@@ -600,7 +601,7 @@ Details and numbers: [`01_research.md`](./01_research.md).
               │ tools: web, pages, files, │   ── notes when the window fills
               │ knowledge, apps, ask,     │   ── cost limit → write result
               │ plan, search this chat    │   ── circling → nudge → result
-              └─────────────┬─────────────┘   ── Stop / Answer now
+              └─────────────┬─────────────┘   ── Stop
                             │ answers without a tool
               answer in the chat · run card · push to the phone
 ```
@@ -620,8 +621,8 @@ with its limit minus a reserve. If the next call does not fit, the last call
 gets no tools and one instruction: write the result from what you have, name
 what is open. The run ends as `budget_used` with an answer. A detector
 watches repetition; it nudges once and then triggers the same wrap-up. Stop
-ends the run and keeps what was written. "Answer now" is the wrap-up on
-request.
+ends the run and keeps what was written. There is no "Answer now" on a
+chat run (§0 #171).
 
 **Notes.** When the transcript of a run reaches a share of the model's
 context window, the oldest part is replaced by run notes: goal, plan state,
@@ -709,7 +710,7 @@ Full text, wireframes and copy: [`02_journeys_and_ui.md`](./02_journeys_and_ui.m
 | **J-PJ-1** — Ana creates "New kitchen", drops in the floor plan, two offers as PDF, three links and a note; asks which offer fits the plan | Ana | PJ3, PJ4 |
 | **J-PJ-2** — Ana asks for a comparison of induction hobs; the chat works 25 minutes, she closes the tab, comes back, reads the answer and the steps it took | Ana | PJ5, PJ8 |
 | **J-PJ-3** — The chat asks Ana two things before it starts (budget, width); she taps B, types the width, the work goes on | Ana | PJ9 |
-| **J-PJ-4** — A run reaches the cost limit; Ana gets the result with "what is open" and presses Keep going | Ana | PJ6, PJ8 |
+| **J-PJ-4** — A run that circles ends with a result and "what is open"; Ana presses Keep going. A used-up monthly budget ends a run with one sentence and no button (§0 #170) | Ana | PJ6, PJ8 |
 | **J-PJ-5** — Message 140 in the same chat: "make the cabinet in the picture from the beginning darker"; the right picture is changed | Ana | PJ7 |
 | **J-PJ-6** — Ana shares the chat with Ben, "Can write"; both write, each sees who wrote and who the answer is for | Ana, Ben | PJ12, PJ13 |
 | **J-PJ-8** — Ben switches his Notion on for this chat; his question uses it; Ana asking for "Ben's Notion" gets a plain no | Ana, Ben | PJ16, PJ17 |
@@ -824,7 +825,7 @@ of `.github/mobile-impact-policy.json`.
 | PJ5 | `feat(chat): a chat turn runs on the one loop as a run` | backend-only | AU26, AH8, PJ2, §0 #21–#25 |
 | PJ6 | `feat(chat): cost limit that ends with a result, and circle detection` | backend-only | PJ5, §0 #12–#15 |
 | PJ7 | `feat(chat): run notes, chat search and files by ID` | backend-only | PJ5, §0 #27 |
-| PJ8 | `feat(chat): run card — plan, steps, Stop, Answer now, Keep going` | ota-candidate | PJ5, PJ6 |
+| PJ8 | `feat(chat): run card — plan, steps, Stop, Keep going` | ota-candidate | PJ5, PJ6 |
 | PJ9 | `feat(chat): the chat asks you — question card` | ota-candidate | PJ5, §0 #31 |
 | PJ10 | `refactor(settings): the Chat model runs the whole turn` | ota-candidate | PJ5, §0 #20 |
 | PJ11 | `feat(chat): the loop is on by default` | backend-only | PJ5–PJ10, §6 gate |

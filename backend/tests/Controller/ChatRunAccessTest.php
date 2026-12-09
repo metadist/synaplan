@@ -1,0 +1,301 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Entity\Chat;
+use App\Entity\Run;
+use App\Entity\User;
+use App\Repository\RunRepository;
+use App\Service\Chat\Loop\ChatRunEvents;
+use App\Service\Chat\Loop\ChatRunRecords;
+use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Chat\Loop\ChatRunStore;
+use App\Service\Run\RunIds;
+use App\Service\Run\RunKeyRemoval;
+use App\Service\Run\RunKeys;
+use App\Service\Run\RunKeyspace;
+use App\Tests\Support\RouteAccessProbe;
+use App\Tests\Trait\AuthenticatedTestTrait;
+use App\Tests\Trait\CreatesTestEntities;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Routing\RouteCollection;
+
+/**
+ * A chat run is read and stopped by its id, by the person who started it and
+ * by nobody else. A second account that puts the id into the path gets 404,
+ * none of the run's events, and the run goes on.
+ */
+final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
+{
+    use AuthenticatedTestTrait;
+    use CreatesTestEntities;
+
+    /**
+     * Route name => method and path.
+     *
+     * @var array<string, array{0: string, 1: string}>
+     */
+    private const MATRIX = [
+        'chat_run_show' => ['GET', '/api/v1/runs/{id}'],
+        'chat_run_events' => ['GET', '/api/v1/runs/{id}/events'],
+        'chat_run_stop' => ['POST', '/api/v1/runs/{id}/stop'],
+    ];
+
+    private const SECRET_PLAN_LINE = 'Compare the three loan offers of the owner';
+
+    private KernelBrowser $client;
+
+    /** @var list<string> */
+    private array $runIds = [];
+
+    protected function setUp(): void
+    {
+        self::ensureKernelShutdown();
+        $this->client = static::createClient();
+        $this->client->disableReboot();
+        $this->em = static::getContainer()->get('doctrine')->getManager();
+    }
+
+    protected function tearDown(): void
+    {
+        $removal = new RunKeyRemoval(static::getContainer()->get(RunKeys::class), RunKeyspace::runs());
+        $runs = static::getContainer()->get(RunRepository::class);
+        foreach ($this->runIds as $runId) {
+            $removal->delete($runId);
+            $row = $runs->findOneByUuid($runId);
+            if ($row instanceof Run) {
+                $this->em->remove($row);
+            }
+        }
+        $this->em->flush();
+        $this->removeCreatedEntities();
+        parent::tearDown();
+    }
+
+    public static function probedRoutes(RouteCollection $routes): array
+    {
+        return array_keys(self::MATRIX);
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function rows(): iterable
+    {
+        foreach (array_keys(self::MATRIX) as $route) {
+            yield $route => [$route];
+        }
+    }
+
+    #[DataProvider('rows')]
+    public function testAStrangerIsRefusedAndTheOwnersRunGoesOn(string $route): void
+    {
+        $owner = $this->createUser('chat-run-owner');
+        $stranger = $this->createUser('chat-run-stranger');
+        $runId = $this->openRun($owner, $this->chat($owner), Run::STATUS_RUNNING);
+        $this->openRun($stranger, $this->chat($stranger), Run::STATUS_RUNNING);
+
+        $this->send($route, $runId, $stranger);
+        $body = (string) $this->client->getInternalResponse()->getContent();
+        self::assertSame(404, $this->client->getResponse()->getStatusCode(), 'The stranger was not refused: '.$body);
+        self::assertStringNotContainsString(self::SECRET_PLAN_LINE, $body, 'The refusal shows the owner\'s plan.');
+        self::assertFalse($this->store()->runs()->cancelRequested($runId), 'The stranger asked the owner\'s run to stop.');
+
+        $this->send($route, $runId, $owner);
+        $body = (string) $this->client->getInternalResponse()->getContent();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode(), 'The owner\'s own call failed, so the fixture proves nothing: '.$body);
+    }
+
+    public function testWithoutASignInNothingIsReadOrStopped(): void
+    {
+        $owner = $this->createUser('chat-run-anon-owner');
+        $runId = $this->openRun($owner, $this->chat($owner), Run::STATUS_RUNNING);
+
+        foreach (self::MATRIX as [$method, $path]) {
+            $this->client->getCookieJar()->clear();
+            $this->client->request($method, strtr($path, ['{id}' => $runId]));
+            self::assertSame(401, $this->client->getResponse()->getStatusCode(), $method.' '.$path);
+        }
+        foreach (['/api/v1/runs?chatId=1', '/api/v1/runs/active'] as $path) {
+            $this->client->request('GET', $path);
+            self::assertSame(401, $this->client->getResponse()->getStatusCode(), $path);
+        }
+        self::assertFalse($this->store()->runs()->cancelRequested($runId));
+    }
+
+    public function testTheOwnerReadsWhereTheRunStandsAndItsEventsFromACursor(): void
+    {
+        $owner = $this->createUser('chat-run-reader');
+        $chat = $this->chat($owner);
+        $runId = $this->openRun($owner, $chat, Run::STATUS_RUNNING);
+        $this->authenticateClient($this->client, $owner);
+
+        $this->client->request('GET', '/api/v1/runs/'.$runId);
+        $run = $this->json();
+        self::assertSame($runId, $run['id'] ?? null);
+        self::assertSame($chat->getId(), $run['chatId'] ?? null);
+        self::assertSame('running', $run['status'] ?? null);
+        self::assertArrayHasKey('startedAt', $run);
+        self::assertNull($run['finishedAt'] ?? null);
+        self::assertArrayNotHasKey('job', $run, 'The job text is the person\'s message; the card does not need it.');
+
+        $this->client->request('GET', '/api/v1/runs/'.$runId.'/events');
+        $all = $this->json();
+        self::assertSame('running', $all['status'] ?? null);
+        self::assertSame(['run.started', 'plan.updated', 'tool.call'], array_column($all['events'] ?? [], 'event'));
+        self::assertSame(self::SECRET_PLAN_LINE, $all['events'][1]['data']['items'][0]['text'] ?? null);
+
+        $this->client->request('GET', '/api/v1/runs/'.$runId.'/events?after=2');
+        $rest = $this->json();
+        self::assertSame(['tool.call'], array_column($rest['events'] ?? [], 'event'));
+        self::assertSame(3, $rest['events'][0]['seq'] ?? null);
+
+        $this->client->request('GET', '/api/v1/runs/'.$runId.'/events?after=-4');
+        self::assertCount(3, $this->json()['events'] ?? []);
+    }
+
+    public function testStopAsksARunningRunToStopAndLeavesAFinishedOneAlone(): void
+    {
+        $owner = $this->createUser('chat-run-stopper');
+        $chat = $this->chat($owner);
+        $running = $this->openRun($owner, $chat, Run::STATUS_RUNNING);
+        $finished = $this->openRun($owner, $chat, Run::STATUS_COMPLETED);
+        $this->authenticateClient($this->client, $owner);
+
+        $this->client->request('POST', '/api/v1/runs/'.$running.'/stop');
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertTrue($this->json()['stopping'] ?? null);
+        self::assertTrue($this->store()->runs()->cancelRequested($running));
+
+        $this->client->request('POST', '/api/v1/runs/'.$finished.'/stop');
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertFalse($this->json()['stopping'] ?? null);
+        self::assertSame('completed', $this->json()['status'] ?? null);
+        self::assertFalse($this->store()->runs()->cancelRequested($finished));
+    }
+
+    public function testTheRunsOfAChatAreListedOnlyToWhoStartedThem(): void
+    {
+        $owner = $this->createUser('chat-run-lister');
+        $stranger = $this->createUser('chat-run-list-stranger');
+        $chat = $this->chat($owner);
+        $other = $this->chat($owner);
+        $first = $this->openRun($owner, $chat, Run::STATUS_COMPLETED);
+        $second = $this->openRun($owner, $chat, Run::STATUS_RUNNING);
+        $this->openRun($owner, $other, Run::STATUS_RUNNING);
+
+        $this->authenticateClient($this->client, $owner);
+        $this->client->request('GET', '/api/v1/runs?chatId='.$chat->getId());
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $ids = array_column($this->json()['runs'] ?? [], 'id');
+        sort($ids);
+        $expected = [$first, $second];
+        sort($expected);
+        self::assertSame($expected, $ids);
+
+        $this->client->request('GET', '/api/v1/runs');
+        self::assertSame(400, $this->client->getResponse()->getStatusCode());
+
+        $this->client->getCookieJar()->clear();
+        $this->authenticateClient($this->client, $stranger);
+        $this->client->request('GET', '/api/v1/runs?chatId='.$chat->getId());
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame([], $this->json()['runs'] ?? null, 'Another account sees none of the chat\'s runs.');
+    }
+
+    public function testTheMarksNameTheChatsThatWorkAndTheChatsThatWait(): void
+    {
+        $owner = $this->createUser('chat-run-marks');
+        $stranger = $this->createUser('chat-run-marks-stranger');
+        $working = $this->chat($owner);
+        $waiting = $this->chat($owner);
+        $done = $this->chat($owner);
+        $this->openRun($owner, $working, Run::STATUS_RUNNING);
+        $this->openRun($owner, $waiting, Run::STATUS_WAITING);
+        $this->openRun($owner, $done, Run::STATUS_COMPLETED);
+        $this->openRun($stranger, $this->chat($stranger), Run::STATUS_RUNNING);
+
+        $this->authenticateClient($this->client, $owner);
+        $this->client->request('GET', '/api/v1/runs/active');
+
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame([$working->getId()], $this->json()['working'] ?? null);
+        self::assertSame([$waiting->getId()], $this->json()['needsYou'] ?? null);
+    }
+
+    public function testAnIdThatIsNotAChatRunIsNotFound(): void
+    {
+        $owner = $this->createUser('chat-run-kinds');
+        $this->authenticateClient($this->client, $owner);
+        $clock = static::getContainer()->get(ClockInterface::class);
+        $research = RunIds::newId($clock);
+        $row = new Run($research, Run::KIND_RESEARCH, (int) $owner->getId(), 'web_chat', 'job', 1);
+        static::getContainer()->get(RunRepository::class)->save($row);
+        $this->runIds[] = $research;
+
+        foreach ([$research, RunIds::newId($clock), 'not-a-run-id'] as $id) {
+            $this->client->request('GET', '/api/v1/runs/'.$id);
+            self::assertSame(404, $this->client->getResponse()->getStatusCode(), $id);
+        }
+    }
+
+    private function send(string $route, string $runId, User $as): void
+    {
+        [$method, $path] = self::MATRIX[$route];
+        $this->client->getCookieJar()->clear();
+        $this->authenticateClient($this->client, $as);
+        $this->client->request($method, strtr($path, ['{id}' => $runId]));
+
+        self::assertSame($route, $this->client->getRequest()->attributes->get('_route'), $method.' '.$path.' reached another route than its row.');
+    }
+
+    private function chat(User $owner): Chat
+    {
+        /** @var Chat $chat */
+        $chat = $this->persistEntity((new Chat())->setUserId((int) $owner->getId())->setTitle('Run access'));
+
+        return $chat;
+    }
+
+    /** A chat run with its row, its checkpoint and three events, as the starter leaves it. */
+    private function openRun(User $owner, Chat $chat, string $status): string
+    {
+        $clock = static::getContainer()->get(ClockInterface::class);
+        $now = $clock->now()->getTimestamp();
+        $runId = RunIds::newId($clock);
+        $this->runIds[] = $runId;
+        $state = new ChatRunState($runId, (int) $owner->getId(), (int) $chat->getId(), null, 'test', 'test', 'en', '', [], $now);
+        $this->store()->runs()->open($state);
+
+        $row = new Run($runId, Run::KIND_CHAT, (int) $owner->getId(), ChatRunRecords::ORIGIN, 'The owner\'s message', $now);
+        $row->setStartedBy((int) $owner->getId());
+        $row->setChatId((int) $chat->getId());
+        $row->progress($status, Run::STATUS_WAITING === $status ? ChatRunState::WAIT_APPROVAL : null, 2, 0, null, $now);
+        static::getContainer()->get(RunRepository::class)->save($row);
+
+        $events = static::getContainer()->get(ChatRunEvents::class);
+        $events->append($runId, ChatRunEvents::STARTED, ['chat_id' => $chat->getId()]);
+        $events->append($runId, ChatRunEvents::PLAN, ['items' => [['text' => self::SECRET_PLAN_LINE, 'state' => ChatRunState::PLAN_ACTIVE]]]);
+        $events->append($runId, ChatRunEvents::TOOL_CALL, ['tool' => 'knowledge_search']);
+
+        return $runId;
+    }
+
+    private function store(): ChatRunStore
+    {
+        return static::getContainer()->get(ChatRunStore::class);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function json(): array
+    {
+        return json_decode((string) $this->client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+    }
+}

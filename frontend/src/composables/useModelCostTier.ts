@@ -9,26 +9,11 @@ export interface CostTierInfo {
 }
 
 const TIER_CONFIG: Record<CostTier, { label: string; class: string }> = {
-  free: {
-    label: 'models.costTier.free',
-    class: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
-  },
-  unknown: {
-    label: 'models.costTier.unknown',
-    class: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
-  },
-  low: {
-    label: 'models.costTier.low',
-    class: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400',
-  },
-  mid: {
-    label: 'models.costTier.mid',
-    class: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
-  },
-  high: {
-    label: 'models.costTier.high',
-    class: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400',
-  },
+  free: { label: 'models.costTier.free', class: 'status-pill--neutral' },
+  unknown: { label: 'models.costTier.unknown', class: 'status-pill--neutral' },
+  low: { label: 'models.costTier.low', class: 'status-pill--success' },
+  mid: { label: 'models.costTier.mid', class: 'status-pill--warning' },
+  high: { label: 'models.costTier.high', class: 'status-pill--error' },
 }
 
 function getAverageCost(model: AIModel): number {

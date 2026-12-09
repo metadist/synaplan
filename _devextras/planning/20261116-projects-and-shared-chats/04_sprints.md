@@ -189,8 +189,16 @@ their limits as profile input.
   summarized line, folded state; Playwright `@ci`: start a promoted turn,
   reload, the card is back; Stop keeps the text.
 - **Do:** `RunCard.vue` and small parts; working and needs-you marks on the
-  chat row; "Answer now", "Stop", "Keep going"; the divider at the summary
-  watermark.
+  chat row; "Stop", "Keep going"; the divider at the summary
+  watermark. No "Answer now" (§0 #171).
+- **Split (2026-12-09):** three pull requests. (1) The run by its id:
+  `GET /api/v1/runs/{id}`, its events from a cursor, `POST …/stop`, the
+  runs of a chat, the chats that work or wait; only the starter gets a
+  run. The chat stream follows a run for 240 seconds at most, so the card
+  needs this after that and after a reload. (2) The card, the marks and
+  Stop in the frontend. (3) "Keep going" (`continueFrom`), backend and
+  button, offered after a circling wrap-up only: a used-up monthly budget
+  shows its sentence and no button (§0 #170).
 - **Touches:** new `components/chat/run/*`; `ChatMessage.vue` gets a slot
   call, not the logic.
 - **User-flow:** J-PJ-2, J-PJ-4; two tabs; phone width.

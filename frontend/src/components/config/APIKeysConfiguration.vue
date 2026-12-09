@@ -29,17 +29,17 @@
         />
       </svg>
       <div class="flex-1">
-        <p class="text-red-500 text-sm font-medium">{{ error }}</p>
+        <p class="text-sm font-medium text-red-600 dark:text-red-400">{{ error }}</p>
       </div>
       <button
-        class="text-red-500 hover:text-red-600 text-sm font-medium underline mr-2"
+        class="text-sm font-medium underline mr-2 text-red-600 dark:text-red-400 hover:opacity-80"
         data-testid="btn-alert-retry"
         @click="loadAPIKeys"
       >
         {{ $t('common.retry') }}
       </button>
       <button
-        class="text-red-500 hover:text-red-600"
+        class="text-red-600 dark:text-red-400 hover:opacity-80"
         data-testid="btn-alert-close"
         @click="error = null"
       >
@@ -284,7 +284,7 @@
                     {{ $t('config.apiKeys.actions.activate') }}
                   </button>
                   <button
-                    class="text-sm text-red-500 hover:text-red-600 font-medium"
+                    class="text-sm font-medium text-red-600 dark:text-red-400 hover:opacity-80"
                     data-testid="btn-delete"
                     @click="deleteAPIKey(apiKey.id)"
                   >

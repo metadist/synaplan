@@ -8,7 +8,7 @@
       <div class="flex-1 min-w-0 pr-2">
         <div class="flex items-center gap-2 mb-1">
           <Icon :icon="modeIcon" :class="['w-4 h-4', modeIconColor]" />
-          <span :class="['px-2 py-0.5 rounded-full text-xs font-medium', modeClass]">
+          <span :class="['status-pill', modeClass]">
             {{ modeLabel }}
           </span>
         </div>
@@ -17,10 +17,7 @@
         </p>
       </div>
       <div class="flex items-center gap-1 flex-shrink-0">
-        <span
-          v-if="session.isExpired"
-          class="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-500/10 text-gray-600 dark:text-gray-400"
-        >
+        <span v-if="session.isExpired" class="status-pill status-pill--neutral">
           {{ $t('widgetSessions.expired') }}
         </span>
       </div>
@@ -55,7 +52,7 @@
       <div class="flex items-center gap-2" @click.stop>
         <button
           v-if="session.mode === 'ai' && !session.isExpired"
-          class="px-3 py-1.5 rounded-xl bg-green-500/10 hover:bg-green-500/20 text-green-600 dark:text-green-400 font-medium transition-colors"
+          class="px-3 py-1.5 rounded-xl bg-[var(--status-success-muted)] text-[var(--status-success-text)] hover:opacity-90 font-medium transition-opacity"
           @click="$emit('takeover', session)"
         >
           <Icon icon="heroicons:hand-raised" class="w-3.5 h-3.5 inline mr-1" />
@@ -63,7 +60,7 @@
         </button>
         <button
           v-else-if="session.mode === 'waiting' && !session.isExpired"
-          class="px-3 py-1.5 rounded-xl bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-600 dark:text-yellow-400 font-medium transition-colors"
+          class="px-3 py-1.5 rounded-xl bg-[var(--status-warning-muted)] text-[var(--status-warning-text)] hover:opacity-90 font-medium transition-opacity"
           @click="$emit('takeover', session)"
         >
           <Icon icon="heroicons:chat-bubble-left-ellipsis" class="w-3.5 h-3.5 inline mr-1" />
@@ -112,13 +109,13 @@ const modeIcon = computed(() => {
 const modeIconColor = computed(() => {
   switch (props.session.mode) {
     case 'ai':
-      return 'text-blue-500'
+      return 'text-[var(--status-info-text)]'
     case 'human':
-      return 'text-green-500'
+      return 'text-[var(--status-success-text)]'
     case 'waiting':
-      return 'text-yellow-500'
+      return 'text-[var(--status-warning-text)]'
     case 'internal':
-      return 'text-purple-500'
+      return 'text-[var(--status-neutral-text)]'
     default:
       return 'txt-secondary'
   }
@@ -127,15 +124,13 @@ const modeIconColor = computed(() => {
 const modeClass = computed(() => {
   switch (props.session.mode) {
     case 'ai':
-      return 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+      return 'status-pill--info'
     case 'human':
-      return 'bg-green-500/10 text-green-600 dark:text-green-400'
+      return 'status-pill--success'
     case 'waiting':
-      return 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400'
-    case 'internal':
-      return 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
+      return 'status-pill--warning'
     default:
-      return 'bg-gray-500/10 text-gray-600 dark:text-gray-400'
+      return 'status-pill--neutral'
   }
 })
 

@@ -2,8 +2,9 @@
 
 The walk this plan rests on. Dev stack on `main` at `a9f75713b`, signed in
 as `admin@synaplan.com`, V2 design, English. Every finding below was seen
-on screen and, where a number is given, measured with
-[`walk/contrast-audit.js`](./walk/contrast-audit.js) in the page itself.
+on screen and, where a number is given, measured with the walk's contrast
+audit in the page itself (moved in UP2 to
+[`frontend/tests/e2e/helpers/contrastAudit.ts`](../../../frontend/tests/e2e/helpers/contrastAudit.ts)).
 
 ## 1. Method
 
