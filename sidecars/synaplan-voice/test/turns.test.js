@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createTurnAssembler, spokenText, TURN_SETTLE_MS } from '../src/turns.js'
+import { ASIDE_OVERLAP_MS, createTurnAssembler, isListeningSound, spokenText, TURN_SETTLE_MS } from '../src/turns.js'
 
 function recorder(options = {}) {
   let clock = 0
@@ -115,4 +115,76 @@ test('explicit providers never end a turn on their own', () => {
   turns.append('assistant', 'Hi')
   assert.deepEqual(finals(), [])
   assert.equal(turns.text('user'), 'Hello')
+})
+
+test('a listening sound is short and may be only a full stop', () => {
+  for (const sound of [' Mhm', '.', ' Ja.', ' Mm-hm.', 'Okay', 'Ah ja.']) assert.equal(isListeningSound(sound), true, sound)
+  for (const reply of ['Wenn du nach', 'Das ist richtig.', 'Selbstverständlich']) assert.equal(isListeningSound(reply), false, reply)
+})
+
+test('listening sounds made while the caller talks stay out of the chat', () => {
+  // Recorded from GPT-Live 1.1 with moderate backchannels: the sounds
+  // arrive between the caller's words like any other reply text.
+  const { turns, events, finals, at } = recorder({ backchannels: true })
+  turns.append('user', 'Also ich hatte heute')
+  at(400)
+  turns.append('assistant', ' Mhm')
+  at(500)
+  turns.append('assistant', '.')
+  at(900)
+  turns.append('user', ' drei lange Meetings')
+  at(1300)
+  turns.append('assistant', ' Ja.')
+  at(1800)
+  turns.append('user', ' und bin müde.')
+  at(2100)
+  turns.append('assistant', ' Mm-h')
+  at(2150)
+  turns.append('assistant', 'm.')
+  at(2600)
+  turns.append('user', ' Was hilft?')
+  at(2900)
+  turns.append('assistant', ' Wenn du nach')
+  at(3000)
+  turns.append('assistant', ' drei Meetings müde bist, hilft eine Pause.')
+  turns.commitAll()
+
+  assert.deepEqual(finals(), [
+    ['user', 'Also ich hatte heute drei lange Meetings und bin müde. Was hilft?'],
+    ['assistant', 'Wenn du nach drei Meetings müde bist, hilft eine Pause.'],
+  ])
+  assert.equal(events.some((turn) => turn.role === 'assistant' && /Mhm|Ja\.|Mm-h/.test(turn.text)), false)
+})
+
+test('a short answer the caller does not talk over is a reply', () => {
+  const { turns, finals, at } = recorder({ backchannels: true })
+  turns.append('user', 'Hörst du mich?')
+  at(300)
+  turns.append('assistant', ' Ja.')
+  at(300 + ASIDE_OVERLAP_MS)
+  turns.append('user', 'Gut.')
+  turns.commitAll()
+  assert.deepEqual(finals(), [
+    ['user', 'Hörst du mich?'],
+    ['assistant', 'Ja.'],
+    ['user', 'Gut.'],
+  ])
+})
+
+test('a short answer is written after the caller stays quiet, without another word', async () => {
+  const events = []
+  const turns = createTurnAssembler((turn) => events.push(turn), { backchannels: true, overlapMs: 20 })
+  turns.append('user', 'Hörst du mich?')
+  turns.append('assistant', ' Ja.')
+  assert.equal(events.some((turn) => turn.role === 'assistant'), false)
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  assert.deepEqual(events.at(-1), { role: 'assistant', text: 'Ja.', final: false })
+})
+
+test('without backchannels a short reply is written at once', () => {
+  const { turns, events, at } = recorder()
+  turns.append('user', 'Hörst du mich?')
+  at(300)
+  turns.append('assistant', ' Ja.')
+  assert.deepEqual(events.at(-1), { role: 'assistant', text: 'Ja.', final: false })
 })

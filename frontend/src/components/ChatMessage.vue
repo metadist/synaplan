@@ -380,7 +380,7 @@
             :plan="displayTaskPlan"
             :schedule-source="scheduleSource"
             :source-message-id="backendMessageId"
-            :guest="isGuestMode || canRewrite === false"
+            :guest="isGuestMode || (canRewrite === false && !callPaused)"
             @retry-task="emit('retryTask', $event)"
             @cancel-task="emit('cancelTask', $event)"
             @followup-task="emit('followupTask', $event)"
@@ -396,7 +396,7 @@
             <MediaJobStatus
               :media-job="mediaJob!"
               :model-label="mediaJobModelLabel ?? undefined"
-              :readonly="canRewrite === false"
+              :readonly="canRewrite === false && !callPaused"
               @update:media-job="emit('mediaJobUpdate', $event)"
               @completed="emit('mediaJobCompleted', $event)"
               @cancel="emit('mediaJobCancel', $event)"
@@ -1384,6 +1384,8 @@ interface Props {
    * Undefined still shows the actions; only an explicit false hides them.
    */
   canRewrite?: boolean
+  /** A live call is why rewriting is off: task and media job controls stay. */
+  callPaused?: boolean
   /**
    * Received (shared) conversation: `[Memory:ID]` belongs to the chat owner.
    * MessageText renders a terminal badge and never looks the id up.

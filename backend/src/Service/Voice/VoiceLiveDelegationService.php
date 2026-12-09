@@ -38,6 +38,7 @@ final readonly class VoiceLiveDelegationService
         private LoggerInterface $logger,
         private VoiceReplyStamp $replies = new VoiceReplyStamp(),
         private ?VoiceLiveArtifact $artifacts = null,
+        private ?VoiceLiveTypedTurn $typed = null,
     ) {
     }
 
@@ -48,12 +49,11 @@ final readonly class VoiceLiveDelegationService
      *
      * @param (\Closure(string): void)|null $say
      *
-     * @return array{text: string, facts: list<string>, artifact: array<string, mixed>|null}
+     * @return array{text: string, facts: list<string>, artifact: array<string, mixed>|null, messageId?: int}
      */
-    public function answer(VoiceSession $session, string $question, ?\Closure $say = null): array
+    public function answer(VoiceSession $session, VoiceLiveQuestion $question, ?\Closure $say = null): array
     {
-        $question = trim($question);
-        if ('' === $question || 'ended' === $session->getStatus()) {
+        if ($question->isEmpty() || 'ended' === $session->getStatus()) {
             return $this->reply('');
         }
 
@@ -64,20 +64,14 @@ final readonly class VoiceLiveDelegationService
 
         $incognito = $this->usage->isIncognito($session);
         $skipSavedContext = $this->usage->skipsSavedContext($session);
-        $message = $incognito ? $this->transient($session, $user, $question) : $this->transcripts->record($session, [[
-            'role' => 'user',
-            'text' => $question,
-            'startMs' => 0,
-            'endMs' => 0,
-        ]], title: false);
-        if (!$message instanceof Message) {
-            $message = $this->transient($session, $user, $question);
-        }
+        $message = $this->incoming($session, $user, $question, $incognito);
+        $composer = $this->typed?->prepare($message, $session, $user, $question) ?? [];
+        $asked = $question->typed && null !== $message->getId() ? ['messageId' => $message->getId()] : [];
 
         $sentences = null !== $say ? new SpokenSentenceStream($say) : null;
 
         try {
-            $result = $this->processor->process($message, [
+            $result = $this->processor->process($message, $composer + [
                 'incognito' => $incognito,
                 'disable_memories' => $skipSavedContext,
                 'disable_knowledge' => $skipSavedContext,
@@ -100,11 +94,11 @@ final readonly class VoiceLiveDelegationService
                 'error' => $e::class,
             ]);
 
-            return $this->reply(self::UNREACHABLE);
+            return $asked + $this->reply(self::UNREACHABLE);
         }
 
         if (true !== ($result['success'] ?? false)) {
-            return $this->reply(self::UNREACHABLE);
+            return $asked + $this->reply(self::UNREACHABLE);
         }
 
         $response = is_array($result['response'] ?? null) ? $result['response'] : [];
@@ -118,17 +112,17 @@ final readonly class VoiceLiveDelegationService
 
         $made = $this->artifacts?->capture($session, $message, $result, $pending, $incognito);
         if (null !== $made) {
-            return $this->reply($made['spoken'], $made['artifact']);
+            return $asked + $this->reply($made['spoken'], $made['artifact']);
         }
 
         if ('' === $text) {
-            return $this->reply(self::UNREACHABLE);
+            return $asked + $this->reply(self::UNREACHABLE);
         }
         if (!$incognito) {
             $this->usage->savePendingReply($session, $pending);
         }
 
-        return $this->reply($sentences?->rest($text) ?? SpokenSentenceStream::spoken($text));
+        return $asked + $this->reply($sentences?->rest($text) ?? SpokenSentenceStream::spoken($text));
     }
 
     /**
@@ -167,6 +161,28 @@ final readonly class VoiceLiveDelegationService
         $value = $usage[$primary] ?? $usage[$fallback] ?? 0;
 
         return is_numeric($value) ? (int) $value : 0;
+    }
+
+    /**
+     * The row the answer is written for. A spoken question is stored the way
+     * the transcript stores it; a typed one is its own row. An incognito call
+     * stores nothing.
+     */
+    private function incoming(VoiceSession $session, User $user, VoiceLiveQuestion $question, bool $incognito): Message
+    {
+        $message = null;
+        if (!$incognito) {
+            $message = $question->typed
+                ? $this->transcripts->recordTyped($session, $question->text)
+                : $this->transcripts->record($session, [[
+                    'role' => 'user',
+                    'text' => $question->text,
+                    'startMs' => 0,
+                    'endMs' => 0,
+                ]], title: false);
+        }
+
+        return $message ?? $this->transient($session, $user, $question->text);
     }
 
     private function transient(VoiceSession $session, User $user, string $question): Message

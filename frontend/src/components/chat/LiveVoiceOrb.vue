@@ -16,6 +16,8 @@ const props = defineProps<{
   micLevel: number
   outLevel: number
   muted: boolean
+  /** Shown small, next to a picture: the swell with the voice is stronger. */
+  compact?: boolean
 }>()
 
 const BODY_RADIUS = 0.27
@@ -160,7 +162,7 @@ function step(now: number, animate: boolean) {
   const seconds = animate ? now / 1000 : 0
   level = animate ? smoothOrbLevel(level, orbLevel(props)) : 0
   const energy = orbEnergy(level)
-  const scale = orbScale(props.phase, energy) + orbBreath(props.phase, seconds)
+  const scale = orbScale(props.phase, energy, props.compact) + orbBreath(props.phase, seconds)
   root.value?.style.setProperty('--orb-scale', scale.toFixed(3))
 
   const target = voiceLineAmplitude({ phase: props.phase, energy, muted: props.muted })

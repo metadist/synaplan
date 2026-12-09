@@ -366,6 +366,14 @@
     },
     "dictationUnavailable": "El dictado por voz no está disponible en este servidor.",
     "liveVoice": {
+      "composerHint": "Conversación en vivo en curso. Habla o escribe.",
+      "typed": {
+        "too_long": "Ese mensaje es demasiado largo para una conversación en vivo. Acórtalo y envíalo de nuevo.",
+        "too_many_files": "Un mensaje en una conversación en vivo admite hasta 10 archivos. Quita algunos y envíalo de nuevo.",
+        "busy": "Tu último mensaje aún se está respondiendo. Envía este en un momento.",
+        "invalid": "Ese mensaje no se pudo enviar. Revísalo e inténtalo de nuevo.",
+        "failed": "El mensaje no llegó a la conversación. Sigue en el campo. Inténtalo de nuevo."
+      },
       "button": "Empezar una conversación en vivo",
       "consentTitle": "Permitir una conversación en vivo",
       "consentBody": "Tu voz va a {company} mientras hablas. Hablar usa el mismo presupuesto mensual de uso que el chat. Pulsa Terminar para parar. La transcripción se guarda en este chat.",
@@ -378,7 +386,9 @@
       "reconnecting": "Reconectando…",
       "reconnectingHint": "Se cortó la conexión. En un momento puedes seguir hablando.",
       "listening": "Escuchando…",
+      "mediaList": "Imágenes y vídeos de esta conversación",
       "thinking": "Revisando tus notas…",
+      "working": "Trabajando en tu mensaje…",
       "speaking": "Hablando…",
       "micInterrupted": "Micrófono interrumpido",
       "micInterruptedHint": "Ahora mismo no se oye lo que dices. El micrófono vuelve solo.",

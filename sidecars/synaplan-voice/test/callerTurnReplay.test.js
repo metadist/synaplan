@@ -200,31 +200,30 @@ test('GPT-Live: a paused sentence and a barge-in each stay one message', async (
   const { createCallerTurn } = await import('../src/callerTurn.js')
   const stored = []
   const caller = createCallerTurn({ emit: () => {}, store: (role, text) => stored.push([role, text]), holdMs: 0 })
-  const state = {}
-  const feed = (event) => applyLiveServerEvent(event, state, (name, payload) => {
-    if (name === 'transcript') caller.turn(payload)
-    if (name === 'interrupted') caller.spokeOver()
-    if (name === 'delegate') {
-      stored.push(['asked', caller.text() || payload.question])
-      caller.asked()
-    }
-  })
+  let clock = 0
+  const state = { now: () => clock }
+  const feed = (event, at) => {
+    clock = at
+    applyLiveServerEvent(event, state, (name, payload) => {
+      if (name === 'transcript') caller.turn(payload)
+      if (name === 'delegate') {
+        stored.push(['asked', caller.text() || payload.question])
+        caller.asked()
+      }
+    })
+  }
 
-  feed({ type: 'session.input_transcript.delta', delta: 'Ich habe ein Dokument namens Änderungsauftrag' })
-  feed({ type: 'session.input_transcript.done', transcript: 'Ich habe ein Dokument namens Änderungsauftrag' })
-  feed({ type: 'session.input_transcript.delta', delta: ', kannst du nachschauen?' })
-  feed({ type: 'session.input_transcript.done', transcript: ', kannst du nachschauen?' })
+  // GPT-Live sends deltas only: no transcript-done and no interrupted event.
+  feed({ type: 'session.input_transcript.delta', delta: 'Ich habe ein Dokument namens Änderungsauftrag' }, 0)
+  feed({ type: 'session.input_transcript.delta', delta: ', kannst du nachschauen?' }, 900)
   assert.deepEqual(stored, [])
 
-  feed({ type: 'session.delegation.created', delegation: { id: 'd1', target: 'client', task: 'look' } })
-  feed({ type: 'session.output_transcript.delta', delta: 'Okay, ich schau kurz nach. Ja, das Dokument ist da' })
-  feed({ type: 'session.input_transcript.delta', delta: 'Okay, stopp' })
-  feed({ type: 'session.interrupted' })
-  feed({ type: 'session.input_transcript.done', transcript: 'Okay, stopp' })
-  feed({ type: 'session.input_transcript.delta', delta: ', stopp, stopp' })
-  feed({ type: 'session.input_transcript.done', transcript: ', stopp, stopp' })
-  feed({ type: 'session.output_transcript.delta', delta: 'Alles klar.' })
-  feed({ type: 'session.output_transcript.done', transcript: 'Alles klar.' })
+  feed({ type: 'session.delegation.created', delegation: { id: 'd1', target: 'client', task: 'look' } }, 1200)
+  feed({ type: 'session.output_transcript.delta', delta: 'Okay, ich schau kurz nach. Ja, das Dokument ist da' }, 3000)
+  feed({ type: 'session.input_transcript.delta', delta: 'Okay, stopp' }, 4000)
+  feed({ type: 'session.input_transcript.delta', delta: ', stopp, stopp' }, 4400)
+  feed({ type: 'session.output_transcript.delta', delta: 'Alles klar.' }, 6500)
+  feed({ type: 'session.closed' }, 7000)
 
   const whole = 'Ich habe ein Dokument namens Änderungsauftrag, kannst du nachschauen?'
   assert.deepEqual(stored, [

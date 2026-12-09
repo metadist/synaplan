@@ -84,13 +84,45 @@ final class VoiceTranscriptWriterTest extends TestCase
     }
 
     /**
+     * A typed message is never folded into a spoken turn that happens to
+     * read the same, and one with only files still gets its row.
+     */
+    public function testATypedMessageIsItsOwnRowEvenWithoutText(): void
+    {
+        $spoken = (new Message())->setUserId(4)->setDirection('IN')->setText('Hello');
+        $spoken->setMeta('voice_session_id', '77');
+
+        [$writer, $em] = $this->writer([$spoken]);
+        $em->expects($this->exactly(2))->method('persist');
+
+        $typed = $writer->recordTyped($this->session(), 'Hello');
+        self::assertNotNull($typed);
+        self::assertNotSame($spoken, $typed);
+        self::assertSame('IN', $typed->getDirection());
+        self::assertSame('1', $typed->getMeta('voice_typed'));
+        self::assertSame('live_voice', $typed->getMeta('source'));
+
+        $filesOnly = $writer->recordTyped($this->session(), '');
+        self::assertNotNull($filesOnly);
+        self::assertSame('', $filesOnly->getText());
+    }
+
+    public function testATypedMessageIsNotStoredInAChatOfSomebodyElse(): void
+    {
+        [$writer, $em] = $this->writer([], null, 9);
+        $em->expects($this->never())->method('persist');
+
+        self::assertNull($writer->recordTyped($this->session(), 'Hello'));
+    }
+
+    /**
      * @param list<Message> $recent newest first
      *
      * @return array{0: VoiceTranscriptWriter, 1: EntityManagerInterface&\PHPUnit\Framework\MockObject\MockObject}
      */
-    private function writer(array $recent, ?ChatTitleService $titles = null): array
+    private function writer(array $recent, ?ChatTitleService $titles = null, int $chatOwner = 4): array
     {
-        $chat = (new Chat())->setUserId(4);
+        $chat = (new Chat())->setUserId($chatOwner);
         $this->setId($chat, 12);
         $user = (new User())->setMail('ada@synaplan.internal');
         $this->setId($user, 4);
