@@ -210,7 +210,7 @@ Retired via the registry (`ModelCatalog::RETIREMENTS`, no migration): the catalo
 
 ### TrustedTokens DeepSeek V4 Flash 0731 and V4 Pro shutdown (2026-09-17)
 
-TrustedTokens dropped the remaining DeepSeek V4 ids (`deepseek-ai/DeepSeek-V4-Flash-0731` and `deepseek-ai/DeepSeek-V4-Pro-0813`). The hourly health check confirmed both Gone (provider catalog 404/400) at 2026-09-17 12:16 UTC. No same-family DeepSeek V4 replacement remains on TrustedTokens; GLM-5.3-Flash matches the Flash price ($0.15 / $0.30), GLM-5.3 is the remaining TrustedTokens flagship.
+TrustedTokens dropped the remaining DeepSeek V4 ids (`deepseek-ai/DeepSeek-V4-Flash-0731` and `deepseek-ai/DeepSeek-V4-Pro-0813`). The hourly health check confirmed both Gone (provider catalog 404/400) at 2026-09-17 12:16 UTC. No same-family DeepSeek V4 replacement remains on TrustedTokens; GLM-5.3-Flash matched the Flash list price at the time (0.15 / 0.30), GLM-5.3 is the remaining TrustedTokens flagship.
 
 | BID | Model | `providerId` | Successor |
 | --- | ----- | ------------ | --------- |
@@ -221,7 +221,7 @@ Retired via the registry (`ModelCatalog::RETIREMENTS`, no migration): the catalo
 
 ### TrustedTokens GLM-5.2 shutdown (2026-11-26)
 
-TrustedTokens no longer serves `zai-org/GLM-5.2`. GLM-5.3 is the same family on the same provider and key, at the same price ($1.50 / $4.50, cache $0.30), with reasoning and tools and a larger context window (1M vs 230k).
+TrustedTokens no longer serves `zai-org/GLM-5.2`. GLM-5.3 is the same family on the same provider and key, at the same list price (€1.50 / €4.50, cache €0.30), with reasoning and tools and a larger context window (1M vs 230k).
 
 | BID | Model | `providerId` | Successor |
 | --- | ----- | ------------ | --------- |
@@ -335,7 +335,7 @@ Retired ahead of the redirect, via the registry, no migration. A stored binding 
 - DeepInfra (Kimi partner we pin): https://deepinfra.com/pricing
 - Kimi direct: https://platform.kimi.ai/docs/pricing/chat
 - Jina (JSON catalog, `pricing.prompt` is USD per token — multiply by 1e6): https://api.jina.ai/v1/models · marketing page https://jina.ai/reranker/
-- TrustedTokens (JSON catalog, not the JS marketing page): https://trustedtokens.eu/api/billing/models · docs https://trustedtokens.eu/docs/
+- TrustedTokens (JSON catalog, EUR per token; the rendered list is https://trustedtokens.eu/models): https://trustedtokens.eu/api/public/models · docs https://trustedtokens.eu/docs/
 - A2Agent (models page; `GET /v1/models` is key-gated and answers `401`; not in LiteLLM): https://a2agent.me/models · https://a2agent.me/pricing
 - xAI: https://docs.x.ai/developers/pricing · models https://docs.x.ai/developers/models
 - Cerebras: https://inference-docs.cerebras.ai/models/overview · caching https://inference-docs.cerebras.ai/capabilities/prompt-caching
@@ -359,7 +359,7 @@ Per-provider blocks in `ModelCatalog.php`. Status:
 | Higgsfield | ⚠️ NOT publicly verifiable — see below | dashboard only |
 | **Mistral** | ✅ verified 2026-09-24 (cached-input rates added) | https://mistral.ai/pricing/api/ · https://docs.mistral.ai/inference/pricing |
 | **Cloudflare** | ✅ verified 2026-07-13 — all correct | https://developers.cloudflare.com/workers-ai/platform/pricing/ |
-| **TrustedTokens** | ✅ verified 2026-09-17 (V4 Flash, Flash-0731 and V4 Pro retired) | https://trustedtokens.eu/api/billing/models |
+| **TrustedTokens** | ✅ prices verified 2026-12-09 (EUR list converted to USD at 1.1165; GLM-5.3-Flash raised to the published rate) | https://trustedtokens.eu/api/public/models |
 | **A2Agent** | ✅ verified 2026-09-14 (public group rate) | https://a2agent.me/models |
 | **Meta** | ✅ verified 2026-10-13 (Spark, Wonder, Image, Voice Transcribe) | https://dev.meta.ai/docs/pricing-rate-limits |
 | **Cerebras** | ✅ verified 2026-10-03 (pay-as-you-go; matches LiteLLM) | https://inference-docs.cerebras.ai/models/overview |
@@ -403,23 +403,23 @@ The **> 200k long-context tier doubles the whole request**, so it lives in `Mode
 - **Live speech-to-speech is a catalog capability, not a chat model.** `gpt-live-1` (BID 389) and `gpt-live-1.1` (BID 459) are `pricing_mode: per_second` at $0.05/min active and $0.02/min on standby (`standby_price_in`, same unit as `priceIn`). The sidecar opens GPT-Live WebRTC sessions with `wake_policy: speech` and `idle_timeout_s: 30`: the session pauses after 30 s without a transcript and wakes when the person speaks. OpenAI's `usage.seconds` covers active time only (measured 2026-11-27: 119 s wall clock, 36 s paused, 88 s reported). The sidecar times the stretches between the sideband's `session.paused` and `session.resumed` and posts them as `standbySeconds`; `calculateVoiceLiveCost()` bills `seconds` at the active rate and `standbySeconds` on top at the standby rate. A session does not start paused. A transcript during a pause ends the stretch, and a second pause without a resume restarts it. Relay (WebSocket) sessions never pause. `gpt-realtime-2.1` (BID 391) and `gpt-realtime-2.1-mini` (BID 392) are `per_audio_token` (audio $32/$64 and $10/$20 per 1M, cached audio $0.40 and $0.30). `gemini-3.8-live` (BID 390) and `gemini-3.8-live-extended-thinking` (BID 393) are `per_audio_token` (audio $3 / $12 per 1M, text $0.75 / $4.50 per 1M). `grok-voice-3.0` (BID 394, display name Grok Voice 3) is `per_second` at $0.08/min plus `text_item_price` $0.004. xAI prices Grok Voice 3.0 the same as Grok Voice 2.0 ($0.08/min, $4.80/hr, plus $0.004 per text input; verified 2026-10-15 at https://docs.x.ai/developers/pricing). The row pins `grok-voice-3.0`; `grok-voice-latest` is an alias that moves. `CostCalculationService::calculateVoiceLiveCost()` prices the voice part. The chat model's answers are added onto the same `VOICE_LIVE` usage row and share the monthly cost budget. There is no minutes quota. The price sync does not auto-write `per_audio_token`.
 - **Embeddings and the server-side tools** (web search, X search, code execution) are intentionally not wired up: xAI publishes no price for `/v1/embeddings`, and without a price there can be no correct usage accounting.
 
-### TrustedTokens (verified 2026-09-17)
+### TrustedTokens (prices verified 2026-12-09)
 
-German sovereign OpenAI-compatible inference (`https://api.trustedtokens.eu/v1`). Per-token rates come from the public billing catalog (not the JS-rendered marketing page); subscription plans (€50 / €200 / €2,000) are prepaid usage credits that draw down against these rates. Catalog stores **USD per 1M tokens** (same unit as every other cloud provider). Cache-read rates are authored in `json.cache_read_price_per_1M`.
+German sovereign OpenAI-compatible inference (`https://api.trustedtokens.eu/v1`). Per-token rates come from the public model catalog (`/api/public/models`, EUR per token with no currency field; the rendered list at `/models` prints the same figures as `€ /1M`); subscription plans (€50 / €200 / €2,000) are prepaid usage credits that draw down against these rates. TrustedTokens publishes and bills **EUR**. The catalog stores **USD per 1M tokens** like every other cloud provider, so each row holds the euro figure times the ECB rate of 2026-11-06 (1 EUR = 1.1165 USD, the rate the Scaleway rows use), rounded to four decimals. A new or changed row is converted the same way; copying the euro figure undercharges by about 10%. Cache-read rates are authored in `json.cache_read_price_per_1M`.
 
-| BID | Model | Catalog in/out | Official (×1e6) | Context |
-| --- | ----- | -------------- | --------------- | ------- |
+| BID | Model | Catalog in/out (USD) | Official (EUR per 1M) | Context |
+| --- | ----- | -------------------- | --------------------- | ------- |
 | 309 | `zai-org/GLM-5.2` | retired 2026-11-26 — see [TrustedTokens GLM-5.2 shutdown](#trustedtokens-glm-52-shutdown-2026-11-26) | — | — |
-| 331 | `zai-org/GLM-5.3` | $1.50 / $4.50 | $1.50 / $4.50 (cache $0.30) | 1M |
-| 332 / 333 | `zai-org/GLM-5.3-Flash` (chat + vision) | $0.15 / $0.30 | $0.15 / $0.30 (cache $0.03) | 1M |
-| 334 | `tngtech/DeepSeek-TNG-R1T2-Chimera` | $1.00 / $3.00 | $1.00 / $3.00 (cache $0.20) | 164k |
+| 331 | `zai-org/GLM-5.3` | $1.6748 / $5.0243 (cache $0.3350) | €1.50 / €4.50 (cache €0.30) | 1M |
+| 332 / 333 | `zai-org/GLM-5.3-Flash` (chat + vision) | $0.3350 / $0.6699 (cache $0.0670) | €0.30 / €0.60 (cache €0.06) | 1M |
+| 334 | `tngtech/DeepSeek-TNG-R1T2-Chimera` | $1.1165 / $3.3495 (cache $0.2233) | €1.00 / €3.00 (cache €0.20) | 164k |
 | 335 | `deepseek-ai/DeepSeek-V4-Flash` | retired 2026-09-08 — see [TrustedTokens DeepSeek V4 Flash shutdown](#trustedtokens-deepseek-v4-flash-shutdown-2026-09-08) | — | — |
 | 336 | `deepseek-ai/DeepSeek-V4-Flash-0731` | retired 2026-09-17 — see [TrustedTokens DeepSeek V4 Flash 0731 and V4 Pro shutdown](#trustedtokens-deepseek-v4-flash-0731-and-v4-pro-shutdown-2026-09-17) | — | — |
 | 337 | `deepseek-ai/DeepSeek-V4-Pro-0813` | retired 2026-09-17 — see [TrustedTokens DeepSeek V4 Flash 0731 and V4 Pro shutdown](#trustedtokens-deepseek-v4-flash-0731-and-v4-pro-shutdown-2026-09-17) | — | — |
-| 310 / 311 | `Qwen/Qwen3.6-35B-A3B-FP8` (chat + vision) | $0.25 / $1.50 | $0.25 / $1.50 (cache $0.05) | 262k |
-| 312 | `openai/gpt-oss-120b` | $0.15 / $0.60 | $0.15 / $0.60 (cache $0.05) | 131k |
+| 310 / 311 | `Qwen/Qwen3.6-35B-A3B-FP8` (chat + vision) | $0.2791 / $1.6748 (cache $0.0558) | €0.25 / €1.50 (cache €0.05) | 262k |
+| 312 | `openai/gpt-oss-120b` | $0.1675 / $0.6699 (cache $0.0558) | €0.15 / €0.60 (cache €0.05) | 131k |
 
-Not in LiteLLM → lands in the sync's `unmatched` bucket; re-verify via `curl https://trustedtokens.eu/api/billing/models`. New BIDs land on existing installs through `ModelSeeder` (`app:seed` on container start) — no data migration is required for additive catalog rows.
+Not in LiteLLM → lands in the sync's `unmatched` bucket; re-verify via `curl https://trustedtokens.eu/api/public/models` (`providers[].pricing`, EUR per token). New BIDs land on existing installs through `ModelSeeder` (`app:seed` on container start) — no data migration is required for additive catalog rows.
 
 ### A2Agent (verified 2026-09-14)
 
@@ -590,6 +590,8 @@ Since the check is daily, the *absence* of a Discord post is itself a signal: th
 Two traps that already cost a broken run: the report file is written under `backend/` (the check step's `working-directory`), so any step reading it must set the same `working-directory` or use the explicit `backend/` prefix — otherwise `cat drift-report.txt` fails with `No such file or directory` and the step dies under `bash -e`. And the drift step sets `COLUMNS: 120` because Symfony's `Terminal` reads that variable while `SymfonyStyle` caps a block at its own `MAX_LINE_LENGTH` of 120: without it the report wraps at the CI default of 80 and the counter block breaks mid-sentence. 120 is the ceiling — the counter line is longer than that and will always occupy two lines, which is why the workflow extracts it as a block instead of grepping for one line.
 
 You can run the same check locally: `docker compose exec -T backend php bin/console app:sync-model-prices --dry-run --fail-on-drift; echo $?` (0 = no drift, 2 = drift).
+
+> Resolved drift (2026-12-09, manual verification): TrustedTokens is not in LiteLLM, so the daily check cannot see these rows. **TrustedTokens (BIDs 310, 311, 312, 331, 332, 333, 334) — the catalog held the provider's euro figures as dollars, and GLM-5.3-Flash at an earlier list.** [`/api/public/models`](https://trustedtokens.eu/api/public/models) and the rendered [model list](https://trustedtokens.eu/models) publish **EUR per 1M tokens** (input / output / cached, read 2026-12-09): Qwen3.6-35B-A3B-FP8 **€0.25 / €1.50 / €0.05**, gpt-oss-120b **€0.15 / €0.60 / €0.05**, GLM-5.3 **€1.50 / €4.50 / €0.30**, GLM-5.3-Flash **€0.30 / €0.60 / €0.06**, DeepSeek-TNG-R1T2-Chimera **€1.00 / €3.00 / €0.20**. The catalog carried those figures unconverted since the rows were added (2026-07-27 and 2026-08-29), and GLM-5.3-Flash (BIDs 332 / 333) still at **0.15 / 0.30 / cached 0.03**, the list verified on 2026-09-17; the day TrustedTokens raised it is not known. Each row now holds the euro figure times the ECB rate of 2026-11-06 (1 EUR = 1.1165 USD), the rate the Scaleway rows use: **0.2791 / 1.6748 / 0.0558**, **0.1675 / 0.6699 / 0.0558**, **1.6748 / 5.0243 / 0.3350**, **0.3350 / 0.6699 / 0.0670** and **1.1165 / 3.3495 / 0.2233**. Direction: **undercharge** in catalog dollars, about 10% on five rows and 55% on GLM-5.3-Flash, where the old figure was also below the provider's euro rate. Raised in `ModelCatalog.php` and rolled out by `Version20261209170000`. A row an operator edited keeps the operator's values, as with every catalog change. The old source `https://trustedtokens.eu/api/billing/models` answers `404`; the links in this file point to `/api/public/models`.
 
 > Resolved drift (2026-12-09, #3332): the daily check flagged the three Groq gpt-oss rows and GPT-5.6 Sol. **Groq gpt-oss (BIDs 75, 76, 220): the provider raised the price, and the catalog was low.** The model pages ([gpt-oss-20b](https://console.groq.com/docs/model/openai/gpt-oss-20b), [gpt-oss-120b](https://console.groq.com/docs/model/openai/gpt-oss-120b), read 2026-12-09) list gpt-oss-20b at **$0.17 in / $0.09 cached / $0.36 out** per 1M (catalog 0.075 / 0.30, no cached rate) and gpt-oss-120b at **$0.33 / $0.17 cached / $0.71** (catalog 0.15 / 0.60). LiteLLM agrees on in and out. For the 120b cache it stores 0.165, half the input rate. Groq prints two decimals, so 0.165 may be the unrounded rate. The catalog bills the published $0.17, and `groq:openai/gpt-oss-120b` pins LiteLLM's cache read at 0.165. Direction: **undercharge**, by about 55% on input and 15–17% on output, since Groq moved the price (first flagged 2026-12-05; the 2026-12-03 run still matched). Raised in `ModelCatalog.php` and rolled out by `Version20261209150000`. That migration also catches chat rows 75 and 76 as `Version20260902120000` left them: it appended `features: ["tool_use"]` with a raw `JSON_SET` and kept the old fingerprint, so `ModelSeeder` took both rows for admin edits and never updated them again (76 still had the meta of its first seed). It also corrects a row a price sync already wrote, whether the sync stamped it or, on a frozen row, could not. Billing reads price history before the model row, so the migration closes an open sync or migration interval at another rate and opens the catalog rate; an open admin interval keeps the row and its history as the operator left them. The same append froze every other chat row in that migration's list. `Version20261209160000` hands those rows back to the seeder: where undoing the append reproduces the stored fingerprint, it refreshes the fingerprint, and the next seed applies the catalog. **GPT-5.6 Sol (BIDs 251/252): a retired row is not a price we bill.** Both rows were retired on 2026-11-27 and left the catalog, so `isFullyRetired()` no longer recognised them, and the check compared their old price and long-context tier with LiteLLM. Calls to a retired id go to its successor, so the check now skips every row with `BRETIREDON` set. No price changed for these two rows.
 
