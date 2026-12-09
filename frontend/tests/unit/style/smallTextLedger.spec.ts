@@ -28,7 +28,12 @@ import { afterAll, describe, expect, it } from 'vitest'
  * `docker compose exec -T -e UPDATE_SMALL_TEXT_LEDGER=1 frontend npx vitest run tests/unit/style/smallTextLedger.spec.ts`
  */
 
-const SMALL_TEXT = /(?<![\w:/-])(?:[\w-]+:)*text-\[(?:9|10)px\](?![\w/-])/g
+/**
+ * The size utility itself, whatever variant comes before it (`sm:`,
+ * `group-hover/f:`, `[&>span]:`) and with or without a line height after it
+ * (`text-[10px]/4`, `text-[10px]/[14px]`).
+ */
+const SMALL_TEXT = /(?<![\w-])text-\[(?:9|10)px\](?:\/(?:[\w.]+|\[[^\]\s]+\]))?(?![\w/[-])/g
 const SOURCE_EXTENSIONS = ['.ts', '.vue']
 const EXCLUDED_DIRECTORIES = ['src/generated']
 const FRONTEND_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
@@ -88,11 +93,16 @@ describe('small text ledger', () => {
     const root = mkdtempSync(join(tmpdir(), 'small-text-ledger-'))
     afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-    it('counts 9 px and 10 px with any variant and skips the floor, larger sizes and generated code', () => {
+    it('counts 9 px and 10 px with any variant or line height and skips the floor, larger sizes and generated code', () => {
       write(
         root,
         'src/Small.vue',
         `<span class="text-[10px] sm:text-[9px] md:hover:text-[10px]">x</span>`
+      )
+      write(
+        root,
+        'src/Variants.vue',
+        `<span class="group-hover/f:text-[10px] [&>span]:text-[9px] text-[10px]/4 text-[9px]/[14px] text-[10px]!">x</span>`
       )
       write(root, 'src/small.ts', `export const size = 'text-[10px]'`)
       write(
@@ -107,6 +117,7 @@ describe('small text ledger', () => {
 
       expect(scanSmallText(root).files).toEqual({
         'src/Small.vue': 3,
+        'src/Variants.vue': 5,
         'src/small.ts': 1,
       })
     })
