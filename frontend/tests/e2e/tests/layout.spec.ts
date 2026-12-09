@@ -136,12 +136,14 @@ test.describe('@ci @layout UI guard — chat surface', () => {
     expect(await sections.count(), 'more section renders section rows').toBeGreaterThanOrEqual(2)
     await expect(sheet.locator(NAV.mobileMoreAccountSection)).toBeVisible()
 
-    // Accordion: tapping Manage expands three groups; Apps reveals the directory.
+    // Accordion: tapping Manage expands four groups (Agents, Automations,
+    // Settings, Apps); Apps reveals the directory.
     await sheet.locator(NAV.mobileMoreManage).click()
     await expect(sheet.locator(NAV.mobileMoreGroup('assistants'))).toBeVisible({
       timeout: TIMEOUTS.SHORT,
     })
     await expect(sheet.locator(NAV.mobileMoreGroup('automations'))).toBeVisible()
+    await expect(sheet.locator(NAV.mobileMoreGroup('settings'))).toBeVisible()
     await expect(sheet.locator(NAV.mobileMoreGroup('apps'))).toBeVisible()
     await sheet.locator(NAV.mobileMoreGroup('apps')).click()
     await expect(sheet.locator(NAV.mobileMoreApps)).toBeVisible({

@@ -74,6 +74,7 @@ const navMessages = {
     manageDescription: 'Manage',
     groupAssistants: 'Agents',
     groupAutomations: 'Automations',
+    groupSettings: 'Settings',
     groupTools: 'Tools',
     channels: 'Channels',
     connections: 'Connections',
@@ -213,15 +214,16 @@ describe('useNavItems rail', () => {
       groupKey?: string
     }>
     expect(children.map((child) => child.key)).toEqual([
-      'ai-models',
       'saved-prompts',
       'saved-tasks',
+      'ai-models',
       'apps',
       'chat-widget',
     ])
     expect(groupNavChildren(children).map((group) => group.key)).toEqual([
       'assistants',
       'automations',
+      'settings',
       'apps',
     ])
     expect(children.find((child) => child.key === 'saved-prompts')?.label).toBe('Shortcuts')
@@ -240,7 +242,7 @@ describe('useNavItems rail', () => {
     expect(childKeys).not.toContain('saved-tasks')
     expect(
       new Set((manage?.children ?? []).map((child: { groupKey?: string }) => child.groupKey))
-    ).toEqual(new Set(['assistants', 'apps']))
+    ).toEqual(new Set(['assistants', 'settings', 'apps']))
   })
 
   it('shows Approvals under Automations at /approvals when the flag is on', () => {
@@ -253,14 +255,29 @@ describe('useNavItems rail', () => {
     expect(child?.groupKey).toBe('automations')
   })
 
-  it('lists AI settings first and Agents when the flag is on', () => {
+  it('lists Agents first and AI settings in a Settings group of its own when the flag is on', () => {
     runtimeFeatures.agentsEnabled = true
     const wrapper = mountNav({ email: 'user@test.com', level: 'PRO' })
     const manage = wrapper.vm.navItems.find((item: { key: string }) => item.key === 'manage')
-    const children = (manage?.children ?? []) as Array<{ key: string; path: string }>
-    expect(children[0]?.key).toBe('ai-models')
-    expect(children[0]?.path).toBe('/ai/models')
-    expect(children.find((child) => child.key === 'assistants')?.path).toBe('/ai/agents')
+    const children = (manage?.children ?? []) as Array<{
+      key: string
+      path: string
+      label: string
+      group?: string
+      groupKey?: string
+    }>
+    expect(children.slice(0, 2).map((child) => child.key)).toEqual(['assistants', 'saved-prompts'])
+    expect(children[0]?.path).toBe('/ai/agents')
+    const aiSettings = children.find((child) => child.key === 'ai-models')
+    expect(aiSettings?.path).toBe('/ai/models')
+    expect(aiSettings?.groupKey).toBe('settings')
+    expect(aiSettings?.group).toBe('Settings')
+    expect(groupNavChildren(children).map((group) => group.key)).toEqual([
+      'assistants',
+      'automations',
+      'settings',
+      'apps',
+    ])
   })
 
   it('keeps All apps highlighted on the connected filter and on an app page', () => {

@@ -1,6 +1,6 @@
 import { defineComponent } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useNavSections } from '@/composables/useNavSections'
@@ -69,6 +69,26 @@ describe('useNavSections', () => {
     expect(wrapper.vm.sectionKeyForPath('/channels/approvals')).toBe('assistants')
     expect(wrapper.vm.sectionKeyForPath('/admin/people')).toBe('operate')
     expect(wrapper.vm.sectionKeyForPath('/profile')).toBeNull()
+  })
+
+  it('ends the Agents panel with AI settings in a Settings group, and its rail button opens an agent page', async () => {
+    localStorage.clear()
+    const onSettings = mountSections({ email: 'user@test.com', level: 'PRO' })
+    await onSettings.vm.$router.push('/ai/models')
+    const groups = onSettings.vm.activeGroups as Array<{
+      key: string | null
+      items: Array<{ key: string }>
+    }>
+    expect(groups[0]?.key).toBe('assistants')
+    expect(groups.at(-1)?.key).toBe('settings')
+    expect(groups.at(-1)?.items.map((item) => item.key)).toEqual(['ai-models'])
+
+    localStorage.clear()
+    const fromChat = mountSections({ email: 'user@test.com', level: 'PRO' })
+    await fromChat.vm.$router.push('/')
+    await fromChat.vm.selectSection('assistants')
+    await flushPromises()
+    expect(['/ai/agents', '/prompts']).toContain(fromChat.vm.$router.currentRoute.value.path)
   })
 
   it('puts the apps under Apps and tasks, approvals and shortcuts under Agents', () => {
