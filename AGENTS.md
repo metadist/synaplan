@@ -120,10 +120,11 @@ changed paths (`scripts/ci-change-scope.mjs`, modes at the top of
 does not list. An application change runs everything: lint, PHPStan,
 deptrac, PHPUnit, Vitest, vue-tsc, the root tests, Semgrep, and every
 Playwright project (chromium shards, mobile, Firefox, OIDC, Ollama,
-minimal). Two kinds of pull request run less, and their green check says
-only that those jobs passed: docs only (`docs/`, root Markdown, `LICENSE`)
-runs the guards, lint, Semgrep, the templates and the tooling tests;
-deployment catalog pins only run the templates and lint.
+minimal). Two kinds of pull request run only the jobs every mode
+requires (the guards, lint, Semgrep, the deployment templates, and the
+release tooling tests): docs only (`docs/`, root Markdown, `LICENSE`) and
+deployment catalog pins only. Their green check says only that those jobs
+passed.
 
 Do not run the full suite locally and then wait for it again on GitHub.
 Write the change the way CI expects it, check what you changed, and push
