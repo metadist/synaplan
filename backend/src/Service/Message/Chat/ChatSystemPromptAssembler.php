@@ -10,23 +10,29 @@ use App\Service\Project\ProjectTurnContext;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\ChatSystemPromptBuilder;
 use App\Service\Prompt\LanguageDirectiveBuilder;
+use App\Service\Prompt\TurnContextBlock;
 use App\Service\Runtime\RuntimeProfile;
 use Psr\Log\LoggerInterface;
 
 /**
- * Puts the system prompt of a chat turn together, section by section.
+ * Puts the prompt of a chat turn together, in two parts.
  *
- * Every channel opens the same way: the assistant or topic prompt with its
- * platform hints, then the knowledge base, memories, feedback, digests and
- * the rolling conversation summary. Every channel closes with the person's
- * situation: language, country, local time and, per topic, the images a
- * document may embed or the picture being edited.
+ * The system prompt holds what stays put for the whole conversation: the
+ * assistant or topic prompt with its platform hints, the project's
+ * instructions, the rolling conversation summary, the language, the mode
+ * rules and the person's country. It is byte-identical from turn to turn,
+ * so a provider cache keeps it and the thread behind it.
  *
- * In between, the channels differ on purpose. Only the web chat carries
- * live widget API data and the continuation and voice-mode rules; only a
- * question from the live voice carries the spoken-answer rule. Web results
- * and a quoted excerpt join the system role last; for a model without a
- * system role they stay in the user turn.
+ * The turn context holds what the system looked up for this one message:
+ * the clock, the knowledge base, memories, feedback, digests, plugin and
+ * widget API data, fetched pages, the conversation's files, the note on an
+ * unread connected folder, a quoted excerpt and web results. It is marked
+ * as data and goes at the start of the current user turn
+ * ({@see TurnContextBlock}).
+ *
+ * The channels differ on purpose. Only the web chat carries live widget API
+ * data and the continuation and voice-mode rules; only a question from the
+ * live voice carries the spoken-answer rule.
  */
 final readonly class ChatSystemPromptAssembler
 {
@@ -56,49 +62,24 @@ final readonly class ChatSystemPromptAssembler
     public function forBufferedTurn(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): ChatSystemPrompt
     {
         ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback);
-
-        $prompt = $this->sections->appendPluginContext($prompt, $turn->message, $turn->classification, [
-            'channel' => $turn->classification['source'] ?? null,
-        ]);
-
-        $urlContent = $turn->classification['url_content'] ?? null;
-        if (is_string($urlContent) && '' !== $urlContent) {
-            $prompt .= "\n\n".$urlContent;
-            $this->logger->info('ChatHandler: URL content appended to system prompt', [
-                'url_content_length' => strlen($urlContent),
-            ]);
-        }
-
-        $prompt .= $this->sections->conversationFileContext($turn->message, $turn->thread);
-        $prompt .= $this->sections->connectedFolderReadHonesty($turn->message, $turn->thread);
         $languageDirective = self::languageDirective($turn->language());
-        $prompt .= $languageDirective;
-        $prompt .= $this->situation($turn, $options);
-
+        $prompt .= $languageDirective.$this->situation($turn, $options);
         if ($turn->isLiveVoice()) {
             $prompt .= self::LIVE_VOICE_REPLY_RULE;
         }
 
-        [$prompt, $fallback] = $this->systemRole($prompt, $model);
+        $sections = $this->lookedUp($turn, $options);
+        $sections[] = $this->sections->pluginContext($turn->message, $turn->classification, [
+            'channel' => $turn->classification['source'] ?? null,
+        ]);
+        $sections[] = $this->linkedPages($turn);
+        $sections[] = $this->sections->conversationFileContext($turn->message, $turn->thread);
+        $sections[] = $this->sections->connectedFolderReadHonesty($turn->message, $turn->thread);
+        [$quote, $options] = $this->quote($options);
+        $sections[] = $quote;
+        $sections[] = $this->webSearch($turn->knowledge->webResults, $languageDirective, $turn->language());
 
-        $searchResults = $turn->knowledge->webResults;
-        if (null !== $prompt && is_array($searchResults) && !empty($searchResults['results'])) {
-            $prompt .= $this->webSearch($searchResults, $languageDirective, $turn->language());
-            $searchResults = null;
-        }
-        if (null !== $prompt && !empty($options[FreshInfoRequest::OPTION])) {
-            $prompt .= FreshInfoRequest::instruction(true === ($options[ProjectTurnContext::TURN_OPTION] ?? false));
-        }
-
-        if (null !== $prompt && !empty($options['quoted_text'])) {
-            $prompt .= ChatPromptBlocks::quotedReference($options);
-            $this->logger->info('ChatHandler: Quoted reference appended to system prompt (non-streaming)', [
-                'quoted_message_id' => $options['quoted_message_id'] ?? null,
-            ]);
-            unset($options['quoted_text'], $options['quoted_message_id']);
-        }
-
-        return new ChatSystemPrompt($prompt, $fallback, $docs, $options, $searchResults);
+        return $this->finish($prompt, $model, $docs, $options, $sections);
     }
 
     /**
@@ -109,77 +90,62 @@ final readonly class ChatSystemPromptAssembler
     public function forStreamedTurn(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): ChatSystemPrompt
     {
         ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback);
-
-        // Live API data from widget flow api-type responses.
-        $apiContext = $options['api_context'] ?? '';
-        if (is_string($apiContext) && '' !== $apiContext) {
-            $prompt .= "\n\n".$apiContext;
-            $this->logger->info('ChatHandler: API context appended to system prompt', [
-                'api_context_length' => \strlen($apiContext),
-            ]);
-        }
-
-        $prompt = $this->sections->appendPluginContext($prompt, $turn->message, $turn->classification, $options);
-
-        // Linked pages the processor read for this turn: without them a
-        // pasted link is fetched and then silently dropped before the model
-        // answers.
-        $urlContent = $turn->classification['url_content'] ?? null;
-        if (is_string($urlContent) && '' !== $urlContent) {
-            $prompt .= "\n\n".$urlContent;
-            $this->logger->info('ChatHandler: URL content appended to streaming system prompt', [
-                'url_content_length' => strlen($urlContent),
-            ]);
-        }
-
-        $prompt .= $this->sections->conversationFileContext($turn->message, $turn->thread);
-        $prompt .= $this->sections->connectedFolderReadHonesty($turn->message, $turn->thread);
         $languageDirective = self::languageDirective($turn->language());
         $prompt .= $languageDirective;
-
         if (!empty($options['is_continuation'])) {
             $prompt .= self::CONTINUATION_RULE;
         }
-
         // Spoken answers stay brief.
         if (!empty($options['voice_reply'])) {
             $prompt .= self::VOICE_MODE_RULE;
         }
-
         $prompt .= $this->situation($turn, $options);
 
-        [$prompt, $fallback] = $this->systemRole($prompt, $model);
+        $sections = $this->lookedUp($turn, $options);
+        $sections[] = $this->apiData($options);
+        $sections[] = $this->sections->pluginContext($turn->message, $turn->classification, $options);
+        $sections[] = $this->linkedPages($turn);
+        $sections[] = $this->sections->conversationFileContext($turn->message, $turn->thread);
+        $sections[] = $this->sections->connectedFolderReadHonesty($turn->message, $turn->thread);
+        [$quote, $options] = $this->quote($options);
+        $sections[] = $quote;
+        $searchResults = $options['search_results'] ?? null;
+        unset($options['search_results']);
+        $sections[] = $this->webSearch(is_array($searchResults) ? $searchResults : null, $languageDirective, $turn->language());
 
-        if (null !== $prompt && !empty($options['quoted_text'])) {
-            $prompt .= ChatPromptBlocks::quotedReference($options);
-            $this->logger->info('ChatHandler: Quoted reference appended to system prompt', [
-                'quoted_message_id' => $options['quoted_message_id'] ?? null,
-            ]);
-            unset($options['quoted_text'], $options['quoted_message_id']);
-        }
+        return $this->finish($prompt, $model, $docs, $options, $sections);
+    }
 
-        if (null !== $prompt && isset($options['search_results']) && !empty($options['search_results']['results'])) {
-            $prompt .= $this->webSearch($options['search_results'], $languageDirective, $turn->language());
-            unset($options['search_results']);
-        }
+    /**
+     * The rule that explains the turn context closes every system prompt, so
+     * a turn with a block and one without share the same prefix. The model
+     * may ask for the web only when the system role carries that rule.
+     *
+     * @param list<array{slug: string, title: string, url: string}> $docs
+     * @param array<string, mixed>                                  $options
+     * @param list<string>                                          $sections
+     */
+    private function finish(string $prompt, ChatModelChoice $model, array $docs, array $options, array $sections): ChatSystemPrompt
+    {
+        [$prompt, $fallback] = $this->systemRole($prompt.TurnContextBlock::systemRule(), $model);
         // The model may ask for the web when the sorter saw no need for it;
         // the processor sets the option only while it can still honour that.
         if (null !== $prompt && !empty($options[FreshInfoRequest::OPTION])) {
             $prompt .= FreshInfoRequest::instruction(true === ($options[ProjectTurnContext::TURN_OPTION] ?? false));
         }
 
-        return new ChatSystemPrompt($prompt, $fallback, $docs, $options);
+        return new ChatSystemPrompt($prompt, $fallback, $docs, $options, TurnContextBlock::render($sections));
     }
 
     /**
      * The sections every channel starts with, in this order: the assistant
-     * or topic prompt, platform hints, knowledge base, memories, feedback,
-     * digests and the conversation summary.
+     * or topic prompt, platform hints, the project's instructions and the
+     * conversation summary.
      *
      * The summary condenses the older turns of a long thread, so the topic
      * and the person's position survive while the verbatim thread stays
-     * inside the memory window. It sits in the system role so a model
-     * without one still gets it in the first user turn.
+     * inside the memory window. It changes only when the window slides, so
+     * it stays in the system role with the rest of the stable prompt.
      *
      * @param array<string, mixed> $options
      *
@@ -191,17 +157,6 @@ final readonly class ChatSystemPromptAssembler
         $prompt = $this->documents->withPdfExportHint($decorated['prompt'], $turn->topic());
         $prompt = $this->documents->withToolsHint($prompt, $turn->topic(), $model->modelId, $turn->message);
 
-        if (!empty($turn->knowledge->context)) {
-            $prompt .= $turn->knowledge->context;
-            if (!empty($turn->classification['slash_docs'])) {
-                $prompt .= ChatPromptBlocks::docsCitationInstruction();
-            }
-            $this->logger->info('ChatHandler: RAG context appended to system prompt', [
-                'topic' => $turn->topic(),
-                'rag_context_length' => strlen($turn->knowledge->context),
-            ]);
-        }
-
         $projectInstructions = $options['project_instructions'] ?? null;
         if (is_string($projectInstructions) && '' !== trim($projectInstructions)) {
             $prompt .= ChatPromptBlocks::projectInstructions(is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $projectInstructions);
@@ -209,33 +164,6 @@ final readonly class ChatSystemPromptAssembler
 
         if (ProjectMemoryWall::REASON === ($turn->personal->memories['requestDisableContext']['reason'] ?? null)) {
             $prompt .= ChatPromptBlocks::projectMemoryNote();
-        }
-
-        $memoriesContext = $turn->personal->memories['context'] ?? '';
-        if (!empty($memoriesContext)) {
-            $prompt .= $memoriesContext;
-            $this->logger->info('ChatHandler: Memories context appended to system prompt', [
-                'memories_count' => count($turn->personal->loadedMemories()),
-                'memories_context_length' => strlen($memoriesContext),
-            ]);
-        }
-
-        $feedbackContext = $turn->personal->feedback['context'] ?? '';
-        if (!empty($feedbackContext)) {
-            $prompt .= $feedbackContext;
-            $this->logger->info('ChatHandler: Feedback context appended to system prompt', [
-                'feedback_context_length' => strlen($feedbackContext),
-            ]);
-        }
-
-        // Deep-memory digests: references to key messages from older conversations.
-        $digestContext = $turn->personal->digests['context'] ?? '';
-        if (!empty($digestContext)) {
-            $prompt .= $digestContext;
-            $this->logger->info('ChatHandler: Digest context appended to system prompt', [
-                'digest_count' => count($turn->personal->digests['digests'] ?? []),
-                'digest_context_length' => strlen($digestContext),
-            ]);
         }
 
         $conversationSummary = $options['conversation_summary'] ?? '';
@@ -247,6 +175,113 @@ final readonly class ChatSystemPromptAssembler
         }
 
         return ['prompt' => $prompt, 'docs' => $decorated['docs']];
+    }
+
+    /**
+     * What every channel looks up for the message: the local time, then the
+     * knowledge base, memories, feedback and digests found for the question.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return list<string>
+     */
+    private function lookedUp(ChatTurn $turn, array $options): array
+    {
+        $sections = [$this->sections->timeContext($turn->personal->user, $options)];
+
+        $knowledge = $turn->knowledgeSection();
+        if ('' !== $knowledge) {
+            $sections[] = $knowledge;
+            $this->logger->info('ChatHandler: RAG context added to the turn context', [
+                'topic' => $turn->topic(),
+                'rag_context_length' => strlen($turn->knowledge->context),
+            ]);
+        }
+
+        $memories = (string) ($turn->personal->memories['context'] ?? '');
+        if ('' !== $memories) {
+            $sections[] = $memories;
+            $this->logger->info('ChatHandler: Memories added to the turn context', [
+                'memories_count' => count($turn->personal->loadedMemories()),
+                'memories_context_length' => strlen($memories),
+            ]);
+        }
+
+        $feedback = (string) ($turn->personal->feedback['context'] ?? '');
+        if ('' !== $feedback) {
+            $sections[] = $feedback;
+            $this->logger->info('ChatHandler: Feedback added to the turn context', [
+                'feedback_context_length' => strlen($feedback),
+            ]);
+        }
+
+        // Deep-memory digests: references to key messages from older conversations.
+        $digests = (string) ($turn->personal->digests['context'] ?? '');
+        if ('' !== $digests) {
+            $sections[] = $digests;
+            $this->logger->info('ChatHandler: Digests added to the turn context', [
+                'digest_count' => count($turn->personal->digests['digests'] ?? []),
+                'digest_context_length' => strlen($digests),
+            ]);
+        }
+
+        return $sections;
+    }
+
+    /**
+     * Live API data from widget flow api-type responses.
+     *
+     * @param array<string, mixed> $options
+     */
+    private function apiData(array $options): string
+    {
+        $apiContext = $options['api_context'] ?? '';
+        if (!is_string($apiContext) || '' === $apiContext) {
+            return '';
+        }
+        $this->logger->info('ChatHandler: API context added to the turn context', [
+            'api_context_length' => \strlen($apiContext),
+        ]);
+
+        return $apiContext;
+    }
+
+    /**
+     * Linked pages the processor read for this turn: without them a pasted
+     * link is fetched and then silently dropped before the model answers.
+     */
+    private function linkedPages(ChatTurn $turn): string
+    {
+        $urlContent = $turn->classification['url_content'] ?? null;
+        if (!is_string($urlContent) || '' === $urlContent) {
+            return '';
+        }
+        $this->logger->info('ChatHandler: URL content added to the turn context', [
+            'url_content_length' => strlen($urlContent),
+        ]);
+
+        return $urlContent;
+    }
+
+    /**
+     * The excerpt the person picked from an earlier message. It leaves the
+     * options, so it reaches the model once, inside the turn context.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function quote(array $options): array
+    {
+        $quote = ChatPromptBlocks::quotedReference($options);
+        if ('' !== $quote) {
+            $this->logger->info('ChatHandler: Quoted reference added to the turn context', [
+                'quoted_message_id' => $options['quoted_message_id'] ?? null,
+            ]);
+        }
+        unset($options['quoted_text'], $options['quoted_message_id']);
+
+        return [$quote, $options];
     }
 
     /**
@@ -278,17 +313,15 @@ final readonly class ChatSystemPromptAssembler
     }
 
     /**
-     * Country-only location (Cloudflare CF-IPCountry), the local time
-     * (profile timezone, then an unambiguous country, then the server), the
-     * images a document may embed (officemaker) and the picture this turn
-     * edits (mediamaker).
+     * Country-only location (Cloudflare CF-IPCountry), the images a document
+     * may embed (officemaker) and the picture this turn edits (mediamaker).
+     * The local time is looked up per message and goes to the turn context.
      *
      * @param array<string, mixed> $options
      */
     private function situation(ChatTurn $turn, array $options): string
     {
         return ChatPromptBlocks::locationContext($options)
-            .$this->sections->timeContext($turn->personal->user, $options)
             .$this->sections->documentImageContext($turn->message, $turn->thread, $turn->topic(), $options)
             .ChatPromptBlocks::mediaEditContext($turn->topic(), $options);
     }
@@ -310,16 +343,20 @@ final readonly class ChatSystemPromptAssembler
     }
 
     /**
-     * Web results belong to the system role: in the user turn the model
-     * attributes them to the person and the trust boundary blurs (prompt
-     * injection, #1067). The language directive follows again, because the
-     * English results block would otherwise steer the answer into English.
+     * Web results are data from the open web: inside the marked turn
+     * context they are never taken for the person's words (prompt
+     * injection, #1067). The
+     * language directive follows again, because the English results block
+     * would otherwise steer the answer into English.
      *
-     * @param array<string, mixed> $searchResults
+     * @param array<string, mixed>|null $searchResults
      */
-    private function webSearch(array $searchResults, string $languageDirective, string $language): string
+    private function webSearch(?array $searchResults, string $languageDirective, string $language): string
     {
-        $this->logger->info('ChatHandler: Web search context appended to system prompt', [
+        if (null === $searchResults || empty($searchResults['results'])) {
+            return '';
+        }
+        $this->logger->info('ChatHandler: Web search results added to the turn context', [
             'results_count' => count($searchResults['results']),
             'query' => $searchResults['query'] ?? '',
             'language' => $language,

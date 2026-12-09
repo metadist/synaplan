@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\AI\Provider\PromptCacheKey;
 use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
 use App\AI\ToolCalling\ToolCallingCapability;
@@ -36,6 +37,10 @@ final readonly class FacadeChatRunModel implements ChatRunModel
     {
         $provider = $state->provider ?? $this->models->getDefaultProvider($state->userId, 'chat');
         $options = ['provider' => $provider, 'usage_turn_id' => 'chat-run-'.$state->runId];
+        // The chat's key: each step resends the transcript and appends to it.
+        if ($state->chatId > 0) {
+            $options[PromptCacheKey::OPTION] = PromptCacheKey::forChat($state->chatId);
+        }
         if (null !== $maxTokens) {
             $options['max_tokens'] = $maxTokens;
         }

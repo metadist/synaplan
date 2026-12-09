@@ -39,6 +39,7 @@ use App\Service\ModelConfigService;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Prompt\ChatPromptBlocks;
+use App\Service\Prompt\TurnContextBlock;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Messenger\Envelope;
@@ -154,13 +155,19 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $block = ChatPromptBlocks::projectInstructions('Kitchen', 'Answer in metric units.');
         $knowledge = "\n\n[Sources]\nThe hob is 60 cm wide.";
         $turn = $this->chatTurn(new ChatKnowledge($knowledge));
-        $messages = [['role' => 'system', 'content' => 'You help.'.$knowledge.$block], ['role' => 'user', 'content' => 'How wide?']];
+        $context = TurnContextBlock::render(["## Current date and time\nToday.", $knowledge]);
+        $messages = [['role' => 'system', 'content' => 'You help.'.$block], ['role' => 'user', 'content' => TurnContextBlock::prependTo('How wide?', $context)]];
 
         $call = $this->turn('1', $project)->prepare($turn, $this->choice(), $messages, [], $this->options(['rag_group_key' => 'grp_p1', 'project_name' => 'Kitchen', 'project_instructions' => 'Answer in metric units.']));
 
         self::assertNotNull($call);
         self::assertSame('You help.', $call->basePrompt, 'a unit adds the project only while the chat is still in it');
+        $runTurn = (string) $call->transcript[0]['content'];
+        self::assertStringNotContainsString('The hob is 60 cm wide.', $runTurn, 'a unit searches the folder itself, and only while the chat is still in the project');
+        self::assertStringContainsString('Today.', $runTurn, 'the rest of the turn context stays');
+        self::assertStringEndsWith('How wide?', $runTurn);
         self::assertStringContainsString('metric', (string) $call->messages[0]['content'], 'the request itself still has the project');
+        self::assertStringContainsString('The hob is 60 cm wide.', (string) $call->messages[1]['content'], 'the first call still has the sources');
         self::assertContains('knowledge_search', array_map(static fn (array $tool): string => $tool['function']['name'], $call->aiOptions['tools']));
     }
 
