@@ -1,5 +1,5 @@
 import { ref, readonly } from 'vue'
-import { driver, type DriveStep, type PopoverDOM } from 'driver.js'
+import { driver, type DriveStep, type Driver, type PopoverDOM } from 'driver.js'
 import 'driver.js/dist/driver.css'
 import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -15,6 +15,9 @@ const LATER_TARGET_WAIT_MS = 1500
 
 const seen = ref<string[]>([])
 const activeTour = ref<string | null>(null)
+let activeDriver: Driver | null = null
+/** Raised whenever a tour's page is left; a start begun before that gives up. */
+let pageVisit = 0
 let loadedFor: 'guest' | number | null = null
 let loading: Promise<void> | null = null
 
@@ -191,6 +194,7 @@ function startTour(id: string): boolean {
 
   const finish = (): void => {
     activeTour.value = null
+    activeDriver = null
     void markSeen(id)
   }
 
@@ -235,8 +239,26 @@ function startTour(id: string): boolean {
       instance.destroy()
     },
   })
+  activeDriver = instance
   instance.drive()
   return true
+}
+
+/**
+ * Ends the tour of the page being left. A running tour closes as the close
+ * button closes it; its highlight would point at nothing and keep the next
+ * page dimmed. An automatic start still waiting for the account or for its
+ * targets gives up, so it cannot open on the next page instead.
+ */
+function endPageTour(): void {
+  pageVisit += 1
+  const instance = activeDriver
+  const id = activeTour.value
+  if (!instance || !id) return
+  activeTour.value = null
+  activeDriver = null
+  void markSeen(id)
+  instance.destroy()
 }
 
 /**
@@ -251,6 +273,8 @@ async function maybeAutoStart(id: string): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.webdriver) return
   const tour = getTour(id)
   if (!tour || activeTour.value) return
+  const visit = pageVisit
+  const pageLeft = (): boolean => visit !== pageVisit
   // Closed in this browser: do not wait for the account. A refresh must not
   // open the tour again while that save is still in flight or came back empty.
   if (readGuestSeen().includes(id)) {
@@ -258,14 +282,14 @@ async function maybeAutoStart(id: string): Promise<void> {
     return
   }
   await ensureLoaded()
-  if (alreadySeen(id)) return
+  if (pageLeft() || alreadySeen(id)) return
   const [firstTarget, ...laterTargets] = tour.steps.flatMap((step) =>
     step.target ? [step.target] : []
   )
   if (firstTarget && !(await waitForTarget(firstTarget))) return
-  if (alreadySeen(id) || activeTour.value) return
+  if (pageLeft() || alreadySeen(id) || activeTour.value) return
   await Promise.all(laterTargets.map((target) => waitForTarget(target, LATER_TARGET_WAIT_MS)))
-  if (firstTarget && !findTarget(firstTarget)) return
+  if (pageLeft() || (firstTarget && !findTarget(firstTarget))) return
   if (alreadySeen(id) || activeTour.value) return
   startTour(id)
 }
@@ -285,6 +309,7 @@ export function useTour() {
     seen: readonly(seen),
     activeTour: readonly(activeTour),
     startTour,
+    endPageTour,
     maybeAutoStart,
     hasTour,
     markSeen,
