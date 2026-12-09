@@ -301,6 +301,6 @@ describe('UsageStatistics', () => {
     await flushPromises()
 
     const budgetBar = wrapper.find('[data-testid="section-cost-budget"]')
-    expect(budgetBar.html()).toContain('bg-green-500')
+    expect(budgetBar.html()).toContain('bg-[var(--status-success)]')
   })
 })

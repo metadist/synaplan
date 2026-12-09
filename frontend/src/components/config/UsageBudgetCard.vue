@@ -24,10 +24,9 @@ const showTopup = computed(
 const formatDate = (timestamp: number) => formatDateStr(new Date(timestamp * 1000))
 
 const barClass = (percent: number) => {
-  if (percent >= 90) return 'bg-red-500'
-  if (percent >= 75) return 'bg-orange-500'
-  if (percent >= 50) return 'bg-yellow-500'
-  return 'bg-green-500'
+  if (percent >= 90) return 'bg-[var(--status-error)]'
+  if (percent >= 50) return 'bg-[var(--status-warning)]'
+  return 'bg-[var(--status-success)]'
 }
 
 async function startTopup(): Promise<void> {
@@ -64,12 +63,10 @@ async function startTopup(): Promise<void> {
 
       <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-4">
         <div
-          class="h-4 rounded-full transition-all flex items-center justify-center text-xs text-white font-medium"
+          class="h-4 rounded-full transition-all"
           :class="barClass(budget.percent)"
           :style="{ width: Math.min(Math.max(budget.percent, 2), 100) + '%' }"
-        >
-          <span v-if="budget.percent > 15">{{ budget.percent.toFixed(0) }}%</span>
-        </div>
+        />
       </div>
 
       <div class="text-xs txt-secondary text-left">
@@ -103,7 +100,7 @@ async function startTopup(): Promise<void> {
 
       <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-4">
         <div
-          class="h-4 rounded-full transition-all bg-green-500 flex items-center justify-center text-xs text-white font-medium"
+          class="h-4 rounded-full flex items-center justify-center text-xs font-medium bg-[var(--status-success-muted)] text-[var(--status-success-text)]"
           style="width: 100%"
         >
           {{ t('config.usage.costBudget.unlimited') }}
