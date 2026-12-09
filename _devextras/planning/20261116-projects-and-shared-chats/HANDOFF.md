@@ -56,6 +56,10 @@ order" below where they differ.
 - **Cost is not a gate** (#169), **and the loop has no limit of its own**
   (#170): no share per answer, no setting. Only the monthly budget stops a
   run, which then says so. PJ80 removes the share.
+- **No "Answer now" on a chat run** (#171, owner, 2026-12-09): the run
+  card has Stop only. Research keeps its own button.
+- **PJ8 is three pull requests:** the run by its id (API), the card,
+  then "Keep going". See the PJ8 brief in `04_sprints.md`.
 - **Watch:** with every provider on the loop, a model that calls no tools
   works through a tool protocol in text. Only the model's own reply is
   ever parsed for a call, never a file, a page or a tool result. PJ76 and
