@@ -22,14 +22,24 @@ use Doctrine\Migrations\AbstractMigration;
  * update ({@see Version20260907120000}). Writing the full catalog snapshot with
  * a matching fingerprint keeps the row under catalog management.
  *
- * Guarded the way ModelSeeder decides it may manage a row: only a row that
- * still holds the previous price and that no admin edited is written, so an
- * admin edit of any catalog-owned field keeps the whole row as the operator
- * left it. One seeded state the seeder misreads as an edit is accepted too: the
- * `tool_use` flag {@see Version20260902120000} appended to the chat rows 75 and
- * 76 without refreshing their fingerprint (see previousCatalogRow()). A row a
- * LiteLLM price sync already wrote is left to the seeder, which applies the new
- * catalog price because the catalog price changed since that sync.
+ * Guarded the way ModelSeeder decides it may manage a row, so an admin edit of
+ * any catalog-owned field keeps the whole row as the operator left it, and an
+ * open admin price-history interval keeps both the row and its history. Four
+ * states are written (see mayWrite()):
+ *
+ *   - the seeded row at the previous price;
+ *   - chat row 75 or 76 at the previous price, frozen by the `tool_use` flag
+ *     {@see Version20260902120000} appended without refreshing the fingerprint;
+ *   - a row a LiteLLM price sync stamped against an older catalog price, which
+ *     the seeder would overwrite as well;
+ *   - chat row 75 or 76 a price sync wrote after that freeze. The sync could
+ *     not stamp it, so it keeps its first-seed meta and LiteLLM's $0.165 cache
+ *     rate, and the seeder never updates it.
+ *
+ * Billing reads the open price-history interval before the model row. Once the
+ * row holds the corrected rate, an open interval the sync or a migration wrote
+ * at another rate is closed and the catalog rate opens. Earlier intervals stay
+ * as they were.
  *
  * Idempotent and Galera-safe: raw addSql, no Schema API access (see AGENTS.md —
  * the DBAL comparator throws on that cluster).
@@ -48,21 +58,46 @@ final class Version20261209150000 extends AbstractMigration
         220 => ['priceIn' => 0.15, 'priceOut' => 0.60],
     ];
 
+    /**
+     * The chat rows {@see Version20260902120000} appended `tool_use` to. BID 220
+     * is a memory row that migration never touched.
+     */
+    private const FROZEN_BY_TOOL_USE = [75, 76];
+
+    /** JSON keys a price sync writes next to the price columns. */
+    private const SYNC_PRICE_KEYS = ['pricing_mode', 'cache_read_price_per_1M', 'mode_prices'];
+
     public function getDescription(): string
     {
         return 'Raise Groq gpt-oss-20b (BID 75) to $0.17 / $0.09 cached / $0.36 and gpt-oss-120b (BIDs 76, 220) '
-            .'to $0.33 / $0.17 cached / $0.71, and refresh BJSON fingerprints (#3332).';
+            .'to $0.33 / $0.17 cached / $0.71, refresh BJSON fingerprints and move open price history (#3332).';
     }
 
     public function up(Schema $schema): void
     {
         foreach ($this->correctedRows() as $model) {
-            $read = $this->previousCatalogRow($model);
-            if (null === $read) {
+            $id = (int) $model['id'];
+            $row = $this->connection->fetchAssociative(
+                'SELECT BSERVICE, BNAME, BTAG, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BJSON FROM BMODELS WHERE BID = :id',
+                ['id' => $id],
+            );
+            if (false === $row) {
+                continue;
+            }
+            $open = $this->connection->fetchAllAssociative(
+                'SELECT BSOURCE, BPRICEIN, BPRICEOUT FROM BMODEL_PRICE_HISTORY WHERE BMODEL_ID = :id AND BVALID_TO IS NULL ORDER BY BVALID_FROM DESC',
+                ['id' => $id],
+            );
+            if (in_array('admin', array_column($open, 'BSOURCE'), true)) {
                 continue;
             }
 
-            $this->queueCatalogUpdate($model, $read);
+            if ($this->mayWrite($model, $row, $open)) {
+                $this->queueCatalogUpdate($model, $row);
+                $this->queueHistoryRepair($model, $this->storedJson($model));
+            } elseif ($this->holdsTheCorrectedRow($model, $row)) {
+                $this->queueHistoryRepair($model, (string) $row['BJSON']);
+            }
         }
     }
 
@@ -85,9 +120,6 @@ final class Version20261209150000 extends AbstractMigration
      */
     private function queueCatalogUpdate(array $model, array $read): void
     {
-        $json = $model['json'];
-        $json['__catalog_fingerprint'] = $this->fingerprint($model);
-
         $this->addSql(<<<'SQL'
             UPDATE BMODELS
                SET BSERVICE = :service,
@@ -124,7 +156,7 @@ final class Version20261209150000 extends AbstractMigration
             'outUnit' => $model['outUnit'],
             'quality' => $model['quality'],
             'rating' => $model['rating'],
-            'json' => json_encode($json, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR),
+            'json' => $this->storedJson($model),
             'id' => $model['id'],
             'prevService' => (string) $read['BSERVICE'],
             'prevName' => (string) $read['BNAME'],
@@ -141,43 +173,195 @@ final class Version20261209150000 extends AbstractMigration
     }
 
     /**
-     * The row still holds the previous catalog price and an admin has not
-     * edited it since it was seeded.
-     *
-     * Two seeded states count as unedited. Either the row hashes to its stored
-     * fingerprint and to the previous catalog snapshot, or it is a chat row
-     * {@see Version20260902120000} appended `features: ["tool_use"]` to without
-     * refreshing the fingerprint: then the fingerprint matches the row without
-     * that key. ModelSeeder took such a row for an admin edit and never updated
-     * it again, so BIDs 75 and 76 still carry the meta of their first seed.
+     * Billing reads the open price-history interval before the model row.
+     * Close an interval the sync or a migration left open at another rate and
+     * open the corrected rate. Both statements run only while BMODELS holds
+     * $bjson, so a row the guarded UPDATE skipped keeps its history as well.
+     * Earlier intervals stay as they were.
      *
      * @param array<string, mixed> $model corrected catalog row
-     *
-     * @return array<string, mixed>|null raw BMODELS row when it may be updated
+     * @param string               $bjson BMODELS.BJSON the corrected row holds
      */
-    private function previousCatalogRow(array $model): ?array
+    private function queueHistoryRepair(array $model, string $bjson): void
     {
-        $row = $this->connection->fetchAssociative(
-            'SELECT BSERVICE, BNAME, BTAG, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BJSON FROM BMODELS WHERE BID = :id',
-            ['id' => $model['id']],
+        $stale = <<<'SQL'
+            BMODEL_ID = :id
+               AND BVALID_TO IS NULL
+               AND BSOURCE <> 'admin'
+               AND NOT (BINUNIT = :inUnit
+                    AND BOUTUNIT = :outUnit
+                    AND ABS(BPRICEIN - :priceIn) < 0.000001
+                    AND ABS(BPRICEOUT - :priceOut) < 0.000001
+                    AND ABS(COALESCE(BCACHEPRICEIN, -1) - :cache) < 0.000001)
+               AND EXISTS (SELECT 1 FROM BMODELS m WHERE m.BID = :id AND m.BJSON = :json)
+            SQL;
+        $params = [
+            'id' => $model['id'],
+            'priceIn' => $model['priceIn'],
+            'priceOut' => $model['priceOut'],
+            'inUnit' => $model['inUnit'],
+            'outUnit' => $model['outUnit'],
+            'cache' => $model['json']['cache_read_price_per_1M'],
+            'json' => $bjson,
+            // The clock the app writes and bills price history with.
+            'now' => date('Y-m-d H:i:s'),
+        ];
+
+        $this->addSql(
+            'INSERT INTO BMODEL_PRICE_HISTORY (BMODEL_ID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BCACHEPRICEIN, BSOURCE, BVALID_FROM, BVALID_TO, BCREATED_AT) '
+            ."SELECT :id, :priceIn, :inUnit, :priceOut, :outUnit, :cache, 'catalog', :now, NULL, :now FROM BMODEL_PRICE_HISTORY WHERE "
+            .$stale.' LIMIT 1',
+            $params,
         );
-        if (false === $row) {
-            return null;
-        }
+        $this->addSql('UPDATE BMODEL_PRICE_HISTORY SET BVALID_TO = :now WHERE '.$stale, $params);
+    }
 
-        $old = self::PREVIOUS_PRICES[(int) $model['id']];
-        if (abs((float) $row['BPRICEIN'] - $old['priceIn']) >= 0.000001 || abs((float) $row['BPRICEOUT'] - $old['priceOut']) >= 0.000001) {
-            return null;
-        }
-
+    /**
+     * Whether the corrected snapshot may replace the row: one of the four
+     * states in the class comment. Anything else is an operator's row.
+     *
+     * @param array<string, mixed>       $model corrected catalog row
+     * @param array<string, mixed>       $row   raw BMODELS row
+     * @param list<array<string, mixed>> $open  open price-history intervals, newest first
+     */
+    private function mayWrite(array $model, array $row, array $open): bool
+    {
         $json = json_decode((string) $row['BJSON'], true);
         if (!is_array($json)) {
-            return null;
+            return false;
+        }
+        $stored = $json['__catalog_fingerprint'] ?? null;
+        unset($json['__catalog_fingerprint']);
+        $live = $this->shape($row, $json);
+        $current = $this->fingerprint($live);
+        $previous = $this->previousSnapshot($model);
+        $atPreviousPrice = $this->samePrice($live, $previous);
+
+        if (!is_string($stored) || $stored === $current) {
+            if ($atPreviousPrice && $current === $this->fingerprint($previous)) {
+                return true;
+            }
+
+            return is_string($stored) && $this->syncedAgainstAnOlderCatalog($model, $live, $previous);
+        }
+
+        if (!in_array((int) $model['id'], self::FROZEN_BY_TOOL_USE, true) || ['tool_use'] !== ($json['features'] ?? null)) {
+            return false;
+        }
+        $beforeToolUse = $live;
+        unset($beforeToolUse['json']['features']);
+        if ($atPreviousPrice) {
+            return $stored === $this->fingerprint($beforeToolUse);
+        }
+
+        return $this->syncedAfterToolUse($beforeToolUse, $previous, $stored, $open);
+    }
+
+    /**
+     * The sync stamped the row and nothing edited it since: the stamp still
+     * hashes to the stored fingerprint. Its snapshot holds an older catalog
+     * price, so the seeder would apply the corrected one as well.
+     *
+     * @param array<string, mixed> $model    corrected catalog row
+     * @param array<string, mixed> $live     the row in catalog shape
+     * @param array<string, mixed> $previous previous catalog snapshot
+     */
+    private function syncedAgainstAnOlderCatalog(array $model, array $live, array $previous): bool
+    {
+        $snapshot = $live['json']['__catalog_price_at_sync'] ?? null;
+        if ('litellm' !== ($live['json']['__price_owner'] ?? null) || !is_array($snapshot)) {
+            return false;
+        }
+        $sawTheCorrectedPrice = abs((float) ($snapshot['priceIn'] ?? -1) - $model['priceIn']) < 0.000001
+            && abs((float) ($snapshot['priceOut'] ?? -1) - $model['priceOut']) < 0.000001
+            && abs((float) ($snapshot['cache_read_price_per_1M'] ?? -1) - $model['json']['cache_read_price_per_1M']) < 0.000001;
+
+        return !$sawTheCorrectedPrice
+            && $this->fingerprint($this->withoutPrice($live)) === $this->fingerprint($this->withoutPrice($previous));
+    }
+
+    /**
+     * Chat row 75 or 76 a price sync wrote after the `tool_use` freeze. The
+     * newest open interval is the sync's, at the price the row holds, so no
+     * operator set that price. Without the sync's price and keys and without
+     * `features`, the row hashes to the fingerprint of its first seed.
+     *
+     * @param array<string, mixed>       $beforeToolUse the row in catalog shape, without `features`
+     * @param array<string, mixed>       $previous      previous catalog snapshot
+     * @param list<array<string, mixed>> $open          open price-history intervals, newest first
+     */
+    private function syncedAfterToolUse(array $beforeToolUse, array $previous, string $stored, array $open): bool
+    {
+        $latest = $open[0] ?? null;
+        if (null === $latest || 'litellm' !== $latest['BSOURCE']
+            || !$this->samePrice($beforeToolUse, ['priceIn' => (float) $latest['BPRICEIN'], 'priceOut' => (float) $latest['BPRICEOUT']])) {
+            return false;
+        }
+
+        $beforeSync = $beforeToolUse;
+        $beforeSync['priceIn'] = $previous['priceIn'];
+        $beforeSync['priceOut'] = $previous['priceOut'];
+        foreach (self::SYNC_PRICE_KEYS as $key) {
+            unset($beforeSync['json'][$key]);
+        }
+
+        return $stored === $this->fingerprint($beforeSync);
+    }
+
+    /**
+     * The row already holds the corrected snapshot, written by the seeder or
+     * an earlier run, and nothing edited it since.
+     *
+     * @param array<string, mixed> $model corrected catalog row
+     * @param array<string, mixed> $row   raw BMODELS row
+     */
+    private function holdsTheCorrectedRow(array $model, array $row): bool
+    {
+        $json = json_decode((string) $row['BJSON'], true);
+        if (!is_array($json)) {
+            return false;
         }
         $stored = $json['__catalog_fingerprint'] ?? null;
         unset($json['__catalog_fingerprint']);
 
-        $live = [
+        return $stored === $this->fingerprint($model) && $this->fingerprint($this->shape($row, $json)) === $stored;
+    }
+
+    /**
+     * @param array<string, mixed> $model corrected catalog row
+     *
+     * @return array<string, mixed>
+     */
+    private function previousSnapshot(array $model): array
+    {
+        $old = self::PREVIOUS_PRICES[(int) $model['id']];
+        $previous = $model;
+        $previous['priceIn'] = $old['priceIn'];
+        $previous['priceOut'] = $old['priceOut'];
+        unset($previous['json']['cache_read_price_per_1M']);
+
+        return $previous;
+    }
+
+    /**
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $b
+     */
+    private function samePrice(array $a, array $b): bool
+    {
+        return abs((float) $a['priceIn'] - (float) $b['priceIn']) < 0.000001
+            && abs((float) $a['priceOut'] - (float) $b['priceOut']) < 0.000001;
+    }
+
+    /**
+     * @param array<string, mixed> $row  raw BMODELS row
+     * @param array<string, mixed> $json its BJSON without the fingerprint
+     *
+     * @return array<string, mixed>
+     */
+    private function shape(array $row, array $json): array
+    {
+        return [
             'service' => (string) $row['BSERVICE'],
             'name' => (string) $row['BNAME'],
             'tag' => (string) $row['BTAG'],
@@ -190,21 +374,38 @@ final class Version20261209150000 extends AbstractMigration
             'rating' => (float) $row['BRATING'],
             'json' => $json,
         ];
-        $current = $this->fingerprint($live);
+    }
 
-        $previous = $model;
-        $previous['priceIn'] = $old['priceIn'];
-        $previous['priceOut'] = $old['priceOut'];
-        unset($previous['json']['cache_read_price_per_1M']);
-
-        if (!is_string($stored) || $stored === $current) {
-            return $current === $this->fingerprint($previous) ? $row : null;
+    /**
+     * Price columns, the keys a price sync writes and its ownership stamp are
+     * dropped, so a pure price write still matches the catalog.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private function withoutPrice(array $row): array
+    {
+        $row['priceIn'] = 0.0;
+        $row['priceOut'] = 0.0;
+        $row['inUnit'] = '';
+        $row['outUnit'] = '';
+        foreach ([...self::SYNC_PRICE_KEYS, '__price_owner', '__catalog_price_at_sync', 'pricePinned'] as $key) {
+            unset($row['json'][$key]);
         }
 
-        $beforeToolUse = $live;
-        unset($beforeToolUse['json']['features']);
+        return $row;
+    }
 
-        return ['tool_use'] === ($json['features'] ?? null) && $stored === $this->fingerprint($beforeToolUse) ? $row : null;
+    /**
+     * @param array<string, mixed> $model corrected catalog row
+     */
+    private function storedJson(array $model): string
+    {
+        $json = $model['json'];
+        $json['__catalog_fingerprint'] = $this->fingerprint($model);
+
+        return json_encode($json, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR);
     }
 
     /**

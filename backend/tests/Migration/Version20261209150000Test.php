@@ -6,6 +6,7 @@ namespace App\Tests\Migration;
 
 use App\Model\CatalogPriceOwnership;
 use App\Model\ModelCatalog;
+use App\Service\Usage\CostCalculationService;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
@@ -35,6 +36,7 @@ final class Version20261209150000Test extends KernelTestCase
         self::bootKernel();
         $this->connection = self::getContainer()->get(Connection::class);
         $this->connection->beginTransaction();
+        $this->connection->executeStatement('DELETE FROM BMODEL_PRICE_HISTORY WHERE BMODEL_ID IN (75, 76, 220)');
     }
 
     protected function tearDown(): void
@@ -63,17 +65,8 @@ final class Version20261209150000Test extends KernelTestCase
 
         $this->runMigration();
 
-        [, , $in, $cached, $out] = self::RATES[$bid];
-        $row = $this->fetchRow($bid);
-        self::assertEqualsWithDelta($in, (float) $row['BPRICEIN'], 1e-9);
-        self::assertEqualsWithDelta($out, (float) $row['BPRICEOUT'], 1e-9);
-        $json = $this->decodeJson($row);
-        self::assertEqualsWithDelta($cached, (float) $json['cache_read_price_per_1M'], 1e-9);
-
-        $catalogRow = $this->catalogRow($bid);
-        self::assertSame(ModelCatalog::fingerprint($catalogRow), $json['__catalog_fingerprint'] ?? null);
-        unset($json['__catalog_fingerprint']);
-        self::assertSame($catalogRow['json'], $json);
+        $this->assertCorrected($bid);
+        self::assertSame([], $this->openIntervals($bid));
     }
 
     public function testANonPriceAdminEditKeepsTheWholeRow(): void
@@ -122,18 +115,108 @@ final class Version20261209150000Test extends KernelTestCase
         self::assertEqualsWithDelta(0.33, (float) $row['BPRICEIN'], 1e-9);
     }
 
-    public function testARowAPriceSyncAlreadyWroteIsLeftToTheSeeder(): void
+    /**
+     * The sync stamped BID 220 against the previous catalog and wrote LiteLLM's
+     * rate into the row and into price history. Billing reads that history
+     * first, so the row alone would keep billing cached input at $0.165.
+     */
+    public function testASyncedRowBillsTheCatalogRateFromHistory(): void
     {
-        $previous = $this->previousRow(76);
+        $previous = $this->previousRow(220);
         $live = $previous;
         $live['priceIn'] = 0.33;
         $live['priceOut'] = 0.71;
+        $live['json']['pricing_mode'] = 'per_token';
+        $live['json']['cache_read_price_per_1M'] = 0.165;
         ModelCatalog::upsert($this->connection, CatalogPriceOwnership::stamp($live, $previous));
-        $before = $this->fetchRow(76);
+        $this->givenInterval(220, 'litellm', 0.15, 0.60, null, '2026-11-01 00:00:00', '2026-12-05 00:00:00');
+        $this->givenInterval(220, 'litellm', 0.33, 0.71, 0.165, '2026-12-05 00:00:00');
 
         $this->runMigration();
 
-        self::assertSame($before, $this->fetchRow(76));
+        $this->assertCorrected(220);
+        $this->assertBillsTheCatalogRateFromHistory(220);
+        $earlier = $this->connection->fetchAssociative(
+            "SELECT BPRICEIN, BVALID_TO FROM BMODEL_PRICE_HISTORY WHERE BMODEL_ID = 220 AND BVALID_FROM = '2026-11-01 00:00:00'",
+        );
+        self::assertIsArray($earlier);
+        self::assertEqualsWithDelta(0.15, (float) $earlier['BPRICEIN'], 1e-9);
+        self::assertSame('2026-12-05 00:00:00', $earlier['BVALID_TO']);
+    }
+
+    /**
+     * The sync could not stamp frozen BID 76: its first-seed meta lacks family
+     * and jurisdiction. It wrote LiteLLM's rate, the sync keys and a history
+     * interval, and left the first-seed fingerprint in place.
+     */
+    public function testARowSyncedAfterTheToolUseFreezeIsCorrected(): void
+    {
+        $this->givenRowFrozenByTheToolUseFlag(76);
+        $this->givenSyncedAfterTheFreeze(76);
+
+        $this->runMigration();
+
+        $this->assertCorrected(76);
+        $this->assertBillsTheCatalogRateFromHistory(76);
+    }
+
+    public function testAPriceSetOnAFrozenRowOutsideTheSyncIsKept(): void
+    {
+        $this->givenRowFrozenByTheToolUseFlag(76);
+        $this->givenSyncedAfterTheFreeze(76);
+        $this->connection->executeStatement('DELETE FROM BMODEL_PRICE_HISTORY WHERE BMODEL_ID = 76');
+
+        $this->runMigration();
+
+        $row = $this->fetchRow(76);
+        self::assertEqualsWithDelta(0.33, (float) $row['BPRICEIN'], 1e-9);
+        self::assertEqualsWithDelta(0.165, (float) $this->decodeJson($row)['cache_read_price_per_1M'], 1e-9);
+    }
+
+    public function testAnOpenAdminIntervalKeepsTheRowAndItsHistory(): void
+    {
+        $this->givenPreviousRow(75);
+        $this->givenInterval(75, 'admin', 0.075, 0.30, null, '2026-12-01 00:00:00');
+
+        $this->runMigration();
+
+        self::assertEqualsWithDelta(0.075, (float) $this->fetchRow(75)['BPRICEIN'], 1e-9);
+        $open = $this->openIntervals(75);
+        self::assertCount(1, $open);
+        self::assertSame('admin', $open[0]['BSOURCE']);
+    }
+
+    public function testAnOpenSyncIntervalAtThePreviousRateMovesWithTheRow(): void
+    {
+        $this->givenPreviousRow(75);
+        $this->givenInterval(75, 'litellm', 0.075, 0.30, null, '2026-12-01 00:00:00');
+
+        $this->runMigration();
+
+        $this->assertCorrected(75);
+        $this->assertBillsTheCatalogRateFromHistory(75);
+    }
+
+    public function testARowTheSeederAlreadyCorrectedGetsItsHistoryMoved(): void
+    {
+        ModelCatalog::upsert($this->connection, $this->catalogRow(76));
+        $this->givenInterval(76, 'litellm', 0.33, 0.71, 0.165, '2026-12-05 00:00:00');
+
+        $this->runMigration();
+
+        $this->assertBillsTheCatalogRateFromHistory(76);
+    }
+
+    public function testTheToolUseExceptionCoversOnlyTheChatRows(): void
+    {
+        $this->givenPreviousRow(220);
+        $this->connection->executeStatement(
+            "UPDATE BMODELS SET BJSON = JSON_SET(BJSON, '$.features', JSON_ARRAY('tool_use')) WHERE BID = 220",
+        );
+
+        $this->runMigration();
+
+        self::assertEqualsWithDelta(0.15, (float) $this->fetchRow(220)['BPRICEIN'], 1e-9);
     }
 
     /**
@@ -148,16 +231,7 @@ final class Version20261209150000Test extends KernelTestCase
 
         $this->runMigration();
 
-        [, , $in, $cached, $out] = self::RATES[$bid];
-        $row = $this->fetchRow($bid);
-        self::assertEqualsWithDelta($in, (float) $row['BPRICEIN'], 1e-9);
-        self::assertEqualsWithDelta($out, (float) $row['BPRICEOUT'], 1e-9);
-        $json = $this->decodeJson($row);
-        self::assertEqualsWithDelta($cached, (float) $json['cache_read_price_per_1M'], 1e-9);
-        $catalogRow = $this->catalogRow($bid);
-        self::assertSame(ModelCatalog::fingerprint($catalogRow), $json['__catalog_fingerprint'] ?? null);
-        unset($json['__catalog_fingerprint']);
-        self::assertSame($catalogRow['json'], $json);
+        $this->assertCorrected($bid);
     }
 
     /**
@@ -195,6 +269,7 @@ final class Version20261209150000Test extends KernelTestCase
     public function testAChangeAfterTheReadIsNotOverwritten(): void
     {
         $this->givenPreviousRow(76);
+        $this->givenInterval(76, 'litellm', 0.15, 0.60, null, '2026-12-01 00:00:00');
         $migration = $this->loadMigration();
         $migration->up(new Schema());
         $this->connection->executeStatement("UPDATE BMODELS SET BJSON = JSON_SET(BJSON, '$.description', 'edited after the read') WHERE BID = 76");
@@ -204,17 +279,23 @@ final class Version20261209150000Test extends KernelTestCase
         $row = $this->fetchRow(76);
         self::assertSame('edited after the read', $this->decodeJson($row)['description']);
         self::assertEqualsWithDelta(0.15, (float) $row['BPRICEIN'], 1e-9);
+        $open = $this->openIntervals(76);
+        self::assertCount(1, $open);
+        self::assertEqualsWithDelta(0.15, (float) $open[0]['BPRICEIN'], 1e-9);
     }
 
     public function testItIsIdempotent(): void
     {
         $this->givenPreviousRow(75);
+        $this->givenInterval(75, 'litellm', 0.075, 0.30, null, '2026-12-01 00:00:00');
 
         $this->runMigration();
         $first = $this->fetchRow(75);
+        $history = $this->connection->fetchAllAssociative('SELECT * FROM BMODEL_PRICE_HISTORY WHERE BMODEL_ID = 75 ORDER BY BID');
         $this->runMigration();
 
         self::assertSame($first, $this->fetchRow(75));
+        self::assertSame($history, $this->connection->fetchAllAssociative('SELECT * FROM BMODEL_PRICE_HISTORY WHERE BMODEL_ID = 75 ORDER BY BID'));
     }
 
     private function givenPreviousRow(int $bid): void
@@ -235,6 +316,72 @@ final class Version20261209150000Test extends KernelTestCase
             "UPDATE BMODELS SET BJSON = JSON_SET(BJSON, '$.features', JSON_ARRAY('tool_use')) WHERE BID = :id",
             ['id' => $bid],
         );
+    }
+
+    /**
+     * What `app:sync-model-prices` writes to a row it cannot stamp: LiteLLM's
+     * rate in the price columns and the JSON, and a history interval.
+     */
+    private function givenSyncedAfterTheFreeze(int $bid): void
+    {
+        $this->connection->executeStatement(
+            "UPDATE BMODELS SET BPRICEIN = 0.33, BPRICEOUT = 0.71, BJSON = JSON_SET(BJSON, '$.pricing_mode', 'per_token', '$.cache_read_price_per_1M', 0.165) WHERE BID = :id",
+            ['id' => $bid],
+        );
+        $this->givenInterval($bid, 'litellm', 0.33, 0.71, 0.165, '2026-12-05 00:00:00');
+    }
+
+    private function givenInterval(int $bid, string $source, float $in, float $out, ?float $cache, string $from, ?string $to = null): void
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO BMODEL_PRICE_HISTORY (BMODEL_ID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BCACHEPRICEIN, BSOURCE, BVALID_FROM, BVALID_TO, BCREATED_AT) '
+            ."VALUES (:id, :in, 'per1M', :out, 'per1M', :cache, :source, :from, :to, :from)",
+            ['id' => $bid, 'in' => $in, 'out' => $out, 'cache' => $cache, 'source' => $source, 'from' => $from, 'to' => $to],
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function openIntervals(int $bid): array
+    {
+        return $this->connection->fetchAllAssociative(
+            'SELECT BSOURCE, BPRICEIN, BPRICEOUT, BCACHEPRICEIN FROM BMODEL_PRICE_HISTORY WHERE BMODEL_ID = :id AND BVALID_TO IS NULL',
+            ['id' => $bid],
+        );
+    }
+
+    private function assertCorrected(int $bid): void
+    {
+        [, , $in, $cached, $out] = self::RATES[$bid];
+        $row = $this->fetchRow($bid);
+        self::assertEqualsWithDelta($in, (float) $row['BPRICEIN'], 1e-9);
+        self::assertEqualsWithDelta($out, (float) $row['BPRICEOUT'], 1e-9);
+        $json = $this->decodeJson($row);
+        self::assertEqualsWithDelta($cached, (float) $json['cache_read_price_per_1M'], 1e-9);
+
+        $catalogRow = $this->catalogRow($bid);
+        self::assertSame(ModelCatalog::fingerprint($catalogRow), $json['__catalog_fingerprint'] ?? null);
+        unset($json['__catalog_fingerprint']);
+        self::assertSame($catalogRow['json'], $json);
+    }
+
+    /**
+     * One open interval at the catalog rate, and billing takes it from there.
+     */
+    private function assertBillsTheCatalogRateFromHistory(int $bid): void
+    {
+        [, , $in, $cached, $out] = self::RATES[$bid];
+        $open = $this->openIntervals($bid);
+        self::assertCount(1, $open);
+        self::assertSame('catalog', $open[0]['BSOURCE']);
+
+        $snapshot = self::getContainer()->get(CostCalculationService::class)
+            ->calculateCost(1_000_000, 1_000_000, 500_000, 0, $bid)->priceSnapshot;
+        self::assertSame('history', $snapshot['source']);
+        self::assertEqualsWithDelta($in, (float) $snapshot['price_in'], 1e-9);
+        self::assertEqualsWithDelta($out, (float) $snapshot['price_out'], 1e-9);
+        self::assertEqualsWithDelta($cached, (float) $snapshot['cache_price_in'], 1e-9);
     }
 
     /**
