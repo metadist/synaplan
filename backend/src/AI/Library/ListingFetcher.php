@@ -22,7 +22,10 @@ final readonly class ListingFetcher
     }
 
     /**
-     * The objects under `data`.
+     * The objects under `data`. An empty list is a failed read too: no
+     * consolidator lists nothing, the decoded body cannot tell `{}` from
+     * `[]`, and an empty listing must never withdraw what people added
+     * (rule C7).
      *
      * @return list<array<string, mixed>>
      */
@@ -33,8 +36,12 @@ final readonly class ListingFetcher
             throw new ModelSourceUnavailableException(sprintf('%s answered without a model list', self::host($url)));
         }
 
+        if ([] === $data) {
+            throw new ModelSourceUnavailableException(sprintf('%s answered an empty list', self::host($url)));
+        }
+
         $rows = array_values(array_filter($data, 'is_array'));
-        if ([] === $rows && [] !== $data) {
+        if ([] === $rows) {
             throw ModelSourceUnavailableException::noUsableRows(self::host($url), count($data));
         }
 

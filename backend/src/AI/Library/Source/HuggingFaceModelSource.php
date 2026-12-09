@@ -92,7 +92,7 @@ final readonly class HuggingFaceModelSource implements ModelSource
         foreach ($items as $item) {
             array_push($listed, ...self::models($item));
         }
-        if ([] === $listed && [] !== $items) {
+        if ([] === $listed) {
             throw ModelSourceUnavailableException::noUsableRows('router.huggingface.co', count($items));
         }
 

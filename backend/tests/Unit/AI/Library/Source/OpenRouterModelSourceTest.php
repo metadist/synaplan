@@ -150,12 +150,19 @@ final class OpenRouterModelSourceTest extends TestCase
         $this->assertSame('openrouter.ai (zero-retention list) answered 1 row and none could be read', $listing->error);
     }
 
-    public function testAnEmptyListIsAGoodRead(): void
+    /**
+     * The decoded body cannot tell `{"data":{}}` from `{"data":[]}`, and no
+     * consolidator lists nothing: an empty answer must not replace the last
+     * good listing.
+     */
+    public function testAnEmptyListIsAFailedRead(): void
     {
-        $listing = $this->source([self::MODELS => '{"data":[]}', self::ZDR => '{"data":[]}'])->listing();
+        foreach (['{"data":[]}', '{"data":{}}'] as $body) {
+            $listing = $this->source([self::MODELS => $body, self::ZDR => 'openrouter-zdr.json'])->listing();
 
-        $this->assertTrue($listing->ok);
-        $this->assertSame([], $listing->models);
+            $this->assertFalse($listing->ok, $body);
+            $this->assertSame('openrouter.ai answered an empty list', $listing->error, $body);
+        }
     }
 
     public function testTheListsAreReadWithoutAKeyAndOncePerHour(): void

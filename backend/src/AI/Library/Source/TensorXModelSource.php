@@ -89,7 +89,7 @@ final readonly class TensorXModelSource implements ModelSource
                 $listed[] = $model;
             }
         }
-        if ([] === $listed && [] !== $items) {
+        if ([] === $listed) {
             throw ModelSourceUnavailableException::noUsableRows('api.tensorx.ai', count($items));
         }
 

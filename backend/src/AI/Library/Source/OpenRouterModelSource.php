@@ -119,7 +119,7 @@ final readonly class OpenRouterModelSource implements ModelSource
                 $listed[] = $model;
             }
         }
-        if ([] === $listed && [] !== $models) {
+        if ([] === $listed) {
             throw ModelSourceUnavailableException::noUsableRows('openrouter.ai', count($models));
         }
 
@@ -150,7 +150,7 @@ final readonly class OpenRouterModelSource implements ModelSource
                 $byModel[$modelId][] = $host;
             }
         }
-        if (0 === $readable && [] !== $endpoints) {
+        if (0 === $readable) {
             throw ModelSourceUnavailableException::noUsableRows('openrouter.ai (zero-retention list)', count($endpoints));
         }
 
