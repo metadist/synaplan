@@ -219,6 +219,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertSame([null], array_column($this->tools->runs, 'approvalId'), 'never approved on its own');
         self::assertSame([], $this->streamed);
         self::assertSame([], $this->delivered);
+        self::assertSame($meta[ChatRunDelivery::META], $this->persisted[0]->getMeta(ChatRunDelivery::META), 'the answer row names its run before the run has ended');
     }
 
     public function testStopInTheChatStopsTheRun(): void
