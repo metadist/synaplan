@@ -80,7 +80,7 @@ onMounted(() => {
 
 <template>
   <section class="surface-card rounded-lg p-6" data-testid="section-admin-live-voice">
-    <h3 class="text-lg font-medium txt-primary">{{ t('admin.liveVoice.title') }}</h3>
+    <h2 class="type-section txt-primary">{{ t('admin.liveVoice.title') }}</h2>
     <p class="mt-1 text-sm txt-secondary">{{ t('admin.liveVoice.intro') }}</p>
 
     <div class="mt-4 flex flex-wrap items-start justify-between gap-3">

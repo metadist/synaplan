@@ -296,15 +296,12 @@
                     <span class="text-sm font-medium flex-1 text-left truncate">{{
                       folderNameOf(folder.name, folder)
                     }}</span>
-                    <span
-                      v-if="folder.pending"
-                      class="text-[10px] font-semibold uppercase tracking-wider text-[var(--brand)]/70"
-                    >
+                    <span v-if="folder.pending" class="type-label text-[var(--brand)]/70">
                       {{ $t('files.newFolderEmpty') }}
                     </span>
                     <span
                       v-else
-                      class="text-[10px] font-semibold bg-black/5 dark:bg-white/10 px-2 py-0.5 rounded-full"
+                      class="text-[11px] font-semibold bg-black/5 dark:bg-white/10 px-2 py-0.5 rounded-full"
                       >{{ folder.count }}</span
                     >
                   </button>
@@ -345,7 +342,7 @@
           <!-- Search & Filter Bar -->
           <div class="mb-5">
             <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-              <h2 class="text-xl font-semibold txt-primary shrink-0">
+              <h2 class="type-section txt-primary shrink-0">
                 {{
                   openFolder ? folderNameOf(openFolder, openSharedFolder) : $t('files.yourFiles')
                 }}
@@ -392,7 +389,7 @@
                   <span class="hidden sm:inline">{{ $t('files.filterToggle') }}</span>
                   <span
                     v-if="activeFilterCount > 0"
-                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-[var(--brand)] text-white"
+                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-white"
                   >
                     {{ activeFilterCount }}
                   </span>
@@ -414,7 +411,7 @@
                   <span class="hidden sm:inline">{{ $t('iam.sharedWithMe') }}</span>
                   <span
                     v-if="sharedFolders.length > 0"
-                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-[var(--brand)] text-white"
+                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-white"
                   >
                     {{ sharedFolders.length }}
                   </span>
@@ -435,7 +432,7 @@
                   <span class="hidden sm:inline">{{ $t('files.tabIncoming') }}</span>
                   <span
                     v-if="incomingCount > 0"
-                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-[var(--brand)] text-white"
+                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-white"
                   >
                     {{ incomingCount }}
                   </span>
@@ -739,7 +736,7 @@
                         />
                         <span
                           v-if="!folder.pending"
-                          class="absolute -top-1 -right-2.5 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold transition-all duration-200"
+                          class="absolute -top-1 -right-2.5 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold transition-all duration-200"
                           :class="
                             folderDropTarget === folder.name
                               ? 'bg-[var(--brand)] text-white'
@@ -759,10 +756,7 @@
                       >
                         {{ folderNameOf(folder.name, folder) }}
                       </span>
-                      <span
-                        v-if="folder.pending"
-                        class="text-[10px] uppercase tracking-wider font-semibold text-[var(--brand)]/70"
-                      >
+                      <span v-if="folder.pending" class="type-label text-[var(--brand)]/70">
                         {{ $t('files.newFolderEmpty') }}
                       </span>
                     </button>
@@ -905,7 +899,7 @@
                       </p>
                       <div class="flex items-center gap-1.5 mt-1 min-w-0 flex-wrap overflow-hidden">
                         <FileVectorPill v-bind="vectorPillOf(file)" />
-                        <span class="text-[10px] txt-secondary shrink-0">{{
+                        <span class="type-meta txt-secondary shrink-0">{{
                           formatFileSize(file.file_size)
                         }}</span>
                         <FileFolderChip
@@ -1037,7 +1031,7 @@
                 :permission="openSharedFolder.permission"
               />
               <span
-                class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--brand)]/10 text-[var(--brand)]"
+                class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--brand)]/10 text-[var(--brand)]"
               >
                 {{ totalCount }}
               </span>
@@ -1176,7 +1170,7 @@
                     </p>
                     <div class="flex items-center gap-1.5 mt-1 min-w-0 flex-wrap overflow-hidden">
                       <FileVectorPill v-bind="vectorPillOf(file)" />
-                      <span class="text-[10px] txt-secondary shrink-0">{{
+                      <span class="type-meta txt-secondary shrink-0">{{
                         formatFileSize(file.file_size)
                       }}</span>
                     </div>

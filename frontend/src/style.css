@@ -36,6 +36,37 @@
 }
 
 /*
+ * The heading scale under the page title (docs/FRONTEND_CONVENTIONS.md,
+ * "Typography"). PageHeader's h1 is 24 px; a section inside a page is 18 px,
+ * a card or list-group title 16 px, a small uppercase label and a meta line
+ * 12 px. Readable text never goes below 12 px, badges and counters never
+ * below 11 px. Size and weight only: the ink stays with txt-primary,
+ * txt-secondary or a status token. `@utility` so `md:type-section` works.
+ */
+@utility type-section {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+@utility type-card {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+@utility type-label {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+@utility type-meta {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
+}
+
+/*
  * Phone chrome vs desktop rail — keep in lockstep with
  * `PHONE_CHROME_MQ` / `DESKTOP_CHROME_MQ` in usePhoneChrome.ts.
  *

@@ -67,10 +67,10 @@
 
               <!-- Active Subscriptions Overview -->
               <div v-if="config.billing.enabled" class="surface-card rounded-lg p-6">
-                <h3 class="text-lg font-semibold txt-primary mb-4 flex items-center gap-2">
+                <h2 class="type-section txt-primary mb-4 flex items-center gap-2">
                   <Icon icon="mdi:credit-card-outline" class="w-5 h-5" />
                   {{ $t('admin.usage.activeSubscriptions') }}
-                </h3>
+                </h2>
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <template v-for="(count, level) in overview.usersByLevel" :key="level">
                     <div
@@ -92,10 +92,10 @@
 
               <!-- Recent Users -->
               <div class="surface-card rounded-lg p-6">
-                <h3 class="text-lg font-semibold txt-primary mb-4 flex items-center gap-2">
+                <h2 class="type-section txt-primary mb-4 flex items-center gap-2">
                   <Icon icon="mdi:account-clock" class="w-5 h-5" />
                   {{ $t('admin.overview.recentUsers') }}
-                </h3>
+                </h2>
                 <div class="overflow-x-auto">
                   <table class="w-full">
                     <thead>

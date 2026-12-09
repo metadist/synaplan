@@ -9,7 +9,7 @@
       <p
         v-if="section.label"
         :id="`${groupIdPrefix}-${section.key}`"
-        class="chat-group-label px-1.5 pb-1 text-[11px] font-semibold uppercase tracking-wide txt-secondary"
+        class="chat-group-label px-1.5 pb-1 type-label txt-secondary"
         data-testid="text-chat-history-group"
       >
         {{ section.label }}

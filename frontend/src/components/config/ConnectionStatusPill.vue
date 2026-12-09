@@ -14,7 +14,7 @@ const tone: Record<string, string> = {
 
 <template>
   <span
-    class="px-2 py-0.5 rounded-full text-[10px] font-medium uppercase"
+    class="px-2 py-0.5 rounded-full text-[11px] font-medium uppercase"
     :class="tone[props.status] ?? tone.never_tested"
     :data-testid="`connection-status-${props.status}`"
   >

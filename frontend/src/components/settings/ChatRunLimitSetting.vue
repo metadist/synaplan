@@ -1,6 +1,6 @@
 <template>
   <div v-if="limit?.enabled" class="surface-card p-6" data-testid="section-chat-run-limit">
-    <h2 class="text-lg font-semibold txt-primary mb-2">
+    <h2 class="type-section txt-primary mb-2">
       {{ $t('settings.chatRunLimit.title') }}
     </h2>
     <p class="txt-secondary text-sm mb-4">{{ $t('settings.chatRunLimit.description') }}</p>
