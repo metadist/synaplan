@@ -84,6 +84,14 @@ All seeders are idempotent and safe to re-run any number of times:
   toggles (`BSELECTABLE`, `BACTIVE`, `BISDEFAULT`, `BSHOWWHENFREE`) are still
   excluded from the upsert UPDATE clause as a second layer of defence.
 
+  The same check reads a migration's own write as an admin edit. A raw
+  `UPDATE BMODELS` that changes a catalog-owned column or BJSON key (a
+  `JSON_SET` or `JSON_ARRAY_APPEND` included) without refreshing
+  `__catalog_fingerprint` freezes the row out of every later catalog update.
+  Write the full catalog row with a matching fingerprint instead, as
+  `Version20261115140000` does. `Version20260902120000` appended `tool_use`
+  this way; `Version20261209160000` handed those rows back to the seeder.
+
   An operator disable is one of those toggles. `app:model:disable` (including
   `--provider` and the Helm `models.providers.*` init step) sets `BACTIVE=0`
   and `BSELECTABLE=0` and **keeps the row**. The next `app:seed` — which runs
