@@ -119,7 +119,7 @@ describe('DefaultModelChangeOffer', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-testid="offer-default-CHAT"]').text()).toContain(
-      'Change your Chat / General AI default?'
+      'Change your Chat / general AI default?'
     )
     wrapper.unmount()
   })

@@ -62,13 +62,13 @@ describe('LimitReachedModal', () => {
     billing.enabled = true
     const wrapper = mountModal({ limitType: 'lifetime', used: 50, currentLimit: 50 })
 
-    expect(wrapper.text()).toContain('Free Limit Reached')
+    expect(wrapper.text()).toContain('Free limit reached')
     expect(wrapper.text()).toContain('Upgrade')
   })
 
   it('keeps the hourly copy, which resets on its own', () => {
     const wrapper = mountModal({ limitType: 'hourly', used: 100, currentLimit: 100 })
 
-    expect(wrapper.text()).toContain('Hourly Limit Reached')
+    expect(wrapper.text()).toContain('Hourly limit reached')
   })
 })

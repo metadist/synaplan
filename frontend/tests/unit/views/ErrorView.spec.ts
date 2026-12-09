@@ -154,7 +154,7 @@ describe('ErrorView', () => {
     })
 
     // The reason-specific heading replaces the generic title for everyone
-    expect(wrapper.find('[data-testid="page-error"] h1').text()).toContain('Redirect Loop')
+    expect(wrapper.find('[data-testid="page-error"] h1').text()).toContain('Redirect loop')
   })
 
   it('invokes onRetry / onGoHome callbacks instead of navigating away when provided', async () => {

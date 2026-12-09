@@ -117,7 +117,7 @@ describe('AIModelsConfiguration defaults scope', () => {
   const pickChatModel = async () => {
     const row = wrapper!
       .findAll('[data-testid="item-capability"]')
-      .find((item) => item.text().includes('Chat / General AI'))!
+      .find((item) => item.text().includes('Chat / general AI'))!
     await row.get('[data-testid="btn-model-dropdown"]').trigger('click')
     await row
       .findAll('[data-testid="btn-model-option"]')

@@ -17,18 +17,18 @@
   },
   "limitReached": {
     "lifetime": {
-      "title": "Free Limit Reached",
+      "title": "Free limit reached",
       "description": "You've used all {limit} {action} in your free plan. Upgrade to continue!"
     },
     "hourly": {
-      "title": "Hourly Limit Reached",
+      "title": "Hourly limit reached",
       "description": "You've reached your hourly limit of {limit} {action}. Your limit will reset soon."
     },
     "monthly": {
-      "title": "Monthly Limit Reached",
+      "title": "Monthly limit reached",
       "description": "You've used all {limit} {action} this month. Upgrade for more!"
     },
-    "currentUsage": "Current Usage",
+    "currentUsage": "Current usage",
     "remaining": "Remaining",
     "resetsIn": "Resets in",
     "noReset": "No automatic reset",
@@ -39,14 +39,14 @@
       "priority": "Priority processing",
       "support": "Premium support"
     },
-    "upgradeNow": "Upgrade Now",
+    "upgradeNow": "Upgrade now",
     "topup": {
       "button": "Add €{amount}",
       "sentence": "€{amount} adds €{amount} to your usage until this period ends. You pay that on the next page.",
       "amountLabel": "Top-up amount (€{step} steps)",
       "error": "Could not start the top-up. Please try again."
     },
-    "verifyPhone": "Verify Phone Number",
+    "verifyPhone": "Verify phone number",
     "footerNote": "Questions? Contact our support team.",
     "messageBlocked": "Message could not be sent",
     "messageBlockedDesc": "You've reached your {action} limit. Upgrade your plan or wait for the limit to reset.",
@@ -96,39 +96,39 @@
     }
   },
   "subscription": {
-    "serviceNotAvailable": "Service Not Available",
-    "title": "Subscription Plans",
+    "serviceNotAvailable": "Service not available",
+    "title": "Subscription plans",
     "subtitle": "Unlock more features and higher limits",
-    "chooseYourPlan": "Choose Your Plan",
+    "chooseYourPlan": "Choose your plan",
     "pendingTitle": "Payment still due",
     "pendingBody": "Choose a plan below to finish. The account stays limited until the payment is complete. Without a payment it is deleted 7 days after sign-up.",
-    "currentPlan": "Current Plan",
-    "yourPlan": "Your Plan",
+    "currentPlan": "Current plan",
+    "yourPlan": "Your plan",
     "noActiveSubscription": "No active subscription",
-    "upgradePlan": "Upgrade Plan",
-    "managePlan": "Manage Plan",
-    "cancelPlan": "Cancel Subscription",
+    "upgradePlan": "Upgrade plan",
+    "managePlan": "Manage plan",
+    "cancelPlan": "Cancel subscription",
     "recommended": "Recommended",
-    "selectPlan": "Select Plan",
+    "selectPlan": "Select plan",
     "upgrade": "Upgrade",
     "includedInCurrent": "Included in your plan",
     "highestPlan": "You have the highest plan available!",
     "processing": "Processing...",
     "perMonth": "month",
     "perYear": "year",
-    "unavailable": "Subscription Service Unavailable",
+    "unavailable": "Subscription service unavailable",
     "unavailableDesc": "The subscription service is currently being configured. Please check back later or contact support for more information.",
     "serviceNotConfigured": "Subscription service is currently unavailable. Please contact support.",
     "checkoutFailed": "Failed to start checkout. Please try again.",
     "selfHosted": "Self-Hosted Edition — All features included",
     "manage": {
-      "title": "Manage Your Subscription",
+      "title": "Manage your subscription",
       "subtitle": "View and manage your subscription details",
-      "currentPlanLabel": "Current Plan",
+      "currentPlanLabel": "Current plan",
       "status": "Status",
       "statusActive": "Active",
       "statusCanceled": "Canceled",
-      "statusPastDue": "Past Due",
+      "statusPastDue": "Past due",
       "statusIncomplete": "Incomplete",
       "statusIncompleteExpired": "Incomplete (expired)",
       "statusTrialing": "Trialing",
@@ -137,16 +137,16 @@
       "paymentFailedTitle": "Payment failed — please update your card",
       "paymentFailedBody": "We couldn't process your last payment. Stripe will keep retrying for the next few weeks, but your subscription will be paused if the card isn't updated. Open the billing portal to fix it.",
       "paymentFailedCta": "Update payment method",
-      "nextBilling": "Next Billing Date",
+      "nextBilling": "Next billing date",
       "cancelDate": "Cancels on",
-      "billingPortal": "Billing Portal",
+      "billingPortal": "Billing portal",
       "billingPortalDesc": "Manage your payment methods, view invoices, and update billing information",
-      "openPortal": "Open Billing Portal",
-      "cancelSubscription": "Cancel Subscription",
+      "openPortal": "Open billing portal",
+      "cancelSubscription": "Cancel subscription",
       "cancelWarning": "Are you sure you want to cancel your subscription?",
       "cancelWarningDesc": "You will retain access until the end of your billing period.",
-      "confirmCancel": "Yes, Cancel Subscription",
-      "keepSubscription": "Keep Subscription",
+      "confirmCancel": "Yes, cancel subscription",
+      "keepSubscription": "Keep subscription",
       "loadingPortal": "Opening billing portal..."
     },
     "native": {
@@ -157,7 +157,7 @@
       "purchaseConflict": "This purchase is already linked to another account or an existing subscription. Please check your store account or contact support.",
       "purchaseFailed": "The purchase could not be completed. You have not been charged. Please try again.",
       "manageInStore": "Manage in the store",
-      "restoreButton": "Restore Purchases",
+      "restoreButton": "Restore purchases",
       "restoreTitle": "Restore purchases",
       "restoreDone": "Purchases restored — your subscription is active.",
       "restoreNone": "No active subscription was found to restore.",
@@ -173,23 +173,23 @@
     },
     "features": {
       "usage": "{factor}× more usage than the free plan",
-      "advancedModels": "Advanced AI Models",
-      "prioritySupport": "Priority Support",
+      "advancedModels": "Advanced AI models",
+      "prioritySupport": "Priority support",
       "everythingInPro": "Everything in Pro",
       "everythingInTeam": "Everything in Team",
-      "teamCollaboration": "Team Collaboration",
-      "customPrompts": "Custom Prompts",
-      "apiAccess": "API Access",
-      "whiteLabel": "White-label Widgets",
-      "dedicatedSupport": "Dedicated Support",
-      "slaGuarantee": "SLA Guarantee"
+      "teamCollaboration": "Team collaboration",
+      "customPrompts": "Custom prompts",
+      "apiAccess": "API access",
+      "whiteLabel": "White-label widgets",
+      "dedicatedSupport": "Dedicated support",
+      "slaGuarantee": "SLA guarantee"
     },
     "success": {
-      "title": "Payment Successful!",
+      "title": "Payment successful!",
       "description": "Your subscription has been activated. Thank you for upgrading!",
       "newPlan": "Your new plan",
-      "startUsing": "Start Using Your Plan",
-      "activating": "Activating Your Plan...",
+      "startUsing": "Start using your plan",
+      "activating": "Activating your plan...",
       "activatingDesc": "Please wait while we activate your subscription.",
       "topupTitle": "€{amount} added",
       "topupDescription": "€{amount} was added to your usage until this period ends. Your plan did not change.",
@@ -200,15 +200,15 @@
       "topupPendingDescription": "€{amount} is not on your usage yet. Check again, or open usage to see the current budget. Your plan did not change.",
       "topupRetry": "Check again",
       "topupMissing": "This page does not have a payment to check.",
-      "almostDone": "Almost Done!",
+      "almostDone": "Almost done!",
       "processing": "Your payment was successful, but we're still processing your subscription.",
-      "retry": "Retry Activation",
-      "continueAnyway": "Continue Anyway"
+      "retry": "Retry activation",
+      "continueAnyway": "Continue anyway"
     },
     "cancel": {
-      "title": "Payment Cancelled",
+      "title": "Payment cancelled",
       "description": "Your payment was cancelled. No charges were made.",
-      "tryAgain": "Try Again",
+      "tryAgain": "Try again",
       "backToPlans": "Back to Plans"
     }
   },
@@ -216,16 +216,16 @@
     "title": "Export",
     "format": "Format",
     "recommended": "Recommended",
-    "dateRange": "Date Range",
-    "allTime": "All Time",
+    "dateRange": "Date range",
+    "allTime": "All time",
     "today": "Today",
-    "last7Days": "Last 7 Days",
-    "last30Days": "Last 30 Days",
-    "custom": "Custom Range",
-    "sessionType": "Session Type",
-    "allSessions": "All Sessions",
-    "aiOnly": "AI Chats Only",
-    "humanOnly": "Human Chats Only",
+    "last7Days": "Last 7 days",
+    "last30Days": "Last 30 days",
+    "custom": "Custom range",
+    "sessionType": "Session type",
+    "allSessions": "All sessions",
+    "aiOnly": "AI chats only",
+    "humanOnly": "Human chats only",
     "download": "Download",
     "exporting": "Exporting...",
     "selectedChats": "{count} chats selected",
@@ -236,13 +236,13 @@
     "timezoneUnavailable": "Times in this file use this computer's time zone ({tz}), because the time zone from Language & appearance could not be loaded."
   },
   "profile": {
-    "title": "Profile Settings",
+    "title": "Profile settings",
     "subtitle": "Manage your personal information and account settings",
     "personalInfo": {
-      "title": "Personal Information",
-      "firstName": "First Name",
+      "title": "Personal information",
+      "firstName": "First name",
       "firstNamePlaceholder": "Your given name",
-      "lastName": "Last Name",
+      "lastName": "Last name",
       "lastNamePlaceholder": "Your family name",
       "email": "Email",
       "emailHint": "This is the email you use to sign in.",
@@ -265,18 +265,18 @@
       "managedBy": "This account is managed by {provider}"
     },
     "companyInfo": {
-      "title": "Company Information",
+      "title": "Company information",
       "subtitle": "Optional - Leave empty if you're a private person",
-      "companyName": "Company Name",
+      "companyName": "Company name",
       "companyNamePlaceholder": "Your Company GmbH",
       "vatId": "VAT ID",
       "vatIdPlaceholder": "German: Umsatzsteuer-ID"
     },
     "billingAddress": {
-      "title": "Billing Address",
-      "street": "Street & Number",
+      "title": "Billing address",
+      "street": "Street & number",
       "streetPlaceholder": "Street name and house number",
-      "zipCode": "ZIP Code",
+      "zipCode": "ZIP code",
       "zipCodePlaceholder": "Postal code",
       "city": "City",
       "cityPlaceholder": "City name",
@@ -284,7 +284,7 @@
       "countryHint": "Required for proper tax calculation"
     },
     "accountSettings": {
-      "title": "Account Settings",
+      "title": "Account settings",
       "language": "Language",
       "languageHint": "Interface language",
       "timezone": "Timezone",
@@ -295,7 +295,7 @@
       "timezoneMatchCount": "{count} place | {count} places",
       "timezoneNoMatch": "No timezone matches that search.",
       "timezoneInvalid": "Choose a timezone from the list. Nothing was saved.",
-      "invoiceEmail": "Invoice Email",
+      "invoiceEmail": "Invoice email",
       "invoiceEmailPlaceholder": "Alternative email for invoices (leave empty to use main email)"
     },
     "memories": {
@@ -306,14 +306,14 @@
       "disabledHint": "Off. The AI stops using your memories and long-term memory, and it does not save new ones. Existing long-term memory entries stay. You can delete them under Memories, on the Long-term memory tab."
     },
     "changePassword": {
-      "title": "Change Password",
+      "title": "Change password",
       "subtitle": "Leave empty to keep current password",
-      "currentPassword": "Current Password",
+      "currentPassword": "Current password",
       "currentPasswordPlaceholder": "Leave empty to keep current password",
-      "newPassword": "New Password",
+      "newPassword": "New password",
       "newPasswordPlaceholder": "Enter new password",
       "newPasswordHint": "Minimum 8 characters",
-      "confirmPassword": "Confirm Password",
+      "confirmPassword": "Confirm password",
       "confirmPasswordPlaceholder": "Confirm new password",
       "confirmPasswordHint": "Must match new password",
       "externalAuth": "You're using {provider} to sign in. Password management is handled there.",
@@ -329,7 +329,7 @@
       "profileSavedPasswordFailed": "Your profile was saved. The password was not changed."
     },
     "appSecurity": {
-      "title": "App Security",
+      "title": "App security",
       "subtitle": "Extra protection for this device",
       "biometricLock": "Biometric app lock",
       "biometricLockHint": "Require Face ID, Touch ID or fingerprint to open the app.",
@@ -337,20 +337,20 @@
       "enableFailed": "Could not enable the biometric lock. Please try again."
     },
     "legal": {
-      "title": "Privacy & Terms",
-      "privacy": "Privacy Policy",
-      "terms": "Terms of Use",
+      "title": "Privacy & terms",
+      "privacy": "Privacy policy",
+      "terms": "Terms of use",
       "accountDeletion": "Delete your account"
     },
     "dangerZone": {
-      "title": "Danger Zone",
+      "title": "Danger zone",
       "subtitle": "Irreversible actions",
-      "deleteAccount": "Delete Account",
+      "deleteAccount": "Delete account",
       "deleteAccountDesc": "Permanently delete your account. This action cannot be undone.",
-      "deleteButton": "Delete Account Permanently"
+      "deleteButton": "Delete account permanently"
     },
     "deleteAccountModal": {
-      "title": "Really Delete Account?",
+      "title": "Really delete account?",
       "warning": "This action is permanent and cannot be undone.",
       "consequences": "The following data will be deleted:",
       "consequence1": "All your messages and chats",
@@ -361,7 +361,7 @@
       "confirmPasswordPlaceholder": "Your current password",
       "externalAuthConfirm": "Type 'DELETE' to confirm:",
       "externalAuthPlaceholder": "Type DELETE",
-      "deleteButton": "Yes, Delete Account",
+      "deleteButton": "Yes, delete account",
       "cancelButton": "Cancel",
       "deleting": "Deleting..."
     },
@@ -369,7 +369,7 @@
     "loading": "Loading your profile.",
     "loadFailed": "Your profile could not be loaded. Nothing was changed.",
     "saveFailed": "Could not save your profile.",
-    "saveChanges": "Save Changes",
+    "saveChanges": "Save changes",
     "cancel": "Cancel"
   },
   "settings": {
@@ -730,14 +730,14 @@
       "features": "Features"
     },
     "appMode": {
-      "title": "App Mode",
+      "title": "App mode",
       "description": "Choose between simplified or full feature set",
-      "easy": "Easy Mode",
+      "easy": "Easy mode",
       "easyDesc": "Simplified interface with essential features",
-      "advanced": "Advanced Mode",
+      "advanced": "Advanced mode",
       "advancedDesc": "Full access to all features and tools",
       "lockedTitle": "Advanced mode feature",
-      "lockedMessage": "\"{feature}\" is part of Advanced mode. Switch to Advanced mode to use it — you can change back anytime in Preferences.",
+      "lockedMessage": "\"{feature}\" is part of advanced mode. Switch to advanced mode to use it — you can change back anytime in Preferences.",
       "switchCta": "Switch to Advanced mode"
     },
     "theme": {
@@ -773,16 +773,16 @@
     "account": {
       "title": "Account",
       "email": "Email",
-      "userLevel": "User Level"
+      "userLevel": "User level"
     },
     "logout": "Logout",
     "features": {
       "title": "System status",
       "subtitle": "Monitor all services and features",
       "loading": "Loading features...",
-      "requiredConfig": "Required Configuration:",
+      "requiredConfig": "Required configuration:",
       "set": "Set",
-      "notSet": "Not Set",
+      "notSet": "Not set",
       "allOperational": "All systems operational",
       "issuesDetected": "Issues detected",
       "ready": "Ready",
@@ -846,7 +846,7 @@
         "owner": "These jobs run in this server's scheduler service, started by its Docker Compose file. Restart it with {command}.",
         "lanes": {
           "tick": "Every minute",
-          "tasks": "Saved Tasks",
+          "tasks": "Saved tasks",
           "hourly": "Hourly",
           "daily": "Daily",
           "health": "Model health"
@@ -858,7 +858,7 @@
           "mailHandlers": "inbound mail handlers",
           "processEmails": "smart mailbox",
           "cloudCopies": "unconfirmed copy clean-up",
-          "savedTasks": "Saved Tasks",
+          "savedTasks": "Saved tasks",
           "ephemeralFiles": "temporary file clean-up",
           "approvalsExpire": "expired approvals",
           "modelsDiscover": "new-model check",
@@ -961,7 +961,7 @@
     "notLoggedIn": "Not logged in"
   },
   "externalLink": {
-    "title": "External Website",
+    "title": "External website",
     "subtitle": "You are about to leave Synaplan",
     "disclaimer": "You are being redirected to an external website. We have no control over the content and are not responsible for data protection or security on third-party sites. Proceed at your own risk.",
     "dontAskAgain": "Don't show this warning again",
