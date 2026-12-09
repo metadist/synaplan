@@ -43,14 +43,17 @@ class TensorXProvider extends AbstractChatCompletionsCloudProvider
     private const PROVIDER_NAME = 'tensorx';
     private const BASE_URI = 'https://api.tensorx.ai/v1';
     private const DEFAULT_CHAT_MODEL = 'z-ai/glm-5.3';
-    private const DEFAULT_VISION_MODEL = 'z-ai/glm-5.3-flash';
 
     public static function descriptor(): ProviderDescriptor
     {
         return new ProviderDescriptor(
             name: self::PROVIDER_NAME,
             displayName: 'TensorX',
-            capabilities: [ProviderCapability::Chat, ProviderCapability::Vision],
+            // Vision (`z-ai/glm-5.3-flash` read a test image in TX0) joins
+            // with the priced catalog rows. Without one, AiVisionExecutor's
+            // fallback to every keyed vision provider would send pictures
+            // here with no price.
+            capabilities: [ProviderCapability::Chat],
             endpoints: [ProviderEndpoint::chatCompletions(self::BASE_URI.'/chat/completions')],
             key: ProviderKeySpec::platform(
                 envVar: 'TENSORX_API_KEY',
@@ -99,15 +102,12 @@ class TensorXProvider extends AbstractChatCompletionsCloudProvider
 
     public function getCapabilities(): array
     {
-        return ['chat', 'vision'];
+        return ['chat'];
     }
 
     public function getDefaultModels(): array
     {
-        return [
-            'chat' => self::DEFAULT_CHAT_MODEL,
-            'vision' => self::DEFAULT_VISION_MODEL,
-        ];
+        return ['chat' => self::DEFAULT_CHAT_MODEL];
     }
 
     protected function baseUri(): string

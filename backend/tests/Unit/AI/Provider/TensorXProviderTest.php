@@ -28,7 +28,8 @@ final class TensorXProviderTest extends TestCase
         self::assertSame('https://api.tensorx.ai/v1/chat/completions', $descriptor->chatCompletionsUrl());
         self::assertContains('api.tensorx.ai', $descriptor->hosts());
         self::assertTrue($descriptor->hasCapability(ProviderCapability::Chat));
-        self::assertTrue($descriptor->hasCapability(ProviderCapability::Vision));
+        self::assertFalse($descriptor->hasCapability(ProviderCapability::Vision), 'vision joins with the priced rows: the key-only vision fallback must not pick it before');
+        self::assertSame(['chat'], (new TensorXProvider(new NullLogger()))->getCapabilities());
         self::assertSame('circle-flags:eu', $descriptor->branding->flag);
         self::assertSame('tensorx', $descriptor->branding->helpKey);
     }
