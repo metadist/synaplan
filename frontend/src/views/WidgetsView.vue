@@ -148,10 +148,8 @@
                   <span
                     v-if="!widget.shared"
                     :class="[
-                      'px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap',
-                      widget.isActive
-                        ? 'bg-green-500/10 text-green-600 dark:text-green-400'
-                        : 'bg-red-500/10 text-red-600 dark:text-red-400',
+                      'status-pill',
+                      widget.isActive ? 'status-pill--success' : 'status-pill--error',
                     ]"
                   >
                     {{ widget.isActive ? $t('widgets.active') : $t('widgets.inactive') }}
@@ -189,32 +187,24 @@
                 <div
                   class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-light-border/20 dark:border-dark-border/10"
                 >
-                  <span
-                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs font-medium whitespace-nowrap"
-                  >
+                  <span class="status-pill status-pill--info">
                     <Icon icon="heroicons:cpu-chip" class="w-3 h-3 flex-shrink-0" />
                     {{ widget.stats?.ai_sessions ?? 0 }} {{ $t('widgets.modeAi') }}
                   </span>
-                  <span
-                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-500/10 text-green-600 dark:text-green-400 text-xs font-medium whitespace-nowrap"
-                  >
+                  <span class="status-pill status-pill--success">
                     <Icon icon="heroicons:user" class="w-3 h-3 flex-shrink-0" />
                     {{ widget.stats?.human_sessions ?? 0 }} {{ $t('widgets.modeHuman') }}
                   </span>
                   <span
                     :class="[
-                      'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap',
-                      (widget.stats?.waiting_sessions ?? 0) > 0
-                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 animate-pulse'
-                        : 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+                      'status-pill status-pill--warning',
+                      { 'animate-pulse': (widget.stats?.waiting_sessions ?? 0) > 0 },
                     ]"
                   >
                     <Icon icon="heroicons:clock" class="w-3 h-3" />
                     {{ widget.stats?.waiting_sessions ?? 0 }} {{ $t('widgets.modeWaiting') }}
                   </span>
-                  <span
-                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 text-xs font-medium whitespace-nowrap"
-                  >
+                  <span class="status-pill status-pill--neutral">
                     <Icon icon="heroicons:building-office" class="w-3 h-3 flex-shrink-0" />
                     {{ widget.stats?.internal_sessions ?? 0 }}
                     {{ $t('widgets.modeInternal') }}

@@ -99,7 +99,11 @@
             <p class="text-xs txt-secondary mb-1">{{ $t('config.usage.phoneVerified') }}</p>
             <p
               class="text-sm font-medium"
-              :class="stats.phone_verified ? 'text-green-600' : 'text-red-600'"
+              :class="
+                stats.phone_verified
+                  ? 'text-[var(--status-success-text)]'
+                  : 'text-[var(--status-error-text)]'
+              "
             >
               {{ stats.phone_verified ? $t('common.yes') : $t('common.no') }}
             </p>
@@ -658,24 +662,17 @@ const getSubscriptionStatusLabel = (status: SubscriptionStatus) => {
   return t(`config.usage.subscriptionStatus.${status}`)
 }
 
-// Stays consistent with the color palette used everywhere else in this file
-// (subscription-badge switch at line ~620, recent-activity cached_tokens badge,
-// etc.). A broader sweep to move the file off direct Tailwind classes onto the
-// CSS-variable utilities in style.css is a separate cleanup.
 const getSubscriptionStatusClass = (status: SubscriptionStatus) => {
   switch (status) {
     case 'active':
-      return 'text-green-600 dark:text-green-400'
-    case 'free':
-      return 'text-gray-600 dark:text-gray-400'
+      return 'text-[var(--status-success-text)]'
     case 'past_due':
-      return 'text-orange-600 dark:text-orange-400'
-    case 'cancelled':
-      return 'text-red-600 dark:text-red-400'
     case 'anonymous':
-      return 'text-orange-600 dark:text-orange-400'
+      return 'text-[var(--status-warning-text)]'
+    case 'cancelled':
+      return 'text-[var(--status-error-text)]'
     default:
-      return 'text-gray-600 dark:text-gray-400'
+      return 'text-[var(--status-neutral-text)]'
   }
 }
 
