@@ -13,3 +13,10 @@ services:
         arguments:
             $redisDsn: '%env(REDIS_DSN)%'
             $environment: '%kernel.environment%%env(default::TEST_TOKEN)%'
+
+    # The model library's sources have no caller before the library's API
+    # (ML3); public here so the wiring test can read them.
+    App\AI\Library\ModelSources:
+        autowire: true
+        autoconfigure: true
+        public: true
