@@ -5,12 +5,12 @@ on:
     branches: [main, develop]
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
-# Every run finishes: this workflow has no concurrency group. Opening a pull
-# request and labeling it raise two events in the same second (Renovate does
-# so on every pull request). When one of the two runs is cancelled and it is
-# the newer one, GitHub shows the pull request as failed although the job
-# passed on the same commit. The job takes about 20 seconds, so cancelling an
-# overtaken run saves nothing worth a false red X.
+# Do not add a per-pull-request concurrency group here. Opening a pull request
+# and labeling it raise two events in the same second (Renovate does so on
+# every pull request), and a group cancels one of the two runs. When the
+# cancelled run is the newer one, GitHub shows the pull request as failed
+# although the job passed on the same commit. The job takes about 20 seconds,
+# so cancelling an overtaken run saves nothing worth a false red X.
 
 permissions:
   contents: read
