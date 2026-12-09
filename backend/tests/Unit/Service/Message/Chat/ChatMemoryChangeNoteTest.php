@@ -137,6 +137,20 @@ final class ChatMemoryChangeNoteTest extends TestCase
         self::assertStringContainsString(ChatPromptBlocks::memoryChangeNote(false), $this->lastSystemPrompt());
     }
 
+    /**
+     * A document the live voice asks for keeps its full length, so the turn
+     * is not short spoken output. It still has no confirmation dialog.
+     */
+    public function testALiveVoiceDocumentRequestPointsToMemoriesInTheWebApp(): void
+    {
+        $classification = ['topic' => 'officemaker', 'language' => 'en'];
+        $this->handler(withMemory: true)->handle($this->prompt('WEB'), [], $classification, null, ['source' => 'live_voice']);
+
+        $system = $this->lastSystemPrompt();
+        self::assertStringContainsString(ChatPromptBlocks::memoryChangeNote(false), $system);
+        self::assertStringNotContainsString('Synaplan asks them to confirm', $system);
+    }
+
     public function testMemoriesSwitchedOffCarryNoNote(): void
     {
         $this->handler(withMemory: true, memoriesEnabled: false)->handleStream($this->prompt('WEB'), [], self::classification(), static function (): void {
