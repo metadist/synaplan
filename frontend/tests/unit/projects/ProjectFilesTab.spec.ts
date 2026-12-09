@@ -283,6 +283,26 @@ describe('ProjectFilesTab', () => {
     wrapper.unmount()
   })
 
+  it('lets the bar wait while a picked file is being deleted', async () => {
+    const files = fakeFiles([projectFile({ id: 1 }), projectFile({ id: 2 })])
+    const wrapper = mountTab(files)
+    await find(wrapper, 'item-project-file-1').find('input[type="checkbox"]').setValue(true)
+    await find(wrapper, 'item-project-file-2').find('input[type="checkbox"]').setValue(true)
+    const remove = () => find(wrapper, 'btn-project-files-remove-selected')
+    const move = () => find(wrapper, 'btn-project-files-move-selected')
+    expect(remove().attributes('disabled')).toBeUndefined()
+
+    files.busyIds.value = new Set([2])
+    await flushPromises()
+    expect(remove().attributes('disabled')).toBeDefined()
+    expect(move().attributes('disabled')).toBeDefined()
+
+    files.busyIds.value = new Set()
+    await flushPromises()
+    expect(remove().attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('drops a file from the selection when it leaves the project', async () => {
     const files = fakeFiles([projectFile({ id: 1 }), projectFile({ id: 2 })])
     const wrapper = mountTab(files)

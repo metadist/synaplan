@@ -99,10 +99,16 @@
         {{ $t('projects.files.selected', picked.size) }}
       </p>
       <div class="flex items-center gap-1">
-        <ProjectMoveMenu variant="bar" :groups="names" @move="moveSelected" />
+        <ProjectMoveMenu
+          variant="bar"
+          :groups="names"
+          :disabled="pickedBusy"
+          @move="moveSelected"
+        />
         <button
           type="button"
           class="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium"
+          :disabled="pickedBusy"
           data-testid="btn-project-files-remove-selected"
           @click="void removeSelected()"
         >
@@ -191,6 +197,8 @@ const names = computed(() => groupNames(all.value, locale.value))
 const openFile = computed(() => all.value.find((f) => f.id === openId.value) ?? null)
 const openAttachments = computed(() => all.value.filter((f) => f.parentId === openId.value))
 const moveCurrent = computed(() => all.value.find((f) => f.id === moveId.value)?.group ?? null)
+/** While a picked file is being deleted the bar waits, as that file's own row does. */
+const pickedBusy = computed(() => [...picked.value].some((id) => props.files.busyIds.value.has(id)))
 
 /** The head of each mail, for "from the mail of …" and the sent date on its attachments. */
 const mails = computed(() => {
