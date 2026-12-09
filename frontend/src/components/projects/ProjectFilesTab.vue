@@ -38,7 +38,7 @@
       {{ $t('common.loading') }}
     </p>
     <EmptyState
-      v-else-if="files.count.value === 0"
+      v-else-if="files.count.value === 0 && !files.uploading.value"
       :title="$t('projects.files.empty')"
       :icon="FolderOpenIcon"
       :action-label="$t('projects.files.newMenu.upload')"
@@ -48,7 +48,7 @@
       @action="fileInput?.click()"
     />
     <p
-      v-else-if="groups.length === 0"
+      v-else-if="groups.length === 0 && files.count.value > 0"
       class="rounded-xl border border-dashed border-light-border/40 dark:border-dark-border/30 px-4 py-8 text-center text-sm txt-secondary"
       data-testid="text-project-files-no-match"
     >
@@ -74,7 +74,8 @@
           v-for="file in group.files"
           :key="file.id"
           :file="file"
-          :mail-from="file.parentId ? senders.get(file.parentId) : null"
+          :mail-from="file.parentId ? mails.get(file.parentId)?.from : null"
+          :mail-date="file.parentId ? mails.get(file.parentId)?.date : null"
           :selected="picked.has(file.id)"
           :busy="files.busyIds.value.has(file.id)"
           @toggle="toggle"
@@ -99,6 +100,15 @@
       </p>
       <div class="flex items-center gap-1">
         <ProjectMoveMenu variant="bar" :groups="names" @move="moveSelected" />
+        <button
+          type="button"
+          class="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium"
+          data-testid="btn-project-files-remove-selected"
+          @click="void removeSelected()"
+        >
+          <TrashIcon class="h-4 w-4" aria-hidden="true" />
+          {{ $t('projects.files.remove') }}
+        </button>
         <button
           type="button"
           class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg"
@@ -136,6 +146,7 @@ import {
   CloudArrowUpIcon,
   FolderOpenIcon,
   MagnifyingGlassIcon,
+  TrashIcon,
   XMarkIcon,
 } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -146,7 +157,7 @@ import ProjectFileRow from './ProjectFileRow.vue'
 import ProjectFilesNotices from './ProjectFilesNotices.vue'
 import ProjectMoveMenu from './ProjectMoveMenu.vue'
 import ProjectNewMenu, { type CreateKind, type NewFileKind } from './ProjectNewMenu.vue'
-import type { AddSourcesResult, ProjectItem } from '@/services/api/projectsApi'
+import type { AddSourcesResult, ProjectItem, ProjectSourceItem } from '@/services/api/projectsApi'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectFileActions } from '@/composables/useProjectFileActions'
 import { useSteadyRows } from '@/composables/useSteadyRows'
@@ -159,7 +170,7 @@ import { groupFiles, groupNames } from '@/utils/projectFiles'
 const props = defineProps<{ project: ProjectItem; files: ProjectFiles }>()
 
 const { locale } = useI18n()
-const { download, remove, createWithAi } = useProjectFileActions(
+const { download, remove, removeMany, createWithAi } = useProjectFileActions(
   () => props.project.id,
   props.files
 )
@@ -181,11 +192,11 @@ const openFile = computed(() => all.value.find((f) => f.id === openId.value) ?? 
 const openAttachments = computed(() => all.value.filter((f) => f.parentId === openId.value))
 const moveCurrent = computed(() => all.value.find((f) => f.id === moveId.value)?.group ?? null)
 
-/** The sender of each mail, for "from the mail of …" on its attachments. */
-const senders = computed(() => {
-  const map = new Map<number, string | null>()
+/** The head of each mail, for "from the mail of …" and the sent date on its attachments. */
+const mails = computed(() => {
+  const map = new Map<number, NonNullable<ProjectSourceItem['mail']>>()
   for (const file of all.value) {
-    if (file.mail) map.set(file.id, file.mail.from)
+    if (file.mail) map.set(file.id, file.mail)
   }
   return map
 })
@@ -246,6 +257,12 @@ async function moveSelected(group: string | null): Promise<void> {
   const ids = [...picked.value]
   picked.value = new Set()
   await props.files.move(ids, group)
+  steady.settle()
+}
+
+// A deleted file leaves the selection through the watch above; one that stayed stays picked.
+async function removeSelected(): Promise<void> {
+  await removeMany([...picked.value])
   steady.settle()
 }
 </script>

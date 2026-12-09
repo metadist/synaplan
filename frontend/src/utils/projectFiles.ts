@@ -54,6 +54,23 @@ export function mailSender(from: string | null | undefined): string {
   return name !== '' ? name : value.slice(open + 1, -1).trim()
 }
 
+/**
+ * The date a mail was sent, from its stored head (`2026-12-08 10:00 UTC`,
+ * as the server writes it). Anything else is not a date the page can show.
+ */
+export function mailSentAt(value: string | null | undefined): Date | null {
+  const match = (value ?? '').trim().match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) UTC$/)
+  if (!match) return null
+  const [year, month, day, hour, minute] = match.slice(1).map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day, hour, minute))
+  const exact =
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day &&
+    date.getUTCHours() === hour &&
+    date.getUTCMinutes() === minute
+  return exact ? date : null
+}
+
 /** One line, no control characters, at most 64 characters: what the server accepts. */
 export function cleanGroupName(raw: string): string {
   return Array.from(raw)

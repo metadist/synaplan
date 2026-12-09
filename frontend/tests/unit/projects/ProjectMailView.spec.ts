@@ -54,6 +54,22 @@ describe('ProjectMailView', () => {
     expect(wrapper.find('[data-testid="list-project-mail-attachments"]').exists()).toBe(false)
   })
 
+  it('shows the date in the reader’s own time, not in UTC', () => {
+    const wrapper = mountMail(MAIL.replace('Date: 2026-12-01 09:30', 'Date: 2026-12-01 09:30 UTC'))
+    const local = new Date(Date.UTC(2026, 11, 1, 9, 30)).toLocaleString('en', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    })
+    const head = wrapper.find('[data-testid="list-project-mail-head"]').text()
+    expect(head).toContain(local)
+    expect(head).not.toContain('UTC')
+  })
+
+  it('shows a date it cannot read as the mail wrote it', () => {
+    const head = mountMail(MAIL).find('[data-testid="list-project-mail-head"]').text()
+    expect(head).toContain('2026-12-01 09:30')
+  })
+
   it('shows a text without headers whole', () => {
     const wrapper = mountMail('Just a note\n\nwith two parts', [])
     expect(wrapper.find('[data-testid="text-project-mail-body"]').text()).toBe(

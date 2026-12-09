@@ -1316,6 +1316,8 @@
       "downloadFailed": "No se pudo descargar el archivo.",
       "remove": "Eliminar",
       "removeTitle": "¿Eliminar el archivo?",
+      "removeManyTitle": "¿Eliminar un archivo? | ¿Eliminar {n} archivos?",
+      "removeManyMessage": "Se eliminará un archivo. Los chats de este proyecto ya no podrán usarlo. | Se eliminarán {n} archivos. Los chats de este proyecto ya no podrán usarlos.",
       "removeMessage": "«{name}» se eliminará. Los chats de este proyecto ya no podrán usarlo.",
       "removeMailMessage": "Este correo tiene un adjunto en el proyecto. ¿Eliminarlo también? | Este correo tiene {n} adjuntos en el proyecto. ¿Eliminarlos también?",
       "removeMailOnly": "Eliminar solo el correo",

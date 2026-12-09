@@ -1375,6 +1375,8 @@
       "downloadFailed": "The file could not be downloaded.",
       "remove": "Delete",
       "removeTitle": "Delete file?",
+      "removeManyTitle": "Delete one file? | Delete {n} files?",
+      "removeManyMessage": "One file will be deleted. The chats in this project can no longer use it. | {n} files will be deleted. The chats in this project can no longer use them.",
       "removeMessage": "\"{name}\" will be deleted. The chats in this project can no longer use it.",
       "removeMailMessage": "This mail has one attachment in the project. Delete it too? | This mail has {n} attachments in the project. Delete them too?",
       "removeMailOnly": "Delete the mail only",

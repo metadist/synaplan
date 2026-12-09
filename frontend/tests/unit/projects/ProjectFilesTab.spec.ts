@@ -6,8 +6,15 @@ import type { ProjectFiles } from '@/composables/useProjectFiles'
 import type { ProjectItem, ProjectSourceItem } from '@/services/api/projectsApi'
 import { englishI18n, projectFile } from './fixtures'
 
+const removeMany = vi.hoisted(() => vi.fn())
+
 vi.mock('@/composables/useProjectFileActions', () => ({
-  useProjectFileActions: () => ({ download: vi.fn(), remove: vi.fn(), createWithAi: vi.fn() }),
+  useProjectFileActions: () => ({
+    download: vi.fn(),
+    remove: vi.fn(),
+    removeMany,
+    createWithAi: vi.fn(),
+  }),
 }))
 
 vi.mock('@/services/api/httpClient', () => ({
@@ -164,6 +171,46 @@ describe('ProjectFilesTab', () => {
     wrapper.unmount()
   })
 
+  it('shows the upload instead of the empty state while the first files arrive', async () => {
+    const files = fakeFiles([])
+    const wrapper = mountTab(files)
+    files.uploading.value = { done: 0, total: 20 }
+    await flushPromises()
+    expect(find(wrapper, 'text-project-files-uploading').text()).toContain('Uploading … 0 of 20')
+    expect(find(wrapper, 'text-project-files-empty').exists()).toBe(false)
+    expect(find(wrapper, 'text-project-files-no-match').exists()).toBe(false)
+
+    files.uploading.value = null
+    await flushPromises()
+    expect(find(wrapper, 'text-project-files-empty').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('dates an attachment by the mail it came with', () => {
+    const wrapper = mountTab(
+      fakeFiles([
+        projectFile({
+          id: 1,
+          mail: {
+            from: 'Dr. Weiss <weiss@example.org>',
+            date: '2026-12-08 10:00 UTC',
+            subject: 'Hi',
+          },
+        }),
+        projectFile({
+          id: 2,
+          origin: 'mail',
+          parentId: 1,
+          createdAt: Date.UTC(2026, 0, 15) / 1000,
+        }),
+      ])
+    )
+    const meta = find(wrapper, 'item-project-file-2').find('[data-testid="text-project-file-meta"]')
+    expect(meta.text()).toContain('Dec 8')
+    expect(meta.text()).toContain('from the mail of Dr. Weiss')
+    wrapper.unmount()
+  })
+
   it('hands the picked files to the upload', async () => {
     const files = fakeFiles([])
     const wrapper = mountTab(files)
@@ -213,6 +260,26 @@ describe('ProjectFilesTab', () => {
 
     expect(files.move).toHaveBeenCalledWith([1, 2], 'Bank')
     expect(find(wrapper, 'bar-project-files-selection').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('deletes the picked files from the selection bar', async () => {
+    removeMany.mockResolvedValue(undefined)
+    const files = fakeFiles([
+      projectFile({ id: 1 }),
+      projectFile({ id: 2 }),
+      projectFile({ id: 3 }),
+    ])
+    const wrapper = mountTab(files)
+    await find(wrapper, 'item-project-file-1').find('input[type="checkbox"]').setValue(true)
+    await find(wrapper, 'item-project-file-3').find('input[type="checkbox"]').setValue(true)
+
+    const button = find(wrapper, 'btn-project-files-remove-selected')
+    expect(button.text()).toBe('Delete')
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(removeMany).toHaveBeenCalledWith([1, 3])
     wrapper.unmount()
   })
 
