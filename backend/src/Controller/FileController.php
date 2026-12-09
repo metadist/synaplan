@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\DTO\FileGroupList;
+use App\DTO\FileListPage;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\User;
@@ -40,6 +42,7 @@ use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
 use App\Service\Widget\WidgetService;
+use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -954,7 +957,7 @@ class FileController extends AbstractController
             new OA\Parameter(name: 'limit', in: 'query', required: false, schema: new OA\Schema(type: 'integer', default: 50)),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Paginated file list'),
+            new OA\Response(response: 200, description: 'Paginated file list', content: new OA\JsonContent(ref: new Model(type: FileListPage::class))),
             new OA\Response(response: 401, description: 'Not authenticated'),
         ]
     )]
@@ -1018,7 +1021,7 @@ class FileController extends AbstractController
             new OA\Parameter(name: 'date_to', in: 'query', required: false, description: 'Unix timestamp upper bound', schema: new OA\Schema(type: 'integer')),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'List of file groups'),
+            new OA\Response(response: 200, description: 'List of file groups', content: new OA\JsonContent(ref: new Model(type: FileGroupList::class))),
             new OA\Response(response: 401, description: 'Not authenticated'),
         ]
     )]
@@ -1029,34 +1032,9 @@ class FileController extends AbstractController
         }
 
         try {
-            $filters = FileListingQuery::fromRequest($request);
-            $merged = $this->fileRepository->getGroupCountsByUser($user->getId(), $filters);
+            $groups = $this->fileListService->buildGroups($user->getId(), FileListingQuery::fromRequest($request));
 
-            // Vector-only folders have no file row to match a type, source, or
-            // date filter, so they stay in the unfiltered library view only.
-            if (!FileListingQuery::isNarrowed($filters)) {
-                try {
-                    $vectorGroups = [];
-                    $allChunks = $this->vectorStorageFacade->getFilesWithChunks($user->getId());
-                    foreach ($allChunks as $info) {
-                        $gk = $info['groupKey'] ?? '';
-                        if ('' === $gk || 'DEFAULT' === $gk || Project::isGroupKey($gk)) {
-                            continue;
-                        }
-                        $vectorGroups[$gk] = ($vectorGroups[$gk] ?? 0) + 1;
-                    }
-                    foreach ($vectorGroups as $gk => $count) {
-                        $merged[$gk] = max($merged[$gk] ?? 0, $count);
-                    }
-                } catch (\Throwable $e) {
-                    $this->logger->warning('FileController: Vector store group lookup failed', ['error' => $e->getMessage()]);
-                }
-            }
-
-            ksort($merged);
-            $groupsData = array_map(fn ($name, $count) => ['name' => $name, 'count' => $count], array_keys($merged), $merged);
-
-            return $this->json(['success' => true, 'groups' => $groupsData]);
+            return $this->json(['success' => true, 'groups' => $groups]);
         } catch (\Exception $e) {
             $this->logger->error('FileController: Failed to get file groups', ['error' => $e->getMessage()]);
 

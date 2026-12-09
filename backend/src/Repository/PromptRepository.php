@@ -24,6 +24,43 @@ class PromptRepository extends ServiceEntityRepository
     }
 
     /**
+     * Short descriptions of topics in one query: the owner's own prompt before
+     * the system one, the newest of each. A topic without a description is left out.
+     *
+     * @param list<string> $topics
+     *
+     * @return array<string, string> topic => short description
+     */
+    public function findShortDescriptionsByTopics(int $ownerId, array $topics): array
+    {
+        if ([] === $topics) {
+            return [];
+        }
+
+        /** @var list<array{topic: string, shortDescription: string}> $rows */
+        $rows = $this->createQueryBuilder('p')
+            ->select('p.topic AS topic', 'p.shortDescription AS shortDescription')
+            ->where('p.topic IN (:topics)')
+            ->andWhere('p.ownerId IN (:ownerIds)')
+            ->setParameter('topics', $topics)
+            ->setParameter('ownerIds', array_values(array_unique([$ownerId, 0])))
+            ->orderBy('p.ownerId', 'DESC')
+            ->addOrderBy('p.id', 'DESC')
+            ->getQuery()
+            ->getArrayResult();
+
+        $descriptions = [];
+        foreach ($rows as $row) {
+            $description = trim($row['shortDescription']);
+            if ('' !== $description) {
+                $descriptions[$row['topic']] ??= $description;
+            }
+        }
+
+        return $descriptions;
+    }
+
+    /**
      * Get prompt by topic.
      *
      * @param string $topic   Topic identifier (e.g., 'tools:sort', 'general', 'mediamaker')
