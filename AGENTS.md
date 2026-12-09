@@ -43,10 +43,11 @@ tool, or template overrides it.
   push, and do not tidy it away quietly. The key is rotated first. History
   is cleaned after that.
 
-`make ci-local` runs that test on every change, and `All Checks Passed`
-runs it again. It fails when git holds an env file that is not a listed
-template, when it holds a backup copy, when a template holds a value that
-looks like a real key, or when the ignore rules stop covering these names.
+`All Checks Passed` runs that test on every change; locally it is
+`node --test tests/env-files-stay-out-of-git.test.mjs`. It fails when git
+holds an env file that is not a listed template, when it holds a backup
+copy, when a template holds a value that looks like a real key, or when
+the ignore rules stop covering these names.
 A new template is added to its list by name, in the pull request that adds
 the file. Do not add a row to get a real env file through.
 
@@ -72,14 +73,12 @@ Checks Passed** is green on that head.
    journey has been walked in the browser on the running stack: click,
    type, find, undo. A screenshot is not that walk. Sign in with a seeded
    account (`docs/DEVELOPMENT.md`). Never print, log, or commit a provider
-   key. The product bar is `docs/UX_CONTRACT.md` (U1–U12). Before the
-   commit, run `make ci-local`. Before the push, run `make test-e2e-scope`.
-   Both read the changed paths and run what the change needs (see "Gate");
-   do not narrow them further by hand. Backend-only PHP with no HTTP or UI
-   contract may skip Playwright. A bad selector, i18n key, or route shows
-   up only in E2E. Push only after that local gate is green.
-3. **Commit and push** the branch. Stage each file by name and read the
-   staged list first (see "No secrets in git").
+   key. The product bar is `docs/UX_CONTRACT.md` (U1–U12). Write the
+   change the way CI expects it and run the quick checks in "Gate". Do not
+   run the full suite locally: `All Checks Passed` runs it once, on GitHub.
+3. **Commit and push** the branch in one push: code, tests, and docs
+   together. Every push starts CI and the Copilot review again. Stage each
+   file by name and read the staged list first (see "No secrets in git").
 4. **Open the pull request** on GitHub with `gh pr create` against `main`,
    ready for review. The title is the conventional commit subject. The
    body says what changed, how to see it, and `Fixes #NNNN` when an issue
@@ -97,11 +96,9 @@ Checks Passed** is green on that head.
    give its URL. The owner merges. Do not merge. Do not start the next
    topic before this one is ready.
 
-Once the local gate is green, a review or CI fix re-runs only the side it
-touches: frontend gets `make -C frontend lint`, `vue-tsc`, and the full
-Vitest; backend gets the backend targets. `--filter` is diagnosis. Do not
-rebuild the stack or re-run every local E2E job when CI already runs the
-failing one. Fix red on the same branch.
+A review or CI fix gets the same quick checks for what it touches, then
+one push. Do not rebuild the stack or re-run every local E2E job when CI
+already runs the failing one. Fix red on the same branch.
 
 ## No AI attribution
 
@@ -117,50 +114,49 @@ already on an open pull request, edit it out.
 
 ## Gate
 
-```bash
-make format      # PSR-12 + Prettier (plugins: make plugins-format)
-make ci-local    # lint, phpstan, deptrac, PHPUnit, Vitest, vue-tsc
-make test-e2e    # Playwright @ci, headless, on the host
-```
+`All Checks Passed` on GitHub is the gate. It runs everything on every
+pull request: lint, PHPStan, deptrac, PHPUnit, Vitest, vue-tsc, the root
+tests, Semgrep, and every Playwright project (chromium shards, mobile,
+Firefox, OIDC, Ollama, minimal). Do not run that suite locally and then
+wait for it again on GitHub. Write the change the way CI expects it, check
+what you changed, and push once.
 
-`make ci-local` is the unit and static mirror. It is not full CI.
-Playwright is its own required check. The database client inside `db` is
-`mariadb`, not `mysql`.
+Before the push:
 
-Both gates pick their size from the paths changed against `origin/main`
-(`scripts/local-gate-scope.mjs`). They fail closed: a path the script does
-not list, or no git data, runs everything. `All Checks Passed` always runs
-everything, so the local gate is the early filter, not the last word.
+- `make format` (PSR-12 and Prettier; plugins: `make plugins-format`).
+- The quick checks of what you touched. Frontend: `make -C frontend lint`,
+  `vue-tsc`, and the Vitest files of the touched code (`vitest <file>`).
+  Backend: `make -C backend phpstan` and the PHPUnit tests of the touched
+  code (`phpunit --filter`). Root scripts: `node --test tests/<file>`.
+- Grep the unit tests and E2E specs for every text, test id, i18n key,
+  and route you changed. A stale one shows up only in CI otherwise.
+- OpenAPI annotations changed: `make -C frontend generate-schemas`, then
+  vue-tsc; the generated file is committed.
+- Read the diff the way Copilot and CodeQL will: the edge cases of a new
+  rule, input a regex does not cover, a test that still expects the old
+  value. Each finding costs another round of CI and review.
 
-| The change touches | `make ci-local` runs | `make test-e2e-scope` runs |
-| --- | --- | --- |
-| Only docs, workflows, sidecars, deploy, root tests | root tests | nothing |
-| `backend/` | backend side | full suite; nothing for `backend/tests/` alone |
-| A backend file with OpenAPI attributes | both sides | full suite |
-| `frontend/src/components`, `views`, `i18n/locales` | frontend side | `@smoke` plus changed specs |
-| Only E2E spec files | frontend side | those specs |
-| Other `frontend/` (router, stores, services, styles, E2E helpers) | frontend side | full suite |
-| Anything else (compose, `_docker/`, `scripts/`, `plugins/`, Makefile) | both sides | full suite |
+No routine local Playwright. Run a spec locally only to debug a red E2E
+job or to write or change that spec; the dev stack differs from the CI
+test stack (`docs/E2E_TESTING.md`, "Known local-only failures"). The
+project commands are for that debugging: `make -C frontend
+test-e2e-layout`, `cd frontend && npm run test:e2e:firefox`
+(`:oidc`, `:ollama`), and `make test-e2e-full` for the CI-like stack.
 
-Both sides run side by side. On a targeted run, add the specs of the
-journey you changed: `make test-e2e-scope E2E_SPECS=files.spec.ts,hub.spec.ts`.
-`make ci-local-full` and `make test-e2e` run everything whatever changed.
-
-| You changed | Also run |
-| --- | --- |
-| Layout, nav, viewport | `make -C frontend test-e2e-layout` |
-| A `@crossbrowser` flow | `cd frontend && npm run test:e2e:firefox` |
-| Auth or OIDC | `cd frontend && npm run test:e2e:oidc` |
-| Chat model or the Ollama path | `cd frontend && npm run test:e2e:ollama` |
-| Docker, compose, or shipped `dist/` | `make test-e2e-full` |
-| OpenAPI annotations | `make -C frontend generate-schemas`, then vue-tsc |
+`make ci-local` (lint, phpstan, deptrac, PHPUnit, Vitest, vue-tsc) and
+`make test-e2e-scope` stay for a wide run before a risky push, such as a
+refactor across many files or a change in `scripts/` or the Makefile.
+They pick their size from the paths changed against `origin/main`
+(`scripts/local-gate-scope.mjs`) and fail closed. `make ci-local-full`
+and `make test-e2e` run everything whatever changed. The database client
+inside `db` is `mariadb`, not `mysql`.
 
 Install host Playwright once: `make -C frontend deps-host`, then
 `npx playwright install --with-deps`.
 
-- A filtered run (`phpunit --filter`, `phpstan analyse <path>`,
-  `vitest <file>`, one spec) is not the gate; the size the two targets
-  pick is. `make -C backend phpstan` covers `src/` and `tests/`.
+- A filtered run (`phpunit --filter`, `vitest <file>`, one spec) is a
+  quick check, not the gate. `make -C backend phpstan` covers `src/` and
+  `tests/`.
 - Playwright runs on the host. `docker compose exec frontend npm run test:e2e`
   talks to the wrong localhost. Stay headless unless asked to watch.
 - A flaky E2E failure starts from the trace timeline:
@@ -281,9 +277,9 @@ Database schema, a new dependency, Docker / CI / build config, a new AI
 provider.
 
 Never commit a secret or an env file (see "No secrets in git"). Never
-edit `vendor/` or `node_modules/`. Never commit `dist/`. Never skip the
-gate. Never put app-signing, store-account, or OTA-hosting details in this
-public repo.
+edit `vendor/` or `node_modules/`. Never commit `dist/`. Never call a
+pull request ready before `All Checks Passed` is green. Never put
+app-signing, store-account, or OTA-hosting details in this public repo.
 Classify a new path in the same PR (`.github/mobile-impact-policy.json`);
 an unlisted path fails closed as `store-required`.
 
