@@ -43,7 +43,8 @@ order" below where they differ.
 - **Finding 5 is closed by the loop, not by a fix on the classic path.**
   Nothing is built for it there.
 - **Order now:** PJ8 → PJ9 → PJ76 (every provider) → PJ77 (messages with
-  files) → PJ78 (the server's counts in `read_document`) → PJ10 → PJ79
+  files) → PJ78 (the server's counts in `read_document`) → PJ80 (no cost limit of
+  its own) → PJ10 → PJ79
   (on for good, flag removed). Briefs: `04_sprints.md`, "Lane B,
   2026-12-09". Then PJ53.
 - **Beside it:** finding 7 (group names and "Read:" lines in the language
@@ -52,8 +53,9 @@ order" below where they differ.
   pull request.
 - **No switch.** Once on, the loop has no setting for a person or an
   admin. Until PJ79 `LOOP.ENABLED` stays 0.
-- **Cost is not a gate** (#169). The person's own budget and limit per
-  answer still hold.
+- **Cost is not a gate** (#169), **and the loop has no limit of its own**
+  (#170): no share per answer, no setting. Only the monthly budget stops a
+  run, which then says so. PJ80 removes the share.
 - **Watch:** with every provider on the loop, a model that calls no tools
   works through a tool protocol in text. Only the model's own reply is
   ever parsed for a call, never a file, a page or a tool result. PJ76 and

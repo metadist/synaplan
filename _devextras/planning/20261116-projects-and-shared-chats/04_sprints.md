@@ -1379,8 +1379,8 @@ spike comes before each connector.
 
 ## Lane B, 2026-12-09 — the loop for everyone
 
-Owner, 2026-12-09 (§0 #164–#169). Order: PJ8 → PJ9 → PJ76 → PJ77 → PJ78 →
-PJ10 → PJ79. PJ79 takes the place of PJ11. `LOOP.ENABLED` stays 0 until
+Owner, 2026-12-09 (§0 #164–#170). Order: PJ8 → PJ9 → PJ76 → PJ77 → PJ78 →
+PJ80 → PJ10 → PJ79. PJ79 takes the place of PJ11. `LOOP.ENABLED` stays 0 until
 PJ79. Every step follows G0 of `06` §6.
 
 ### PJ76 — the loop runs with every provider 🔒
@@ -1449,10 +1449,33 @@ PJ79. Every step follows G0 of `06` §6.
   own step once this holds.
 - **Exit:** the tests; the walk of #3560 repeated on the loop.
 
+### PJ80 — the loop has no cost limit of its own
+
+- **Goal:** §0 #170. Only the monthly budget ends a run.
+- **Reads:** `Service/Chat/Loop/ChatRunCostGuard.php`,
+  `ChatRunCostLimit.php`, `MonthlyChatRunBudget.php`,
+  `ChatRunStartBudget.php`, `ChatRunAllowance.php`,
+  `Controller/ChatRunLimitController.php`, `03` §1.3.
+- **Tests first:** a run spends past what the old 10 % share allowed and
+  goes on; with the monthly budget reached it makes no further working
+  call, keeps its text and ends `budget_used` with the one sentence; a
+  budget used up before the turn answers with `COST_BUDGET_EXCEEDED` and
+  starts no run; a plan without a monthly budget is never stopped for
+  cost; a model without a price neither; another member's budget is never
+  read (#160).
+- **Do:** the guard reads the monthly budget only and keeps the reserve
+  for the wrap-up sentence; remove the share, its endpoint, its setting
+  and its locale keys in all five files; the route leaves the isolation
+  ledger.
+- **Not here:** circle detection and Stop (#15); they stay.
+- **Stop and ask:** the share is stored in a column of its own (schema).
+- **Exit:** the tests; walked in the browser with a budget set low by
+  hand in the local database.
+
 ### PJ79 — the loop is on, for good
 
 - **Goal:** §0 #168. Takes the place of PJ11.
-- **Needs:** PJ8, PJ9, PJ10, PJ76–PJ78; G2–G7 green on the corpus of PJ1;
+- **Needs:** PJ8, PJ9, PJ10, PJ76–PJ78, PJ80; G2–G7 green on the corpus of PJ1;
   finding 5 walked on the loop (the two-table question and the law firm's
   mail of the G33 walk).
 - **Do:** a migration `UPDATE` sets `LOOP.ENABLED` to 1 (ask first); one
