@@ -1168,6 +1168,37 @@ class SyncModelPricesCommandTest extends TestCase
         $this->assertTrue(ModelCatalog::isFullyRetired('gemini-2.5-pro'));
     }
 
+    /**
+     * #3332: GPT-5.6 Sol (BIDs 251/252) retired on 2026-11-27 and left the
+     * catalog, so isFullyRetired() no longer sees it. Its calls go to GPT-6.2
+     * Sol; the old row's price is never billed and is not compared.
+     */
+    public function testARetiredRowIsNotCompared(): void
+    {
+        $model = $this->createModelMock('OpenAI', 'gpt-5.6-sol', 4.0, 20.0, id: 251, json: ['cache_read_price_per_1M' => 0.40], retired: true);
+
+        $this->mockLiteLLMResponse([
+            'gpt-5.6-sol' => [
+                'mode' => 'chat',
+                'input_cost_per_token' => 0.000005,
+                'output_cost_per_token' => 0.00003,
+                'cache_read_input_token_cost' => 0.0000005,
+                'input_cost_per_token_above_272k_tokens' => 0.00001,
+                'output_cost_per_token_above_272k_tokens' => 0.000045,
+            ],
+        ]);
+
+        // @phpstan-ignore-next-line
+        $this->modelRepository->method('findAll')->willReturn([$model]);
+        // @phpstan-ignore-next-line
+        $this->priceHistoryRepository->method('findCurrentPrice')->willReturn(null);
+
+        $this->commandTester->execute(['--dry-run' => true, '--fail-on-drift' => true]);
+
+        $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
+        $this->assertStringNotContainsString('gpt-5.6-sol', $this->commandTester->getDisplay());
+    }
+
     public function testCatalogTierWithoutLiteLLMTierIsNotDrift(): void
     {
         $model = $this->createModelMock('OpenAI', 'gpt-6.2-sol', 2.0, 10.0, id: 250, json: [
@@ -1641,9 +1672,11 @@ class SyncModelPricesCommandTest extends TestCase
         float $priceOut,
         int $id = 1,
         array $json = [],
+        bool $retired = false,
     ): Model {
         $model = $this->createMock(Model::class);
         $model->method('getId')->willReturn($id);
+        $model->method('isRetired')->willReturn($retired);
         $model->method('getService')->willReturn($service);
         $model->method('getTag')->willReturn('');
         $model->method('getProviderId')->willReturn($providerId);

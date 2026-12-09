@@ -50,6 +50,9 @@ Only two sections require action. Everything else is steady state and reported e
 | `Null-price protected` | LiteLLM reports 0 for a priced row | none |
 | `Unmatched` | model not in LiteLLM at all, or LiteLLM carries the bare id at another vendor (the line names it) | none here (manual re-verification is the doc's 30-day rule, not this procedure) — **except** when a named vendor is our own: then the service is missing from `BARE_MATCH_PROVIDERS` and the row is silently out of the check (Path C) |
 
+A retired row (`BRETIREDON` set) is never in the report. Its calls go to its
+successor, so its price is not billed.
+
 Do not "fix" rows in the no-action sections. A PR that touches them because they looked
 wrong in passing is out of scope for a drift fix.
 
