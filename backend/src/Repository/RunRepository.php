@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\Run;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -33,6 +34,57 @@ class RunRepository extends ServiceEntityRepository
     public function findOneForUser(string $uuid, int $userId): ?Run
     {
         return $this->findOneBy(['uuid' => $uuid, 'userId' => $userId]);
+    }
+
+    /**
+     * The chat runs $userId started in one chat, newest first. A row without a
+     * starter belongs to its owner.
+     *
+     * @return list<Run>
+     */
+    public function chatRunsStartedBy(int $userId, int $chatId, int $limit): array
+    {
+        /** @var list<Run> $runs */
+        $runs = $this->startedBy($userId)
+            ->andWhere('r.chatId = :chatId')
+            ->setParameter('chatId', $chatId)
+            ->orderBy('r.id', 'DESC')
+            ->setMaxResults(max(1, $limit))
+            ->getQuery()
+            ->getResult();
+
+        return $runs;
+    }
+
+    /**
+     * The chats in which a chat run of $userId is in one of $statuses.
+     *
+     * @param list<string> $statuses
+     *
+     * @return list<array{chatId: int, status: string}>
+     */
+    public function chatsWithChatRunsIn(int $userId, array $statuses): array
+    {
+        /** @var list<array{chatId: int|string|null, status: string}> $rows */
+        $rows = $this->startedBy($userId)
+            ->select('r.chatId AS chatId', 'r.status AS status')
+            ->andWhere('r.status IN (:statuses)')
+            ->andWhere('r.chatId IS NOT NULL')
+            ->setParameter('statuses', $statuses)
+            ->orderBy('r.id', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_map(static fn (array $row): array => ['chatId' => (int) $row['chatId'], 'status' => $row['status']], $rows);
+    }
+
+    private function startedBy(int $userId): QueryBuilder
+    {
+        return $this->createQueryBuilder('r')
+            ->where('r.kind = :kind')
+            ->andWhere('r.startedBy = :userId OR (r.startedBy IS NULL AND r.userId = :userId)')
+            ->setParameter('kind', Run::KIND_CHAT)
+            ->setParameter('userId', $userId);
     }
 
     /**

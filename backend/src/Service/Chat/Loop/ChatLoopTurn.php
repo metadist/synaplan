@@ -113,6 +113,10 @@ final readonly class ChatLoopTurn
             throw $e;
         }
 
+        // The row names its run from the start, so the card finds it after a reload.
+        $row->setMeta(ChatRunDelivery::META, $start->runId);
+        $this->em->flush();
+
         // The tail replays the run's log from the start, its `started` event included.
         $state = $this->tail->follow($start->runId, (string) ($turn->options['track_id'] ?? ''), $streamCallback, $progressCallback);
         if (null !== $state && $state->isTerminal()) {
