@@ -94,6 +94,27 @@ describe('SetupAdminStep', () => {
    * is being served. Retriable, and the backend's own wording is English-only,
    * so the visitor has to be told in their language that waiting is the answer.
    */
+  it('points at SETUP_TOKEN when the deployment supplies the token', async () => {
+    createFirstAdmin.mockRejectedValue(
+      new ApiError(403, 'Setup token is not valid', 'SETUP_TOKEN_INVALID')
+    )
+    const wrapper = mount(SetupAdminStep, { props: { tokenSource: 'environment' } })
+
+    expect(wrapper.get('[data-testid="setup-admin-token-hint"]').text()).toContain(
+      'environment variables'
+    )
+    expect(wrapper.get('[data-testid="setup-admin-token-command"]').text()).toBe('SETUP_TOKEN')
+    expect(wrapper.get('[data-testid="setup-admin-token"]').attributes('placeholder')).toBe(
+      undefined
+    )
+
+    await fillAndSubmit(wrapper, 'admin@example.com', 'Sup3rSecret', 'Sup3rSecret')
+
+    const error = wrapper.get('[data-testid="setup-admin-error"]').text()
+    expect(error).toContain('SETUP_TOKEN')
+    expect(error).not.toContain('server log')
+  })
+
   it('explains a concurrent setup attempt instead of repeating the server prose', async () => {
     createFirstAdmin.mockRejectedValue(
       new ApiError(409, 'Setup is already in progress', 'SETUP_IN_PROGRESS')

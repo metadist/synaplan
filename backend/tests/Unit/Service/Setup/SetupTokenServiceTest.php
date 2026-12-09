@@ -6,11 +6,15 @@ namespace App\Tests\Unit\Service\Setup;
 
 use App\Entity\Config;
 use App\Repository\ConfigRepository;
+use App\Service\Setup\ProvidedSetupToken;
 use App\Service\Setup\SetupTokenService;
+use App\Service\Setup\SetupTokenSource;
 use PHPUnit\Framework\TestCase;
 
 final class SetupTokenServiceTest extends TestCase
 {
+    private const PROVIDED = 'k7Qm2xVb9TzR4LpW8nHs6YdC3fGj5AeU';
+
     private ?string $stored = null;
 
     public function testAnIssuedTokenMatchesHoweverItIsTyped(): void
@@ -56,7 +60,41 @@ final class SetupTokenServiceTest extends TestCase
         self::assertFalse($service->matches($second));
     }
 
-    private function service(): SetupTokenService
+    public function testWithoutAProvidedTokenTheSourceIsTheLog(): void
+    {
+        $service = $this->service();
+
+        self::assertSame(SetupTokenSource::Log, $service->source());
+        self::assertFalse($service->isProvidedTokenRejected());
+    }
+
+    public function testAProvidedTokenIsTheOnlyOneThatMatches(): void
+    {
+        $service = $this->service(self::PROVIDED);
+        $printed = $service->issue();
+
+        self::assertSame(SetupTokenSource::Environment, $service->source());
+        self::assertTrue($service->matches(self::PROVIDED));
+        self::assertTrue($service->matches(' '.strtolower(self::PROVIDED).' '));
+        self::assertFalse($service->matches($printed), 'a token from the log no longer works');
+        self::assertFalse($service->matches(''));
+        self::assertFalse($service->matches(substr(self::PROVIDED, 0, -1)));
+    }
+
+    public function testAShortProvidedTokenIsIgnored(): void
+    {
+        $service = $this->service('short-token');
+
+        self::assertSame(SetupTokenSource::Log, $service->source());
+        self::assertTrue($service->isProvidedTokenRejected());
+        self::assertFalse($service->matches('short-token'));
+
+        $printed = $service->issue();
+
+        self::assertTrue($service->matches($printed));
+    }
+
+    private function service(string $provided = ''): SetupTokenService
     {
         $repository = $this->createStub(ConfigRepository::class);
         $repository->method('getValue')->willReturnCallback(fn (): ?string => $this->stored);
@@ -71,6 +109,6 @@ final class SetupTokenServiceTest extends TestCase
             return true;
         });
 
-        return new SetupTokenService($repository);
+        return new SetupTokenService($repository, new ProvidedSetupToken($provided));
     }
 }

@@ -315,6 +315,10 @@ parameters:
     # per-instance password set this to true.
     env(BOOTSTRAP_ADMIN_FORCE_PASSWORD_CHANGE): 'false'
 
+    # Optional setup token chosen by the deployment. Empty: the backend makes
+    # a random one and prints it to its log (App\Service\Setup\ProvidedSetupToken).
+    env(SETUP_TOKEN): ''
+
     # How long a run waits for a linked cloud to send the files it was asked for.
     env(PICKUP_WAIT_SEC): '600'
 

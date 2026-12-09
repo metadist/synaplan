@@ -74,10 +74,11 @@ final class SetupController extends AbstractController
         response: 200,
         description: 'Setup state',
         content: new OA\JsonContent(
-            required: ['wizardRequired', 'adminExists', 'access'],
+            required: ['wizardRequired', 'adminExists', 'tokenSource', 'access'],
             properties: [
                 new OA\Property(property: 'wizardRequired', type: 'boolean', example: true, description: 'True only on a virgin installation: no SETUP.COMPLETED flag, no BUSER row, wizard not disabled via SETUP_WIZARD_ENABLED.'),
                 new OA\Property(property: 'adminExists', type: 'boolean', example: false, description: 'True when at least one BUSERLEVEL=ADMIN account exists. The wizard shows a "sign in instead" hint when this is true while wizardRequired is false.'),
+                new OA\Property(property: 'tokenSource', type: 'string', enum: ['log', 'environment'], example: 'log', description: 'Where the operator finds the setup token: `log` — the backend printed it to its log; `environment` — the deployment supplied it in the SETUP_TOKEN variable. Never the token itself.'),
                 new OA\Property(property: 'mailerConfigured', type: 'boolean', example: false, description: 'False when MAILER_DSN is unset or the null transport. Open self-registration without a mailer means new users cannot confirm their email address, so the wizard warns about that combination.'),
                 new OA\Property(
                     property: 'access',
@@ -99,6 +100,7 @@ final class SetupController extends AbstractController
         return $this->json([
             'wizardRequired' => $this->setupState->isSetupRequired(),
             'adminExists' => $this->userRepository->hasAdmin(),
+            'tokenSource' => $this->wizardFirstAdmin->tokenSource()->value,
             'mailerConfigured' => $this->mailerConfig->isConfigured(),
             'access' => [
                 'registrationEnabled' => $this->registrationConfig->isEnabled(),
@@ -121,7 +123,7 @@ final class SetupController extends AbstractController
         content: new OA\JsonContent(
             required: ['email', 'password', 'setupToken'],
             properties: [
-                new OA\Property(property: 'setupToken', type: 'string', description: 'The one-time token the backend prints to its log while setup is open. `php bin/console app:setup:token` prints a new one. Case, spaces and dashes are ignored.', example: 'K7QM-2XRD-9HTP-WNB4-E3VC'),
+                new OA\Property(property: 'setupToken', type: 'string', description: 'The setup token: the value of SETUP_TOKEN when the deployment sets one, otherwise the one-time token the backend prints to its log while setup is open. `php bin/console app:setup:token` prints a new one. Case, spaces and dashes are ignored.', example: 'K7QM-2XRD-9HTP-WNB4-E3VC'),
                 new OA\Property(property: 'email', type: 'string', format: 'email', example: 'admin@example.com'),
                 new OA\Property(property: 'password', type: 'string', format: 'password', description: '8-64 characters with at least one uppercase letter, one lowercase letter and one digit.', example: 'SecurePass123'),
             ]
@@ -253,7 +255,7 @@ final class SetupController extends AbstractController
         return $this->json([
             'error' => 'Setup token is not valid',
             'code' => 'SETUP_TOKEN_INVALID',
-            'message' => 'Enter the setup token from the backend log. `php bin/console app:setup:token` prints a new one.',
+            'message' => 'Enter the setup token: the value of SETUP_TOKEN if this deployment sets it, otherwise the token from the backend log. `php bin/console app:setup:token` prints a new one.',
         ], Response::HTTP_FORBIDDEN);
     }
 

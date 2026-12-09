@@ -27,6 +27,14 @@ final readonly class WizardFirstAdmin
     }
 
     /**
+     * Where the operator finds the token {@see create()} asks for.
+     */
+    public function tokenSource(): SetupTokenSource
+    {
+        return $this->setupToken->source();
+    }
+
+    /**
      * @throws SetupRefusedException
      */
     public function create(

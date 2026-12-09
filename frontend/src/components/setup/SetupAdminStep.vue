@@ -14,13 +14,15 @@
         autocapitalize="characters"
         spellcheck="false"
         required
-        placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"
+        :placeholder="fromEnvironment ? undefined : TOKEN_PLACEHOLDER"
         class="w-full px-3 py-2.5 rounded-xl surface-chip txt-primary placeholder:txt-secondary text-sm font-mono"
         data-testid="setup-admin-token"
       />
-      <span class="text-xs txt-secondary">{{ $t('setup.admin.tokenHint') }}</span>
+      <span class="text-xs txt-secondary" data-testid="setup-admin-token-hint">{{
+        fromEnvironment ? $t('setup.admin.tokenHintEnvironment') : $t('setup.admin.tokenHint')
+      }}</span>
       <code class="text-xs txt-secondary break-all" data-testid="setup-admin-token-command">{{
-        TOKEN_COMMAND
+        fromEnvironment ? TOKEN_VARIABLE : TOKEN_COMMAND
       }}</code>
     </label>
 
@@ -96,9 +98,17 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline'
-import { createFirstAdmin } from '@/services/api/setupApi'
+import { createFirstAdmin, type SetupState } from '@/services/api/setupApi'
 import { ApiError } from '@/services/api/httpClient'
 import { getErrorMessage } from '@/utils/errorMessage'
+
+const props = withDefaults(
+  defineProps<{
+    /** Where the operator finds the token: the server log, or SETUP_TOKEN. */
+    tokenSource?: SetupState['tokenSource']
+  }>(),
+  { tokenSource: 'log' }
+)
 
 const emit = defineEmits<{
   created: []
@@ -118,8 +128,14 @@ const localError = ref('')
 
 const message = computed(() => localError.value || serverError.value)
 
+const fromEnvironment = computed(() => 'environment' === props.tokenSource)
+
 /** Shown as is: a shell command reads the same in every language. */
 const TOKEN_COMMAND = 'docker compose exec backend php bin/console app:setup:token'
+/** The variable a hosting panel fills in; its name is the same everywhere. */
+const TOKEN_VARIABLE = 'SETUP_TOKEN'
+/** The shape of a token the server prints; a supplied one looks different. */
+const TOKEN_PLACEHOLDER = 'XXXX-XXXX-XXXX-XXXX-XXXX'
 
 /**
  * Mirrors the server-side rule in SetupAdminRequest so a typo costs a keystroke
@@ -167,7 +183,11 @@ async function submit(): Promise<void> {
  */
 function describe(err: unknown): string {
   if (err instanceof ApiError) {
-    if ('SETUP_TOKEN_INVALID' === err.code) return t('setup.admin.errorToken')
+    if ('SETUP_TOKEN_INVALID' === err.code) {
+      return fromEnvironment.value
+        ? t('setup.admin.errorTokenEnvironment')
+        : t('setup.admin.errorToken')
+    }
     if ('SETUP_IN_PROGRESS' === err.code) return t('setup.admin.errorInProgress')
     if ('SETUP_ALREADY_COMPLETED' === err.code) return t('setup.admin.errorAlreadyDone')
     if ('SETUP_WIZARD_DISABLED' === err.code) return t('setup.admin.errorDisabled')
