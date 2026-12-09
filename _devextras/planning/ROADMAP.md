@@ -1,6 +1,6 @@
 # Synaplan roadmap
 
-**Updated** 2026-12-08 · **Owner** product owner · one page, edited in place.
+**Updated** 2026-12-09 (afternoon) · **Owner** product owner · one page, edited in place.
 The long version (order-of-work tables, every archived track with its
 evidence, the decision log up to 2026-12-08) is frozen in
 [`2026-archive/20261208_roadmap/`](./2026-archive/20261208_roadmap/20261208_roadmap.md).
@@ -35,7 +35,7 @@ timeline
                  : MCP calls that correct themselves
                  : Projects collect their files, off by default
     section Coming
-        Now : Projects release 1, Collect
+        Now : The chat loop, then projects on
             : Views from MCP servers in chat
             : Cloud files, the Nextcloud release
         Next : Work on files like an IDE assistant
@@ -51,8 +51,15 @@ timeline
 
 - **On `main` since 6.1.0:** projects get a Files tab where files sort
   themselves into groups, and their chats keep to the project; the switch
-  can turn projects on for administrators only (off by default). A
-  published agent can be paused without archiving it.
+  can turn projects on for administrators only (off by default). A chat
+  run can be read and stopped by its id and shows a run card with plan,
+  steps and Stop; its steps are kept with their details and shown above
+  the answer (`LOOP.ENABLED` still 0). Pictures and videos made in a live
+  call show large on the phone. Chat prompts keep a stable prefix so
+  provider caches hit. A published agent can be paused without archiving
+  it. Guided tours end with their page, status chips and badges pass AA in
+  every theme, and knowledge folders show their owner's name instead of a
+  key.
 - **[6.1.0](https://github.com/metadist/synaplan/releases/tag/v6.1.0), 2026-12-06:**
   the connection hub (your connected services from any API or MCP client);
   MCP calls that read the tool's schema and correct themselves once;
@@ -80,7 +87,7 @@ never changes.
 
 | # | Plan | State and next step |
 | - | ---- | ------------------- |
-| 46 | [Projects and shared chats](./20261116-projects-and-shared-chats/00_master_plan.md) | Release 1 "Collect" is on `main`, off by default. Next: G33 findings 5, 7 and 8, then PJ53 turns projects on, administrators first |
+| 46 | [Projects and shared chats](./20261116-projects-and-shared-chats/00_master_plan.md) | Release 1 "Collect" is on `main`, off by default. **The loop comes first** (owner, 2026-12-09, §0 #164–#171): PJ8 run card, run API [#3580](https://github.com/metadist/synaplan/pull/3580), card [#3586](https://github.com/metadist/synaplan/pull/3586), its steps kept and shown ([#3592](https://github.com/metadist/synaplan/pull/3592), [#3593](https://github.com/metadist/synaplan/pull/3593)) merged; "Keep going" next. Then PJ9 → PJ76 → PJ77 → PJ78 → PJ80 → PJ10 → PJ79 (loop on for good), then PJ53 turns projects on, administrators first. Beside it: G33 findings 7 and 8 (8 merged, [#3587](https://github.com/metadist/synaplan/pull/3587)). Current state: the folder's `HANDOFF.md` §0 |
 | 51 | [MCP tool calls and views](./20261202-mcp-tool-calls/00_sprint.md) | Self-correcting calls (S1) and the view-aware client (S4.1) shipped. Next: S3 sound and pictures on the card, then the views host (S4.2–S4.10) |
 | 9 | [Cloud file sharing](./20261013-cloud-file-sharing/00_master_plan.md) | Copy, pickup and watches on `main`, `cloud_files` off. Next: watch templates and tab (CF5.2, CF5.3), watch files in the run (CF5.7), contract v1 (CF5.10), the Nextcloud release |
 | 22 | [Architecture update](./20261021-architecture-update/00_master_plan.md) | S0–S4, the stream pump and watchdog (S5) and Server load on `main`; pump and relay off, `EGRESS.MODE` off, `AI.USAGE_HOOK` legacy. Next: soak, AU32 on by default, AU34 in `synaplan-charts`, AU35 sizing guide |
@@ -93,7 +100,7 @@ never changes.
 | 5 | [Secure Compute](./20260903_secure_compute/STATUS.md) | Sandbox, workspaces, the egress proxy and the reapers on `main`. Open: signing and a release job for the compute images (CP29, a CI change), the T2 gVisor node and the staging rehearsal (operations), CS24 and CS25 (other repositories) |
 | 21 | [Research quality](./20261017-research-quality/00_master_plan.md) | Engine, web chat and Desktop shipped; research is on by default. Open: tool parity on the OpenAI chat-completions API, reading web PDFs, the live walks |
 | 43 | [Hosted plugins](./20261104-hosted-plugins/00_master_plan.md) | Synamail, synafastbill and Synaform are in `plugins/`. Next: HP1–HP3, the Synaform split (HP8), a translated plugin header (from row 24) |
-| 26 | [UX polish and naming](./20261023-ux-polish-and-naming/00_master_plan.md) | "Agent" everywhere shipped ([#3053](https://github.com/metadist/synaplan/pull/3053)). Next: UP1 tour, UP2 status chip and contrast, UP3 heading scale, UP4, UP5 |
+| 26 | [UX polish and naming](./20261023-ux-polish-and-naming/00_master_plan.md) | Seven of nine steps merged: UP6, UP7 ("agent" everywhere), UP1 tours ([#3574](https://github.com/metadist/synaplan/pull/3574)), UP2 contrast ([#3576](https://github.com/metadist/synaplan/pull/3576)), UP4 folder names ([#3577](https://github.com/metadist/synaplan/pull/3577)), UP3 heading scale ([#3594](https://github.com/metadist/synaplan/pull/3594)). In review: the D8 regroup of the Agents sidebar ([#3597](https://github.com/metadist/synaplan/pull/3597), left out of UP7). Left to finish the track: UP5 sentence case, UP8 Desktop's "Assistant" strings (the docs already say agents) |
 | 44 | [Assistant onboarding UX](./20261106-assistant-onboarding-ux/00_master_plan.md) | Scheduled search and the delivery choice shipped. §0 D1–D3 open |
 | 52 | [Agent creation made simple](./20261120-agent-creation-made-simple/00_master_plan.md) | S1, S4 and S5 shipped. Next: S2 after §0 D1; S6 the sentence on the agent card |
 | 25 | [Agent handling](./20261023-agent-handling/00_master_plan.md) | Run kernel and `BRUNS` shipped (AH8a, AH8b). Not ordered |
@@ -122,6 +129,7 @@ never changes.
 | 40 | [Permission-aware connectors](./20261102-permission-aware-connectors/00_master_plan.md) | Phase B after row 35 |
 | 45 | [Developer backend](./20261109-coding-backend/00_master_plan.md) | §8 unticked |
 | 50 | [AgentMemory](./20261208-agentmemory/00_master_plan.md) | §0 open; spike done |
+| 53 | [Model library: consolidators, personal models and backups](./20261209-model-library/00_master_plan.md) | §0 open (28 decisions). OpenRouter, TensorX and Hugging Face as model sources; people add models at the source's live price, refreshed every six hours; up to two backups per purpose; every install upgrades with the switches off. ML0 first: it fixes a live id collision between hand-added models and new catalog rows. All three model lists read (STATUS W1–W3); no chat call yet |
 
 ### Waiting on others
 
@@ -146,4 +154,7 @@ the ten jobs and the Q-list (Q2–Q9).
 | Date | Decision |
 | ---- | -------- |
 | 2026-12-08 | **One short page.** At the owner's request the roadmap is an overview, a timeline, the last releases and one line per open plan. The previous text, its archive tables and the decision log up to 2026-12-08 are frozen in [`2026-archive/20261208_roadmap/`](./2026-archive/20261208_roadmap/20261208_roadmap.md). Every live folder was checked against `main` (`3f2e81f04`). Archived as shipped: i18n split ([#2032](https://github.com/metadist/synaplan/pull/2032)), Notion in chat ([#2625](https://github.com/metadist/synaplan/pull/2625)), connection hub ([#3396](https://github.com/metadist/synaplan/pull/3396)), the agents naming list ([#3053](https://github.com/metadist/synaplan/pull/3053)). Registered: row 51 MCP tool calls and views, row 52 agent creation made simple; their place in the order is the owner's call. Plugin platform quality (row 24) is down to its last step, PQ4. Secure Compute (row 5) stays live: CP29, signing the compute images in CI, never landed; the 1.0.0 run images were published once by hand ([#2021](https://github.com/metadist/synaplan/pull/2021)). |
+| 2026-12-09 | **Row 46 follows the loop-first order** (owner, §0 #164–#171): PJ8 → PJ9 → PJ76 → PJ77 → PJ78 → PJ80 → PJ10 → PJ79, then PJ53. G33 finding 5 is closed by the loop, not by a fix on the classic path. The row's live state is the folder's `HANDOFF.md` §0; its `STATUS.md` step table does not yet log #3551, #3553, #3554, #3560, #3561, #3580, #3586, #3592 and #3593. **Row 26 is finished next** (UP3, D8, UP5, UP8), one pull request at a time, then archived. |
+| 2026-12-09 | **Row 53 registered** as "OpenRouter and TensorX". Plan only. Synaplan's cascade keeps the topic and the catalog model; OpenRouter's provider routing picks the host, and `openrouter/auto` is one chat row. TensorX is an EU chat provider. Place in the order is the owner's call. §0 is open. The owner set `TENSORX_API_KEY` and `OPENROUTER_API_KEY` in `backend/.env` (gitignored; no value in the plan). |
+| 2026-12-09 | **Row 53 grows into the [model library](./20261209-model-library/00_master_plan.md)** (owner): people add models from consolidators at the source's live price, administrators set the limits and can offer a model to everyone, and every purpose gets up to two backups. The folder moved from `20261209-openrouter-and-tensorx/` to `20261209-model-library/`. Found while planning: OpenRouter's model list answers without a key, so the key check moves to `GET /api/v1/key`; `BMODELS`' next auto-increment id equals the next free catalog id, so a hand-added model can take the id of a future catalog row (ML0 fixes it first); older app builds parse `unavailableReason` as a closed list, so new model states go into a new field. TensorX's 14 ids and prices are recorded (STATUS W2). §0 is open. |
 | 2026-12-08 | **Plugin platform quality archived** (row 24). PQ4 landed: a test compares every manifest's `routes[]` with the router, and every plugin with PHP has tests under `backend/tests/Plugin/<Namespace>/`. J-PQ-1, J-PQ-4 and J-PQ-6 are walked in its [STATUS](./2026-archive/20261022-plugin-platform-quality/STATUS.md). The J-PQ-1 walk found the plugin page header and menu entry English in every language; that follow-up goes to row 43. |

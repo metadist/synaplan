@@ -4,7 +4,7 @@ import { whileCurrent } from '@/services/liveVoice/handlers'
 import { carriesSignal, guardMic, LIVE_MIC_CONSTRAINTS } from '@/services/liveVoice/micGuard'
 import { HEARTBEAT_MISSES, watchHeartbeat } from '@/services/liveVoice/socket'
 import { MAX_REDIALS, redialDelay } from '@/services/liveVoice/redial'
-import { liveStatusKeys } from '@/services/liveVoice/status'
+import { liveShownPhase, liveStatusKeys } from '@/services/liveVoice/status'
 import { keepScreenAwake } from '@/services/liveVoice/wakeLock'
 
 /**
@@ -334,6 +334,32 @@ describe('live voice status line', () => {
         status: 'chatInput.liveVoice.micInterrupted',
         hint: 'chatInput.liveVoice.micInterruptedHint',
       })
+    }
+  })
+
+  it('says a typed message is worked on, whatever the call plays meanwhile', () => {
+    for (const phase of ['listening', 'thinking', 'speaking'] as const) {
+      expect(liveStatusKeys({ ...base, phase, working: true })).toEqual({
+        status: 'chatInput.liveVoice.working',
+        hint: '',
+      })
+      expect(liveShownPhase(phase, true)).toBe('thinking')
+      expect(liveShownPhase(phase, false)).toBe(phase)
+    }
+    expect(
+      liveStatusKeys({ ...base, phase: 'speaking', working: true, micInterrupted: true })
+    ).toEqual({
+      status: 'chatInput.liveVoice.micInterrupted',
+      hint: 'chatInput.liveVoice.micInterruptedHint',
+    })
+  })
+
+  it('does not say a message is worked on while the call connects or ends', () => {
+    for (const phase of ['connecting', 'ending', 'ended', 'idle'] as const) {
+      expect(liveStatusKeys({ ...base, phase, working: true }).status).not.toBe(
+        'chatInput.liveVoice.working'
+      )
+      expect(liveShownPhase(phase, true)).toBe(phase)
     }
   })
 

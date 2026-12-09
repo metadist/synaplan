@@ -6,7 +6,7 @@
     <!-- Header -->
     <div class="flex items-center justify-between mb-3">
       <div>
-        <h3 class="text-sm font-medium txt-primary">{{ $t('storage.title') }}</h3>
+        <h3 class="type-card txt-primary">{{ $t('storage.title') }}</h3>
         <p class="text-xs txt-secondary mt-0.5">
           {{ $t('storage.plan') }}:
           <span class="font-medium txt-brand">{{

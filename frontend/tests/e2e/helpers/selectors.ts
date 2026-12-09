@@ -349,6 +349,8 @@ export const selectors = {
     uploadForm: '[data-testid="section-upload-form"]',
     fileInput: '[data-testid="input-files"]',
     uploadButton: '[data-testid="btn-upload"]',
+    /** Shown while an upload runs; removed (after a fade) once it has finished */
+    uploadProgress: '[data-testid="upload-progress"]',
     table: '[data-testid="section-table"]',
     fileRow: '[data-testid="item-file"]',
     emptyState: '[data-testid="state-empty"]',
@@ -578,6 +580,17 @@ export const selectors = {
     tabConnected: '[data-testid="tab-apps-connected"]',
     connectedEmpty: '[data-testid="apps-connected-empty"]',
     noResults: '[data-testid="apps-no-results"]',
+  },
+  /** /connect/cloud (CloudConsentView) and a cloud's panel under Apps (LinkedPlatformsConfiguration) */
+  clouds: {
+    consentReady: '[data-testid="page-cloud-consent"] [data-testid="section-ready"]',
+    signedInAs: '[data-testid="page-cloud-consent"] [data-testid="signed-in-as"]',
+    connect: '[data-testid="page-cloud-consent"] [data-testid="btn-connect"]',
+    linksTable: '[data-testid="page-config-platform-links"] [data-testid="section-links-table"]',
+    linksEmpty: '[data-testid="page-config-platform-links"] [data-testid="section-empty"]',
+    loadError: '[data-testid="page-config-platform-links"] [data-testid="alert-error"]',
+    link: '[data-testid="item-platform-link"]',
+    disconnect: '[data-testid="btn-disconnect"]',
   },
   assistants: {
     /** Gallery rendered by /ai/agents (and by /ai/instructions while AGENTS.ENABLED is on) */

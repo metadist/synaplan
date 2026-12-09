@@ -1,3 +1,5 @@
+import { liveVoiceControls } from './control'
+import { readTypedFrame, type LiveTypedFrame } from './typedTurns'
 import type { ApiLoadedMessageRow } from '@/utils/messageMapper'
 import { guardMic, swapMicSource } from './micGuard'
 import { watchHeartbeat, whenSocketOpen } from './socket'
@@ -17,8 +19,11 @@ export interface LiveVoiceSocketHandlers {
   onReady: () => void
   onArtifact: (artifact: LiveVoiceArtifact) => void
   onState: (state: 'thinking' | 'listening' | 'speaking') => void
-  onTranscript: (role: 'user' | 'assistant', text: string, final: boolean) => void
+  /** `answer` marks what Synaplan answered, as opposed to a reply the voice gave on its own. */
+  onTranscript: (role: 'user' | 'assistant', text: string, final: boolean, answer: boolean) => void
   onStored: (role: 'user' | 'assistant', messageId: number, text: string) => void
+  /** What the sidecar says about a message the person typed into the call. */
+  onTyped: (frame: LiveTypedFrame) => void
   onPlaybackIdle: () => void
   onInterrupted: () => void
   onWrapUp: () => void
@@ -65,6 +70,10 @@ export interface LiveVoiceSocketHandlers {
 export interface LiveVoiceAudioSession {
   setMuted: (muted: boolean) => void
   sendEnd: () => void
+  /** What a render made is on the screen now; the voice may say so. */
+  sendArtifactShown: (messageId: number) => void
+  /** A message typed into the call, with the ids of its files. False when the socket is not open. */
+  sendText: (id: string, text: string, fileIds: number[]) => boolean
   close: () => void
 }
 
@@ -136,6 +145,7 @@ function createPlayback(
   const playback = new AudioWorkletNode(context, 'pcm-playback')
   playback.port.postMessage({ type: 'config', sourceRate: outRate })
   playback.port.onmessage = (event: MessageEvent<{ type?: string; level?: number }>) => {
+    if (event.data?.type === 'active') handlers.onAudioOut()
     if (event.data?.type === 'idle') handlers.onPlaybackIdle()
     if (event.data?.type === 'level' && typeof event.data.level === 'number') {
       handlers.onOutLevel(event.data.level)
@@ -225,7 +235,6 @@ export async function openLiveVoiceAudio(input: {
       const pcm = frames.push(event.data as ArrayBuffer)
       if (!pcm) return
       playback.port.postMessage({ type: 'pcm', pcm }, [pcm.buffer])
-      input.handlers.onAudioOut()
       return
     }
     applyControlMessage(event.data, input.handlers, () => {
@@ -254,9 +263,7 @@ export async function openLiveVoiceAudio(input: {
         socket.send(JSON.stringify({ type: next ? 'mute' : 'unmute' }))
       }
     },
-    sendEnd() {
-      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'end' }))
-    },
+    ...liveVoiceControls(socket),
     close() {
       input.signal?.removeEventListener('abort', stopTracks)
       stopTracks()
@@ -307,6 +314,7 @@ export function applyControlMessage(
     reason?: string
     secondsLeft?: number
     final?: boolean
+    answer?: boolean
     messageId?: number
     artifact?: unknown
     details?: {
@@ -353,8 +361,11 @@ export function applyControlMessage(
   ) {
     handlers.onState(state)
   }
-  if (message.type === 'transcript' && (role === 'user' || role === 'assistant') && message.text) {
-    handlers.onTranscript(role, message.text, message.final === true)
+  // An empty final text takes back what that speaker's open bubble shows.
+  const text = message.text ?? ''
+  const said = text !== '' || message.final === true
+  if (message.type === 'transcript' && (role === 'user' || role === 'assistant') && said) {
+    handlers.onTranscript(role, text, message.final === true, message.answer === true)
   }
   if (
     message.type === 'stored' &&
@@ -365,6 +376,8 @@ export function applyControlMessage(
     handlers.onStored(role, message.messageId, message.text)
   }
   if (message.type === 'reply' && message.details) handlers.onReply(message.details)
+  const typed = readTypedFrame(message as Record<string, unknown>)
+  if (typed) handlers.onTyped(typed)
   if (message.type === 'artifact') {
     const artifact = liveVoiceArtifact(message.artifact)
     if (artifact) handlers.onArtifact(artifact)

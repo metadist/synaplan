@@ -1,7 +1,7 @@
 <template>
   <section id="appearance" class="space-y-6 scroll-mt-24">
     <div class="surface-card p-6" data-testid="section-language-settings">
-      <h2 class="text-lg font-semibold txt-primary mb-2">
+      <h2 class="type-section txt-primary mb-2">
         {{ $t('settings.language.title') }}
       </h2>
       <p class="txt-secondary text-sm mb-4">
@@ -33,7 +33,7 @@
     </div>
 
     <div class="surface-card p-6" data-testid="section-theme-settings">
-      <h2 class="text-lg font-semibold txt-primary mb-2">{{ $t('settings.theme.title') }}</h2>
+      <h2 class="type-section txt-primary mb-2">{{ $t('settings.theme.title') }}</h2>
       <p class="txt-secondary text-sm mb-4">{{ $t('settings.theme.description') }}</p>
 
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">

@@ -131,4 +131,45 @@ describe('ProjectFileRow', () => {
     await find(wrapper, 'input-project-file-select').setValue(true)
     expect(wrapper.emitted('toggle')).toEqual([[7]])
   })
+
+  const UPLOADED_JAN_15 = Date.UTC(2026, 0, 15, 12) / 1000
+  const SENT = { from: 'Dr. Weiss <weiss@example.org>', date: '2026-12-08 10:00 UTC' }
+
+  it('dates a mail by the day it was sent, not the day it arrived', () => {
+    const wrapper = mountRow(
+      projectFile({ createdAt: UPLOADED_JAN_15, mail: { ...SENT, subject: 'Your results' } })
+    )
+    const meta = find(wrapper, 'text-project-file-meta').text()
+    expect(meta).toContain('Dec 8')
+    expect(meta).not.toContain('Jan 15')
+  })
+
+  it('dates an attachment by its mail', () => {
+    const wrapper = mountRow(
+      projectFile({ origin: 'mail', parentId: 3, createdAt: UPLOADED_JAN_15 }),
+      { mailFrom: SENT.from, mailDate: SENT.date }
+    )
+    expect(find(wrapper, 'text-project-file-meta').text()).toContain('Dec 8')
+  })
+
+  it('keeps the upload day when the mail names no date it can read', () => {
+    const wrapper = mountRow(
+      projectFile({
+        createdAt: UPLOADED_JAN_15,
+        mail: { from: SENT.from, date: null, subject: 'Your results' },
+      })
+    )
+    expect(find(wrapper, 'text-project-file-meta').text()).toContain('Jan 15')
+  })
+
+  it('gives a file without a picture the room of one, so the names line up', () => {
+    const plain = mountRow(projectFile())
+    expect(find(plain, 'icon-project-file-kind').classes()).toEqual(
+      expect.arrayContaining(['h-9', 'w-9'])
+    )
+    const photo = mountRow(projectFile({ name: 'a.jpg', thumbUrl: '/api/v1/files/7/thumb' }))
+    expect(find(photo, 'img-project-file-thumb').classes()).toEqual(
+      expect.arrayContaining(['h-9', 'w-9'])
+    )
+  })
 })

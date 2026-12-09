@@ -11,8 +11,10 @@ use App\Service\Auth\SignupBlockedException;
 use App\Service\Auth\SignupGuard;
 use App\Service\Auth\SignupPauseSwitch;
 use App\Service\Http\ClientAddress;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
@@ -21,6 +23,8 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 final class ClientAddressTest extends TestCase
 {
+    private const CLOUDFLARE_RANGE = '172.64.0.0/13';
+
     /** @var list<string> */
     private array $previousProxies;
 
@@ -251,6 +255,151 @@ final class ClientAddressTest extends TestCase
 
         $this->assertSame('203.0.113.10', $request->getClientIp());
         $this->assertSame($request->getClientIp(), ClientAddress::resolve($request));
+    }
+
+    public function testAlignKeepsTheCloudflareHopForCodeThatWalksTheChain(): void
+    {
+        $this->trustLikeProduction();
+        $request = $this->productionRequest('203.0.113.7,172.71.172.224,172.71.172.224,172.30.10.2', '203.0.113.7');
+
+        ClientAddress::align($request);
+
+        $this->assertSame('203.0.113.7, 172.71.172.224', $request->headers->get('X-Forwarded-For'));
+        $peer = $this->firstPublicHop($request);
+        $this->assertNotNull($peer);
+        $this->assertTrue(IpUtils::checkIp($peer, self::CLOUDFLARE_RANGE), 'The first public hop must be the Cloudflare edge, not the visitor');
+        $this->assertSame('203.0.113.7', $request->getClientIp());
+        $this->assertSame('203.0.113.7', ClientAddress::resolve($request));
+        $this->assertTrue(ClientAddress::cameThroughTrustedCloudflare($request));
+    }
+
+    public function testAlignIsIdempotent(): void
+    {
+        $this->trustLikeProduction();
+        $request = $this->productionRequest('203.0.113.7,172.71.172.224,172.30.10.2', '203.0.113.7');
+
+        ClientAddress::align($request);
+        $once = $request->headers->get('X-Forwarded-For');
+        ClientAddress::align($request);
+
+        $this->assertSame('203.0.113.7, 172.71.172.224', $once);
+        $this->assertSame($once, $request->headers->get('X-Forwarded-For'));
+        $this->assertSame('203.0.113.7', $request->getClientIp());
+
+        $fresh = $this->productionRequest((string) $once, '203.0.113.7');
+        ClientAddress::align($fresh);
+        $this->assertSame($once, $fresh->headers->get('X-Forwarded-For'));
+    }
+
+    public function testAlignDropsWhatTheVisitorPutInFrontOfTheChain(): void
+    {
+        $this->trustLikeProduction();
+        $request = $this->productionRequest('172.64.0.1, 198.51.100.50, 203.0.113.7, 172.71.172.224, 172.30.10.2', '203.0.113.7');
+
+        ClientAddress::align($request);
+
+        $this->assertSame('203.0.113.7, 172.71.172.224', $request->headers->get('X-Forwarded-For'));
+        $this->assertSame('203.0.113.7', $request->getClientIp());
+    }
+
+    public function testAlignLeavesTheHeaderToTheVisitorWhenCloudflareIsTheConnection(): void
+    {
+        Request::setTrustedProxies([self::CLOUDFLARE_RANGE], Request::HEADER_X_FORWARDED_FOR);
+        $request = Request::create('/', 'POST', [], [], [], ['REMOTE_ADDR' => '172.71.172.224']);
+        $request->headers->set('X-Forwarded-For', '198.51.100.50, 203.0.113.7');
+        $request->headers->set('CF-Connecting-IP', '203.0.113.7');
+
+        ClientAddress::align($request);
+
+        $this->assertSame('203.0.113.7', $request->headers->get('X-Forwarded-For'));
+        $this->assertSame('172.71.172.224', $this->firstPublicHop($request));
+        $this->assertSame('203.0.113.7', $request->getClientIp());
+    }
+
+    /**
+     * @param list<string> $trusted
+     */
+    #[DataProvider('chainsThatGainNoTrust')]
+    public function testAlignLeavesAChainWithoutATrustedCloudflareVisitorUntouched(
+        array $trusted,
+        string $remote,
+        string $forwardedFor,
+        string $connectingIp,
+        string $expectedClientIp,
+    ): void {
+        Request::setTrustedProxies($trusted, Request::HEADER_X_FORWARDED_FOR);
+        $request = Request::create('/', 'POST', [], [], [], ['REMOTE_ADDR' => $remote]);
+        $request->headers->set('X-Forwarded-For', $forwardedFor);
+        $request->headers->set('CF-Connecting-IP', $connectingIp);
+
+        ClientAddress::align($request);
+
+        $this->assertSame($forwardedFor, $request->headers->get('X-Forwarded-For'));
+        $this->assertSame($expectedClientIp, $request->getClientIp());
+        $this->assertSame($expectedClientIp, ClientAddress::resolve($request));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, string, string, string, string}>
+     */
+    public static function chainsThatGainNoTrust(): iterable
+    {
+        $production = ['127.0.0.1', '172.30.10.2', self::CLOUDFLARE_RANGE];
+        $chain = '203.0.113.7, 172.71.172.224, 172.30.10.2';
+
+        yield 'Cloudflare range not trusted by the deployment' => [
+            ['127.0.0.1', '172.30.10.2'], '127.0.0.1', $chain, '198.51.100.99', '172.71.172.224',
+        ];
+        yield 'untrusted connection' => [
+            $production, '198.51.100.9', $chain, '198.51.100.99', '198.51.100.9',
+        ];
+        yield 'stranger between Cloudflare and our proxy' => [
+            $production, '127.0.0.1', '203.0.113.7, 172.71.172.224, 198.51.100.9, 172.30.10.2', '198.51.100.99', '198.51.100.9',
+        ];
+        yield 'no Cloudflare hop at all' => [
+            $production, '127.0.0.1', '203.0.113.7, 172.30.10.2', '198.51.100.99', '203.0.113.7',
+        ];
+        yield 'connecting header is a list' => [
+            $production, '127.0.0.1', $chain, '198.51.100.99, 198.51.100.98', '203.0.113.7',
+        ];
+        yield 'connecting header is not an address' => [
+            $production, '127.0.0.1', $chain, 'unknown', '203.0.113.7',
+        ];
+        yield 'connecting header is empty' => [
+            $production, '127.0.0.1', $chain, '', '203.0.113.7',
+        ];
+    }
+
+    private function trustLikeProduction(): void
+    {
+        Request::setTrustedProxies(['127.0.0.1', '172.30.10.2', self::CLOUDFLARE_RANGE], Request::HEADER_X_FORWARDED_FOR);
+    }
+
+    private function productionRequest(string $forwardedFor, string $connectingIp): Request
+    {
+        $request = Request::create('/', 'POST', [], [], [], ['REMOTE_ADDR' => '127.0.0.1']);
+        $request->headers->set('X-Forwarded-For', $forwardedFor);
+        $request->headers->set('CF-Connecting-IP', $connectingIp);
+
+        return $request;
+    }
+
+    /**
+     * How a consumer outside this class finds the peer: from the connection
+     * toward the client, past private and loopback hops.
+     */
+    private function firstPublicHop(Request $request): ?string
+    {
+        $chain = array_map('trim', explode(',', (string) $request->headers->get('X-Forwarded-For')));
+        $chain[] = (string) $request->server->get('REMOTE_ADDR');
+
+        foreach (array_reverse($chain) as $hop) {
+            if (!IpUtils::isPrivateIp($hop)) {
+                return $hop;
+            }
+        }
+
+        return null;
     }
 
     private function trustProxy(): void

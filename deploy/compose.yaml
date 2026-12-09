@@ -122,6 +122,9 @@ x-app-environment: &app-environment
   # until someone creates the first administrator at /setup. It never appears once
   # the installation has a user, so an upgrade is unaffected either way.
   SETUP_WIZARD_ENABLED: "${SETUP_WIZARD_ENABLED:-}"
+  # Optional setup token for the wizard, at least 20 letters and digits. Empty:
+  # the backend prints a random one to its log on every start.
+  SETUP_TOKEN: "${SETUP_TOKEN:-}"
   # Browser-side (cloud-backed) speech-to-text; air-gapped deployments set "false".
   WEB_SPEECH_ENABLED: "${WEB_SPEECH_ENABLED:-}"
   DB_HOST: db

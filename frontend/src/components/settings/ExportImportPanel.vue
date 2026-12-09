@@ -1,6 +1,6 @@
 <template>
   <div v-if="visible" class="surface-card p-6 space-y-4" data-testid="section-export-import">
-    <h2 class="text-lg font-semibold txt-primary">{{ $t('bundle.title') }}</h2>
+    <h2 class="type-section txt-primary">{{ $t('bundle.title') }}</h2>
     <p class="txt-secondary text-sm">{{ $t('bundle.description') }}</p>
     <p class="txt-secondary text-sm">{{ $t('bundle.createsDrafts') }}</p>
 
@@ -59,7 +59,7 @@
       class="rounded-lg border border-light-border/30 dark:border-dark-border/20 p-4 space-y-3"
       data-testid="bundle-preview"
     >
-      <h3 class="txt-primary text-sm font-medium">{{ $t('bundle.previewTitle') }}</h3>
+      <h3 class="type-card txt-primary">{{ $t('bundle.previewTitle') }}</h3>
       <p v-if="preview.fromOtherInstance" class="txt-secondary text-sm">
         {{ $t('bundle.fromAnotherInstance') }}
       </p>

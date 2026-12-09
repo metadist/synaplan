@@ -112,7 +112,13 @@
           {{ loadError }}
         </p>
 
-        <SetupAdminStep v-else-if="'admin' === step" @created="afterAdminCreated" @stale="load" />
+        <SetupAdminStep
+          v-else-if="'admin' === step"
+          :token-source="state?.tokenSource"
+          :token-variable="state?.tokenVariable"
+          @created="afterAdminCreated"
+          @stale="load"
+        />
 
         <SetupProviderStep v-else-if="'provider' === step" @next="openAccessStep" />
 

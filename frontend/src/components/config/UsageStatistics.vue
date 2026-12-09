@@ -79,7 +79,7 @@
       <!-- Subscription Info -->
       <div class="surface-card p-6" data-testid="section-subscription">
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-semibold txt-primary">
+          <h3 class="type-section txt-primary">
             {{ $t('config.usage.subscription') }}
           </h3>
           <span
@@ -99,7 +99,11 @@
             <p class="text-xs txt-secondary mb-1">{{ $t('config.usage.phoneVerified') }}</p>
             <p
               class="text-sm font-medium"
-              :class="stats.phone_verified ? 'text-green-600' : 'text-red-600'"
+              :class="
+                stats.phone_verified
+                  ? 'text-[var(--status-success-text)]'
+                  : 'text-[var(--status-error-text)]'
+              "
             >
               {{ stats.phone_verified ? $t('common.yes') : $t('common.no') }}
             </p>
@@ -130,7 +134,7 @@
       <!-- Breakdown by Source -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="surface-card p-6" data-testid="section-breakdown-source">
-          <h3 class="text-lg font-semibold txt-primary mb-4">
+          <h3 class="type-section txt-primary mb-4">
             {{ $t('config.usage.bySource') }}
           </h3>
 
@@ -170,7 +174,7 @@
 
         <!-- Breakdown by Time -->
         <div class="surface-card p-6" data-testid="section-breakdown-time">
-          <h3 class="text-lg font-semibold txt-primary mb-1">
+          <h3 class="type-section txt-primary mb-1">
             {{ $t('config.usage.byTime') }}
           </h3>
           <p class="text-xs txt-secondary mb-4">
@@ -198,7 +202,7 @@
 
       <!-- Recent Activity -->
       <div class="surface-card p-6" data-testid="section-recent">
-        <h3 class="text-lg font-semibold txt-primary mb-4">
+        <h3 class="type-section txt-primary mb-4">
           {{ $t('config.usage.recentActivity') }}
         </h3>
 
@@ -376,7 +380,7 @@
                     {{ entry.prompt_tokens.toLocaleString() }}
                     <span
                       v-if="entry.estimated"
-                      class="inline-block px-1 py-0.5 text-[10px] rounded bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
+                      class="inline-block px-1 py-0.5 text-[11px] rounded bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
                       :title="$t('config.usage.estimatedTooltip')"
                       >~</span
                     >
@@ -658,24 +662,17 @@ const getSubscriptionStatusLabel = (status: SubscriptionStatus) => {
   return t(`config.usage.subscriptionStatus.${status}`)
 }
 
-// Stays consistent with the color palette used everywhere else in this file
-// (subscription-badge switch at line ~620, recent-activity cached_tokens badge,
-// etc.). A broader sweep to move the file off direct Tailwind classes onto the
-// CSS-variable utilities in style.css is a separate cleanup.
 const getSubscriptionStatusClass = (status: SubscriptionStatus) => {
   switch (status) {
     case 'active':
-      return 'text-green-600 dark:text-green-400'
-    case 'free':
-      return 'text-gray-600 dark:text-gray-400'
+      return 'text-[var(--status-success-text)]'
     case 'past_due':
-      return 'text-orange-600 dark:text-orange-400'
-    case 'cancelled':
-      return 'text-red-600 dark:text-red-400'
     case 'anonymous':
-      return 'text-orange-600 dark:text-orange-400'
+      return 'text-[var(--status-warning-text)]'
+    case 'cancelled':
+      return 'text-[var(--status-error-text)]'
     default:
-      return 'text-gray-600 dark:text-gray-400'
+      return 'text-[var(--status-neutral-text)]'
   }
 }
 

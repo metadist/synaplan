@@ -215,7 +215,6 @@
     "tabSearch": "Suche",
     "tabVectors": "Vektoren",
     "intro": "Als KI-durchsuchbar markierte Dateien können in Chats und von der KI genutzt werden.",
-    "introCta": "Füge Dateien zu Deinen Quellen hinzu…",
     "useInChat": "Im Chat nutzen",
     "startedChatWithFolder": "Neuer Chat mit {folder} gestartet.",
     "startChatFailed": "Ein neuer Chat konnte nicht gestartet werden. Es wurde nichts geöffnet.",

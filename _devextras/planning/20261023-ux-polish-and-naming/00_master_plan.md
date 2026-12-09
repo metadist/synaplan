@@ -6,8 +6,8 @@
 and §6, the AGENTS.md "Perfect UX & Stability" bar, the house rules for
 buttons, form fields, colours and copy in the root `AGENTS.md`.
 **Walk:** [`01_visual_check.md`](./01_visual_check.md) (13 pages, three
-themes, 1440 and 320 px, measured with
-[`walk/contrast-audit.js`](./walk/contrast-audit.js)).
+themes, 1440 and 320 px, measured with the walk's contrast audit, since UP2
+[`frontend/tests/e2e/helpers/contrastAudit.ts`](../../../frontend/tests/e2e/helpers/contrastAudit.ts)).
 **Naming map:** [`02_naming.md`](./02_naming.md).
 
 The backend has moved fast: research quality (row 21) and the

@@ -25,7 +25,7 @@
         data-testid="file-push-menu-panel"
         @click.stop
       >
-        <div class="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider txt-secondary">
+        <div class="px-3 py-1.5 type-label txt-secondary">
           {{ $t('files.push.action') }}
         </div>
         <button

@@ -220,4 +220,23 @@ final class ChatPromptBlocks
             .'When the person asks you to remember something, say that it stays in this project chat and is not saved to their personal memory, '
             ."and that the owner can put it into the project's instructions so every chat of the project knows it.\n";
     }
+
+    /**
+     * How the person's memory changes, for a turn that queues the memory job
+     * (#3370). A separate step saves and updates after the answer, and a
+     * delete waits for the person: the web chat asks them to confirm, every
+     * other channel leaves it to Memories in the web app.
+     */
+    public static function memoryChangeNote(bool $confirmsDeleteInChat): string
+    {
+        $forget = $confirmsDeleteInChat
+            ? 'Say that Synaplan asks them to confirm before the memory is removed.'
+            : 'Say that they can delete it under Memories in the Synaplan web app.';
+
+        return "\n\nThe person's memory is kept by Synaplan, not by you. After your answer, a separate step decides which facts from this chat to save or update. "
+            .'You never save, change or delete a memory yourself. Never say that you noted, saved, stored, updated or deleted something, or that you will remember it, '
+            .'and never ask whether something should be saved or remembered. Answer what the person said instead. '
+            .'When the person asks you to forget something, do not say that it is forgotten or deleted. '
+            .$forget."\n";
+    }
 }

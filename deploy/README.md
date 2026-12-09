@@ -135,7 +135,8 @@ first-run setup wizard at `/setup`. The wizard asks for the setup token the
 backend prints to its log on every start (`docker compose logs backend | grep
 "Setup token"`; a new one: `docker compose exec backend php bin/console
 app:setup:token`), so only someone with access to the host can create the
-administrator. `SETUP_WIZARD_ENABLED=false` closes the browser route entirely. See
+administrator. A deployment may supply that token in `SETUP_TOKEN` instead (at
+least 20 letters and digits); it is then never printed. `SETUP_WIZARD_ENABLED=false` closes the browser route entirely. See
 [First-Run Setup](../docs/CONFIGURATION.md#first-run-setup), and
 [SSO-only instances](../docs/CONFIGURATION.md#sso-only-instances-no-local-accounts)
 for a deployment whose administrator comes from an identity provider instead.

@@ -45,7 +45,12 @@
         </div>
       </Transition>
 
-      <LiveVoiceStage v-if="liveStage && !needsProviderSetup" v-bind="liveStage" />
+      <LiveVoiceStage
+        v-if="liveStage && !needsProviderSetup"
+        v-bind="liveStage"
+        :media="liveStageMedia"
+        :chat="liveStageChat"
+      />
 
       <!-- First-run: no usable AI provider — replace the chat, do not let
            the user send messages that can only fail with HTTP 500. -->
@@ -64,7 +69,7 @@
         class="flex-1 min-w-0 overflow-y-auto overflow-x-hidden bg-chat overscroll-contain"
         :class="{
           'flex flex-col items-center': isEmptyLanding,
-          'max-md:hidden': liveStage,
+          'max-md:hidden': liveStage && !liveStageChat,
         }"
         data-testid="section-messages"
         @scroll="handleScroll"
@@ -210,15 +215,33 @@
           </div>
 
           <template v-for="(group, groupIndex) in groupedMessages" :key="groupIndex">
-            <div class="flex items-center justify-center my-4" data-testid="item-message-group">
+            <div
+              class="flex items-center justify-center my-4"
+              :class="{ 'max-md:hidden': liveStageRows }"
+              data-testid="item-message-group"
+            >
               <div class="px-4 py-1.5 surface-chip text-xs font-medium txt-secondary">
                 {{ group.label }}
               </div>
             </div>
-            <template v-for="message in group.messages" :key="message.id">
+            <div
+              v-for="message in group.messages"
+              :key="message.id"
+              :class="
+                liveStageRows && !liveStageRows.has(message.id) ? 'max-md:hidden' : 'contents'
+              "
+            >
+              <RunStoppedRow
+                v-if="stoppedSilent(message)"
+                :message-id="message.id"
+                :stored-message-id="message.backendMessageId"
+                :chat-id="chatsStore.activeChatId"
+                :provider="message.provider"
+              />
               <ChatMessage
+                v-else
                 :role="message.role"
-                :parts="message.parts"
+                :parts="answerParts(message)"
                 :timestamp="message.timestamp"
                 :is-superseded="message.isSuperseded"
                 :is-streaming="message.isStreaming"
@@ -274,7 +297,8 @@
                 :edits="message.edits"
                 :usage-taximeter-active="usageTaximeterStore.active"
                 :is-guest-mode="isGuestMode"
-                :can-rewrite="canRewriteConversation"
+                :can-rewrite="canRewriteConversation && liveStage === null"
+                :call-paused="canRewriteConversation && liveStage !== null"
                 :foreign-memory="sharedConversationLocked"
                 @regenerate="handleRegenerate(message, $event)"
                 @again="handleAgain"
@@ -309,9 +333,23 @@
                     @always-allow="onChatApprovalAlwaysAllow"
                   />
                 </template>
+                <template v-if="message.role === 'assistant'" #run>
+                  <RunSteps
+                    :message-id="message.id"
+                    :stored-message-id="message.backendMessageId"
+                    :chat-id="chatsStore.activeChatId"
+                    :streaming="message.isStreaming === true"
+                  />
+                </template>
               </ChatMessage>
+              <RunKeepGoing
+                v-if="message.role === 'assistant'"
+                :message-id="message.id"
+                :stored-message-id="message.backendMessageId"
+                :busy="isStreaming || runWorking"
+              />
               <ProjectFullNotice v-if="message.projectFull" />
-            </template>
+            </div>
           </template>
         </div>
       </div>
@@ -416,7 +454,7 @@
         <ScrollToBottomButton :visible="showJumpToBottom && !liveStage" @jump="jumpToBottom" />
         <ChatInput
           ref="chatInputRef"
-          :is-streaming="isStreaming"
+          :is-streaming="isStreaming || runWorking"
           :send-locked="!assistantThreadReady || newChatOpening || freeApiStore.busy"
           :chat-handover="!assistantThreadReady || newChatOpening"
           :is-guest-mode="isGuestMode"
@@ -429,7 +467,7 @@
           :before-send="freeApiStartsOnSend ? freeApiStart.readyForSend : undefined"
           @budget-blocked="showLimitOrPaywall"
           @send="handleSendMessage"
-          @stop="handleUserStop"
+          @stop="runWorking ? stopRun() : handleUserStop()"
           @guest-feature-gate="handleGuestFeatureGate"
           @clear-quote="quoting.clearPendingQuote"
         >
@@ -710,8 +748,11 @@ import {
 } from '@/composables/useScrollToMessage'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
 import LimitReachedModal from '@/components/common/LimitReachedModal.vue'
+import { useLiveStageChat } from '@/composables/useLiveStageChat'
+import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
 import { useHistoryStore, type MediaJobInfo, type Message, type Part } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
+import { useChatRunsStore } from '@/stores/chatRuns'
 import { iamApi } from '@/services/api/iamApi'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { canComposeChat, isSharedConversationLocked } from '@/utils/sharedConversationLock'
@@ -728,6 +769,11 @@ import { useMediaJobsStore } from '@/stores/mediaJobs'
 import { useApprovalsStore } from '@/stores/approvals'
 import { placeApprovals } from '@/utils/approvalPlacement'
 import { useRealtimeStore } from '@/stores/realtime'
+import RunKeepGoing from '@/components/chat/run/RunKeepGoing.vue'
+import RunSteps from '@/components/chat/run/RunSteps.vue'
+import RunStoppedRow from '@/components/chat/run/RunStoppedRow.vue'
+import { useChatRunView } from '@/composables/useChatRunView'
+import { hasAnswerContent } from '@/services/chat/stoppedAnswer'
 import ApprovalCard from '@/components/chat/ApprovalCard.vue'
 import ConversationFilesBar from '@/components/chat/ConversationFilesBar.vue'
 import { useConversationFiles } from '@/composables/useConversationFiles'
@@ -928,6 +974,8 @@ const isDragging = ref(false)
 const dragCounter = ref(0)
 const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
+const { working: runWorking, stop: stopRun, answerParts, stoppedSilent } = useChatRunView()
+const chatRunsStore = useChatRunsStore()
 const sharedConversationLocked = computed(() =>
   isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
 )
@@ -1309,6 +1357,12 @@ const isEmptyLanding = computed(
 // A running live conversation puts its orb above the messages, and the
 // welcome cards step aside until the first words arrive.
 const liveStage = computed(() => chatInputRef.value?.liveStage ?? null)
+const liveStageMedia = useLiveStageMedia(() => liveStage.value !== null)
+const { shown: liveStageChat, rows: liveStageRows } = useLiveStageChat(
+  () => liveStage.value !== null,
+  liveStageMedia,
+  () => scrollToBottom(true)
+)
 
 // Runtime-config first-run signal: the default chat model has no usable
 // provider. Replace the composer with a tombstone so a fresh install cannot
@@ -2189,6 +2243,17 @@ async function resumeActiveRunIfAny() {
   }
   const run = isGuestMode.value ? guestStore.activeRun : historyStore.activeRun
   if (!run) return
+
+  // A turn on the chat loop stored its answer when it started. The stream
+  // attached below writes that same answer, so the stored copy leaves first.
+  if (!isGuestMode.value && chatsStore.activeChatId) {
+    const stored = new Set(await chatRunsStore.unfinishedAnswers(chatsStore.activeChatId))
+    for (const message of historyStore.messages.filter(
+      (row) => row.backendMessageId != null && stored.has(row.backendMessageId)
+    )) {
+      historyStore.removeMessage(message.id)
+    }
+  }
 
   // Already rendering this turn — either the tab that started it never left, or
   // a silent in-progress poll re-reported the same run. Attaching again would
@@ -3461,46 +3526,20 @@ const handleUserStop = async () => {
   processingStatus.value = ''
   processingMetadata.value = {}
 
-  // Finish any streaming message and add cancellation notice
+  // Finish any streaming message
   const streamingMessage = historyStore.messages.find((m) => m.isStreaming)
   if (streamingMessage) {
     // Remove any TTS loading indicators (voice reply was in progress when cancelled)
     streamingMessage.parts = streamingMessage.parts.filter((p) => p.type !== 'tts_loading')
 
-    const cancelMessage = t('message.cancelledByUser')
-
-    // Collect the current content for saving to backend
-    let finalContent: string
-
-    // Add cancellation message if there's no content yet
-    if (
-      streamingMessage.parts.length === 0 ||
-      (streamingMessage.parts.length === 1 && streamingMessage.parts[0].content === '')
-    ) {
-      historyStore.updateStreamingMessage(streamingMessage.id, cancelMessage)
-      finalContent = cancelMessage
-    } else {
-      // Collect existing text content
-      finalContent = streamingMessage.parts
-        .filter((p) => p.type === 'text')
-        .map((p) => p.content || '')
-        .join('\n\n')
-
-      // Append cancellation notice to existing content
-      const lastPart = streamingMessage.parts[streamingMessage.parts.length - 1]
-      if (lastPart && lastPart.type === 'text') {
-        lastPart.content += `\n\n${cancelMessage}`
-      } else {
-        streamingMessage.parts.push({
-          type: 'text',
-          content: `\n\n${cancelMessage}`,
-        })
-      }
-
-      finalContent += `\n\n${cancelMessage}`
-    }
+    // Stop adds nothing: what was written stays, an answer that wrote nothing goes.
+    const finalContent = streamingMessage.parts
+      .filter((p) => p.type === 'text')
+      .map((p) => p.content || '')
+      .join('\n\n')
 
     historyStore.finishStreamingMessage(streamingMessage.id)
+    if (!hasAnswerContent(streamingMessage.parts)) historyStore.removeMessage(streamingMessage.id)
 
     // Save the cancelled message to backend so it persists after refresh
     // CRITICAL: Use the ORIGINAL chatId where stream was started, NOT the current active chat!
@@ -3511,8 +3550,7 @@ const handleUserStop = async () => {
 
     if (isGuestMode.value) {
       // Guests can't persist messages via the auth-guarded /save-cancelled
-      // endpoint (issue #1037). The cancellation notice is already shown
-      // locally above, so we simply skip the backend save.
+      // endpoint (issue #1037), so the backend save is skipped.
     } else if (incognitoStore.active) {
       // Incognito: nothing may be persisted — the partial answer stays only
       // in the in-memory transcript.

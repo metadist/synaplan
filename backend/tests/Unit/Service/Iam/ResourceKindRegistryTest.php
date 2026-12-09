@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Iam;
 
+use App\Repository\AgentRepository;
 use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
+use App\Repository\PromptRepository;
+use App\Repository\WidgetRepository;
+use App\Service\File\KnowledgeFolderLabels;
 use App\Service\Iam\ConversationFeedbackCleanup;
 use App\Service\Iam\Exception\UnknownResourceKindException;
 use App\Service\Iam\Permission;
@@ -25,7 +29,7 @@ final class ResourceKindRegistryTest extends TestCase
             ->with(7, 'TASKPROMPT:sales')
             ->willReturn(true);
 
-        $kind = new KnowledgeFolderKind($files);
+        $kind = new KnowledgeFolderKind($files, $this->folderLabels());
 
         self::assertSame('knowledge_folder', $kind->key());
         self::assertSame(7, $kind->ownerId('7:TASKPROMPT:sales'));
@@ -34,6 +38,22 @@ final class ResourceKindRegistryTest extends TestCase
             [Permission::Read, Permission::Use, Permission::Edit, Permission::Manage],
             $kind->supportedPermissions(),
         );
+    }
+
+    public function testAKnowledgeFolderCardCarriesTheOwnersLabelNextToTheKey(): void
+    {
+        $files = $this->createStub(FileRepository::class);
+        $files->method('getGroupCountsByUser')->willReturn(['TASKPROMPT:w_3f9a1c2b7d4e5f' => 2, 'Contracts' => 1]);
+        $widgets = $this->createStub(WidgetRepository::class);
+        $widgets->method('findNamesByTaskPromptTopics')->willReturn(['w_3f9a1c2b7d4e5f' => 'Support widget']);
+        $kind = new KnowledgeFolderKind($files, $this->folderLabels($widgets));
+
+        $card = $kind->describe('7:TASKPROMPT:w_3f9a1c2b7d4e5f');
+        $owned = iterator_to_array($kind->listOwnedBy(7), false);
+
+        self::assertSame('TASKPROMPT:w_3f9a1c2b7d4e5f', $card->name);
+        self::assertSame(['fileCount' => 2, 'ownerId' => 7, 'label' => 'Support widget'], $card->meta);
+        self::assertSame(['Support widget', 'Contracts'], array_map(static fn ($c) => $c->meta['label'], $owned));
     }
 
     public function testConversationSupportsReadAndUse(): void
@@ -55,5 +75,14 @@ final class ResourceKindRegistryTest extends TestCase
         $this->expectException(UnknownResourceKindException::class);
         $this->expectExceptionMessage('widget');
         $registry->get('widget');
+    }
+
+    private function folderLabels(?WidgetRepository $widgets = null): KnowledgeFolderLabels
+    {
+        return new KnowledgeFolderLabels(
+            $this->createStub(AgentRepository::class),
+            $widgets ?? $this->createStub(WidgetRepository::class),
+            $this->createStub(PromptRepository::class),
+        );
     }
 }

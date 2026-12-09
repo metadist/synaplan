@@ -1,6 +1,7 @@
 import WebSocket from 'ws'
 import { watchProvider } from '../liveness.js'
 import { createTurnAssembler } from '../turns.js'
+import { TYPED_ANSWER_RULE } from './realtime.js'
 
 export const CONNECT_TIMEOUT_MS = 20_000
 
@@ -17,9 +18,17 @@ function emit(map, event, payload) {
   for (const fn of map.get(event) ?? []) fn(payload)
 }
 
+/** The extended thinking model refuses a setup without a thinking level. */
+export const THINKING_LEVEL = 'LOW'
+
+const thinks = (model) => String(model ?? '').includes('extended-thinking')
+
 /**
  * Gemini Live. Facts go through consult_synaplan. A GoAway reconnects with
  * the resumption handle instead of starting a second billed conversation.
+ *
+ * A sentence the voice has to say is sent as a user turn. That turn stops
+ * whatever the model is saying, so it waits until the model is idle.
  */
 export function createGeminiAdapter({
   apiKey,
@@ -35,6 +44,21 @@ export function createGeminiAdapter({
   let opened = false
   let closing = false
   let pending = []
+  let generating = false
+  const openCalls = new Set()
+  const cancelledCalls = new Set()
+  const waiting = []
+
+  const sayWaiting = () => {
+    if (!live || generating || openCalls.size > 0 || waiting.length === 0) return
+    generating = true
+    send({
+      clientContent: {
+        turns: [{ role: 'user', parts: [{ text: waiting.shift() }] }],
+        turnComplete: true,
+      },
+    })
+  }
 
   const send = (payload) => {
     if (ws && ws.readyState === WebSocketImpl.OPEN) ws.send(JSON.stringify(payload))
@@ -53,6 +77,7 @@ export function createGeminiAdapter({
 
   const setup = () => {
     const generationConfig = { responseModalities: ['AUDIO'] }
+    if (thinks(config.model)) generationConfig.thinkingConfig = { thinkingLevel: THINKING_LEVEL }
     const voice = String(config.voice ?? '').trim()
     if (voice !== '') {
       generationConfig.speechConfig = {
@@ -138,6 +163,7 @@ export function createGeminiAdapter({
         live = true
         settle()
         flushPending()
+        sayWaiting()
       }
       const input = event.serverContent?.inputTranscription
       if (input?.text) turns.append('user', String(input.text))
@@ -146,9 +172,15 @@ export function createGeminiAdapter({
       if (output?.text) turns.append('assistant', String(output.text))
       if (output?.finished) turns.commit('assistant')
       for (const part of event.serverContent?.modelTurn?.parts ?? []) {
+        generating = true
         if (part.inlineData?.data) emit(listeners, 'audio', Buffer.from(part.inlineData.data, 'base64'))
       }
+      // The model gave up on these calls: their answers are no longer wanted.
+      for (const id of event.toolCallCancellation?.ids ?? []) {
+        if (openCalls.delete(String(id))) cancelledCalls.add(String(id))
+      }
       for (const call of event.toolCall?.functionCalls ?? []) {
+        openCalls.add(String(call.id))
         const args = call.args ?? {}
         emit(listeners, 'tool', {
           id: call.id,
@@ -160,8 +192,13 @@ export function createGeminiAdapter({
       if (event.serverContent?.interrupted) {
         emit(listeners, 'interrupted')
         turns.commit('assistant')
+        generating = false
       }
-      if (event.serverContent?.turnComplete) turns.commit('assistant')
+      if (event.serverContent?.turnComplete) {
+        turns.commit('assistant')
+        generating = false
+      }
+      sayWaiting()
     })
     socket.on('close', () => {
       // Closed before the setup answer: the open, or the reconnect, failed.
@@ -197,15 +234,26 @@ export function createGeminiAdapter({
     interrupt() {},
     inject(payload) {
       if (payload.kind !== 'tool') return
-      send({
-        toolResponse: {
-          functionResponses: [{
-            id: payload.id,
-            name: payload.name,
-            response: { result: payload.text, scheduling: 'WHEN_IDLE' },
-          }],
-        },
-      })
+      const id = String(payload.id)
+      openCalls.delete(id)
+      if (cancelledCalls.delete(id)) {
+        sayWaiting()
+        return
+      }
+      // The extended thinking model does not take a schedule for the answer.
+      const response = thinks(config?.model)
+        ? { result: payload.text }
+        : { result: payload.text, scheduling: 'WHEN_IDLE' }
+      generating = true
+      send({ toolResponse: { functionResponses: [{ id: payload.id, name: payload.name, response }] } })
+    },
+    announce(text) {
+      waiting.push(`Tell the user this now, in one short sentence, in the language of the conversation: ${String(text ?? '')}`)
+      sayWaiting()
+    },
+    speak(text) {
+      waiting.push(`${TYPED_ANSWER_RULE}\n\n${String(text ?? '')}`)
+      sayWaiting()
     },
     close() {
       closing = true
@@ -227,7 +275,9 @@ export function mapGeminiUsage(usage = {}) {
     audioOutTokens: audioOut,
     audioCacheTokens: tokensFor(usage.cacheTokensDetails, 'AUDIO'),
     textInTokens: Math.max(0, Number(usage.promptTokenCount ?? 0) - audioIn),
-    textOutTokens: Math.max(0, Number(usage.responseTokenCount ?? usage.candidatesTokenCount ?? 0) - audioOut),
+    // Thinking is billed at the output price and is not part of the response count.
+    textOutTokens: Math.max(0, Number(usage.responseTokenCount ?? usage.candidatesTokenCount ?? 0) - audioOut)
+      + Number(usage.thoughtsTokenCount ?? 0),
   }
 }
 

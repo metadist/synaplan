@@ -89,6 +89,8 @@ final class SetupControllerTest extends WebTestCase
         $payload = $this->payload($client);
         self::assertTrue($payload['wizardRequired']);
         self::assertFalse($payload['adminExists']);
+        self::assertSame('log', $payload['tokenSource']);
+        self::assertSame('SETUP_TOKEN', $payload['tokenVariable']);
     }
 
     /**

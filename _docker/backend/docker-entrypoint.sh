@@ -530,6 +530,8 @@ fi
 # setup wizard. The wizard asks for a one-time token that only someone with
 # access to this log can read; a new one is printed on every start until the
 # administrator exists. Prints nothing once setup is done or switched off.
+# A deployment that sets SETUP_TOKEN supplies the token itself; the command
+# then only says so and never prints the value.
 php bin/console app:setup:token --no-interaction || {
     echo "⚠️  Could not issue a setup token. Run: php bin/console app:setup:token"
 }

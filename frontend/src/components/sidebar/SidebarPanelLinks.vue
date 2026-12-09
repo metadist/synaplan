@@ -5,10 +5,7 @@
       :key="group.key ?? 'flat'"
       :data-testid="group.key ? `section-sidebar-group-${group.key}` : undefined"
     >
-      <h3
-        v-if="group.group"
-        class="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider txt-secondary"
-      >
+      <h3 v-if="group.group" class="px-2.5 pb-1.5 type-label txt-secondary">
         {{ group.group }}
       </h3>
       <div class="flex flex-col gap-0.5">

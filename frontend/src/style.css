@@ -36,6 +36,37 @@
 }
 
 /*
+ * The heading scale under the page title (docs/FRONTEND_CONVENTIONS.md,
+ * "Typography"). PageHeader's h1 is 24 px; a section inside a page is 18 px,
+ * a card or list-group title 16 px, a small uppercase label and a meta line
+ * 12 px. Readable text never goes below 12 px, badges and counters never
+ * below 11 px. Size and weight only: the ink stays with txt-primary,
+ * txt-secondary or a status token. `@utility` so `md:type-section` works.
+ */
+@utility type-section {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+@utility type-card {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+@utility type-label {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+@utility type-meta {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
+}
+
+/*
  * Phone chrome vs desktop rail — keep in lockstep with
  * `PHONE_CHROME_MQ` / `DESKTOP_CHROME_MQ` in usePhoneChrome.ts.
  *
@@ -266,6 +297,8 @@
     --status-error-muted: #fee2e2;
     --status-error-text: #991b1b;
     --status-info: #3b82f6;
+    --status-info-muted: #dbeafe;
+    --status-info-text: #1e40af;
     --status-neutral: #9ca3af;
     --status-neutral-muted: #f1f5f9;
     --status-neutral-text: #475569;
@@ -378,6 +411,8 @@
     --status-error-muted: rgba(239, 68, 68, 0.15);
     --status-error-text: #fca5a5;
     --status-info: #60a5fa;
+    --status-info-muted: rgba(59, 130, 246, 0.15);
+    --status-info-text: #93c5fd;
     --status-neutral: #6b7280;
     --status-neutral-muted: rgba(100, 116, 139, 0.2);
     --status-neutral-text: #cbd5e1;
@@ -503,6 +538,13 @@
   html.synaplan-keyboard-open .chat-composer-sticky,
   .chat-composer-sticky--kb-open {
     padding-bottom: 0;
+  }
+
+  /* In a live call the circle and its status float over the chat (z-index
+     20). The composer and its menus stay above them, so the plus menu can be
+     tapped while the call runs. */
+  .chat-composer-sticky--live {
+    z-index: 30;
   }
 
   /* Shadow along the top of the chat. A fade in the chat colour itself
@@ -1432,6 +1474,40 @@
     color: #fdba74;
     background: rgba(154, 52, 18, 0.28);
     box-shadow: inset 0 0 0 1px rgba(253, 186, 116, 0.3);
+  }
+
+  /* The one status chip: a state's -text ink on its -muted tint, AA in light,
+     dark and OLED (docs/FRONTEND_CONVENTIONS.md, "Status colours"). */
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
+    white-space: nowrap;
+  }
+  .status-pill--success {
+    color: var(--status-success-text);
+    background: var(--status-success-muted);
+  }
+  .status-pill--warning {
+    color: var(--status-warning-text);
+    background: var(--status-warning-muted);
+  }
+  .status-pill--error {
+    color: var(--status-error-text);
+    background: var(--status-error-muted);
+  }
+  .status-pill--neutral {
+    color: var(--status-neutral-text);
+    background: var(--status-neutral-muted);
+  }
+  .status-pill--info {
+    color: var(--status-info-text);
+    background: var(--status-info-muted);
   }
 
   .pill--loading {

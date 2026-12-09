@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest'
+import {
+  addStep,
+  answerWithoutSaid,
+  runRows,
+  stepDuration,
+  stepFrom,
+  toolCounts,
+  toolSubject,
+  toolVerbKey,
+  type RunStep,
+  type RunToolStep,
+} from '@/services/chat/run/runSteps'
+
+function tool(seq: number, name: string, args = '{}'): RunToolStep {
+  return stepFrom(seq, 'tool.result', { tool: name, args, result: 'ok' }) as RunToolStep
+}
+
+describe('run steps from events', () => {
+  it('reads a tool call with what went in and what came back', () => {
+    expect(
+      stepFrom(7, 'tool.result', {
+        tool: 'crm_find',
+        title: 'Find a contact',
+        source: 'mcp',
+        args: '{"name": "Ada"}',
+        result: 'Ada Lovelace',
+        truncated: true,
+        failed: false,
+        ms: 1219,
+        chars: 9000,
+      })
+    ).toEqual({
+      kind: 'tool',
+      seq: 7,
+      tool: 'crm_find',
+      title: 'Find a contact',
+      source: 'mcp',
+      args: '{"name": "Ada"}',
+      result: 'Ada Lovelace',
+      truncated: true,
+      failed: false,
+      ms: 1219,
+      chars: 9000,
+    })
+  })
+
+  it('takes nothing on trust from an event', () => {
+    expect(stepFrom(1, 'tool.result', { tool: '', args: '{}' })).toBeNull()
+    expect(stepFrom(1, 'tool.result', { tool: 'web_search', args: 5, ms: 'soon' })).toMatchObject({
+      args: '',
+      result: '',
+      ms: 0,
+      failed: false,
+      title: null,
+    })
+    expect(stepFrom(1, 'said', { text: '   ' })).toBeNull()
+    expect(stepFrom(1, 'plan.updated', { items: [] })).toBeNull()
+    expect(stepFrom(1, 'text.delta', { text: 'hello' })).toBeNull()
+    expect(stepFrom(1, 'run.ended', { status: 'completed' })).toBeNull()
+  })
+
+  it('drops a thought that was short and left nothing to read', () => {
+    expect(stepFrom(1, 'thought', { ms: 400, text: '' })).toBeNull()
+    expect(stepFrom(1, 'thought', { ms: 400, text: 'Check the date.' })).toMatchObject({
+      kind: 'thought',
+      text: 'Check the date.',
+    })
+    expect(stepFrom(1, 'thought', { ms: 4200, text: '' })).toMatchObject({
+      kind: 'thought',
+      ms: 4200,
+    })
+  })
+
+  it('keeps the steps in the order they happened and each one once', () => {
+    const steps: RunStep[] = []
+    addStep(steps, tool(7, 'web_fetch'))
+    addStep(steps, { kind: 'said', seq: 3, text: 'I will look.' })
+    addStep(steps, tool(7, 'web_fetch'))
+    addStep(steps, { kind: 'summarized', seq: 5 })
+
+    expect(steps.map((step) => step.seq)).toEqual([3, 5, 7])
+  })
+
+  it('shows one plan, as the run last wrote it, where it first appeared', () => {
+    const steps: RunStep[] = []
+    addStep(steps, { kind: 'plan', seq: 2, items: [{ text: 'Search', state: 'in_progress' }] })
+    addStep(steps, tool(4, 'web_search'))
+    addStep(steps, { kind: 'plan', seq: 6, items: [{ text: 'Search', state: 'done' }] })
+
+    expect(steps).toHaveLength(2)
+    expect(steps[0]).toEqual({ kind: 'plan', seq: 2, items: [{ text: 'Search', state: 'done' }] })
+  })
+})
+
+describe('run step rows', () => {
+  it('folds tool calls in a row into one line and leaves a single one alone', () => {
+    const rows = runRows([
+      { kind: 'thought', seq: 1, ms: 4000, text: '' },
+      tool(2, 'web_search'),
+      tool(3, 'web_fetch'),
+      { kind: 'said', seq: 4, text: 'Now the file.' },
+      tool(5, 'read_document'),
+    ])
+
+    expect(rows.map((row) => row.kind)).toEqual(['step', 'group', 'step', 'step'])
+    expect(rows[1].kind === 'group' && rows[1].tools.map((step) => step.seq)).toEqual([2, 3])
+  })
+
+  it('counts a group by what the tools did', () => {
+    expect(
+      toolCounts([
+        tool(1, 'web_search'),
+        tool(2, 'knowledge_search'),
+        tool(3, 'web_fetch'),
+        tool(4, 'mcp__crm__find'),
+      ])
+    ).toEqual([
+      { kind: 'search', count: 2 },
+      { kind: 'page', count: 1 },
+      { kind: 'app', count: 1 },
+    ])
+  })
+
+  it('names the tools it knows and calls every other one a tool', () => {
+    expect(toolVerbKey('web_search')).toBe('web_search')
+    expect(toolVerbKey('mcp__crm__delete_everything')).toBe('tool')
+  })
+
+  it('reads what a call was about from its arguments', () => {
+    expect(toolSubject(tool(1, 'web_search', '{"query": " php version "}'))).toBe('php version')
+    expect(toolSubject(tool(1, 'web_fetch', '{"url": "https://example.com"}'))).toBe(
+      'https://example.com'
+    )
+    expect(toolSubject(tool(1, 'web_fetch', '{"depth": 2}'))).toBe('')
+    expect(toolSubject(tool(1, 'web_fetch', '{"url": "https://exa…'))).toBe('')
+  })
+
+  it('says a duration the way a person would', () => {
+    expect(stepDuration(300)).toEqual({ unit: 'short', value: 0, seconds: 0 })
+    expect(stepDuration(4200)).toEqual({ unit: 'seconds', value: 4, seconds: 4 })
+    expect(stepDuration(66_000)).toEqual({ unit: 'minutes', value: 1, seconds: 6 })
+    expect(stepDuration(120_000)).toEqual({ unit: 'minutes', value: 2, seconds: 0 })
+  })
+})
+
+describe('the answer without what the run said between steps', () => {
+  const said: RunStep[] = [
+    { kind: 'said', seq: 2, text: 'I will search for it.' },
+    { kind: 'thought', seq: 3, ms: 2000, text: '' },
+    { kind: 'said', seq: 5, text: 'Now I read the page.' },
+  ]
+
+  it('takes the sentences off the start', () => {
+    expect(
+      answerWithoutSaid(
+        'I will search for it.\n\nNow I read the page.\n\nPHP 8.6 is current.',
+        said
+      )
+    ).toBe('PHP 8.6 is current.')
+  })
+
+  it('stops at the first sentence that is not there', () => {
+    expect(answerWithoutSaid('I will search for it.\n\nPHP 8.6 is current.', said)).toBe(
+      'PHP 8.6 is current.'
+    )
+    expect(answerWithoutSaid('PHP 8.6 is current.', said)).toBe('PHP 8.6 is current.')
+  })
+})

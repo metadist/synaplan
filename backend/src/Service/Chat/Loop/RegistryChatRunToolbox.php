@@ -124,8 +124,9 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         }
 
         $text = '' !== $outcome->resultText ? $outcome->resultText : 'The tool returned nothing.';
+        $result = ToolOutcomeKind::Done === $outcome->kind ? ChatToolResult::text($text) : ChatToolResult::failed($text);
 
-        return ToolOutcomeKind::Done === $outcome->kind ? ChatToolResult::text($text) : ChatToolResult::failed($text);
+        return $result->named($descriptor->title, $descriptor->source->value);
     }
 
     public function isRead(string $name): bool

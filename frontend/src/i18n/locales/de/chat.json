@@ -77,6 +77,56 @@
     "sendNeedsChat": "Diese Nachricht wurde nicht gesendet. Der Chat konnte nicht gestartet werden. Versuch es noch einmal.",
     "stillGenerating": "Antwortet noch",
     "answerReady": "Antwort fertig",
+    "run": {
+      "working": "Arbeitet",
+      "needsYou": "Wartet auf dich",
+      "stopFailed": "Der Lauf konnte nicht gestoppt werden. Versuch es noch einmal.",
+      "keepGoing": "Weitermachen",
+      "keepGoingFailed": "Die Antwort konnte nicht fortgesetzt werden. Versuche es erneut.",
+      "keepGoingGone": "Diese Antwort lässt sich nicht mehr fortsetzen. Schicke stattdessen eine neue Nachricht.",
+      "summarized": "Unterhaltung zusammengefasst",
+      "plan": "Plan",
+      "planState": {
+        "pending": "Offen",
+        "in_progress": "In Arbeit",
+        "done": "Erledigt"
+      },
+      "took": {
+        "short": "kurz",
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "minutesSeconds": "{minutes} min {seconds} s"
+      },
+      "end": {
+        "completed": "{duration} gearbeitet",
+        "stopped": "Nach {duration} gestoppt",
+        "budget_used": "Monatsbudget nach {duration} aufgebraucht",
+        "failed": "Nach {duration} vorzeitig beendet"
+      },
+      "thought": "Nachgedacht {duration}",
+      "explored": "Erkundet",
+      "did": {
+        "web_search": "Web durchsucht",
+        "web_fetch": "Seite gelesen",
+        "knowledge_search": "Deine Dateien durchsucht",
+        "read_document": "Datei gelesen",
+        "list_files": "Deine Dateien durchgesehen",
+        "conversation_search": "Diesen Chat durchsucht",
+        "tool_search": "Nach Werkzeugen gesucht",
+        "tool": "Ausgeführt"
+      },
+      "count": {
+        "search": "{count} Suche | {count} Suchen",
+        "page": "{count} Seite | {count} Seiten",
+        "file": "{count} Datei | {count} Dateien",
+        "app": "{count} Tool | {count} Tools"
+      },
+      "input": "Eingabe",
+      "result": "Ergebnis",
+      "noResult": "Es kam nichts zurück.",
+      "truncated": "Gekürzt: Nur der Anfang wird gezeigt.",
+      "failed": "fehlgeschlagen"
+    },
     "listOrigin": {
       "web": "Chat",
       "whatsapp": "WhatsApp",
@@ -328,6 +378,14 @@
     },
     "dictationUnavailable": "Sprachdiktat ist auf diesem Server nicht verfügbar.",
     "liveVoice": {
+      "composerHint": "Live-Gespräch läuft. Sprich oder schreib.",
+      "typed": {
+        "too_long": "Diese Nachricht ist für ein Live-Gespräch zu lang. Kürze sie und sende sie noch einmal.",
+        "too_many_files": "Eine Nachricht im Live-Gespräch nimmt bis zu 10 Dateien an. Entferne einige und sende sie noch einmal.",
+        "busy": "Deine letzte Nachricht wird noch beantwortet. Sende diese gleich noch einmal.",
+        "invalid": "Diese Nachricht konnte nicht gesendet werden. Prüfe sie und versuche es noch einmal.",
+        "failed": "Die Nachricht hat das Gespräch nicht erreicht. Sie steht noch im Feld. Versuche es noch einmal."
+      },
       "button": "Live-Gespräch starten",
       "consentTitle": "Live-Gespräch erlauben",
       "consentBody": "Deine Stimme geht an {company}, solange du sprichst. Das Sprechen nutzt dasselbe monatliche Nutzungsbudget wie der Chat. Mit Beenden stoppst du. Das Transkript bleibt in diesem Chat.",
@@ -340,7 +398,9 @@
       "reconnecting": "Verbinde neu…",
       "reconnectingHint": "Die Verbindung ist abgebrochen. Gleich kannst du weitersprechen.",
       "listening": "Ich höre zu…",
+      "mediaList": "Bilder und Videos aus diesem Gespräch",
       "thinking": "Ich schaue in deinen Notizen nach…",
+      "working": "Ich bearbeite deine Nachricht…",
       "speaking": "Ich spreche…",
       "micInterrupted": "Mikrofon unterbrochen",
       "micInterruptedHint": "Gerade wird nichts gehört, was du sagst. Das Mikrofon kommt von selbst zurück.",
@@ -978,7 +1038,6 @@
         "audio": "Audio ist meist innerhalb weniger Minuten fertig."
       }
     },
-    "cancelledByUser": "⚠️ Vom Benutzer abgebrochen",
     "truncated": "Diese Antwort wurde abgeschnitten, weil das Modell sein Token-Limit erreicht hat.",
     "continueButton": "Antwort fortsetzen",
     "jsonViewer": {
@@ -1372,6 +1431,8 @@
       "downloadFailed": "Die Datei konnte nicht heruntergeladen werden.",
       "remove": "Löschen",
       "removeTitle": "Datei löschen?",
+      "removeManyTitle": "Eine Datei löschen? | {n} Dateien löschen?",
+      "removeManyMessage": "Eine Datei wird gelöscht. Die Chats in diesem Projekt können sie dann nicht mehr nutzen. | {n} Dateien werden gelöscht. Die Chats in diesem Projekt können sie dann nicht mehr nutzen.",
       "removeMessage": "„{name}“ wird gelöscht. Die Chats in diesem Projekt können sie dann nicht mehr nutzen.",
       "removeMailMessage": "Diese Mail hat einen Anhang im Projekt. Auch löschen? | Diese Mail hat {n} Anhänge im Projekt. Auch löschen?",
       "removeMailOnly": "Nur die Mail löschen",

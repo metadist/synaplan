@@ -78,6 +78,38 @@ class AgentRepository extends ServiceEntityRepository
     }
 
     /**
+     * The owner's agent names by slug, in one query.
+     *
+     * @param list<string> $slugs
+     *
+     * @return array<string, string> slug => name
+     */
+    public function findNamesBySlugs(int $ownerId, array $slugs): array
+    {
+        if ([] === $slugs) {
+            return [];
+        }
+
+        /** @var list<array{slug: string, name: string}> $rows */
+        $rows = $this->createQueryBuilder('a')
+            ->select('a.slug AS slug', 'a.name AS name')
+            ->where('a.ownerId = :ownerId')
+            ->andWhere('a.slug IN (:slugs)')
+            ->setParameter('ownerId', $ownerId)
+            ->setParameter('slugs', $slugs)
+            ->orderBy('a.id', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+
+        $names = [];
+        foreach ($rows as $row) {
+            $names[$row['slug']] ??= $row['name'];
+        }
+
+        return $names;
+    }
+
+    /**
      * @return list<Agent>
      */
     public function findByOwnerAndSource(int $ownerId, string $source): array

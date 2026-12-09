@@ -7,11 +7,11 @@ export interface LiveVoiceStageState {
   micLevel: number
   outLevel: number
   muted: boolean
-  captionText: string
 }
 
 const REST_SCALE = 0.9
 const GROWTH = 0.32
+const COMPACT_GROWTH = 0.8
 const LINE_FLOOR = 0.08
 
 function clamp(value: number): number {
@@ -44,9 +44,13 @@ export function orbEnergy(level: number): number {
   return Math.sqrt(clamp(level))
 }
 
-export function orbScale(phase: LivePhase, energy: number): number {
+/**
+ * A small orb grows further with the voice: at a third of its size the
+ * usual swell is a few pixels and reads as standing still.
+ */
+export function orbScale(phase: LivePhase, energy: number, compact = false): number {
   if (isResting(phase)) return REST_SCALE
-  return 1 + GROWTH * clamp(energy)
+  return 1 + (compact ? COMPACT_GROWTH : GROWTH) * clamp(energy)
 }
 
 /** A slow breath on top of the voice, faster while connecting or thinking. */

@@ -15,15 +15,14 @@
   <div
     :class="[
       'chat-composer-sticky bg-chat-input-area',
-      { 'chat-composer-sticky--kb-open': keyboardOpen },
+      { 'chat-composer-sticky--kb-open': keyboardOpen, 'chat-composer-sticky--live': liveCall },
     ]"
     data-testid="comp-chat-input"
     @paste="handlePaste"
   >
-    <!-- On mobile the horizontal padding matches the drawer toggle's left
-         offset (left-3 = 12px) so the composer aligns with the menu button and
-         uses the full width; md+ keeps the roomier px-4. -->
-    <div v-show="!liveActive" class="max-w-[70rem] mx-auto px-3 py-2 md:px-4 md:py-4">
+    <!-- On mobile the padding matches the drawer toggle's offset (left-3 = 12px),
+         so the composer aligns with the menu button; md+ keeps the roomier px-4. -->
+    <div class="max-w-[70rem] mx-auto px-3 py-2 md:px-4 md:py-4">
       <ComposerAttachmentStrip
         v-if="uploadedFiles.length > 0 || quote || pastedBlocks.length > 0"
         :files="uploadedFiles"
@@ -196,9 +195,7 @@
               <Textarea
                 ref="textareaRef"
                 v-model="message"
-                :placeholder="
-                  isMobile ? $t('chatInput.placeholderShort') : $t('chatInput.placeholder')
-                "
+                :placeholder="liveLabels.placeholder"
                 :rows="1"
                 class="flex-1 min-w-0"
                 data-testid="input-chat-message"
@@ -338,9 +335,9 @@
                   <ToolsDropdown
                     :active-command="activeTool"
                     :thinking-enabled="thinkingEnabled"
-                    :has-reasoning-levels="reasoningLevels.length > 0"
+                    :has-reasoning-levels="reasoningLevels.length > 0 && !liveCall"
                     :voice-reply="voiceReply"
-                    :supports-reasoning="supportsReasoning"
+                    :supports-reasoning="supportsReasoning && !liveCall"
                     :enhance-enabled="enhanceEnabled"
                     :enhance-loading="enhanceLoading"
                     :enhance-available="message.trim().length > 0"
@@ -407,6 +404,7 @@
               data-tour="chat-model"
             >
               <ModelDropdown
+                v-if="!liveCall"
                 v-model="selectedModelId"
                 v-model:reasoning-effort="reasoningEffort"
                 class="min-w-0"
@@ -416,35 +414,43 @@
                 @gate="emit('guestFeatureGate', 'models')"
               />
 
+              <LiveEndButton v-if="liveCall && liveDraft" quiet @click="liveEnd()" />
+              <!-- In a live conversation this is the mute switch, red while muted. -->
               <button
-                v-if="showMicrophoneButton"
+                v-if="showMicrophoneButton || liveCall"
                 type="button"
                 :class="[
                   'h-[44px] min-w-[44px] flex items-center justify-center !rounded-xl flex-shrink-0',
-                  isRecording ? 'bg-red-500 hover:bg-red-600' : 'icon-ghost',
+                  isRecording || (liveCall && liveMuted)
+                    ? 'bg-red-500 hover:bg-red-600 text-white'
+                    : 'icon-ghost',
                 ]"
-                :aria-label="$t('chatInput.voice')"
-                :title="useWebSpeech ? $t('chatInput.voiceRealtime') : $t('chatInput.voiceWhisper')"
+                :aria-label="liveLabels.mic"
+                :aria-pressed="liveCall ? liveMuted : undefined"
+                :title="liveLabels.micTitle"
                 data-testid="btn-chat-voice"
-                @click="toggleRecording"
+                @click="liveCall ? liveToggleMute() : toggleRecording()"
               >
-                <Icon v-if="isRecording" icon="mdi:stop" class="w-5 h-5 text-white" />
+                <LiveMuteIcon v-if="liveCall" />
+                <Icon v-else-if="isRecording" icon="mdi:stop" class="w-5 h-5" />
                 <MicrophoneIcon v-else class="w-5 h-5" />
               </button>
 
+              <!-- One action slot: end the call, or send once something is typed. -->
+              <LiveEndButton v-if="liveCall && !liveDraft" @click="liveEnd()" />
               <button
-                v-if="showLiveInSendSlot"
+                v-else-if="showLiveInSendSlot && !liveCall"
                 type="button"
                 class="h-[44px] min-w-[44px] flex items-center justify-center btn-primary !rounded-xl flex-shrink-0 transition-all"
                 :aria-label="$t('chatInput.liveVoice.button')"
                 :title="$t('chatInput.liveVoice.button')"
                 data-testid="btn-chat-live-voice"
-                @click="onLivePress"
+                @click="onLivePress()"
               >
                 <Icon icon="mdi:waveform" class="w-5 h-5" />
               </button>
               <button
-                v-else
+                v-if="liveCall ? liveDraft : !showLiveInSendSlot"
                 type="button"
                 :disabled="(!composerStopping && !canSend) || (researchRunning && researchStopping)"
                 class="h-[44px] min-w-[44px] flex items-center justify-center btn-primary !rounded-xl flex-shrink-0 transition-all"
@@ -475,18 +481,10 @@
       @save="savePastedBlock"
     />
 
-    <div v-if="liveActive" class="px-3 py-2 md:px-4 md:py-4">
+    <div v-if="livePanel" class="px-3 pb-2 md:px-4 md:pb-4">
       <div class="mx-auto max-w-[70rem]">
         <LiveVoicePanel
           :phase="livePhase"
-          :status="liveStatus"
-          :status-hint="liveStatusHint"
-          :muted="liveMuted"
-          :model-label="liveModelLabel"
-          :mute-label="
-            liveMuted ? $t('chatInput.liveVoice.unmute') : $t('chatInput.liveVoice.mute')
-          "
-          :end-label="$t('chatInput.liveVoice.end')"
           :warn-banner="
             liveBudgetWarn && livePhase !== 'ended'
               ? $t('chatInput.liveVoice.warnBanner', { seconds: liveSecondsLeft ?? 0 })
@@ -496,8 +494,6 @@
           :terminal-action-label="$t(liveTerminalActionKey)"
           :terminal-action="liveTerminalAction"
           :close-label="$t('chatInput.liveVoice.terminal.actionClose')"
-          @mute="liveToggleMute"
-          @end="liveEnd"
           @dismiss="liveDismiss"
           @action="onLiveTerminalAction"
         />
@@ -561,16 +557,22 @@ import type { FileItem } from '@/services/filesService'
 import { deleteFile, getFileGroups } from '@/services/filesService'
 import { AudioRecorder } from '@/services/audioRecorder'
 import { useLiveVoice } from '@/composables/useLiveVoice'
+import { useLiveComposerLabels } from '@/composables/useLiveComposerLabels'
+import { useLivePlaybackHold } from '@/composables/useLivePlaybackHold'
 import { reportLiveCall } from '@/services/liveVoice/nativeCall'
 import { useComposerStop } from '@/composables/useComposerStop'
 import { liveCostBudget, type LiveVoiceCostBudget } from '@/services/api/liveVoiceApi'
 import type { LimitCheckResult } from '@/composables/useLimitCheck'
 import LiveVoicePanel from '@/components/chat/LiveVoicePanel.vue'
+import LiveEndButton from '@/components/chat/LiveEndButton.vue'
+import LiveMuteIcon from '@/components/chat/LiveMuteIcon.vue'
 import type { LiveVoiceStageState } from '@/services/liveVoice/orb'
-import { liveStatusKeys } from '@/services/liveVoice/status'
+import { liveShownPhase, liveStatusKeys } from '@/services/liveVoice/status'
+import { composeTyped } from '@/services/liveVoice/typedTurns'
 import LiveVoiceConsentDialog from '@/components/chat/LiveVoiceConsentDialog.vue'
 import { speechFailureMessageKey } from '@/utils/speechFailure'
 import { partialReadNotice } from '@/utils/partialRead'
+import { folderLabel } from '@/utils/folderLabel'
 import { WebSpeechService, isWebSpeechSupported } from '@/services/webSpeechService'
 import { useConfigStore } from '@/stores/config'
 import { useI18n } from 'vue-i18n'
@@ -794,12 +796,12 @@ const discardNextRecording = ref(false)
 /** Set on unmount so a late recognition or recorder callback cannot write state or upload audio. */
 let dictationUnmounted = false
 // Knowledge-base folder ("group key") to scope this chat's RAG retrieval to.
-const knowledgeGroups = ref<Array<{ name: string; count: number }>>([])
+const knowledgeGroups = ref<Array<{ name: string; label?: string | null; count: number }>>([])
 const selectedGroupKey = ref<string>('')
 const selectedGroupLabel = computed(() => {
   const key = selectedGroupKey.value
-  if (!key) return ''
-  return knowledgeGroups.value.find((group) => group.name === key)?.name ?? key
+  const label = knowledgeGroups.value.find((group) => group.name === key)?.label
+  return key ? folderLabel(key, label, t('common.folder')) : ''
 })
 
 const SILENCE_TIMEOUT_MS = 4000
@@ -1221,7 +1223,7 @@ const emit = defineEmits<{
 
 const acceptingSend = ref(false) // true while beforeSend is still deciding
 const canSend = computed(() => {
-  if (props.sendLocked || acceptingSend.value) {
+  if (props.sendLocked || acceptingSend.value || (liveCall.value && liveTyping.value)) {
     return false
   }
   const trimmedMessage = message.value.trim()
@@ -1411,7 +1413,7 @@ const stopDictation = (options: { keepText: boolean }) => {
 }
 
 const sendMessage = async () => {
-  if (isStreaming.value) {
+  if (isStreaming.value && !liveCall.value) {
     warning(t('chatInput.waitForStreaming'))
     return
   }
@@ -1457,7 +1459,12 @@ const sendMessage = async () => {
     quotedMessageId: props.quote?.messageId || undefined,
     ...(summarizeArmed.value ? { language: summarizeLanguage.value } : {}),
   }
-  emit('send', messageToSend, options)
+  if (!liveCall.value) emit('send', messageToSend, options)
+  else {
+    const typed = composeTyped(query, activeTool.value, props.quote, selectedGroupKey.value)
+    if (!(await liveSendTyped(typed.text, uploadedFiles.value, typed.composer, typed.bubble)))
+      return
+  }
   disarmSummarize()
   message.value = ''
   uploadedFiles.value = []
@@ -2116,8 +2123,6 @@ const {
   level: liveLevel,
   outLevel: liveOutLevel,
   secondsLeft: liveSecondsLeft,
-  captionText: liveCaptionText,
-  activeModel: liveModel,
   budgetWarn: liveBudgetWarn,
   budgetWrap: liveBudgetWrap,
   company: liveCompany,
@@ -2131,6 +2136,8 @@ const {
   end: liveEnd,
   toggleMute: liveToggleMute,
   dismiss: liveDismiss,
+  typing: liveTyping,
+  sendTyped: liveSendTyped,
 } = useLiveVoice((budget) => emit('budgetBlocked', liveBudgetResult(budget)))
 reportLiveCall(livePhase)
 
@@ -2142,7 +2149,8 @@ const {
   onLivePress,
   onSendSlot,
 } = useComposerStop({
-  streaming: isStreaming,
+  // In a call the open transcript bubble streams the whole time; that is not a reply to stop.
+  streaming: computed(() => isStreaming.value && livePhase.value === 'idle'),
   guest: isGuestMode,
   hasText: computed(() => message.value.trim().length > 0),
   hasAttachment: computed(() => uploadedFiles.value.length > 0 || pastedBlocks.value.length > 0),
@@ -2156,26 +2164,36 @@ const liveCopy = computed(() =>
     micInterrupted: liveMicInterrupted.value,
     redialing: liveRedialing.value,
     terminalKey: liveTerminalMessageKey.value,
+    working: liveTyping.value,
   })
 )
 const liveStatus = computed(() => t(liveCopy.value.status))
 const liveStatusHint = computed(() => (liveCopy.value.hint ? t(liveCopy.value.hint) : ''))
 
-/** The orb, status and caption line the chat shows above the messages while a conversation runs. */
+/** The orb and status the chat shows above the messages while a conversation runs. */
 const liveStage = computed<LiveVoiceStageState | null>(() => {
   if (!liveActive.value || livePhase.value === 'ended') return null
   return {
-    phase: livePhase.value,
+    phase: liveShownPhase(livePhase.value, liveTyping.value),
     status: liveStatus.value,
     statusHint: liveStatusHint.value,
     micLevel: liveLevel.value,
     outLevel: liveOutLevel.value,
     muted: liveMuted.value || liveMicInterrupted.value,
-    captionText: liveCaptionText.value,
   }
 })
 
-const liveModelLabel = computed(() => liveModel.value?.name ?? '')
+/** A call is running: the microphone button mutes it and the live button ends it. */
+const liveCall = computed(() => liveStage.value !== null)
+useLivePlaybackHold(liveCall, liveMuted, liveToggleMute, () => !liveBudgetWrap.value)
+/** Something typed or attached during a call: Send takes the slot of the end button. */
+const liveDraft = computed(
+  () => message.value.trim() !== '' || uploadedFiles.value.length + pastedBlocks.value.length > 0
+)
+const livePanel = computed(
+  () => livePhase.value === 'ended' || (liveCall.value && liveBudgetWarn.value)
+)
+const liveLabels = useLiveComposerLabels(liveCall, liveMuted, isMobile, useWebSpeech)
 
 /** A private conversation stores nothing, so its copy must not claim a saved transcript. */
 function liveLine(key: string): string {

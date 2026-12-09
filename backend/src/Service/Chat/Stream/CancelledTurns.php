@@ -32,7 +32,8 @@ final readonly class CancelledTurns
     }
 
     /**
-     * Stores the partial answer of a cancelled turn as its reply.
+     * Stores the partial answer of a cancelled turn as its reply. Nothing is
+     * added to it, and a turn that wrote nothing gets no reply at all.
      *
      * @return array<string, mixed> the success payload
      *
@@ -66,6 +67,10 @@ final readonly class CancelledTurns
                 throw StreamRequestRejected::json(['error' => 'Incoming message not found'], Response::HTTP_NOT_FOUND);
             }
 
+            if ('' === trim(self::scalarField($data, 'content'))) {
+                return $this->closeWithoutReply($user, $incoming, $data);
+            }
+
             return $this->storeReply($user, $chat, $incoming, $data);
         } catch (StreamRequestRejected $rejected) {
             throw $rejected;
@@ -78,6 +83,32 @@ final readonly class CancelledTurns
 
             throw StreamRequestRejected::json(['success' => false, 'error' => 'Failed to save message'], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
+    }
+
+    /**
+     * A turn stopped before it wrote anything leaves no reply: the prompt is
+     * closed and the chat says nothing more.
+     *
+     * @param array<string, mixed> $data
+     *
+     * @return array<string, mixed>
+     */
+    private function closeWithoutReply(User $user, Message $incoming, array $data): array
+    {
+        $incoming->setStatus('cancelled');
+        $this->em->flush();
+
+        $provider = $data['provider'] ?? $incoming->getMeta('ai_chat_provider');
+        $model = $data['model'] ?? $incoming->getMeta('ai_chat_model');
+        $this->recordUsage($user, $incoming, $data, $provider, $model);
+
+        return [
+            'success' => true,
+            'messageId' => null,
+            'topic' => $incoming->getTopic(),
+            'provider' => $provider,
+            'model' => $model,
+        ];
     }
 
     /**

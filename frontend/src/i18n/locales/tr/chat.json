@@ -82,6 +82,56 @@
     "sendNeedsChat": "Bu mesaj gönderilmedi. Sohbet başlatılamadı. Tekrar dene.",
     "stillGenerating": "Hâlâ yanıtlıyor",
     "answerReady": "Yanıt hazır",
+    "run": {
+      "working": "Çalışıyor",
+      "needsYou": "Seni bekliyor",
+      "stopFailed": "Çalışma durdurulamadı. Tekrar dene.",
+      "keepGoing": "Devam et",
+      "keepGoingFailed": "Cevap sürdürülemedi. Tekrar deneyin.",
+      "keepGoingGone": "Bu cevap artık sürdürülemez. Bunun yerine yeni bir mesaj gönderin.",
+      "summarized": "Sohbet özetlendi",
+      "plan": "Plan",
+      "planState": {
+        "pending": "Yapılacak",
+        "in_progress": "Sürüyor",
+        "done": "Bitti"
+      },
+      "took": {
+        "short": "kısa süre",
+        "seconds": "{count} sn",
+        "minutes": "{count} dk",
+        "minutesSeconds": "{minutes} dk {seconds} sn"
+      },
+      "end": {
+        "completed": "{duration} çalıştı",
+        "stopped": "{duration} sonra durduruldu",
+        "budget_used": "Aylık bütçe {duration} sonra doldu",
+        "failed": "{duration} sonra erken bitti"
+      },
+      "thought": "{duration} düşündü",
+      "explored": "İncelendi:",
+      "did": {
+        "web_search": "Web arandı:",
+        "web_fetch": "Sayfa okundu:",
+        "knowledge_search": "Dosyaların arandı:",
+        "read_document": "Dosya okundu:",
+        "list_files": "Dosyalarına bakıldı",
+        "conversation_search": "Bu sohbet arandı:",
+        "tool_search": "Araç arandı:",
+        "tool": "Çalıştırıldı:"
+      },
+      "count": {
+        "search": "{count} arama | {count} arama",
+        "page": "{count} sayfa | {count} sayfa",
+        "file": "{count} dosya | {count} dosya",
+        "app": "{count} araç | {count} araç"
+      },
+      "input": "Girdi",
+      "result": "Sonuç",
+      "noResult": "Hiçbir şey dönmedi.",
+      "truncated": "Kısaltıldı: yalnızca başı gösteriliyor.",
+      "failed": "başarısız"
+    },
     "listOrigin": {
       "web": "Chat",
       "whatsapp": "WhatsApp",
@@ -325,6 +375,14 @@
     },
     "dictationUnavailable": "Sesli dikte bu sunucuda kullanılamıyor.",
     "liveVoice": {
+      "composerHint": "Canlı görüşme sürüyor. Konuşun veya yazın.",
+      "typed": {
+        "too_long": "Bu mesaj canlı görüşme için çok uzun. Kısaltıp yeniden gönderin.",
+        "too_many_files": "Canlı görüşmedeki bir mesaj en fazla 10 dosya alır. Birkaçını kaldırıp yeniden gönderin.",
+        "busy": "Son mesajınız hâlâ yanıtlanıyor. Bunu birazdan gönderin.",
+        "invalid": "Bu mesaj gönderilemedi. Kontrol edip yeniden deneyin.",
+        "failed": "Mesaj görüşmeye ulaşmadı. Hâlâ alanda duruyor. Yeniden deneyin."
+      },
       "button": "Canlı konuşma başlat",
       "consentTitle": "Canlı konuşmaya izin ver",
       "consentBody": "Konuşurken sesiniz {company} şirketine gider. Konuşmak, sohbetle aynı aylık kullanım bütçesini kullanır. Durdurmak için Bitir’e basın. Döküm bu sohbete kaydedilir.",
@@ -337,7 +395,9 @@
       "reconnecting": "Yeniden bağlanıyor…",
       "reconnectingHint": "Bağlantı koptu. Birazdan yeniden konuşabilirsiniz.",
       "listening": "Dinleniyor…",
+      "mediaList": "Bu konuşmadaki görseller ve videolar",
       "thinking": "Notlarınıza bakıyorum…",
+      "working": "Mesajınız üzerinde çalışıyorum…",
       "speaking": "Konuşuyor…",
       "micInterrupted": "Mikrofon kesildi",
       "micInterruptedHint": "Şu anda söyledikleriniz duyulmuyor. Mikrofon kendiliğinden geri gelir.",
@@ -985,7 +1045,6 @@
         "audio": "Ses genelde birkaç dakika içinde hazır olur."
       }
     },
-    "cancelledByUser": "⚠️ Kullanıcı tarafından iptal edildi",
     "truncated": "Bu yanıt, model token sınırına ulaştığı için kesildi.",
     "continueButton": "Yanıtı sürdür",
     "jsonViewer": {
@@ -1315,6 +1374,8 @@
       "downloadFailed": "Dosya indirilemedi.",
       "remove": "Sil",
       "removeTitle": "Dosya silinsin mi?",
+      "removeManyTitle": "Bir dosya silinsin mi? | {n} dosya silinsin mi?",
+      "removeManyMessage": "Bir dosya silinecek. Bu projedeki sohbetler onu artık kullanamayacak. | {n} dosya silinecek. Bu projedeki sohbetler onları artık kullanamayacak.",
       "removeMessage": "\"{name}\" silinecek. Bu projedeki sohbetler onu artık kullanamayacak.",
       "removeMailMessage": "Bu e-postanın projede bir eki var. O da silinsin mi? | Bu e-postanın projede {n} eki var. Onlar da silinsin mi?",
       "removeMailOnly": "Yalnızca e-postayı sil",

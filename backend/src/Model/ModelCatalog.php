@@ -923,6 +923,15 @@ class ModelCatalog
             'verifiedOn' => '2026-11-15',
             'reason' => "LiteLLM stores Scaleway's euro list (€0.40 in / €0.80 out, cached €0.08 per 1M) as US dollars. The catalog keeps the USD conversion at the ECB rate of 2026-11-06 (1 EUR = 1.1165). Upstream correction to BerriAI/litellm not filed yet.",
         ],
+        // #3332: Groq lists gpt-oss-120b cached input at $0.17 per 1M (5.9M
+        // tokens per $1), read 2026-12-09. LiteLLM stores 0.165, half the
+        // input rate. In and out agree with Groq (0.33 / 0.71).
+        'groq:openai/gpt-oss-120b' => [
+            'litellm_cache_read' => 0.165,
+            'source' => 'https://console.groq.com/docs/model/openai/gpt-oss-120b',
+            'verifiedOn' => '2026-12-09',
+            'reason' => 'Groq prints cached input at $0.17 per 1M (5.9M tokens per $1). LiteLLM stores 0.165, half the $0.33 input rate. The page shows two decimals, so 0.165 may be the unrounded rate; the catalog bills the published figure. Upstream correction to BerriAI/litellm not filed yet.',
+        ],
     ];
 
     /**
@@ -1712,9 +1721,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'openai/gpt-oss-20b',
-            'priceIn' => 0.075,
+            // Groq 2026-12-09: $0.17 in / $0.09 cached / $0.36 out per 1M
+            // (https://console.groq.com/docs/model/openai/gpt-oss-20b, #3332).
+            'priceIn' => 0.17,
             'inUnit' => 'per1M',
-            'priceOut' => 0.30,
+            'priceOut' => 0.36,
             'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 3,
@@ -1722,6 +1733,7 @@ class ModelCatalog
                 'description' => 'Groq GPT-OSS 20B - 21B-Parameter MoE-Modell. Optimiert für niedrige Latenz und schnelle Inferenz. Sehr schnell durch Groq Hardware.',
                 'max_tokens' => 16384,
                 'params' => ['model' => 'openai/gpt-oss-20b'],
+                'cache_read_price_per_1M' => 0.09,
                 'meta' => ['context_window' => '131072', 'max_output' => '16384', 'license' => 'Apache-2.0', 'quantization' => 'TruePoint Numerics'],
                 'features' => ['tool_use'],
             ],
@@ -1734,9 +1746,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'openai/gpt-oss-120b',
-            'priceIn' => 0.15,
+            // Groq 2026-12-09: $0.33 in / $0.17 cached / $0.71 out per 1M
+            // (https://console.groq.com/docs/model/openai/gpt-oss-120b, #3332).
+            'priceIn' => 0.33,
             'inUnit' => 'per1M',
-            'priceOut' => 0.60,
+            'priceOut' => 0.71,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 4,
@@ -1744,6 +1758,7 @@ class ModelCatalog
                 'description' => 'Groq GPT-OSS 120B - 120B-Parameter MoE-Modell. Für anspruchsvolle agentische Anwendungen. Schnelle Inferenz dank Groq Hardware.',
                 'max_tokens' => 16384,
                 'params' => ['model' => 'openai/gpt-oss-120b'],
+                'cache_read_price_per_1M' => 0.17,
                 'meta' => ['family' => 'openai', 'jurisdiction' => 'US', 'context_window' => '131072', 'max_output' => '16384', 'license' => 'Apache-2.0', 'quantization' => 'TruePoint Numerics'],
                 'features' => ['tool_use'],
             ],
@@ -1760,7 +1775,7 @@ class ModelCatalog
         //
         // Three options seeded by default — pick whichever the operator's
         // setup makes cheapest/fastest:
-        //   - 220: Groq gpt-oss-120b      (~200 ms TTFT, $0.15/$0.60 per 1M tokens)
+        //   - 220: Groq gpt-oss-120b      (~200 ms TTFT, $0.33/$0.71 per 1M tokens)
         //   - 221: Local Ollama gpt-oss:120b (free, latency depends on the GPU box)
         //   - 222: Anthropic Claude Sonnet 5 (highest quality, slowest)
         //   - 386: Cerebras GPT OSS 120B  (~3,000 t/s, $0.35/$0.75 per 1M tokens)
@@ -1772,9 +1787,10 @@ class ModelCatalog
             'selectable' => 0,
             'active' => 1,
             'providerId' => 'openai/gpt-oss-120b',
-            'priceIn' => 0.15,
+            // Same Groq rate as BID 76 (#3332).
+            'priceIn' => 0.33,
             'inUnit' => 'per1M',
-            'priceOut' => 0.60,
+            'priceOut' => 0.71,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 4,
@@ -1783,6 +1799,7 @@ class ModelCatalog
                 'max_tokens' => 4096,
                 'is_system' => true,
                 'params' => ['model' => 'openai/gpt-oss-120b'],
+                'cache_read_price_per_1M' => 0.17,
                 'meta' => ['context_window' => '131072', 'max_output' => '16384', 'license' => 'Apache-2.0', 'quantization' => 'TruePoint Numerics'],
             ],
         ],

@@ -1,6 +1,7 @@
 import WebSocket from 'ws'
 import { watchProvider } from '../liveness.js'
 import { createTurnAssembler } from '../turns.js'
+import { isDroppedAudio } from './providerNotice.js'
 
 function listen(map, event, fn) {
   const list = map.get(event) ?? []
@@ -29,6 +30,7 @@ export function createOpenAiAdapter({
   const state = {}
   let ws = null
   let lastInjectAt = 0
+  let announced = 0
   let opened = false
 
   const send = (payload) => {
@@ -88,9 +90,9 @@ export function createOpenAiAdapter({
     sendAudio(chunk) {
       send({ type: 'session.input_audio.append', audio: Buffer.from(chunk).toString('base64') })
     },
-    interrupt() {
-      send({ type: 'session.interrupt' })
-    },
+    // GPT-Live has no interrupt command and closes the session on an unknown
+    // event type. The model yields by itself when the caller talks over it.
+    interrupt() {},
     inject(payload) {
       lastInjectAt = Date.now()
       if (payload.kind === 'thinking') {
@@ -100,6 +102,14 @@ export function createOpenAiAdapter({
       for (const content of commentaryChunks(payload.text)) {
         send({ type: 'session.commentary.append', delegation_id: payload.delegationId, content })
       }
+    },
+    announce(text) {
+      lastInjectAt = Date.now()
+      send(liveAnnouncement(text, ++announced))
+    },
+    speak(text) {
+      lastInjectAt = Date.now()
+      for (const frame of liveAnswer(text, () => ++announced)) send(frame)
     },
     async close() {
       const wait = Date.now() - lastInjectAt < 500 ? 500 - (Date.now() - lastInjectAt) : 0
@@ -120,6 +130,7 @@ export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket, pin
   let ws = null
   let opened = false
   let lastInjectAt = 0
+  let announced = 0
 
   const send = (payload) => {
     if (ws && ws.readyState === WebSocketImpl.OPEN) ws.send(JSON.stringify(payload))
@@ -161,9 +172,9 @@ export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket, pin
       })
     },
     sendAudio() {},
-    interrupt() {
-      send({ type: 'session.interrupt' })
-    },
+    // GPT-Live has no interrupt command and closes the session on an unknown
+    // event type. The model yields by itself when the caller talks over it.
+    interrupt() {},
     mute() {
       send({ type: 'session.input_audio.mute' })
     },
@@ -180,6 +191,14 @@ export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket, pin
         send({ type: 'session.commentary.append', delegation_id: payload.delegationId, content })
       }
     },
+    announce(text) {
+      lastInjectAt = Date.now()
+      send(liveAnnouncement(text, ++announced))
+    },
+    speak(text) {
+      lastInjectAt = Date.now()
+      for (const frame of liveAnswer(text, () => ++announced)) send(frame)
+    },
     async close() {
       const wait = Date.now() - lastInjectAt < 500 ? 500 - (Date.now() - lastInjectAt) : 0
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
@@ -191,30 +210,31 @@ export function createLiveSideband({ apiKey, url, WebSocketImpl = WebSocket, pin
 
 /**
  * GPT-Live sends transcript deltas for both speakers on one full-duplex
- * stream and no turn-complete event, so the turn assembler decides where a
- * turn ends. state.now can pin the clock in tests.
+ * stream. It has no transcript-done, turn-complete or interrupted event, so
+ * the turn assembler decides where a turn ends. state.now can pin the clock
+ * in tests.
  */
 export function applyLiveServerEvent(event, state, emit) {
   state.emitTranscript = (turn) => emit('transcript', turn)
-  state.turns ??= createTurnAssembler((turn) => state.emitTranscript(turn), state.now ? { now: state.now } : {})
+  state.turns ??= createTurnAssembler((turn) => state.emitTranscript(turn), { backchannels: true, ...(state.now ? { now: state.now } : {}) })
   const turns = state.turns
 
   if (event.type === 'session.input_transcript.delta') turns.append('user', event.delta)
-  if (event.type === 'session.input_transcript.done') turns.commit('user', event.transcript)
   if (event.type === 'session.output_audio.delta' && event.delta) {
     emit('audio', Buffer.from(event.delta, 'base64'))
   }
   if (event.type === 'session.output_transcript.delta') turns.append('assistant', event.delta ?? event.transcript)
-  if (event.type === 'session.output_transcript.done') turns.commit('assistant', event.transcript)
   if (event.type === 'session.delegation.created' && event.delegation?.target === 'client') {
     emit('delegate', { id: event.delegation.id, question: turns.text('user') || String(event.delegation.task ?? '') })
   }
   if (event.type === 'session.usage.updated') emit('usage', mapOpenAiUsage(event.usage))
   if (event.type === 'session.paused') emit('standby', true)
   if (event.type === 'session.resumed') emit('standby', false)
-  if (event.type === 'session.interrupted') {
-    emit('interrupted')
-    turns.commit('assistant')
+  // A refused announcement is not worth the call: only that sentence is lost.
+  if (event.type === 'error' && isAnnouncementError(event)) return
+  if (event.type === 'error' && isDroppedAudio(event.error)) {
+    emit('notice', String(event.error.code))
+    return
   }
   if (event.type === 'error') emit('error', providerError(event.error))
   if (event.type === 'session.closed') {
@@ -222,6 +242,43 @@ export function applyLiveServerEvent(event, state, emit) {
     if (event.usage) emit('usage', mapOpenAiUsage(event.usage))
     emit('closed')
   }
+}
+
+export const ANNOUNCE_EVENT_PREFIX = 'announce_'
+
+/**
+ * Something Synaplan has to say on its own, with no question open: general
+ * session context, which GPT-Live takes as commentary without a delegation.
+ */
+export function liveAnnouncement(text, number) {
+  return {
+    type: 'session.commentary.append',
+    event_id: `${ANNOUNCE_EVENT_PREFIX}${number}`,
+    delegation_id: null,
+    content: commentaryChunks(text)[0],
+  }
+}
+
+/**
+ * Synaplan's answer to a message the person typed into the call. Nobody
+ * asked through the voice, so there is no delegation to answer on: the
+ * whole answer goes out as commentary of its own, in pieces of the size
+ * GPT-Live takes.
+ */
+export function liveAnswer(text, nextNumber) {
+  return commentaryChunks(text)
+    .filter((content) => content !== '')
+    .map((content) => ({
+      type: 'session.commentary.append',
+      event_id: `${ANNOUNCE_EVENT_PREFIX}${nextNumber()}`,
+      delegation_id: null,
+      content,
+    }))
+}
+
+function isAnnouncementError(event) {
+  const id = String(event.error?.client_event_id ?? event.client_event_id ?? '')
+  return id.startsWith(ANNOUNCE_EVENT_PREFIX)
 }
 
 /**

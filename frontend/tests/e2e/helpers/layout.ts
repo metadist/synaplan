@@ -12,9 +12,9 @@ import { TIMEOUTS } from '../config/config'
 export const NAV = selectors.nav
 export const CHAT = selectors.chat
 /**
- * An empty composer puts live voice in the send slot. Typed text brings the
- * send button back. Either control is the primary action the layout guard
- * has to keep on screen.
+ * An empty composer puts live voice in the send slot, and in a call the
+ * button that ends it. Typed text brings the send button back. Either
+ * control is the primary action the layout guard has to keep on screen.
  */
 export const composerAction = `${CHAT.sendBtn}, [data-testid="btn-chat-live-voice"]`
 

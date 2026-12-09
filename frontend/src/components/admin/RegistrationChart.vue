@@ -1,10 +1,10 @@
 <template>
   <div class="surface-card rounded-lg p-6">
     <div class="flex items-center justify-between mb-6">
-      <h3 class="text-lg font-semibold txt-primary flex items-center gap-2">
+      <h2 class="type-section txt-primary flex items-center gap-2">
         <Icon icon="mdi:chart-line" class="w-5 h-5" />
         {{ $t('admin.analytics.registrations') }}
-      </h3>
+      </h2>
 
       <!-- Filters -->
       <div class="flex gap-2 flex-wrap">

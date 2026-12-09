@@ -65,8 +65,7 @@ const configStore = useConfigStore()
 const { preferenceLinks, deleteLink } = useSettingsSectionLinks()
 const purchaseAllowed = isPurchaseAllowed()
 
-const headingClass =
-  'px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider txt-secondary'
+const headingClass = 'px-2.5 pb-1.5 type-label txt-secondary'
 
 const memoriesEnabled = computed(() => authStore.user?.memoriesEnabled !== false)
 const memoryService = computed(() => configStore.features?.memoryService ?? false)

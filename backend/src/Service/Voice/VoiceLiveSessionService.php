@@ -314,7 +314,7 @@ final readonly class VoiceLiveSessionService
             'provider' => $provider,
             'model' => $model->getProviderId(),
             'voice' => '' !== $storedVoice ? $storedVoice : $this->voiceName($model),
-            'instructions' => $this->instructions->build($user, $this->history($user, $session->getChatId()), '' !== $storedLanguage ? $storedLanguage : null),
+            'instructions' => $this->instructions->build($user, $this->history($user, $session->getChatId()), '' !== $storedLanguage ? $storedLanguage : null, VoiceLiveTransport::isFullDuplex($model->getProviderId())),
             'allowedSeconds' => $this->usage->allowedSeconds($user, $model),
             'audio' => $this->audio($provider),
             'transport' => $session->getTransport(),
@@ -384,9 +384,9 @@ final readonly class VoiceLiveSessionService
     }
 
     /**
-     * @return array{text: string, facts: list<string>, artifact: array<string, mixed>|null}
+     * @return array{text: string, facts: list<string>, artifact: array<string, mixed>|null, messageId?: int}
      */
-    public function delegate(int $sessionId, string $question): array
+    public function delegate(int $sessionId, VoiceLiveQuestion $question): array
     {
         return $this->delegation->answer($this->openSession($sessionId), $question);
     }
@@ -394,9 +394,9 @@ final readonly class VoiceLiveSessionService
     /**
      * Checks the session now; the answer runs once the caller takes sentences.
      *
-     * @return \Closure(\Closure(string): void): array{text: string, facts: list<string>, artifact: array<string, mixed>|null}
+     * @return \Closure(\Closure(string): void): array{text: string, facts: list<string>, artifact: array<string, mixed>|null, messageId?: int}
      */
-    public function delegateInSentences(int $sessionId, string $question): \Closure
+    public function delegateInSentences(int $sessionId, VoiceLiveQuestion $question): \Closure
     {
         $session = $this->openSession($sessionId);
 
@@ -766,7 +766,7 @@ final readonly class VoiceLiveSessionService
         $found = $this->messages->findChatHistory((int) $user->getId(), $chatId, 20, 24000);
         foreach (array_reverse($found) as $message) {
             $who = 'IN' === $message->getDirection() ? 'User' : 'Assistant';
-            $lines[] = $who.': '.trim($message->getText());
+            $lines[] = VoiceLiveInstructions::line($who, $message->getText());
         }
 
         return implode("\n", $lines);

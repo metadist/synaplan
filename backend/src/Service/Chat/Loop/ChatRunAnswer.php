@@ -127,6 +127,11 @@ final readonly class ChatRunAnswer
         }
         ++$state->nudges;
         if ($state->nudges >= self::MAX_NUDGES) {
+            if (ChatRunSecondTry::left($state)) {
+                ChatRunSecondTry::begin($state, ChatRunEnd::NoProgress, $this->events);
+
+                return ChatRunStep::UNIT;
+            }
             $this->end($state, ChatRunEnd::NoProgress, $state->lastAssistantText());
 
             return null;

@@ -571,3 +571,101 @@ test('a delegated answer is spoken sentence by sentence while Synaplan still wri
   gateway.close()
   backend.close()
 })
+
+/** A call whose voice says "One moment." while Synaplan is asked, then the answer in the same turn. */
+async function bridgedCall(done) {
+  const stored = []
+  const backend = http.createServer((req, res) => {
+    const chunks = []
+    req.on('data', (chunk) => chunks.push(chunk))
+    req.on('end', () => {
+      const json = (body) => {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify(body))
+      }
+      if (req.url === '/internal/voice/tickets/redeem') {
+        json({
+          sessionId: 12,
+          provider: 'mock-openai',
+          model: 'gpt-live-1',
+          voice: 'marin',
+          instructions: 'Ask Synaplan.',
+          allowedSeconds: 80,
+          audio: { format: 'pcm16', inRate: 24000, outRate: 24000 },
+        })
+        return
+      }
+      if (String(req.url).endsWith('/delegate')) {
+        res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+        res.end(`${JSON.stringify(done)}\n`)
+        return
+      }
+      if (String(req.url).endsWith('/transcript')) {
+        stored.push(...JSON.parse(Buffer.concat(chunks).toString()).turns.map((turn) => [turn.role, turn.text]))
+      }
+      json({ action: 'continue', allowedSeconds: 80, reason: '', ok: true, state: 'running' })
+    })
+  })
+  await listen(backend)
+
+  let adapter
+  const gateway = createServer({
+    synaplanUrl: `http://127.0.0.1:${backend.address().port}`,
+    secret: SECRET,
+    tickSeconds: 0,
+    idleSeconds: 0,
+    preambleHoldMs: 0,
+    artifactPollMs: 60000,
+    adapterFor: (provider) => {
+      adapter = createMockAdapter(provider)
+      const speak = adapter.inject
+      adapter.inject = (payload) => {
+        if (payload.kind !== 'thinking') {
+          speak({ ...payload, text: `One moment. ${payload.text}` })
+          return
+        }
+        speak(payload)
+        adapter.say({ role: 'assistant', text: 'One moment.', final: false })
+      }
+      return adapter
+    },
+    log: () => {},
+  })
+  await listen(gateway)
+
+  const client = new WebSocket(`ws://127.0.0.1:${gateway.address().port}/voice/ws?ticket=${TICKET}`)
+  const frames = []
+  client.on('message', (data, isBinary) => {
+    if (!isBinary) frames.push(JSON.parse(data.toString()))
+  })
+  await once(client, 'open')
+  await waitFor(() => frames.some((frame) => frame.type === 'ready'))
+  client.send(Buffer.from([0, 0, 1, 0]))
+  await waitFor(() => adapter.injects.some((item) => item.kind === 'commentary'))
+  await new Promise((resolve) => setTimeout(resolve, 80))
+
+  client.terminate()
+  gateway.close()
+  backend.close()
+  const said = frames.filter((frame) => frame.type === 'transcript' && frame.role === 'assistant').map((frame) => frame.text)
+  return { said, stored: stored.filter(([role]) => role === 'assistant').map(([, text]) => text) }
+}
+
+test('the sentence that bridges the wait for Synaplan is spoken but not written into the chat', async () => {
+  const { said, stored } = await bridgedCall({ type: 'done', text: 'It is four.', facts: [], artifact: null })
+
+  assert.deepEqual(said, ['It is four.'])
+  assert.deepEqual(stored, ['It is four.'])
+})
+
+test('the sentence that a picture is being made is spoken but not written into the chat', async () => {
+  const { said, stored } = await bridgedCall({
+    type: 'done',
+    text: 'I am creating the image now.',
+    facts: [],
+    artifact: { type: 'image', state: 'running', messageId: 5 },
+  })
+
+  assert.deepEqual(said, [])
+  assert.deepEqual(stored, [])
+})

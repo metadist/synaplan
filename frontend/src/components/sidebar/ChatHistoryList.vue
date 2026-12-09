@@ -9,7 +9,7 @@
       <p
         v-if="section.label"
         :id="`${groupIdPrefix}-${section.key}`"
-        class="chat-group-label px-1.5 pb-1 text-[11px] font-semibold uppercase tracking-wide txt-secondary"
+        class="chat-group-label px-1.5 pb-1 type-label txt-secondary"
         data-testid="text-chat-history-group"
       >
         {{ section.label }}
@@ -42,7 +42,17 @@
             @click="emit('select', chat.id)"
           >
             <span
-              v-if="generating(chat)"
+              v-if="chatRuns.needsYou.has(chat.id)"
+              class="inline-flex flex-shrink-0"
+              data-testid="indicator-chat-needs-you"
+            >
+              <span
+                class="w-2 h-2 rounded-full bg-[var(--status-warning-text)] dark:bg-[var(--status-warning)]"
+              />
+              <span class="sr-only">{{ $t('chat.run.needsYou') }}</span>
+            </span>
+            <span
+              v-else-if="generating(chat) || chatRuns.working.has(chat.id)"
               class="inline-flex flex-shrink-0"
               data-testid="indicator-chat-active-run"
             >
@@ -262,7 +272,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, useId } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { EllipsisHorizontalIcon, FolderIcon } from '@heroicons/vue/24/outline'
 import { Icon } from '@iconify/vue'
@@ -270,6 +280,7 @@ import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import { canExportChats, canShareChats } from '@/composables/useChatWelcome'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
+import { useChatRunsStore } from '@/stores/chatRuns'
 import { useChatsStore } from '@/stores/chats'
 import { parseTagLines } from '@/utils/chatTags'
 import type { HistoryChat } from '@/composables/useChatHistory'
@@ -336,6 +347,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const chatsStore = useChatsStore()
+const chatRuns = useChatRunsStore()
+onMounted(() => chatRuns.watchMarks())
 const shareAllowed = computed(() => canShareChats())
 const exportAllowed = computed(() => canExportChats())
 const moveAllowed = computed(() => props.allowMove === true)

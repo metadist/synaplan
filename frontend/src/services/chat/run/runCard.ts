@@ -1,0 +1,139 @@
+/**
+ * What the chat knows about one chat run, and how the run's events change
+ * it. The same events arrive two ways: as `chat_run` frames while the chat
+ * stream follows the run, and from the run's event log afterwards. Both go
+ * through {@link applyRunEvent}, so the run reads the same either way.
+ */
+import type { RunStep } from './runSteps'
+
+export type RunStatus =
+  | 'queued'
+  | 'running'
+  | 'waiting_for_you'
+  | 'completed'
+  | 'stopped'
+  | 'budget_used'
+  | 'interrupted'
+  | 'failed'
+
+export type PlanItemState = 'pending' | 'in_progress' | 'done'
+
+export interface RunPlanItem {
+  text: string
+  state: PlanItemState
+}
+
+export interface RunCardState {
+  id: string
+  chatId: number | null
+  /** The stored answer the run writes into; unknown while its stream is still open. */
+  messageId: number | null
+  status: RunStatus
+  steps: number
+  /** Unix milliseconds. */
+  startedAt: number
+  finishedAt: number | null
+  plan: RunPlanItem[]
+  /** What the run thought, said and called, in the order it happened. */
+  trail: RunStep[]
+  /** The trail holds every step of the run; nothing is left to read. */
+  trailComplete: boolean
+  /** This page saw the run start, so it missed none of its events. */
+  sawStart: boolean
+  /** Sequence number of the last event read from the log; 0 before the log was read. */
+  cursor: number
+  /** Stop was asked for and the run has not ended yet. */
+  stopping: boolean
+  /** "Keep going" can be asked of this run; null until the server said so. */
+  continuable: boolean | null
+}
+
+export interface RunEvent {
+  event: string
+  data: Record<string, unknown>
+}
+
+const LIVE: ReadonlySet<RunStatus> = new Set(['queued', 'running', 'waiting_for_you'])
+const STATUSES: ReadonlySet<string> = new Set([
+  'queued',
+  'running',
+  'waiting_for_you',
+  'completed',
+  'stopped',
+  'budget_used',
+  'interrupted',
+  'failed',
+])
+const PLAN_STATES: ReadonlySet<string> = new Set(['pending', 'in_progress', 'done'])
+
+export function isRunStatus(value: unknown): value is RunStatus {
+  return typeof value === 'string' && STATUSES.has(value)
+}
+
+export function isLive(status: RunStatus): boolean {
+  return LIVE.has(status)
+}
+
+export function emptyRunCard(id: string, startedAt: number): RunCardState {
+  return {
+    id,
+    chatId: null,
+    messageId: null,
+    status: 'running',
+    steps: 0,
+    startedAt,
+    finishedAt: null,
+    plan: [],
+    trail: [],
+    trailComplete: false,
+    sawStart: false,
+    cursor: 0,
+    stopping: false,
+    continuable: null,
+  }
+}
+
+export function planFrom(items: unknown): RunPlanItem[] | null {
+  if (!Array.isArray(items)) return null
+  const plan: RunPlanItem[] = []
+  for (const item of items) {
+    if (typeof item !== 'object' || item === null) continue
+    const { text, state } = item as { text?: unknown; state?: unknown }
+    if (typeof text !== 'string' || text.trim() === '') continue
+    plan.push({
+      text,
+      state:
+        typeof state === 'string' && PLAN_STATES.has(state) ? (state as PlanItemState) : 'pending',
+    })
+  }
+  return plan
+}
+
+/** Applies one event of the run to its card. Unknown events change nothing. */
+export function applyRunEvent(card: RunCardState, { event, data }: RunEvent, now: number): void {
+  switch (event) {
+    case 'run.started':
+      card.sawStart = true
+      if (typeof data.chat_id === 'number') card.chatId = data.chat_id
+      break
+    case 'step':
+      if (typeof data.step === 'number') card.steps = Math.max(card.steps, data.step)
+      break
+    case 'plan.updated': {
+      const plan = planFrom(data.items)
+      if (plan !== null) card.plan = plan
+      break
+    }
+    case 'run.waiting':
+      card.status = 'waiting_for_you'
+      break
+    case 'run.resumed':
+      card.status = 'running'
+      break
+    case 'run.ended':
+      card.status = isRunStatus(data.status) ? data.status : 'completed'
+      card.finishedAt ??= now
+      card.stopping = false
+      break
+  }
+}

@@ -6,6 +6,7 @@
  */
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import { autoResearchHandlers } from './handlers/autoResearch'
+import { chatRunHandlers } from './handlers/chatRun'
 import { guestCompletionHandlers, memberCompletionHandlers } from './handlers/completion'
 import { contentHandlers, memberContentHandlers, rememberStreamBaseline } from './handlers/content'
 import { continuationHandlers } from './handlers/continuation'
@@ -33,6 +34,7 @@ const memberHandlers: StreamHandlers<MemberTurn> = {
   ...memberContentHandlers,
   ...memoryHandlers,
   ...autoResearchHandlers,
+  ...chatRunHandlers,
   ...memberCompletionHandlers,
 }
 

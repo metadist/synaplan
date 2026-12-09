@@ -184,8 +184,10 @@
         data-testid="media-audio-player"
         @timeupdate="updateProgress"
         @loadedmetadata="handleLoadSuccess"
+        @play="mediaStarted($event.target)"
+        @pause="mediaStopped($event.target)"
         @ended="onEnded"
-        @error="handleAudioError"
+        @error="(mediaStopped($event.target), handleAudioError())"
       ></audio>
     </div>
   </div>
@@ -194,6 +196,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onUnmounted } from 'vue'
 import { useAudioPlayback } from '@/composables/useAudioPlayback'
+import { mediaStarted, mediaStopped } from '@/services/liveVoice/playbackHold'
 import { downloadMediaUrl, resolveMediaUrl, useMediaSrc } from '@/services/api/mediaAuth'
 
 interface Props {
@@ -437,6 +440,7 @@ const onEnded = () => {
 }
 
 onUnmounted(() => {
+  mediaStopped(audioRef.value)
   if (audioRef.value && isPlaying.value) {
     audioRef.value.pause()
   }

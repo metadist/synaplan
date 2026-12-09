@@ -37,6 +37,7 @@ to them.
 | "Web page" out of "Create with AI" | merged | #3531 | Owner's word, 2026-12-08: the entry goes for now, because the chat makes no web page as a file. It comes back with the made `.html` file (`03` line 1187). See "2026-12-08 — Web page entry" below. |
 | Loop first | plan | — | Owner, 2026-12-09: lane B before PJ53; PJ76–PJ79 are new. See "2026-12-09 — The loop comes first" below. |
 | No "Answer now" on the loop | plan | — | Owner, 2026-12-09: §0 #171. PJ8 is three pull requests (run API, card, "Keep going"); J-PJ-4 is the circling wrap-up since #170. |
+| "Keep going" (PJ8 part 3) | in review | — | Owner, 2026-12-09: §0 #172. One fresh start in the run, then the button; `POST /api/v1/runs` with `continueFrom`. See "2026-12-09 — An ended answer can keep going" below. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
@@ -2295,3 +2296,76 @@ Owner, 2026-12-09, after #3578. Plan only.
 - **New step.** PJ80, before PJ10 and PJ79.
 - **Stays.** Circle detection and Stop (#15), and that everyone pays for
   their own use (#160).
+
+## 2026-12-09 — The small things on the Files tab
+
+Finding 8 of the G33 walk. Frontend only; the list already carried the
+mail's head.
+
+- **A mail's date.** A mail row and the rows of its attachments show the
+  day the mail was sent (`mail.date`, which the server writes as
+  `Y-m-d H:i UTC`), not the day it was uploaded. A mail without a date
+  the page can read keeps the upload day.
+- **The preview in the reader's time.** The `Date` line of a mail is
+  shown in the browser's time zone and language ("Nov 2, 2026, 9:15 AM"
+  in Berlin for a mail sent at 08:15 UTC), no longer as
+  `2026-11-02 08:15 UTC`. A date it cannot read stays as written.
+- **No empty state under an upload.** While the first files of an empty
+  project upload, the tab shows "Uploading … 0 of 3" and no longer "Drop
+  files anywhere" below it.
+- **Names line up.** A row without a picture keeps a picture's room
+  (36 px), so the names start at the same place (before: 461 px beside
+  445 px).
+- **Delete from the selection bar.** Beside "Move to …" the bar offers
+  "Delete". Several picked files go after one question ("Delete 2
+  files?"); attachments that were not picked stay. One picked mail asks
+  about its attachments, as its row does.
+
+Walk on the dev stack (`main` `5cef17d82` plus this branch),
+`admin@synaplan.com`, 1280 × 860, Europe/Berlin. `PROJECTS.ENABLED` and
+`FILES.MAIL_ENABLED` were set to 1 in the local database for the walk and
+back to 0 after it. One project, one drop of a mail with one attachment, a
+note and a photo, with the upload request held back. The dev stack makes
+no thumbnails, so the walk gave the photo a thumbnail address in the list
+answer. 16 checks, none failed; the same walk on `main`'s sources failed 6
+and stopped where the bar had no Delete. At 375 px the tab with the
+selection bar does not scroll sideways. `projects.spec.ts` (5 tests)
+passed with the flags on. Undo: the walk's project and files deleted.
+
+Left before PJ53: findings 5 and 7 (PJ76–PJ80 and the language of the
+files, above), then the switch-on.
+
+## 2026-12-09 — An ended answer can keep going
+
+Owner, 2026-12-09 ("build it like your table"). §0 #172.
+
+| The run ended because | What happens |
+| --- | --- |
+| The person pressed Stop | "Keep going" under the answer |
+| The worker was lost or the model call failed | "Keep going" under the answer |
+| The conversation outgrew the window | the run goes on by itself: notes, or the older steps are dropped |
+| It circled or made no progress | one fresh start in the same run, then "Keep going" |
+| The monthly budget is used up | one sentence, no button (#170) |
+
+- **In the run.** `ChatRunSecondTry` gives one fresh start per run
+  (`ChatRunState::retried`, kept in the checkpoint). It is the same run, so
+  the monthly budget counts all of it. `TranscriptCompactor::drop()` takes
+  the place of the `context_full` wrap-up.
+- **A new run.** `ChatRunContinuation` builds it from the old run's
+  checkpoint (kept 48 hours): transcript without a step whose tool calls
+  got no answer, notes, plan, what was written. It writes into the same
+  chat message; the message then names the new run, so the step list of
+  the answer is the new run's. Idempotency key `chat-continue-<run id>`: a
+  run is continued once.
+- **Who and when.** Only the starter (anyone else gets 404). Refused with
+  409 when the run did not end one of these ways, when the 48 hours are
+  over, when another run works in the chat, or when a message came after
+  the answer. `GET` of a run says `continuable`; the button shows under the
+  last message only.
+- **Walked.** Stop after 16 s of a four-search turn, "Keep going": the
+  answer was finished in the same message, and reads the same after a
+  reload. A run whose checkpoint is gone answers 409: one sentence, and
+  the button leaves.
+- **Not done.** While a continued run works its text arrives when it ends,
+  not word by word (the steps are live). The step list of the stopped run
+  is not shown any more once the answer went on.

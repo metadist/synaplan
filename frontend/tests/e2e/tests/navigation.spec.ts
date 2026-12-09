@@ -23,6 +23,7 @@ async function openSection(page: Page, railItemSelector: string) {
 const GROUP_RAIL: Record<string, string> = {
   assistants: NAV.sidebarV2Assistants,
   automations: NAV.sidebarV2Assistants,
+  settings: NAV.sidebarV2Assistants,
   apps: NAV.sidebarV2Channels,
 }
 
@@ -105,11 +106,16 @@ test.describe('Navigation: section panels (non-admin)', () => {
       await ensureNavReady(page)
     })
 
-    await test.step('Act+Assert: Assistants lists assistants, prompts, AI settings and automations', async () => {
+    await test.step('Act+Assert: Agents lists shortcuts and automations, and AI settings in a group of its own', async () => {
       const panel = await openSection(page, NAV.sidebarV2Assistants)
       await expect(panel.locator(NAV.panelGroup('assistants'))).toBeVisible()
       await expect(panel.locator(NAV.panelGroup('automations'))).toBeVisible()
-      await expect(panel.locator(NAV.flyoutLinkAiModels)).toBeVisible()
+      await expect(
+        panel.locator(NAV.panelGroup('settings')).locator(NAV.flyoutLinkAiModels)
+      ).toBeVisible()
+      await expect(
+        panel.locator(NAV.panelGroup('assistants')).locator(NAV.flyoutLinkAiModels)
+      ).toHaveCount(0)
       await expect(panel.locator(NAV.flyoutLinkSavedPrompts)).toBeVisible()
       await expect(panel.locator(NAV.flyoutLinkApps)).toHaveCount(0)
       await expect(panel.locator(NAV.flyoutLinkChatWidget)).toHaveCount(0)
@@ -154,11 +160,11 @@ test.describe('Navigation: section panels (non-admin)', () => {
     })
   })
 
-  test('@ci Assistants panel navigates to AI settings', async ({ page }) => {
+  test('@ci Agents panel navigates to AI settings from its Settings group', async ({ page }) => {
     await openApp(page)
     await ensureNavReady(page)
-    const assistants = await openManageGroup(page, 'assistants')
-    await assistants.locator(NAV.flyoutLinkAiModels).click()
+    const settings = await openManageGroup(page, 'settings')
+    await settings.locator(NAV.flyoutLinkAiModels).click()
     await expect(page.locator(selectors.models.page)).toBeVisible({
       timeout: TIMEOUTS.STANDARD,
     })

@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Chat\Loop;
+
+use App\Entity\Message;
+use App\Entity\Run;
+use App\Repository\MessageRepository;
+use App\Repository\RunRepository;
+use App\Service\Run\RunCheckpointStore;
+use App\Service\Run\RunNotFound;
+
+/**
+ * "Keep going": a new run that goes on where an ended one stopped. It starts
+ * from the old run's transcript, notes and plan, writes into the same chat
+ * message below what is already there, and has a cost limit of its own.
+ *
+ * Only the person who started the old run may ask, only for a run that was
+ * stopped, was interrupted, or gave up without finishing, only while that
+ * answer is still the end of the chat, and only once per run. Nothing is
+ * charged before the button is pressed.
+ */
+final readonly class ChatRunContinuation
+{
+    /** @var list<ChatRunEnd> the ends after which the person may ask for more */
+    public const ENDS = [
+        ChatRunEnd::StoppedByUser,
+        ChatRunEnd::WorkerLost,
+        ChatRunEnd::ModelFailed,
+        ChatRunEnd::Circling,
+        ChatRunEnd::NoProgress,
+        ChatRunEnd::ContextFull,
+    ];
+
+    public const INSTRUCTION = 'The person asked you to keep going. Continue this work from where it stopped. '
+        .'Do not start over and do not repeat what you already wrote: write only what comes next.';
+
+    public const DIFFERENTLY = ' Earlier you went in circles or made no progress, so take a different approach this time.';
+
+    public const KEY = 'chat-continue-';
+
+    /** The checkpoint is read a little before it expires, never in its last minutes. */
+    private const MARGIN_SECONDS = 600;
+
+    public function __construct(
+        private ChatRunStore $store,
+        private ChatRunRecords $records,
+        private ChatRunStarter $starter,
+        private RunRepository $runs,
+        private MessageRepository $messages,
+    ) {
+    }
+
+    /**
+     * Whether the run's card offers "Keep going", read from the row alone.
+     */
+    public static function offered(?string $reason, ?int $finishedAt, bool $hasReply, int $now): bool
+    {
+        $end = null === $reason ? null : ChatRunEnd::tryFrom($reason);
+
+        return $hasReply && null !== $finishedAt && \in_array($end, self::ENDS, true)
+            && $now - $finishedAt < RunCheckpointStore::DEFAULT_RETENTION_HOURS * 3600 - self::MARGIN_SECONDS;
+    }
+
+    /**
+     * @return string the id of the run that goes on
+     *
+     * @throws RunNotFound           when the run is not the caller's or does not exist
+     * @throws ChatRunNotContinuable when it cannot go on
+     * @throws ChatLoopOff           when the loop is switched off
+     */
+    public function open(string $runId, int $callerId): string
+    {
+        $run = $this->records->forCaller($runId, $callerId) ?? throw new RunNotFound($runId);
+        $old = $this->store->load($runId);
+        if (null === $old || !$old->isTerminal() || !\in_array($old->end, self::ENDS, true) || $old->userId !== $run->getUserId()) {
+            throw new ChatRunNotContinuable($runId);
+        }
+        $reply = $this->reply($old) ?? throw new ChatRunNotContinuable($runId);
+        if ($this->busy($callerId, $old->chatId) || $this->messages->hasInboundAfter($old->chatId, (int) $reply->getId())) {
+            throw new ChatRunNotContinuable($runId);
+        }
+
+        $start = $this->starter->start(new ChatRunRequest(
+            $old->userId,
+            $callerId,
+            $old->chatId,
+            $old->incomingMessageId,
+            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, self::transcript($old), $old->rates, $old->window),
+            $run->getJob(),
+            self::KEY.$runId,
+            null,
+            $old->replyMessageId,
+            $old,
+        ));
+        if ($start->opened) {
+            // The message names the run that works on it now; the old run's card is gone with that.
+            $reply->setStatus('processing')->setMeta(ChatRunDelivery::META, $start->runId);
+            $this->messages->flush();
+        }
+
+        return $start->runId;
+    }
+
+    /** What the new run takes over besides the transcript: the notes, the plan, the opened tools, and what the person already reads. */
+    public static function carry(ChatRunState $state, ChatRunState $old): void
+    {
+        $state->head = min($old->head, \count($state->messages));
+        $state->notes = $old->notes;
+        $state->plan = $old->plan;
+        $state->opened = $old->opened;
+        $state->analyzed = $old->analyzed;
+        $state->compactions = $old->compactions;
+        $state->said = ChatRunSpeaker::cap(ChatRunDelivery::kept($old));
+    }
+
+    /**
+     * The old transcript as the new run starts from it: a last step whose
+     * tool calls were not all answered is left out (a provider refuses a call
+     * without its result), the answer the old run delivered is added, and the
+     * request to keep going closes it.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function transcript(ChatRunState $old): array
+    {
+        $messages = $old->messages;
+        for ($i = \count($messages) - 1; $i >= $old->head; --$i) {
+            if ('assistant' !== ($messages[$i]['role'] ?? null)) {
+                continue;
+            }
+            $calls = \is_array($messages[$i]['tool_calls'] ?? null) ? $messages[$i]['tool_calls'] : [];
+            $asked = array_filter(array_map(static fn (mixed $call): mixed => \is_array($call) ? ($call['id'] ?? null) : null, $calls), \is_string(...));
+            $answered = [];
+            foreach (\array_slice($messages, $i + 1) as $later) {
+                if ('tool' === ($later['role'] ?? null) && \is_string($later['tool_call_id'] ?? null)) {
+                    $answered[] = $later['tool_call_id'];
+                }
+            }
+            if ([] !== array_diff($asked, $answered)) {
+                $messages = \array_slice($messages, 0, $i);
+            }
+            break;
+        }
+        if (null !== $old->answer && '' !== trim($old->answer)) {
+            $messages[] = ['role' => 'assistant', 'content' => $old->answer];
+        }
+        $stuck = \in_array($old->end, [ChatRunEnd::Circling, ChatRunEnd::NoProgress], true);
+        $messages[] = ['role' => 'user', 'content' => self::INSTRUCTION.($stuck ? self::DIFFERENTLY : '')];
+
+        return $messages;
+    }
+
+    /** The message the old run wrote into, while it is still that run's answer. */
+    private function reply(ChatRunState $old): ?Message
+    {
+        $row = null === $old->replyMessageId ? null : $this->messages->find($old->replyMessageId);
+        if (!$row instanceof Message || $row->getChatId() !== $old->chatId || $row->getUserId() !== $old->userId
+            || 'OUT' !== $row->getDirection() || $row->getMeta(ChatRunDelivery::META) !== $old->runId) {
+            return null;
+        }
+
+        return $row;
+    }
+
+    /** Another run of the caller already works or waits in this chat. */
+    private function busy(int $callerId, int $chatId): bool
+    {
+        foreach ($this->runs->chatsWithChatRunsIn($callerId, [Run::STATUS_QUEUED, Run::STATUS_RUNNING, Run::STATUS_WAITING]) as $row) {
+            if ($row['chatId'] === $chatId) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

@@ -23,7 +23,24 @@ final readonly class WizardFirstAdmin
         private LockFactory $lockFactory,
         private UserRepository $userRepository,
         private FirstAdminCreator $firstAdminCreator,
+        private SetupTokenVariable $tokenVariable,
     ) {
+    }
+
+    /**
+     * Where the operator finds the token {@see create()} asks for.
+     */
+    public function tokenSource(): SetupTokenSource
+    {
+        return $this->setupToken->source();
+    }
+
+    /**
+     * The variable that shows the token's value when the deployment supplied it.
+     */
+    public function tokenVariable(): string
+    {
+        return $this->tokenVariable->name();
     }
 
     /**

@@ -146,6 +146,52 @@ describe('pcm playback stream', () => {
 })
 
 describe('pcm frame assembler', () => {
+  it('reports the voice while it sounds and rests once only silence arrives', () => {
+    const deviceRate = 48_000
+    const stream = new PcmStream()
+    stream.config(SOURCE_RATE)
+    const types = (): string[] => stream.takeMessages().map((message) => message.type)
+
+    // GPT-Live sends zeroed audio from the first second of the call.
+    stream.push(new Int16Array(SOURCE_RATE))
+    render(stream, deviceRate, deviceRate)
+    const beforeSpeech = types()
+    expect(beforeSpeech).not.toContain('active')
+    expect(beforeSpeech).not.toContain('idle')
+
+    stream.push(ramp(SOURCE_RATE / 2))
+    render(stream, deviceRate / 2, deviceRate)
+    const speaking = types()
+    expect(speaking[0]).toBe('active')
+    expect(speaking).not.toContain('idle')
+
+    // A pause inside a sentence does not end the turn.
+    stream.push(new Int16Array(SOURCE_RATE / 2))
+    stream.push(ramp(SOURCE_RATE / 2))
+    render(stream, deviceRate, deviceRate)
+    const acrossPause = types()
+    expect(acrossPause).toContain('active')
+    expect(acrossPause).not.toContain('idle')
+
+    stream.push(new Int16Array(SOURCE_RATE * 2))
+    render(stream, deviceRate * 2, deviceRate)
+    const after = types()
+    expect(after.filter((type) => type === 'idle')).toHaveLength(1)
+    expect(after.indexOf('active')).toBeLessThan(after.indexOf('idle'))
+    expect(after.slice(after.indexOf('idle'))).not.toContain('active')
+  })
+
+  it('rests when the audio simply stops', () => {
+    const deviceRate = 48_000
+    const stream = new PcmStream()
+    stream.config(SOURCE_RATE)
+    stream.push(ramp(SOURCE_RATE / 2))
+    render(stream, deviceRate, deviceRate)
+    const types = stream.takeMessages().map((message) => message.type)
+    expect(types[0]).toBe('active')
+    expect(types.filter((type) => type === 'idle')).toHaveLength(1)
+  })
+
   it('keeps a trailing odd byte for the next frame and drops it on reset', () => {
     const assembler = new PcmFrameAssembler()
     const first = assembler.push(Uint8Array.from([0x01, 0x00, 0x02]).buffer)

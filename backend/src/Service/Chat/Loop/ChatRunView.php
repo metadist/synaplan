@@ -8,11 +8,12 @@ use App\Entity\Run;
 use App\Repository\MessageMetaRepository;
 use App\Repository\RunRepository;
 use App\Service\Run\RunNotFound;
+use Psr\Clock\ClockInterface;
 
 /**
- * What the run card asks about a chat run, and its Stop: where the run
- * stands, its events from a cursor, the runs of a chat, and the chats that
- * work or wait. Every answer is for the person who started the run; anyone
+ * What the chat asks about a chat run, and its Stop: where the run stands,
+ * its events from a cursor, the steps it keeps, the runs of a chat, and the
+ * chats that work or wait. Every answer is for the person who started the run; anyone
  * else, and an id that is not a chat run, gets "not found".
  */
 final readonly class ChatRunView
@@ -26,6 +27,8 @@ final readonly class ChatRunView
         private RunRepository $runs,
         private MessageMetaRepository $metas,
         private ChatRunStarter $starter,
+        private ChatRunStepLog $kept,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -49,6 +52,20 @@ final readonly class ChatRunView
         $run = $this->own($runId, $callerId);
 
         return ['status' => $run->getStatus(), 'events' => $this->reader->events($runId, $callerId, max(0, $after))];
+    }
+
+    /**
+     * The steps the run keeps in the chat, also after its event log is gone.
+     *
+     * @return array{status: string, steps: list<array{seq: int, event: string, data: array<string, mixed>, at: int}>}
+     *
+     * @throws RunNotFound when the run is not the caller's or does not exist
+     */
+    public function steps(string $runId, int $callerId): array
+    {
+        $run = $this->own($runId, $callerId);
+
+        return ['status' => $run->getStatus(), 'steps' => $this->kept->ofRun($runId)];
     }
 
     /**
@@ -127,6 +144,7 @@ final readonly class ChatRunView
             'steps' => $run->getSteps(),
             'startedAt' => $run->getStarted() ?? $run->getCreated(),
             'finishedAt' => $run->getFinished(),
+            'continuable' => ChatRunContinuation::offered($run->getOutcome(), $run->getFinished(), null !== $reply, $this->clock->now()->getTimestamp()),
         ];
     }
 }

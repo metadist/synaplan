@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { applyRunEvent, emptyRunCard, isLive } from '@/services/chat/run/runCard'
+
+const NOW = 1_800_000_000_000
+
+function cardAfter(events: Array<[string, Record<string, unknown>]>) {
+  const card = emptyRunCard('01RUN', NOW)
+  for (const [event, data] of events) applyRunEvent(card, { event, data }, NOW + 5000)
+  return card
+}
+
+describe('run card events', () => {
+  it('takes the plan as the run last wrote it and drops lines without text', () => {
+    const card = cardAfter([
+      ['plan.updated', { items: [{ text: 'Read the offers', state: 'in_progress' }] }],
+      [
+        'plan.updated',
+        {
+          items: [
+            { text: 'Read the offers', state: 'done' },
+            { text: 'Compare prices', state: 'in_progress' },
+            { text: '  ', state: 'pending' },
+            { text: 'Write the comparison', state: 'no such state' },
+          ],
+        },
+      ],
+    ])
+
+    expect(card.plan).toEqual([
+      { text: 'Read the offers', state: 'done' },
+      { text: 'Compare prices', state: 'in_progress' },
+      { text: 'Write the comparison', state: 'pending' },
+    ])
+  })
+
+  it('counts steps and never backwards', () => {
+    const card = cardAfter([
+      ['step', { step: 3 }],
+      ['step', { step: 2 }],
+    ])
+    expect(card.steps).toBe(3)
+  })
+
+  it('waits for the person and goes on when they answered', () => {
+    const card = cardAfter([['run.waiting', { reason: 'approval', tool: 'send_mail' }]])
+    expect(card.status).toBe('waiting_for_you')
+    expect(isLive(card.status)).toBe(true)
+
+    applyRunEvent(card, { event: 'run.resumed', data: { decision: 'approved' } }, NOW)
+    expect(card.status).toBe('running')
+  })
+
+  it('ends with the status the run gives', () => {
+    const card = cardAfter([
+      ['tool.call', { tool: 'web_fetch' }],
+      ['run.ended', { status: 'stopped', reason: 'stopped_by_user' }],
+    ])
+
+    expect(card.status).toBe('stopped')
+    expect(isLive(card.status)).toBe(false)
+    expect(card.finishedAt).toBe(NOW + 5000)
+  })
+
+  it('ignores events it does not know', () => {
+    const card = cardAfter([
+      ['run.wrap_up', { reason: 'circling' }],
+      ['something.new', { any: 'thing' }],
+    ])
+
+    expect(card.status).toBe('running')
+    expect(card.trail).toEqual([])
+  })
+})

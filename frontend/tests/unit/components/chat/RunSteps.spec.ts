@@ -1,0 +1,251 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createI18n } from 'vue-i18n'
+import RunSteps from '@/components/chat/run/RunSteps.vue'
+import chat from '@/i18n/locales/en/chat.json'
+import { emptyRunCard, type RunCardState } from '@/services/chat/run/runCard'
+import type { RunStep } from '@/services/chat/run/runSteps'
+import { useChatRunsStore } from '@/stores/chatRuns'
+
+const api = vi.hoisted(() => ({
+  fetchChatRuns: vi.fn(async () => []),
+  fetchChatRun: vi.fn(),
+  fetchChatRunEvents: vi.fn(),
+  fetchChatRunMarks: vi.fn(),
+  fetchChatRunSteps: vi.fn(),
+  stopChatRun: vi.fn(),
+}))
+vi.mock('@/services/api/chatRunApi', () => api)
+
+const RUN = '01M9CQHZ8TTZT4GDPKQEQMQR78'
+const STARTED = 1_800_000_000_000
+
+const search: RunStep = {
+  kind: 'tool',
+  seq: 4,
+  tool: 'web_search',
+  title: null,
+  source: null,
+  args: '{\n    "query": "current php version"\n}',
+  result: 'Found 5 results',
+  truncated: true,
+  failed: false,
+  ms: 1200,
+  chars: 9000,
+}
+const fetched: RunStep = {
+  ...search,
+  seq: 5,
+  tool: 'web_fetch',
+  args: '{"url": "https://php.net"}',
+}
+const app: RunStep = {
+  ...search,
+  seq: 9,
+  tool: 'mcp__notion__fetch',
+  title: 'notion-fetch',
+  truncated: false,
+  failed: true,
+}
+const TRAIL: RunStep[] = [
+  { kind: 'thought', seq: 2, ms: 4000, text: 'The person wants the newest version.' },
+  { kind: 'said', seq: 3, text: 'I will look that up.' },
+  search,
+  fetched,
+  { kind: 'plan', seq: 6, items: [{ text: 'Read the page', state: 'done' }] },
+  { kind: 'summarized', seq: 7 },
+  app,
+]
+
+function mountSteps(over: Partial<RunCardState> = {}, streaming = false) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const runs = useChatRunsStore()
+  runs.cards[RUN] = { ...emptyRunCard(RUN, STARTED), chatId: 7, messageId: 42, ...over }
+  const follow = vi.spyOn(runs, 'follow').mockImplementation(() => undefined)
+  const unfollow = vi.spyOn(runs, 'unfollow').mockImplementation(() => undefined)
+  vi.spyOn(runs, 'catchUp').mockResolvedValue(undefined)
+
+  const wrapper = mount(RunSteps, {
+    props: { messageId: 'local-1', storedMessageId: 42, chatId: null, streaming },
+    global: {
+      plugins: [pinia, createI18n({ legacy: false, locale: 'en', messages: { en: chat } })],
+    },
+  })
+  return { wrapper, runs, follow, unfollow }
+}
+
+/** The text as a person reads it: HTML shows any run of whitespace as one space. */
+const words = (text: string): string => text.replace(/\s+/g, ' ')
+
+const done = (over: Partial<RunCardState> = {}): Partial<RunCardState> => ({
+  status: 'completed',
+  finishedAt: STARTED + 66_000,
+  steps: 4,
+  trail: TRAIL,
+  trailComplete: true,
+  ...over,
+})
+
+beforeEach(() => {
+  for (const mock of Object.values(api)) mock.mockClear()
+})
+
+describe('RunSteps', () => {
+  it('renders nothing for an answer without a run', () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(RunSteps, {
+      props: { messageId: 'local-1', storedMessageId: 5, chatId: null, streaming: false },
+      global: {
+        plugins: [pinia, createI18n({ legacy: false, locale: 'en', messages: { en: chat } })],
+      },
+    })
+    expect(wrapper.find('[data-testid="run-steps"]').exists()).toBe(false)
+  })
+
+  it('keeps one folded line once the run is done and opens to its steps', async () => {
+    const { wrapper } = mountSteps(done())
+
+    const line = wrapper.get('[data-testid="btn-run-steps"]')
+    expect(line.text()).toBe('Worked 1 min 6 s')
+    expect(line.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('[data-testid="run-step-list"]').exists()).toBe(false)
+
+    await line.trigger('click')
+
+    expect(line.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('[data-testid="run-step-thought"]').text()).toBe('Thought 4 s')
+    expect(wrapper.get('[data-testid="run-step-said"]').text()).toBe('I will look that up.')
+    expect(words(wrapper.get('[data-testid="btn-run-group"]').text())).toBe(
+      'Explored 1 search, 1 page'
+    )
+    expect(wrapper.get('[data-testid="run-step-plan"]').text()).toBe('Plan')
+    expect(wrapper.get('[data-testid="run-step-summarized"]').text()).toBe(
+      'Conversation summarized'
+    )
+    expect(words(wrapper.get('[data-testid="btn-run-tool"]').text())).toBe(
+      'Ran notion-fetch failed'
+    )
+
+    await line.trigger('click')
+    expect(wrapper.find('[data-testid="run-step-list"]').exists()).toBe(false)
+  })
+
+  it('opens a thought, the plan and a group of tool calls', async () => {
+    const { wrapper } = mountSteps(done())
+    await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
+
+    await wrapper.get('[data-testid="run-step-thought"] button').trigger('click')
+    expect(wrapper.get('[data-testid="run-step-thought-text"]').text()).toBe(
+      'The person wants the newest version.'
+    )
+
+    await wrapper.get('[data-testid="run-step-plan"] button').trigger('click')
+    expect(wrapper.get('[data-testid="run-plan"]').text()).toContain('Read the page')
+
+    await wrapper.get('[data-testid="btn-run-group"]').trigger('click')
+    const tools = wrapper.findAll('[data-testid="run-step-group"] [data-testid="btn-run-tool"]')
+    expect(tools.map((tool) => words(tool.text()))).toEqual([
+      'Searched the web current php version',
+      'Read page https://php.net',
+    ])
+  })
+
+  it('shows what went into a tool call and what came back, as plain text', async () => {
+    const { wrapper } = mountSteps(
+      done({ trail: [{ ...search, result: '<img src=x onerror=alert(1)>' }] })
+    )
+    await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
+    expect(wrapper.find('[data-testid="run-tool-detail"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="btn-run-tool"]').trigger('click')
+
+    expect(wrapper.get('[data-testid="run-tool-input"]').text()).toContain('current php version')
+    expect(wrapper.get('[data-testid="run-tool-result"]').text()).toBe(
+      '<img src=x onerror=alert(1)>'
+    )
+    expect(wrapper.find('[data-testid="run-tool-result"] img').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="run-tool-truncated"]').text()).toBe(
+      'Shortened: only the start is shown.'
+    )
+  })
+
+  it('is open and says Working while the run works, without a Stop of its own', async () => {
+    const { wrapper } = mountSteps({ trail: [search] }, true)
+
+    expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Working')
+    expect(wrapper.get('[data-testid="run-step-list"]').text()).toContain('Searched the web')
+    expect(wrapper.find('[data-testid="btn-run-stop"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
+    expect(wrapper.find('[data-testid="run-step-list"]').exists()).toBe(false)
+  })
+
+  it('says it waits for the person', () => {
+    const { wrapper } = mountSteps({ status: 'waiting_for_you' })
+    expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Waiting for you')
+  })
+
+  it('is a plain line when the run has no steps to show', () => {
+    const { wrapper } = mountSteps(done({ steps: 1, trail: [], finishedAt: STARTED + 3000 }))
+
+    const line = wrapper.get('[data-testid="btn-run-steps"]')
+    expect(line.element.tagName).toBe('DIV')
+    expect(line.text()).toBe('Worked 3 s')
+    expect(api.fetchChatRunSteps).not.toHaveBeenCalled()
+  })
+
+  it('says how a run ended that did not complete', () => {
+    expect(
+      mountSteps(done({ status: 'stopped', finishedAt: STARTED + 31_000 }))
+        .wrapper.get('[data-testid="text-run-summary"]')
+        .text()
+    ).toBe('Stopped after 31 s')
+    expect(
+      mountSteps(done({ status: 'interrupted', finishedAt: STARTED + 120_000 }))
+        .wrapper.get('[data-testid="text-run-summary"]')
+        .text()
+    ).toBe('Ended early after 2 min')
+  })
+
+  it('reads the kept steps of a finished run that called tools', async () => {
+    api.fetchChatRunSteps.mockResolvedValueOnce({
+      status: 'completed',
+      steps: [
+        {
+          seq: 4,
+          event: 'tool.result',
+          data: { tool: 'web_search', args: '{}', result: 'ok' },
+          at: 1,
+        },
+      ],
+    })
+    const { wrapper } = mountSteps(done({ trail: [], trailComplete: false }))
+    await flushPromises()
+
+    expect(api.fetchChatRunSteps).toHaveBeenCalledWith(RUN)
+    await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
+    expect(wrapper.get('[data-testid="btn-run-tool"]').text()).toBe('Searched the web')
+  })
+
+  it('keeps its line when the steps cannot be read', async () => {
+    api.fetchChatRunSteps.mockRejectedValueOnce(new Error('offline'))
+    const { wrapper } = mountSteps(done({ trail: [], trailComplete: false }))
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Worked 1 min 6 s')
+  })
+
+  it('leaves the run to the stream while it streams and follows it afterwards', async () => {
+    const { wrapper, follow, unfollow } = mountSteps({}, true)
+    expect(follow).not.toHaveBeenCalled()
+
+    await wrapper.setProps({ streaming: false })
+    expect(follow).toHaveBeenCalledWith(RUN)
+
+    wrapper.unmount()
+    expect(unfollow).toHaveBeenCalledWith(RUN)
+  })
+})

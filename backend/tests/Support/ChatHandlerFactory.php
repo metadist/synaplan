@@ -195,6 +195,8 @@ final class ChatHandlerFactory
             $platformDocsRetriever,
         );
 
+        $memoryJob = new PendingMemoryExtraction($memoryExtractionDispatcher, $perfPipelineFlag, $logger, $wall ?? ProjectWallStub::open());
+
         return new ChatHandler(
             new ChatTurnContextLoader(
                 $promptService,
@@ -205,13 +207,13 @@ final class ChatHandlerFactory
                 $logger,
             ),
             new ChatModelSelector($modelConfigService, $modelRepository, $vision, $logger),
-            new ChatSystemPromptAssembler($sections, $documents, $messages, $logger),
+            new ChatSystemPromptAssembler($sections, $documents, $messages, $logger, $memoryJob),
             $messages,
             new ChatRequestOptions($structuredOutputConfig, $rateLimitService),
             new ChatReplyGenerator($aiFacade, $documents, $logger, new ProviderTranscriptCapture(), new DatabaseConnectionRelease(new StubConnectionRegistry(), $logger)),
             $documents,
             new RoutingHandoffResolver($toolCallingTranslator, $toolCallParser, $routingToolset, $logger),
-            new PendingMemoryExtraction($memoryExtractionDispatcher, $perfPipelineFlag, $logger, $wall ?? ProjectWallStub::open()),
+            $memoryJob,
             $chatLoop,
         );
     }

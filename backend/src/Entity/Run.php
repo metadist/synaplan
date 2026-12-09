@@ -149,6 +149,11 @@ class Run
         return $this->kind;
     }
 
+    public function getJob(): string
+    {
+        return $this->job;
+    }
+
     public function getUserId(): int
     {
         return (int) $this->userId;

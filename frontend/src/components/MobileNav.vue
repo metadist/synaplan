@@ -214,7 +214,7 @@
                           <span class="flex-1 truncate">{{ child.label }}</span>
                           <span
                             v-if="child.badge"
-                            class="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-200 font-medium"
+                            class="text-[11px] px-1.5 py-0.5 rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-200 font-medium"
                           >
                             {{ child.badge }}
                           </span>
@@ -247,7 +247,7 @@
                         <span class="flex-1 truncate">{{ child.label }}</span>
                         <span
                           v-if="child.badge"
-                          class="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-200 font-medium"
+                          class="text-[11px] px-1.5 py-0.5 rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-200 font-medium"
                         >
                           {{ child.badge }}
                         </span>
@@ -262,9 +262,7 @@
                 class="mt-1 pt-2 border-t border-light-border/10 dark:border-dark-border/10"
                 data-testid="section-mobile-more-account"
               >
-                <p
-                  class="px-3 pt-1 pb-1.5 text-[10px] font-semibold txt-secondary uppercase tracking-wider opacity-60"
-                >
+                <p class="px-3 pt-1 pb-1.5 type-label txt-secondary">
                   {{ $t('nav.account') }}
                 </p>
 
@@ -428,9 +426,7 @@
         class="mt-4 pt-3 border-t border-black/[0.06] dark:border-white/[0.06]"
         data-testid="section-mobile-history"
       >
-        <p
-          class="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider txt-secondary opacity-70"
-        >
+        <p class="px-2 pb-1.5 type-label txt-secondary">
           {{ $t('nav.history') }}
         </p>
 

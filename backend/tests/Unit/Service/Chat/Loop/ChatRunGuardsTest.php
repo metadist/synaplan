@@ -12,6 +12,7 @@ use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunModelFailed;
 use App\Service\Chat\Loop\ChatRunRates;
 use App\Service\Chat\Loop\ChatRunReply;
+use App\Service\Chat\Loop\ChatRunSecondTry;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatRunWrapUp;
@@ -262,11 +263,11 @@ final class ChatRunGuardsTest extends ChatLoopCase
         }
     }
 
-    public function testASearchThatAlwaysSaysTheSameIsNudgedOnceThenWrappedUp(): void
+    public function testASearchThatAlwaysSaysTheSameIsNudgedGetsOneFreshStartAndIsThenWrappedUp(): void
     {
         $this->tools->results['web_search'] = 'The same three links again.';
         $calls = [];
-        for ($i = 0; $i < 13; ++$i) {
+        for ($i = 0; $i < 19; ++$i) {
             $calls[] = $this->search('query '.$i);
         }
         $model = $this->model(new ScriptedChatRunModel(...[...$calls, ScriptedChatRunModel::says('Here is what the search gave.')]));
@@ -278,17 +279,20 @@ final class ChatRunGuardsTest extends ChatLoopCase
         self::assertSame(ChatRunEnd::Circling, $stored->end);
         self::assertSame(ChatRunStatus::Completed, $stored->status);
         self::assertStringStartsWith(ChatRunWrapUp::opening(ChatRunEnd::Circling, 'de'), (string) $stored->answer);
-        self::assertSame(1, $this->times($state->runId, ChatRunEvents::CIRCLING));
+        // The nudge and the fresh start; the third time is the wrap-up.
+        self::assertSame(2, $this->times($state->runId, ChatRunEvents::CIRCLING));
         self::assertSame(1, $this->nudges($stored));
-        // Six steps without anything new, the nudge, six more, then the wrap-up.
-        self::assertCount(14, $model->calls);
+        self::assertTrue($stored->retried);
+        self::assertContains(ChatRunSecondTry::CIRCLING, array_column($stored->messages, 'content'));
+        // Six steps without anything new, the nudge, six more, the fresh start, six more, then the wrap-up.
+        self::assertCount(20, $model->calls);
     }
 
-    public function testAToolThatAlwaysFailsIsNudgedOnceThenWrappedUp(): void
+    public function testAToolThatAlwaysFailsIsNudgedGetsOneFreshStartAndIsThenWrappedUp(): void
     {
         $this->tools->fails = ['web_search'];
         $calls = [];
-        for ($i = 0; $i < 10; ++$i) {
+        for ($i = 0; $i < 15; ++$i) {
             $calls[] = $this->search('query '.$i);
         }
         $model = $this->model(new ScriptedChatRunModel(...[...$calls, ScriptedChatRunModel::says('The search does not work right now.')]));
@@ -300,7 +304,26 @@ final class ChatRunGuardsTest extends ChatLoopCase
         self::assertSame(ChatRunEnd::Circling, $stored->end);
         self::assertSame(1, $this->nudges($stored));
         self::assertStringContainsString('tool calls failed', $this->nudgeText($stored));
-        self::assertCount(11, $model->calls);
+        self::assertCount(16, $model->calls);
+    }
+
+    public function testAFreshStartThatFindsSomethingNewFinishesTheRun(): void
+    {
+        $this->tools->results['web_search'] = 'The same three links again.';
+        $calls = [];
+        for ($i = 0; $i < 13; ++$i) {
+            $calls[] = $this->search('query '.$i);
+        }
+        $this->model(new ScriptedChatRunModel(...[...$calls, ScriptedChatRunModel::says('The login was fixed in 4.2.')]));
+        $state = $this->open();
+
+        $this->drain(40);
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertSame('The login was fixed in 4.2.', $stored->answer);
+        self::assertTrue($stored->retried);
+        self::assertNotContains(ChatRunEvents::WRAP_UP, $this->eventNames($state->runId));
     }
 
     public function testTheSameCallThreeTimesIsNamedInTheNudge(): void

@@ -12,7 +12,8 @@ use App\Service\Tool\Execution\ToolLimits;
  * tool calls of the last model answer, then make one model call.
  *
  * Before the paid call it reads the stop flag, the cost limit and circle
- * detection; a limit or a second circle turns the call into the wrap-up.
+ * detection; a limit turns the call into the wrap-up, and so does a circle
+ * the run could not leave after its one fresh start ({@see ChatRunSecondTry}).
  * A transcript near the model's window is folded into notes first, in a
  * unit of its own ({@see TranscriptCompactor}).
  * While a limit applies, each working call is told the budget left. A
@@ -115,7 +116,11 @@ final readonly class ChatRunStep
             $state->messages[] = ['role' => 'user', 'content' => ChatRunCostGuard::NEARLY_USED];
         }
         if (null === $reason && ChatRunState::MODE_FREE === $state->mode && $this->stall->check($state, $this->events)) {
-            $reason = ChatRunEnd::Circling;
+            if (ChatRunSecondTry::left($state)) {
+                ChatRunSecondTry::begin($state, ChatRunEnd::Circling, $this->events);
+            } else {
+                $reason = ChatRunEnd::Circling;
+            }
         }
         if (null !== $reason) {
             ChatRunWrapUp::begin($state, $reason, $this->events);
@@ -135,11 +140,14 @@ final readonly class ChatRunStep
     /**
      * The transcript is near the window: fold the older steps into notes in
      * this unit, and make the next call in the next one, after the guards ran
-     * again on the cost the compaction added. A failed compaction wraps up.
+     * again on the cost the compaction added. When the notes cannot be
+     * written the older steps are dropped instead and the run goes on; it
+     * wraps up only when there is nothing older left to drop.
      */
     private function compact(ChatRunState $state, ChatRunScope $scope): string
     {
-        if (!$this->compactor->compact($state, ChatLoopPrompt::system($state, $scope))) {
+        $system = ChatLoopPrompt::system($state, $scope);
+        if (!$this->compactor->compact($state, $system) && !$this->compactor->drop($state, $system)) {
             ChatRunWrapUp::begin($state, ChatRunEnd::ContextFull, $this->events);
         }
 
@@ -174,8 +182,21 @@ final readonly class ChatRunStep
         } finally {
             $speaker?->close();
         }
+        $this->narrate($state, $reply);
 
         return $this->answers->apply($state, $reply);
+    }
+
+    /** What the step list keeps of a model answer: the thought, and a sentence written before a tool call. */
+    private function narrate(ChatRunState $state, ChatRunReply $reply): void
+    {
+        $step = $state->steps + 1;
+        if ($reply->thoughtMs > 0 || '' !== trim($reply->thought)) {
+            $this->events->append($state->runId, ChatRunEvents::THOUGHT, ChatRunStepDetail::thought($step, $reply->thoughtMs, $reply->thought));
+        }
+        if (ChatRunState::MODE_FREE === $state->mode && [] !== $reply->toolCalls && '' !== trim($reply->content)) {
+            $this->events->append($state->runId, ChatRunEvents::SAID, ChatRunStepDetail::said($step, $reply->content));
+        }
     }
 
     /**
@@ -192,6 +213,7 @@ final readonly class ChatRunStep
                 return false;
             }
             $call = $state->pending[0];
+            $began = hrtime(true);
             $decision = $call['decision'] ?? null;
             if (null === $decision && isset($call['approval'])) {
                 $state->waitForApproval();
@@ -210,7 +232,7 @@ final readonly class ChatRunStep
 
                 return false;
             }
-            $this->record($state, $call, $result->text);
+            $this->record($state, $call, $result, intdiv(hrtime(true) - $began, 1_000_000));
             $this->stall->record($state, $call, $result);
             array_shift($state->pending);
             $claim->renew();
@@ -239,8 +261,9 @@ final readonly class ChatRunStep
     /**
      * @param array{id: string, name: string, args: array<string, mixed>} $call
      */
-    private function record(ChatRunState $state, array $call, string $text): void
+    private function record(ChatRunState $state, array $call, ChatToolResult $result, int $ms): void
     {
+        $text = $result->text;
         $state->messages[] = [
             'role' => 'tool',
             'tool_call_id' => $call['id'],
@@ -250,7 +273,7 @@ final readonly class ChatRunStep
         if ($this->tools->isRead($call['name'])) {
             $state->reads[self::hash($call)] = \count($state->messages) - 1;
         }
-        $this->events->append($state->runId, ChatRunEvents::TOOL_RESULT, ['tool' => $call['name'], 'chars' => mb_strlen($text)]);
+        $this->events->append($state->runId, ChatRunEvents::TOOL_RESULT, ChatRunStepDetail::tool($call, $result, $ms));
     }
 
     /**

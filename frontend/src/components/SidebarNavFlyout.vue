@@ -10,7 +10,7 @@
       @click.stop
     >
       <div class="px-3 py-2 border-b border-light-border/10 dark:border-dark-border/10">
-        <p class="text-xs font-semibold txt-secondary uppercase tracking-wider">
+        <p class="type-label txt-secondary">
           {{ item.label }}
         </p>
       </div>
@@ -59,7 +59,7 @@
           <span class="flex-1 truncate">{{ child.label }}</span>
           <span
             v-if="child.badge"
-            class="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-200 font-medium"
+            class="text-[11px] px-1.5 py-0.5 rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-200 font-medium"
           >
             {{ child.badge }}
           </span>
@@ -78,7 +78,7 @@
       @click.stop
     >
       <div class="px-3 py-2 border-b border-light-border/10 dark:border-dark-border/10">
-        <p class="text-xs font-semibold txt-secondary uppercase tracking-wider">
+        <p class="type-label txt-secondary">
           {{ activeGroup.group }}
         </p>
       </div>
@@ -100,7 +100,7 @@
           <span class="flex-1 truncate">{{ child.label }}</span>
           <span
             v-if="child.badge"
-            class="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-200 font-medium"
+            class="text-[11px] px-1.5 py-0.5 rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-200 font-medium"
           >
             {{ child.badge }}
           </span>

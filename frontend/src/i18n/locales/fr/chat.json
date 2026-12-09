@@ -82,6 +82,56 @@
     "sendNeedsChat": "Ce message n'a pas été envoyé. Le chat n'a pas pu être ouvert. Réessayez.",
     "stillGenerating": "Réponse en cours",
     "answerReady": "Réponse prête",
+    "run": {
+      "working": "En cours",
+      "needsYou": "Vous attend",
+      "stopFailed": "L'exécution n'a pas pu être arrêtée. Réessayez.",
+      "keepGoing": "Continuer",
+      "keepGoingFailed": "La réponse n'a pas pu être poursuivie. Réessayez.",
+      "keepGoingGone": "Cette réponse ne peut plus être poursuivie. Envoyez plutôt un nouveau message.",
+      "summarized": "Conversation résumée",
+      "plan": "Plan",
+      "planState": {
+        "pending": "À faire",
+        "in_progress": "En cours",
+        "done": "Terminé"
+      },
+      "took": {
+        "short": "un instant",
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "minutesSeconds": "{minutes} min {seconds} s"
+      },
+      "end": {
+        "completed": "A travaillé {duration}",
+        "stopped": "Arrêté après {duration}",
+        "budget_used": "Budget mensuel épuisé après {duration}",
+        "failed": "Terminé prématurément après {duration}"
+      },
+      "thought": "A réfléchi {duration}",
+      "explored": "A exploré",
+      "did": {
+        "web_search": "A cherché sur le web",
+        "web_fetch": "A lu la page",
+        "knowledge_search": "A cherché dans vos fichiers",
+        "read_document": "A lu le fichier",
+        "list_files": "A parcouru vos fichiers",
+        "conversation_search": "A cherché dans ce chat",
+        "tool_search": "A cherché des outils",
+        "tool": "A exécuté"
+      },
+      "count": {
+        "search": "{count} recherche | {count} recherches",
+        "page": "{count} page | {count} pages",
+        "file": "{count} fichier | {count} fichiers",
+        "app": "{count} outil | {count} outils"
+      },
+      "input": "Entrée",
+      "result": "Résultat",
+      "noResult": "Rien n'a été renvoyé.",
+      "truncated": "Raccourci : seul le début est affiché.",
+      "failed": "échec"
+    },
     "listOrigin": {
       "web": "Chat",
       "whatsapp": "WhatsApp",
@@ -328,6 +378,14 @@
     },
     "dictationUnavailable": "La dictée vocale n’est pas disponible sur ce serveur.",
     "liveVoice": {
+      "composerHint": "Conversation en direct en cours. Parlez ou écrivez.",
+      "typed": {
+        "too_long": "Ce message est trop long pour une conversation en direct. Raccourcissez-le et renvoyez-le.",
+        "too_many_files": "Un message dans une conversation en direct accepte jusqu’à 10 fichiers. Retirez-en et renvoyez-le.",
+        "busy": "Votre dernier message est encore en cours de réponse. Envoyez celui-ci dans un instant.",
+        "invalid": "Ce message n’a pas pu être envoyé. Vérifiez-le et réessayez.",
+        "failed": "Le message n’a pas atteint la conversation. Il est toujours dans le champ. Réessayez."
+      },
       "button": "Démarrer une conversation en direct",
       "consentTitle": "Autoriser une conversation en direct",
       "consentBody": "Votre voix est envoyée à {company} pendant que vous parlez. Parler utilise le même budget d’utilisation mensuel que le chat. Appuyez sur Terminer pour arrêter. La transcription est enregistrée dans ce chat.",
@@ -340,7 +398,9 @@
       "reconnecting": "Reconnexion…",
       "reconnectingHint": "La connexion a été coupée. Vous pourrez reparler dans un instant.",
       "listening": "Écoute…",
+      "mediaList": "Images et vidéos de cette conversation",
       "thinking": "Je consulte vos notes…",
+      "working": "Je traite votre message…",
       "speaking": "Parole…",
       "micInterrupted": "Microphone interrompu",
       "micInterruptedHint": "Rien de ce que vous dites n’est entendu pour l’instant. Le microphone revient tout seul.",
@@ -980,7 +1040,6 @@
         "audio": "L’audio se termine généralement en quelques minutes."
       }
     },
-    "cancelledByUser": "⚠️ Annulé par l’utilisateur",
     "truncated": "Cette réponse a été interrompue car le modèle a atteint sa limite de jetons.",
     "continueButton": "Continuer la réponse",
     "jsonViewer": {
@@ -1374,6 +1433,8 @@
       "downloadFailed": "Le fichier n'a pas pu être téléchargé.",
       "remove": "Supprimer",
       "removeTitle": "Supprimer le fichier ?",
+      "removeManyTitle": "Supprimer un fichier ? | Supprimer {n} fichiers ?",
+      "removeManyMessage": "Un fichier sera supprimé. Les conversations de ce projet ne pourront plus l'utiliser. | {n} fichiers seront supprimés. Les conversations de ce projet ne pourront plus les utiliser.",
       "removeMessage": "« {name} » sera supprimé. Les conversations de ce projet ne pourront plus l'utiliser.",
       "removeMailMessage": "Cet e-mail a une pièce jointe dans le projet. La supprimer aussi ? | Cet e-mail a {n} pièces jointes dans le projet. Les supprimer aussi ?",
       "removeMailOnly": "Supprimer seulement l'e-mail",

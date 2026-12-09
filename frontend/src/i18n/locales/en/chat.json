@@ -82,6 +82,56 @@
     "sendNeedsChat": "This message was not sent. The chat could not be started. Try again.",
     "stillGenerating": "Still answering",
     "answerReady": "Answer ready",
+    "run": {
+      "working": "Working",
+      "needsYou": "Waiting for you",
+      "stopFailed": "The run could not be stopped. Try again.",
+      "keepGoing": "Keep going",
+      "keepGoingFailed": "The answer could not be continued. Try again.",
+      "keepGoingGone": "This answer cannot be continued any more. Send a new message instead.",
+      "summarized": "Conversation summarized",
+      "plan": "Plan",
+      "planState": {
+        "pending": "To do",
+        "in_progress": "In progress",
+        "done": "Done"
+      },
+      "took": {
+        "short": "briefly",
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "minutesSeconds": "{minutes} min {seconds} s"
+      },
+      "end": {
+        "completed": "Worked {duration}",
+        "stopped": "Stopped after {duration}",
+        "budget_used": "Monthly budget used up after {duration}",
+        "failed": "Ended early after {duration}"
+      },
+      "thought": "Thought {duration}",
+      "explored": "Explored",
+      "did": {
+        "web_search": "Searched the web",
+        "web_fetch": "Read page",
+        "knowledge_search": "Searched your files",
+        "read_document": "Read file",
+        "list_files": "Looked through your files",
+        "conversation_search": "Searched this chat",
+        "tool_search": "Looked for tools",
+        "tool": "Ran"
+      },
+      "count": {
+        "search": "{count} search | {count} searches",
+        "page": "{count} page | {count} pages",
+        "file": "{count} file | {count} files",
+        "app": "{count} tool | {count} tools"
+      },
+      "input": "Input",
+      "result": "Result",
+      "noResult": "Nothing came back.",
+      "truncated": "Shortened: only the start is shown.",
+      "failed": "failed"
+    },
     "listOrigin": {
       "web": "Chat",
       "whatsapp": "WhatsApp",
@@ -328,6 +378,14 @@
     },
     "dictationUnavailable": "Voice dictation is not available on this server.",
     "liveVoice": {
+      "composerHint": "Live conversation running. Talk or type.",
+      "typed": {
+        "too_long": "That message is too long for a live conversation. Shorten it and send it again.",
+        "too_many_files": "A message in a live conversation takes up to 10 files. Remove some and send it again.",
+        "busy": "Your last message is still being answered. Send this one in a moment.",
+        "invalid": "That message could not be sent. Check it and try again.",
+        "failed": "The message did not reach the conversation. It is still in the field. Try again."
+      },
       "button": "Start a live conversation",
       "consentTitle": "Allow a live conversation",
       "consentBody": "Your voice goes to {company} while you talk. Talking uses the same monthly usage budget as chat. Press End to stop. The transcript is saved in this chat.",
@@ -340,7 +398,9 @@
       "reconnecting": "Reconnecting…",
       "reconnectingHint": "The connection dropped. You can talk again in a moment.",
       "listening": "Listening…",
+      "mediaList": "Pictures and videos from this conversation",
       "thinking": "Checking your notes…",
+      "working": "Working on your message…",
       "speaking": "Speaking…",
       "micInterrupted": "Microphone interrupted",
       "micInterruptedHint": "Nothing you say is heard right now. The microphone comes back by itself.",
@@ -980,7 +1040,6 @@
         "audio": "Audio usually finishes within a few minutes."
       }
     },
-    "cancelledByUser": "⚠️ Cancelled by user",
     "truncated": "This response was cut short because the model reached its token limit.",
     "continueButton": "Continue response",
     "jsonViewer": {
@@ -1374,6 +1433,8 @@
       "downloadFailed": "The file could not be downloaded.",
       "remove": "Delete",
       "removeTitle": "Delete file?",
+      "removeManyTitle": "Delete one file? | Delete {n} files?",
+      "removeManyMessage": "One file will be deleted. The chats in this project can no longer use it. | {n} files will be deleted. The chats in this project can no longer use them.",
       "removeMessage": "\"{name}\" will be deleted. The chats in this project can no longer use it.",
       "removeMailMessage": "This mail has one attachment in the project. Delete it too? | This mail has {n} attachments in the project. Delete them too?",
       "removeMailOnly": "Delete the mail only",

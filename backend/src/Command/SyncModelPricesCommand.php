@@ -156,6 +156,10 @@ class SyncModelPricesCommand extends Command
             ->addOption('fail-on-drift', null, InputOption::VALUE_NONE, 'Exit with code 2 if any price drift is detected — per-token, same-mode non-per-token including resolution tiers, or cache/long-context rates (for the scheduled CI drift check; use with --dry-run)');
     }
 
+    /**
+     * A retired row is not compared: its calls go to its successor, so its
+     * price is never billed and a drift on it is nothing to verify (#3332).
+     */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -204,7 +208,7 @@ class SyncModelPricesCommand extends Command
                 continue;
             }
 
-            if (!$this->pricing($service)->synced) {
+            if (!$this->pricing($service)->synced || $model->isRetired()) {
                 continue;
             }
 
@@ -402,7 +406,7 @@ class SyncModelPricesCommand extends Command
                     ));
                     ++$updated;
                 } else {
-                    $this->updateModelPrice($model, $pricing, $catalogRow);
+                    $this->updateModelPrice($model, $pricing, $catalogRow, $deviation);
                     ++$updated;
 
                     $io->text(sprintf(
@@ -1311,9 +1315,11 @@ class SyncModelPricesCommand extends Command
     /**
      * @param array{pricing_mode: string, price_in: float, price_out: float, in_unit: string, out_unit: string, cache_price_in: float, mode_prices: array<string, float>} $pricing
      * @param array<string, mixed>|null                                                                                                                                   $catalogRow
+     * @param array<string, mixed>|null                                                                                                                                   $deviation
      */
-    private function updateModelPrice(Model $model, array $pricing, ?array $catalogRow): void
+    private function updateModelPrice(Model $model, array $pricing, ?array $catalogRow, ?array $deviation): void
     {
+        $pricing = CatalogPriceOwnership::keepVerifiedCacheRead($pricing, $deviation, $catalogRow, $model->getJson());
         $now = new \DateTime();
 
         $this->priceHistoryRepository->closeCurrentPrice($model, $now);

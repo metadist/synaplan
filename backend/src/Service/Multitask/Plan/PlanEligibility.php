@@ -35,10 +35,17 @@ final class PlanEligibility
      * the same step, or when planning gave up. A chat classification with a
      * different planned step (a pinned assistant asked to save a file) stays
      * on the DAG.
+     *
+     * A chat turn that already searches the user's own knowledge (a question
+     * from a live voice call) performs a lone `rag_query` itself, so that
+     * plan goes to the router too and keeps the caller's short spoken answer.
      */
-    public static function useLegacyRouter(bool $fallback, Capability $planned, Capability $classified): bool
+    public static function useLegacyRouter(bool $fallback, Capability $planned, Capability $classified, bool $chatSearchesKnowledge = false): bool
     {
         if ($planned === $classified || $fallback) {
+            return true;
+        }
+        if ($chatSearchesKnowledge && Capability::Chat === $classified && Capability::RagQuery === $planned) {
             return true;
         }
 
