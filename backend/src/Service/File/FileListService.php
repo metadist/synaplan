@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\File;
 
 use App\Entity\File;
+use App\Entity\Project;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
@@ -23,6 +24,7 @@ final readonly class FileListService
         private MessageRepository $messageRepository,
         private VectorStorageFacade $vectorStorageFacade,
         private LoggerInterface $logger,
+        private KnowledgeFolderLabels $folderLabels,
     ) {
     }
 
@@ -61,12 +63,59 @@ final readonly class FileListService
         // vector store so the list renders truthfully with no per-row Qdrant call.
         $this->syncVectorState($files, $allChunks);
 
+        $groupKeys = array_filter(array_map(
+            static fn (File $mf): ?string => self::rowGroupKey($mf, $vectorChunkMap),
+            $files,
+        ), static fn (?string $key): bool => null !== $key);
+        $groupLabels = $this->folderLabels->forOwner($userId, array_unique($groupKeys));
+
         $rows = array_map(
-            fn (File $mf): array => $this->serializeFileRow($mf, $allChunks, $vectorChunkMap, $chatIdMap),
+            fn (File $mf): array => $this->serializeFileRow($mf, $allChunks, $vectorChunkMap, $chatIdMap, $groupLabels),
             $files,
         );
 
         return ['files' => $rows, 'total' => $result['total']];
+    }
+
+    /**
+     * The owner's knowledge folders with their labels and file counts. Without a
+     * filter, folders that only exist in the vector store join in: they have no
+     * file row a type, source or date filter could match.
+     *
+     * @param array{search?: ?string, file_type?: ?string, date_from?: ?int, date_to?: ?int, source?: ?string, exclude_source?: ?string, vector_state?: ?string, origin_kind?: ?string, incoming?: ?bool, sort?: ?string} $filters
+     *
+     * @return list<array{name: string, label: ?string, count: int}>
+     */
+    public function buildGroups(int $userId, array $filters): array
+    {
+        $counts = $this->fileRepository->getGroupCountsByUser($userId, $filters);
+
+        if (!FileListingQuery::isNarrowed($filters)) {
+            try {
+                $vectorGroups = [];
+                foreach ($this->vectorStorageFacade->getFilesWithChunks($userId) as $info) {
+                    $groupKey = $info['groupKey'] ?? '';
+                    if ('' === $groupKey || 'DEFAULT' === $groupKey || Project::isGroupKey($groupKey)) {
+                        continue;
+                    }
+                    $vectorGroups[$groupKey] = ($vectorGroups[$groupKey] ?? 0) + 1;
+                }
+                foreach ($vectorGroups as $groupKey => $count) {
+                    $counts[$groupKey] = max($counts[$groupKey] ?? 0, $count);
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('FileListService: Vector store group lookup failed', ['error' => $e->getMessage()]);
+            }
+        }
+
+        ksort($counts);
+        $names = array_map('strval', array_keys($counts));
+        $labels = $this->folderLabels->forOwner($userId, $names);
+
+        return array_map(
+            static fn (string $name): array => ['name' => $name, 'label' => $labels[$name] ?? null, 'count' => (int) $counts[$name]],
+            $names,
+        );
     }
 
     /**
@@ -127,13 +176,14 @@ final readonly class FileListService
      * @param array<int, array{chunks: int, groupKey: string|null}> $allChunks
      * @param array<int, string>                                    $vectorChunkMap
      * @param array<int, int>                                       $chatIdMap      messageId => chatId
+     * @param array<array-key, ?string>                             $groupLabels    group key => label
      *
      * @return array<string, mixed>
      */
-    private function serializeFileRow(File $mf, array $allChunks, array $vectorChunkMap, array $chatIdMap = []): array
+    private function serializeFileRow(File $mf, array $allChunks, array $vectorChunkMap, array $chatIdMap = [], array $groupLabels = []): array
     {
         $chunkCount = (int) ($allChunks[$mf->getId()]['chunks'] ?? 0);
-        $groupKey = $mf->getGroupKey() ?: ($vectorChunkMap[$mf->getId()] ?? null);
+        $groupKey = self::rowGroupKey($mf, $vectorChunkMap);
         $messageId = $mf->getMessageId();
 
         return [
@@ -162,12 +212,25 @@ final readonly class FileListService
             'uploaded_at' => $mf->getCreatedAt(),
             'uploaded_date' => date('Y-m-d H:i:s', $mf->getCreatedAt()),
             'group_key' => $groupKey,
+            'group_label' => null !== $groupKey ? ($groupLabels[$groupKey] ?? null) : null,
             'chunks' => $chunkCount,
             'chunk_count' => $chunkCount,
             'vector_state' => $mf->getVectorState(),
             'failure' => $mf->getFailure(),
             'is_vectorized' => $chunkCount > 0,
         ];
+    }
+
+    /**
+     * The file's folder: its own column, or for a legacy row the key its vector chunks carry.
+     *
+     * @param array<int, string> $vectorChunkMap
+     */
+    private static function rowGroupKey(File $mf, array $vectorChunkMap): ?string
+    {
+        $groupKey = $mf->getGroupKey();
+
+        return null !== $groupKey && '' !== $groupKey ? $groupKey : ($vectorChunkMap[$mf->getId()] ?? null);
     }
 
     /**

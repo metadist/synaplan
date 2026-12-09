@@ -364,10 +364,10 @@
       "toolUseBadge": "Herramientas",
       "toolUseTooltip": "Este modelo puede llamar a herramientas (funciones) durante una conversación.",
       "capabilities": {
-        "sort": "Ordenamiento de Mensajes",
+        "sort": "Elegir un tema",
         "chat": "Chat / IA General",
         "mem": "Extracción de Memoria",
-        "vectorize": "Embedding / Vectorización",
+        "vectorize": "Hacer que los archivos se puedan buscar",
         "pic2text": "Visión (Imagen → Texto)",
         "text2pic": "Generación de Imagen (Texto → Imagen)",
         "pic2pic": "Edición de Imagen (Imagen → Imagen)",
@@ -375,7 +375,7 @@
         "img2vid": "Animación de Video (Imagen → Video)",
         "sound2text": "Voz a Texto",
         "text2sound": "Texto a Voz",
-        "analyze": "Análisis de Archivos",
+        "analyze": "Leer documentos",
         "rerank": "Reordenación"
       },
       "admin": {
@@ -531,7 +531,10 @@
       "loading": "Cargando temas…",
       "loadFailed": "No se han podido cargar los temas. Inténtalo de nuevo.",
       "noPromptsMatch": "Ningún tema coincide con tu búsqueda.",
-      "workingLanguageHint": "Los temas se muestran en el idioma de la interfaz. Los temas que crees solo aparecen en este idioma."
+      "workingLanguageHint": "Los temas se muestran en el idioma de la interfaz. Los temas que crees solo aparecen en este idioma.",
+      "chunksCount": "{n} fragmento | {n} fragmentos",
+      "currentlyLinkedTo": "Vinculado a: {name}",
+      "currentlyUsedIn": "Usado en: {name}"
     },
     "routing": {
       "title": "Enrutamiento",

@@ -32,7 +32,9 @@
             "
             class="w-4 h-4 shrink-0"
           />
-          <span class="truncate">{{ folder.name }}</span>
+          <span class="truncate">{{
+            folderLabel(folder.name, folder.label, $t('common.folder'))
+          }}</span>
           <Icon
             v-if="folder.name === currentFolder"
             icon="heroicons:check"
@@ -74,10 +76,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { Icon } from '@iconify/vue'
+import { folderLabel } from '@/utils/folderLabel'
 
 defineProps<{
   open: boolean
-  folders: Array<{ name: string; count: number }>
+  folders: Array<{ name: string; label?: string | null; count: number }>
   currentFolder?: string
   /** Show the "Remove from folder" action (only meaningful when the file is in a group). */
   canRemove?: boolean

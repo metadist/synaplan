@@ -187,7 +187,7 @@ describe('AIModelsConfiguration empty model row', () => {
     saveDefaultModels.mockClear()
     const sortRow = wrapper!
       .findAll('[data-testid="item-capability"]')
-      .find((item) => item.text().includes('Message Sorting'))!
+      .find((item) => item.text().includes('Choosing a topic'))!
     await sortRow.get('[data-testid="btn-model-dropdown"]').trigger('click')
     await sortRow
       .findAll('[data-testid="btn-model-option"]')

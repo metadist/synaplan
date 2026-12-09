@@ -240,6 +240,7 @@
     "error": "Error",
     "success": "Success",
     "unknown": "Unknown",
+    "folder": "Folder",
     "leave": "Leave",
     "stay": "Stay",
     "retry": "Retry",
