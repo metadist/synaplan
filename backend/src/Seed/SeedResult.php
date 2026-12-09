@@ -24,6 +24,13 @@ final readonly class SeedResult
          * `$skipped`, which means "row already in sync, nothing to do".
          */
         public int $preserved = 0,
+        /**
+         * Sentences an operator must read, such as a catalog row the seeder
+         * could not write because another row holds its id.
+         *
+         * @var list<string>
+         */
+        public array $warnings = [],
     ) {
     }
 

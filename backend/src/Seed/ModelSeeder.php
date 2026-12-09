@@ -6,6 +6,7 @@ namespace App\Seed;
 
 use App\Model\CatalogPriceOwnership;
 use App\Model\ModelCatalog;
+use App\Model\ModelIdRange;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
@@ -36,6 +37,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
  *          writing the fingerprint (no visible change to the user).
  *        - otherwise → PRESERVE (assume the operator customised it manually,
  *          err on the side of not destroying data).
+ *   5. **A row without a fingerprint holds the id with another model** (made
+ *      at runtime before runtime ids started at {@see ModelIdRange::RUNTIME_FLOOR}):
+ *      PRESERVE, and the result carries a warning that names both keys, because
+ *      the catalog model is then missing on this install.
  *
  * Result: container startup only touches BMODELS for new models or genuine
  * code-side changes against untouched rows. Operator overrides survive every
@@ -138,9 +143,17 @@ final readonly class ModelSeeder implements SeederInterface
             }
         }
 
+        $warnings = [];
         foreach (ModelCatalog::all() as $catalog) {
-            $action = $this->processRow($catalog, $existing[$catalog['id']] ?? null);
+            $held = $existing[$catalog['id']] ?? null;
+            $action = $this->processRow($catalog, $held);
             ++$counters[$action];
+            if (self::ACTION_PRESERVE === $action && null !== $held) {
+                $collision = $this->collision($catalog, $held);
+                if (null !== $collision) {
+                    $warnings[] = $collision;
+                }
+            }
         }
 
         return new SeedResult(
@@ -149,7 +162,46 @@ final readonly class ModelSeeder implements SeederInterface
             updated: $counters[self::ACTION_UPDATE],
             skipped: $counters[self::ACTION_SKIP],
             preserved: $counters[self::ACTION_PRESERVE],
+            warnings: $warnings,
         );
+    }
+
+    /**
+     * The sentence for a catalog id held by a row the catalog never wrote:
+     * no fingerprint, and another model behind it. Such a row was made at
+     * runtime (an administrator's "Add model", an endpoint import) before
+     * runtime ids moved above {@see ModelIdRange::RUNTIME_FLOOR}. It is kept as
+     * it is, so the catalog model is missing on this install until the row is
+     * moved. A row with a fingerprint was written by the catalog once; when it
+     * differs now, an operator edited it, and that is no collision.
+     *
+     * @param array<string, mixed> $catalog
+     * @param array<string, mixed> $held    the BMODELS row with the catalog id, in catalog shape
+     */
+    private function collision(array $catalog, array $held): ?string
+    {
+        if (is_string($held['json'][ModelCatalog::FINGERPRINT_KEY] ?? null)) {
+            return null;
+        }
+
+        $wanted = $this->identity($catalog);
+        $holder = $this->identity($held);
+        if (strtolower($wanted) === strtolower($holder)) {
+            return null;
+        }
+
+        return sprintf('Catalog id %d (%s) is held by %s; the catalog row was not written.', (int) $catalog['id'], $wanted, $holder);
+    }
+
+    /**
+     * `service:providerId:tag`, the key format of MODELS.ALLOWED and
+     * {@see ModelCatalog::find()}, with the service name normalized.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function identity(array $row): string
+    {
+        return ModelCatalog::normalizeProvider((string) ($row['service'] ?? '')).':'.($row['providerId'] ?? '').':'.($row['tag'] ?? '');
     }
 
     /**

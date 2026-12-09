@@ -20,6 +20,10 @@ use Symfony\Component\Clock\Clock;
  *   ModelCatalog::find('groq:openai/gpt-oss-20b')        → [model]
  *   ModelCatalog::find('openai:gpt-4o')                  → [chat, pic2text]
  *   ModelCatalog::find('openai:gpt-4o:chat')             → [chat only]
+ *
+ * A new row takes the next id from 10,000 ({@see ModelIdRange}; the provider
+ * scaffold prints it). Ids above the legacy rows and below 10,000 may hold
+ * models an install added at runtime, so no catalog row goes there.
  */
 class ModelCatalog
 {

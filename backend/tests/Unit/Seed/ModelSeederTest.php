@@ -303,6 +303,62 @@ final class ModelSeederTest extends TestCase
 
         $this->assertSame(1, $result->preserved);
         $this->assertSame(0, $result->updated);
+        $this->assertSame([], $result->warnings, 'the same model with another price is an edit, not a collision');
+    }
+
+    /**
+     * An administrator added a model before runtime ids moved up, and it took
+     * the id a later release gave a catalog row: the seeder keeps the row and
+     * names both models.
+     */
+    public function testWarnsWhenARowMadeAtRuntimeHoldsACatalogId(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $runtime = [
+            'id' => $target['id'],
+            'service' => 'Ollama',
+            'name' => 'Hand-added model',
+            'tag' => 'chat',
+            'providerId' => 'hand-added:7b',
+            'priceIn' => 0.0,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.0,
+            'outUnit' => 'per1M',
+            'quality' => 5,
+            'rating' => 0,
+            'json' => ['description' => 'Added in Admin → Models'],
+        ];
+        $connection = $this->buildConnection(existing: $this->seedExistingFromCatalog([$target['id'] => $runtime]), expectedWrites: 0);
+
+        $result = (new ModelSeeder($connection, 'prod'))->seed();
+
+        $this->assertSame(1, $result->preserved);
+        $this->assertSame([
+            sprintf(
+                'Catalog id %d (%s:%s:%s) is held by ollama:hand-added:7b:chat; the catalog row was not written.',
+                $target['id'],
+                ModelCatalog::normalizeProvider($target['service']),
+                $target['providerId'],
+                $target['tag'],
+            ),
+        ], $result->warnings);
+    }
+
+    /**
+     * A catalog row an administrator renamed to another model keeps its
+     * fingerprint: the catalog wrote it once, so it is an edit, not a collision.
+     */
+    public function testAnEditedCatalogRowIsNoCollision(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $edited = $this->stampFingerprint($target);
+        $edited['providerId'] = 'another-model';
+        $connection = $this->buildConnection(existing: $this->seedExistingFromCatalog([$target['id'] => $edited]), expectedWrites: 0);
+
+        $result = (new ModelSeeder($connection, 'prod'))->seed();
+
+        $this->assertSame(1, $result->preserved);
+        $this->assertSame([], $result->warnings);
     }
 
     /**

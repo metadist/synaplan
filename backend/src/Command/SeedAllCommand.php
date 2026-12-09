@@ -105,6 +105,9 @@ final class SeedAllCommand extends Command
             $result->skipped,
             $result->preserved,
         ));
+        foreach ($result->warnings as $warning) {
+            $io->warning($warning);
+        }
 
         return $result;
     }
