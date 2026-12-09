@@ -23,6 +23,16 @@ export interface RunPlanItem {
   state: PlanItemState
 }
 
+/** One question a run asks its person, as the card shows it. */
+export interface RunQuestion {
+  id: string
+  text: string
+  options: string[]
+  /** Index of the option the run would pick. */
+  recommended: number | null
+  allowText: boolean
+}
+
 export interface RunCardState {
   id: string
   chatId: number | null
@@ -44,6 +54,8 @@ export interface RunCardState {
   cursor: number
   /** Stop was asked for and the run has not ended yet. */
   stopping: boolean
+  /** What the run asks its person while it waits for answers. */
+  questions: RunQuestion[] | null
   /** "Keep going" can be asked of this run; null until the server said so. */
   continuable: boolean | null
 }
@@ -89,6 +101,7 @@ export function emptyRunCard(id: string, startedAt: number): RunCardState {
     sawStart: false,
     cursor: 0,
     stopping: false,
+    questions: null,
     continuable: null,
   }
 }
@@ -109,6 +122,28 @@ export function planFrom(items: unknown): RunPlanItem[] | null {
   return plan
 }
 
+export function questionsFrom(items: unknown): RunQuestion[] | null {
+  if (!Array.isArray(items)) return null
+  const questions: RunQuestion[] = []
+  for (const item of items) {
+    if (typeof item !== 'object' || item === null) continue
+    const { id, text, options, recommended, allowText } = item as Record<string, unknown>
+    if (typeof id !== 'string' || typeof text !== 'string') continue
+    const choices = Array.isArray(options)
+      ? options.filter((option): option is string => typeof option === 'string')
+      : []
+    questions.push({
+      id,
+      text,
+      options: choices,
+      recommended:
+        typeof recommended === 'number' && choices[recommended] !== undefined ? recommended : null,
+      allowText: allowText !== false || choices.length === 0,
+    })
+  }
+  return questions.length > 0 ? questions : null
+}
+
 /** Applies one event of the run to its card. Unknown events change nothing. */
 export function applyRunEvent(card: RunCardState, { event, data }: RunEvent, now: number): void {
   switch (event) {
@@ -126,14 +161,17 @@ export function applyRunEvent(card: RunCardState, { event, data }: RunEvent, now
     }
     case 'run.waiting':
       card.status = 'waiting_for_you'
+      card.questions = data.reason === 'question' ? questionsFrom(data.questions) : null
       break
     case 'run.resumed':
       card.status = 'running'
+      card.questions = null
       break
     case 'run.ended':
       card.status = isRunStatus(data.status) ? data.status : 'completed'
       card.finishedAt ??= now
       card.stopping = false
+      card.questions = null
       break
   }
 }

@@ -221,7 +221,7 @@ proposal and wait for a tick. **Ask** rows are ask-first by `AGENTS.md`.
 | - | -------- | ------- | ------ |
 | 29 | The AI asks when it needs something: a card with options A, B, C … and a free-text field, several questions after each other. | As written | Yes — owner |
 | 30 | Up to four questions per card, up to five options each, one may be marked "recommended", "You decide" skips. It asks early, not after ten minutes of work. | As written | Yes — owner |
-| 31 | No answer after 24 hours: the run goes on as if "You decide" was pressed and says so. | 24 h | ☐ |
+| 31 | **A question waits until it is answered.** No deadline: the run stays at "Needs you" until its person answers or presses "You decide". Nothing is charged while it waits. (Owner, 2026-12-09; the proposal was to go on after 24 hours.) | no deadline | ☑ |
 | 32 | In a shared chat only the person whose message started the run can answer. Others see the card read-only. | Starter only | Yes — owner |
 
 ### Shared chats

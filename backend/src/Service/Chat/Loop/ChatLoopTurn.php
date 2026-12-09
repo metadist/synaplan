@@ -78,7 +78,7 @@ final readonly class ChatLoopTurn
         }
 
         $messages[0]['content'] = rtrim($system['content'])."\n\n".ChatLoopPrompt::rules();
-        $aiOptions['tools'] = [...$this->tools->declarations($scope), ChatLoopTools::updatePlan()];
+        $aiOptions['tools'] = [...$this->tools->declarations($scope), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()];
         $aiOptions['tool_choice'] = 'auto';
         // The run sends the whole transcript; a stored provider response would skip it.
         unset($aiOptions['previous_response_id']);

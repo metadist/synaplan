@@ -798,7 +798,7 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
 - **PJ5a-Grenzen:** der Lauf bietet keine Dokument-Tools, keine Skills und keinen
   Server-Code an (sie lesen ihren Kontext aus dem HTTP-Request). Gemini braucht die
   `thought_signature` der Tool-Aufrufe; sie wird im Transkript mitgeführt.
-- **Offene §0-Zeilen** (nicht selbst entscheiden): vor PJ9 #31; vor PJ10 #20; vor PJ11 #65. PJ5 selbst hat keine offene Zeile.
+- **Offene §0-Zeilen** (nicht selbst entscheiden): #31 ist entschieden (2026-12-09: ohne Frist warten); vor PJ10 #20; vor PJ11 #65. PJ5 selbst hat keine offene Zeile.
 - **Lokale E2E:** etwa 50–53 Tests schlagen auf diesem Stack auch auf `main` fehl
   (Umgebung). Vergleich immer gegen `main`; bekannte Fälle in `docs/E2E_TESTING.md`.
 - **Veralteter Stack nach Codeänderung:** `backend worker scheduler pump` neu starten

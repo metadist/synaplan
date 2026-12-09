@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   fetchChatRunSteps: vi.fn(),
   stopChatRun: vi.fn(),
   continueChatRun: vi.fn(),
+  answerChatRun: vi.fn(),
 }))
 vi.mock('@/services/api/chatRunApi', () => api)
 
@@ -38,6 +39,7 @@ function view(over: Partial<ChatRunView> = {}): ChatRunView {
     startedAt: 1_800_000_000,
     finishedAt: null,
     continuable: false,
+    questions: null,
     ...over,
   }
 }
@@ -381,5 +383,85 @@ describe('chat runs store', () => {
     await runs.settle(RUN)
 
     expect(runs.forMessage('local-1', null)?.continuable).toBe(true)
+  })
+
+  it('shows what a waiting run asks and lets the question leave once it resumed', async () => {
+    signIn()
+    const questions = [
+      {
+        id: 'budget',
+        text: 'What is your budget?',
+        options: ['low', 'high'],
+        recommended: 0,
+        allowText: true,
+      },
+    ]
+    api.fetchChatRuns.mockResolvedValue([
+      view({ status: 'waiting_for_you', waitReason: 'question', questions }),
+    ])
+    api.fetchChatRunSteps.mockResolvedValue({ status: 'waiting_for_you', steps: [] })
+    api.fetchChatRunEvents.mockResolvedValue({ status: 'waiting_for_you', events: [] })
+    const runs = useChatRunsStore()
+
+    await runs.openChat(7)
+    expect(runs.cards[RUN].questions).toEqual(questions)
+
+    api.answerChatRun.mockResolvedValue(view({ status: 'running' }))
+    await runs.answer(RUN, [{ id: 'budget', option: 1, text: null, skipped: false }])
+
+    expect(api.answerChatRun).toHaveBeenCalledWith(RUN, [
+      { id: 'budget', option: 1, text: null, skipped: false },
+    ])
+    expect(runs.cards[RUN].questions).toBeNull()
+    expect(runs.cards[RUN].status).toBe('running')
+  })
+
+  it('drops the questions of a run that asks nothing any more', async () => {
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([
+      view({
+        status: 'waiting_for_you',
+        waitReason: 'question',
+        questions: [{ id: 'a', text: 'A?', options: [], recommended: null, allowText: true }],
+      }),
+    ])
+    api.fetchChatRunSteps.mockResolvedValue({ status: 'waiting_for_you', steps: [] })
+    api.fetchChatRunEvents.mockResolvedValue({ status: 'waiting_for_you', events: [] })
+    const runs = useChatRunsStore()
+    await runs.openChat(7)
+    api.answerChatRun.mockRejectedValue(new ApiError(409, 'gone'))
+
+    await expect(runs.answer(RUN, [])).rejects.toBeInstanceOf(ApiError)
+
+    expect(runs.cards[RUN].questions).toBeNull()
+  })
+
+  it('reads the questions from the stream and keeps the answers as a step', () => {
+    const runs = useChatRunsStore()
+    runs.ingestStream('local-1', 7, { run_id: RUN, event: 'run.started', chat_id: 7 })
+
+    runs.ingestStream('local-1', 7, {
+      run_id: RUN,
+      seq: 4,
+      event: 'run.waiting',
+      reason: 'question',
+      questions: [{ id: 'a', text: 'A?', options: ['x'], recommended: 0, allowText: false }],
+    })
+    expect(runs.forMessage('local-1', null)?.questions?.[0].text).toBe('A?')
+
+    runs.ingestStream('local-1', 7, {
+      run_id: RUN,
+      seq: 5,
+      event: 'run.resumed',
+      reason: 'question',
+      answers: [{ id: 'a', question: 'A?', answer: null }],
+    })
+    const card = runs.forMessage('local-1', null)
+    expect(card?.questions).toBeNull()
+    expect(card?.trail[card.trail.length - 1]).toEqual({
+      kind: 'asked',
+      seq: 5,
+      answers: [{ question: 'A?', answer: null }],
+    })
   })
 })

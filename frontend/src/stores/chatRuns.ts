@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import {
+  answerChatRun,
   continueChatRun,
   fetchChatRun,
   fetchChatRunEvents,
@@ -9,6 +10,7 @@ import {
   fetchChatRuns,
   fetchChatRunSteps,
   stopChatRun,
+  type ChatRunAnswer,
   type ChatRunView,
 } from '@/services/api/chatRunApi'
 import { ApiError } from '@/services/api/httpClient'
@@ -74,6 +76,7 @@ function createRunBook() {
     card.steps = Math.max(card.steps, view.steps)
     card.startedAt = view.startedAt * 1000
     card.finishedAt = view.finishedAt === null ? null : view.finishedAt * 1000
+    card.questions = view.questions ?? null
     card.continuable = view.continuable
     if (!isLive(card.status)) card.stopping = false
     return card
@@ -318,7 +321,20 @@ function createRunActions(book: RunBook) {
     }
   }
 
-  return { stop, settle, keepGoing }
+  /** Sends the person's answers to a run that asked; it goes on with them. */
+  async function answer(id: string, answers: ChatRunAnswer[]): Promise<void> {
+    const card = book.cards.value[id]
+    if (card === undefined) return
+    try {
+      book.mark(book.adopt(await answerChatRun(id, answers)))
+    } catch (error) {
+      // 409: the run asks nothing any more, so the questions leave.
+      if (error instanceof ApiError && error.status === 409) card.questions = null
+      throw error
+    }
+  }
+
+  return { stop, settle, keepGoing, answer }
 }
 
 /**
@@ -400,6 +416,7 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
     stop: actions.stop,
     settle: actions.settle,
     keepGoing: actions.keepGoing,
+    answer: actions.answer,
     loadMarks: marks.loadMarks,
     watchMarks: marks.watchMarks,
     reset,

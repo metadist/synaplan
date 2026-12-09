@@ -89,6 +89,14 @@
       "keepGoing": "Devam et",
       "keepGoingFailed": "Cevap sürdürülemedi. Tekrar deneyin.",
       "keepGoingGone": "Bu cevap artık sürdürülemez. Bunun yerine yeni bir mesaj gönderin.",
+      "question": {
+        "position": "Soru {current} / {total}",
+        "next": "İleri",
+        "youDecide": "Sen karar ver",
+        "leftToAi": "Yapay zekâya bırakıldı",
+        "failed": "Cevapların gönderilemedi. Tekrar dene.",
+        "gone": "Bu soru artık açık değil."
+      },
       "summarized": "Sohbet özetlendi",
       "plan": "Plan",
       "planState": {
@@ -814,6 +822,7 @@
     "recommended": "Önerilen",
     "askSubmit": "Gönder",
     "askSkip": "Atla",
+    "askOwnAnswer": "Başka bir şey…",
     "askNeedAnswer": "Bir seçenek seçin veya bir yanıt yazın.",
     "researchContinues": "Bu pencereyi kapatabilirsin. Araştırma devam eder ve rapor bu sohbette görünür. Rapor hazır olunca sonraki adım çalışır.",
     "askFailed": "Çalışma devam edemedi. Yeni bir mesaj gönderin.",

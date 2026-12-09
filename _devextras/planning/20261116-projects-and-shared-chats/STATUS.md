@@ -37,7 +37,8 @@ to them.
 | "Web page" out of "Create with AI" | merged | #3531 | Owner's word, 2026-12-08: the entry goes for now, because the chat makes no web page as a file. It comes back with the made `.html` file (`03` line 1187). See "2026-12-08 — Web page entry" below. |
 | Loop first | plan | — | Owner, 2026-12-09: lane B before PJ53; PJ76–PJ79 are new. See "2026-12-09 — The loop comes first" below. |
 | No "Answer now" on the loop | plan | — | Owner, 2026-12-09: §0 #171. PJ8 is three pull requests (run API, card, "Keep going"); J-PJ-4 is the circling wrap-up since #170. |
-| "Keep going" (PJ8 part 3) | in review | — | Owner, 2026-12-09: §0 #172. One fresh start in the run, then the button; `POST /api/v1/runs` with `continueFrom`. See "2026-12-09 — An ended answer can keep going" below. |
+| "Keep going" (PJ8 part 3) | merged | #3609 | Owner, 2026-12-09: §0 #172. One fresh start in the run, then the button; `POST /api/v1/runs` with `continueFrom`. See "2026-12-09 — An ended answer can keep going" below. |
+| PJ9 | in review | — | The chat asks you: `ask_user`, `POST /api/v1/runs/{id}/answer`, the question card. §0 #31: no deadline (owner, 2026-12-09). See "2026-12-09 — PJ9" below. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
@@ -2369,3 +2370,33 @@ Owner, 2026-12-09 ("build it like your table"). §0 #172.
 - **Not done.** While a continued run works its text arrives when it ends,
   not word by word (the steps are live). The step list of the stopped run
   is not shown any more once the answer went on.
+
+## 2026-12-09 — PJ9: the chat asks you
+
+Owner, 2026-12-09: §0 #31 is "wait until answered", not 24 hours.
+
+- **Backend.** The loop offers `ask_user` on the first call and on every
+  unit (up to 4 questions, 5 options each). The call puts the run to
+  `waiting_for_you` with reason `question`; `GET /api/v1/runs/{id}` carries
+  `questions`. `POST /api/v1/runs/{id}/answer` takes the answers once
+  (400 for answers that do not fit, 409 when nothing is asked any more, 404
+  for everyone but the starter) and the run goes on with them. The reaper
+  keeps the checkpoint of a run that asks alive.
+- **Frontend.** `AskUserCard.vue` is the one question card, used by the run
+  (`RunQuestions.vue`: one question at a time, "Next", "You decide") and by
+  `TaskCard.vue`, which lost 44 lines. Answers so far survive a reload
+  (session storage). After sending, the steps show each question with its
+  answer.
+- **Walked** on the stack as the dev administrator: asked for a hob, got
+  "Question 1 of 2", ticked B and pressed Enter, reloaded at question 2,
+  typed "65 cm" and pressed Enter; the run searched with both answers.
+- **Open, not in this step.**
+  - Others in a shared chat do not see the card: a run is visible to its
+    starter only. The read-only line stays for `TaskCard`.
+  - A new message while a question is open starts its own answer; the
+    question stays open above it until it is answered or left to the AI.
+    Steering a run with a new message is a later step.
+  - A waiting run has no Stop in the composer; "You decide" ends the wait.
+  - The model asks in text unless it sees a reason for the card; the tool's
+    description is the only nudge, the loop prompt is unchanged.
+

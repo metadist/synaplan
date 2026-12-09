@@ -173,7 +173,31 @@ final readonly class ChatRunCodec implements RunStateCodec
             if (\in_array($call['decision'] ?? null, [ChatRunState::DECISION_APPROVED, ChatRunState::DECISION_REJECTED], true)) {
                 $row['decision'] = $call['decision'];
             }
+            if (ChatRunQuestions::NAME === $call['name'] && null !== ($questions = ChatRunQuestions::parse(['questions' => self::asked($call['questions'] ?? null)]))) {
+                $row['questions'] = $questions;
+                $answers = ChatRunQuestions::accept($questions, $call['answers'] ?? null);
+                if (null !== $answers && \is_array($call['answers'] ?? null) && [] !== $call['answers']) {
+                    $row['answers'] = $answers;
+                }
+            }
             $out[] = $row;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Stored questions in the shape the model sends them, so one parser reads both.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function asked(mixed $raw): array
+    {
+        $out = [];
+        foreach (\is_array($raw) ? $raw : [] as $question) {
+            if (\is_array($question)) {
+                $out[] = [...$question, 'allow_text' => $question['allowText'] ?? true];
+            }
         }
 
         return $out;

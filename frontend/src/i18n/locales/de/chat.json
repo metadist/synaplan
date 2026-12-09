@@ -84,6 +84,14 @@
       "keepGoing": "Weitermachen",
       "keepGoingFailed": "Die Antwort konnte nicht fortgesetzt werden. Versuche es erneut.",
       "keepGoingGone": "Diese Antwort lässt sich nicht mehr fortsetzen. Schicke stattdessen eine neue Nachricht.",
+      "question": {
+        "position": "Frage {current} von {total}",
+        "next": "Weiter",
+        "youDecide": "Du entscheidest",
+        "leftToAi": "Der KI überlassen",
+        "failed": "Deine Antworten konnten nicht gesendet werden. Versuche es erneut.",
+        "gone": "Diese Frage ist nicht mehr offen."
+      },
       "summarized": "Unterhaltung zusammengefasst",
       "plan": "Plan",
       "planState": {
@@ -798,6 +806,7 @@
     "recommended": "Empfohlen",
     "askSubmit": "Senden",
     "askSkip": "Überspringen",
+    "askOwnAnswer": "Etwas anderes …",
     "askNeedAnswer": "Wähle eine Option oder schreibe eine Antwort.",
     "researchContinues": "Du kannst dieses Fenster schließen. Die Recherche läuft weiter, und der Bericht erscheint in diesem Chat. Der nächste Schritt startet, wenn der Bericht fertig ist.",
     "askFailed": "Der Lauf konnte nicht weitergehen. Sende eine neue Nachricht.",

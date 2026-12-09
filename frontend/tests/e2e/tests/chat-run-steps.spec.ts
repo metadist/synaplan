@@ -17,11 +17,20 @@ const NEXT_RUN_ID = '01M9CQHZ8TTZT4GDPKQEQMQR79'
 const STARTED_AT = 1_800_000_000
 
 interface FakeRun {
-  status: 'running' | 'completed' | 'stopped'
+  status: 'running' | 'completed' | 'stopped' | 'waiting_for_you'
   finishedAt: number | null
   stopCalls: number
   /** Set once "Keep going" was asked: the run that goes on. */
   continuedAs?: string
+  /** What the run asks while it waits; the answers it got end up in `answered`. */
+  questions?: {
+    id: string
+    text: string
+    options: string[]
+    recommended: number | null
+    allowText: boolean
+  }[]
+  answered?: unknown
 }
 
 const json = (route: Route, body: unknown): Promise<void> =>
@@ -45,12 +54,13 @@ async function serveRun(page: Page, run: FakeRun): Promise<void> {
     chatId,
     messageId,
     status: run.status,
-    waitReason: null,
+    waitReason: run.status === 'waiting_for_you' ? 'question' : null,
     reason: null,
     steps: 3,
     startedAt: STARTED_AT,
     finishedAt: run.finishedAt,
     continuable: run.status === 'stopped',
+    questions: run.status === 'waiting_for_you' ? (run.questions ?? null) : null,
   })
   const steps = [
     { seq: 2, event: 'thought', data: { step: 1, ms: 4000, text: 'Two sources will do.' } },
@@ -86,7 +96,10 @@ async function serveRun(page: Page, run: FakeRun): Promise<void> {
     const request = route.request()
     const url = new URL(request.url())
     if (url.pathname.endsWith('/runs/active')) {
-      return json(route, { working: run.status === 'running' ? [chatId] : [], needsYou: [] })
+      return json(route, {
+        working: run.status === 'running' ? [chatId] : [],
+        needsYou: run.status === 'waiting_for_you' ? [chatId] : [],
+      })
     }
     if (url.pathname.endsWith('/runs') && request.method() === 'POST') {
       run.continuedAs = NEXT_RUN_ID
@@ -102,6 +115,11 @@ async function serveRun(page: Page, run: FakeRun): Promise<void> {
       chatId = Number(url.searchParams.get('chatId'))
       messageId = await newestAnswerId(page, url.origin, chatId)
       return json(route, { runs: [view()] })
+    }
+    if (url.pathname.endsWith('/answer')) {
+      run.answered = request.postDataJSON()
+      run.status = 'running'
+      return json(route, view())
     }
     if (url.pathname.endsWith('/stop')) {
       run.stopCalls += 1
@@ -202,5 +220,61 @@ test.describe('@ci Chat run steps', () => {
     await expect(keepGoing).toHaveCount(0)
     await expect(stop).toHaveAttribute('aria-label', 'Stop')
     await expect(chat.conversationBubbles().last()).toContainText(answer)
+  })
+
+  test('a run that asks shows its questions one at a time and goes on with the answers', async ({
+    page,
+  }) => {
+    const chat = new ChatHelper(page)
+    await openApp(page)
+    await chat.startNewChat()
+    const previousCount = await chat.sendMessage(PROMPTS.CHAT_SMOKE)
+    await chat.waitForAnswer(previousCount, true)
+
+    const run: FakeRun = {
+      status: 'waiting_for_you',
+      finishedAt: null,
+      stopCalls: 0,
+      questions: [
+        {
+          id: 'budget',
+          text: 'What is your budget?',
+          options: ['up to 500', '500 to 1,000'],
+          recommended: 1,
+          allowText: true,
+        },
+        { id: 'width', text: 'How wide is it?', options: [], recommended: null, allowText: true },
+      ],
+    }
+    await serveRun(page, run)
+    await page.reload()
+
+    const card = page.getByTestId('run-questions')
+    await expect(card).toBeVisible({ timeout: TIMEOUTS.LONG })
+    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 1 of 2')
+    await expect(card).toContainText('What is your budget?')
+    await expect(card).toContainText('Recommended')
+
+    // Keyboard only: tick the second option, Enter goes to the next question.
+    await card.getByTestId('input-ask-user-option-1').check()
+    await page.keyboard.press('Enter')
+    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 2 of 2')
+
+    // What was answered so far survives a reload.
+    await page.reload()
+    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 2 of 2', {
+      timeout: TIMEOUTS.LONG,
+    })
+
+    await card.getByTestId('btn-ask-user-skip').click()
+
+    await expect(card).toHaveCount(0)
+    await expect(page.getByTestId('run-steps')).toHaveAttribute('data-status', 'running')
+    expect(run.answered).toEqual({
+      answers: [
+        { id: 'budget', option: 1, text: null, skipped: false },
+        { id: 'width', option: null, text: null, skipped: true },
+      ],
+    })
   })
 })

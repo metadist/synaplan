@@ -90,7 +90,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertNotNull($call);
         self::assertStringStartsWith('You help.', (string) $call->messages[0]['content']);
         self::assertStringEndsWith(ChatLoopPrompt::rules(), (string) $call->messages[0]['content']);
-        self::assertSame(['web_search', 'custom:order', 'update_plan'], array_map(static fn (array $tool): string => $tool['function']['name'], $call->aiOptions['tools']));
+        self::assertSame(['web_search', 'custom:order', 'update_plan', 'ask_user'], array_map(static fn (array $tool): string => $tool['function']['name'], $call->aiOptions['tools']));
         self::assertSame('auto', $call->aiOptions['tool_choice']);
         self::assertSame(900, $call->aiOptions['max_tokens']);
         self::assertArrayNotHasKey('previous_response_id', $call->aiOptions, 'the run sends the whole transcript');

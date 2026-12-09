@@ -19,6 +19,17 @@
     <span class="h-px flex-1 bg-current opacity-30" aria-hidden="true" />
   </p>
 
+  <ul
+    v-else-if="step.kind === 'asked'"
+    class="flex flex-col gap-0.5 py-0.5 min-w-0"
+    data-testid="run-step-asked"
+  >
+    <li v-for="(pair, at) in step.answers" :key="at" class="break-words">
+      {{ pair.question }}
+      <span class="txt-primary">{{ pair.answer ?? t('chat.run.question.leftToAi') }}</span>
+    </li>
+  </ul>
+
   <div v-else class="flex flex-col gap-1 min-w-0" :data-testid="`run-step-${step.kind}`">
     <component
       :is="foldable ? 'button' : 'div'"
@@ -43,7 +54,7 @@
         class="pl-3 border-l border-light-border/30 dark:border-dark-border/20 text-[13px] leading-relaxed whitespace-pre-wrap break-words processing-enter"
         data-testid="run-step-thought-text"
       >
-        {{ step.text }}
+        {{ step.kind === 'thought' ? step.text : '' }}
       </p>
     </template>
   </div>

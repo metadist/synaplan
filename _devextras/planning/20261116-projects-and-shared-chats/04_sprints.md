@@ -211,8 +211,8 @@ their limits as profile input.
 - **Reads:** `AskUserRunner`, `ChatAskUserController`, `TaskCard.vue`
   lines 427–478.
 - **Tests first:** backend: `ask_user` puts the run to `waiting_for_you`,
-  the answer resumes it, a second answer is refused, 24 hours resume it as
-  skipped, a non-starter gets 403. Frontend: keyboard walk through two
+  the answer resumes it, a second answer is refused, it still waits after
+  ten days (§0 #31), a non-starter gets 404 like every run route. Frontend: keyboard walk through two
   questions; read-only for others.
 - **Do:** the tool, `POST /runs/{uuid}/answer`, `AskUserCard.vue` extracted
   from `TaskCard.vue` and used by both, the copy change of the read-only
