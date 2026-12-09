@@ -3,6 +3,7 @@ import { Icon } from '@iconify/vue'
 import { useI18n } from 'vue-i18n'
 import FolderMoveMenu from '@/components/FolderMoveMenu.vue'
 import FileMakeSearchableButton from '@/components/files/FileMakeSearchableButton.vue'
+import FileFolderChip from '@/components/files/FileFolderChip.vue'
 import FileRowActions, { type FileRowAction } from '@/components/files/FileRowActions.vue'
 import FileProvenanceLine from '@/components/files/FileProvenanceLine.vue'
 import FileSourceBadge from '@/components/files/FileSourceBadge.vue'
@@ -129,14 +130,12 @@ function sizeOf(bytes: number): string {
                 </button>
                 <FileSourceBadge v-else-if="file.source" :source="file.source" />
                 <FileVectorPill v-bind="vectorPillOf(file)" />
-                <button
+                <FileFolderChip
                   v-if="showFolderLink && file.group_key"
-                  class="inline-flex items-center gap-1 text-[10px] text-[var(--brand)]/70 transition-colors hover:text-[var(--brand)]"
-                  @click="emit('enterFolder', file.group_key)"
-                >
-                  <Icon icon="heroicons:folder-solid" class="h-3 w-3" />
-                  {{ file.group_key }}
-                </button>
+                  :group-key="file.group_key"
+                  :label="file.group_label"
+                  @open="emit('enterFolder', $event)"
+                />
               </div>
             </div>
           </div>

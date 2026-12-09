@@ -571,6 +571,7 @@ import { liveStatusKeys } from '@/services/liveVoice/status'
 import LiveVoiceConsentDialog from '@/components/chat/LiveVoiceConsentDialog.vue'
 import { speechFailureMessageKey } from '@/utils/speechFailure'
 import { partialReadNotice } from '@/utils/partialRead'
+import { folderLabel } from '@/utils/folderLabel'
 import { WebSpeechService, isWebSpeechSupported } from '@/services/webSpeechService'
 import { useConfigStore } from '@/stores/config'
 import { useI18n } from 'vue-i18n'
@@ -794,12 +795,13 @@ const discardNextRecording = ref(false)
 /** Set on unmount so a late recognition or recorder callback cannot write state or upload audio. */
 let dictationUnmounted = false
 // Knowledge-base folder ("group key") to scope this chat's RAG retrieval to.
-const knowledgeGroups = ref<Array<{ name: string; count: number }>>([])
+const knowledgeGroups = ref<Array<{ name: string; label?: string | null; count: number }>>([])
 const selectedGroupKey = ref<string>('')
 const selectedGroupLabel = computed(() => {
   const key = selectedGroupKey.value
   if (!key) return ''
-  return knowledgeGroups.value.find((group) => group.name === key)?.name ?? key
+  const label = knowledgeGroups.value.find((group) => group.name === key)?.label
+  return folderLabel(key, label, t('common.folder'))
 })
 
 const SILENCE_TIMEOUT_MS = 4000

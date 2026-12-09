@@ -60,7 +60,7 @@
         @click="select(g.name)"
       >
         <FolderIcon class="w-5 h-5 flex-shrink-0" />
-        <span class="flex-1 text-sm truncate">{{ g.name }}</span>
+        <span class="flex-1 text-sm truncate">{{ nameOf(g.name) }}</span>
         <span class="text-xs txt-secondary flex-shrink-0">{{ g.count }}</span>
         <CheckIcon v-if="modelValue === g.name" class="w-5 h-5 flex-shrink-0 text-[var(--brand)]" />
       </button>
@@ -117,11 +117,12 @@ import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { iamApi } from '@/services/api/iamApi'
 import { useBesideMenu } from '@/composables/useBesideMenu'
+import { folderLabel } from '@/utils/folderLabel'
 
 interface Props {
   /** Selected knowledge-folder (RAG group) key; '' = none. */
   modelValue: string
-  groups: Array<{ name: string; count: number }>
+  groups: Array<{ name: string; label?: string | null; count: number }>
 }
 
 const props = defineProps<Props>()
@@ -150,10 +151,13 @@ const {
 
 const sharedFolders = ref<Array<{ name: string; value: string }>>([])
 
+const nameOf = (key: string): string =>
+  folderLabel(key, props.groups.find((group) => group.name === key)?.label, t('common.folder'))
+
 const selectedLabel = computed(() => {
   if (props.modelValue === '') return t('chatInput.knowledgeGroup')
   const shared = sharedFolders.value.find((folder) => folder.value === props.modelValue)
-  return shared ? t('iam.sharedFolder', { name: shared.name }) : props.modelValue
+  return shared ? t('iam.sharedFolder', { name: shared.name }) : nameOf(props.modelValue)
 })
 
 const loadSharedFolders = async () => {
