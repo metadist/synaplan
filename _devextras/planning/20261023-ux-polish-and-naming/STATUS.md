@@ -10,7 +10,7 @@ and a CI run are entries here, not chat messages.
 | 2026-10-23 | UP0 | — | written, not committed | plan, visual check, naming map |
 | 2026-10-23 | §0 | — | ticked | owner interview: D1–D15 all as proposed (D1 option A — "agent"); UP1 and UP6 start now, beside rows 21 and 22 |
 | 2026-11-09 | UP6, UP7 | [#3053](https://github.com/metadist/synaplan/pull/3053) | merged | as A0 and A1 of `2026-archive/20261109-assistants-are-agents/`; the docs in this repository followed in [#3214](https://github.com/metadist/synaplan/pull/3214). The D8 rail regroup was left out of A1 and is still open |
-| 2026-12-09 | UP1 | the UP1 pull request | in review | a tour ends when its page is left (`useTour().endActiveTour()`, called from a `router.afterEach` that `TourHost` registers and removes); People's search fits 320 px. `WidgetList.vue` is not rendered anywhere since [#2352](https://github.com/metadist/synaplan/pull/2352), so it is left as it is; the live Chat widgets page fits 320 px (walk below) |
+| 2026-12-09 | UP1 | [#3574](https://github.com/metadist/synaplan/pull/3574) | in review | a tour ends when its page is left: `useTour().endPageTour()`, called from a `router.afterEach` that `TourHost` registers and removes, closes a running tour and stops an automatic start that is still waiting for the account or its targets. A navigation that a guard stopped or a newer one replaced keeps the tour. People's search fits 320 px. `WidgetList.vue` is not rendered anywhere since [#2352](https://github.com/metadist/synaplan/pull/2352), so it is left as it is; the live Chat widgets page fits 320 px (walk below) |
 
 ## Baselines
 
@@ -33,7 +33,7 @@ Taken on `main` at `a9f75713b`. Commands in
 ### 2026-12-09 — J-UP-4 and 320 px (UP1)
 
 Dev stack on `main` `3f2e81f04` plus the UP1 branch, `admin@synaplan.com`,
-headless Chromium 1280 × 800, video attached to the UP1 pull request. The
+headless Chromium 1280 × 800, videos attached to [#3574](https://github.com/metadist/synaplan/pull/3574). The
 walk reports itself as a normal browser (`navigator.webdriver` false) so
 the Chat tour starts on its own, and it marks every other tour as seen
 first so that a page change cannot start that page's first-visit tour.
@@ -52,8 +52,14 @@ first so that a page change cannot start that page's first-visit tour.
    counts as seen. Back on Tasks, `?` starts it again; **End tour** closes it.
 4. 320 × 760, light, dark and OLED: People and Chat widgets do not scroll
    sideways; the People search ends inside the screen.
+5. Review follow-up: Chat reloaded with the account request held for 3 s,
+   so its tour is still waiting, and Library clicked in the rail. **Before**
+   (the first UP1 head): 6.5 s later "The areas · 1 of 2" opens over a
+   dimmed Library, built from the two steps whose targets the Library also
+   has. **After:** the Library stays clear and the Chat tour is not counted
+   as seen; back on Chat without the hold, it still starts by itself.
 
-20 checks, none failed. Undo: no data changed apart from the walked
+27 checks, none failed. Undo: no data changed apart from the walked
 account's seen tours, which every step above records as the app does.
 
 ### 2026-10-23 — visual check (UP0)
