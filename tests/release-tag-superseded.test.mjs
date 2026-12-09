@@ -131,3 +131,26 @@ test('the app image leaves latest alone when a newer commit holds it', () => {
     )
   }
 })
+
+test('the transcriber image carries its commit and leaves latest alone like the app image', () => {
+  const label = '--label "org.opencontainers.image.revision=${GITHUB_SHA}"'
+  for (const id of ['transcriber-sidecar', 'transcriber-push-arm64']) {
+    assert.ok(job(id).includes(label), `${id} builds the image with its revision`)
+  }
+
+  const body = job('transcriber-manifest')
+  const names = [...body.matchAll(/\n      - name: (.+)\n/g)].map((match) => match[1])
+  const guard = names.indexOf('Leave latest alone when a newer commit already holds it')
+  const publish = names.indexOf('Publish the multi-arch manifest')
+  assert.ok(guard !== -1 && guard < publish, names.join(' | '))
+
+  assert.match(body, /id: newer\n        if: github\.ref == 'refs\/heads\/main'\n/)
+  assert.match(body, /synaplan-transcriber:latest\n/)
+  assert.match(body, /scripts\/release-tag-superseded\.sh "\$LATEST_IMAGE" "\$GITHUB_SHA"/)
+  assert.ok(
+    body.includes(
+      "      - name: Publish the multi-arch manifest\n        if: steps.newer.outputs.superseded != 'true'\n",
+    ),
+    'the publish step is skipped when superseded',
+  )
+})

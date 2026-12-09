@@ -350,6 +350,8 @@ export const selectors = {
     uploadForm: '[data-testid="section-upload-form"]',
     fileInput: '[data-testid="input-files"]',
     uploadButton: '[data-testid="btn-upload"]',
+    /** Shown while an upload runs; removed (after a fade) once it has finished */
+    uploadProgress: '[data-testid="upload-progress"]',
     table: '[data-testid="section-table"]',
     fileRow: '[data-testid="item-file"]',
     emptyState: '[data-testid="state-empty"]',

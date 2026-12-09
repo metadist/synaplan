@@ -100,62 +100,9 @@ final readonly class PendingMemoryExtraction
         array $requestDisableContext = [],
         bool $incognito = false,
     ): ?ExtractMemoriesCommand {
-        if ($this->wall->holds($message)) {
-            $this->logger->info('Memory extraction skipped: the message belongs to a project', [
-                'user_id' => $message->getUserId(),
-                'reason' => ProjectMemoryWall::REASON,
-            ]);
-
-            return null;
-        }
-
-        if ($incognito) {
-            // Incognito is read-only for memories: extraction would persist
-            // conversation content to Qdrant, which the mode forbids. (Also,
-            // the transient message has no id for the queued command.)
-            $this->logger->info('ChatHandler: Incognito turn — memory extraction skipped', [
-                'user_id' => $message->getUserId(),
-            ]);
-
-            return null;
-        }
-
-        if (null === $message->getId()) {
-            // The job references the stored message. Live voice hands over a
-            // message that was never stored when its transcript row could not
-            // be written; the turn is answered, its memories are not mined.
-            $this->logger->info('Memory extraction skipped: the message was never stored', [
-                'user_id' => $message->getUserId(),
-            ]);
-
-            return null;
-        }
-
-        if ($disabledByRequest) {
-            $this->logger->info('ChatHandler: Memory extraction disabled by request, skipping', array_merge([
-                'user_id' => $message->getUserId(),
-            ], $requestDisableContext));
-
-            return null;
-        }
-
-        if ($disabledByUser) {
-            $this->logger->info('ChatHandler: Memory extraction disabled by user setting, skipping', [
-                'user_id' => $message->getUserId(),
-            ]);
-
-            return null;
-        }
-
-        if (!$this->perfPipelineFlag->isEnabled($message->getUserId())) {
-            // Phase 4 kill switch: the operator has disabled the v2 perf
-            // pipeline for this user (or globally). Skip memory extraction
-            // entirely rather than reviving the inline path. Memories will
-            // still get picked up the next time the user sends a message
-            // with the flag re-enabled.
-            $this->logger->info('ChatHandler: PERF.V2_PIPELINE disabled — skipping memory extraction', [
-                'user_id' => $message->getUserId(),
-            ]);
+        $skipped = $this->skipReason($message, $disabledByRequest, $disabledByUser, $requestDisableContext, $incognito);
+        if (null !== $skipped) {
+            $this->logger->info($skipped[0], array_merge(['user_id' => $message->getUserId()], $skipped[1]));
 
             return null;
         }
@@ -172,6 +119,24 @@ final readonly class PendingMemoryExtraction
     }
 
     /**
+     * Whether the finished turn will queue the job. The chat system prompt
+     * tells the model how memories change on exactly these turns (#3370).
+     *
+     * @param array<string, mixed> $memoryContext the turn's memories {@see ChatMemoryContextLoader::loadMemories()}
+     * @param array<string, mixed> $options       the turn options (`incognito`)
+     */
+    public function queues(Message $message, array $memoryContext, array $options): bool
+    {
+        return null === $this->skipReason(
+            $message,
+            (bool) ($memoryContext['disabledByRequest'] ?? false),
+            (bool) ($memoryContext['disabledByUser'] ?? false),
+            [],
+            !empty($options['incognito']),
+        );
+    }
+
+    /**
      * Forward a prepared extraction command to the messenger bus.
      *
      * Thin proxy around {@see MemoryExtractionDispatcher::dispatch()} so
@@ -184,6 +149,54 @@ final readonly class PendingMemoryExtraction
     public function dispatch(?ExtractMemoriesCommand $command): void
     {
         $this->memoryExtractionDispatcher->dispatch($command);
+    }
+
+    /**
+     * Why the turn queues no job, as the log line and its context, or null
+     * when it queues one.
+     *
+     * @param array<string, mixed> $requestDisableContext
+     *
+     * @return array{0: string, 1: array<string, mixed>}|null
+     */
+    private function skipReason(Message $message, bool $disabledByRequest, bool $disabledByUser, array $requestDisableContext, bool $incognito): ?array
+    {
+        if ($this->wall->holds($message)) {
+            return ['Memory extraction skipped: the message belongs to a project', ['reason' => ProjectMemoryWall::REASON]];
+        }
+
+        if ($incognito) {
+            // Incognito is read-only for memories: extraction would persist
+            // conversation content to Qdrant, which the mode forbids. (Also,
+            // the transient message has no id for the queued command.)
+            return ['ChatHandler: Incognito turn — memory extraction skipped', []];
+        }
+
+        if (null === $message->getId()) {
+            // The job references the stored message. Live voice hands over a
+            // message that was never stored when its transcript row could not
+            // be written; the turn is answered, its memories are not mined.
+            return ['Memory extraction skipped: the message was never stored', []];
+        }
+
+        if ($disabledByRequest) {
+            return ['ChatHandler: Memory extraction disabled by request, skipping', $requestDisableContext];
+        }
+
+        if ($disabledByUser) {
+            return ['ChatHandler: Memory extraction disabled by user setting, skipping', []];
+        }
+
+        if (!$this->perfPipelineFlag->isEnabled($message->getUserId())) {
+            // Phase 4 kill switch: the operator has disabled the v2 perf
+            // pipeline for this user (or globally). Skip memory extraction
+            // entirely rather than reviving the inline path. Memories will
+            // still get picked up the next time the user sends a message
+            // with the flag re-enabled.
+            return ['ChatHandler: PERF.V2_PIPELINE disabled — skipping memory extraction', []];
+        }
+
+        return null;
     }
 
     /**

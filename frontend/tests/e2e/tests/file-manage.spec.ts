@@ -71,6 +71,13 @@ test.describe('@ci File Management', () => {
       await expect(page.locator(FILES.btnUseInChat(folderName))).toBeVisible({
         timeout: TIMEOUTS.VERY_LONG,
       })
+      // The upload is over only when its progress bar is gone. The bar fades
+      // out and is then removed, so the folder grid jumps up by its height.
+      // A click during that jump focuses the card on mousedown but releases
+      // below it, and no click fires (Firefox CI: ~9 % of runs).
+      await expect(page.locator(FILES.uploadProgress)).toBeHidden({
+        timeout: TIMEOUTS.STANDARD,
+      })
 
       await page.locator(FILES.folderCard(folderName)).click()
       // Confirm we actually entered the folder view — btn-back-to-root exists

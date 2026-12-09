@@ -23,6 +23,9 @@ final readonly class ChatTurn
     /** Processing source of a question delegated from a live voice call. */
     private const SOURCE_LIVE_VOICE = 'live_voice';
 
+    /** Provider index of a message sent from the web chat. */
+    private const CHANNEL_WEB = 'WEB';
+
     /**
      * @param array<int, array{role: string, content: string}|Message> $thread
      * @param array<string, mixed>                                     $classification
@@ -69,6 +72,16 @@ final readonly class ChatTurn
     public function isLiveVoice(): bool
     {
         return self::SOURCE_LIVE_VOICE === ($this->options['source'] ?? null) && 'officemaker' !== $this->topic();
+    }
+
+    /**
+     * The web chat asks the person to confirm before a memory is deleted
+     * (#3370), streamed or not. The live voice is spoken, and every other
+     * channel shows no such dialog.
+     */
+    public function confirmsMemoryDeleteInChat(): bool
+    {
+        return self::CHANNEL_WEB === $this->message->getProviderIndex() && !$this->isLiveVoice();
     }
 
     public function withKnowledgeMiss(string $reply): self

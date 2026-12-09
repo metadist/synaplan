@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Message\Chat;
 
 use App\Service\Document\ChatDocumentOutput;
+use App\Service\Memory\PendingMemoryExtraction;
 use App\Service\Project\ProjectMemoryWall;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Prompt\ChatPromptBlocks;
@@ -19,8 +20,8 @@ use Psr\Log\LoggerInterface;
  *
  * The system prompt holds what stays put for the whole conversation: the
  * assistant or topic prompt with its platform hints, the project's
- * instructions, the rolling conversation summary, the language, the mode
- * rules and the person's country. It is byte-identical from turn to turn,
+ * instructions, how the person's memory changes, the rolling conversation
+ * summary, the language, the mode rules and the person's country. It is byte-identical from turn to turn,
  * so a provider cache keeps it and the thread behind it.
  *
  * The turn context holds what the system looked up for this one message:
@@ -51,6 +52,7 @@ final readonly class ChatSystemPromptAssembler
         private ChatDocumentOutput $documents,
         private ChatMessageAssembler $messages,
         private LoggerInterface $logger,
+        private PendingMemoryExtraction $memoryJob,
     ) {
     }
 
@@ -139,8 +141,8 @@ final readonly class ChatSystemPromptAssembler
 
     /**
      * The sections every channel starts with, in this order: the assistant
-     * or topic prompt, platform hints, the project's instructions and the
-     * conversation summary.
+     * or topic prompt, platform hints, the project's instructions, how the
+     * person's memory changes and the conversation summary.
      *
      * The summary condenses the older turns of a long thread, so the topic
      * and the person's position survive while the verbatim thread stays
@@ -164,6 +166,8 @@ final readonly class ChatSystemPromptAssembler
 
         if (ProjectMemoryWall::REASON === ($turn->personal->memories['requestDisableContext']['reason'] ?? null)) {
             $prompt .= ChatPromptBlocks::projectMemoryNote();
+        } elseif ($this->memoryJob->queues($turn->message, $turn->personal->memories, $options)) {
+            $prompt .= ChatPromptBlocks::memoryChangeNote($turn->confirmsMemoryDeleteInChat());
         }
 
         $conversationSummary = $options['conversation_summary'] ?? '';

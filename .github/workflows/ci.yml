@@ -526,11 +526,16 @@ jobs:
       # while the multi-arch manifest's linux/amd64 entry is the image
       # manifest inside it, and the digest check waits until it times out.
       # The app image is exported without provenance for the same reason.
+      #
+      # The revision label is what the manifest job reads to tell which
+      # commit `latest` was built from.
       - name: Build the image and run the tests in it
         working-directory: sidecars/synaplan-transcriber
         run: |
           set -euo pipefail
-          docker build --provenance=false -t synaplan-transcriber:ci .
+          docker build --provenance=false \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t synaplan-transcriber:ci .
           docker run --rm -v "$PWD/test:/app/test:ro" synaplan-transcriber:ci node --test
           docker save synaplan-transcriber:ci -o /tmp/transcriber-image.tar
 
@@ -688,6 +693,7 @@ jobs:
           # Native arm64, named as linux/arm64 so the release manifest cannot
           # pick up an amd64 image from the default builder.
           docker buildx build --platform linux/arm64 --load \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             -t synaplan-transcriber:ci sidecars/synaplan-transcriber
           docker run --rm --platform linux/arm64 \
             -v "$PWD/sidecars/synaplan-transcriber/test:/app/test:ro" \
@@ -707,8 +713,8 @@ jobs:
     # of one reads the tag the other just wrote. The queue is per ref, so a
     # version tag never waits behind main. GitHub keeps a single waiting job
     # per group: a third run that arrives meanwhile cancels the waiting one.
-    # This image carries no revision label, so the lock is all it gets: the
-    # runs publish one after the other, in the order they arrive.
+    # The lock orders the runs by arrival, not by commit; the step that reads
+    # the revision label keeps an older commit from turning `latest` back.
     concurrency:
       group: publish-transcriber-manifest-${{ github.ref }}
       cancel-in-progress: false
@@ -755,7 +761,24 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # An image published before the label existed carries none, and the
+      # script then answers `false`: the run publishes as it did before.
+      - name: Leave latest alone when a newer commit already holds it
+        id: newer
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST_IMAGE: ${{ env.REGISTRY }}/${{ github.repository_owner }}/synaplan-transcriber:latest
+        run: |
+          set -euo pipefail
+          superseded="$(scripts/release-tag-superseded.sh "$LATEST_IMAGE" "$GITHUB_SHA")"
+          echo "superseded=${superseded}" >> "$GITHUB_OUTPUT"
+          if [ "$superseded" = true ]; then
+            echo "::notice::${LATEST_IMAGE} is already built from a newer commit than ${GITHUB_SHA}; this run does not move it."
+          fi
+
       - name: Publish the multi-arch manifest
+        if: steps.newer.outputs.superseded != 'true'
         env:
           AMD64_REF: ${{ needs.transcriber-push-amd64.outputs.ref }}
           ARM64_DIGEST: ${{ needs.transcriber-push-arm64.outputs.digest }}
