@@ -233,7 +233,7 @@
             >
               <ChatMessage
                 :role="message.role"
-                :parts="message.parts"
+                :parts="answerParts(message)"
                 :timestamp="message.timestamp"
                 :is-superseded="message.isSuperseded"
                 :is-streaming="message.isStreaming"
@@ -326,7 +326,7 @@
                   />
                 </template>
                 <template v-if="message.role === 'assistant'" #run>
-                  <RunCard
+                  <RunSteps
                     :message-id="message.id"
                     :stored-message-id="message.backendMessageId"
                     :chat-id="chatsStore.activeChatId"
@@ -440,7 +440,7 @@
         <ScrollToBottomButton :visible="showJumpToBottom && !liveStage" @jump="jumpToBottom" />
         <ChatInput
           ref="chatInputRef"
-          :is-streaming="isStreaming"
+          :is-streaming="isStreaming || runWorking"
           :send-locked="!assistantThreadReady || newChatOpening || freeApiStore.busy"
           :chat-handover="!assistantThreadReady || newChatOpening"
           :is-guest-mode="isGuestMode"
@@ -453,7 +453,7 @@
           :before-send="freeApiStartsOnSend ? freeApiStart.readyForSend : undefined"
           @budget-blocked="showLimitOrPaywall"
           @send="handleSendMessage"
-          @stop="handleUserStop"
+          @stop="runWorking ? stopRun() : handleUserStop()"
           @guest-feature-gate="handleGuestFeatureGate"
           @clear-quote="quoting.clearPendingQuote"
         >
@@ -755,7 +755,8 @@ import { useMediaJobsStore } from '@/stores/mediaJobs'
 import { useApprovalsStore } from '@/stores/approvals'
 import { placeApprovals } from '@/utils/approvalPlacement'
 import { useRealtimeStore } from '@/stores/realtime'
-import RunCard from '@/components/chat/run/RunCard.vue'
+import RunSteps from '@/components/chat/run/RunSteps.vue'
+import { useChatRunView } from '@/composables/useChatRunView'
 import ApprovalCard from '@/components/chat/ApprovalCard.vue'
 import ConversationFilesBar from '@/components/chat/ConversationFilesBar.vue'
 import { useConversationFiles } from '@/composables/useConversationFiles'
@@ -956,6 +957,7 @@ const isDragging = ref(false)
 const dragCounter = ref(0)
 const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
+const { working: runWorking, stop: stopRun, answerParts } = useChatRunView()
 const chatRunsStore = useChatRunsStore()
 const sharedConversationLocked = computed(() =>
   isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)

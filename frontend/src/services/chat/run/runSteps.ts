@@ -1,0 +1,233 @@
+/**
+ * The steps a chat run keeps in the chat: what it thought, said and called.
+ * They arrive as events while the run works and from the run's kept steps
+ * afterwards; both go through {@link stepFrom}, so the list reads the same.
+ */
+import type { RunPlanItem } from './runCard'
+import { planFrom } from './runCard'
+
+export interface RunThoughtStep {
+  kind: 'thought'
+  seq: number
+  ms: number
+  text: string
+}
+
+export interface RunSaidStep {
+  kind: 'said'
+  seq: number
+  text: string
+}
+
+export interface RunToolStep {
+  kind: 'tool'
+  seq: number
+  tool: string
+  /** The tool's own title, for a connected app or an own tool. */
+  title: string | null
+  source: string | null
+  args: string
+  result: string
+  truncated: boolean
+  failed: boolean
+  ms: number
+  chars: number
+}
+
+export interface RunPlanStep {
+  kind: 'plan'
+  seq: number
+  items: RunPlanItem[]
+}
+
+/** The run folded its notes: earlier steps were summarized. */
+export interface RunSummarizedStep {
+  kind: 'summarized'
+  seq: number
+}
+
+export type RunStep = RunThoughtStep | RunSaidStep | RunToolStep | RunPlanStep | RunSummarizedStep
+
+/** Every model call waits about a second for its first word. A thought shorter than this, with nothing to read, is that wait and not worth a line. */
+const SHORT_THOUGHT_MS = 2000
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+const count = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : 0
+
+/** The step one event stands for, or null when the list does not show it. */
+export function stepFrom(
+  seq: number,
+  event: string,
+  data: Record<string, unknown>
+): RunStep | null {
+  switch (event) {
+    case 'thought': {
+      const ms = count(data.ms)
+      const thought = text(data.text).trim()
+      if (thought === '' && ms < SHORT_THOUGHT_MS) return null
+      return { kind: 'thought', seq, ms, text: thought }
+    }
+    case 'said': {
+      const said = text(data.text).trim()
+      return said === '' ? null : { kind: 'said', seq, text: said }
+    }
+    case 'tool.result': {
+      const tool = text(data.tool)
+      if (tool === '') return null
+      return {
+        kind: 'tool',
+        seq,
+        tool,
+        title: text(data.title) || null,
+        source: text(data.source) || null,
+        args: text(data.args),
+        result: text(data.result),
+        truncated: data.truncated === true,
+        failed: data.failed === true,
+        ms: count(data.ms),
+        chars: count(data.chars),
+      }
+    }
+    case 'plan.updated': {
+      const items = planFrom(data.items)
+      return items === null || items.length === 0 ? null : { kind: 'plan', seq, items }
+    }
+    case 'notes.compacted':
+      return { kind: 'summarized', seq }
+    default:
+      return null
+  }
+}
+
+/**
+ * Adds a step in the order it happened. The same step read twice (from the
+ * stream and from the log) stays once. A run has one plan: a later one takes
+ * the place of the earlier.
+ */
+export function addStep(steps: RunStep[], step: RunStep): void {
+  if (steps.some((known) => known.seq === step.seq)) return
+  if (step.kind === 'plan') {
+    const at = steps.findIndex((known) => known.kind === 'plan')
+    if (at >= 0) {
+      if (steps[at].seq < step.seq) steps[at] = { ...step, seq: steps[at].seq }
+      return
+    }
+  }
+  const after = steps.findIndex((known) => known.seq > step.seq)
+  if (after < 0) steps.push(step)
+  else steps.splice(after, 0, step)
+}
+
+export type RunRow =
+  | { kind: 'step'; key: string; step: RunStep }
+  | { kind: 'group'; key: string; tools: RunToolStep[] }
+
+/** The rows of the list: two or more tool calls in a row fold into one line. */
+export function runRows(steps: RunStep[]): RunRow[] {
+  const rows: RunRow[] = []
+  let run: RunToolStep[] = []
+  const flush = (): void => {
+    if (run.length === 1) rows.push({ kind: 'step', key: `s${run[0].seq}`, step: run[0] })
+    else if (run.length > 1) rows.push({ kind: 'group', key: `g${run[0].seq}`, tools: run })
+    run = []
+  }
+  for (const step of steps) {
+    if (step.kind === 'tool') {
+      run.push(step)
+      continue
+    }
+    flush()
+    rows.push({ kind: 'step', key: `s${step.seq}`, step })
+  }
+  flush()
+  return rows
+}
+
+/** What a group of tool calls did, counted by kind: searches, pages, files, other tools. */
+export type ToolKind = 'search' | 'page' | 'file' | 'app'
+
+const KINDS: Readonly<Record<string, ToolKind>> = {
+  web_search: 'search',
+  knowledge_search: 'search',
+  conversation_search: 'search',
+  web_fetch: 'page',
+  read_document: 'file',
+  list_files: 'file',
+}
+
+export function toolKind(tool: string): ToolKind {
+  return KINDS[tool] ?? 'app'
+}
+
+export function toolCounts(tools: RunToolStep[]): { kind: ToolKind; count: number }[] {
+  const order: ToolKind[] = ['search', 'page', 'file', 'app']
+  return order
+    .map((kind) => ({ kind, count: tools.filter((tool) => toolKind(tool.tool) === kind).length }))
+    .filter((entry) => entry.count > 0)
+}
+
+/**
+ * The tools the list names in words, under `chat.run.did`. Any other tool is
+ * "Ran" followed by its title or name.
+ */
+const NAMED: ReadonlySet<string> = new Set([
+  'web_search',
+  'web_fetch',
+  'knowledge_search',
+  'read_document',
+  'list_files',
+  'conversation_search',
+  'tool_search',
+])
+
+export function toolVerbKey(tool: string): string {
+  return NAMED.has(tool) ? tool : 'tool'
+}
+
+/** The one thing a tool call was about, read from its arguments: a query, an address, a file. */
+export function toolSubject(step: RunToolStep): string {
+  let args: unknown
+  try {
+    args = JSON.parse(step.args)
+  } catch {
+    return ''
+  }
+  if (typeof args !== 'object' || args === null) return ''
+  const fields = args as Record<string, unknown>
+  for (const key of ['query', 'q', 'url', 'name', 'file', 'path', 'title']) {
+    const value = fields[key]
+    if (typeof value === 'string' && value.trim() !== '') return value.trim()
+  }
+  return ''
+}
+
+export interface StepDuration {
+  unit: 'short' | 'seconds' | 'minutes'
+  value: number
+  seconds: number
+}
+
+/** How long a step took, as a person would say it: "briefly", "4 s", "1 min 6 s". */
+export function stepDuration(ms: number): StepDuration {
+  const total = Math.max(0, Math.round(ms / 1000))
+  if (total < 1) return { unit: 'short', value: 0, seconds: 0 }
+  if (total < 60) return { unit: 'seconds', value: total, seconds: total }
+  return { unit: 'minutes', value: Math.floor(total / 60), seconds: total % 60 }
+}
+
+/**
+ * The answer without the sentences the run wrote between its steps: the list
+ * above the answer shows those. A text that does not start with them is left
+ * as it is.
+ */
+export function answerWithoutSaid(answer: string, steps: RunStep[]): string {
+  let rest = answer
+  for (const step of steps) {
+    if (step.kind !== 'said') continue
+    const start = rest.trimStart()
+    if (!start.startsWith(step.text)) break
+    rest = start.slice(step.text.length)
+  }
+  return rest === answer ? answer : rest.trimStart()
+}

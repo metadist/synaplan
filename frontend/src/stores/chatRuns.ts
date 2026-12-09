@@ -6,10 +6,12 @@ import {
   fetchChatRunEvents,
   fetchChatRunMarks,
   fetchChatRuns,
+  fetchChatRunSteps,
   stopChatRun,
   type ChatRunView,
 } from '@/services/api/chatRunApi'
 import { applyRunEvent, emptyRunCard, isLive, type RunCardState } from '@/services/chat/run/runCard'
+import { addStep, stepFrom } from '@/services/chat/run/runSteps'
 
 /** How often a run that works is read again. */
 const FOLLOW_MS = 2000
@@ -67,11 +69,21 @@ function createRunBook() {
     card.steps = Math.max(card.steps, view.steps)
     card.startedAt = view.startedAt * 1000
     card.finishedAt = view.finishedAt === null ? null : view.finishedAt * 1000
-    if (!isLive(card.status)) {
-      card.activity = null
-      card.stopping = false
-    }
+    if (!isLive(card.status)) card.stopping = false
     return card
+  }
+
+  /** One event of a run, for its state and for its trail. Without a seq the trail cannot place it. */
+  function take(
+    card: RunCardState,
+    seq: number | null,
+    event: string,
+    data: Record<string, unknown>
+  ): void {
+    applyRunEvent(card, { event, data }, Date.now())
+    if (seq === null) return
+    const step = stepFrom(seq, event, data)
+    if (step !== null) addStep(card.trail, step)
   }
 
   /** One `chat_run` frame of the chat stream, for the message that stream writes. */
@@ -86,7 +98,7 @@ function createRunBook() {
     const card = (cards.value[id] ??= emptyRunCard(id, Date.now()))
     if (chatId !== undefined) card.chatId ??= chatId
     runOfLocalMessage.value[localMessageId] = id
-    applyRunEvent(card, { event, data: metadata }, Date.now())
+    take(card, typeof metadata.seq === 'number' ? metadata.seq : null, event, metadata)
     mark(card)
   }
 
@@ -97,7 +109,7 @@ function createRunBook() {
     needsYou.value = new Set()
   }
 
-  return { cards, working, needsYou, forMessage, mark, adopt, ingestStream, clear }
+  return { cards, working, needsYou, forMessage, mark, adopt, take, ingestStream, clear }
 }
 
 /** Shows the text a run wrote, when its chat is the open one and no stream writes there. */
@@ -112,7 +124,7 @@ async function refreshOpenChat(chatId: number | null): Promise<void> {
   await history.loadMessages(chatId, 0, Math.max(50, history.messages.length), true)
 }
 
-/** Reads a run by its id: once for its plan, or again and again until it ends. */
+/** Reads a run by its id: once for its kept steps, or again and again until it ends. */
 function createRunFollower(book: RunBook) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
@@ -120,21 +132,17 @@ function createRunFollower(book: RunBook) {
   async function read(id: string): Promise<boolean> {
     const card = book.cards.value[id]
     if (card === undefined) return false
-    const rebuilt = card.cursor === 0
     const page = await fetchChatRunEvents(id, card.cursor)
-    if (rebuilt) {
-      // The stream gave no sequence numbers, so the log is read once from its start.
-      card.plan = []
-      card.summarized = false
-    }
     for (const event of page.events) {
       card.cursor = Math.max(card.cursor, event.seq)
       if (event.event === 'text.delta') continue
-      applyRunEvent(card, { event: event.event, data: event.data ?? {} }, Date.now())
+      book.take(card, event.seq, event.event, event.data ?? {})
     }
     card.status = page.status
     book.mark(card)
     if (isLive(card.status)) return true
+    // The log was read from its start to the run's end: nothing is missing.
+    card.trailComplete = true
 
     book.mark(book.adopt(await fetchChatRun(id)))
     await refreshOpenChat(card.chatId)
@@ -171,18 +179,42 @@ function createRunFollower(book: RunBook) {
     timers.set(id, setTimeout(tick, 0))
   }
 
-  /** The plan of a run that has ended, for the person who opens its card. */
-  async function loadSteps(id: string): Promise<void> {
+  /**
+   * A stream that joined a run late shows only what happened since. Reads
+   * the run's log once from its start, so the earlier steps are there too.
+   */
+  async function catchUp(id: string): Promise<void> {
     const card = book.cards.value[id]
-    if (card === undefined || card.cursor > 0 || isLive(card.status)) return
+    if (card === undefined || card.sawStart || card.cursor > 0 || timers.has(id)) return
     await read(id)
+  }
+
+  const loading = new Map<string, Promise<void>>()
+
+  /**
+   * The steps a run that has ended kept. They outlive the event log, so the
+   * chat shows them for as long as the chat exists.
+   */
+  function loadSteps(id: string): Promise<void> {
+    const card = book.cards.value[id]
+    if (card === undefined || card.trailComplete || isLive(card.status)) return Promise.resolve()
+    const known = loading.get(id)
+    if (known !== undefined) return known
+    const pending = fetchChatRunSteps(id)
+      .then((kept) => {
+        for (const step of kept.steps) book.take(card, step.seq, step.event, step.data ?? {})
+        card.trailComplete = true
+      })
+      .finally(() => loading.delete(id))
+    loading.set(id, pending)
+    return pending
   }
 
   function unfollowAll(): void {
     for (const id of [...timers.keys()]) unfollow(id)
   }
 
-  return { follow, unfollow, loadSteps, unfollowAll }
+  return { follow, unfollow, catchUp, loadSteps, unfollowAll }
 }
 
 /** Reads the chats in which a run works or waits, for the marks in the chat list. */
@@ -226,8 +258,8 @@ function createMarksWatch(book: RunBook) {
 }
 
 /**
- * The chat runs the signed-in person can see: one card per run, and the
- * chats in which a run works or waits for them.
+ * The chat runs the signed-in person can see: each run with its steps, and
+ * the chats in which a run works or waits for them.
  *
  * The chat stream follows a run only for a few minutes and never across a
  * reload. After that the run is read by its id until it ends, so a card
@@ -264,6 +296,16 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
       .map((card) => card.messageId as number)
   }
 
+  /** The run that works in a chat right now, if the chat's runs were read. */
+  function workingIn(chatId: number | null): RunCardState | null {
+    if (chatId === null) return null
+    return (
+      Object.values(book.cards.value).find(
+        (card) => card.chatId === chatId && (card.status === 'queued' || card.status === 'running')
+      ) ?? null
+    )
+  }
+
   async function stop(id: string): Promise<void> {
     const card = book.cards.value[id]
     if (card === undefined || !isLive(card.status)) return
@@ -297,8 +339,10 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
     ingestStream: book.ingestStream,
     openChat,
     unfinishedAnswers,
+    workingIn,
     follow: follower.follow,
     unfollow: follower.unfollow,
+    catchUp: follower.catchUp,
     loadSteps: follower.loadSteps,
     stop,
     loadMarks: marks.loadMarks,

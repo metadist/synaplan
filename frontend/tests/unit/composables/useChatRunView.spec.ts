@@ -1,0 +1,117 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { useChatRunView } from '@/composables/useChatRunView'
+import { emptyRunCard } from '@/services/chat/run/runCard'
+import { useChatRunsStore } from '@/stores/chatRuns'
+import type { Message } from '@/stores/history'
+
+const api = vi.hoisted(() => ({
+  fetchChatRuns: vi.fn(),
+  fetchChatRun: vi.fn(),
+  fetchChatRunEvents: vi.fn(),
+  fetchChatRunMarks: vi.fn(),
+  fetchChatRunSteps: vi.fn(),
+  stopChatRun: vi.fn(),
+}))
+vi.mock('@/services/api/chatRunApi', () => api)
+
+const chats = vi.hoisted(() => ({ activeChatId: 7 as number | null }))
+vi.mock('@/stores/chats', () => ({ useChatsStore: () => chats }))
+
+const showError = vi.hoisted(() => vi.fn())
+vi.mock('@/composables/useNotification', () => ({
+  useNotification: () => ({ error: showError }),
+}))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+
+const RUN = '01M9CQHZ8TTZT4GDPKQEQMQR78'
+
+function answer(content: string): Message {
+  return {
+    id: 'local-1',
+    role: 'assistant',
+    backendMessageId: 42,
+    parts: [
+      { type: 'text', content, partId: 'p1' },
+      { type: 'code', content: 'echo 1' },
+    ],
+  } as Message
+}
+
+function run(status: 'running' | 'completed' = 'completed') {
+  const runs = useChatRunsStore()
+  runs.cards[RUN] = { ...emptyRunCard(RUN, 0), chatId: 7, messageId: 42, status }
+  return runs.cards[RUN]
+}
+
+beforeEach(() => {
+  for (const mock of Object.values(api)) mock.mockReset()
+  showError.mockClear()
+  chats.activeChatId = 7
+  setActivePinia(createPinia())
+})
+
+describe('the answer the chat shows for a run', () => {
+  it('leaves an answer without a run, or without interim sentences, as it is', () => {
+    const { answerParts } = useChatRunView()
+    const message = answer('PHP 8.6 is current.')
+
+    expect(answerParts(message)).toBe(message.parts)
+    run()
+    expect(answerParts(message)).toBe(message.parts)
+    expect(answerParts({ ...message, role: 'user' })).toBe(message.parts)
+  })
+
+  it('takes what the run said between its steps off the answer', () => {
+    run().trail = [{ kind: 'said', seq: 2, text: 'I will look that up.' }]
+    const { answerParts } = useChatRunView()
+    const message = answer('I will look that up.\n\nPHP 8.6 is current.')
+
+    const parts = answerParts(message)
+
+    expect(parts[0]).toEqual({ type: 'text', content: 'PHP 8.6 is current.', partId: 'p1' })
+    expect(parts[1]).toBe(message.parts[1])
+    expect(message.parts[0].content).toBe('I will look that up.\n\nPHP 8.6 is current.')
+    expect(answerParts(message)).toBe(parts)
+  })
+
+  it('drops the text part when the run has only said that sentence so far', () => {
+    run('running').trail = [{ kind: 'said', seq: 2, text: 'I will look that up.' }]
+    const { answerParts } = useChatRunView()
+
+    expect(answerParts(answer('I will look that up.'))).toEqual([{ type: 'code', content: 'echo 1' }])
+  })
+})
+
+describe('Stop in the composer for a run without a stream', () => {
+  it('stops the run that works in the open chat', async () => {
+    run('running')
+    api.stopChatRun.mockResolvedValueOnce({ status: 'running', stopping: true })
+    const { working, stop } = useChatRunView()
+
+    expect(working.value).toBe(true)
+    await stop()
+
+    expect(api.stopChatRun).toHaveBeenCalledWith(RUN)
+  })
+
+  it('has nothing to stop when no run works there', async () => {
+    run('completed')
+    const { working, stop } = useChatRunView()
+
+    expect(working.value).toBe(false)
+    await stop()
+
+    expect(api.stopChatRun).not.toHaveBeenCalled()
+  })
+
+  it('says so when Stop did not reach the server', async () => {
+    run('running')
+    api.stopChatRun.mockRejectedValueOnce(new Error('offline'))
+    const { stop } = useChatRunView()
+
+    await stop()
+
+    expect(showError).toHaveBeenCalledWith('chat.run.stopFailed')
+  })
+})

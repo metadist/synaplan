@@ -85,21 +85,19 @@
     "run": {
       "working": "Trabajando",
       "needsYou": "Te está esperando",
-      "stop": "Detener",
-      "stopping": "Deteniendo…",
       "stopFailed": "No se pudo detener la ejecución. Inténtalo de nuevo.",
       "summarized": "Conversación resumida",
       "plan": "Plan",
-      "noPlan": "No hay ningún plan que mostrar para esta ejecución.",
-      "steps": "Pasos: {count}",
       "planState": {
         "pending": "Pendiente",
         "in_progress": "En curso",
         "done": "Hecho"
       },
-      "duration": {
+      "took": {
+        "short": "un momento",
         "seconds": "{count} s",
-        "minutes": "{count} min"
+        "minutes": "{count} min",
+        "minutesSeconds": "{minutes} min {seconds} s"
       },
       "end": {
         "completed": "Trabajó {duration}",
@@ -107,21 +105,29 @@
         "budget_used": "Presupuesto mensual agotado tras {duration}",
         "failed": "Terminó antes de tiempo tras {duration}"
       },
-      "activity": {
-        "thinking": "Pensando",
-        "wrapUp": "Escribiendo el resultado",
-        "web_search": "Buscando en la web",
-        "web_fetch": "Leyendo una página",
-        "knowledge_search": "Buscando en tus archivos",
-        "read_document": "Leyendo un archivo",
-        "list_files": "Revisando tus archivos",
-        "analyze_image": "Mirando una imagen",
-        "code_execution": "Ejecutando código",
-        "conversation_search": "Buscando en este chat",
-        "update_plan": "Actualizando el plan",
-        "ask_user": "Preparando una pregunta",
-        "tool": "Usando una herramienta"
-      }
+      "thought": "Pensó {duration}",
+      "explored": "Exploró",
+      "did": {
+        "web_search": "Buscó en la web",
+        "web_fetch": "Leyó la página",
+        "knowledge_search": "Buscó en tus archivos",
+        "read_document": "Leyó el archivo",
+        "list_files": "Revisó tus archivos",
+        "conversation_search": "Buscó en este chat",
+        "tool_search": "Buscó herramientas",
+        "tool": "Ejecutó"
+      },
+      "count": {
+        "search": "{count} búsqueda | {count} búsquedas",
+        "page": "{count} página | {count} páginas",
+        "file": "{count} archivo | {count} archivos",
+        "app": "{count} herramienta | {count} herramientas"
+      },
+      "input": "Entrada",
+      "result": "Resultado",
+      "noResult": "No se devolvió nada.",
+      "truncated": "Acortado: solo se muestra el principio.",
+      "failed": "falló"
     },
     "listOrigin": {
       "web": "Chat",
