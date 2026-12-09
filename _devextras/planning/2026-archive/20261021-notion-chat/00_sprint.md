@@ -1,3 +1,5 @@
+> **Archived 2026-12-08.** Connect, read, write, watches and the activity list shipped in [#2625](https://github.com/metadist/synaplan/pull/2625) on 2026-10-27 (`NotionAppController`, `NotionContentController`, `NotionWatchController`, `SaveToNotionRunner`, migration `Version20261028090000`). The open decision below is settled: per-tool MCP permissions (row 47, TP0–TP6) replaced the single "The AI may change Notion" switch on 2026-11-18. J-NOTION-1 and J-NOTION-2 were never entered as dated walks. The folder was never a roadmap row.
+
 # Notion in chat
 
 **Status:** In progress. **Classification:** backend steps `backend-only`, the Apps panel `ota-candidate`.

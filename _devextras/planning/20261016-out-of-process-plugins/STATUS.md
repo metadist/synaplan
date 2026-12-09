@@ -28,8 +28,8 @@ A walk is a dated entry, not a chat message.
 | OP10 | planned | `fix(tools)`: plugin slash commands no longer listed as tools — §0 #13; can land first |
 | OP11 | planned | Settings from a schema; J-OP-4 |
 | **Phase 4** | | |
-| OP-S1 | planned | MCP Apps host bridge and its sandbox origin — §0 #14 (ask first: second origin) |
-| OP13 | planned | A tool's own view in the chat; J-OP-5 |
+| OP-S1 | moved 2026-12-08 | To S4 of [`20261202-mcp-tool-calls`](../20261202-mcp-tool-calls/00_sprint.md) (views from MCP, a generic host); S4.1 is on `main` ([#3430](https://github.com/metadist/synaplan/pull/3430)) |
+| OP13 | moved 2026-12-08 | A tool's own view in the chat is S4.4–S4.7 of the same sprint |
 | OP14 | planned | Plugin pages from the service, isolated |
 
 ---

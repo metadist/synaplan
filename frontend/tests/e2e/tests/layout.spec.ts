@@ -10,7 +10,8 @@
  * project (via @layout). Visual snapshots (Layer 3) live in visual.spec.ts.
  */
 import { test, expect, LOGGED_OUT } from '../test-setup'
-import { openApp } from '../helpers/auth'
+import { login, openApp } from '../helpers/auth'
+import { CREDENTIALS } from '../config/credentials'
 import {
   NAV,
   CHAT,
@@ -355,6 +356,17 @@ test.describe('@ci @layout UI guard — key pages', () => {
         )
       }
     }
+  })
+
+  test('people page fits a 320px screen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await login(page, CREDENTIALS.getAdminCredentials())
+    await page.goto('/admin/people')
+    await expect(page.locator(selectors.admin.sectionUsers)).toBeVisible({
+      timeout: TIMEOUTS.STANDARD,
+    })
+    await expectNoHorizontalOverflow(page, 'people @320px')
+    await expectInsideViewport(page, selectors.admin.userSearch, 'user search @320px')
   })
 
   test('apps directory has no overflow', async ({ page }) => {

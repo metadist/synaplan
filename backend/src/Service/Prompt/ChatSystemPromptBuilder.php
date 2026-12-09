@@ -172,11 +172,14 @@ final readonly class ChatSystemPromptBuilder
     }
 
     /**
-     * Collect and append context from all registered plugin context providers.
+     * Collect the context of all registered plugin context providers.
      *
      * Total plugin context is capped at 8000 chars to prevent prompt bloat.
+     *
+     * @param array<string, mixed> $classification
+     * @param array<string, mixed> $options
      */
-    public function appendPluginContext(string $systemPrompt, Message $message, array $classification, array $options): string
+    public function pluginContext(Message $message, array $classification, array $options): string
     {
         $maxTotalLength = 8000;
         $pluginContext = '';
@@ -212,13 +215,12 @@ final readonly class ChatSystemPromptBuilder
         }
 
         if (!empty($pluginContext)) {
-            $systemPrompt .= $pluginContext;
-            $this->logger->info('ChatHandler: Plugin context appended to system prompt', [
+            $this->logger->info('ChatHandler: Plugin context added to the turn context', [
                 'plugin_context_length' => strlen($pluginContext),
             ]);
         }
 
-        return $systemPrompt;
+        return $pluginContext;
     }
 
     /**
@@ -249,7 +251,7 @@ final readonly class ChatSystemPromptBuilder
 
         $block = $this->conversationFileCatalog->renderPromptContext($catalog, $present);
         if ('' !== $block) {
-            $this->logger->info('ChatHandler: Conversation file inventory appended to system prompt', [
+            $this->logger->info('ChatHandler: Conversation file inventory added to the turn context', [
                 'message_id' => $message->getId(),
                 'file_count' => count($catalog),
             ]);

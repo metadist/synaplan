@@ -35,6 +35,16 @@ step. D2, D4, D5, D7, D8, D10, D12 and D14 stay open.
 | desktop | companion | — | — | no published installer (HP5) |
 | wordpress chat | companion | — | tag `1.0.10` is the old plugin, not the snapshot | calls `app.synaplan.com/api.php`, creates accounts (HP9) |
 
+## Handed over
+
+- 2026-12-08, from plugin platform quality (archived), J-PQ-1 walk: the
+  header Synaplan draws above a plugin page and the plugin's menu entry
+  stay English in every language. `PluginView.vue` and the sidebar take
+  them from the manifest's `displayName` and `description`, which have no
+  locale. Plugin copy lives in `frontend/locales/` (that plan's D7), so the
+  fix is a decision on where a translated name and description go. Not
+  scheduled.
+
 ## Security note (SortX)
 
 Not signed. HP10 stays blocked until this section has a date, the result

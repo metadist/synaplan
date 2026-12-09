@@ -191,3 +191,8 @@ confirm before implementing.
 Wants a ROADMAP row from the owner (next free number after 46). Until
 then this folder is the plan of record for "agent creation made
 simple"; row 44 remains the plan of record for the builder's insides.
+
+2026-12-08: registered in [`ROADMAP.md`](../ROADMAP.md) as row 52. Its
+place in the order is still the owner's call. S1 ([#3222](https://github.com/metadist/synaplan/pull/3222)),
+S4 and S5 ([#3224](https://github.com/metadist/synaplan/pull/3224)) are
+on `main`; S2, S3, S6 and S7 are open.

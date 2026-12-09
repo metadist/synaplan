@@ -11,6 +11,7 @@ use App\Entity\Model;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\Message\GeneratedMediaTextRenderer;
+use App\Service\Prompt\TurnContextBlock;
 
 /**
  * How earlier turns of a thread appear to the model: file markers in
@@ -122,10 +123,14 @@ final readonly class ConversationHistoryRenderer
      * in front of it, for the reasoning panel. Replayed as the assistant's
      * own words, Claude refuses the next turn (`stop_reason: refusal`, no
      * output at all).
+     *
+     * A stored text that opens with the turn-context tag would pass for the
+     * system's block on replay, so the tag is escaped
+     * ({@see TurnContextBlock::escape()}).
      */
     public function replayedText(Message $msg): string
     {
-        $text = $this->humanizeFileMarkers($msg->getText());
+        $text = TurnContextBlock::escape($this->humanizeFileMarkers($msg->getText()));
 
         return 'IN' === $msg->getDirection() ? $text : VisibleAnswer::withoutReasoning($text);
     }

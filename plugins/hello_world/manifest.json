@@ -8,6 +8,9 @@
     "config": {
         "greeting": "Hello from Native Plugin!"
     },
+    "routes": [
+        {"path": "/hello", "method": "GET", "description": "A greeting with the user id the route was called for"}
+    ],
     "provides": {
         "agents": ["agents/*.json"]
     }

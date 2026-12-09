@@ -1,3 +1,5 @@
+> **Archived 2026-12-08.** The hub shipped in [#3396](https://github.com/metadist/synaplan/pull/3396) on 2026-12-02 (REST and MCP relay as the person, Apps → Hub, the `hub:read` and `hub:write` key scopes, `docs/HUB.md`), with the review fixes in [#3399](https://github.com/metadist/synaplan/pull/3399) the next day. "Later" at the end is not scheduled; its third item is S5 of [`20261202-mcp-tool-calls`](../../20261202-mcp-tool-calls/00_sprint.md). No dated browser walk was entered. The folder was never a roadmap row.
+
 # Synaplan as a hub for connected services — plan
 
 Synaplan already calls a person's connected services: MCP connections

@@ -15,6 +15,7 @@ use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Prompt\ChatPromptBlocks;
+use App\Service\Prompt\TurnContextBlock;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -66,13 +67,14 @@ final readonly class ChatLoopTurn
         if (null === $scope) {
             return null;
         }
-        $basePrompt = $this->basePrompt($system['content'], $turn, $options);
+        $basePrompt = $this->basePrompt($system['content'], $options);
+        $transcript = $this->transcript(\array_slice($messages, 1), $turn, $options);
         $held = $this->gate->holdsBack($scope->user, $model->model, $messages);
         if (null !== $held) {
             // No run that could only stop at once: an answer without tools that says which limit and why.
             $messages[0]['content'] = rtrim($system['content'])."\n\n".(ChatRunEnd::CostLimit === $held ? ChatLoopPrompt::LOW_LIMIT : ChatLoopPrompt::LOW_BUDGET);
 
-            return new ChatLoopCall($messages, $aiOptions, $basePrompt, \array_slice($messages, 1), $scope);
+            return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope);
         }
 
         $messages[0]['content'] = rtrim($system['content'])."\n\n".ChatLoopPrompt::rules();
@@ -81,7 +83,7 @@ final readonly class ChatLoopTurn
         // The run sends the whole transcript; a stored provider response would skip it.
         unset($aiOptions['previous_response_id']);
 
-        return new ChatLoopCall($messages, $aiOptions, $basePrompt, \array_slice($messages, 1), $scope);
+        return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope);
     }
 
     /**
@@ -140,12 +142,12 @@ final readonly class ChatLoopTurn
 
     /**
      * The chat's system prompt as every unit starts from it: the project's
-     * instructions and the sources found in its folder are left out, because
-     * a unit adds them only while the chat is still in the project.
+     * instructions are left out, because a unit adds them only while the
+     * chat is still in the project.
      *
      * @param array<string, mixed> $options
      */
-    private function basePrompt(string $system, ChatTurn $turn, array $options): string
+    private function basePrompt(string $system, array $options): string
     {
         if (!\is_string($options['rag_group_key'] ?? null)) {
             return $system;
@@ -154,11 +156,41 @@ final readonly class ChatLoopTurn
         if (\is_string($instructions) && '' !== trim($instructions)) {
             $system = str_replace(ChatPromptBlocks::projectInstructions(\is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $instructions), '', $system);
         }
-        if ('' !== $turn->knowledge->context) {
-            $system = str_replace($turn->knowledge->context, '', $system);
-        }
 
         return $system;
+    }
+
+    /**
+     * The thread and the current turn as the run starts from them. In a
+     * project chat the sources found in its folder leave the turn context:
+     * a unit searches the folder itself, and only while the chat is still
+     * in the project.
+     *
+     * @param list<array<string, mixed>> $transcript
+     * @param array<string, mixed>       $options
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function transcript(array $transcript, ChatTurn $turn, array $options): array
+    {
+        $section = $turn->knowledgeSection();
+        $last = array_key_last($transcript);
+        if (!\is_string($options['rag_group_key'] ?? null) || '' === $section || null === $last) {
+            return $transcript;
+        }
+        $content = $transcript[$last]['content'] ?? null;
+        if (\is_string($content)) {
+            $transcript[$last]['content'] = TurnContextBlock::withoutSection($content, $section);
+        } elseif (\is_array($content)) {
+            foreach ($content as $i => $part) {
+                if (\is_array($part) && 'text' === ($part['type'] ?? null) && \is_string($part['text'] ?? null)) {
+                    $content[$i]['text'] = TurnContextBlock::withoutSection($part['text'], $section);
+                }
+            }
+            $transcript[$last]['content'] = $content;
+        }
+
+        return $transcript;
     }
 
     /** The answer's message, written before the run exists so the run and the stream share one row. */
