@@ -1426,6 +1426,8 @@
       "downloadFailed": "Le fichier n'a pas pu être téléchargé.",
       "remove": "Supprimer",
       "removeTitle": "Supprimer le fichier ?",
+      "removeManyTitle": "Supprimer un fichier ? | Supprimer {n} fichiers ?",
+      "removeManyMessage": "Un fichier sera supprimé. Les conversations de ce projet ne pourront plus l'utiliser. | {n} fichiers seront supprimés. Les conversations de ce projet ne pourront plus les utiliser.",
       "removeMessage": "« {name} » sera supprimé. Les conversations de ce projet ne pourront plus l'utiliser.",
       "removeMailMessage": "Cet e-mail a une pièce jointe dans le projet. La supprimer aussi ? | Cet e-mail a {n} pièces jointes dans le projet. Les supprimer aussi ?",
       "removeMailOnly": "Supprimer seulement l'e-mail",

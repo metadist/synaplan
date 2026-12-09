@@ -6,6 +6,7 @@ import { isNativeApp } from './api/nativeRuntime'
 import { getNativeAccessToken } from './api/nativeAuth'
 import { fileSourceSchema, type FileSource } from './fileSources'
 import { forgetSearchRecent } from '@/composables/search/useSearchRecents'
+import { GetApiFilesGroupsResponseSchema } from '@/generated/api-schemas'
 
 export type UploadCheckReason =
   | 'rate_limit_exceeded'
@@ -228,6 +229,8 @@ export const fileItemSchema = z.object({
   chat_id: z.number().nullable().optional(),
   is_attached: z.boolean().optional(),
   group_key: z.string().nullable().optional(),
+  /** What the folder is called; null when a machine key's owner is gone. */
+  group_label: z.string().nullable().optional(),
   chunks: z.number().optional(),
   chunk_count: z.number().optional(),
   /** Authoritative vectorization state (§3.1, §4.2). */
@@ -804,10 +807,11 @@ export const deleteFolder = async (groupKey: string): Promise<DeleteFolderRespon
   return deleteFolderResponseSchema.parse(response.data)
 }
 
+export type FileGroup = z.infer<typeof GetApiFilesGroupsResponseSchema>['groups'][number]
+
 /**
- * Get file groups (unique group keys with file counts from RAG documents)
- *
- * @returns Array of group names with file counts
+ * The knowledge folders: each key (`name`, passed back as `group_key`), what it
+ * is called (`label`) and how many files it holds.
  */
 export const getFileGroups = async (
   options: Pick<
@@ -822,14 +826,11 @@ export const getFileGroups = async (
     | 'dateFrom'
     | 'dateTo'
   > = {}
-): Promise<Array<{ name: string; count: number }>> => {
+): Promise<FileGroup[]> => {
   const params = fileListParams(options, false)
 
-  const response = await api.get<{
-    success: boolean
-    groups: Array<{ name: string; count: number }>
-  }>('/api/v1/files/groups', { params })
-  return response.data.groups
+  const response = await api.get('/api/v1/files/groups', { params })
+  return GetApiFilesGroupsResponseSchema.parse(response.data).groups
 }
 
 /**

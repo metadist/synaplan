@@ -22,12 +22,14 @@
       loading="lazy"
       data-testid="img-project-file-thumb"
     />
-    <component
-      :is="kindIcon"
+    <span
       v-else
-      class="mt-0.5 h-5 w-5 flex-shrink-0 txt-secondary"
+      class="mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center"
       aria-hidden="true"
-    />
+      data-testid="icon-project-file-kind"
+    >
+      <component :is="kindIcon" class="h-5 w-5 txt-secondary" />
+    </span>
 
     <div class="min-w-0 flex-1">
       <button
@@ -135,12 +137,14 @@ import FileRowActions, { type FileRowAction } from '@/components/files/FileRowAc
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
 import { getApiBaseUrl } from '@/services/api/httpClient'
 import { useMediaSrc } from '@/services/api/mediaAuth'
-import { mailSender, previewKindOf } from '@/utils/projectFiles'
+import { mailSender, mailSentAt, previewKindOf } from '@/utils/projectFiles'
 
 const props = defineProps<{
   file: ProjectSourceItem
   /** The sender of the mail this file was attached to. */
   mailFrom?: string | null
+  /** When the mail this file was attached to was sent, as its head says. */
+  mailDate?: string | null
   selected?: boolean
   busy?: boolean
 }>()
@@ -182,8 +186,10 @@ const title = computed(() => {
   return sender ? `${sender}: ${mail.subject}` : mail.subject
 })
 
+/** A mail and its attachments carry the day the mail was sent, not the day it arrived here. */
 const dateLabel = computed(() => {
-  const date = new Date(props.file.createdAt * 1000)
+  const sent = mailSentAt(props.file.mail?.date ?? props.mailDate)
+  const date = sent ?? new Date(props.file.createdAt * 1000)
   const sameYear = date.getFullYear() === new Date().getFullYear()
   return date.toLocaleDateString(locale.value, {
     day: 'numeric',

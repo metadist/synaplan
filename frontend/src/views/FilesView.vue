@@ -140,7 +140,7 @@
               <Icon icon="heroicons:folder-solid" class="w-3.5 h-3.5 text-[var(--brand)]" />
               <span class="txt-secondary">{{ $t('files.target') }}:</span>
               <span class="font-semibold txt-primary">{{
-                activeUploadFolder || $t('files.rootFolder')
+                activeUploadFolder ? folderNameOf(activeUploadFolder) : $t('files.rootFolder')
               }}</span>
               <button
                 class="txt-secondary hover:text-[var(--brand)] transition-colors underline underline-offset-2 decoration-dotted"
@@ -294,7 +294,7 @@
                       class="w-4 h-4 shrink-0"
                     />
                     <span class="text-sm font-medium flex-1 text-left truncate">{{
-                      folder.name
+                      folderNameOf(folder.name, folder)
                     }}</span>
                     <span
                       v-if="folder.pending"
@@ -346,7 +346,9 @@
           <div class="mb-5">
             <div class="flex flex-col sm:flex-row sm:items-center gap-3">
               <h2 class="text-xl font-semibold txt-primary shrink-0">
-                {{ openFolder ? openFolder : $t('files.yourFiles') }}
+                {{
+                  openFolder ? folderNameOf(openFolder, openSharedFolder) : $t('files.yourFiles')
+                }}
               </h2>
               <div class="flex-1 flex items-center gap-2 sm:gap-3">
                 <div class="relative flex-1">
@@ -755,7 +757,7 @@
                             : 'txt-primary group-hover/f:text-[var(--brand)]'
                         "
                       >
-                        {{ folder.name }}
+                        {{ folderNameOf(folder.name, folder) }}
                       </span>
                       <span
                         v-if="folder.pending"
@@ -906,14 +908,12 @@
                         <span class="text-[10px] txt-secondary shrink-0">{{
                           formatFileSize(file.file_size)
                         }}</span>
-                        <button
+                        <FileFolderChip
                           v-if="file.group_key"
-                          class="inline-flex items-center gap-0.5 text-[10px] text-[var(--brand)]/70 min-w-0"
-                          @click="enterFolder(file.group_key!)"
-                        >
-                          <Icon icon="heroicons:folder-solid" class="w-3 h-3 shrink-0" />
-                          <span class="truncate">{{ file.group_key }}</span>
-                        </button>
+                          :group-key="file.group_key"
+                          :label="file.group_label"
+                          @open="enterFolder"
+                        />
                       </div>
                     </div>
                     <div class="flex items-center gap-0 shrink-0">
@@ -1024,7 +1024,9 @@
                 icon="heroicons:folder-open-solid"
                 class="w-4 h-4 text-[var(--brand)] shrink-0"
               />
-              <span class="text-sm font-medium txt-primary truncate">{{ openFolder }}</span>
+              <span class="text-sm font-medium txt-primary truncate">{{
+                folderNameOf(openFolder, openSharedFolder)
+              }}</span>
               <SharedResourceBanner
                 v-if="openSharedFolder"
                 class="ml-2 min-w-0"
@@ -1374,6 +1376,8 @@
 <script setup lang="ts">
 import { getErrorMessage } from '@/utils/errorMessage'
 import { fileDisplayName, vectorPillOf } from '@/utils/fileDisplayName'
+import { folderLabel } from '@/utils/folderLabel'
+import { loadPendingFolders, savePendingFolders } from '@/utils/pendingFolders'
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import MainLayout from '@/components/MainLayout.vue'
@@ -1384,6 +1388,7 @@ import StorageQuotaWidget from '@/components/StorageQuotaWidget.vue'
 import FilesIntegrationsBanner from '@/components/FilesIntegrationsBanner.vue'
 import FilesTabs from '@/components/files/FilesTabs.vue'
 import FileVectorPill from '@/components/files/FileVectorPill.vue'
+import FileFolderChip from '@/components/files/FileFolderChip.vue'
 import FileMakeSearchableButton from '@/components/files/FileMakeSearchableButton.vue'
 import FolderMoveMenu from '@/components/FolderMoveMenu.vue'
 import FilesTable from '@/components/files/FilesTable.vue'
@@ -1440,6 +1445,7 @@ const chatsStore = useChatsStore()
 
 type DisplayedFolder = {
   name: string
+  label?: string | null
   count: number
   pending: boolean
   shared?: boolean
@@ -1451,7 +1457,7 @@ type DisplayedFolder = {
 
 /** §4.8 #2: start a new chat with this knowledge folder preselected. */
 async function useFolderInChat(folder: DisplayedFolder | string): Promise<void> {
-  const name = typeof folder === 'string' ? folder : folder.name
+  const name = typeof folder === 'string' ? folderNameOf(folder) : folderNameOf(folder.name, folder)
   const key =
     typeof folder === 'string'
       ? folder
@@ -1505,12 +1511,13 @@ const canChangeOpenFolder = computed(
 )
 const folderMenuOpen = ref<number | null>(null)
 const files = ref<FileItem[]>([])
-const fileGroups = ref<Array<{ name: string; count: number }>>([])
+const fileGroups = ref<Array<{ name: string; label?: string | null; count: number }>>([])
 /** Folder name → matching file count while a search or file filter is active. */
 const matchingGroupCounts = ref<Map<string, number> | null>(null)
 const sharedFolders = ref<
   Array<{
     name: string
+    label: string | null
     count: number
     shared: true
     ownerName: string
@@ -1529,7 +1536,7 @@ const openFolderShare = (folderName: string) => {
   const ownerId = authStore.user?.id
   if (!ownerId) return
   iamShareResourceId.value = `${ownerId}:${folderName}`
-  iamShareName.value = folderName
+  iamShareName.value = folderNameOf(folderName)
   iamShareOpen.value = true
 }
 
@@ -1542,6 +1549,7 @@ const loadSharedFolders = async () => {
     const items = await iamApi.listSharedWithMe('knowledge_folder')
     sharedFolders.value = items.map((item) => ({
       name: item.name,
+      label: typeof item.meta?.label === 'string' ? item.meta.label : null,
       count: Number(item.meta?.fileCount ?? 0),
       shared: true as const,
       ownerName: item.ownerName ?? '',
@@ -1596,40 +1604,6 @@ const folderDropTarget = ref<string | null>(null)
 // Folder picker modal
 const folderPickerOpen = ref(false)
 
-// Pending (empty) folders — created locally before any file is uploaded into them.
-// Persisted in localStorage so they survive reloads. They are removed automatically
-// once the backend reports a real folder with the same name.
-const PENDING_FOLDERS_STORAGE_KEY = 'synaplan:files:pending-folders'
-
-const loadPendingFolders = (): string[] => {
-  try {
-    const raw = localStorage.getItem(PENDING_FOLDERS_STORAGE_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    const seen = new Set<string>()
-    const normalized: string[] = []
-    for (const value of parsed) {
-      if (typeof value !== 'string') continue
-      const trimmed = value.trim()
-      if (trimmed === '' || seen.has(trimmed)) continue
-      seen.add(trimmed)
-      normalized.push(trimmed)
-    }
-    return normalized
-  } catch {
-    return []
-  }
-}
-
-const savePendingFolders = (folders: string[]): void => {
-  try {
-    localStorage.setItem(PENDING_FOLDERS_STORAGE_KEY, JSON.stringify(folders))
-  } catch (err) {
-    console.warn('Failed to persist pending folders', err)
-  }
-}
-
 const pendingFolders = ref<string[]>(loadPendingFolders())
 
 const displayedFolders = computed<DisplayedFolder[]>(() => {
@@ -1640,6 +1614,7 @@ const displayedFolders = computed<DisplayedFolder[]>(() => {
     .map((name) => ({ name, count: 0, pending: true }))
   const shared: DisplayedFolder[] = sharedFolders.value.map((folder) => ({
     name: folder.name,
+    label: folder.label,
     count: folder.count,
     pending: false,
     shared: true,
@@ -1650,6 +1625,21 @@ const displayedFolders = computed<DisplayedFolder[]>(() => {
   }))
   return [...real, ...pending, ...shared]
 })
+
+/**
+ * Filtered and pending folders carry no label, so it comes from the server's
+ * folder list. A shared folder brings its owner's label: the same key in the
+ * viewer's own list would be a different folder.
+ */
+const folderNameOf = (
+  key: string,
+  folder?: Pick<DisplayedFolder, 'shared' | 'label'> | null
+): string =>
+  folderLabel(
+    key,
+    folder?.shared ? folder.label : fileGroups.value.find((group) => group.name === key)?.label,
+    t('common.folder')
+  )
 
 const listingNarrowed = computed(
   () => searchQuery.value.trim() !== '' || activeFilterCount.value > 0
@@ -2575,12 +2565,14 @@ const removePendingFolder = (name: string) => {
 const confirmDeleteFolder = async () => {
   const folder = folderToDelete.value
   if (!folder || isDeletingFolder.value) return
+  // Taken now: once the folder is gone, the folder list no longer has its label.
+  const name = folderNameOf(folder.name)
 
   // Pending (empty, local-only) folder — nothing on the server to delete.
   if (folder.pending) {
     removePendingFolder(folder.name)
     if (openFolder.value === folder.name) exitFolder()
-    showSuccess(t('files.folderEmptyDeleted', { folder: folder.name }))
+    showSuccess(t('files.folderEmptyDeleted', { folder: name }))
     isDeleteFolderOpen.value = false
     folderToDelete.value = null
     return
@@ -2604,18 +2596,18 @@ const confirmDeleteFolder = async () => {
     if (storageWidget.value) await storageWidget.value.refresh()
 
     if (fileGroups.value.some((group) => group.name === folder.name)) {
-      showError(t('files.deleteFolderFailed', { folder: folder.name }))
+      showError(t('files.deleteFolderFailed', { folder: name }))
       return
     }
 
     if (result.deleted_files === 0) {
-      showSuccess(t('files.folderEmptyDeleted', { folder: folder.name }))
+      showSuccess(t('files.folderEmptyDeleted', { folder: name }))
     } else {
-      showSuccess(t('files.folderDeleted', { folder: folder.name, count: result.deleted_files }))
+      showSuccess(t('files.folderDeleted', { folder: name, count: result.deleted_files }))
     }
   } catch (error) {
     console.error('Folder delete error:', error)
-    showError(t('files.deleteFolderFailed', { folder: folder.name }))
+    showError(t('files.deleteFolderFailed', { folder: name }))
   } finally {
     isDeletingFolder.value = false
     isDeleteFolderOpen.value = false

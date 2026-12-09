@@ -99,6 +99,67 @@ class WidgetRepository extends ServiceEntityRepository
     }
 
     /**
+     * Names of the owner's widgets by the topic they answer with, in one query.
+     * A topic two widgets share (the default one) names neither, so it is left out.
+     *
+     * @param list<string> $topics
+     *
+     * @return array<string, string> topic => widget name
+     */
+    public function findNamesByTaskPromptTopics(int $ownerId, array $topics): array
+    {
+        if ([] === $topics) {
+            return [];
+        }
+
+        /** @var list<array{topic: string, name: string}> $rows */
+        $rows = $this->createQueryBuilder('w')
+            ->select('w.taskPromptTopic AS topic', 'w.name AS name')
+            ->where('w.ownerId = :ownerId')
+            ->andWhere('w.taskPromptTopic IN (:topics)')
+            ->setParameter('ownerId', $ownerId)
+            ->setParameter('topics', $topics)
+            ->getQuery()
+            ->getArrayResult();
+
+        $names = [];
+        foreach ($rows as $row) {
+            $names[$row['topic']][] = $row['name'];
+        }
+
+        return array_map(
+            static fn (array $widgetNames): string => $widgetNames[0],
+            array_filter($names, static fn (array $widgetNames): bool => 1 === count($widgetNames)),
+        );
+    }
+
+    /**
+     * Names of the owner's widgets by public id, in one query.
+     *
+     * @param list<string> $widgetIds
+     *
+     * @return array<string, string> widget id => name
+     */
+    public function findNamesByWidgetIds(int $ownerId, array $widgetIds): array
+    {
+        if ([] === $widgetIds) {
+            return [];
+        }
+
+        /** @var list<array{widgetId: string, name: string}> $rows */
+        $rows = $this->createQueryBuilder('w')
+            ->select('w.widgetId AS widgetId', 'w.name AS name')
+            ->where('w.ownerId = :ownerId')
+            ->andWhere('w.widgetId IN (:widgetIds)')
+            ->setParameter('ownerId', $ownerId)
+            ->setParameter('widgetIds', $widgetIds)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_column($rows, 'name', 'widgetId');
+    }
+
+    /**
      * Count widgets for a user.
      */
     public function countByOwner(int $ownerId): int

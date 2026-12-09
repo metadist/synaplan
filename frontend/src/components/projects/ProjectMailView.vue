@@ -6,7 +6,7 @@
     >
       <template v-for="row in mail.head" :key="row.label">
         <dt class="txt-secondary">{{ headLabel(row.label) }}</dt>
-        <dd class="min-w-0 break-words txt-primary">{{ row.value }}</dd>
+        <dd class="min-w-0 break-words txt-primary">{{ headValue(row) }}</dd>
       </template>
     </dl>
 
@@ -44,6 +44,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PaperClipIcon } from '@heroicons/vue/24/outline'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
+import { mailSentAt } from '@/utils/projectFiles'
 
 /**
  * A mail as a file: its headers, its attachments as chips and its text.
@@ -57,7 +58,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ open: [fileId: number] }>()
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 
 const HEADERS = ['From', 'To', 'Cc', 'Date', 'Subject']
 
@@ -78,5 +79,13 @@ const mail = computed(() => {
 function headLabel(label: string): string {
   const key = `projects.files.mail.${label.toLowerCase()}`
   return te(key) ? t(key) : label
+}
+
+/** The server keeps the date in UTC; the reader sees it in their own time. */
+function headValue(row: { label: string; value: string }): string {
+  const sent = row.label === 'Date' ? mailSentAt(row.value) : null
+  return sent
+    ? sent.toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
+    : row.value
 }
 </script>

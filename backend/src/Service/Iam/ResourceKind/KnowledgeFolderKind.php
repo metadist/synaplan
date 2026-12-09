@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Service\Iam\ResourceKind;
 
 use App\Repository\FileRepository;
+use App\Service\File\KnowledgeFolderLabels;
 use App\Service\Iam\Permission;
 
 /**
  * Knowledge folder identity is (ownerId, groupKey) on BFILES.
- * Resource id format: "{ownerId}:{groupKey}".
+ * Resource id format: "{ownerId}:{groupKey}". A card's name stays the key;
+ * `meta.label` is what the owner's folder is called (null when a machine
+ * key's owner is gone), so a recipient never reads `TASKPROMPT:…`.
  */
 final readonly class KnowledgeFolderKind implements ShareableResourceKindInterface
 {
@@ -19,6 +22,7 @@ final readonly class KnowledgeFolderKind implements ShareableResourceKindInterfa
 
     public function __construct(
         private FileRepository $fileRepository,
+        private KnowledgeFolderLabels $folderLabels,
     ) {
     }
 
@@ -51,20 +55,27 @@ final readonly class KnowledgeFolderKind implements ShareableResourceKindInterfa
 
         [$ownerId, $groupKey] = $parsed;
         $counts = $this->fileRepository->getGroupCountsByUser($ownerId);
+        $labels = $this->folderLabels->forOwner($ownerId, [$groupKey]);
 
         return new ResourceCard(
             $resourceId,
             $groupKey,
             'folder',
-            ['fileCount' => $counts[$groupKey] ?? 0, 'ownerId' => $ownerId],
+            ['fileCount' => $counts[$groupKey] ?? 0, 'ownerId' => $ownerId, 'label' => $labels[$groupKey] ?? null],
         );
     }
 
     public function listOwnedBy(int $userId): iterable
     {
-        foreach ($this->fileRepository->getGroupCountsByUser($userId) as $groupKey => $count) {
+        $counts = $this->fileRepository->getGroupCountsByUser($userId);
+        $labels = $this->folderLabels->forOwner($userId, array_map('strval', array_keys($counts)));
+        foreach ($counts as $groupKey => $count) {
             $id = self::resourceId($userId, (string) $groupKey);
-            yield new ResourceCard($id, (string) $groupKey, 'folder', ['fileCount' => $count, 'ownerId' => $userId]);
+            yield new ResourceCard($id, (string) $groupKey, 'folder', [
+                'fileCount' => $count,
+                'ownerId' => $userId,
+                'label' => $labels[$groupKey] ?? null,
+            ]);
         }
     }
 

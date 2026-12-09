@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\File;
 
 use App\Entity\File;
+use App\Repository\AgentRepository;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
+use App\Repository\PromptRepository;
+use App\Repository\WidgetRepository;
 use App\Service\File\FileListService;
+use App\Service\File\KnowledgeFolderLabels;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -90,6 +94,11 @@ final class FileListServiceGroupKeyTest extends TestCase
             $this->createStub(MessageRepository::class),
             $vectors,
             $this->createStub(LoggerInterface::class),
+            new KnowledgeFolderLabels(
+                $this->createStub(AgentRepository::class),
+                $this->createStub(WidgetRepository::class),
+                $this->createStub(PromptRepository::class),
+            ),
         );
     }
 }

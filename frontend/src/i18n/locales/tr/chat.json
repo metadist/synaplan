@@ -1367,6 +1367,8 @@
       "downloadFailed": "Dosya indirilemedi.",
       "remove": "Sil",
       "removeTitle": "Dosya silinsin mi?",
+      "removeManyTitle": "Bir dosya silinsin mi? | {n} dosya silinsin mi?",
+      "removeManyMessage": "Bir dosya silinecek. Bu projedeki sohbetler onu artık kullanamayacak. | {n} dosya silinecek. Bu projedeki sohbetler onları artık kullanamayacak.",
       "removeMessage": "\"{name}\" silinecek. Bu projedeki sohbetler onu artık kullanamayacak.",
       "removeMailMessage": "Bu e-postanın projede bir eki var. O da silinsin mi? | Bu e-postanın projede {n} eki var. Onlar da silinsin mi?",
       "removeMailOnly": "Yalnızca e-postayı sil",
