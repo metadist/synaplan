@@ -78,3 +78,9 @@ text, with the decision log up to 2026-12-08, is frozen here as
 and website follow-ups stay in their repositories). Each has a dated note
 at the top. Relative links in the moved files were rewritten for their
 new place.
+
+2026-12-08, later: `20261022-plugin-platform-quality/` moved here with its
+last step, PQ4 (tests that hold every manifest to its routes and every
+plugin with PHP to a test of its own, and the docs that name the CI
+jobs). J-PQ-2, J-PQ-3 and J-PQ-5 were not walked; the J-PQ-1 finding about
+the English plugin header went to hosted plugins.

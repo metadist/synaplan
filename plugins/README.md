@@ -47,6 +47,39 @@ installed the plugin). Use the first address for pages outside Synaplan, such
 as a script tag in another app: it does not depend on an account. Nothing
 outside `frontend/` is reachable, so never put a secret there.
 
+## Checks and tests
+
+A plugin in this directory ships in the image, so the app's gate checks it.
+`make ci-local` runs the first five rows for a change under `plugins/`, and
+every pull request runs all of them.
+
+| Check | Over | Local | CI job |
+| ----- | ---- | ----- | ------ |
+| php-cs-fixer | `plugins/*/backend` | `make -C backend lint` | [PHP Code Formatting](https://github.com/metadist/synaplan/actions/runs/48138236969/job/147732566340) |
+| PHPUnit | `backend/tests/Plugin/` | `make -C backend test` | [Backend (PHP/Symfony)](https://github.com/metadist/synaplan/actions/runs/48138236969/job/147732721217) |
+| PHPStan, level 5 | `plugins/*/backend`, except Synaform's controller and HTML preview until their split | `make -C backend phpstan` | [Backend Static Analysis (PHPStan/deptrac)](https://github.com/metadist/synaplan/actions/runs/48138236969/job/147732721411) |
+| ESLint and Prettier | `plugins/*/frontend/**/*.js`, except Synaform's page until its split | `make -C frontend lint` | [Frontend (Vue/TypeScript)](https://github.com/metadist/synaplan/actions/runs/48138236969/job/147733264426) |
+| Locale parity | `plugins/*/frontend/locales/` | `make -C frontend test` | [Frontend Unit Tests (Vitest)](https://github.com/metadist/synaplan/actions/runs/48138236969/job/147733264469) |
+| Transcriber image, which synascriber's meetings use | `sidecars/synaplan-transcriber` | `npm test` in that folder | [Transcriber Sidecar (Node)](https://github.com/metadist/synaplan/actions/runs/48138236969/job/147732721247); published by [amd64](https://github.com/metadist/synaplan/actions/runs/48138236969/job/147733338736), [arm64](https://github.com/metadist/synaplan/actions/runs/48138236969/job/147733338903) and [the manifest](https://github.com/metadist/synaplan/actions/runs/48138236969/job/147734108733) |
+
+The links are one green run of each job on `main` (`3f2e81f04`, run
+[48138236969](https://github.com/metadist/synaplan/actions/runs/48138236969)).
+`make plugins-format` writes the formatting fixes: the service containers
+mount `plugins/` read-only. A host PHPStan run without `/plugins` fails,
+which is the honest outcome; the gate runs in the container and in CI,
+where `/plugins` exists.
+
+A plugin's tests live in `backend/tests/Plugin/<Namespace>/`, named after
+the last part of its PHP namespace (`SynaScriber`, `CastingData`).
+`plugins/<id>/backend/tests/` keeps fixtures only. Two tests guard the set:
+
+- `PluginManifestRoutesTest`: every `manifest.json` loads, its `name` is
+  its folder name, and `routes[]` lists exactly the routes its controllers
+  declare. A path is absolute (`/api/...`) or relative to
+  `/api/v1/user/{userId}/plugins/<name>`.
+- `BundledPluginsAreTestedTest`: every plugin with a `backend/` has at
+  least one `*Test.php` in its folder under `backend/tests/Plugin/`.
+
 ## Contributing a plug adapter
 
 A **plug** is a capability slot with interchangeable providers. A plugin can
@@ -104,7 +137,8 @@ Steps:
    The `class` must live under the plugin `namespace`; the `key` must match your
    adapter's `key()`. Two adapters on the same port may not share a key (prefix
    with the plugin id when in doubt) — a collision is a boot error.
-6. **Ship a contract test** under `backend/tests/Plugin/<PluginId>/`.
+6. **Ship a contract test** under `backend/tests/Plugin/<Namespace>/`
+   (see [Checks and tests](#checks-and-tests)).
    `plugins/<id>/backend/tests/` keeps fixtures only — PHPUnit, PHPStan and
    php-cs-fixer already reach the test tree next to the app.
 7. **Locales:** a plugin page ships `frontend/locales/{de,en,es,fr,tr}.json`.
@@ -112,13 +146,10 @@ Steps:
    and `locale` into `mount`. Keys are the plugin's own. A script outside the
    app, such as the Jitsi loader, fetches
    `/api/v1/plugins/<id>/assets/locales/<lang>.json`.
-8. **Checks.** Plugin PHP is in `make -C backend lint` and `make -C backend phpstan`
-   (level 5, findings fixed in the plugin). Plugin JavaScript is in
-   `make -C frontend lint` (ESLint + Prettier). `make plugins-format` writes
-   the fixes; the running containers mount `plugins/` read-only. A host
-   PHPStan run without `/plugins` fails, which is the honest outcome — the
-   gate runs in the container and in CI, where `/plugins` exists.
+8. **Checks.** Plugin PHP and JavaScript are inside the app's gate, with
+   PHPStan findings fixed in the plugin. Which job runs what is in
+   [Checks and tests](#checks-and-tests).
 
 See `plugins/serper_search/` for a complete, minimal reference: one manifest,
 one adapter, a pure result mapper, and a fixture. Its behavioural contract is
-exercised by `backend/tests/Integration/Plug/SerperSearchAdapterTest.php`.
+exercised by `backend/tests/Plugin/SerperSearch/SerperSearchAdapterTest.php`.
