@@ -32,6 +32,7 @@ vi.mock('@/stores/auth', () => ({
 const virginState = {
   wizardRequired: true,
   adminExists: false,
+  tokenSource: 'log',
   userCount: 0,
   mailerConfigured: true,
   access: {

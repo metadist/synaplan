@@ -131,6 +131,10 @@ docker compose exec backend php bin/console app:setup:token
 The token is removed once the administrator exists. To skip the browser
 entirely, use the bootstrap variables below.
 
+A hosting panel that generates secrets can supply the token in `SETUP_TOKEN`
+instead; the setup page then asks for the value of that variable and nothing
+is printed. See [First-Run Setup](CONFIGURATION.md#first-run-setup).
+
 Set `SETUP_WIZARD_ENABLED=false` to switch the wizard off entirely. An instance
 without an administrator then has no way in through the browser, which is what
 you want when the account is only ever created by automation or by an identity

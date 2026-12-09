@@ -1,0 +1,48 @@
+import { z } from 'zod'
+import {
+  GetChatRunActiveResponseSchema,
+  GetChatRunEventsResponseSchema,
+  GetChatRunListResponseSchema,
+  GetChatRunShowResponseSchema,
+  PostChatRunStopResponseSchema,
+} from '@/generated/api-schemas'
+import { httpClient } from './httpClient'
+
+export type ChatRunView = z.infer<typeof GetChatRunShowResponseSchema>
+export type ChatRunEventsView = z.infer<typeof GetChatRunEventsResponseSchema>
+export type ChatRunMarks = z.infer<typeof GetChatRunActiveResponseSchema>
+
+const path = (id: string): string => `/api/v1/runs/${encodeURIComponent(id)}`
+
+/** The runs the signed-in person started in one chat, newest first. */
+export async function fetchChatRuns(chatId: number): Promise<ChatRunView[]> {
+  const data = await httpClient('/api/v1/runs', {
+    params: { chatId: String(chatId) },
+    schema: GetChatRunListResponseSchema,
+  })
+  return data.runs
+}
+
+export async function fetchChatRun(id: string): Promise<ChatRunView> {
+  return httpClient(path(id), { schema: GetChatRunShowResponseSchema })
+}
+
+/** The run's events after a cursor; 0 reads them from the start. */
+export async function fetchChatRunEvents(id: string, after: number): Promise<ChatRunEventsView> {
+  return httpClient(`${path(id)}/events`, {
+    params: { after: String(after) },
+    schema: GetChatRunEventsResponseSchema,
+  })
+}
+
+/** Asks a run to stop. What it wrote stays. */
+export async function stopChatRun(
+  id: string
+): Promise<z.infer<typeof PostChatRunStopResponseSchema>> {
+  return httpClient(`${path(id)}/stop`, { method: 'POST', schema: PostChatRunStopResponseSchema })
+}
+
+/** The chats in which a run of the signed-in person works or waits for them. */
+export async function fetchChatRunMarks(): Promise<ChatRunMarks> {
+  return httpClient('/api/v1/runs/active', { schema: GetChatRunActiveResponseSchema })
+}

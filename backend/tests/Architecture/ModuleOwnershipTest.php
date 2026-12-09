@@ -88,6 +88,8 @@ final class ModuleOwnershipTest extends TestCase
             'BOOTSTRAP_ADMIN_EMAIL',
             'BOOTSTRAP_ADMIN_PASSWORD',
             'BOOTSTRAP_ADMIN_FORCE_PASSWORD_CHANGE',
+            // First-run setup is core: the token a deployment supplies for the wizard.
+            'SETUP_TOKEN',
             'GUEST_MAX_SESSIONS_PER_IP',
             'DEFAULT_USER_PLUGINS',
             'MCP_ALLOWED_HOSTS',

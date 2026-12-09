@@ -39,6 +39,7 @@ Provider keys are the common case and belong in the UI — see [AI Providers](#a
 | `REDIS_DSN` | `redis://redis:6379` | **Required.** Cache, sessions, locks, queues, realtime engine ([details](#redis-required)) |
 | `REALTIME_ENABLED` | `true` | WebSocket realtime layer (Centrifugo) — see [REALTIME.md](REALTIME.md) |
 | `SETUP_WIZARD_ENABLED` | `true` | Serve the [first-run setup wizard](#first-run-setup) on an installation that has no administrator |
+| `SETUP_TOKEN` | *unset* (a random token is printed to the log) | Setup token supplied by the deployment, at least 20 letters and digits ([details](#first-run-setup)) |
 | `REGISTRATION_ENABLED` | *unset* (a new installation stores off) | Pins every self-sign-up door (email, Google, GitHub, Apple, setup wizards). An existing account still signs in. Does not govern OIDC. Overrides Admin → System Configuration ([Who can sign in](IDENTITY.md)) |
 | `REGISTRATION_MODE` | `open` | `open`: a self-sign-up is active at `NEW`. `admission`: a new account needs a paid plan or an invitation code ([details](IDENTITY.md)) |
 | `SIGNUP_PAUSED` | *unset* | Temporarily closes every self-sign-up door. The answer is `SIGNUP_PAUSED` (503) |
@@ -76,6 +77,15 @@ start while no administrator exists (`docker compose logs backend | grep "Setup
 token"`). `docker compose exec backend php bin/console app:setup:token` prints
 a new one and retires the earlier one. Only someone who can read that log can
 create the administrator; `BOOTSTRAP_ADMIN_*` creates it without the browser.
+
+A deployment can supply the token itself in `SETUP_TOKEN`, so the operator
+copies it from the hosting panel instead of a log. That value is then the only
+token that works, it is never printed, and the setup page names the variable.
+It needs at least 20 letters and digits (case and separators do not count); a
+shorter value is ignored and the backend prints a random token as before. Let
+the platform generate it — the Coolify template does — and never reuse a value
+across installations: until the administrator exists, whoever knows it can
+claim the server. Changing it takes effect on the next start.
 
 `SETUP_WIZARD_ENABLED=false` switches the wizard off. An installation without an
 administrator then has no browser route in at all, which is the right choice when

@@ -24,8 +24,9 @@ final readonly class ClientAddress
     private const RESOLVED_ATTRIBUTE = '_client_address';
 
     /**
-     * Cached before {@see align()} replaces `X-Forwarded-For` with the visitor,
-     * so a later {@see cameThroughTrustedCloudflare()} call still sees the edge hop.
+     * The trusted Cloudflare edge address, or `false` when there is none.
+     * Cached before {@see align()} rewrites `X-Forwarded-For`, so a later
+     * {@see cameThroughTrustedCloudflare()} call gives the same answer.
      */
     private const CLOUDFLARE_HOP_ATTRIBUTE = '_client_address_cloudflare_hop';
 
@@ -85,6 +86,14 @@ final readonly class ClientAddress
      * Call this before anything reads the client address. It does not enable
      * forwarding on its own: an operator who has not trusted the header keeps
      * Symfony's current rule, and {@see resolve()} is what the limits use.
+     *
+     * `X-Forwarded-For` becomes `<visitor>, <Cloudflare edge>`. Whatever a
+     * visitor put in front is dropped, and so are our own hops behind the
+     * edge. The edge stays, because code that walks the header itself (the
+     * Demo plugin's edge check) must still find Cloudflare as the first public
+     * hop. It is a trusted proxy, so Symfony skips it and returns the visitor.
+     * When Cloudflare is the connection itself, `REMOTE_ADDR` already names it
+     * and the header holds the visitor alone.
      */
     public static function align(Request $request): void
     {
@@ -99,11 +108,12 @@ final readonly class ClientAddress
             return;
         }
 
-        if ($request->headers->get('X-Forwarded-For') === $cloudflare) {
+        $aligned = self::alignedForwardedFor($request, $cloudflare);
+        if ($request->headers->get('X-Forwarded-For') === $aligned) {
             return;
         }
 
-        $request->headers->set('X-Forwarded-For', $cloudflare);
+        $request->headers->set('X-Forwarded-For', $aligned);
         if (0 !== (Request::getTrustedHeaderSet() & Request::HEADER_FORWARDED) && $request->headers->has('Forwarded')) {
             $request->headers->remove('Forwarded');
         }
@@ -122,15 +132,32 @@ final readonly class ClientAddress
      */
     public static function cameThroughTrustedCloudflare(Request $request): bool
     {
+        return null !== self::trustedCloudflareHop($request);
+    }
+
+    private static function trustedCloudflareHop(Request $request): ?string
+    {
         $cached = $request->attributes->get(self::CLOUDFLARE_HOP_ATTRIBUTE);
-        if (is_bool($cached)) {
+        if (false === $cached) {
+            return null;
+        }
+        if (is_string($cached) && '' !== $cached) {
             return $cached;
         }
 
-        $viaCloudflare = self::walkTrustedCloudflareSuffix($request);
-        $request->attributes->set(self::CLOUDFLARE_HOP_ATTRIBUTE, $viaCloudflare);
+        $hop = self::walkTrustedCloudflareSuffix($request);
+        $request->attributes->set(self::CLOUDFLARE_HOP_ATTRIBUTE, $hop ?? false);
 
-        return $viaCloudflare;
+        return $hop;
+    }
+
+    private static function alignedForwardedFor(Request $request, string $visitor): string
+    {
+        $hop = self::trustedCloudflareHop($request);
+        $remote = $request->server->get('REMOTE_ADDR');
+        $peer = is_string($remote) ? self::normalizeHop($remote) : null;
+
+        return null === $hop || $hop === $peer ? $visitor : $visitor.', '.$hop;
     }
 
     private static function trustedCloudflareIp(Request $request): ?string
@@ -157,11 +184,15 @@ final readonly class ClientAddress
         return $header;
     }
 
-    private static function walkTrustedCloudflareSuffix(Request $request): bool
+    /**
+     * The Cloudflare edge nearest to the application in the contiguous
+     * trusted suffix, or null when an untrusted hop comes first.
+     */
+    private static function walkTrustedCloudflareSuffix(Request $request): ?string
     {
         $trusted = Request::getTrustedProxies();
         if ([] === $trusted || !$request->isFromTrustedProxy()) {
-            return false;
+            return null;
         }
 
         $chain = self::forwardingChain($request);
@@ -169,14 +200,14 @@ final readonly class ClientAddress
         for ($i = count($chain) - 1; $i >= 0; --$i) {
             $hop = $chain[$i];
             if (null === $hop || !IpUtils::checkIp($hop, $trusted)) {
-                return false;
+                return null;
             }
             if (IpUtils::checkIp($hop, self::CLOUDFLARE_RANGES)) {
-                return true;
+                return $hop;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**

@@ -325,6 +325,14 @@
                     @always-allow="onChatApprovalAlwaysAllow"
                   />
                 </template>
+                <template v-if="message.role === 'assistant'" #run>
+                  <RunCard
+                    :message-id="message.id"
+                    :stored-message-id="message.backendMessageId"
+                    :chat-id="chatsStore.activeChatId"
+                    :streaming="message.isStreaming === true"
+                  />
+                </template>
               </ChatMessage>
               <ProjectFullNotice v-if="message.projectFull" />
             </div>
@@ -730,6 +738,7 @@ import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
 import { useHistoryStore, type MediaJobInfo, type Message, type Part } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
+import { useChatRunsStore } from '@/stores/chatRuns'
 import { iamApi } from '@/services/api/iamApi'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { canComposeChat, isSharedConversationLocked } from '@/utils/sharedConversationLock'
@@ -746,6 +755,7 @@ import { useMediaJobsStore } from '@/stores/mediaJobs'
 import { useApprovalsStore } from '@/stores/approvals'
 import { placeApprovals } from '@/utils/approvalPlacement'
 import { useRealtimeStore } from '@/stores/realtime'
+import RunCard from '@/components/chat/run/RunCard.vue'
 import ApprovalCard from '@/components/chat/ApprovalCard.vue'
 import ConversationFilesBar from '@/components/chat/ConversationFilesBar.vue'
 import { useConversationFiles } from '@/composables/useConversationFiles'
@@ -946,6 +956,7 @@ const isDragging = ref(false)
 const dragCounter = ref(0)
 const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
+const chatRunsStore = useChatRunsStore()
 const sharedConversationLocked = computed(() =>
   isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
 )
@@ -2213,6 +2224,17 @@ async function resumeActiveRunIfAny() {
   }
   const run = isGuestMode.value ? guestStore.activeRun : historyStore.activeRun
   if (!run) return
+
+  // A turn on the chat loop stored its answer when it started. The stream
+  // attached below writes that same answer, so the stored copy leaves first.
+  if (!isGuestMode.value && chatsStore.activeChatId) {
+    const stored = new Set(await chatRunsStore.unfinishedAnswers(chatsStore.activeChatId))
+    for (const message of historyStore.messages.filter(
+      (row) => row.backendMessageId != null && stored.has(row.backendMessageId)
+    )) {
+      historyStore.removeMessage(message.id)
+    }
+  }
 
   // Already rendering this turn — either the tab that started it never left, or
   // a silent in-progress poll re-reported the same run. Attaching again would
