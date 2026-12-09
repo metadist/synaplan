@@ -12,8 +12,9 @@ and a CI run are entries here, not chat messages.
 | 2026-11-09 | UP6, UP7 | [#3053](https://github.com/metadist/synaplan/pull/3053) | merged | as A0 and A1 of `2026-archive/20261109-assistants-are-agents/`; the docs in this repository followed in [#3214](https://github.com/metadist/synaplan/pull/3214). The D8 rail regroup was left out of A1 and is still open |
 | 2026-12-09 | UP1 | [#3574](https://github.com/metadist/synaplan/pull/3574) | merged | a tour ends when its page is left: `useTour().endPageTour()`, called from a `router.afterEach` that `TourHost` registers and removes, closes a running tour and stops an automatic start that is still waiting for the account or its targets. A navigation that a guard stopped or a newer one replaced keeps the tour. People's search fits 320 px. `WidgetList.vue` is not rendered anywhere since [#2352](https://github.com/metadist/synaplan/pull/2352), so it is left as it is; the live Chat widgets page fits 320 px (walk below) |
 | 2026-12-09 | UP2 | [#3576](https://github.com/metadist/synaplan/pull/3576) | merged | `--status-info-{muted,text}` in light and dark and `.status-pill` with five modifiers (D10), on the widget chips and session cards, Statistics (phone, plan status, both budget bars), the cost pills, Apps "Connected" / "Needs attention" and the System status state, version and tier badges. Brand counters (tab bar, "N models") take `--on-brand` ink; the red error texts and links in API keys and Desktop, which had no dark variant, use the house error copy; the watermark is 0.035 in dark and 0.025 under OLED (D15). Gates: `rawColorLedger.json` (D11, 544 uses in 102 files, the paired house error copy not counted) and the `@ci` `contrast.spec.ts` (D12); the walk's audit moved to `frontend/tests/e2e/helpers/contrastAudit.ts` |
-| 2026-12-09 | UP4 | the UP4 pull request | in review | The file list rows carry `group_label` and the folder list `label` (OpenAPI `FileListItem`, `FileListPage`, `FileGroupList`), from `KnowledgeFolderLabels` with one query per owner kind per page: `TASKPROMPT:agent:{slug}` takes the agent's name, `TASKPROMPT:{topic}` the widget's when exactly one widget answers with it and the topic's description otherwise, `WIDGET:{id}` the widget's; an owner that is gone gives null and the screen says "Folder". D13 said null for plain folders too; a folder a person named keeps its own name as its label instead, so `group_label ?? "Folder"` holds everywhere. The Library tiles, file links, heading, breadcrumb, upload target, move menu and the chat's knowledge picker show names; the topic editor titles a topic by its description and says "Linked to: {name}" and "{n} passages"; purposes in plain words and "Email"; `files.introCta` was unused and is gone. Five locales |
-| 2026-12-09 | D8 | the D8 pull request | in review | The sidebar regroup that UP7 left out: the Agents panel reads **Agents** (Agents, Shortcuts), **Automations** (Tasks, Approvals), **Settings** (AI settings). AI settings sets workspace defaults, so it leaves the agents group for a group of its own (`nav.groupSettings`, five locales: Settings, Einstellungen, Ajustes, Réglages, Ayarlar). The rail button now opens the first agent page (`/ai/agents`, or Shortcuts with `AGENTS.ENABLED` off) instead of AI settings; with the flag off the first group shows Shortcuts only and the rail keeps its name. The phone drawer shows the same four groups under Manage. `useNavItems` stays inside its size ratchet; unit tests and the `@ci` navigation and layout specs follow the new groups |
+| 2026-12-09 | UP4 | [#3577](https://github.com/metadist/synaplan/pull/3577) | merged | The file list rows carry `group_label` and the folder list `label` (OpenAPI `FileListItem`, `FileListPage`, `FileGroupList`), from `KnowledgeFolderLabels` with one query per owner kind per page: `TASKPROMPT:agent:{slug}` takes the agent's name, `TASKPROMPT:{topic}` the widget's when exactly one widget answers with it and the topic's description otherwise, `WIDGET:{id}` the widget's; an owner that is gone gives null and the screen says "Folder". D13 said null for plain folders too; a folder a person named keeps its own name as its label instead, so `group_label ?? "Folder"` holds everywhere. The Library tiles, file links, heading, breadcrumb, upload target, move menu and the chat's knowledge picker show names; the topic editor titles a topic by its description and says "Linked to: {name}" and "{n} passages"; purposes in plain words and "Email"; `files.introCta` was unused and is gone. Five locales |
+| 2026-12-09 | UP3 | [#3594](https://github.com/metadist/synaplan/pull/3594) | merged | The heading scale of D9 as four `@utility` classes in `style.css`: `type-section` 18/600, `type-card` 16/600, `type-label` 12/600 uppercase `tracking-wide`, `type-meta` 12/400; size and weight only, the ink stays with `txt-*`. Applied to the walked surfaces: Apps (category 14 → 18 px over 16 px card titles), Library ("Storage quota" and "Your files"; file names were already 14 px), the Admin dashboard (its six peer panels are one level, `h2` `type-section`, where "Needs attention" was `h2` and "System info" `h3` at one size), AI settings and Topics, Statistics, Setup status, Settings (profile, appearance, chat, security, data), Memories (error and flag-off states `type-card`) and every sidebar group label (`type-label`, 12 px; the mobile drawer labels lose `opacity-60/70`). Every `text-[9px]` / `text-[10px]` in those files goes to `text-[11px]` (badges, counters) or `text-xs` / `type-meta` (text); `TabNav` counters too. The rail keeps its 10 px labels: the rail is not rebuilt (§4). The Topics tab had no duplicate `h2` left. Gate: `smallTextLedger.json` (D11), 86 uses in 37 files. `FRONTEND_CONVENTIONS.md` "Typography", pointed to from `PageHeader.vue`. Tag levels change only where peers had two (Admin); elsewhere sizes only, so `UsageStatistics.spec.ts` and `folder-names.spec.ts` keep their selectors. `ChatInput.vue` loses one comment line: `main` was 2543 against the frozen 2542 after two merges, which turned Frontend Unit Tests red on `main`. Copilot round 1: the ledger now counts the size whatever variant comes before it (`group-hover/f:`, `[&>span]:`) and with a line height after it (`/4`); no real use changed. The raw colour ledger of UP2 has the same blind spot for such variants, with no use in `src` today; left for its next change |
+| 2026-12-09 | D8 | [#3597](https://github.com/metadist/synaplan/pull/3597) | in review | The sidebar regroup that UP7 left out: the Agents panel reads **Agents** (Agents, Shortcuts), **Automations** (Tasks, Approvals), **Settings** (AI settings). AI settings sets workspace defaults, so it leaves the agents group for a group of its own (`nav.groupSettings`, five locales: Settings, Einstellungen, Ajustes, Réglages, Ayarlar). The rail button now opens the first agent page (`/ai/agents`, or Shortcuts with `AGENTS.ENABLED` off) instead of AI settings; with the flag off the first group shows Shortcuts only and the rail keeps its name. The phone drawer shows the same four groups under Manage. `useNavItems` stays inside its size ratchet; unit tests and the `@ci` navigation and layout specs follow the new groups |
 
 ## Baselines
 
@@ -35,6 +36,9 @@ Taken on `main` at `a9f75713b`. Commands in
 | 2026-12-09 | `--status-*-text` token uses, before / after UP2 | 103 / 121 |
 | 2026-12-09 | `text-red-600` without a `dark:` variant, before / after UP2 | 6 (one text, four `text-red-500` links, one checkbox) / 1 (the checkbox accent) |
 | 2026-12-09 | Contrast failures after settle, the six D12 pages and System status, before / after UP2 | light 18, dark 16, OLED 6 / 0, 0, 0 |
+| 2026-12-09 | `text-[10px]` / `text-[9px]` in `*.vue` and `*.ts`, before / after UP3 (the D11 ledger) | 130 in 50 files / 86 in 37 |
+| 2026-12-09 | Distinct size classes on `h2` / `h3`, before / after UP3 | 8 / 8 → 10 / 10; 25 `h2` and 14 `h3` on the scale, the rest left for their surfaces (D9) |
+| 2026-12-09 | Section headings smaller than the text under them, walked pages (below) | 6, all on Apps / 0 of 172 |
 
 ## Walks
 
@@ -59,6 +63,38 @@ headless Chromium 1440 × 900 (English and German) and 320 × 760.
 18 checks, none failed (before: the first four failed in English, and the
 walk stopped there). Undo: nothing to undo; only the last section the rail
 remembers changed.
+
+### 2026-12-09 — J-UP-3, heading half (UP3)
+
+Dev stack on `main` `b9f2aa19a` plus the UP3 branch, `admin@synaplan.com`,
+headless Chromium at 1440 × 900 and 320 × 760, English and German
+(`?lang=de`, so the account's language stays as it was), light. The walk
+script loads each page, waits for its content, and lists every visible
+`h2`–`h4` outside the navigation with its size and the largest text under
+it (figures such as "3" or "1.2 MB" left out), every text below 12 px, any
+truncated heading and any sideways scroll. **Before** is the same walk with
+the branch's changes stashed, so Vite served `main`'s sources.
+
+Pages: Apps, Library, Admin dashboard, AI settings (Defaults, Models,
+Topics), Statistics, Setup status, Settings (profile, appearance, chat,
+security), Memories, and the Agents panel of the sidebar; 54 page loads.
+
+| Check | Before | After |
+| ----- | ------ | ----- |
+| Section heading smaller than the text it heads | Apps: all six categories (14 px over 16 px card titles), 1440 and 320 px | 0 of 172 headings |
+| Text below 11 px | Library 22 (folder counters, the Desktop folder key), Topics 10 (counters), AI models 10 ("Tools" pills), Statistics 4 ("~"), Apps 1 (the tab counter) | only the rail's "dev" build tag (10 px), left with the rail |
+| Sidebar group labels | 11 px ("Agents", "Automations", "Preferences", "Account") | 12 px, uppercase, every panel |
+| Truncated heading, 320 px | 0 | 0 |
+| Sideways scroll, 320 px | none | none |
+
+German labels are the longest ("Automatisierungen", "Einstellungen"); none
+wraps mid-word or leaves the panel at 1440 px, and at 320 px no page scrolls
+sideways. Theme does not change a size; contrast in light, dark and OLED
+stays with the `@ci` `contrast.spec.ts` (UP2), which runs in the gate.
+
+Seen on the walk, not part of this step: the Library shows Desktop folders
+by their key (`DESKTOP:HARNESS…`) on the dev stack; the label work of UP4
+does not cover that owner kind yet. Left as a follow-up.
 
 ### 2026-12-09 — J-UP-3, contrast half (UP2)
 

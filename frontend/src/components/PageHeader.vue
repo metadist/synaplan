@@ -11,7 +11,9 @@ import { Icon } from '@iconify/vue'
  *
  * Rules:
  * - Rendered directly on the page background, never inside a surface-card.
- * - Exactly one h1 per page, always text-2xl font-semibold.
+ * - Exactly one h1 per page, always text-2xl font-semibold. Headings under it
+ *   use the type scale (`type-section`, `type-card`, `type-label`,
+ *   `type-meta`; docs/FRONTEND_CONVENTIONS.md, "Typography").
  * - `icon` takes an Iconify name; heroicon components go into the #icon slot.
  * - Action buttons / filter pills belong in #actions (top-right). The title
  *   keeps its width. When the actions do not fit beside it, the row wraps

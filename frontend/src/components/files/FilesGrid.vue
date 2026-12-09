@@ -93,7 +93,7 @@
             <FileVectorPill v-bind="vectorPillOf(file)" />
           </div>
           <FileSentTo :rows="copiesFor(file.id)" />
-          <p class="text-[10px] txt-secondary truncate mt-0.5">{{ file.uploaded_date }}</p>
+          <p class="type-meta txt-secondary truncate mt-0.5">{{ file.uploaded_date }}</p>
           <FileProvenanceLine :file="file" />
           <!--
             Every control is the same height as Download, and the icon buttons
@@ -158,9 +158,7 @@
                   :data-testid="`menu-generated-index-${file.id}`"
                   @click.stop
                 >
-                  <div
-                    class="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider txt-secondary"
-                  >
+                  <div class="px-3 py-1.5 type-label txt-secondary">
                     {{ $t('files.describeSortAction') }}
                   </div>
                   <button

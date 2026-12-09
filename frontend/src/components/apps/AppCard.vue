@@ -29,7 +29,7 @@ withDefaults(
     </span>
     <span class="min-w-0 flex-1">
       <span class="flex items-center gap-2 min-w-0">
-        <span class="font-medium txt-primary truncate">{{ name }}</span>
+        <span class="type-card txt-primary truncate">{{ name }}</span>
         <span
           v-if="attention"
           class="shrink-0 status-pill status-pill--warning"

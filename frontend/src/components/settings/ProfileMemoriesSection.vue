@@ -6,7 +6,7 @@
       :class="{ 'ring-4 ring-brand-500/50 shadow-2xl': shouldHighlight }"
       data-testid="section-memories-settings"
     >
-      <h2 class="text-xl font-semibold txt-primary mb-2 flex items-center gap-2">
+      <h2 class="type-section txt-primary mb-2 flex items-center gap-2">
         <Icon icon="mdi:brain" class="w-5 h-5" />
         {{ $t('profile.memories.title') }}
       </h2>

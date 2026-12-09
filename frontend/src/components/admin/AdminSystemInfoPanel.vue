@@ -1,10 +1,10 @@
 <template>
   <div class="surface-card rounded-lg p-6" data-testid="admin-system-info-panel">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="text-lg font-semibold txt-primary flex items-center gap-2">
+      <h2 class="type-section txt-primary flex items-center gap-2">
         <Icon icon="mdi:server" class="w-5 h-5" />
         {{ t('admin.systemInfo.title') }}
-      </h3>
+      </h2>
       <button
         class="p-2 rounded-xl txt-secondary hover:txt-primary hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
         :disabled="loading"

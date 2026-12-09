@@ -4,7 +4,7 @@
     class="surface-card rounded-lg p-6 scroll-mt-24 border-2 border-red-200 dark:border-red-800/50"
     data-testid="section-danger-zone"
   >
-    <h2 class="text-xl font-semibold text-red-600 dark:text-red-400 mb-2 flex items-center gap-2">
+    <h2 class="type-section text-red-600 dark:text-red-400 mb-2 flex items-center gap-2">
       <Icon icon="mdi:alert" class="w-5 h-5" />
       {{ $t('profile.dangerZone.title') }}
     </h2>

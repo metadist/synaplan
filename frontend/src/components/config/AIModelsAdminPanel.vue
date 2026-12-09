@@ -260,7 +260,7 @@
                     </span>
                     <span
                       v-if="hasToolUse(m.json)"
-                      class="pill text-[10px] whitespace-nowrap"
+                      class="pill text-[11px] whitespace-nowrap"
                       :title="t('config.aiModels.toolUseTooltip')"
                       data-testid="badge-model-tool-use"
                     >
@@ -268,7 +268,7 @@
                     </span>
                     <span
                       v-if="!m.providerAvailable"
-                      class="pill text-[10px] whitespace-nowrap"
+                      class="pill text-[11px] whitespace-nowrap"
                       :title="availabilityTooltip(m)"
                       data-testid="badge-model-unavailable"
                     >
@@ -277,7 +277,7 @@
                   </div>
                   <p
                     v-if="isWithdrawnModel(m)"
-                    class="mt-1 text-[10px] txt-secondary break-words"
+                    class="mt-1 text-xs txt-secondary break-words"
                     data-testid="model-withdrawn"
                   >
                     {{ t('config.aiModels.admin.withdrawn', { provider: m.service }) }}

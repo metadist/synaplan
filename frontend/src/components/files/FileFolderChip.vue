@@ -21,7 +21,7 @@ const name = computed(() => folderLabel(props.groupKey, props.label, t('common.f
 <template>
   <button
     type="button"
-    class="inline-flex items-center gap-0.5 min-w-0 text-[10px] text-[var(--brand)]/70 transition-colors hover:text-[var(--brand)]"
+    class="inline-flex items-center gap-0.5 min-w-0 text-xs text-[var(--brand)]/70 transition-colors hover:text-[var(--brand)]"
     :title="name"
     data-testid="btn-file-folder"
     @click="emit('open', groupKey)"

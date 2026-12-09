@@ -1,6 +1,6 @@
 <template>
   <section class="surface-card rounded-lg p-6" data-testid="section-personal">
-    <h2 class="text-xl font-semibold txt-primary mb-6 flex items-center gap-2">
+    <h2 class="type-section txt-primary mb-6 flex items-center gap-2">
       <Icon icon="mdi:account" class="w-5 h-5" />
       {{ $t('profile.personalInfo.title') }}
     </h2>
