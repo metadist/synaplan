@@ -55,6 +55,12 @@ same walk against `main`'s frontend.
 the walk's upload, so "Linked to: {name}" and "1 passage" are proven in
 `folder-names.spec.ts` on the test stack, from a second topic's knowledge tab.
 
+Review follow-up: a shared folder takes its owner's label from the share card
+(`meta.label`), never the viewer's own folder list, where the same key can be
+another folder; the delete toasts keep the name they had before the list
+refreshed; the topic editor loads folder names once and after a link, not on
+every search keystroke.
+
 ### 2026-10-23 — visual check (UP0)
 
 Dev stack on `main` at `a9f75713b`, `admin@synaplan.com`, V2 design,
