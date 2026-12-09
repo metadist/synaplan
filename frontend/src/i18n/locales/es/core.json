@@ -205,6 +205,7 @@
   "common": {
     "ok": "OK",
     "cancel": "Cancelar",
+    "confirm": "Confirmar",
     "delete": "Eliminar",
     "save": "Guardar",
     "accountLanguageSaveFailed": "El idioma de este dispositivo cambió, pero no se pudo guardar en su cuenta. Los correos y los mensajes de canales siguen usando el idioma anterior.",

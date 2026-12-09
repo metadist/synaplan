@@ -6,3 +6,9 @@ approval:
     failed_generic: '%preview% konnte nicht ausgeführt werden. Es wurde nichts gesendet.'
     rejected: 'OK — ich habe es nicht ausgeführt. Es wurde nichts gesendet.'
     unsupported: '%preview% konnte nach Ihrer Freigabe noch nicht ausgeführt werden. Es wurde nichts gesendet.'
+  refusal:
+    admin_off: 'Das kann ich nicht tun. Ein Administrator hat das ausgeschaltet.'
+    node_block: 'Das kann ich nicht tun. Dieser Schritt ist so eingestellt, dass er dieses Tool nie ausführt.'
+    connection_block: 'Das kann ich nicht tun. Das Tool „%tool%“ ist in den Berechtigungen dieser Verbindung blockiert.'
+    approvals_off: 'Das kann ich nicht tun. Das Tool „%tool%“ braucht eine Freigabe, und Freigaben sind auf dieser Instanz ausgeschaltet.'
+    change_permission: 'Berechtigung ändern'

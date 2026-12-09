@@ -6,3 +6,9 @@ approval:
     failed_generic: 'Impossible d''exécuter %preview%. Rien n''a été envoyé.'
     rejected: 'Compris, je ne l''ai pas exécuté. Rien n''a été envoyé.'
     unsupported: 'Impossible d''exécuter %preview% après votre approbation pour le moment. Rien n''a été envoyé.'
+  refusal:
+    admin_off: 'Je ne peux pas faire cela. Un administrateur l''a désactivé.'
+    node_block: 'Je ne peux pas faire cela. Cette étape est configurée pour ne jamais exécuter cet outil.'
+    connection_block: 'Je ne peux pas faire cela. L''outil « %tool% » est bloqué dans les autorisations de cette connexion.'
+    approvals_off: 'Je ne peux pas faire cela. L''outil « %tool% » nécessite une approbation et les approbations sont désactivées sur cette instance.'
+    change_permission: 'Modifier l''autorisation'

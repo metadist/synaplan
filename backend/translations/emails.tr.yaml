@@ -53,6 +53,15 @@ email:
     subject: 'Dosya çalışma alanınız yakında silinecek'
     body: "Synaplan dosya çalışma alanınız bir süredir kullanılmadı ve %days% gün içinde, AI'ın sizin için oluşturduğu dosyalarla birlikte silinecek. Saklamak için o tarihten önce açın:\n\n%url%\n\nBir şey yapmazsanız dosyalar kalıcı olarak kaldırılır."
 
+  approval_request:
+    subject: 'Onayınızı bekliyor'
+    unnamed_tool: 'Bir araç'
+    body: "%tool% onayınızı bekliyor.\n\nHenüz hiçbir şey gönderilmedi. Onaylamak veya reddetmek için Onaylar'ı açın:\n%url%"
+
+  approval_digest:
+    subject: '%count% işlem onayınızı bekliyor'
+    body: "Bu işlemler hâlâ bekliyor:\n\n%list%\n\nOnaylar'ı açın:\n%url%"
+
   paid_account:
     or_copy: 'Ya da bu bağlantıyı tarayıcınıza kopyalayın:'
     ready:

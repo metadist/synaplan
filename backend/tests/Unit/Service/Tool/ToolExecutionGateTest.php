@@ -16,6 +16,7 @@ use App\Service\Tool\ToolExecutionGate;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ApprovalsTranslator;
 use PHPUnit\Framework\TestCase;
 
 final class ToolExecutionGateTest extends TestCase
@@ -90,7 +91,7 @@ final class ToolExecutionGateTest extends TestCase
         $policy = $this->createStub(ApprovalPolicy::class);
         $policy->method('decide')->willReturn(PolicyOutcome::Auto);
 
-        $decision = (new ToolExecutionGate($config, $registry, $policy, $this->createStub(ApprovalService::class)))
+        $decision = (new ToolExecutionGate($config, $registry, $policy, $this->createStub(ApprovalService::class), ApprovalsTranslator::create()))
             ->inspect(7, 'mcp:95:search', [], $this->createStub(User::class), PolicyContext::Interactive, 'hub:x', registryContext: ['mcpServerIds' => [95]]);
 
         self::assertSame(PolicyOutcome::Auto, $decision['outcome']);
@@ -120,6 +121,7 @@ final class ToolExecutionGateTest extends TestCase
             $this->createStub(ToolRegistry::class),
             $this->createStub(ApprovalPolicy::class),
             $this->createStub(ApprovalService::class),
+            ApprovalsTranslator::create(),
         );
 
         self::assertFalse($gate->approvalsEnabled(7));
@@ -138,6 +140,6 @@ final class ToolExecutionGateTest extends TestCase
         $policy = $this->createStub(ApprovalPolicy::class);
         $policy->method('decide')->willReturn($policySays);
 
-        return new ToolExecutionGate($config, $registry, $policy, $approvals);
+        return new ToolExecutionGate($config, $registry, $policy, $approvals, ApprovalsTranslator::create());
     }
 }

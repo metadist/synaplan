@@ -206,6 +206,7 @@
   "common": {
     "ok": "OK",
     "cancel": "Annuler",
+    "confirm": "Confirmer",
     "delete": "Supprimer",
     "save": "Enregistrer",
     "accountLanguageSaveFailed": "La langue sur cet appareil a changé, mais elle n’a pas pu être enregistrée sur votre compte. Les e-mails et les messages de canaux utilisent encore la langue précédente.",

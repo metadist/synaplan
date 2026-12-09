@@ -385,18 +385,24 @@ final readonly class InternalEmailService
     }
 
     /**
-     * Which tool is waiting, and where to decide. The request body is never included.
+     * Which tool is waiting, and where to decide, in the account language.
+     * The request body is never included.
      */
-    public function sendApprovalRequestEmail(string $to, string $toolName, string $inboxUrl): void
+    public function sendApprovalRequestEmail(string $to, string $toolName, string $inboxUrl, string $locale): void
     {
         $toolName = trim($toolName);
         if ('' === $toolName) {
-            $toolName = 'A tool';
+            $toolName = $this->translator->trans('email.approval_request.unnamed_tool', [], 'emails', $locale);
         }
         $this->sendTaskResultEmail(
             $to,
-            'Waiting for your approval',
-            $toolName." is waiting for your approval.\n\nNothing has been sent yet. Open Approvals to Approve or Reject:\n".$inboxUrl,
+            $this->translator->trans('email.approval_request.subject', [], 'emails', $locale),
+            $this->translator->trans(
+                'email.approval_request.body',
+                ['%tool%' => $toolName, '%url%' => $inboxUrl],
+                'emails',
+                $locale
+            ),
         );
     }
 
@@ -422,14 +428,19 @@ final readonly class InternalEmailService
     /**
      * @param list<string> $previews
      */
-    public function sendApprovalDigestEmail(string $to, array $previews, int $count): void
+    public function sendApprovalDigestEmail(string $to, array $previews, int $count, string $locale): void
     {
         $frontendUrl = $_ENV['FRONTEND_URL'] ?? $_ENV['APP_URL'] ?? 'http://localhost:5173';
         $lines = array_map(static fn (string $preview): string => '- '.$preview, array_slice($previews, 0, 20));
         $this->sendTaskResultEmail(
             $to,
-            sprintf('%d actions waiting for your approval', $count),
-            "These actions are still waiting:\n\n".implode("\n", $lines)."\n\nOpen Approvals:\n".$frontendUrl.'/channels/approvals',
+            $this->translator->trans('email.approval_digest.subject', ['%count%' => $count], 'emails', $locale),
+            $this->translator->trans(
+                'email.approval_digest.body',
+                ['%list%' => implode("\n", $lines), '%url%' => $frontendUrl.'/channels/approvals'],
+                'emails',
+                $locale
+            ),
         );
     }
 
