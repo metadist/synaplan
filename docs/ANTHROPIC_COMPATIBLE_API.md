@@ -224,8 +224,8 @@ data: {"type":"synaplan_activity","tool":"web_search","phase":"end","ok":true}
 | ----- | ----- |
 | `tool` | `web_search`, `web_fetch`, `knowledge_search` or `read_document` for Synaplan's own tool of that name. `tool` for every other call the gateway runs: a custom tool, a tool of a connected MCP server, any other built-in. A custom or MCP tool that happens to be called `web_search` is `tool`. |
 | `phase` | `start` or `end`. The `end` of a call comes before the `start` of the next one. |
-| `detail` | Only on `start`, and only when there is one: the search words of `web_search` and `knowledge_search`, or the host of the page `web_fetch` reads (no path, no query string, no sign-in part). One line, at most 160 characters. Never sent for `read_document` or `tool`. |
-| `ok` | Only on `end`. `false` when the call gave the model an error instead of a result: it failed, was refused, or was not run. |
+| `detail` | Only on `start`, and only when there is one: the search words of `web_search` and `knowledge_search`, or the host of the page `web_fetch` reads (no path, no query string, no sign-in part). One line, at most 160 characters, without control characters and without Unicode marks that set the reading direction. Never sent for `read_document` or `tool`. |
+| `ok` | Only on `end`. `false` when the call gave the model an error instead of a result: it failed, was refused, or was not run. A call past the limit of calls in one turn is not run; its `start` and `end` follow the calls that ran. |
 
 The events stand between two content blocks. They carry no `index` and are no part of the message; every other event, the block numbers, `message_delta` and the usage are the same with and without them. A client tool is not announced, because the client runs it itself.
 

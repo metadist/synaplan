@@ -58,6 +58,9 @@ final class GatewayToolActivityTest extends TestCase
         yield 'the words of a knowledge search' => ['knowledge_search', ['query' => '  notice period '], 'notice period'];
         yield 'line breaks, tabs and control characters become one space' => ['web_search', ['query' => "a\r\n\tb\x00c"], 'a b c'];
         yield 'marks that turn the reading direction are dropped' => ['web_search', ['query' => "report\u{202E}fdp.exe\u{2066}"], 'reportfdp.exe'];
+        yield 'the single direction marks are dropped too' => ['web_search', ['query' => "a\u{061C}b\u{200E}c\u{200F}d"], 'abcd'];
+        yield 'every embedding, override and isolate is dropped' => ['knowledge_search', ['query' => "\u{202A}a\u{202B}b\u{202C}c\u{202D}d\u{2067}e\u{2068}f\u{2069}"], 'abcdef'];
+        yield 'a host keeps no direction mark either' => ['web_fetch', ['url' => "https://exa\u{200F}mple.com/path"], 'example.com'];
         yield 'no words' => ['web_search', ['query' => "  \n "], null];
         yield 'words that are no text' => ['web_search', ['query' => ['a', 'b']], null];
         yield 'broken bytes' => ['web_search', ['query' => "caf\xE9"], null];

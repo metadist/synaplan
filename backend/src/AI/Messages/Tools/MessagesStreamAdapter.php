@@ -95,6 +95,7 @@ final class MessagesStreamAdapter implements ToolLoopAdapter
     public function execute(array $ours, array $skipped): ?ToolLoopStop
     {
         $emitter = $this->emitter;
+        $activity = new GatewayToolActivity($emitter);
         $toolResults = [
             ...$this->owned->execute(
                 $ours,
@@ -105,9 +106,9 @@ final class MessagesStreamAdapter implements ToolLoopAdapter
                     $emitter->emitPing();
                 },
                 assistant: $this->assistant,
-                activity: new GatewayToolActivity($emitter),
+                activity: $activity,
             ),
-            ...$this->owned->skippedResults($skipped),
+            ...$this->owned->skippedResults($skipped, $this->dispatch, $activity),
         ];
         $this->body = MessagesToolTurn::appendToolTurn($this->body, ServerToolReplay::withoutClientUses($this->content, $this->client), $toolResults);
         if ($this->webSearchRounds >= $this->config->webSearchMaxRounds($this->user->getId())) {

@@ -142,18 +142,29 @@ final readonly class GatewayOwnedTools
 
     /**
      * One error tool_result per call past the per-turn cap, so the replayed
-     * assistant turn has no tool_use without its result.
+     * assistant turn has no tool_use without its result. Such a call is not
+     * run. A client that asked for activity is still told of it, as a call
+     * that started and ended without a result.
      *
-     * @param list<array<string, mixed>> $toolUses
+     * @param list<array<string, mixed>>   $toolUses
+     * @param array<string, DispatchEntry> $dispatch
      *
      * @return list<array<string, mixed>>
      */
-    public function skippedResults(array $toolUses): array
+    public function skippedResults(array $toolUses, array $dispatch = [], ?GatewayToolActivity $activity = null): array
     {
-        return array_map(
-            fn (array $block): array => $this->toolResultBlock((string) ($block['id'] ?? ''), ToolLimits::SKIPPED_RESULT, isError: true),
-            $toolUses,
-        );
+        $results = [];
+        foreach ($toolUses as $block) {
+            if (null !== $activity) {
+                $entry = $dispatch[(string) ($block['name'] ?? '')] ?? null;
+                $arguments = $block['input'] ?? [];
+                $activity->started($entry, \is_array($arguments) ? $arguments : []);
+                $activity->ended($entry, false);
+            }
+            $results[] = $this->toolResultBlock((string) ($block['id'] ?? ''), ToolLimits::SKIPPED_RESULT, isError: true);
+        }
+
+        return $results;
     }
 
     private function owned(): GatewayOwnedCall

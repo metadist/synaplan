@@ -21,6 +21,7 @@ use App\Service\Mcp\McpClient;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
+use App\Service\Tool\Execution\ToolLimits;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -195,6 +196,50 @@ final class GatewayActivityStreamTest extends TestCase
             ['type' => 'synaplan_activity', 'tool' => 'web_search', 'phase' => 'start', 'detail' => 'current Node LTS'],
             ['type' => 'synaplan_activity', 'tool' => 'web_search', 'phase' => 'end', 'ok' => false],
         ], $this->activity($limited));
+    }
+
+    public function testACallPastTheLimitOfATurnIsAnnouncedAndEndsNotOk(): void
+    {
+        $server = new McpServerConfig();
+        $server->setUserId(5)->setName('local')->setUrl('https://example.test/mcp')->setEnabled(true);
+        (new \ReflectionProperty(McpServerConfig::class, 'id'))->setValue($server, 3);
+        $servers = $this->createStub(McpServerConfigRepository::class);
+        $servers->method('findByIdAndUser')->willReturn($server);
+        $ran = 0;
+        $client = $this->createStub(McpClient::class);
+        $client->method('callTool')->willReturnCallback(static function () use (&$ran): array {
+            ++$ran;
+
+            return ['content' => [['type' => 'text', 'text' => 'hit']], 'isError' => false];
+        });
+
+        $asked = ToolLimits::MAX_TOOLS_PER_TURN + 2;
+        $round = [];
+        for ($i = 0; $i < $asked; ++$i) {
+            $round[] = ['id' => 'toolu_'.$i, 'name' => 'mcp__3__web_search', 'input' => ['query' => 'never shown']];
+        }
+
+        $told = $this->streamTurn($this->loop(servers: $servers, client: $client), $this->serverSnapshot(), [$round], true);
+
+        self::assertSame(ToolLimits::MAX_TOOLS_PER_TURN, $ran, 'a call past the limit is not run');
+        $activity = $this->activity($told);
+        self::assertCount(2 * $asked, $activity);
+        // The calls that ran come first, each opened and closed; the two that did not run follow.
+        self::assertSame(
+            array_merge(
+                array_fill(0, ToolLimits::MAX_TOOLS_PER_TURN, true),
+                [false, false],
+            ),
+            array_column(
+                array_values(array_filter($activity, static fn (array $data): bool => 'end' === $data['phase'])),
+                'ok',
+            ),
+        );
+        foreach ($activity as $i => $data) {
+            self::assertSame(0 === $i % 2 ? 'start' : 'end', $data['phase']);
+            self::assertSame('tool', $data['tool']);
+            self::assertArrayNotHasKey('detail', $data);
+        }
     }
 
     public function testACallThatBreaksIsClosedBeforeTheTurnFails(): void

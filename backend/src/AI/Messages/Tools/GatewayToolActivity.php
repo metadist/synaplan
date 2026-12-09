@@ -39,8 +39,13 @@ final readonly class GatewayToolActivity
     /** The named tools whose detail is the search words. */
     private const SEARCHES = [WebSearchTool::NAME, KnowledgeSearchTool::NAME];
 
-    /** Unicode embeddings, overrides and isolates (U+202A–U+202E, U+2066–U+2069). */
-    private const DIRECTION_MARKS = '/[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u';
+    /**
+     * Every Unicode mark that sets or turns the reading direction: the Arabic
+     * letter mark (U+061C), the left-to-right and right-to-left marks (U+200E,
+     * U+200F), the embeddings and overrides (U+202A–U+202E) and the isolates
+     * (U+2066–U+2069).
+     */
+    private const DIRECTION_MARKS = '/[\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u';
 
     public function __construct(
         private MessagesEventEmitter $emitter,
