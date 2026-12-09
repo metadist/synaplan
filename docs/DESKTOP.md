@@ -308,6 +308,30 @@ These routes are for Synaplan Desktop. They are not a public Agents CRUD.
 `GET /api/v1/config/models` stays `messages:*`. `GET /api/v1/agents*` stays
 `agents:*`. A paired key must not reach either.
 
+### Model facts in the catalog
+
+A catalog entry also carries what a person needs to choose a model. Each fact
+is optional: a row that does not have it leaves the field out, so a client
+shows "not published" and never a guess. A client that reads only the fields
+up to `maxOutput` sees the entry it always saw.
+
+| Field | Meaning |
+| ----- | ------- |
+| `description` | The catalog description, in English |
+| `quality` | The catalog quality figure, 0 to 10 |
+| `priceKnown`, `priceIn`, `priceOut`, `priceInUnit`, `priceOutUnit` | USD per unit. `per1M` is one million tokens. `priceKnown: false` means the listing published no price, and the prices are left out |
+| `country` | Where the model processes data: an ISO 3166-1 alpha-2 code in upper case, or `EU`. The row's own `meta.jurisdiction` wins over the provider's flag |
+| `local` | `true` when the model runs on the operator's own machines |
+| `features` | The feature names of the row (`reasoning`, `vision`, `tool_use`, …) |
+| `contextWindow` | Tokens in and out together |
+| `effortLevels`, `effortDefault` | The effort levels a client can set as `output_config.effort` in the body of `POST /v1/messages`, cheapest first, and the level used when none is sent |
+
+`effortLevels` is listed only where the gateway hands a level to the
+provider: Anthropic models with levels (the body is passed on as sent),
+OpenAI reasoning models (mapped on the Responses route) and Gemini models
+that take a thinking level. Every other route drops the field today, so its
+models list no levels.
+
 Dictation stays on the existing `/v1/audio/transcriptions*` routes (also
 `desktop:messages`). The catalog `SOUND2TEXT` group is the source of truth
 for the project's dictation model once the client has it.

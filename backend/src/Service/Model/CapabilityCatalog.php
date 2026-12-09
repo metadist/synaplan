@@ -100,6 +100,7 @@ final readonly class CapabilityCatalog
                 'available' => $available,
                 'unavailableReason' => $unavailableReason,
                 'maxOutput' => $model->getMaxOutputTokens(),
+                'facts' => DesktopModelFacts::of($model),
             ];
 
             foreach ($groups as $group) {
@@ -195,7 +196,7 @@ final readonly class CapabilityCatalog
     /**
      * @param array<string, mixed> $row
      *
-     * @return array{id: string, providerId: string, service: string, name: string, available: bool, unavailableReason: string|null, maxOutput?: int}
+     * @return array<string, mixed> the seven fields every client knows, plus the optional facts of {@see DesktopModelFacts}
      */
     private static function toEntry(array $row): array
     {
@@ -220,7 +221,11 @@ final readonly class CapabilityCatalog
             $entry['maxOutput'] = $maxOutput;
         }
 
-        return $entry;
+        // Facts never replace a field above: an older client reads the same
+        // entry it always did.
+        $facts = $row['facts'] ?? [];
+
+        return is_array($facts) ? $entry + $facts : $entry;
     }
 
     /**
