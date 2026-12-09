@@ -3,7 +3,7 @@
     <div
       class="hidden md:flex w-10 h-10 rounded-full items-center justify-center flex-shrink-0 surface-card"
     >
-      <ServiceIcon :service="provider" :size="24" />
+      <ServiceIcon :service="provider ?? ''" :size="24" />
     </div>
     <div class="flex flex-col flex-1 min-w-0 max-w-[min(100%,60rem)] gap-2 md:justify-center">
       <RunSteps
