@@ -735,6 +735,16 @@ Added:
 
 `gemini-nano-banana-2.1` has no `-image` suffix, so `GoogleImageGeneration` also routes `gemini-nano-banana-*` ids to the native Gemini image path. The TTS per-character rate uses the same 25 audio tokens/sec ÷ ~15 chars/sec conversion as the 3.1 preview; the $0.50 / 1M text-input charge is below a millionth of a dollar per character and is not billed separately.
 
+### Nano Banana 3 (2026-12-09)
+
+Checked against Google's [Nano Banana 3 model page](https://aistudio.google.com/docs/models/gemini-nano-banana-3) on 2026-12-09. The id is stable, with no preview suffix.
+
+| BID | Model | `providerId` | Price |
+| --- | ----- | ------------ | ----- |
+| 460 | Nano Banana 3 | `gemini-nano-banana-3` | $0.0336 per 1K image (2K $0.0504, 4K $0.113, 8K $0.3402) |
+
+Google bills $30 per 1M image-output tokens; a 1K image is 1,120 tokens. The row carries the 1K per-image rate, like Nano Banana 2.1. The existing `gemini-nano-banana-*` route in `GoogleImageGeneration` sends it to the native Gemini image path, so no provider code changed. It leads the Google model mix for TEXT2PIC and PIC2PIC; the system defaults are unchanged. BID 453 is skipped because an earlier, unshipped row used it.
+
 ## Retiring a model
 
 Every retirement above needed its own hand-written migration, and three of them existed *only* to clean up models an earlier release had dropped from the catalog while leaving them live in every install. #1515 replaced that with a registry: `ModelCatalog::RETIREMENTS`, applied by `ModelRetirementSeeder` on every deploy.

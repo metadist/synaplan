@@ -3313,6 +3313,29 @@ class ModelCatalog
             ],
         ],
         [
+            'id' => 460,
+            'service' => 'Google',
+            'name' => 'Nano Banana 3',
+            'tag' => 'text2pic',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'gemini-nano-banana-3',
+            'priceIn' => 0,
+            'inUnit' => 'perImage',
+            'priceOut' => 0.0336,
+            'outUnit' => 'perImage',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'Google Nano Banana 3 (gemini-nano-banana-3) - current Gemini image model for generation and editing, with enhanced text rendering and transparent PNG output. 1K image is $0.0336; 2K $0.0504; 4K $0.113; 8K $0.3402.',
+                'pricing_mode' => 'per_image',
+                'mode_prices' => ['output_cost_per_image' => 0.0336],
+                'params' => ['model' => 'gemini-nano-banana-3'],
+                'features' => ['image', 'pic2pic', 'text_rendering'],
+                'meta' => ['max_reference_images' => 14],
+            ],
+        ],
+        [
             // Retired: Google redirects this id to gemini-3.5-flash-lite on
             // 2026-12-01. See ModelCatalog::RETIREMENTS[170]. A chat that
             // still points here follows that successor.

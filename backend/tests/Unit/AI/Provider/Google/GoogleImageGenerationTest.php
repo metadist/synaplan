@@ -6,6 +6,7 @@ namespace App\Tests\Unit\AI\Provider\Google;
 
 use App\AI\Exception\NoImageException;
 use App\AI\Provider\Google\GoogleImageGeneration;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -27,14 +28,24 @@ final class GoogleImageGenerationTest extends TestCase
         self::assertSame(['TEXT', 'IMAGE'], $request['body']['generationConfig']['responseModalities']);
     }
 
-    public function testNanoBananaWithoutTheImageSuffixUsesTheGeminiPath(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function nanoBananaModels(): iterable
+    {
+        yield 'Nano Banana 2.1' => ['gemini-nano-banana-2.1'];
+        yield 'Nano Banana 3' => ['gemini-nano-banana-3'];
+    }
+
+    #[DataProvider('nanoBananaModels')]
+    public function testNanoBananaWithoutTheImageSuffixUsesTheGeminiPath(string $model): void
     {
         $images = new GoogleImageGeneration($this->api([self::json(['candidates' => [['content' => ['parts' => [['inlineData' => ['mimeType' => 'image/png', 'data' => self::PIXEL]]]], 'finishReason' => 'STOP']]])]), new NullLogger());
 
-        $images->generateImage('A red bicycle', ['model' => 'gemini-nano-banana-2.1']);
+        $images->generateImage('A red bicycle', ['model' => $model]);
 
         $request = $this->requests()[0];
-        self::assertStringEndsWith('/models/gemini-nano-banana-2.1:generateContent', $request['url']);
+        self::assertStringEndsWith('/models/'.$model.':generateContent', $request['url']);
         self::assertSame(['TEXT', 'IMAGE'], $request['body']['generationConfig']['responseModalities']);
     }
 
