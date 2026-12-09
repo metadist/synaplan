@@ -1729,6 +1729,16 @@
                 "tab": "ai",
                 "type": "password"
             },
+            "OPENROUTER_API_KEY": {
+                "default": "",
+                "description": "OpenRouter API key — one key for models of many labs; OpenRouter picks the host per request, only among hosts that keep no prompt data. Hosts may be outside the EU. Create it at https://openrouter.ai/settings/keys",
+                "managedBy": "ai-infrastructure",
+                "section": "cloud",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "dbGroup": "SYSTEM_FLAGS",
                 "dbKey": "PLAN_LIMITS_WITHOUT_BILLING",
@@ -2259,6 +2269,7 @@
                             "HUGGINGFACE_API_KEY",
                             "SCALEWAY_API_KEY",
                             "LLMTR_API_KEY",
+                            "OPENROUTER_API_KEY",
                             "GOOGLE_VERTEX_ACCESS_TOKEN"
                         ],
                         "id": "cloud",
@@ -3850,6 +3861,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "OPENROUTER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -5187,6 +5204,12 @@
                 "value": "http://gpu.internal:11434"
             },
             "OPENAI_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
+            "OPENROUTER_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
                 "keySource": "none",
@@ -7359,6 +7382,16 @@
                 "tab": "ai",
                 "type": "password"
             },
+            "OPENROUTER_API_KEY": {
+                "default": "",
+                "description": "OpenRouter API key — one key for models of many labs; OpenRouter picks the host per request, only among hosts that keep no prompt data. Hosts may be outside the EU. Create it at https://openrouter.ai/settings/keys",
+                "managedBy": "ai-infrastructure",
+                "section": "cloud",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "dbGroup": "SYSTEM_FLAGS",
                 "dbKey": "PLAN_LIMITS_WITHOUT_BILLING",
@@ -7889,6 +7922,7 @@
                             "HUGGINGFACE_API_KEY",
                             "SCALEWAY_API_KEY",
                             "LLMTR_API_KEY",
+                            "OPENROUTER_API_KEY",
                             "GOOGLE_VERTEX_ACCESS_TOKEN"
                         ],
                         "id": "cloud",
@@ -9584,6 +9618,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "OPENROUTER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -10829,6 +10869,12 @@
                 "isSet": true,
                 "keySource": "db",
                 "value": "••••••••"
+            },
+            "OPENROUTER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
             },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "isMasked": false,
@@ -12089,6 +12135,12 @@
                 "value": "http://ollama:11434"
             },
             "OPENAI_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
+            "OPENROUTER_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
                 "keySource": "none",
@@ -13424,6 +13476,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "OPENROUTER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -14749,6 +14807,12 @@
                 "value": "http://ollama:11434"
             },
             "OPENAI_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
+            "OPENROUTER_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
                 "keySource": "none",

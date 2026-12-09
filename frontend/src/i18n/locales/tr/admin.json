@@ -1114,6 +1114,10 @@
       "title": "LLMTR API anahtarı",
       "message": "LLMTR'de bir API anahtarı oluşturun ve buraya yapıştırın. Bu, Türkiye'de barındırılan modelleri açar (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Bu modellerin istemleri Türkiye'de işlenir."
     },
+    "openrouter": {
+      "title": "OpenRouter API anahtarı",
+      "message": "OpenRouter'da bir API anahtarı oluşturun ve buraya yapıştırın. Tek bir anahtar birçok laboratuvarın modellerine erişir. Her istek için sunucuyu OpenRouter seçer; Synaplan yalnızca OpenRouter'a göre istem verilerini saklamayan sunuculara izin verir. Sunucular AB dışında olabilir."
+    },
     "huggingface": {
       "title": "HuggingFace API jetonu",
       "message": "HuggingFace ayarlarında bir erişim jetonu oluşturun ve HuggingFace Inference modellerini kullanmak için buraya yapıştırın."

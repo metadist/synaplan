@@ -126,6 +126,12 @@ describe('Provider Flag Utility', () => {
     expect(getProviderIcon('LLMTR')).toBe('mdi:robot-outline')
   })
 
+  it('should return the OpenRouter icon and the world flag, because the host varies', () => {
+    expect(getProviderIcon('OpenRouter')).toBe('simple-icons:openrouter')
+    expect(getProviderIcon('openrouter')).toBe('simple-icons:openrouter')
+    expect(getProviderFlag('OpenRouter')).toBe('circle-flags:un')
+  })
+
   it('should return the French flag for Scaleway', () => {
     expect(getProviderFlag('Scaleway')).toBe('circle-flags:fr')
     expect(getProviderFlag('scaleway')).toBe('circle-flags:fr')

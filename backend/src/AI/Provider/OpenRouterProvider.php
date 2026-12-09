@@ -1,0 +1,183 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\AI\Provider;
+
+use App\AI\Catalog\Attribute\AsAiProvider;
+use App\AI\Catalog\ModelListing;
+use App\AI\Catalog\ProviderBranding;
+use App\AI\Catalog\ProviderCapability;
+use App\AI\Catalog\ProviderDescriptor;
+use App\AI\Catalog\ProviderDialects;
+use App\AI\Catalog\ProviderEndpoint;
+use App\AI\Catalog\ProviderKeyPresentation;
+use App\AI\Catalog\ProviderKeySpec;
+use App\AI\Catalog\ProviderKeyValidation;
+use App\AI\Catalog\ProviderPricing;
+use App\AI\StructuredOutput\StructuredOutputDialect;
+
+/**
+ * OpenRouter — one OpenAI-compatible key in front of many labs and hosts, at
+ * https://openrouter.ai/api/v1.
+ *
+ * Synaplan chooses the task and the model; OpenRouter chooses the host for
+ * that model. Every request therefore carries a routing policy
+ * ({@see routingPolicy()}): only hosts that keep no prompt data, no host that
+ * trains on it, and none above the price cap. Nothing else is sent: no
+ * `HTTP-Referer` or `X-OpenRouter-Title` (they feed OpenRouter's public
+ * rankings), no `user`, no plugin, no `sort`.
+ *
+ * Read live on 2026-12-09 (plan 20261209-model-library, STATUS W1 and OR0):
+ *   - `GET /api/v1/models` answers without a key, so the key is checked
+ *     with `GET /api/v1/key` (401 for a wrong key).
+ *   - The OpenAI PHP client sends the `provider` object; a `max_price` below
+ *     every host is refused with "No endpoints found that satisfy the max
+ *     price for this request".
+ *   - `usage.cost` is the charged amount in US dollars and equals
+ *     `GET /api/v1/generation`'s `total_cost`. The client drops it from
+ *     `toArray()`, so a call costs tokens times the row's price until the
+ *     settled cost is read (a later step).
+ *   - Reasoning streams as `delta.reasoning`; a stream ends with a second
+ *     chunk that repeats `finish_reason` and carries the usage.
+ *
+ * Host, region and price can differ per request, so no row is labelled with
+ * a jurisdiction. LiteLLM prices the upstream lab, not the host that
+ * answered, so it does not price these rows.
+ *
+ * @see https://openrouter.ai/docs/guides/routing/provider-selection
+ * @see https://openrouter.ai/docs/guides/features/zdr
+ */
+#[AsAiProvider]
+class OpenRouterProvider extends AbstractChatCompletionsCloudProvider
+{
+    private const PROVIDER_NAME = 'openrouter';
+    private const BASE_URI = 'https://openrouter.ai/api/v1';
+    private const DEFAULT_CHAT_MODEL = 'openrouter/auto';
+
+    /**
+     * USD per million tokens: no host above it answers. The workspace's price
+     * limit replaces it once administrators can set one.
+     */
+    public const MAX_PRICE_PROMPT = 5.0;
+    public const MAX_PRICE_COMPLETION = 15.0;
+
+    public static function descriptor(): ProviderDescriptor
+    {
+        return new ProviderDescriptor(
+            name: self::PROVIDER_NAME,
+            displayName: 'OpenRouter',
+            capabilities: [ProviderCapability::Chat, ProviderCapability::Vision],
+            endpoints: [ProviderEndpoint::chatCompletions(self::BASE_URI.'/chat/completions')],
+            key: ProviderKeySpec::platform(
+                envVar: 'OPENROUTER_API_KEY',
+                consoleUrl: 'https://openrouter.ai/settings/keys',
+                validation: ProviderKeyValidation::bearer(self::BASE_URI.'/key'),
+                listOrder: 19,
+                // `/key` proves the key and lists no model.
+                modelListing: ModelListing::CredentialsOnly,
+                // No catalog row serves chat yet. Until the rows ship, saving
+                // this key must not end the Synaplan Demo or offer "Use as
+                // default", which would leave the install without a chat model.
+                servesChat: false,
+                fieldDescription: 'OpenRouter API key — one key for models of many labs; OpenRouter picks the host per request, only among hosts that keep no prompt data. Hosts may be outside the EU. Create it at https://openrouter.ai/settings/keys',
+                configSection: ProviderKeyPresentation::SECTION_CLOUD,
+                configOrder: 15,
+            ),
+            dialects: new ProviderDialects(
+                structuredOutput: StructuredOutputDialect::OPENAI_JSON_SCHEMA,
+                // Models differ, so tool use is the row's `tool_use` feature.
+                catalogToolUse: false,
+            ),
+            // The catalog rows and the default bindings come in a later step;
+            // until then this provider is never picked automatically.
+            defaults: null,
+            pricing: ProviderPricing::none(),
+            liveVoiceSessions: null,
+            // The host varies per request: the world flag, as for Hugging Face.
+            branding: new ProviderBranding(icon: 'simple-icons:openrouter', helpKey: self::PROVIDER_NAME),
+        );
+    }
+
+    /**
+     * OpenRouter's `provider` object on every request: hosts with zero data
+     * retention only, no host that may train on the data, and a price cap
+     * in USD per million tokens.
+     *
+     * @return array{zdr: true, data_collection: 'deny', max_price: array{prompt: float, completion: float}}
+     */
+    public static function routingPolicy(): array
+    {
+        return [
+            'zdr' => true,
+            'data_collection' => 'deny',
+            'max_price' => [
+                'prompt' => self::MAX_PRICE_PROMPT,
+                'completion' => self::MAX_PRICE_COMPLETION,
+            ],
+        ];
+    }
+
+    public function getName(): string
+    {
+        return self::PROVIDER_NAME;
+    }
+
+    public function getDisplayName(): string
+    {
+        return 'OpenRouter';
+    }
+
+    public function getDescription(): string
+    {
+        return 'OpenRouter — one key for models of many labs; OpenRouter picks a host that keeps no prompt data.';
+    }
+
+    public function getCapabilities(): array
+    {
+        return ['chat', 'vision'];
+    }
+
+    public function getDefaultModels(): array
+    {
+        return [
+            'chat' => self::DEFAULT_CHAT_MODEL,
+            'vision' => self::DEFAULT_CHAT_MODEL,
+        ];
+    }
+
+    protected function baseUri(): string
+    {
+        return self::BASE_URI;
+    }
+
+    protected function envVarName(): string
+    {
+        return 'OPENROUTER_API_KEY';
+    }
+
+    protected function envVarHint(): string
+    {
+        return 'Create an API key at https://openrouter.ai/settings/keys, then paste it under Admin → AI infrastructure → Providers & keys.';
+    }
+
+    protected function buildChatOptions(array $messages, array $options, bool $stream): array
+    {
+        $request = parent::buildChatOptions($messages, $options, $stream);
+        $request['provider'] = self::routingPolicy();
+
+        return $request;
+    }
+
+    protected function visionRequestOptions(string $model): array
+    {
+        return ['provider' => self::routingPolicy()];
+    }
+
+    protected function streamedReasoning(array $responseArray): ?string
+    {
+        $reasoning = $responseArray['choices'][0]['delta']['reasoning'] ?? null;
+
+        return is_string($reasoning) && '' !== $reasoning ? $reasoning : null;
+    }
+}

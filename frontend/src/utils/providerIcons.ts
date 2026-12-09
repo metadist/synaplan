@@ -65,6 +65,8 @@ export const getProviderIcon = (provider: string): string => {
     return 'simple-icons:scaleway'
   } else if (providerCompact.includes('llmtr')) {
     return 'mdi:robot-outline'
+  } else if (providerLower.includes('openrouter')) {
+    return 'simple-icons:openrouter'
   }
 
   return 'mdi:robot'

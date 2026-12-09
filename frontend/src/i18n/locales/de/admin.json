@@ -1118,6 +1118,10 @@
       "title": "LLMTR-API-Schlüssel",
       "message": "Erstelle einen API-Schlüssel bei LLMTR und füge ihn hier ein. Damit stehen in der Türkei gehostete Modelle bereit (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Prompts für diese Modelle werden in der Türkei verarbeitet."
     },
+    "openrouter": {
+      "title": "OpenRouter-API-Schlüssel",
+      "message": "Erstelle einen API-Schlüssel bei OpenRouter und füge ihn hier ein. Ein Schlüssel erreicht Modelle vieler Anbieter. OpenRouter wählt für jede Anfrage den Host; Synaplan lässt nur Hosts zu, die laut OpenRouter keine Prompt-Daten speichern. Hosts können außerhalb der EU liegen."
+    },
     "huggingface": {
       "title": "HuggingFace-API-Token",
       "message": "Erstelle ein Access-Token in den HuggingFace-Einstellungen und füge es hier ein, um HuggingFace-Inference-Modelle zu nutzen."
