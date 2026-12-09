@@ -169,7 +169,14 @@ const loadSharedFolders = async () => {
     const items = await iamApi.listSharedWithMe('knowledge_folder')
     sharedFolders.value = items
       .filter((item) => item.id !== '')
-      .map((item) => ({ name: item.name, value: `shared:${item.id}` }))
+      .map((item) => ({
+        name: folderLabel(
+          item.name,
+          typeof item.meta?.label === 'string' ? item.meta.label : null,
+          t('common.folder')
+        ),
+        value: `shared:${item.id}`,
+      }))
   } catch {
     sharedFolders.value = []
   }

@@ -2326,13 +2326,15 @@ const formatDate = (dateString: string): string => {
   return formatRelativeTime(new Date(dateString))
 }
 
+/** Folder names do not follow the file search: load them on open and after a link moves a file. */
+const loadFileFolders = async () => {
+  fileFolders.value = await getFileGroups().catch((): FileGroup[] => [])
+}
+
 const loadAvailableFiles = async () => {
   loadingAvailableFiles.value = true
   try {
-    ;[availableFiles.value, fileFolders.value] = await Promise.all([
-      promptsApi.getAvailableFiles(availableFilesSearch.value),
-      getFileGroups().catch((): FileGroup[] => []),
-    ])
+    availableFiles.value = await promptsApi.getAvailableFiles(availableFilesSearch.value)
   } catch (err: unknown) {
     console.error('Failed to load available files:', err)
     availableFiles.value = []
@@ -2357,7 +2359,7 @@ const handleLinkFile = async (messageId: number) => {
       success(t('config.taskPrompts.fileLinkSuccess', { count: result.chunksLinked }))
     }
 
-    await Promise.all([loadPromptFiles(), loadAvailableFiles()])
+    await Promise.all([loadPromptFiles(), loadAvailableFiles(), loadFileFolders()])
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : 'Failed to link file'
     showError(errorMessage)
@@ -2370,7 +2372,13 @@ watch(locale, () => {
 
 onMounted(() => {
   cleanupGuard = setupNavigationGuard()
-  Promise.all([loadAIModels(), loadPrompts(), loadAvailableFiles(), loadSavedTasks()]).then(() => {
+  Promise.all([
+    loadAIModels(),
+    loadPrompts(),
+    loadAvailableFiles(),
+    loadFileFolders(),
+    loadSavedTasks(),
+  ]).then(() => {
     const urlParams = new URLSearchParams(window.location.search)
     const topicParam = urlParams.get('topic')
     if (topicParam) {

@@ -294,7 +294,7 @@
                       class="w-4 h-4 shrink-0"
                     />
                     <span class="text-sm font-medium flex-1 text-left truncate">{{
-                      folderNameOf(folder.name)
+                      folderNameOf(folder.name, folder)
                     }}</span>
                     <span
                       v-if="folder.pending"
@@ -346,7 +346,9 @@
           <div class="mb-5">
             <div class="flex flex-col sm:flex-row sm:items-center gap-3">
               <h2 class="text-xl font-semibold txt-primary shrink-0">
-                {{ openFolder ? folderNameOf(openFolder) : $t('files.yourFiles') }}
+                {{
+                  openFolder ? folderNameOf(openFolder, openSharedFolder) : $t('files.yourFiles')
+                }}
               </h2>
               <div class="flex-1 flex items-center gap-2 sm:gap-3">
                 <div class="relative flex-1">
@@ -755,7 +757,7 @@
                             : 'txt-primary group-hover/f:text-[var(--brand)]'
                         "
                       >
-                        {{ folderNameOf(folder.name) }}
+                        {{ folderNameOf(folder.name, folder) }}
                       </span>
                       <span
                         v-if="folder.pending"
@@ -1023,7 +1025,7 @@
                 class="w-4 h-4 text-[var(--brand)] shrink-0"
               />
               <span class="text-sm font-medium txt-primary truncate">{{
-                folderNameOf(openFolder)
+                folderNameOf(openFolder, openSharedFolder)
               }}</span>
               <SharedResourceBanner
                 v-if="openSharedFolder"
@@ -1455,7 +1457,7 @@ type DisplayedFolder = {
 
 /** §4.8 #2: start a new chat with this knowledge folder preselected. */
 async function useFolderInChat(folder: DisplayedFolder | string): Promise<void> {
-  const name = typeof folder === 'string' ? folder : folder.name
+  const name = typeof folder === 'string' ? folderNameOf(folder) : folderNameOf(folder.name, folder)
   const key =
     typeof folder === 'string'
       ? folder
@@ -1515,6 +1517,7 @@ const matchingGroupCounts = ref<Map<string, number> | null>(null)
 const sharedFolders = ref<
   Array<{
     name: string
+    label: string | null
     count: number
     shared: true
     ownerName: string
@@ -1533,7 +1536,7 @@ const openFolderShare = (folderName: string) => {
   const ownerId = authStore.user?.id
   if (!ownerId) return
   iamShareResourceId.value = `${ownerId}:${folderName}`
-  iamShareName.value = folderName
+  iamShareName.value = folderNameOf(folderName)
   iamShareOpen.value = true
 }
 
@@ -1546,6 +1549,7 @@ const loadSharedFolders = async () => {
     const items = await iamApi.listSharedWithMe('knowledge_folder')
     sharedFolders.value = items.map((item) => ({
       name: item.name,
+      label: typeof item.meta?.label === 'string' ? item.meta.label : null,
       count: Number(item.meta?.fileCount ?? 0),
       shared: true as const,
       ownerName: item.ownerName ?? '',
@@ -1610,6 +1614,7 @@ const displayedFolders = computed<DisplayedFolder[]>(() => {
     .map((name) => ({ name, count: 0, pending: true }))
   const shared: DisplayedFolder[] = sharedFolders.value.map((folder) => ({
     name: folder.name,
+    label: folder.label,
     count: folder.count,
     pending: false,
     shared: true,
@@ -1621,9 +1626,20 @@ const displayedFolders = computed<DisplayedFolder[]>(() => {
   return [...real, ...pending, ...shared]
 })
 
-/** Filtered and pending folders carry no label; the server's folder list has them all. */
-const folderNameOf = (key: string): string =>
-  folderLabel(key, fileGroups.value.find((group) => group.name === key)?.label, t('common.folder'))
+/**
+ * Filtered and pending folders carry no label, so it comes from the server's
+ * folder list. A shared folder brings its owner's label: the same key in the
+ * viewer's own list would be a different folder.
+ */
+const folderNameOf = (
+  key: string,
+  folder?: Pick<DisplayedFolder, 'shared' | 'label'> | null
+): string =>
+  folderLabel(
+    key,
+    folder?.shared ? folder.label : fileGroups.value.find((group) => group.name === key)?.label,
+    t('common.folder')
+  )
 
 const listingNarrowed = computed(
   () => searchQuery.value.trim() !== '' || activeFilterCount.value > 0
@@ -2549,12 +2565,14 @@ const removePendingFolder = (name: string) => {
 const confirmDeleteFolder = async () => {
   const folder = folderToDelete.value
   if (!folder || isDeletingFolder.value) return
+  // Taken now: once the folder is gone, the folder list no longer has its label.
+  const name = folderNameOf(folder.name)
 
   // Pending (empty, local-only) folder — nothing on the server to delete.
   if (folder.pending) {
     removePendingFolder(folder.name)
     if (openFolder.value === folder.name) exitFolder()
-    showSuccess(t('files.folderEmptyDeleted', { folder: folderNameOf(folder.name) }))
+    showSuccess(t('files.folderEmptyDeleted', { folder: name }))
     isDeleteFolderOpen.value = false
     folderToDelete.value = null
     return
@@ -2578,20 +2596,18 @@ const confirmDeleteFolder = async () => {
     if (storageWidget.value) await storageWidget.value.refresh()
 
     if (fileGroups.value.some((group) => group.name === folder.name)) {
-      showError(t('files.deleteFolderFailed', { folder: folder.name }))
+      showError(t('files.deleteFolderFailed', { folder: name }))
       return
     }
 
     if (result.deleted_files === 0) {
-      showSuccess(t('files.folderEmptyDeleted', { folder: folderNameOf(folder.name) }))
+      showSuccess(t('files.folderEmptyDeleted', { folder: name }))
     } else {
-      showSuccess(
-        t('files.folderDeleted', { folder: folderNameOf(folder.name), count: result.deleted_files })
-      )
+      showSuccess(t('files.folderDeleted', { folder: name, count: result.deleted_files }))
     }
   } catch (error) {
     console.error('Folder delete error:', error)
-    showError(t('files.deleteFolderFailed', { folder: folder.name }))
+    showError(t('files.deleteFolderFailed', { folder: name }))
   } finally {
     isDeletingFolder.value = false
     isDeleteFolderOpen.value = false
