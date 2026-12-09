@@ -257,7 +257,7 @@
 
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-1.5">
-                          <span class="text-sm font-medium truncate">{{ prompt.name }}</span>
+                          <span class="text-sm font-medium truncate">{{ topicTitle(prompt) }}</span>
 
                           <!-- Inline mini-badges (always visible) -->
                           <span
@@ -277,13 +277,7 @@
                           </span>
                         </div>
                         <p
-                          v-if="viewDensity === 'detailed' && prompt.shortDescription"
-                          class="text-[11px] txt-secondary line-clamp-1 mt-0.5"
-                        >
-                          {{ prompt.shortDescription }}
-                        </p>
-                        <p
-                          v-else-if="viewDensity === 'detailed'"
+                          v-if="viewDensity === 'detailed'"
                           class="text-[10px] txt-secondary font-mono truncate mt-0.5"
                         >
                           {{ prompt.topic }}
@@ -343,7 +337,7 @@
         >
           <option :value="null" disabled>{{ $t('config.taskPrompts.selectPlaceholder') }}</option>
           <option v-for="prompt in filteredPrompts" :key="prompt.id" :value="prompt.id">
-            {{ prompt.name }}
+            {{ topicTitle(prompt) }}
           </option>
         </select>
       </aside>
@@ -370,7 +364,7 @@
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
                 <h3 class="text-lg font-semibold txt-primary truncate">
-                  {{ currentPrompt.name }}
+                  {{ topicTitle(currentPrompt) }}
                 </h3>
                 <span
                   v-if="currentPrompt.isDefault && !currentPrompt.isUserOverride"
@@ -862,12 +856,12 @@
                     <div class="flex-1 min-w-0">
                       <p class="text-sm font-medium txt-primary truncate">{{ file.fileName }}</p>
                       <p class="text-xs txt-secondary">
-                        {{ $t('config.taskPrompts.chunksCount', { n: file.chunks }) }}
-                        <template v-if="file.currentGroupKey !== 'DEFAULT'">
+                        {{ $t('config.taskPrompts.chunksCount', { n: file.chunks }, file.chunks) }}
+                        <template v-if="file.currentGroupKey.toUpperCase() !== 'DEFAULT'">
                           ·
                           {{
                             $t('config.taskPrompts.currentlyLinkedTo', {
-                              key: file.currentGroupKey,
+                              name: folderNameOf(file.currentGroupKey),
                             })
                           }}
                         </template>
@@ -1196,13 +1190,15 @@
                 <div class="flex-1 min-w-0">
                   <p class="txt-primary font-medium truncate">{{ file.fileName }}</p>
                   <p class="txt-secondary text-[10px]">
-                    {{ $t('config.taskPrompts.chunksCount', { n: file.chunks }) }}
+                    {{ $t('config.taskPrompts.chunksCount', { n: file.chunks }, file.chunks) }}
                     <span
                       v-if="file.currentGroupKey"
                       class="ml-1 text-amber-600 dark:text-amber-400"
                     >
                       ({{
-                        $t('config.taskPrompts.currentlyUsedIn', { key: file.currentGroupKey })
+                        $t('config.taskPrompts.currentlyUsedIn', {
+                          name: folderNameOf(file.currentGroupKey),
+                        })
                       }})
                     </span>
                   </p>
@@ -1284,6 +1280,9 @@ import {
 import { configApi } from '@/services/api/configApi'
 import type { AIModel, Capability } from '@/types/ai-models'
 import { resolveModelIdForSave } from '@/utils/aiModelDefaults'
+import { folderLabel } from '@/utils/folderLabel'
+import { topicIcon, topicTitle } from '@/utils/topicDisplay'
+import { getFileGroups, type FileGroup } from '@/services/filesService'
 import {
   type InternetSearchMode,
   internetModeFromMetadata,
@@ -1684,6 +1683,14 @@ const promptFiles = ref<PromptFile[]>([])
 const availableFiles = ref<AvailableFile[]>([])
 const availableFilesSearch = ref('')
 const loadingAvailableFiles = ref(false)
+const fileFolders = ref<FileGroup[]>([])
+/** A file's folder by what it is called, never by its key (TASKPROMPT:…). */
+const folderNameOf = (key: string): string =>
+  folderLabel(
+    key,
+    fileFolders.value.find((folder) => folder.name === key)?.label,
+    t('common.folder')
+  )
 
 const allModels = ref<Partial<Record<Capability, AIModel[]>>>({})
 const loadingModels = ref(false)
@@ -1776,7 +1783,7 @@ const filteredNewPromptFiles = computed(() => {
   return availableFiles.value.filter(
     (file) =>
       file.fileName.toLowerCase().includes(search) ||
-      (file.currentGroupKey && file.currentGroupKey.toLowerCase().includes(search))
+      (file.currentGroupKey && folderNameOf(file.currentGroupKey).toLowerCase().includes(search))
   )
 })
 
@@ -1788,38 +1795,6 @@ const markdownTools = [
   { icon: 'heroicons:list-bullet', label: 'List', before: '- ', after: '' },
   { icon: 'heroicons:link', label: 'Link', before: '[', after: '](url)' },
 ]
-
-/**
- * Map a topic slug to a heroicon. Falls back to a generic chat icon.
- * Topics get distinct visuals so the list scans well at a glance.
- */
-function topicIcon(topic: string): string {
-  const t = topic.toLowerCase()
-  if (t.includes('image')) return 'heroicons:photo'
-  if (t.includes('video')) return 'heroicons:film'
-  if (t.includes('audio') || t.includes('sound') || t.includes('voice')) {
-    return 'heroicons:musical-note'
-  }
-  if (t.includes('code') || t.includes('coding') || t.includes('dev')) {
-    return 'heroicons:code-bracket-square'
-  }
-  if (t.includes('office') || t.includes('excel') || t.includes('word') || t.includes('ppt')) {
-    return 'heroicons:table-cells'
-  }
-  if (t.includes('summary') || t.includes('docsummary') || t.includes('summarize')) {
-    return 'heroicons:document-arrow-down'
-  }
-  if (t.includes('search') || t.includes('rag') || t.includes('knowledge')) {
-    return 'heroicons:magnifying-glass-circle'
-  }
-  if (t.includes('mail') || t.includes('email')) return 'heroicons:envelope'
-  if (t.includes('translate') || t.includes('language')) return 'heroicons:language'
-  if (t.startsWith('w_')) return 'heroicons:rectangle-group'
-  if (t.includes('chat') || t === 'general') {
-    return 'heroicons:chat-bubble-left-right'
-  }
-  return 'heroicons:sparkles'
-}
 
 const { hasUnsavedChanges, saveChanges, discardChanges, setupNavigationGuard } = useUnsavedChanges(
   formData,
@@ -2351,6 +2326,11 @@ const formatDate = (dateString: string): string => {
   return formatRelativeTime(new Date(dateString))
 }
 
+/** Folder names do not follow the file search: load them on open and after a link moves a file. */
+const loadFileFolders = async () => {
+  fileFolders.value = await getFileGroups().catch((): FileGroup[] => [])
+}
+
 const loadAvailableFiles = async () => {
   loadingAvailableFiles.value = true
   try {
@@ -2379,7 +2359,7 @@ const handleLinkFile = async (messageId: number) => {
       success(t('config.taskPrompts.fileLinkSuccess', { count: result.chunksLinked }))
     }
 
-    await Promise.all([loadPromptFiles(), loadAvailableFiles()])
+    await Promise.all([loadPromptFiles(), loadAvailableFiles(), loadFileFolders()])
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : 'Failed to link file'
     showError(errorMessage)
@@ -2392,7 +2372,13 @@ watch(locale, () => {
 
 onMounted(() => {
   cleanupGuard = setupNavigationGuard()
-  Promise.all([loadAIModels(), loadPrompts(), loadAvailableFiles(), loadSavedTasks()]).then(() => {
+  Promise.all([
+    loadAIModels(),
+    loadPrompts(),
+    loadAvailableFiles(),
+    loadFileFolders(),
+    loadSavedTasks(),
+  ]).then(() => {
     const urlParams = new URLSearchParams(window.location.search)
     const topicParam = urlParams.get('topic')
     if (topicParam) {

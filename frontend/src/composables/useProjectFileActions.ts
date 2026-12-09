@@ -10,9 +10,9 @@ import { downloadFile } from '@/services/filesService'
 type CreateKind = 'document' | 'sheet' | 'slides'
 
 /**
- * What a person does with one file of a project beyond moving it: download
- * it, delete it (a mail asks about its attachments), and start a chat that
- * makes a new file.
+ * What a person does with the files of a project beyond moving them: download
+ * one, delete one (a mail asks about its attachments) or a selection, and
+ * start a chat that makes a new file.
  */
 export function useProjectFileActions(projectId: () => string, files: ProjectFiles) {
   const { t } = useI18n()
@@ -62,6 +62,20 @@ export function useProjectFileActions(projectId: () => string, files: ProjectFil
     await files.remove(ids)
   }
 
+  /** A selection is deleted after one question; attachments that were not picked stay. */
+  async function removeMany(fileIds: number[]): Promise<void> {
+    if (fileIds.length === 1) return remove(fileIds[0])
+    if (fileIds.length === 0) return
+    const ok = await confirm({
+      title: t('projects.files.removeManyTitle', fileIds.length),
+      message: t('projects.files.removeManyMessage', fileIds.length),
+      confirmText: t('projects.files.remove'),
+      cancelText: t('common.cancel'),
+      danger: true,
+    })
+    if (ok) await files.remove(fileIds)
+  }
+
   /** A new chat in the project with the sentence started; what it makes lands under Files. */
   async function createWithAi(kind: CreateKind): Promise<void> {
     try {
@@ -78,5 +92,5 @@ export function useProjectFileActions(projectId: () => string, files: ProjectFil
     }
   }
 
-  return { download, remove, createWithAi }
+  return { download, remove, removeMany, createWithAi }
 }

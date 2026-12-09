@@ -7,6 +7,7 @@ import {
   groupFiles,
   groupNames,
   mailSender,
+  mailSentAt,
   previewKindOf,
 } from '@/utils/projectFiles'
 import { projectFile } from './fixtures'
@@ -97,5 +98,25 @@ describe('projectFiles helpers', () => {
         projectFile({ group: 'Bank' }),
       ])
     ).toBe('Bank')
+  })
+})
+
+describe('mailSentAt', () => {
+  it('reads the date the server writes into a mail head', () => {
+    expect(mailSentAt('2026-12-08 10:05 UTC')?.toISOString()).toBe('2026-12-08T10:05:00.000Z')
+  })
+
+  it('answers null for anything else, so the row keeps its own date', () => {
+    for (const value of [
+      null,
+      undefined,
+      '',
+      '2026-12-08 10:05',
+      'Mon, 8 Dec 2026 10:05:00 +0000',
+      '2026-02-30 10:00 UTC',
+      '2026-12-08 24:00 UTC',
+    ]) {
+      expect(mailSentAt(value)).toBeNull()
+    }
   })
 })

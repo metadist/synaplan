@@ -364,10 +364,10 @@
       "toolUseBadge": "Araçlar",
       "toolUseTooltip": "Bu model bir konuşma sırasında araçları (fonksiyonları) çağırabilir.",
       "capabilities": {
-        "sort": "Mesaj Sıralama",
+        "sort": "Konu seçme",
         "chat": "Sohbet / Genel AI",
         "mem": "Hafıza Çıkarımı",
-        "vectorize": "Gömme / Vektörleştirme",
+        "vectorize": "Dosyaları aranabilir yapma",
         "pic2text": "Görü (Görsel → Metin)",
         "text2pic": "Görsel Oluşturma (Metin → Görsel)",
         "pic2pic": "Görsel Düzenleme (Görsel → Görsel)",
@@ -375,7 +375,7 @@
         "img2vid": "Video Animasyonu (Görsel → Video)",
         "sound2text": "Konuşmadan Metne",
         "text2sound": "Metinden Konuşmaya",
-        "analyze": "Dosya Analizi",
+        "analyze": "Belgeleri okuma",
         "rerank": "Yeniden sıralama"
       },
       "admin": {
@@ -531,7 +531,10 @@
       "loading": "Konular yükleniyor…",
       "loadFailed": "Konular yüklenemedi. Yeniden deneyin.",
       "noPromptsMatch": "Aramanızla eşleşen konu yok.",
-      "workingLanguageHint": "Konular arayüz dilinizde gösterilir. Oluşturduğunuz konular yalnızca bu dilde görünür."
+      "workingLanguageHint": "Konular arayüz dilinizde gösterilir. Oluşturduğunuz konular yalnızca bu dilde görünür.",
+      "chunksCount": "{n} bölüm",
+      "currentlyLinkedTo": "Bağlı olduğu yer: {name}",
+      "currentlyUsedIn": "Kullanıldığı yer: {name}"
     },
     "routing": {
       "title": "Yönlendirme",

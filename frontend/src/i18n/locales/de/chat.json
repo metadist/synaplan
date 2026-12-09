@@ -1430,6 +1430,8 @@
       "downloadFailed": "Die Datei konnte nicht heruntergeladen werden.",
       "remove": "Löschen",
       "removeTitle": "Datei löschen?",
+      "removeManyTitle": "Eine Datei löschen? | {n} Dateien löschen?",
+      "removeManyMessage": "Eine Datei wird gelöscht. Die Chats in diesem Projekt können sie dann nicht mehr nutzen. | {n} Dateien werden gelöscht. Die Chats in diesem Projekt können sie dann nicht mehr nutzen.",
       "removeMessage": "„{name}“ wird gelöscht. Die Chats in diesem Projekt können sie dann nicht mehr nutzen.",
       "removeMailMessage": "Diese Mail hat einen Anhang im Projekt. Auch löschen? | Diese Mail hat {n} Anhänge im Projekt. Auch löschen?",
       "removeMailOnly": "Nur die Mail löschen",

@@ -11,7 +11,8 @@ and a CI run are entries here, not chat messages.
 | 2026-10-23 | §0 | — | ticked | owner interview: D1–D15 all as proposed (D1 option A — "agent"); UP1 and UP6 start now, beside rows 21 and 22 |
 | 2026-11-09 | UP6, UP7 | [#3053](https://github.com/metadist/synaplan/pull/3053) | merged | as A0 and A1 of `2026-archive/20261109-assistants-are-agents/`; the docs in this repository followed in [#3214](https://github.com/metadist/synaplan/pull/3214). The D8 rail regroup was left out of A1 and is still open |
 | 2026-12-09 | UP1 | [#3574](https://github.com/metadist/synaplan/pull/3574) | merged | a tour ends when its page is left: `useTour().endPageTour()`, called from a `router.afterEach` that `TourHost` registers and removes, closes a running tour and stops an automatic start that is still waiting for the account or its targets. A navigation that a guard stopped or a newer one replaced keeps the tour. People's search fits 320 px. `WidgetList.vue` is not rendered anywhere since [#2352](https://github.com/metadist/synaplan/pull/2352), so it is left as it is; the live Chat widgets page fits 320 px (walk below) |
-| 2026-12-09 | UP2 | the UP2 pull request | in review | `--status-info-{muted,text}` in light and dark and `.status-pill` with five modifiers (D10), on the widget chips and session cards, Statistics (phone, plan status, both budget bars), the cost pills, Apps "Connected" / "Needs attention" and the System status state, version and tier badges. Brand counters (tab bar, "N models") take `--on-brand` ink; the red error texts and links in API keys and Desktop, which had no dark variant, use the house error copy; the watermark is 0.035 in dark and 0.025 under OLED (D15). Gates: `rawColorLedger.json` (D11, 544 uses in 102 files, the paired house error copy not counted) and the `@ci` `contrast.spec.ts` (D12); the walk's audit moved to `frontend/tests/e2e/helpers/contrastAudit.ts` |
+| 2026-12-09 | UP2 | [#3576](https://github.com/metadist/synaplan/pull/3576) | merged | `--status-info-{muted,text}` in light and dark and `.status-pill` with five modifiers (D10), on the widget chips and session cards, Statistics (phone, plan status, both budget bars), the cost pills, Apps "Connected" / "Needs attention" and the System status state, version and tier badges. Brand counters (tab bar, "N models") take `--on-brand` ink; the red error texts and links in API keys and Desktop, which had no dark variant, use the house error copy; the watermark is 0.035 in dark and 0.025 under OLED (D15). Gates: `rawColorLedger.json` (D11, 544 uses in 102 files, the paired house error copy not counted) and the `@ci` `contrast.spec.ts` (D12); the walk's audit moved to `frontend/tests/e2e/helpers/contrastAudit.ts` |
+| 2026-12-09 | UP4 | the UP4 pull request | in review | The file list rows carry `group_label` and the folder list `label` (OpenAPI `FileListItem`, `FileListPage`, `FileGroupList`), from `KnowledgeFolderLabels` with one query per owner kind per page: `TASKPROMPT:agent:{slug}` takes the agent's name, `TASKPROMPT:{topic}` the widget's when exactly one widget answers with it and the topic's description otherwise, `WIDGET:{id}` the widget's; an owner that is gone gives null and the screen says "Folder". D13 said null for plain folders too; a folder a person named keeps its own name as its label instead, so `group_label ?? "Folder"` holds everywhere. The Library tiles, file links, heading, breadcrumb, upload target, move menu and the chat's knowledge picker show names; the topic editor titles a topic by its description and says "Linked to: {name}" and "{n} passages"; purposes in plain words and "Email"; `files.introCta` was unused and is gone. Five locales |
 
 ## Baselines
 
@@ -73,6 +74,38 @@ Review follow-up: the audit keys an approximate row apart from an exact one
 with the same colours (a spec case fails with the old key), each page waits
 for content that renders only once its data is in, and a lone `text-red-600`
 or `dark:text-red-400` counts on the ledger; only the adjacent pair does not.
+
+### 2026-12-09 — J-UP-6 (UP4)
+
+Dev stack on `main` `3f2e81f04` plus the UP4 branch, `admin@synaplan.com`,
+headless Chromium 1440 × 900 and 320 × 760, video attached to the UP4 pull
+request. The walk creates a topic, a widget that answers with it and one file
+in the topic's folder, and deletes all three at the end. **Before** is the
+same walk against `main`'s frontend.
+
+1. Library: the folder tile, the file's folder link and the open folder's
+   heading read the widget's name; no `TASKPROMPT:` text on the page. The
+   folder opens 1.7 s after the page shows (findability, ten seconds).
+   **Before:** tile, link and heading read `TASKPROMPT:walk-folder-…`.
+2. AI settings → Topics: the list and the editor title name the topic by its
+   description. **Before:** "(custom) walk-folder-… - Questions at the front
+   desk …". The knowledge tab counts passages ("0 passages"). **Before:**
+   "0 chunks · Currently linked to: default" — the lowercase `default` the
+   backend sends slipped past the check for `DEFAULT`.
+3. AI settings → Default models: "Choosing a topic", "Making files
+   searchable", "Reading documents". Apps: the category reads "Email".
+4. 320 px: the folder link truncates and keeps the widget's name in its
+   title; no sideways scroll.
+
+15 checks, none failed (before: 13 failed). The dev stack does not vectorize
+the walk's upload, so "Linked to: {name}" and "1 passage" are proven in
+`folder-names.spec.ts` on the test stack, from a second topic's knowledge tab.
+
+Review follow-up: a shared folder takes its owner's label from the share card
+(`meta.label`), never the viewer's own folder list, where the same key can be
+another folder; the delete toasts keep the name they had before the list
+refreshed; the topic editor loads folder names once and after a link, not on
+every search keystroke.
 
 ### 2026-12-09 — J-UP-4 and 320 px (UP1)
 

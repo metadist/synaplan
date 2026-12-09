@@ -174,7 +174,6 @@
     "tabSearch": "Search",
     "tabVectors": "Vectors",
     "intro": "Files marked Searchable by AI can be used in chats and agents.",
-    "introCta": "Add files to your sources…",
     "useInChat": "Use in chat",
     "startedChatWithFolder": "Started a new chat with {folder}.",
     "startChatFailed": "Could not start a new chat. Nothing was opened.",
