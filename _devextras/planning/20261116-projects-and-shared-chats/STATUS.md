@@ -35,6 +35,7 @@ to them.
 | PJ54 | merged, walked | #3513 | The mockup of the project page per release. The owner ticked the tabs of §0 #137 on 2026-12-07; #158 is still ☐. See "2026-12-07 — PJ54" below. |
 | PJ52 | merged | #3514, #3516 | The Files tab: drop anywhere, groups, preview. Gates G30 and G32. #3516 fixed the tab bar on phones. See "2026-12-07 — PJ52" below. |
 | "Web page" out of "Create with AI" | merged | #3531 | Owner's word, 2026-12-08: the entry goes for now, because the chat makes no web page as a file. It comes back with the made `.html` file (`03` line 1187). See "2026-12-08 — Web page entry" below. |
+| Loop first | plan | — | Owner, 2026-12-09: lane B before PJ53; PJ76–PJ79 are new. See "2026-12-09 — The loop comes first" below. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
@@ -2248,3 +2249,48 @@ counter in the container: 300 rows, sum 48,000, the totals line left out.
 - **Counts by a condition the block does not list** (three columns, a
   range of numbers) are not computed. The rule tells the model to count
   from a whole file and say so, or to say that it cannot.
+
+## 2026-12-09 — The loop comes first
+
+Decided with the owner on 2026-12-09. Plan only; no product code.
+
+- **Why.** Finding 5 of the G33 walk has two faces: 14 of 20 passages from
+  one long report, and "there is no such file" for a table the search did
+  not return. The idea of the handoff (every file gets a place among the
+  20 passages) does not hold for a project of up to 500 files. The owner's
+  answer: the chat goes over the files itself, as the loop already can
+  (`knowledge_search` in the project's folder, `list_files`,
+  `read_document`).
+- **What stood in the way** (read in the code on `main` @ `3f2e81f04`):
+  `LOOP.ENABLED` is 0; `ChatLoopGate::decide` keeps a turn off the loop
+  when the message has files and when the provider is not flagged
+  `nativeToolRouting` (Anthropic and Groq are; OpenAI and Google hand
+  their calls back but are listed in
+  `ToolCallingCapability::HAND_OFF_ONLY`); `read_document` hands out no
+  counts.
+- **The owner's word.** Every provider (#165), messages with files (#166),
+  the server's counts first and the model's own computing later (#167), on
+  for good with no switch (#168), cost is no gate (#169), and all of it
+  before PJ53 (#164).
+- **New steps.** PJ76–PJ79 in `04_sprints.md`; PJ79 takes the place of
+  PJ11.
+- **Finding 7, decided the same day:** the language of group names and
+  "Read:" lines comes from the files. Not built yet.
+- **Not decided here.** §0 #13 ("Keep going"), #20 and #31 still wait for
+  their steps (PJ8, PJ10, PJ9).
+
+## 2026-12-09 — The loop has no cost limit of its own
+
+Owner, 2026-12-09, after #3578. Plan only.
+
+- **The word.** Nothing blocks the loop and the person sets nothing for
+  it. When the monthly budget is used up it stops and says so. That is
+  all.
+- **What it changes.** §0 #170 replaces #12 (the share per answer, default
+  10 %, chosen in Settings → Chat) and corrects #169, which still named
+  that limit. On `main` @ `b310d92af` the share lives in
+  `ChatRunCostLimit`, `MonthlyChatRunBudget`, `ChatRunCostGuard` and
+  `ChatRunLimitController`.
+- **New step.** PJ80, before PJ10 and PJ79.
+- **Stays.** Circle detection and Stop (#15), and that everyone pays for
+  their own use (#160).

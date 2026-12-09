@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Integration\Plug;
+namespace App\Tests\Plugin\SerperSearch;
 
 use App\Plug\PlugKeyStore;
 use App\Plug\WebSearch\WebSearchQuery;
 use App\Repository\ConfigRepository;
 use App\Service\Security\EncryptionService;
+use App\Tests\Plugin\PluginTree;
 use PHPUnit\Framework\TestCase;
 use Plugin\SerperSearch\Plug\SerperSearchAdapter;
 use Plugin\SerperSearch\Plug\SerperSearchResultMapper;
@@ -18,7 +19,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 /**
  * Contract coverage for the serper_search reference plugin. Lives in the core
  * suite (not the plugin dir) so it runs identically in the dev container and in
- * CI; the plugin classes autoload via the PSR-4 registration in tests/bootstrap.
+ * CI; the plugin classes autoload via the PSR-4 registration in tests/bootstrap,
+ * and the fixture is read from the plugin directory the kernel uses.
  */
 final class SerperSearchAdapterTest extends TestCase
 {
@@ -78,29 +80,18 @@ final class SerperSearchAdapterTest extends TestCase
      */
     private function fixture(): array
     {
-        $path = $this->pluginDir().'/backend/tests/fixtures/serper-search.json';
+        $path = PluginTree::directory().'/serper_search/backend/tests/fixtures/serper-search.json';
 
         return json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    private function pluginDir(): string
-    {
-        foreach (array_filter([getenv('PLUGINS_DIR') ?: null, '/plugins', \dirname(__DIR__, 3).'/plugins']) as $dir) {
-            if (is_dir($dir.'/serper_search')) {
-                return $dir.'/serper_search';
-            }
-        }
-
-        self::fail('serper_search plugin directory not found');
     }
 
     private function keyStore(?string $key): PlugKeyStore
     {
         // A real store wired to resolve the plugin key from its env slot, so the
         // plugin-provider support path (pluginProviders => ['serper']) is exercised.
-        $configRepository = $this->createMock(ConfigRepository::class);
+        $configRepository = $this->createStub(ConfigRepository::class);
         $configRepository->method('getValue')->willReturn(null);
-        $encryption = $this->createMock(EncryptionService::class);
+        $encryption = $this->createStub(EncryptionService::class);
         $encryption->method('encrypt')->willReturnArgument(0);
 
         return new PlugKeyStore(

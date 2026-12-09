@@ -91,13 +91,14 @@
                         ],
                         "max_output_tokens": 4096,
                         "model": "gpt-4o",
+                        "prompt_cache_key": "chat-5",
                         "store": false,
                         "temperature": 0.7
                     },
-                    "body_sha1": "1379dece1e7e7d5ea3458420edd763d0d7555469",
+                    "body_sha1": "c7dc2c3f8df579e830a48e7823b96356b42ce405",
                     "headers": [
                         "Authorization: Bearer <secret>",
-                        "Content-Length: 174",
+                        "Content-Length: 202",
                         "Content-Type: application/json",
                         "Host: api.openai.com"
                     ],
@@ -228,14 +229,15 @@
                         ],
                         "max_output_tokens": 4096,
                         "model": "gpt-4o",
+                        "prompt_cache_key": "chat-5",
                         "store": false,
                         "stream": true,
                         "temperature": 0.7
                     },
-                    "body_sha1": "823bd900d39bfe80e05b7606c43332a299d82776",
+                    "body_sha1": "d170c80cc6917ba1f28493c0652256b4de8a1e49",
                     "headers": [
                         "Authorization: Bearer <secret>",
-                        "Content-Length: 176",
+                        "Content-Length: 204",
                         "Content-Type: application/json",
                         "Host: api.openai.com"
                     ],
@@ -2116,14 +2118,15 @@
                         ],
                         "max_output_tokens": 4096,
                         "model": "gpt-4o",
+                        "prompt_cache_key": "chat-5",
                         "store": false,
                         "stream": true,
                         "temperature": 0.7
                     },
-                    "body_sha1": "ced15401f34cab4ce322dd0fa8eda7400bf5eadb",
+                    "body_sha1": "4fa277ab2397fc7d5bf7355090843533d1a41a48",
                     "headers": [
                         "Authorization: Bearer <secret>",
-                        "Content-Length: 175",
+                        "Content-Length: 203",
                         "Content-Type: application/json",
                         "Host: api.openai.com"
                     ],

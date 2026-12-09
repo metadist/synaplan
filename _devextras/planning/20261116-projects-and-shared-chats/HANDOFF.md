@@ -1,8 +1,9 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-08. Section 0 is the current state and wins over the
-German header below, which is from 2026-12-07: the next step is no longer
-PJ53 but finding 5 of the G33 walk (section 0, "Next, in this order").**
+**Last updated 2026-12-09. Section 0 is the current state and wins over
+everything below it. The next step is PJ8 (the run card): the owner put
+the loop before the switch-on of projects (section 0, "Update
+2026-12-09").**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -33,6 +34,32 @@ zweiter Durchgang). Danach
 This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
+
+### Update 2026-12-09 — the loop comes first
+
+The owner's word of 2026-12-09 (§0 #164–#169). It wins over "Next, in this
+order" below where they differ.
+
+- **Finding 5 is closed by the loop, not by a fix on the classic path.**
+  Nothing is built for it there.
+- **Order now:** PJ8 → PJ9 → PJ76 (every provider) → PJ77 (messages with
+  files) → PJ78 (the server's counts in `read_document`) → PJ80 (no cost limit of
+  its own) → PJ10 → PJ79
+  (on for good, flag removed). Briefs: `04_sprints.md`, "Lane B,
+  2026-12-09". Then PJ53.
+- **Beside it:** finding 7 (group names and "Read:" lines in the language
+  of the files, not of the account; where groups exist, their language
+  stays; no schema change; owner, 2026-12-09) and finding 8, each its own
+  pull request.
+- **No switch.** Once on, the loop has no setting for a person or an
+  admin. Until PJ79 `LOOP.ENABLED` stays 0.
+- **Cost is not a gate** (#169), **and the loop has no limit of its own**
+  (#170): no share per answer, no setting. Only the monthly budget stops a
+  run, which then says so. PJ80 removes the share.
+- **Watch:** with every provider on the loop, a model that calls no tools
+  works through a tool protocol in text. Only the model's own reply is
+  ever parsed for a call, never a file, a page or a tool result. PJ76 and
+  PJ77 get the second pass.
 
 ### Done on 2026-12-08
 
@@ -1066,7 +1093,8 @@ den neuen Lauf aus diesen Notizen.
   Projekte, nicht das Widget; das Chat-Modell für alles; Notizen mit sichtbarem
   "Conversation summarized"; Dateien per ID im ganzen Chat; Rückfragekarte mit Optionen
   und freiem Text; gemeinsame Chats mit mehreren Schreibenden; keine persönlichen
-  Erinnerungen in gemeinsamen Chats; Apps standardmäßig aus; Push aufs Telefon.
+  Erinnerungen in gemeinsamen Chats; Apps standardmäßig an (§0 #43, geändert
+  2026-12-08); Push aufs Telefon.
   Freigegeben am 2026-11-19: #21–#25, #63, #66, #68–#73. Am 2026-11-26: #54 (in
   Projekt-Chats nur Projekt-Memory, persönliche Memories aus), #74–#82, #84–#86
   (Board, Vorschläge statt Schreiben aus Mails, Mail nur nach "Senden" aus dem eigenen

@@ -7,7 +7,7 @@ measurements). This file logs S3 on.
 | ---- | ----- | ------------ | -------------- |
 | S3 | planned | | |
 | S4 decisions | #1–#4 and #6 approved 2026-12-03; #5 and #7 open; pass-through decided (S7) | – | – |
-| S4.1 | in review | [#3430](https://github.com/metadist/synaplan/pull/3430) | – |
+| S4.1 | merged 2026-12-04 | [#3430](https://github.com/metadist/synaplan/pull/3430) | – |
 | S4.2 | planned (#3 approved) | | – |
 | S4.3 | planned, after the connection hub merged | | – |
 | S4.4 | planned (#2 approved) | | – |
@@ -115,9 +115,9 @@ measurements). This file logs S3 on.
   folder links into link cards (`responseParser`). Planner variance stays:
   now and then it answers a named connection from chat alone.
 
-## Open housekeeping
+## Housekeeping
 
-- `ROADMAP.md` and the planning `README.md`: register this folder (row 50,
-  §3 line, a decision-log entry).
-- `20261016-out-of-process-plugins/STATUS.md`: OP-S1 and OP13 "moved to
-  `20261202-mcp-tool-calls/` S4".
+- 2026-12-08 — Registered in [`ROADMAP.md`](../ROADMAP.md) as row 51 (row
+  50 had gone to AgentMemory), with a decision line.
+- 2026-12-08 — `20261016-out-of-process-plugins/STATUS.md` marks OP-S1 and
+  OP13 as moved to S4 here.

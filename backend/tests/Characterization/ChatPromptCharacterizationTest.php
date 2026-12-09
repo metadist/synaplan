@@ -33,6 +33,7 @@ use App\Service\Message\Routing\RoutingToolset;
 use App\Service\ModelConfigService;
 use App\Service\Prompt\PromptService;
 use App\Service\Prompt\TimeContextBuilder;
+use App\Service\Prompt\TurnContextBlock;
 use App\Service\RAG\VectorSearchService;
 use App\Service\RateLimitService;
 use App\Tests\Characterization\Support\CleanupSnapshot;
@@ -91,6 +92,8 @@ final class ChatPromptCharacterizationTest extends TestCase
 
     private int $chatCalls = 0;
     private int $streamCalls = 0;
+
+    private MockClock $clock;
 
     protected function setUp(): void
     {
@@ -186,7 +189,7 @@ final class ChatPromptCharacterizationTest extends TestCase
             $this->createMock(DocumentGeneratorService::class),
             $this->createMock(DocumentImageReferenceResolver::class),
             $this->createMock(DocumentImageCatalog::class),
-            new TimeContextBuilder(new MockClock(new \DateTimeImmutable('2026-06-17 19:05:00', new \DateTimeZone('UTC')))),
+            new TimeContextBuilder($this->clock = new MockClock(new \DateTimeImmutable('2026-06-17 19:05:00', new \DateTimeZone('UTC')))),
             new KnowledgeContextFormatter(),
             $this->createMock(\App\Service\Vision\VisionModelResolver::class),
             $this->createMock(\App\Service\Digest\DigestSearchService::class),
@@ -220,6 +223,46 @@ final class ChatPromptCharacterizationTest extends TestCase
 
         self::assertContains('handoff_mediamaker', $actual['routing_handoff']['tool_names']);
         CleanupSnapshot::assertSame(self::STREAMING_SNAPSHOT, $actual, 'streaming chat prompt');
+    }
+
+    /**
+     * What the layout is for: a follow-up a minute later, with other
+     * memories, knowledge and web results, sends the same system prompt and
+     * replays the earlier turn as it was stored. A provider cache then
+     * serves everything up to the new question.
+     */
+    public function testAFollowUpSendsTheSamePrefixAsTheTurnBefore(): void
+    {
+        foreach (['assembleStreaming', 'assembleBuffered'] as $assemble) {
+            $this->clock->modify('2026-06-17 19:05:00');
+            $first = $this->{$assemble}($this->spec('What did we decide about the office move?', memories: [[
+                'id' => 42, 'key' => 'city', 'value' => 'The office is in Münster.', 'score' => 0.91,
+            ]], classification: ['rag_group_key' => 'notes'], rag: [[
+                'file_name' => 'move.md', 'chunk_text' => 'The office moves in July.', 'score' => 0.77,
+                'chunk_id' => 'c1', 'file_id' => 3, 'group_key' => 'notes', 'start_line' => 1, 'end_line' => 2,
+            ]]))['messages'];
+
+            $this->clock->modify('+1 minute');
+            $second = $this->{$assemble}($this->spec('Is that still the plan?', thread: [
+                $this->message('What did we decide about the office move?', 'IN', 90),
+                $this->message('It moves in July.', 'OUT', 91),
+            ], options: ['search_results' => [
+                'query' => 'office move',
+                'results' => [['title' => 'News', 'url' => 'https://example.com/news', 'description' => 'Still July.']],
+            ]]))['messages'];
+
+            self::assertIsArray($first);
+            self::assertIsArray($second);
+            self::assertSame($first[0], $second[0], $assemble.': the system prompt does not move from turn to turn');
+            self::assertStringNotContainsString('21:0', (string) $second[0]['content'], $assemble.': no clock in the system prompt');
+            self::assertSame('What did we decide about the office move?', $second[1]['content'], $assemble.': the earlier turn is replayed without its turn context');
+            self::assertSame('It moves in July.', $second[2]['content']);
+            $current = (string) $second[3]['content'];
+            self::assertStringStartsWith(TurnContextBlock::OPEN, $current);
+            self::assertStringContainsString('21:06', $current, $assemble.': the clock rides with the new question');
+            self::assertStringContainsString('https://example.com/news', $current);
+            self::assertStringNotContainsString('Münster', $current, $assemble.': memories are looked up per question');
+        }
     }
 
     /**

@@ -393,6 +393,12 @@ make test
 make audit
 ```
 
+The bundled plugins are inside this gate. For a change under `plugins/`,
+`make ci-local` runs php-cs-fixer, PHPStan and PHPUnit (`backend/tests/Plugin/`)
+on their PHP, and ESLint, Prettier and the locale parity test on their
+JavaScript, as CI does. [`plugins/README.md`](../plugins/README.md#checks-and-tests)
+names the CI job for each check.
+
 ---
 
 ## Backend (PHP/Symfony)
