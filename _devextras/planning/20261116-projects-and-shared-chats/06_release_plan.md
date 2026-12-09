@@ -49,9 +49,11 @@ Five rules:
 | **Flags on** | `PROJECTS.ENABLED`, `FILES.MAIL_ENABLED` | `PROJECTS.BOARD_ENABLED`, then `PROJECTS.CALENDAR_FEED_ENABLED` and `PROJECTS.EXPORT_ENABLED` | `PROJECTS.SHARING_ENABLED` | one per step |
 | **Gate** | G24–G33 | G14–G17, G20, G22, G23, G34–G37, the numbers of §0 #129 | G12, G21, G38–G40, G42 | G18, G43 and one gate per connector |
 
-Beside the releases runs lane B, the chat that works as long as it needs
-(PJ7c, PJ8–PJ11, gates G1–G7). No release waits for it and it waits for no
-release (§0 #157).
+Lane B is the chat that works as long as it needs (PJ8–PJ11 and
+PJ76–PJ79, gates G2–G7; PJ7c stays parked). Since 2026-12-09 it comes
+first: PJ53 waits for it, because the loop is what closes finding 5 of the
+G33 walk (§0 #164). Order: PJ8 → PJ9 → PJ76 → PJ77 → PJ78 → PJ10 → PJ79,
+which takes the place of PJ11. Findings 7 and 8 are built beside it.
 
 ## 3. What this page changes
 
