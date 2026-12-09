@@ -717,4 +717,18 @@ echo ""
 write_boot_status "web-starting" "Starting the web server"
 install_split_worker_pools
 start_watchdog
+
+# Test mode: FrankenPHP only reads the OPcache file cache, it never writes it.
+# With JIT off (see the test block above), PHP writes compiled scripts to the
+# file cache, and in thread-safe PHP the first writes of a process race
+# (php/php-src#25910): two worker threads storing their first script at the
+# same moment can kill FrankenPHP with SIGSEGV (exit 139) before it serves a
+# request. The console commands above are single-threaded and keep filling
+# the cache, so FrankenPHP still loads warm scripts from it. Production runs
+# with JIT on, where PHP never writes the file cache.
+if [ "${APP_ENV:-prod}" = "test" ]; then
+    echo "opcache.file_cache_read_only = 1" >> /usr/local/etc/php/conf.d/99-synaplan-test.ini
+    echo "🧪 APP_ENV=test → OPcache file cache read-only for FrankenPHP"
+fi
+
 exec frankenphp run --config /etc/caddy/Caddyfile
