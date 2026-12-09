@@ -19,7 +19,7 @@
         <span>{{ tab.label }}</span>
         <span
           v-if="tab.badge != null && tab.badge > 0"
-          class="inline-flex items-center justify-center min-w-[1.125rem] h-[1.125rem] px-1 rounded-full text-[10px] font-bold bg-[var(--brand)] text-white"
+          class="inline-flex items-center justify-center min-w-[1.125rem] h-[1.125rem] px-1 rounded-full text-[10px] font-bold bg-[var(--brand)] text-[var(--on-brand)]"
         >
           {{ tab.badge }}
         </span>
@@ -46,7 +46,7 @@
           <span class="truncate">{{ activeTab?.label }}</span>
           <span
             v-if="activeTab?.badge != null && activeTab.badge > 0"
-            class="inline-flex items-center justify-center min-w-[1.125rem] h-[1.125rem] px-1 rounded-full text-[10px] font-bold bg-[var(--brand)] text-white"
+            class="inline-flex items-center justify-center min-w-[1.125rem] h-[1.125rem] px-1 rounded-full text-[10px] font-bold bg-[var(--brand)] text-[var(--on-brand)]"
           >
             {{ activeTab.badge }}
           </span>
@@ -78,7 +78,7 @@
           <span class="flex-1 text-left">{{ tab.label }}</span>
           <span
             v-if="tab.badge != null && tab.badge > 0"
-            class="inline-flex items-center justify-center min-w-[1.125rem] h-[1.125rem] px-1 rounded-full text-[10px] font-bold bg-[var(--brand)] text-white"
+            class="inline-flex items-center justify-center min-w-[1.125rem] h-[1.125rem] px-1 rounded-full text-[10px] font-bold bg-[var(--brand)] text-[var(--on-brand)]"
           >
             {{ tab.badge }}
           </span>

@@ -8,7 +8,7 @@
           </h3>
           <span
             v-if="compute.reachable && tierLabel"
-            class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--status-info)] text-white shadow-sm"
+            class="status-pill status-pill--info"
             data-testid="compute-tier-badge"
           >
             {{ tierLabel }}
@@ -17,10 +17,7 @@
         <p class="txt-secondary text-sm" data-testid="compute-state-line">{{ stateLine }}</p>
       </div>
       <span
-        :class="[
-          'px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wide whitespace-nowrap flex-shrink-0',
-          statusClass,
-        ]"
+        :class="['status-pill uppercase tracking-wide flex-shrink-0', statusClass]"
         data-testid="compute-status-pill"
       >
         {{ statusLabel }}
@@ -165,11 +162,9 @@ const statusLabel = computed(() => {
 
 const statusClass = computed(() => {
   if (!props.compute.enabled) {
-    return 'bg-[var(--status-neutral)] text-white shadow-sm'
+    return 'status-pill--neutral'
   }
-  return props.compute.reachable
-    ? 'bg-[var(--status-success)] text-white shadow-sm'
-    : 'bg-[var(--status-error)] text-white shadow-sm'
+  return props.compute.reachable ? 'status-pill--success' : 'status-pill--error'
 })
 
 const capacityPct = computed(() => {

@@ -139,9 +139,9 @@
       data-testid="alert-error"
     >
       <ExclamationTriangleIcon class="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
-      <p class="flex-1 text-red-500 text-sm font-medium">{{ error }}</p>
+      <p class="flex-1 text-sm font-medium text-red-600 dark:text-red-400">{{ error }}</p>
       <button
-        class="text-red-500 hover:text-red-600 text-sm font-medium underline"
+        class="text-sm font-medium underline text-red-600 dark:text-red-400 hover:opacity-80"
         data-testid="btn-alert-retry"
         @click="loadAll"
       >
