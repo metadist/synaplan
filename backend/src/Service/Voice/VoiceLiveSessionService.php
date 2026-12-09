@@ -766,7 +766,7 @@ final readonly class VoiceLiveSessionService
         $found = $this->messages->findChatHistory((int) $user->getId(), $chatId, 20, 24000);
         foreach (array_reverse($found) as $message) {
             $who = 'IN' === $message->getDirection() ? 'User' : 'Assistant';
-            $lines[] = $who.': '.trim($message->getText());
+            $lines[] = VoiceLiveInstructions::line($who, $message->getText());
         }
 
         return implode("\n", $lines);
