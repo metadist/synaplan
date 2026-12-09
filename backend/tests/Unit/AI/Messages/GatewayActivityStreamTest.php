@@ -14,6 +14,7 @@ use App\AI\Messages\Tools\GatewayToolLoop;
 use App\AI\Messages\Tools\NativeToolRegistry;
 use App\AI\Messages\Tools\WebFetchTool;
 use App\AI\Messages\Tools\WebSearchTool;
+use App\Entity\Approval;
 use App\Entity\McpServerConfig;
 use App\Entity\User;
 use App\Repository\McpServerConfigRepository;
@@ -22,6 +23,11 @@ use App\Service\Mcp\McpToolRegistry;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
 use App\Service\Tool\Execution\ToolLimits;
+use App\Service\Tool\Policy\PolicyOutcome;
+use App\Service\Tool\SideEffect;
+use App\Service\Tool\ToolDescriptor;
+use App\Service\Tool\ToolExecutionGate;
+use App\Service\Tool\ToolSource;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -47,6 +53,13 @@ final class GatewayActivityStreamTest extends TestCase
         'message_delta',
         'message_stop',
     ];
+
+    /**
+     * What the last turn sent to the provider, one body per request.
+     *
+     * @var list<array<string, mixed>>
+     */
+    private array $sent = [];
 
     public function testAClientThatDidNotAskGetsTheStreamItAlwaysGot(): void
     {
@@ -198,6 +211,62 @@ final class GatewayActivityStreamTest extends TestCase
         ], $this->activity($limited));
     }
 
+    public function testACallThatWaitsForAnApprovalEndsNotOkAndTheModelIsToldOfTheRequest(): void
+    {
+        $search = $this->createMock(WebSearchTool::class);
+        $search->expects(self::never())->method('execute');
+        $approval = $this->createStub(Approval::class);
+        $approval->method('getId')->willReturn(41);
+        $call = [['id' => 'toolu_a', 'name' => 'web_search', 'input' => ['query' => 'current Node LTS']]];
+
+        $told = $this->streamTurn(
+            $this->loop($search, gate: $this->gate(PolicyOutcome::Approve, $approval)),
+            $this->nativeSnapshot('web_search'),
+            [$call],
+            true,
+        );
+        $toldResult = $this->toolResults();
+
+        self::assertSame([
+            ['type' => 'synaplan_activity', 'tool' => 'web_search', 'phase' => 'start', 'detail' => 'current Node LTS'],
+            ['type' => 'synaplan_activity', 'tool' => 'web_search', 'phase' => 'end', 'ok' => false],
+        ], $this->activity($told));
+        // The model is answered as before: a request was created, and that is no error.
+        self::assertSame([
+            ['type' => 'tool_result', 'tool_use_id' => 'toolu_a', 'content' => 'requires approval; request #41 created'],
+        ], $toldResult);
+
+        $unasked = $this->streamTurn(
+            $this->loop($search, gate: $this->gate(PolicyOutcome::Approve, $approval)),
+            $this->nativeSnapshot('web_search'),
+            [$call],
+            null,
+        );
+        self::assertSame($toldResult, $this->toolResults(), 'asking for the events does not change what the model reads');
+        self::assertSame($unasked, $this->withoutActivity($told));
+    }
+
+    public function testACallTheGateRefusesEndsNotOk(): void
+    {
+        $search = $this->createMock(WebSearchTool::class);
+        $search->expects(self::never())->method('execute');
+
+        $told = $this->streamTurn(
+            $this->loop($search, gate: $this->gate(PolicyOutcome::Block, refusal: 'An administrator has turned this off.')),
+            $this->nativeSnapshot('web_search'),
+            [[['id' => 'toolu_r', 'name' => 'web_search', 'input' => ['query' => 'current Node LTS']]]],
+            true,
+        );
+
+        self::assertSame([
+            ['type' => 'synaplan_activity', 'tool' => 'web_search', 'phase' => 'start', 'detail' => 'current Node LTS'],
+            ['type' => 'synaplan_activity', 'tool' => 'web_search', 'phase' => 'end', 'ok' => false],
+        ], $this->activity($told));
+        self::assertSame([
+            ['type' => 'tool_result', 'tool_use_id' => 'toolu_r', 'content' => 'An administrator has turned this off.', 'is_error' => true],
+        ], $this->toolResults());
+    }
+
     public function testACallPastTheLimitOfATurnIsAnnouncedAndEndsNotOk(): void
     {
         $server = new McpServerConfig();
@@ -320,9 +389,11 @@ final class GatewayActivityStreamTest extends TestCase
         $user->method('getId')->willReturn(5);
 
         $calls = 0;
+        $this->sent = [];
         $translator = $this->createStub(MessagesTranslatorInterface::class);
         $translator->method('stream')->willReturnCallback(
             function (array $body, array $context, callable $emit) use (&$calls, $rounds): MessagesUsage {
+                $this->sent[] = $body;
                 $round = $rounds[$calls] ?? null;
                 ++$calls;
                 if (null !== $round) {
@@ -371,6 +442,7 @@ final class GatewayActivityStreamTest extends TestCase
         ?McpServerConfigRepository $servers = null,
         ?McpClient $client = null,
         bool $allowed = true,
+        ?ToolExecutionGate $gate = null,
     ): GatewayToolLoop {
         $rateLimits = $this->createStub(RateLimitService::class);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => $allowed, 'remaining' => 10, 'limit' => 100]);
@@ -385,11 +457,49 @@ final class GatewayActivityStreamTest extends TestCase
                     $webFetch ?? $this->createStub(WebFetchTool::class),
                 ),
                 $this->createStub(AnalyzeImageTool::class),
+                $gate,
             ),
             $this->config(),
             $rateLimits,
             new NullLogger(),
         );
+    }
+
+    /**
+     * A gate that answers every call the same way.
+     */
+    private function gate(PolicyOutcome $outcome, ?Approval $approval = null, ?string $refusal = null): ToolExecutionGate
+    {
+        $gate = $this->createStub(ToolExecutionGate::class);
+        $gate->method('inspect')->willReturn([
+            'outcome' => $outcome,
+            'descriptor' => new ToolDescriptor('web_search', 'web_search', '', [], SideEffect::Read, ToolSource::Builtin, 5),
+            'approval' => $approval,
+            'refusal' => $refusal,
+        ]);
+
+        return $gate;
+    }
+
+    /**
+     * The tool results the model was given after the first round.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function toolResults(): array
+    {
+        $messages = $this->sent[1]['messages'] ?? [];
+        self::assertIsArray($messages);
+        $last = end($messages);
+        self::assertIsArray($last);
+        self::assertSame('user', $last['role'] ?? null);
+        $content = $last['content'] ?? null;
+        self::assertIsArray($content);
+
+        return array_values(array_filter(
+            $content,
+            static fn (mixed $block): bool => \is_array($block) && 'tool_result' === ($block['type'] ?? null),
+        ));
     }
 
     private function config(): MessagesGatewayConfig

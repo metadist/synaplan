@@ -146,7 +146,7 @@ final class MessagesEventEmitter
      * @param string      $tool   the name a client is told ({@see Tools\GatewayToolActivity})
      * @param string      $phase  `start` or `end`
      * @param string|null $detail on `start`: what the call is about
-     * @param bool|null   $ok     on `end`: false when the call returned an error
+     * @param bool|null   $ok     on `end`: true only when the tool ran and returned a result
      */
     public function emitActivity(string $tool, string $phase, ?string $detail = null, ?bool $ok = null): void
     {

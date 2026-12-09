@@ -65,16 +65,32 @@ final readonly class GatewayOwnedTools
             }
             $entry = $dispatch[$name] ?? null;
 
-            $activity?->started($entry, $arguments);
+            if (null === $activity) {
+                $results[] = $this->one($owned, (string) ($block['id'] ?? ''), $name, $arguments, $entry, $user, $pages, $assistant, $afterRun);
+
+                continue;
+            }
+
+            // The call reports back only when the tool itself ran. A stop at
+            // the gate (an approval to wait for, a refusal) answers the model
+            // with a block and runs nothing, and the approval block is no error.
+            $ran = false;
+            $report = static function () use (&$ran, $afterRun): void {
+                $ran = true;
+                if (null !== $afterRun) {
+                    $afterRun();
+                }
+            };
+            $activity->started($entry, $arguments);
             try {
-                $result = $this->one($owned, (string) ($block['id'] ?? ''), $name, $arguments, $entry, $user, $pages, $assistant, $afterRun);
+                $result = $this->one($owned, (string) ($block['id'] ?? ''), $name, $arguments, $entry, $user, $pages, $assistant, $report);
             } catch (\Throwable $e) {
                 // A call that was announced is also closed, whatever ends it.
-                $activity?->ended($entry, false);
+                $activity->ended($entry, false);
 
                 throw $e;
             }
-            $activity?->ended($entry, true !== ($result['is_error'] ?? false));
+            $activity->ended($entry, $ran && true !== ($result['is_error'] ?? false));
             $results[] = $result;
         }
 
