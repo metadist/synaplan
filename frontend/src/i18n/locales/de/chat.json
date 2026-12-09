@@ -77,6 +77,47 @@
     "sendNeedsChat": "Diese Nachricht wurde nicht gesendet. Der Chat konnte nicht gestartet werden. Versuch es noch einmal.",
     "stillGenerating": "Antwortet noch",
     "answerReady": "Antwort fertig",
+    "run": {
+      "working": "Arbeitet",
+      "needsYou": "Wartet auf dich",
+      "stop": "Stopp",
+      "stopping": "Wird gestoppt …",
+      "stopFailed": "Der Lauf konnte nicht gestoppt werden. Versuch es noch einmal.",
+      "summarized": "Unterhaltung zusammengefasst",
+      "plan": "Plan",
+      "noPlan": "Für diesen Lauf gibt es keinen Plan zum Anzeigen.",
+      "steps": "Schritte: {count}",
+      "planState": {
+        "pending": "Offen",
+        "in_progress": "In Arbeit",
+        "done": "Erledigt"
+      },
+      "duration": {
+        "seconds": "{count} Sek.",
+        "minutes": "{count} Min."
+      },
+      "end": {
+        "completed": "{duration} gearbeitet",
+        "stopped": "Nach {duration} gestoppt",
+        "budget_used": "Monatsbudget nach {duration} aufgebraucht",
+        "failed": "Nach {duration} vorzeitig beendet"
+      },
+      "activity": {
+        "thinking": "Denkt nach",
+        "wrapUp": "Schreibt das Ergebnis",
+        "web_search": "Sucht im Web",
+        "web_fetch": "Liest eine Seite",
+        "knowledge_search": "Durchsucht deine Dateien",
+        "read_document": "Liest eine Datei",
+        "list_files": "Sieht deine Dateien durch",
+        "analyze_image": "Sieht sich ein Bild an",
+        "code_execution": "Führt Code aus",
+        "conversation_search": "Durchsucht diesen Chat",
+        "update_plan": "Aktualisiert den Plan",
+        "ask_user": "Bereitet eine Frage vor",
+        "tool": "Nutzt ein Werkzeug"
+      }
+    },
     "listOrigin": {
       "web": "Chat",
       "whatsapp": "WhatsApp",

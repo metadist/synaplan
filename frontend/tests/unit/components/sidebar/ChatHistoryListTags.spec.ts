@@ -33,6 +33,14 @@ vi.mock('@/stores/chats', () => ({
   }),
 }))
 
+vi.mock('@/stores/chatRuns', () => ({
+  useChatRunsStore: () => ({
+    working: new Set<number>(),
+    needsYou: new Set<number>(),
+    watchMarks: vi.fn(),
+  }),
+}))
+
 vi.mock('@/services/api/nativeHaptics', () => ({
   triggerHapticImpact: vi.fn(),
 }))
