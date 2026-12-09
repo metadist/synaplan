@@ -187,14 +187,21 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
         $this->runWorker();
         self::assertSame([self::WRITE], $this->calls->getArrayCopy(), 'nothing runs while it waits');
 
+        $taskApproval = $this->approvalOf($run);
         $this->decide((int) $step->metadata['approval_id'], 'approve');
+        $this->decide($taskApproval, 'approve');
         $this->runWorker();
 
-        self::assertSame([self::WRITE, self::WRITE], $this->calls->getArrayCopy());
+        self::assertSame([self::WRITE, self::WRITE, self::READ], $this->calls->getArrayCopy());
         self::assertSame(Approval::STATUS_EXECUTED, $this->approvalStatus((int) $step->metadata['approval_id']));
-        // The worker gets the command once more, as after a retry.
-        static::getContainer()->get(MessageBusInterface::class)->dispatch(new Envelope(new ResumeApprovalCommand((int) $step->metadata['approval_id']), [new ReceivedStamp(self::QUEUE)]));
-        self::assertCount(2, $this->calls, 'an approval runs its call once');
+        self::assertSame(Approval::STATUS_EXECUTED, $this->approvalStatus($taskApproval));
+        self::assertSame(SavedTaskRun::STATUS_COMPLETED, $this->em->find(SavedTaskRun::class, $run->getId())?->getStatus());
+        // The worker gets each command once more, as after a retry.
+        foreach ([(int) $step->metadata['approval_id'], $taskApproval] as $approval) {
+            static::getContainer()->get(MessageBusInterface::class)->dispatch(new Envelope(new ResumeApprovalCommand($approval), [new ReceivedStamp(self::QUEUE)]));
+        }
+        $this->runWorker();
+        self::assertCount(3, $this->calls, 'an approval runs its call once');
     }
 
     public function testABlockSetAfterTheApprovalStillHolds(): void
