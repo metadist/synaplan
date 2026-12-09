@@ -15,6 +15,7 @@ use App\AI\Library\ListingFetcher;
 use App\AI\Library\ListingValues;
 use App\AI\Library\ModelLabs;
 use App\AI\Library\ModelSource;
+use App\AI\Library\ModelSourceUnavailableException;
 use App\AI\Library\ProviderConnection;
 use App\AI\Library\SourceListing;
 use App\AI\Library\SourceListingCache;
@@ -23,6 +24,10 @@ use App\AI\Library\SourceListingCache;
  * OpenRouter's public lists (01 §2.2, W1): `/models` for the models and
  * `/endpoints/zdr` for the hosts that keep no prompt data. Neither needs a
  * key. `/models/{id}/endpoints` gives every host of one model.
+ *
+ * A host keeps no prompt data only when the zero-retention list says so
+ * without `safety_retention`: such a host keeps prompts for a while for
+ * abuse checks.
  *
  * Never listed: routers (a price of -1), moving `~` aliases, models whose
  * output is not text only, and models without a price. `:free` variants are
@@ -72,8 +77,8 @@ final readonly class OpenRouterModelSource implements ModelSource
         return $this->cache->hosts(self::ID, $providerId, function () use ($providerId): array {
             $body = $this->fetcher->getJson(self::BASE_URI.'/models/'.$providerId.'/endpoints');
             $endpoints = is_array($body['data'] ?? null) ? ($body['data']['endpoints'] ?? null) : null;
-            if (!is_array($endpoints)) {
-                return [];
+            if (!is_array($endpoints) || !array_is_list($endpoints)) {
+                throw new ModelSourceUnavailableException('openrouter.ai answered without the hosts of '.$providerId);
             }
 
             // The zero-retention hosts come from the listing; without one,
@@ -111,11 +116,18 @@ final readonly class OpenRouterModelSource implements ModelSource
                 $listed[] = $model;
             }
         }
+        if ([] === $listed && [] !== $models) {
+            throw ModelSourceUnavailableException::noUsableRows('openrouter.ai', count($models));
+        }
 
         return $listed;
     }
 
     /**
+     * Only endpoints that keep nothing count. An endpoint with
+     * `safety_retention` keeps prompts for a while for abuse checks, and one
+     * without the flag is not known to keep nothing.
+     *
      * @param list<array<string, mixed>> $endpoints
      *
      * @return array<string, list<ListedHost>> model id => its zero-retention hosts
@@ -124,6 +136,9 @@ final readonly class OpenRouterModelSource implements ModelSource
     {
         $byModel = [];
         foreach ($endpoints as $endpoint) {
+            if (false !== ($endpoint['safety_retention'] ?? null)) {
+                continue;
+            }
             $modelId = $endpoint['model_id'] ?? null;
             $host = self::host($endpoint, true);
             if (is_string($modelId) && null !== $host) {

@@ -24,7 +24,7 @@ Checks Passed is green and Copilot has reviewed its head; the owner merges.
 | Step | State | PR | Notes |
 | ---- | ----- | -- | ----- |
 | ML0 | in review | [#3630](https://github.com/metadist/synaplan/pull/3630) | Runtime rows from 1,000,000 (migration), catalog ids 10,000–99,999, legacy band up to 460; the seeder warns when a catalog id is held by another model. Green, Copilot without comments |
-| ML1 | in review | `feat/model-sources` | `App\AI\Library`: the port, three readers and the test source, the listing cache; parser tests on trimmed W1–W3 reads. Live read below |
+| ML1 | in review | [#3633](https://github.com/metadist/synaplan/pull/3633) | `App\AI\Library`: the port, three readers and the test source, the listing cache; parser tests on trimmed W1–W3 reads. Live read below |
 | ML2 | not started | — | Waits for §0 #11–#13 |
 | ML3 | not started | — | Waits for ML2 and §0 #14–#16 |
 | ML4 | not started | — | Waits for ML3 and §0 #17–#18 |
@@ -255,19 +255,23 @@ Counts only.
 
 | Source | Listed | Groups | Reads images | Tools | Zero retention | Free | Long-context tier | Expiry date |
 | ------ | ------ | ------ | ------------ | ----- | -------------- | ---- | ----------------- | ----------- |
-| OpenRouter | 423 | 315 | 306 | 382 | 239 | 12 | 76 | 18 |
+| OpenRouter | 423 | 315 | 306 | 382 | 214 | 12 | 76 | 18 |
 | TensorX | 12 (one of them `vectorize`) | 12 | 6 | 11 | 12 | 0 | 0 | 0 |
 | Hugging Face | 425 pinned hosts | 102 | 249 | 387 | not stated | 0 | 0 | 0 |
 
 OpenRouter leaves out routers, `~` aliases and models whose output is not
 text only (475 → 423). TensorX leaves out the two speech models (no price).
-`hosts('qwen/qwen4-35b-a3b')` on OpenRouter: 12 hosts, 8 of them on the
-zero-retention list.
+Zero retention counts only endpoints without `safety_retention`: 239
+models have an endpoint on the zero-retention list, 25 of them only
+endpoints that keep prompts for abuse checks. `hosts('qwen/qwen4-35b-a3b')`
+on OpenRouter: 12 hosts, 8 of them on the zero-retention list (read before
+the Safety Retention rule).
 
 **Correction to W1 and 00 #15.** The zero-retention list names 370 model
 ids, but 125 of them are image, embedding, speech or rerank models that
-`/api/v1/models` does not list. With zero retention required, OpenRouter
-offers 239 of the 423 listed models, not 370 of 475.
+`/api/v1/models` does not list, and 40 ids have only endpoints with Safety
+Retention. With zero retention required, OpenRouter offers 214 of the 423
+listed models, not 370 of 475.
 
 ## Deviations from the plan
 

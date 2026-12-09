@@ -33,7 +33,12 @@ final readonly class ListingFetcher
             throw new ModelSourceUnavailableException(sprintf('%s answered without a model list', self::host($url)));
         }
 
-        return array_values(array_filter($data, 'is_array'));
+        $rows = array_values(array_filter($data, 'is_array'));
+        if ([] === $rows && [] !== $data) {
+            throw ModelSourceUnavailableException::noUsableRows(self::host($url), count($data));
+        }
+
+        return $rows;
     }
 
     /**

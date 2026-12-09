@@ -13,6 +13,7 @@ use App\AI\Library\ListingFetcher;
 use App\AI\Library\ListingValues;
 use App\AI\Library\ModelLabs;
 use App\AI\Library\ModelSource;
+use App\AI\Library\ModelSourceUnavailableException;
 use App\AI\Library\ProviderConnection;
 use App\AI\Library\SourceListing;
 use App\AI\Library\SourceListingCache;
@@ -86,9 +87,13 @@ final readonly class HuggingFaceModelSource implements ModelSource
      */
     private function read(): array
     {
+        $items = $this->fetcher->getList(self::MODELS_URL);
         $listed = [];
-        foreach ($this->fetcher->getList(self::MODELS_URL) as $item) {
+        foreach ($items as $item) {
             array_push($listed, ...self::models($item));
+        }
+        if ([] === $listed && [] !== $items) {
+            throw ModelSourceUnavailableException::noUsableRows('router.huggingface.co', count($items));
         }
 
         return $listed;

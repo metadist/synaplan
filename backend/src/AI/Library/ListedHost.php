@@ -27,7 +27,11 @@ final readonly class ListedHost
         /** Percent over the last day, when the source reports it. */
         public ?float $uptimeDay,
         public bool $live,
-        /** True when the source lists this host as keeping no prompt data; null when it does not say. */
+        /**
+         * True when the source lists this host as keeping no prompt data, abuse
+         * checks included; false when it keeps them, even for a while
+         * (OpenRouter's Safety Retention); null when the source does not say.
+         */
         public ?bool $zeroRetention,
         public array $features = [],
     ) {

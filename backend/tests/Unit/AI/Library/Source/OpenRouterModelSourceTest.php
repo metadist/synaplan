@@ -112,6 +112,44 @@ final class OpenRouterModelSourceTest extends TestCase
         $this->assertSame('meta/muse-ember-1.1', $free->groupKey);
     }
 
+    public function testAnEndpointWithSafetyRetentionKeepsPromptData(): void
+    {
+        $listing = $this->source()->listing();
+
+        $free = $listing->find('meta/muse-ember-1.1:free');
+        $this->assertNotNull($free);
+        $this->assertFalse($free->facts->zeroRetention, 'its only endpoint on the list keeps prompts for abuse checks');
+        $this->assertSame([], $free->hosts);
+
+        $pro = $listing->find('openai/gpt-6.2-astra-pro');
+        $this->assertNotNull($pro);
+        $this->assertFalse($pro->facts->zeroRetention, 'both OpenAI endpoints have safety retention');
+    }
+
+    public function testRowsThatAreNotObjectsAreAFailedRead(): void
+    {
+        $listing = $this->source([self::MODELS => '{"data":[null,"unavailable"]}', self::ZDR => 'openrouter-zdr.json'])->listing();
+
+        $this->assertFalse($listing->ok);
+        $this->assertSame('openrouter.ai answered 2 rows and none could be read', $listing->error);
+    }
+
+    public function testRowsOfWhichNoneCanBeReadAreAFailedRead(): void
+    {
+        $listing = $this->source([self::MODELS => '{"data":[{"id":"~moving/alias"}]}', self::ZDR => 'openrouter-zdr.json'])->listing();
+
+        $this->assertFalse($listing->ok);
+        $this->assertSame('openrouter.ai answered 1 row and none could be read', $listing->error);
+    }
+
+    public function testAnEmptyListIsAGoodRead(): void
+    {
+        $listing = $this->source([self::MODELS => '{"data":[]}', self::ZDR => '{"data":[]}'])->listing();
+
+        $this->assertTrue($listing->ok);
+        $this->assertSame([], $listing->models);
+    }
+
     public function testTheListsAreReadWithoutAKeyAndOncePerHour(): void
     {
         $source = $this->source();
@@ -161,6 +199,15 @@ final class OpenRouterModelSourceTest extends TestCase
         $this->assertNull($source->hosts('../key'));
         $this->assertNull($source->hosts('qwen/qwen4?x=1'));
         $this->assertSame([], $this->requests);
+    }
+
+    public function testHostsWithoutAnEndpointListAreUnknownAndAskedForAgain(): void
+    {
+        $source = $this->source([self::MODELS => 'openrouter-models.json', self::ZDR => 'openrouter-zdr.json', self::QWEN_ENDPOINTS => '{"data":{"id":"qwen/qwen4-35b-a3b"}}']);
+
+        $this->assertNull($source->hosts('qwen/qwen4-35b-a3b'));
+        $this->assertNull($source->hosts('qwen/qwen4-35b-a3b'));
+        $this->assertCount(2, array_filter($this->requestedUrls(), static fn (string $url): bool => self::QWEN_ENDPOINTS === $url), 'a failed read is not kept');
     }
 
     public function testHostZeroRetentionIsUnknownWhenTheListingCannotBeRead(): void

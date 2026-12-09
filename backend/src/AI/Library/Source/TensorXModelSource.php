@@ -81,12 +81,16 @@ final readonly class TensorXModelSource implements ModelSource
             throw new ModelSourceUnavailableException('TensorX has no key; its model list needs one');
         }
 
+        $items = $this->fetcher->getList(self::MODELS_URL, $key);
         $listed = [];
-        foreach ($this->fetcher->getList(self::MODELS_URL, $key) as $item) {
+        foreach ($items as $item) {
             $model = self::model($item);
             if (null !== $model) {
                 $listed[] = $model;
             }
+        }
+        if ([] === $listed && [] !== $items) {
+            throw ModelSourceUnavailableException::noUsableRows('api.tensorx.ai', count($items));
         }
 
         return $listed;

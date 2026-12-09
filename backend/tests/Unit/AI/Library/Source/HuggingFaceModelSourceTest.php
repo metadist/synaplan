@@ -81,6 +81,21 @@ final class HuggingFaceModelSourceTest extends TestCase
         $this->assertSame(['Qwen/Qwen4-35B-A3B:io-net', 'zai-org/GLM-5.3:amazon-bedrock'], $ids);
     }
 
+    public function testModelsWithoutALiveHostAreAFailedRead(): void
+    {
+        $body = json_decode(self::fixture('hf-models.json'), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($body['data'] as $m => $model) {
+            foreach (array_keys($model['providers']) as $h) {
+                $body['data'][$m]['providers'][$h]['status'] = 'error';
+            }
+        }
+
+        $listing = $this->source([self::MODELS => json_encode($body, JSON_THROW_ON_ERROR)])->listing();
+
+        $this->assertFalse($listing->ok);
+        $this->assertSame('router.huggingface.co answered 2 rows and none could be read', $listing->error);
+    }
+
     public function testHostsOfAModelComeFromTheListing(): void
     {
         $source = $this->source();

@@ -49,8 +49,9 @@ Other live facts:
 - `GET /api/v1/models?region=eu` lists 67 models.
 - `GET /api/v1/endpoints/zdr` lists 1,028 zero-retention endpoints across 370
   models, each with a `safety_retention` flag. 125 of those ids are image,
-  embedding, speech or rerank models that `/api/v1/models` does not list.
-  With zero retention required (00 #15), 239 of the 423 listable models are
+  embedding, speech or rerank models that `/api/v1/models` does not list,
+  and an endpoint with `safety_retention` keeps prompts for abuse checks.
+  With zero retention required (00 #15), 214 of the 423 listable models are
   offered (STATUS, ML1 live read).
 - `GET /api/v1/models/{id}/endpoints` lists every host of a model: provider
   name, compression (`quantization`), price, context, uptime over 5 minutes,

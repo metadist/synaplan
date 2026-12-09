@@ -97,6 +97,14 @@ final class TensorXModelSourceTest extends TestCase
         $this->assertSame(['fine/model'], array_map(static fn (ListedModel $model): string => $model->providerId, $listing->models));
     }
 
+    public function testAListOfOnlySpeechModelsIsAFailedRead(): void
+    {
+        $listing = $this->source([self::MODELS => '{"data":[{"id":"chatterbox-turbo","mode":"audio_speech","pricing":null}]}'])->listing();
+
+        $this->assertFalse($listing->ok);
+        $this->assertSame('api.tensorx.ai answered 1 row and none could be read', $listing->error);
+    }
+
     public function testTensorXListsNoHosts(): void
     {
         $this->assertNull($this->source()->hosts('z-ai/glm-5.3'));
