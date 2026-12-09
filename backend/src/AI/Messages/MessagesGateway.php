@@ -85,7 +85,8 @@ use Symfony\Contracts\Service\Attribute\Required;
  *         images_omitted: int
  *     },
  *     context_hash: string|null,
- *     debug: bool
+ *     debug: bool,
+ *     activity?: bool
  * }
  * @phpstan-type GatewayError array{
  *     ok: false,
@@ -531,6 +532,7 @@ final class MessagesGateway
                 $prepared['tool_catalog'],
                 $capture,
                 $prepared['replaced_server_tools'],
+                true === ($prepared['activity'] ?? false),
             );
         } else {
             $usage = $pipelined->stream($prepared['request_body'], $prepared['translator_context'], $capture);

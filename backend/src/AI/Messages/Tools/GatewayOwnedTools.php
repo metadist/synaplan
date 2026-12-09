@@ -38,10 +38,11 @@ final readonly class GatewayOwnedTools
      * @param list<array<string, mixed>>   $toolUses
      * @param array<string, DispatchEntry> $dispatch
      * @param (callable(): void)|null      $ping
+     * @param GatewayToolActivity|null     $activity told when each call starts and how it ended
      *
      * @return list<array<string, mixed>> tool_result content blocks
      */
-    public function execute(array $toolUses, array $dispatch, User $user, WebFetchBudget $pages, ?callable $ping = null, ?RuntimeProfile $assistant = null): array
+    public function execute(array $toolUses, array $dispatch, User $user, WebFetchBudget $pages, ?callable $ping = null, ?RuntimeProfile $assistant = null, ?GatewayToolActivity $activity = null): array
     {
         $results = [];
         $lastPing = microtime(true);
@@ -57,75 +58,86 @@ final readonly class GatewayOwnedTools
                 $lastPing = microtime(true);
             }
 
-            $toolUseId = (string) ($block['id'] ?? '');
             $name = (string) ($block['name'] ?? '');
             $arguments = $block['input'] ?? [];
             if (!\is_array($arguments)) {
                 $arguments = [];
             }
-
-            $rate = $this->rateLimitService->checkLimit($user, 'MESSAGES');
-            if (!$rate['allowed']) {
-                $results[] = $this->toolResultBlock(
-                    $toolUseId,
-                    'Rate limit exceeded; tool call skipped.',
-                    isError: true,
-                );
-                continue;
-            }
-
             $entry = $dispatch[$name] ?? null;
-            if (null === $entry) {
-                $parsed = $this->catalogAdapter->parseNamespaced($name);
-                $results[] = $this->toolResultBlock(
-                    $toolUseId,
-                    null === $parsed
-                        ? 'Unknown tool.'
-                        : sprintf('Tool `%s` is not in the pinned session catalog.', $name),
-                    isError: true,
-                );
-                continue;
-            }
 
-            if (GatewayToolCatalog::KIND_NATIVE === $entry['kind']) {
-                $results[] = $owned->native($entry, $name, $arguments, $toolUseId, $user, $pages, $assistant, $afterRun);
-                continue;
-            }
+            $activity?->started($entry, $arguments);
+            try {
+                $result = $this->one($owned, (string) ($block['id'] ?? ''), $name, $arguments, $entry, $user, $pages, $assistant, $afterRun);
+            } catch (\Throwable $e) {
+                // A call that was announced is also closed, whatever ends it.
+                $activity?->ended($entry, false);
 
-            if (GatewayToolCatalog::KIND_CUSTOM === $entry['kind']) {
-                $results[] = $owned->custom($entry, $name, $arguments, $toolUseId, $user, $afterRun);
-                continue;
+                throw $e;
             }
-
-            if ($this->catalogAdapter->isMutatingTool($entry['annotations']) && !$this->approvalsOn((int) $user->getId())) {
-                $message = sprintf("the tool '%s' can modify data and is not allowed (read-only)", $entry['tool']);
-                $this->deps->executionGate?->inspect(
-                    (int) $user->getId(),
-                    $name,
-                    $arguments,
-                    $user,
-                    PolicyContext::Interactive,
-                    'chat:0',
-                    forcedRefusal: $message,
-                );
-                $results[] = $this->toolResultBlock($toolUseId, $message, isError: true);
-                continue;
-            }
-
-            $server = $this->deps->servers->findByIdAndUser($entry['serverId'], (int) $user->getId());
-            if (null === $server || !$server->isEnabled()) {
-                $results[] = $this->toolResultBlock(
-                    $toolUseId,
-                    'MCP server is not available.',
-                    isError: true,
-                );
-                continue;
-            }
-
-            $results[] = $owned->mcp($entry, $name, $arguments, $toolUseId, $user, $afterRun);
+            $activity?->ended($entry, true !== ($result['is_error'] ?? false));
+            $results[] = $result;
         }
 
         return $results;
+    }
+
+    /**
+     * One call of ours, answered with its tool_result block.
+     *
+     * @param array<string, mixed>    $arguments
+     * @param DispatchEntry|null      $entry
+     * @param (callable(): void)|null $afterRun
+     *
+     * @return array<string, mixed>
+     */
+    private function one(GatewayOwnedCall $owned, string $toolUseId, string $name, array $arguments, ?array $entry, User $user, WebFetchBudget $pages, ?RuntimeProfile $assistant, ?callable $afterRun): array
+    {
+        $rate = $this->rateLimitService->checkLimit($user, 'MESSAGES');
+        if (!$rate['allowed']) {
+            return $this->toolResultBlock($toolUseId, 'Rate limit exceeded; tool call skipped.', isError: true);
+        }
+
+        if (null === $entry) {
+            $parsed = $this->catalogAdapter->parseNamespaced($name);
+
+            return $this->toolResultBlock(
+                $toolUseId,
+                null === $parsed
+                    ? 'Unknown tool.'
+                    : sprintf('Tool `%s` is not in the pinned session catalog.', $name),
+                isError: true,
+            );
+        }
+
+        if (GatewayToolCatalog::KIND_NATIVE === $entry['kind']) {
+            return $owned->native($entry, $name, $arguments, $toolUseId, $user, $pages, $assistant, $afterRun);
+        }
+
+        if (GatewayToolCatalog::KIND_CUSTOM === $entry['kind']) {
+            return $owned->custom($entry, $name, $arguments, $toolUseId, $user, $afterRun);
+        }
+
+        if ($this->catalogAdapter->isMutatingTool($entry['annotations']) && !$this->approvalsOn((int) $user->getId())) {
+            $message = sprintf("the tool '%s' can modify data and is not allowed (read-only)", $entry['tool']);
+            $this->deps->executionGate?->inspect(
+                (int) $user->getId(),
+                $name,
+                $arguments,
+                $user,
+                PolicyContext::Interactive,
+                'chat:0',
+                forcedRefusal: $message,
+            );
+
+            return $this->toolResultBlock($toolUseId, $message, isError: true);
+        }
+
+        $server = $this->deps->servers->findByIdAndUser($entry['serverId'], (int) $user->getId());
+        if (null === $server || !$server->isEnabled()) {
+            return $this->toolResultBlock($toolUseId, 'MCP server is not available.', isError: true);
+        }
+
+        return $owned->mcp($entry, $name, $arguments, $toolUseId, $user, $afterRun);
     }
 
     /**

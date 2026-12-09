@@ -16,7 +16,8 @@ use App\Service\Tool\Loop\ToolLoopTurn;
 /**
  * Wire side of one streaming Messages gateway run: one client-visible
  * message, Synaplan's tool rounds suppressed from the wire, keep-alive pings
- * while tools run. One instance per run.
+ * while tools run, and for a client that asked, an activity event around
+ * each tool call. One instance per run.
  *
  * @phpstan-import-type DispatchEntry from GatewayToolLoop
  * @phpstan-import-type StreamedTurn from MessagesTurnCollector
@@ -104,6 +105,7 @@ final class MessagesStreamAdapter implements ToolLoopAdapter
                     $emitter->emitPing();
                 },
                 assistant: $this->assistant,
+                activity: new GatewayToolActivity($emitter),
             ),
             ...$this->owned->skippedResults($skipped),
         ];
