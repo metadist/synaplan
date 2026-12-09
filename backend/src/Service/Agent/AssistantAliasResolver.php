@@ -171,7 +171,7 @@ final readonly class AssistantAliasResolver
      */
     private function usablePublished(User $user, Agent $agent, array $eventKinds): ?AgentVersion
     {
-        if ($agent->isArchived() || !$this->access->can($user, $agent, Permission::Use)) {
+        if ($agent->isArchived() || $agent->isPaused() || !$this->access->can($user, $agent, Permission::Use)) {
             return null;
         }
         $published = $this->agentService->publishedVersion($agent);

@@ -1,14 +1,14 @@
 {
   "_comment": "Frontend size ratchet ledger (tests/unit/architecture/sizeRatchet.spec.ts). Frozen offenders only; entries may shrink or disappear, never grow or be added. Regenerate with UPDATE_SIZE_RATCHET=1 and review the diff.",
   "recorded": "2026-10-16",
-  "updated": "2026-11-26",
+  "updated": "2026-12-04",
   "limits": {
     "fileLines": 800,
     "functionLines": 100
   },
   "counts": {
     "fileLines": 26,
-    "functionLines": 77
+    "functionLines": 74
   },
   "fileLines": {
     "src/components/ChatBrowser.vue": 999,
@@ -24,7 +24,7 @@
     "src/components/widgets/AdvancedWidgetConfig.vue": 3005,
     "src/components/widgets/ChatWidget.vue": 2939,
     "src/router/index.ts": 1182,
-    "src/services/api/chatApi.ts": 1003,
+    "src/services/api/chatApi.ts": 989,
     "src/services/api/httpClient.ts": 848,
     "src/services/api/widgetsApi.ts": 825,
     "src/services/filesService.ts": 1276,
@@ -32,10 +32,10 @@
     "src/stores/history.ts": 1041,
     "src/utils/messageMapper.ts": 829,
     "src/views/ChatView.vue": 4462,
-    "src/views/FilesView.vue": 2782,
+    "src/views/FilesView.vue": 2772,
     "src/views/NeuroExplorerView.vue": 1434,
     "src/views/WidgetDetailView.vue": 2091,
-    "src/views/WidgetSessionsView.vue": 2391,
+    "src/views/WidgetSessionsView.vue": 2278,
     "src/views/WidgetsView.vue": 845
   },
   "functionLines": {
@@ -52,7 +52,6 @@
     "src/components/widgets/ChatWidget.vue::loadConversationHistory": 104,
     "src/components/widgets/ChatWidget.vue::sendMessage": 239,
     "src/composables/search/commandSources.ts::useCommandSources": 133,
-    "src/composables/search/pageSources.ts::usePageSources": 122,
     "src/composables/search/useInlineSetting.ts::useInlineSetting": 126,
     "src/composables/search/usePaletteActions.ts::usePaletteActions": 131,
     "src/composables/search/useSearchModels.ts::useSearchModels": 124,
@@ -112,8 +111,6 @@
     "src/views/ChatView.vue::onMounted#2": 192,
     "src/views/NeuroExplorerView.vue::animate": 230,
     "src/views/NeuroExplorerView.vue::createPlayer": 115,
-    "src/views/WidgetSessionsView.vue::handleSessionEvent": 156,
-    "src/views/WidgetSessionsView.vue::sendMessage": 103,
     "src/views/WidgetSessionsView.vue::viewSession": 115,
     "src/widget.ts::loadChat": 172
   }

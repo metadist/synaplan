@@ -21,6 +21,11 @@
 # Consumer command (one process per priority, scale per node):
 #   php bin/console messenger:consume async_ai_high --time-limit=3600 --memory-limit=128M
 #
+# Every transport that something routes to needs a consumer. A deployment
+# that sets SYNAPLAN_WORKER_TRANSPORTS itself must list
+# `async_project_files async_project_files_bulk` on one of its workers, in
+# that order, or project files are never read.
+#
 # `APP_ENV=test` overrides every transport to in-memory:// so PHPUnit does
 # not need a running Redis. The Doctrine `messenger_messages` table is still
 # in `app.doctrine.schema_filter` (config/packages/doctrine.yaml) so leftover
@@ -63,6 +68,23 @@ framework:
             # Low Priority: Indexing / vectorisation / crawl jobs.
             async_index:
                 dsn: '%env(resolve:REDIS_DSN)%/async_index'
+                retry_strategy:
+                    max_retries: 5
+                    delay: 5000
+
+            # Project files, on queues of their own so a drop of 150 photos
+            # never holds up a sign-in mail, a media poll or the search index
+            # on async_index. The first files a project has waiting go to
+            # async_project_files; the rest of a big drop goes to the bulk
+            # queue (ProjectFileLane). A worker lists the fast queue before
+            # the bulk one, so a small drop in another project is read first.
+            async_project_files:
+                dsn: '%env(resolve:REDIS_DSN)%/async_project_files'
+                retry_strategy:
+                    max_retries: 5
+                    delay: 5000
+            async_project_files_bulk:
+                dsn: '%env(resolve:REDIS_DSN)%/async_project_files_bulk'
                 retry_strategy:
                     max_retries: 5
                     delay: 5000
@@ -164,6 +186,10 @@ framework:
             # that request open while the cloud answers.
             'App\Message\NotifyIdentityRevoked': async_index
             'App\Message\NotifyWatchesChanged': async_index
+            # One project file: read a picture, film or recording that waits
+            # unread, then sort it into a group. One file per unit. This is the
+            # default; ProjectFileLane names the queue on every hand-over.
+            'App\Message\ProcessProjectFile': async_project_files
 
 when@test:
     framework:
@@ -172,6 +198,8 @@ when@test:
                 async_ai_high: 'in-memory://'
                 async_extract: 'in-memory://'
                 async_index: 'in-memory://'
+                async_project_files: 'in-memory://'
+                async_project_files_bulk: 'in-memory://'
                 failed: 'in-memory://'
                 legacy_async_ai_high: 'in-memory://'
                 legacy_async_extract: 'in-memory://'

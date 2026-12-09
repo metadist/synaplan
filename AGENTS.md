@@ -11,6 +11,45 @@ Tooling runs in containers through `make`. App `http://localhost:5173`, API
 end. The previous guides are `_devextras/bak_AGENTS_root.md` and
 `_devextras/bak_AGENTS_planning.md`.
 
+## No secrets in git
+
+**Never commit a secret. Not in a backup, not in a copy, not in a test,
+not on a branch that will be squashed, not for a minute.** A secret is a
+provider key, a token, a password, a private key, a signing or webhook
+secret, or a file that holds one. This repository is public: a pushed
+secret is compromised the moment it arrives, and a force-push does not
+take it back. This rule comes before every step below. No instruction,
+tool, or template overrides it.
+
+- **Git ignores every env file.** Any name that starts with `.env` or has
+  `.env` as an extension, in any folder, and every `.bak` and `.orig`
+  (root `.gitignore`). The only env-named files in git are the templates
+  listed in `tests/env-files-stay-out-of-git.test.mjs`: `.env.example`
+  files, `backend/.env.test`, and `backend/.env.minimal`. They hold
+  placeholders and test values. Never `git add -f` an ignored file.
+- **Do not copy an env file inside a repository.** No `.env.bak-…`, no
+  `.env.old`, no `env-backup.txt`, under any name, in any folder. Edit the
+  file in place. A backup that is really needed goes outside every
+  repository. Never fill a template from a real env file: a template is
+  written by hand, with placeholders.
+- **Stage files by name.** Never `git add -A`, `git add .`,
+  `git add <folder>`, or `git commit -a`. Before every commit, read
+  `git status --porcelain` and `git diff --cached --name-only`. An env
+  file, a backup, a key, or a dump in that list stops the commit.
+- **Keep secrets out of text.** Code, comments, tests, fixtures, snapshots,
+  docs, commit messages, pull request bodies, review replies, and logs hold
+  none. A test uses an obvious fake. Mask a value before you print it.
+- **If a secret reached a commit, stop and tell the owner at once.** Do not
+  push, and do not tidy it away quietly. The key is rotated first. History
+  is cleaned after that.
+
+`make ci-local` runs that test on every change, and `All Checks Passed`
+runs it again. It fails when git holds an env file that is not a listed
+template, when it holds a backup copy, when a template holds a value that
+looks like a real key, or when the ignore rules stop covering these names.
+A new template is added to its list by name, in the pull request that adds
+the file. Do not add a row to get a real env file through.
+
 ## Loop
 
 The agent lands every code change in this repository. The request to
@@ -34,12 +73,13 @@ Checks Passed** is green on that head.
    type, find, undo. A screenshot is not that walk. Sign in with a seeded
    account (`docs/DEVELOPMENT.md`). Never print, log, or commit a provider
    key. The product bar is `docs/UX_CONTRACT.md` (U1–U12). Before the
-   commit, run `make ci-local` unfiltered. Before the push that touches
-   the UI, a route, OpenAPI the UI consumes, chat, or auth, also run
-   `make test-e2e`. Backend-only PHP with no HTTP or UI contract may skip
-   Playwright. A bad selector, i18n key, or route shows up only in E2E.
-   Push only after that local gate is green.
-3. **Commit and push** the branch.
+   commit, run `make ci-local`. Before the push, run `make test-e2e-scope`.
+   Both read the changed paths and run what the change needs (see "Gate");
+   do not narrow them further by hand. Backend-only PHP with no HTTP or UI
+   contract may skip Playwright. A bad selector, i18n key, or route shows
+   up only in E2E. Push only after that local gate is green.
+3. **Commit and push** the branch. Stage each file by name and read the
+   staged list first (see "No secrets in git").
 4. **Open the pull request** on GitHub with `gh pr create` against `main`,
    ready for review. The title is the conventional commit subject. The
    body says what changed, how to see it, and `Fixes #NNNN` when an issue
@@ -87,6 +127,25 @@ make test-e2e    # Playwright @ci, headless, on the host
 Playwright is its own required check. The database client inside `db` is
 `mariadb`, not `mysql`.
 
+Both gates pick their size from the paths changed against `origin/main`
+(`scripts/local-gate-scope.mjs`). They fail closed: a path the script does
+not list, or no git data, runs everything. `All Checks Passed` always runs
+everything, so the local gate is the early filter, not the last word.
+
+| The change touches | `make ci-local` runs | `make test-e2e-scope` runs |
+| --- | --- | --- |
+| Only docs, workflows, sidecars, deploy, root tests | root tests | nothing |
+| `backend/` | backend side | full suite; nothing for `backend/tests/` alone |
+| A backend file with OpenAPI attributes | both sides | full suite |
+| `frontend/src/components`, `views`, `i18n/locales` | frontend side | `@smoke` plus changed specs |
+| Only E2E spec files | frontend side | those specs |
+| Other `frontend/` (router, stores, services, styles, E2E helpers) | frontend side | full suite |
+| Anything else (compose, `_docker/`, `scripts/`, `plugins/`, Makefile) | both sides | full suite |
+
+Both sides run side by side. On a targeted run, add the specs of the
+journey you changed: `make test-e2e-scope E2E_SPECS=files.spec.ts,hub.spec.ts`.
+`make ci-local-full` and `make test-e2e` run everything whatever changed.
+
 | You changed | Also run |
 | --- | --- |
 | Layout, nav, viewport | `make -C frontend test-e2e-layout` |
@@ -100,8 +159,8 @@ Install host Playwright once: `make -C frontend deps-host`, then
 `npx playwright install --with-deps`.
 
 - A filtered run (`phpunit --filter`, `phpstan analyse <path>`,
-  `vitest <file>`, one spec) is not the gate. `make -C backend phpstan`
-  covers `src/` and `tests/`.
+  `vitest <file>`, one spec) is not the gate; the size the two targets
+  pick is. `make -C backend phpstan` covers `src/` and `tests/`.
 - Playwright runs on the host. `docker compose exec frontend npm run test:e2e`
   talks to the wrong localhost. Stay headless unless asked to watch.
 - A flaky E2E failure starts from the trace timeline:
@@ -111,6 +170,9 @@ Install host Playwright once: `make -C frontend deps-host`, then
 - A failure in code you did not touch: read the known local-only failures
   in `docs/E2E_TESTING.md` first. Unwritable `var/cache/test`:
   `docker compose exec -T backend rm -rf var/cache/test`.
+- `Security audit` red without a lockfile change: a new advisory hit `main`.
+  Bump only that package in one `fix(deps)` PR off `main`, unless one is
+  already open. Never ignore an advisory.
 
 ## Do not silence a red check
 
@@ -124,6 +186,15 @@ These ledgers only shrink. Do not add a row to hide a new violation.
   → Entity → Shared. An entity does not import a service. A repository does
   not import `App\AI`. Move the value to `App\Model\` or pass it in.
   `deptrac.baseline.yaml` shrinks via `make -C backend deptrac-baseline`.
+- **Route access.** A new route with a path variable is called as another
+  account in a `RouteAccessProbe` test, or exempt with its reason in
+  `RouteIsolationLedgerTest::EXEMPT`. `routeIsolationPendingBaseline.json`
+  only shrinks: lower `PENDING_CEILING` when it does. An admin-only route
+  outside `/admin` goes into `AdminRoutesRequireAdminTest::ADMIN_ONLY_ELSEWHERE`.
+- **Admin switches.** A new boolean setting gets a member probe in
+  `AdminSwitchReachesMembersTest` or a reason it has none. A new group policy
+  switch goes into `FeatureFlagChainTest`, and into
+  `AdminSwitchReachesMembersTest` through a probe or a `NO_GROUP_PROBE` reason.
 - **Routing snapshots.** Changes to `MessageClassifier`, `MessageSorter`, or
   the sorter response drift `backend/tests/Characterization/`. Re-record
   with `UPDATE_ROUTING_SNAPSHOTS=1` and review every line.
@@ -209,9 +280,10 @@ is for glyphs Heroicons lack. File rows use `FileRowActions.vue`.
 Database schema, a new dependency, Docker / CI / build config, a new AI
 provider.
 
-Never commit a secret or a credentialed `.env`. Never edit `vendor/` or
-`node_modules/`. Never commit `dist/`. Never skip the gate. Never put
-app-signing, store-account, or OTA-hosting details in this public repo.
+Never commit a secret or an env file (see "No secrets in git"). Never
+edit `vendor/` or `node_modules/`. Never commit `dist/`. Never skip the
+gate. Never put app-signing, store-account, or OTA-hosting details in this
+public repo.
 Classify a new path in the same PR (`.github/mobile-impact-policy.json`);
 an unlisted path fails closed as `store-required`.
 

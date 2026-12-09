@@ -66,6 +66,8 @@ http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
 http_is() { local want=$1; shift; [[ $(http_code "$@") == "$want" ]]; }
 json() { python3 -c 'import sys, json; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$1" 2>/dev/null; }
 contains() { [[ $1 == *"$2"* ]]; }
+# The machine's own resolver, /etc/hosts included. macOS has no getent.
+resolves() { python3 -c 'import socket, sys; socket.gethostbyname(sys.argv[1])' "$1"; }
 db() { docker exec synaplan-db mariadb -usynaplan_user -psynaplan_password synaplan -N -e "$1" 2>/dev/null; }
 nc_occ() { docker exec -u www-data synaplan-nextcloud-dev php occ "$@" 2>/dev/null; }
 
@@ -99,7 +101,7 @@ if ((OIDC)); then
   for user in testuser ada bob; do
     check "Keycloak user $user" kc_has "users?username=$user&exact=true"
   done
-  check "host.docker.internal resolves on this machine" getent hosts host.docker.internal
+  check "host.docker.internal resolves on this machine" resolves host.docker.internal
   discovery=$(docker exec synaplan-backend printenv OIDC_DISCOVERY_URL 2>/dev/null)
   check "Synaplan has OIDC configured (OIDC_DISCOVERY_URL)" test -n "$discovery"
   check "Synaplan reaches the realm" docker exec synaplan-backend curl -fs --max-time 5 "$discovery/.well-known/openid-configuration"
@@ -123,7 +125,7 @@ if wants nextcloud; then
   elif ((major > max)); then
     report WARN "Nextcloud $nc_version is above the app's max-version $max (enabled with --force until CF1.3a)"
   else
-    report PASS "Nextcloud $nc_version within the app's range $min–$max"
+    report PASS "Nextcloud $nc_version within the app's range ${min}–${max}"
   fi
   check "synaplan_integration enabled" contains "$(nc_occ app:list --enabled --output=json)" '"synaplan_integration"'
   check "background jobs run by system cron" test "$(nc_occ config:app:get core backgroundjobs_mode)" = cron

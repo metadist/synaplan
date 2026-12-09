@@ -4,6 +4,7 @@ namespace App\AI\Provider\OpenAI;
 
 use App\AI\Exception\ProviderException;
 use App\AI\Exception\ProviderFailureFactory;
+use App\AI\Provider\PromptCacheKey;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
 use App\AI\Tool\OpenAiToolShapes;
@@ -252,6 +253,13 @@ final class OpenAIChat
 
         if (isset($options['previous_response_id'])) {
             $requestOptions['previous_response_id'] = $options['previous_response_id'];
+        }
+
+        // OpenAI caches a long repeated prefix on its own; the key routes the
+        // follow-up of a chat to the machine that still holds it.
+        $cacheKey = PromptCacheKey::from($options);
+        if (null !== $cacheKey) {
+            $requestOptions['prompt_cache_key'] = $cacheKey;
         }
 
         $schema = $options['structured_output'] ?? null;

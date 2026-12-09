@@ -1,0 +1,27 @@
+# Synaplan subtitles for OpenTalk (26.3 or newer).
+#
+# Next to your OpenTalk compose file, or on its own:
+#
+#   ./setup.sh synaplan-setup.txt
+#   docker compose -f compose.yml --env-file synaplan.env up -d
+#
+# setup.sh writes synaplan.env and controller-section.toml; paste the latter
+# into OpenTalk's controller config and restart the controller. Guide:
+# docs/OPENTALK_MEETING_NOTES.md in github.com/metadist/synaplan
+services:
+  synaplan-transcriber:
+    image: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6@sha256:294d40280b236262cdaa523f6575a23e8d03f57be1b848425f5e93fd5b972377}
+    restart: ${RESTART_POLICY:-unless-stopped}
+    # LiveKit sends the audio over UDP. On the host network this service
+    # reaches LiveKit the way OpenTalk's own services do.
+    network_mode: host
+    environment:
+      TRANSCRIBER_MODE: opentalk
+      TRANSCRIBER_HOST: ${SYNAPLAN_TRANSCRIBER_HOST:-0.0.0.0}
+      TRANSCRIBER_PORT: ${SYNAPLAN_TRANSCRIBER_PORT:-8095}
+      SYNAPLAN_URL: ${SYNAPLAN_URL:?Set SYNAPLAN_URL}
+      SYNAPLAN_TRANSCRIBER_SECRET: ${SYNAPLAN_TRANSCRIBER_SECRET:?Set SYNAPLAN_TRANSCRIBER_SECRET}
+      OPENTALK_CONTROLLER_URL: ${OPENTALK_CONTROLLER_URL:?Set OPENTALK_CONTROLLER_URL}
+      OPENTALK_SERVICE_KEY: ${OPENTALK_SERVICE_KEY:?Set OPENTALK_SERVICE_KEY}
+      OPENTALK_INIT_KEY: ${OPENTALK_INIT_KEY:?Set OPENTALK_INIT_KEY}
+      OPENTALK_LIVEKIT_URL: ${OPENTALK_LIVEKIT_URL:?Set OPENTALK_LIVEKIT_URL}

@@ -9,6 +9,8 @@ use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\Mail\MailFileIntake;
+use App\Service\Project\ProjectException;
+use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectSourceService;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -23,19 +25,45 @@ final readonly class ProjectFileRows
     public function __construct(
         private ProjectFileRepository $rows,
         private EntityManagerInterface $em,
+        private ProjectsConfig $config,
     ) {
     }
 
     /**
-     * Adds the row of a file just added to the project. The caller flushes.
+     * A project holds at most `MAX_SOURCES` files, counted in the database.
      */
-    public function record(Project $project, File $file, int $addedBy): ProjectFile
+    public function assertRoom(Project $project, int $adding): void
+    {
+        if (!$this->hasRoom($project, $adding)) {
+            throw ProjectException::limit('A project holds at most '.$this->config->maxSources().' sources');
+        }
+    }
+
+    public function hasRoom(Project $project, int $adding): bool
+    {
+        $have = $this->rows->countFilesInFolder($project->getUserId(), $project->getGroupKey());
+
+        return $have + $adding <= $this->config->maxSources();
+    }
+
+    public function has(Project $project, File $file): bool
+    {
+        return null !== $this->rows->findInProject((int) $project->getId(), (int) $file->getId());
+    }
+
+    /**
+     * Adds the row of a file just added to the project. The caller flushes.
+     *
+     * @param string|null $origin where the file came from when the file itself
+     *                            does not say (a chat attachment, a made file)
+     */
+    public function record(Project $project, File $file, int $addedBy, ?string $origin = null): ProjectFile
     {
         $existing = $this->rows->findInProject((int) $project->getId(), (int) $file->getId());
         if ($existing instanceof ProjectFile) {
             return $existing;
         }
-        $row = new ProjectFile((int) $file->getId(), (int) $project->getId(), self::originOf($file), $addedBy, self::parentOf($file));
+        $row = new ProjectFile((int) $file->getId(), (int) $project->getId(), $origin ?? self::originOf($file), $addedBy, self::parentOf($file));
         $this->em->persist($row);
 
         return $row;

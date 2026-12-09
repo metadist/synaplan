@@ -45,13 +45,14 @@ check-in  →  { jobs, next_call_at }  →  run the skill locally  →  report  
 
 Everything desktop-related is gated on the `BCONFIG` flag
 `DESKTOP_AGENT.ENABLED` (group `DESKTOP_AGENT`, setting `ENABLED`), resolved
-environment pin → per-user → global → code fallback **false**:
+environment pin → per-user → group policy → global → code fallback **false**:
 
 | State | Effect |
 | ----- | ------ |
-| Off | Every `/api/v1/desktop/*` route answers **404**, the two MCP tools are **absent** from `tools/list`, the reaper command is a no-op, and no Desktop UI appears. App chat with a paired desktop key is refused: the response says Synaplan Desktop is turned off on this instance. |
+| Off | Every `/api/v1/desktop/*` route answers **404**, the two MCP tools are **absent** from `tools/list`, and no Desktop UI appears. The reaper still hands back expired leases and times out queued jobs nobody picked up, so a job from before the switch went off does not leave its chat waiting; with no device paired it finds nothing. App chat with a paired desktop key is refused: the response says Synaplan Desktop is turned off on this instance. |
 | On (global, default) | The routes and MCP tools appear for every user. |
 | On (per-user, `BOWNERID = <id>`) | Only that user sees the feature; a per-user value beats the global one. |
+| On (group policy) | Members of a group whose policy turns it on see the feature while the global value is off; a per-user value beats the group one. |
 
 The seeder inserts the global flag as `1` if missing and never overwrites an
 existing value (`App\Seed\DesktopAgentConfigSeeder`); a migration turns the row

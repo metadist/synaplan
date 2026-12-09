@@ -89,6 +89,35 @@ final class UpstreamHandover
     }
 
     /**
+     * The reply text, with the sentence of every dependency that failed and
+     * says so itself ({@see NodeResult::explainedFailure()}). That sentence
+     * is written for the person, so it joins the reply as a paragraph of
+     * its own, without a step label around it.
+     *
+     * A text the planner wrote before any step ran ("Here is the document")
+     * announces a result that did not come. It is dropped, and the sentence
+     * is the reply. A text that comes from another step is kept.
+     */
+    public static function withExplainedFailures(TaskNode $node, NodeContext $context, string $text): string
+    {
+        $sentences = [];
+        foreach ($node->dependsOn as $dep) {
+            $result = $context->getResult($dep);
+            $sentence = null !== $result && $result->isExplainedFailure() ? trim((string) $result->error) : '';
+            if ('' !== $sentence && !str_contains($text, $sentence) && !in_array($sentence, $sentences, true)) {
+                $sentences[] = $sentence;
+            }
+        }
+        if ([] === $sentences) {
+            return $text;
+        }
+
+        $fromAStep = self::rawReferencesANode($node->inputs['text'] ?? null) ? rtrim($text) : '';
+
+        return implode("\n\n", '' === trim($fromAStep) ? $sentences : [$fromAStep, ...$sentences]);
+    }
+
+    /**
      * @param array<string, string> $missing
      */
     public static function render(array $missing, ?TaskNode $node = null, ?NodeContext $context = null, string $resolvedText = ''): string

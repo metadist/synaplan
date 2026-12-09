@@ -1,0 +1,113 @@
+import type { ProjectSourceItem } from '@/services/api/projectsApi'
+
+/** The browser sends a drop in requests of this many files. */
+export const UPLOAD_BATCH = 20
+
+/** A group's name is one line of at most this many characters. */
+export const GROUP_MAX = 64
+
+export interface ProjectFileGroup {
+  /** The group's name; `null` is the section "Other". */
+  name: string | null
+  files: ProjectSourceItem[]
+}
+
+export type ProjectPreviewKind = 'mail' | 'page' | 'image' | 'video' | 'audio' | 'pdf' | 'text'
+
+const IMAGE = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'heif', 'avif'])
+const VIDEO = new Set(['mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v'])
+const AUDIO = new Set(['mp3', 'wav', 'm4a', 'ogg', 'opus', 'flac', 'aac'])
+const PDF_VIEW = new Set(['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'odt', 'ods', 'odp'])
+const PAGE = new Set(['html', 'htm', 'svg'])
+const MAIL = new Set(['eml', 'msg'])
+
+export function extensionOf(name: string): string {
+  const dot = name.lastIndexOf('.')
+  return dot < 0 ? '' : name.slice(dot + 1).toLowerCase()
+}
+
+/** How a file opens. A page or an SVG only ever opens in the closed frame. */
+export function previewKindOf(file: ProjectSourceItem): ProjectPreviewKind {
+  const ext = extensionOf(file.name)
+  if (file.mail || MAIL.has(ext)) return 'mail'
+  if (PAGE.has(ext)) return 'page'
+  if (IMAGE.has(ext)) return 'image'
+  if (VIDEO.has(ext)) return 'video'
+  if (AUDIO.has(ext)) return 'audio'
+  if (file.kind === 'file' && PDF_VIEW.has(ext)) return 'pdf'
+  return 'text'
+}
+
+export function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
+  return out
+}
+
+/** `"Dr. Weiss" <weiss@example.org>` → `Dr. Weiss`; a bare address stays. */
+export function mailSender(from: string | null | undefined): string {
+  const value = (from ?? '').trim()
+  // No pattern over the whole header: its length is the sender's choice.
+  const open = value.lastIndexOf('<')
+  if (open < 0 || !value.endsWith('>')) return value.replace(/[<>]/g, '')
+  const name = value.slice(0, open).trim().replace(/^"|"$/g, '').trim()
+  return name !== '' ? name : value.slice(open + 1, -1).trim()
+}
+
+/** One line, no control characters, at most 64 characters: what the server accepts. */
+export function cleanGroupName(raw: string): string {
+  return Array.from(raw)
+    .filter((ch) => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127)
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, GROUP_MAX)
+}
+
+/** The project's group names, sorted for the person's language. */
+export function groupNames(files: ProjectSourceItem[], locale?: string): string[] {
+  const names = new Set<string>()
+  for (const file of files) {
+    if (file.group) names.add(file.group)
+  }
+  return [...names].sort((a, b) => a.localeCompare(b, locale, { sensitivity: 'base' }))
+}
+
+function matches(file: ProjectSourceItem, needle: string): boolean {
+  const hay = [file.name, file.summary, file.group, file.mail?.from, file.mail?.subject]
+  return hay.some((part) => (part ?? '').toLowerCase().includes(needle))
+}
+
+/** The files under their groups, named groups first, "Other" last. A search keeps the rows that match. */
+export function groupFiles(
+  files: ProjectSourceItem[],
+  query = '',
+  locale?: string
+): ProjectFileGroup[] {
+  const needle = query.trim().toLowerCase()
+  const shown = needle === '' ? files : files.filter((file) => matches(file, needle))
+  const groups: ProjectFileGroup[] = groupNames(shown, locale).map((name) => ({
+    name,
+    files: shown.filter((file) => file.group === name),
+  }))
+  const other = shown.filter((file) => !file.group)
+  if (other.length > 0) groups.push({ name: null, files: other })
+  return groups
+}
+
+/** The group most of the given files stand in, or `null` when none has one. */
+export function commonGroup(files: ProjectSourceItem[]): string | null {
+  const counts = new Map<string, number>()
+  for (const file of files) {
+    if (file.group) counts.set(file.group, (counts.get(file.group) ?? 0) + 1)
+  }
+  let best: string | null = null
+  let bestCount = 0
+  for (const [name, count] of counts) {
+    if (count > bestCount) {
+      best = name
+      bestCount = count
+    }
+  }
+  return best
+}

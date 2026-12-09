@@ -15,6 +15,15 @@ use App\Service\SelfAware\Docs\PlatformDocsHits;
  */
 final class KnowledgeContextFormatter
 {
+    /** Row key: the source is the whole text of its file. */
+    public const WHOLE_FILE = 'whole_file';
+
+    /** Row key: the source is one piece of a file that is given in pieces. */
+    public const FILE_PART = 'file_part';
+
+    public const WHOLE_FILE_RULE = 'A source marked "the whole file" holds every line of that file once. Count, add up and list from it line by line.';
+    public const FILE_PART_RULE = 'A source marked "a part of the file" is not the whole file. Do not count, add up or list everything in that file from its parts: say that you only see parts of it, and give what the parts show.';
+
     /**
      * @param list<array<string, mixed>> $ragResults
      */
@@ -34,6 +43,7 @@ final class KnowledgeContextFormatter
             if (!empty($result['shared']) && '' !== $owner) {
                 $label = '' !== $label ? $label.' ('.$owner.')' : $owner;
             }
+            $label = trim($label.' '.self::extent($result));
             $prefix = '' !== $label ? $label."\n" : '';
             $ragContext .= sprintf(
                 "[Source %d] %s%s\n",
@@ -44,8 +54,27 @@ final class KnowledgeContextFormatter
         }
         $ragContext .= "\nUse this context to provide accurate and specific answers.\n";
         $ragContext .= "Cite a source as [1], [2], matching the Source numbers above. Only cite numbers from this list.\n";
+        foreach ([self::WHOLE_FILE => self::WHOLE_FILE_RULE, self::FILE_PART => self::FILE_PART_RULE] as $mark => $rule) {
+            if ([] !== array_filter($ragResults, static fn (array $row): bool => !empty($row[$mark]))) {
+                $ragContext .= $rule."\n";
+            }
+        }
 
         return $ragContext;
+    }
+
+    /**
+     * What a marked source is of its file: all of it, or one piece.
+     *
+     * @param array<string, mixed> $result
+     */
+    private static function extent(array $result): string
+    {
+        return match (true) {
+            !empty($result[self::WHOLE_FILE]) => '(the whole file)',
+            !empty($result[self::FILE_PART]) => '(a part of the file)',
+            default => '',
+        };
     }
 
     /**

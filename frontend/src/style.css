@@ -266,6 +266,8 @@
     --status-error-muted: #fee2e2;
     --status-error-text: #991b1b;
     --status-info: #3b82f6;
+    --status-info-muted: #dbeafe;
+    --status-info-text: #1e40af;
     --status-neutral: #9ca3af;
     --status-neutral-muted: #f1f5f9;
     --status-neutral-text: #475569;
@@ -378,6 +380,8 @@
     --status-error-muted: rgba(239, 68, 68, 0.15);
     --status-error-text: #fca5a5;
     --status-info: #60a5fa;
+    --status-info-muted: rgba(59, 130, 246, 0.15);
+    --status-info-text: #93c5fd;
     --status-neutral: #6b7280;
     --status-neutral-muted: rgba(100, 116, 139, 0.2);
     --status-neutral-text: #cbd5e1;
@@ -1455,6 +1459,40 @@
     color: #fdba74;
     background: rgba(154, 52, 18, 0.28);
     box-shadow: inset 0 0 0 1px rgba(253, 186, 116, 0.3);
+  }
+
+  /* The one status chip: a state's -text ink on its -muted tint, AA in light,
+     dark and OLED (docs/FRONTEND_CONVENTIONS.md, "Status colours"). */
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
+    white-space: nowrap;
+  }
+  .status-pill--success {
+    color: var(--status-success-text);
+    background: var(--status-success-muted);
+  }
+  .status-pill--warning {
+    color: var(--status-warning-text);
+    background: var(--status-warning-muted);
+  }
+  .status-pill--error {
+    color: var(--status-error-text);
+    background: var(--status-error-muted);
+  }
+  .status-pill--neutral {
+    color: var(--status-neutral-text);
+    background: var(--status-neutral-muted);
+  }
+  .status-pill--info {
+    color: var(--status-info-text);
+    background: var(--status-info-muted);
   }
 
   .pill--loading {

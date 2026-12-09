@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../test-setup'
 import { selectors } from '../helpers/selectors'
-import { login } from '../helpers/auth'
+import { login, openApp } from '../helpers/auth'
+import { ChatHelper, openChatManager } from '../helpers/chat'
 import { CREDENTIALS } from '../config/credentials'
 import { TIMEOUTS, getApiUrl } from '../config/config'
 
@@ -62,6 +63,43 @@ test.describe('@ci Smart Search', () => {
     })
   })
 
+  test('a word for a setting opens the settings page that holds it', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator(S.openSidebar)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+
+    await openPalette(page)
+    // German for "light": synonyms match in every locale, and a bare
+    // /settings would land on Profile, where there is no theme picker.
+    await search(page, 'hell')
+    await page
+      .locator(S.group('page'))
+      .locator(S.row('page'))
+      .filter({ hasText: 'Language & appearance' })
+      .click()
+
+    await expect(page).toHaveURL(/\/settings\/appearance$/, { timeout: TIMEOUTS.STANDARD })
+    await expect(page.locator(selectors.settings.themeSection)).toBeVisible({
+      timeout: TIMEOUTS.STANDARD,
+    })
+  })
+
+  test('a word for an app opens its page from the Apps directory', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator(S.openSidebar)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+
+    await openPalette(page)
+    // "imap" is not in the card's name: it comes from the app's own search words.
+    await search(page, 'imap')
+    await page
+      .locator(S.group('page'))
+      .locator(S.row('page'))
+      .filter({ hasText: 'Mailbox automation' })
+      .click()
+
+    await expect(page).toHaveURL(/\/apps\/mailbox$/, { timeout: TIMEOUTS.STANDARD })
+    await expect(page.locator(S.modal)).toBeHidden()
+  })
+
   test.describe('settings', () => {
     test.beforeEach(async ({ page }) => {
       await login(page, CREDENTIALS.getAdminCredentials())
@@ -91,10 +129,17 @@ test.describe('@ci Smart Search', () => {
         await expect(toggle).toHaveAttribute('aria-checked', 'true')
       })
 
-      await test.step('confirm switches it, Undo restores it', async () => {
+      await test.step('confirm switches it and focus comes back to the switch', async () => {
         await toggle.click()
         await page.locator(selectors.dialog.confirmBtn).click()
         await expect(toggle).toHaveAttribute('aria-checked', 'false')
+        // The switch is busy while it saves; focus must not fall to the page.
+        await expect(toggle).toBeFocused()
+        await page.keyboard.press('Escape')
+        await expect(page.locator(S.input)).toBeFocused()
+      })
+
+      await test.step('Undo restores it and the keyboard stays in the palette', async () => {
         const toast = page
           .locator(selectors.toast.item)
           .filter({ has: page.locator(selectors.toast.action) })
@@ -103,7 +148,32 @@ test.describe('@ci Smart Search', () => {
         await expect(toggle).toHaveAttribute('aria-checked', 'true', {
           timeout: TIMEOUTS.STANDARD,
         })
+        // The toast with the focused Undo button goes away.
+        await expect(page.locator(S.input)).toBeFocused()
+        await page.keyboard.press('Escape')
+        await expect(page.locator(S.modal)).toBeHidden()
       })
+    })
+
+    test('Ctrl/Cmd+K leaves the confirmation of the palette alone', async ({ page }) => {
+      await openPalette(page)
+      await search(page, SETTING_KEY)
+      const toggle = settingRow(page).locator(S.settingToggle)
+      await expect(toggle).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+      await toggle.click()
+      const cancel = page.locator(selectors.dialog.cancelBtn)
+      const dialogHasFocus = page.locator(selectors.dialog.panelWithFocus)
+      await expect(cancel).toBeVisible()
+      await expect(dialogHasFocus).toBeVisible()
+
+      await page.keyboard.press('ControlOrMeta+k')
+      await expect(dialogHasFocus).toBeVisible()
+
+      await page.keyboard.press('Escape')
+      await expect(cancel).toBeHidden()
+      await expect(page.locator(S.panel)).toBeVisible()
+      await expect(toggle).toBeFocused()
+      await expect(toggle).toHaveAttribute('aria-checked', 'true')
     })
 
     test('Enter in the action pane asks before it switches a setting', async ({ page }) => {
@@ -144,6 +214,154 @@ test.describe('@ci Smart Search', () => {
       await expect(page.locator(S.input)).toBeFocused()
       await expect(page.locator(S.panel)).toBeVisible()
     })
+  })
+
+  test.describe('a setting under More settings', () => {
+    test.beforeEach(async ({ page }) => {
+      await login(page, CREDENTIALS.getAdminCredentials())
+    })
+
+    // The hit links the backend tab (`tab=outbound`); the page shows that
+    // section as `more_outbound`. System configuration stays mounted, so the
+    // link is resolved by the page, not by the route guard.
+    test('opens its tab while System configuration is on screen', async ({ page }) => {
+      await page.goto('/admin/config?tab=auth')
+      await expect(page.locator(selectors.admin.configTab('auth'))).toBeVisible({
+        timeout: TIMEOUTS.STANDARD,
+      })
+
+      await openPalette(page)
+      await search(page, 'EGRESS_MODE')
+      const row = page
+        .locator(S.group('setting'))
+        .locator(S.row('setting'))
+        .filter({ hasText: 'EGRESS_MODE' })
+      await expect(row).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+      await row.click()
+
+      await expect(page.locator(selectors.admin.configTab('more_outbound'))).toBeVisible({
+        timeout: TIMEOUTS.STANDARD,
+      })
+      await expect(page.locator(selectors.admin.configTab('auth'))).toHaveCount(0)
+      await expect(page.locator(selectors.admin.configFieldHighlighted)).toContainText(
+        'EGRESS_MODE'
+      )
+    })
+  })
+
+  test.describe('next to other dialogs', () => {
+    let chatId: string | null = null
+
+    test.afterEach(async ({ page }) => {
+      if (chatId === null) return
+      // Already gone when the test got to its own delete; 404 is fine then.
+      await page.request.delete(`${getApiUrl()}/api/v1/chats/${chatId}`)
+      chatId = null
+    })
+
+    test('Ctrl/Cmd+K does not open the palette behind a pending confirmation', async ({ page }) => {
+      const chat = new ChatHelper(page)
+
+      await test.step('Arrange: a chat and its delete confirmation', async () => {
+        await openApp(page)
+        await chat.startNewChat()
+        chatId = await page.evaluate(() => window.localStorage.getItem('synaplan_active_chat_id'))
+        await chat.sendMessage(`palette layers ${Date.now()}`)
+        const list = await openChatManager(page)
+        const row = list.locator(selectors.nav.chatV2Row).first()
+        await row.hover()
+        await row.locator(selectors.nav.chatV2RowMenu).click({ force: true })
+        await page.locator(selectors.nav.chatV2Delete).click()
+        await expect(page.locator(selectors.dialog.panelWithFocus)).toBeVisible({
+          timeout: TIMEOUTS.SHORT,
+        })
+      })
+
+      await test.step('the shortcut leaves the keyboard in the dialog', async () => {
+        await page.keyboard.press('ControlOrMeta+k')
+        await expect(page.locator(selectors.dialog.panelWithFocus)).toBeVisible()
+        await expect(page.locator(S.modal)).toHaveCount(0)
+      })
+
+      await test.step('after the answer the shortcut opens the palette again', async () => {
+        await page.locator(selectors.dialog.confirmBtn).click()
+        await expect(page.locator(selectors.dialog.confirmBtn)).toBeHidden()
+        await openPalette(page)
+      })
+    })
+
+    test('Esc closes the palette and leaves the modal under it open', async ({ page }) => {
+      await openApp(page)
+      await page.goto('/ai/models?tab=topics')
+      await expect(page.locator(selectors.taskPrompts.overview)).toBeVisible({
+        timeout: TIMEOUTS.STANDARD,
+      })
+      await page.locator(selectors.taskPrompts.btnCreate).click()
+      const createModal = page.locator(selectors.taskPrompts.createModal)
+      await expect(createModal).toBeVisible({ timeout: TIMEOUTS.SHORT })
+
+      await openPalette(page)
+      await page.keyboard.press('Escape')
+      await expect(page.locator(S.modal)).toBeHidden()
+      await expect(createModal).toBeVisible()
+
+      await page.keyboard.press('Escape')
+      await expect(createModal).toBeHidden()
+    })
+  })
+
+  test('clicks inside the open palette leave its keys working', async ({ page, context }) => {
+    await page.goto('/')
+    await expect(page.locator(S.openSidebar)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+    await openPalette(page)
+    await search(page, 'hell')
+    const row = page
+      .locator(S.group('page'))
+      .locator(S.row('page'))
+      .filter({ hasText: 'Language & appearance' })
+
+    await test.step('a row that keeps the palette open leaves focus in the field', async () => {
+      // Ctrl/Cmd+click opens the page in a new tab; the palette stays open.
+      const newTab = context.waitForEvent('page')
+      await row.click({ modifiers: ['ControlOrMeta'] })
+      await (await newTab).close()
+      await expect(page.locator(S.panel)).toBeVisible()
+      await expect(page.locator(S.input)).toBeFocused()
+    })
+
+    await test.step('after a click on the preview, Esc still closes the palette', async () => {
+      // Plain text: the browser moves focus to the page.
+      await page.locator(S.preview).click({ position: { x: 16, y: 16 } })
+      await expect(page.locator(S.input)).not.toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(page.locator(S.modal)).toBeHidden()
+    })
+  })
+
+  test('the Enter that picks an IME candidate does not run a result', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'the IME is driven through the Chromium DevTools protocol'
+    )
+    await page.goto('/')
+    await expect(page.locator(S.openSidebar)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+    await openPalette(page)
+    await search(page, 'Show all chats')
+    await expect(page.locator(S.group('command'))).toBeVisible({ timeout: TIMEOUTS.SHORT })
+
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.imeSetComposition', { text: 'かな', selectionStart: 2, selectionEnd: 2 })
+    await page.keyboard.press('Enter')
+    await cdp.send('Input.insertText', { text: 'かな' })
+
+    // Running the row would close the palette and move focus back to the
+    // page at once; the fade-out alone would still show the field.
+    await expect(page.locator(S.input)).toBeFocused()
+    await expect(page.locator(S.input)).toHaveValue('Show all chatsかな')
+    await expect(page).not.toHaveURL(/\/chats/)
   })
 
   test('"Ask in chat" sends the question once; a link only fills the composer', async ({

@@ -6,6 +6,7 @@ use App\AI\Exception\ChatFailureClassifier;
 use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Service\File\ReadingNote;
 use App\Service\Message\ChatErrorPresenter;
 use App\Service\Message\Handler\FileAnalysisHandler;
 use App\Service\ModelConfigService;
@@ -116,6 +117,59 @@ class FileAnalysisHandlerMultiFileTest extends TestCase
         $this->assertSame('chat_with_extracted_text', $result['metadata']['analysis_type']);
         $this->assertSame(2, $result['metadata']['analyzed_file_count']);
         $this->assertSame('rules.md, plan.md', $result['metadata']['analyzed_file']);
+    }
+
+    /**
+     * A document read only in part carries a reading note. The model is told
+     * to say so: a confident summary of ten pages out of forty is the
+     * "nonsense" a user reported.
+     */
+    public function testAPartiallyReadDocumentTellsTheModelToSaySo(): void
+    {
+        $note = ReadingNote::partial(40, 30);
+        $message = $this->buildMessageWithFiles([
+            $this->buildFile(id: 1, name: 'plan.pdf', type: 'pdf', path: '13/000/plan.pdf', text: $note."\n\nRevenue target: EUR 125000."),
+        ], text: 'Summarize.');
+
+        $captured = null;
+        $this->aiFacade
+            ->expects($this->once())
+            ->method('chat')
+            ->willReturnCallback(function (array $messages) use (&$captured) {
+                $captured = $messages;
+
+                return ['content' => 'I could read 10 of 40 pages.', 'provider' => 'openai', 'model' => 'gpt-4'];
+            });
+
+        $this->handler->handle($message, [], []);
+
+        $this->assertNotNull($captured);
+        $system = $captured[0]['content'];
+        $this->assertStringContainsString($note, $system);
+        $this->assertStringContainsString('was read only in part', $system);
+        $this->assertStringContainsString('never guess what the unread pages or slides contain', $system);
+    }
+
+    public function testACompletelyReadDocumentAddsNoPartialReadRule(): void
+    {
+        $message = $this->buildMessageWithFiles([
+            $this->buildFile(id: 1, name: 'report.pdf', type: 'pdf', path: '13/000/report.pdf', text: 'Quarterly revenue rose.'),
+        ], text: 'Summarize.');
+
+        $captured = null;
+        $this->aiFacade
+            ->expects($this->once())
+            ->method('chat')
+            ->willReturnCallback(function (array $messages) use (&$captured) {
+                $captured = $messages;
+
+                return ['content' => 'Revenue is up.', 'provider' => 'openai', 'model' => 'gpt-4'];
+            });
+
+        $this->handler->handle($message, [], []);
+
+        $this->assertNotNull($captured);
+        $this->assertStringNotContainsString('read only in part', $captured[0]['content']);
     }
 
     /**

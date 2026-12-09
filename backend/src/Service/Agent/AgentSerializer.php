@@ -59,7 +59,7 @@ final class AgentSerializer
         ?string $permission = null,
     ): array {
         $canEdit = 'mine' === $origin || in_array($permission, ['edit', 'manage'], true);
-        $canStartChat = !$agent->isArchived() && ('mine' === $origin || in_array($permission, ['use', 'edit', 'manage'], true));
+        $canStartChat = !$agent->isArchived() && !$agent->isPaused() && ('mine' === $origin || in_array($permission, ['use', 'edit', 'manage'], true));
 
         return [
             'id' => $agent->getId(),

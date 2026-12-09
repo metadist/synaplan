@@ -147,7 +147,7 @@ final class MessagesEventEmitter
             $this->releaseHeld(true, []);
         }
 
-        if (!$this->messageStarted || $this->closed) {
+        if (!$this->messageStarted) {
             return;
         }
 

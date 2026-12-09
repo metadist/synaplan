@@ -35,6 +35,11 @@ final readonly class ImageEditIntent
         return ImageEditKind::None;
     }
 
+    public function carriesImage(Message $message): bool
+    {
+        return $this->hasImageAttachment($message);
+    }
+
     private function isProgrammatic(string $text): bool
     {
         if (1 === preg_match('/\b(stempel\w*|wasserzeichen|watermark|stamp|filigrane|filigran|sello|marca de agua|damga)\b/iu', $text)) {

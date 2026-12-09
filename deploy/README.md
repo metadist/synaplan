@@ -349,6 +349,10 @@ Step-by-step instructions:
 [Update on Elestio](../docs/UPDATE_ELESTIO.md) for a pipeline on that platform.
 Only a tested, concrete `SYNAPLAN_VERSION` may be deployed.
 
+The releases in between do not have to be installed. Any release since 2.6.4
+moves to any later one in one step, and the web role migrates the data on its
+first start: [Upgrade Path & Long-Term Compatibility](../docs/UPGRADE_PATH.md).
+
 The pre hook enforces a successful backup and pulls the pin. The post hook waits
 for every role and dependency, then verifies health and reports the running image
 reference and image ID. Roll back by restoring the previous version pin and the

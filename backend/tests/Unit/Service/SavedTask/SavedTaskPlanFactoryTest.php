@@ -90,6 +90,35 @@ final class SavedTaskPlanFactoryTest extends TestCase
         self::assertSame('n2', $plan->replyNode);
     }
 
+    public function testAWaitingRunOfATaskWithoutStepsGoesOnWithItsOwnPlan(): void
+    {
+        $factory = new SavedTaskPlanFactory(new SavedTaskGraphValidator());
+        $snapshot = [SavedTaskPlanFactory::RUN_PLAN => [
+            'version' => 1,
+            'language' => 'en',
+            'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'research', 'params' => ['question' => 'eu ai act', 'depth' => 'quick']],
+                ['id' => 'n2', 'capability' => 'chat', 'depends_on' => ['n1'], 'inputs' => ['text' => '$n1.text']],
+            ],
+        ]];
+
+        $planned = $factory->forRun(new SavedTask(1, 12, 'Research by the planner'), $snapshot);
+        self::assertSame(Capability::Research, $planned->nodeById('n1')?->capability);
+        self::assertSame('n2', $planned->replyNode);
+
+        $fresh = $factory->forRun(new SavedTask(1, 12, 'Research by the planner'), null);
+        self::assertSame([Capability::Chat], array_map(static fn ($node) => $node->capability, $fresh->nodes));
+
+        $withSteps = new SavedTask(1, 12, 'Edited steps');
+        $withSteps->setGraph([
+            'version' => 1,
+            'trigger' => ['type' => 'manual'],
+            'nodes' => [['id' => 'n1', 'capability' => 'chat', 'depends_on' => [], 'inputs' => ['text' => 'Hello']]],
+        ]);
+        self::assertSame(Capability::Chat, $factory->forRun($withSteps, $snapshot)->nodeById('n1')?->capability, 'A task with steps must rebuild them, so an edited step is noticed.');
+    }
+
     public function testFixtureCorpusCompiles(): void
     {
         $config = $this->createMock(WorkflowsConfig::class);

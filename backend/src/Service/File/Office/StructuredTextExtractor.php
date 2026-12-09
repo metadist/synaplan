@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\File\Office;
 
-use PhpOffice\PhpPresentation\IOFactory as PresentationIOFactory;
-use PhpOffice\PhpPresentation\Shape\RichText;
-use PhpOffice\PhpPresentation\Slide;
+use App\Service\File\ReadingNote;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory as SpreadsheetIOFactory;
 use Psr\Log\LoggerInterface;
@@ -15,7 +13,8 @@ use Psr\Log\LoggerInterface;
  * Sheet-by-sheet / slide-by-slide Markdown for RAG and file analysis.
  *
  * Spreadsheets keep A1 coordinates so answers can cite {@code Sheet1!B12}.
- * Decks keep slide titles, body text and speaker notes. Never throws.
+ * Decks keep slide titles, every line of text on the slide (grouped shapes,
+ * tables and chart data included) and speaker notes. Never throws.
  */
 final readonly class StructuredTextExtractor
 {
@@ -40,6 +39,7 @@ final readonly class StructuredTextExtractor
     public function __construct(
         private LoggerInterface $logger,
         private int $officeTextMaxRows = 500,
+        private PptxTextReader $deckReader = new PptxTextReader(),
     ) {
     }
 
@@ -329,69 +329,23 @@ final readonly class StructuredTextExtractor
 
     private function extractDeck(string $absolutePath): string
     {
-        $reader = PresentationIOFactory::createReader('PowerPoint2007');
-        $presentation = $reader->load($absolutePath);
         $parts = [];
-        $index = 0;
-        foreach ($presentation->getAllSlides() as $slide) {
-            ++$index;
-            $texts = $this->slideTexts($slide);
-            $title = array_shift($texts) ?? 'Untitled';
-            $body = array_values(array_filter($texts, static fn (string $line): bool => '' !== trim($line)));
-            $notes = $this->slideNotes($slide);
-
-            $block = ['## Slide '.$index.' — '.$title, ''];
-            foreach ($body as $line) {
+        foreach ($this->deckReader->slides($absolutePath) as $slide) {
+            $block = ['## Slide '.$slide->number.' — '.('' !== $slide->title ? $slide->title : 'Untitled'), ''];
+            foreach ($slide->lines as $line) {
                 $block[] = $line;
             }
-            if ('' !== $notes) {
+            if (!$slide->hasText() && $slide->pictures > 0) {
+                // Say it, so no reader mistakes an unread picture for an empty slide.
+                $block[] = ReadingNote::PICTURE_ONLY_SLIDE;
+            }
+            if ('' !== $slide->notes) {
                 $block[] = '';
-                $block[] = '_Notes:_ '.$notes;
+                $block[] = '_Notes:_ '.$slide->notes;
             }
             $parts[] = implode("\n", $block);
         }
 
         return implode("\n\n", $parts);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function slideTexts(Slide $slide): array
-    {
-        $lines = [];
-        foreach ($slide->getShapeCollection() as $shape) {
-            if (!$shape instanceof RichText) {
-                continue;
-            }
-            $text = trim($shape->getPlainText());
-            if ('' === $text) {
-                continue;
-            }
-            foreach (preg_split('/\R/', $text) ?: [] as $line) {
-                $line = trim($line);
-                if ('' !== $line) {
-                    $lines[] = $line;
-                }
-            }
-        }
-
-        return $lines;
-    }
-
-    private function slideNotes(Slide $slide): string
-    {
-        $note = $slide->getNote();
-        $chunks = [];
-        foreach ($note->getShapeCollection() as $shape) {
-            if ($shape instanceof RichText) {
-                $text = trim($shape->getPlainText());
-                if ('' !== $text) {
-                    $chunks[] = $text;
-                }
-            }
-        }
-
-        return implode(' ', $chunks);
     }
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -7,6 +7,8 @@ import test from 'node:test'
 import { CATALOG_PATHS } from '../scripts/read-release-version.mjs'
 import {
   classifyCiChangeScope,
+  isDocsOnlyChange,
+  isDocsPath,
   isPinOnlyChange,
   isPinPath,
   runCli,
@@ -301,4 +303,150 @@ test('the CLI writes mode and reason for a pin-only diff', () => {
     'true',
   ])
   assert.match(promoted, /^mode=promote\n/)
+})
+
+const pullRequest = (files) =>
+  classifyCiChangeScope({ eventName: 'pull_request', ref: 'refs/pull/1/merge', files })
+
+test('documentation is docs/, a root Markdown file, or the licence', () => {
+  for (const path of [
+    'docs/E2E_TESTING.md',
+    'docs/images/tour/chat.png',
+    './docs/README.md',
+    'README.md',
+    'AGENTS.md',
+    'SECURITY.md',
+    'LICENSE',
+  ]) {
+    assert.equal(isDocsPath(path), true, path)
+  }
+})
+
+// Markdown next to code can be read by that code: a deployment guide a test
+// checks, a prompt file, a fixture. Only the two listed places are safe.
+test('Markdown below another directory is not documentation', () => {
+  for (const path of [
+    'backend/README.md',
+    'frontend/README.md',
+    'deploy/README.md',
+    'deploy/coolify/README.md',
+    'sidecars/synaplan-compute/README.md',
+    '_devextras/planning/AGENTS.md',
+    '.github/pull_request_template.md',
+    'plugins/demo/README.md',
+    'docs',
+    'docsx/guide.md',
+    'docs/../backend/src/Kernel.php',
+    '../README.md',
+    'Makefile',
+    'package-lock.json',
+    'install.sh',
+    'LICENSE.txt',
+    '',
+    '__unknown__',
+  ]) {
+    assert.equal(isDocsPath(path), false, path)
+  }
+})
+
+test('an empty or unreadable diff is not docs-only (fail closed)', () => {
+  assert.equal(isDocsOnlyChange([]), false)
+  assert.equal(isDocsOnlyChange(['__unknown__']), false)
+  assert.equal(isDocsOnlyChange(['docs/ADMIN.md', '__unknown__']), false)
+  assert.equal(isDocsOnlyChange(['', '  ']), false)
+})
+
+test('classifies a documentation pull request as docs', () => {
+  assert.deepEqual(pullRequest(['docs/ADMIN.md', 'README.md', 'docs/images/admin.png']), {
+    mode: 'docs',
+    reason: 'only documentation changed in this pull request',
+  })
+})
+
+test('one path outside the documentation keeps the full run', () => {
+  for (const extra of [
+    'backend/src/Kernel.php',
+    'frontend/src/App.vue',
+    '.github/workflows/ci.yml',
+    'scripts/ci-change-scope.mjs',
+    'deploy/README.md',
+    'docker-compose.yml',
+  ]) {
+    assert.equal(pullRequest(['docs/ADMIN.md', extra]).mode, 'heavy', extra)
+  }
+})
+
+test('a file renamed out of the code into docs/ keeps the full run', () => {
+  const { paths } = decodeListedDiff(
+    'pull_request',
+    'F\tdocs/OLD_SERVICE.md\nP\tbackend/src/Service/OldService.php\n'
+  )
+
+  assert.equal(pullRequest(paths).mode, 'heavy')
+})
+
+test('documentation mixed with a catalog pin keeps the full run', () => {
+  assert.equal(pullRequest(['docs/ADMIN.md', catalogFiles[0]]).mode, 'heavy')
+})
+
+// Main publishes the ci-<sha> images a release tag promotes, and a tag ships
+// a release. Neither may skip the build because the diff was documentation.
+test('only a pull request gets the docs mode', () => {
+  for (const [eventName, ref] of [
+    ['push', 'refs/heads/main'],
+    ['push', 'refs/tags/v4.2.0'],
+    ['push', 'refs/tags/v4.2.0-rc.1'],
+    ['workflow_dispatch', 'refs/heads/main'],
+    ['merge_group', 'refs/heads/gh-readonly-queue/main/pr-1'],
+    [undefined, undefined],
+  ]) {
+    const result = classifyCiChangeScope({ eventName, ref, files: ['docs/ADMIN.md'] })
+    assert.equal(result.mode, 'heavy', `${eventName} ${ref}`)
+  }
+})
+
+test('a docs run asks for no sidecar', () => {
+  assert.deepEqual(
+    sidecarsForChange({
+      eventName: 'pull_request',
+      ref: 'refs/pull/1/merge',
+      files: ['docs/ADMIN.md', 'README.md'],
+      mode: 'docs',
+    }),
+    { compute: false, watchdog: false, egress: false, transcriber: false, voice: false }
+  )
+})
+
+test('the CLI writes the docs mode for a documentation pull request', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-scope-docs-'))
+  const list = join(dir, 'files.txt')
+  writeFileSync(list, 'docs/ADMIN.md\nCONTRIBUTING.md\n')
+
+  const out = runCli(['--event', 'pull_request', '--ref', 'refs/pull/1/merge', '--files-from', list])
+
+  assert.match(out, /^mode=docs$/m)
+  assert.match(out, /^transcriber=false$/m)
+})
+
+// The gate must know every mode the script can return, or a docs run ends in
+// "unknown CI change scope". It accepts docs on a pull request only, and no
+// job that publishes or deploys may start from a docs run.
+test('the workflow gate accepts the docs mode on a pull request only', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  const gate = workflow.slice(workflow.indexOf('\n  all-checks-passed:'))
+  const docsCase = gate.slice(gate.indexOf('\n            docs)'), gate.indexOf('\n            promote)'))
+
+  assert.match(docsCase, /\[ "\$EVENT" = pull_request \] \|\| fail /)
+  for (const mode of ['heavy', 'thin', 'docs', 'promote']) {
+    assert.match(gate, new RegExp(`\\n            ${mode}\\)\\n`), mode)
+  }
+})
+
+test('no job runs because the mode is docs', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+
+  assert.doesNotMatch(workflow, /outputs\.mode == 'docs'/)
+  for (const line of workflow.split('\n').filter((row) => /outputs\.mode != '/.test(row))) {
+    assert.match(line, /mode != '(thin|promote)'/, line.trim())
+  }
 })

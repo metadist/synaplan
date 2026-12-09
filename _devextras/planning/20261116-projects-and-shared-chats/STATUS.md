@@ -28,13 +28,288 @@ to them.
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
-| PJ50a | open | — | Project files in groups, the table and the API: `BPROJECTFILES`, the list fields of `03` §20.5, moving a file, renaming a group. Gates G28, G29, G31. Behind `PROJECTS.ENABLED`. See "2026-12-02 — PJ50a" below. |
-| PJ50b | not started | — | The sorter (group and "Read:" line on `async_ai_low`), media read in the background with the budget as the brake (§0 #146, 2026-12-02), `…/sources/read`, the capture time, G27 with its corpus and live numbers |
-| PJ51–PJ54 (R1) | not started | — | after PJ50b; order and gates in `06` §5 and §6; PJ54 is the mockup, walked before PJ52 |
+| PJ50a | merged | #3387 | Project files in groups, the table and the API: `BPROJECTFILES`, the list fields of `03` §20.5, moving a file, renaming a group. Gates G28, G29, G31. Behind `PROJECTS.ENABLED`. See "2026-12-02 — PJ50a" below. |
+| PJ50b | merged | #3435, #3459 | Two pull requests, agreed with the owner on 2026-12-03. Part 1: media read in the background with the budget as the brake (§0 #146), `…/sources/read`, the capture time, attachments follow their mail. Part 2: the sorter (one call per drop, group and "Read:" line), G27 with its corpus and five recorded runs. See "2026-12-03 — PJ50b part 1" and "2026-12-04 — PJ50b part 2" below. |
+| PJ51 | merged | #3492 | What a project chat drops or makes belongs to the project. Gate G26. Behind `PROJECTS.ENABLED`. See "2026-12-07 — PJ51" below. |
+| Library reads project files | merged | #3499 | Found on the walk of PJ51, already on `main`: the files list failed in the frontend on the source `project_file`, so the library and the chat's file picker stayed empty. The frontend source list follows `File::SOURCES` with a drift test, and folders shaped `project:<uuid>` are hidden in the library and the picker. |
+| PJ54 | merged, walked | #3513 | The mockup of the project page per release. The owner ticked the tabs of §0 #137 on 2026-12-07; #158 is still ☐. See "2026-12-07 — PJ54" below. |
+| PJ52 | merged | #3514, #3516 | The Files tab: drop anywhere, groups, preview. Gates G30 and G32. #3516 fixed the tab bar on phones. See "2026-12-07 — PJ52" below. |
+| "Web page" out of "Create with AI" | merged | #3531 | Owner's word, 2026-12-08: the entry goes for now, because the chat makes no web page as a file. It comes back with the made `.html` file (`03` line 1187). See "2026-12-08 — Web page entry" below. |
+| Loop first | plan | — | Owner, 2026-12-09: lane B before PJ53; PJ76–PJ79 are new. See "2026-12-09 — The loop comes first" below. |
+| No "Answer now" on the loop | plan | — | Owner, 2026-12-09: §0 #171. PJ8 is three pull requests (run API, card, "Keep going"); J-PJ-4 is the circling wrap-up since #170. |
+| PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-07 — PJ52
+
+The Files tab of the project page (`04` "PJ52", `06` §4), frontend only,
+behind `PROJECTS.ENABLED`. The tabs are Chats · Files · AI (§0 #137, ticked
+by the owner on 2026-12-07); a project without a chat opens on Files, one
+with a chat on Chats. The word "source" is gone from the page in all five
+locales.
+
+**What was built**
+
+- Dropping anywhere on the page adds files; a drag that started inside the
+  page is left alone. Uploads go in requests of 20; a 409 (project full)
+  stops the rest. A drop that hands over no file (some mail programs) shows
+  one sentence: drag it to the desktop first.
+- "New": Upload files, Add a link, Write a text, and "Create with AI"
+  (Document, Sheet, Slides, Web page), which opens a new chat of the
+  project with the sentence started.
+- Files stand under their groups, "Other" last; a group folds and can be
+  renamed. "Move to …" on a row or for several picked files: a group,
+  "Other", or a new group; the toast offers Undo. A toast with Undo also
+  says where the server sorted new files.
+- A row says where a file came from (made in a chat, from a chat, from the
+  mail of a sender), its "Read:" line, "Not read yet" with "Read now",
+  "Reading…", or the failure with "Try again". Search matches name,
+  summary, group, and a mail's sender and subject.
+- Preview: text, picture, audio, video, PDF. A mail shows its headers, its
+  text and its attachments as chips, never its HTML. A made web page and an
+  SVG open only in the closed frame (`sandbox="allow-scripts"`, no same
+  origin); upload of `.html` and `.svg` stays refused (G30).
+- Deleting a mail that has attachments in the project asks: the mail only,
+  or its attachments too (the question left open by PJ49).
+- The AI tab carries the memory sentence (G24) above the instructions.
+
+**Gate**
+
+- `make ci-local` and `make test-e2e-scope` on the branch; the numbers are
+  in the pull request. New Vitest files under `frontend/tests/unit/projects/`;
+  Playwright `projects.spec.ts`: J-PJ-21 (`@crossbrowser`: file chooser,
+  keyboard only, drop, drop without a file), J-PJ-22 (move, Undo, several,
+  rename, search, axe, phone width), G30.
+
+**Walk (2026-12-07, running stack, flags on locally, demo account, locale en)**
+
+- New project → opens on Files with the empty state. Drop of a text, a
+  picture, a mail and an `.html` together: three rows, the `.html` refused
+  with the server's sentence; an `.svg` dropped alone is refused the same
+  way. The rows are sorted into a group, the toast says so, Undo puts them
+  back.
+- Mail row "Dr. Weiss: Your rental contract · One attachment", the
+  attachment row "from the mail of Dr. Weiss". The mail preview shows
+  headers, the chip and plain text; the page title does not change; the
+  chip opens the attachment.
+- Move to a new group, Undo, two files moved together, a group renamed,
+  search with and without a match, a group folded, a link added and
+  deleted (confirm), a text written, the mail deleted "mail only" (its
+  attachment stays and reads "from a mail").
+- Phone width (375): no sideways scroll, the menus stay on screen. Dark
+  mode read.
+
+**Found on the walk and fixed here**
+
+- The search icon lay behind the field; the mark of a picked row was
+  painted over by the card; a menu opened under a row took no focus.
+- "Create with AI" opened the chat but lost the started sentence: the chat
+  that opened afterwards emptied the composer. The chat is now opened
+  first.
+
+**Found on the review and fixed here (2026-12-07)**
+
+- A list that was asked for before an upload, a move or a delete could
+  come back after it and take the new rows away again until the page was
+  loaded anew. Such a list is now asked for again.
+- A second drop while an upload ran was thrown away without a word. It is
+  now sent after the first; the line counts both.
+- A dropped folder went out as a file without content and failed its whole
+  request of 20. Folders are left out and the page says to drop their
+  files.
+- Text dragged onto a field (the instructions, the search, the name) was
+  taken by the page and answered with the mail sentence. The field keeps
+  it; a file dropped on a field still goes to the project.
+- Every refused file had a toast of its own. The first three are named,
+  the rest counted in one sentence.
+- The sender's name of a mail was read with a pattern that takes quadratic
+  time on a long header; the header's length is the sender's choice.
+- Walked on the running stack with made drop events: two drops in a row
+  (25 and 5 text files) gave "0 of 30" and 30 rows in one group; six
+  `.html` files gave three named refusals and "3 more files could not be
+  added."; text dropped on the instructions field stayed there, the same
+  text dropped on the title showed the mail sentence. The folder case is
+  covered by Vitest only: a made drop event carries no folder.
+
+**Open, not part of this step**
+
+- **The chat does not make a web page as a file.** "Create a web page
+  about …" in a project chat answers with markup and says the installation
+  produces DOCX, XLSX, PPTX, CSV and PDF only. The closed frame was
+  therefore walked only with the routed list of the G30 test. Before PJ53:
+  build the made `.html` file (`03` line 1187) or take "Web page" out of
+  the menu; the owner decides. **Decided 2026-12-08: out of the menu for
+  now, see "2026-12-08 — Web page entry".**
+- The refusal of a file type is the server's English sentence in every
+  locale.
+- The picture row has no thumbnail (`thumbUrl` is null from the list); a
+  mail's text ends with the server's "Attachments:" list, which repeats
+  the chips.
+- Not built: the `project_full` sentence in the chat, the field "in a
+  project" of the files list, what a mail left out. Not reached by hand:
+  "Not read yet", "Read all", a failed row (unit tests only).
+- The mail test in Playwright uses a routed list: `FILES.MAIL_ENABLED` is
+  not set in `backend/.env.test`.
+- es, fr and tr copy needs a native read.
+- At phone width the shared `TabNav` shows its tab row and its dropdown
+  together, on every page that uses it (not from this step).
+- By hand, owner only: drag a mail out of classic Outlook, new Outlook and
+  Thunderbird, on Windows and macOS.
+- The brief of PJ52 in `04` still carries a stale `selection` line.
+
+## 2026-12-07 — PJ54
+
+The mockup of the project page per release (`04` "PJ54", `06` §4). One
+file, `mockups/project-page.html`, no product code, no network, nothing
+stored. Open it in a browser; a reload resets it.
+
+**What it shows**
+
+- A strip on top that is the mockup's own: release R1 · R2 · R3, the two
+  cases of §0 #158 ("Wohnung in Hamburg", "Demo für Nordwind"), a new or a
+  filled project, light or dark. The projects in the panel switch the case
+  too.
+- R1: one column, tabs Chats · Dateien · KI. Files with the search, `Neu`
+  (upload, link, text; create with AI: document, sheet, slides, web page),
+  groups with their "Gelesen:" line, a row's menu with "Verschieben nach …"
+  and a new group, several picked files moved together, "Noch nicht
+  gelesen · Jetzt lesen", the toast "In „…“ einsortiert · Rückgängig", a
+  drop anywhere on the page, and the sentence for a mail program that hands
+  over nothing. "Create" opens a new chat with the sentence started; the
+  result lands under Files.
+- R2: two panes with the divider and `[▣]` on each side. Tabs Übersicht ·
+  Aufgaben · Kalender · Dateien · KI. The overview with the status
+  sentences, "Zum Bestätigen", next tasks and dates; costs and decisions
+  only in the flat, which has some. Tasks and calendar with their input
+  line and pills, "In meinen Kalender", and the "Eingetragen · Rückgängig"
+  line in the chat. KI with Erinnerungen · Anweisungen. The project menu
+  gains "Exportieren".
+- R3: the tab Personen (one row to invite, Inhaber and Mitglied, no
+  levels, §0 #162), KI with Modell, the group chat with `@KI` and "Antwort
+  an …", the locked model at the composer, Aufgaben with Alle · Meine ·
+  Wartet · Erledigt, files with who added them and "Nur du siehst das",
+  "Seit du zuletzt hier warst". No budget for members (§0 #160).
+- Phone width: one column, one strip that scrolls sideways; from R2 on
+  "Chat" is its first tab. No bottom bar.
+- Gone: the "More" menu, the price watch, the classified ads, the mail
+  preview dialog, the kitchen case.
+
+**Not in the mockup:** "Leave project" on a member's own row (the mockup
+has one viewer, the owner of the project), the final set ("Keep in step
+with …", "Close"). Entries that would leave the page (preview, download,
+rename, export, delete project) answer "Im Mockup nur angedeutet."
+
+**Words the copy table (`02` §4) does not have yet**, written here in
+German and open for the walk: Offen · Erledigt · Meine · Wartet (task
+pills), Anstehend · Vergangen (calendar pills), Überfällig · Nächste 7
+Tage · Später (task sections), Inhaber · Mitglied · Entfernen (People),
+"Neue Gruppe …", and the one-sentence empty states of Übersicht, Aufgaben
+and Kalender.
+
+**Walked in the browser** (the built-in browser, the file opened
+directly; clicks, typing and the result checked on the page):
+
+- R1, flat: search and clearing it; every entry of `Neu`; row menu, move
+  and undo; three pictures into a new group and undo; picking and
+  clearing; folding a group; upload, link and text with the "sorted"
+  toast and undo; "Jetzt lesen"; delete and undo; the chats list, opening
+  a chat, writing, back, a new chat; create with AI and the file landing
+  under Files; the KI tab; the project menu.
+- R2: the two panes (chat 420 px at a 985 px page), hiding and showing
+  each side, dragging the divider (420 → 500 px); confirm, ignore and
+  their undo on Übersicht and Kalender; ticking and reopening a task;
+  every pill; adding and deleting a task, a date and a note; the calendar
+  menu; undo and add from the chat lines; the chat menu, another chat, a
+  new chat; the instructions kept across a tab change.
+- R3: the six tabs; the group chat with and without `@KI`; Meine and
+  Wartet; who added a file; invite (default and typed), remove and undo;
+  Modell and the locked composer; falling back to R2 and R1.
+- "Demo für Nordwind": one date, no costs and no decisions, large media
+  and files made in the chat. A new project: it opens on Dateien with the
+  empty sentence; after the first task it opens on Übersicht.
+- Dark theme, and 375 × 812: no sideways scroll of the page in any tab,
+  every menu inside the screen, the composer on screen, the active tab
+  scrolled into view.
+
+Found and fixed on the walk: six tabs wrapped onto a second line in a
+narrow pane (the strip now scrolls at every width); the calendar menu
+left the screen on a phone; a group made by a move stayed in the list
+after undo.
+
+**The owner's answer, 2026-12-07:** "Ja, Tabs so freigegeben." §0 #137 is
+ticked: R1 has Chats · Files · AI; later Overview · Tasks · Calendar ·
+Files · People · AI; no "More"; a new project opens on Files. PJ52 builds
+exactly that. The answer names the tabs only, so #158 (the two cases)
+stays ☐ until the owner says so.
+
+---
+
+## 2026-12-07 — PJ51
+
+What a project chat drops or makes belongs to the project (`03` §20.2,
+gate G26, the server half of J-PJ-23). Backend only, behind
+`PROJECTS.ENABLED`. No schema change.
+
+**What it builds**
+
+- `Service/Project/File/ProjectFileIntake`: for a stored file and its
+  chat, when the chat is in a project and the project has room, the file
+  gets the project's folder key and its `BPROJECTFILES` row with origin
+  `chat` or `made`, and goes to the background unit. The project comes
+  from `ProjectChatScope::projectOf()` (the chat's own row, same owner,
+  feature on). The intake has no project parameter. It never throws.
+- A file never joins when it is short-lived, belongs to another account,
+  has no chat, or already sits in a library folder or another project.
+  An unfiled library file a person attaches joins like a dropped one
+  (decided 2026-12-07).
+- The background unit (`ProjectFileUnit`) indexes such a file under the
+  project's folder before it sorts it: its own text when it has one (the
+  stored file is kept, a made document stays editable), else the file is
+  extracted, and a picture, film or recording is read on the budget of
+  the chat's owner. When that did not happen the row is `unread` with
+  "Read now" instead of "Reading…" forever, and "Read now" hands it to
+  the unit again.
+- `ProjectChatFullNotice`: the first message whose file found the project
+  full gets the meta `project_full` = `1`; the file stays a plain chat
+  attachment and no later message of the chat is marked.
+- `ProjectResearchReport`: when a research run ends with a report in a
+  project chat, the report is stored once as a Markdown file with its
+  source list, origin `made` (owner, 2026-12-07). Outside a project
+  nothing is stored. A report that found the project full is not kept as
+  a loose file.
+
+**Where it is called** (no generator learns more than that one call)
+
+| Place | Covers |
+| ----- | ------ |
+| `StreamTurnPreparer::attachFiles` | a file attached to a streamed message |
+| `GeneratedFileRegistrar::register` | pictures, films, sound, media jobs, plan continuations, saved tasks, the files of a task plan, the live voice chat |
+| `GeneratedDocumentStore::store`, `GeneratedFileWriter::store` | documents, sheets, slides, pages and their PDF export |
+| `ChatDocumentOutput::tryToolsEdit` | a document the edit tools made |
+| `ComputeArtefactStore::ingestForUser` | the output files of a code run |
+| `ResearchReportDelivery::post` | the research report |
+
+The files of a task plan and of the live voice chat were registered
+without their message; they pass it on now (owner, 2026-12-07). Files
+made outside any chat (the media page, the desktop app, "Combine" in the
+library, a widget) have no message and join nothing. The JSON send path
+(`POST /messages/send`) writes a message without a chat, so nothing joins
+there.
+
+**Not in this step.** Private files in shared projects (PJ20). Taking old
+attachments along when a chat is moved into a project. The chat's wording
+for the "project is full" notice and the "made in the chat" mark under
+Files are frontend (PJ52).
+
+**Gate G26.** `ProjectFileIntakeTest`, against the real database, one test
+per line: found by a second chat; listed with origin `chat`; a made
+document and picture; a research report; the chat deleted; the chat moved
+out; the project full, said once; a short-lived file; the project is read
+from the chat's row; a chat of another account cannot add to my project.
+`ProjectFileReaderTest` covers the index step.
 
 ## 2026-12-02 — PJ50a
 
@@ -334,7 +609,7 @@ on and wins where `00`–`05` differ.
   set. Each release turns its own flags on. R1 ships before the board.
 - **The page (#137):** two panes, with one strip of tabs that group
   everything: Overview · Tasks · Calendar · Files · People · AI. The tab
-  set is ☐ until the mockup of PJ54 is walked.
+  set was ticked by the owner on 2026-12-07, after the walk of PJ54.
 - **Memory (#138, #139):** a project never reads or writes personal
   memories. Its own memory is the notes, under AI → Memory.
 - **The AI (#140, #141):** each person's own model, or one the owner
@@ -359,8 +634,8 @@ on and wins where `00`–`05` differ.
 **Corrected in the table above:** PJ30 (#3307) and the plan review
 (#3284) are merged.
 
-**Waiting for a tick:** the tabs of #137 before PJ52: the walk of the
-mockup (PJ54) is what ticks them. §0 #145–#147 and the R1 part of #149
+**Ticked on 2026-12-07:** the tabs of #137, by the owner after the walk of
+the mockup (PJ54). §0 #145–#147 and the R1 part of #149
 (`BPROJECTFILES`) were ticked by the owner on 2026-11-30, so PJ49–PJ51
 need nothing more.
 
@@ -1313,3 +1588,710 @@ phone, nothing in the browser.
 `synaplan-apps`.
 
 **Gate for this PR:** `_devextras/**` only, class `no-app-impact`.
+
+## 2026-12-03 — PJ50b part 1
+
+`feat(projects): project files are read in the background`, behind
+`PROJECTS.ENABLED`, contract `03` §20.4. The sorter is part 2.
+
+**What it builds**
+
+- One background unit per project file (`ProcessProjectFile` →
+  `ProjectFileUnit`): a picture, film or recording that waits unread is
+  read (`ProjectFileReader`, the describe path of the library, on the
+  budget of the person who added it). The message names project and file;
+  the unit looks the file up by owner and folder, so a stale or forged
+  message reaches nothing else.
+- `POST …/sources/read` ("Read now" for all, 202 `{queued}`): over the
+  person's rate limit or budget nothing changes (429). No count per drop
+  (§0 #146).
+- A picture waiting for its reader shows "Reading…" for at most 6 hours,
+  then `unread` again. A stack with no worker never holds a read file in
+  "Reading…". The mark is `readQueuedAt` in `BPROJECTFILES.BMETA`: no
+  schema change, no new `BFILES` status.
+- `BTAKENAT` from EXIF (`DateTimeOriginal`, its offset, else the
+  project's time zone, else UTC), for JPEG. A TIFF is not media in the
+  library, so the background reader never takes it; its capture time is
+  open.
+- The attachments of a mail get their rows and the mail's group; a new
+  attachment gets its own unit (a picture is read, a mail in the mail
+  passes the group on). A row a person placed is never changed.
+- The limit of sources per project is counted in the database
+  (`ProjectFileRows::assertRoom`).
+
+**Deviation from the brief**
+
+- The message runs on `async_index`. `async_ai_low` of the brief does not
+  exist, and a new transport is a container change.
+
+**Gate**
+
+- `make ci-local` green (lint, PHPStan, deptrac, PHPUnit 14,795, Vitest
+  4,007, vue-tsc). `make test-e2e` green (241 passed, 2 skipped).
+
+**Walk (2026-12-04, running stack, flags on, signed in as administrator)**
+
+- Sources tab → "Add source" → three files in one drop (a text, a JPEG
+  with EXIF, a mail with one attachment). All rows appear without a
+  reload and end in "Ready".
+- The JPEG is read by the worker within seconds and carries its capture
+  time (`takenAt` 2026-11-14T09:22:33+00:00); the mark in `BMETA` is gone
+  after the read.
+- The mail shows sender, date and subject; its attachment has its own
+  row with origin `mail` and the mail as parent.
+- `POST …/sources/read` answers 202 `{queued: 0}` when nothing waits,
+  404 for an unknown project, 405 on GET.
+- Deleting the project through its dialog removes the rows; the route
+  answers 404 afterwards.
+- Not seen by hand: the "Reading…" label itself (the read finished
+  before the next poll) and the 429 over budget; both are covered by
+  `ProjectSourceServiceTest` and `ProjectFileQueueTest`.
+
+## 2026-12-04 — PJ50b part 2
+
+`feat(projects): a sorter puts project files into groups`, behind
+`PROJECTS.ENABLED`, contract `03` §20.4. Part 1 is merged (#3435).
+
+**What it builds**
+
+- After a file is read, the background unit places it
+  (`ProjectFilePlacer`). The files of one person that wait in the project
+  are placed **in one call** (`ProjectDropSorter`, at most 20 per call);
+  a file that comes alone is placed by `ProjectFileSorter`. Only files of
+  one person share a call: the call runs on that person's SORT model and
+  budget.
+- The call sees the project's name, the person's language, the project's
+  groups and the other files of the folder with the group each has (at
+  most 80), then the files (name, kind, 2,000 characters each). Names and
+  text sit in frames the content cannot close and are declared data.
+- Every answer passes `ProjectSortReply`: a group of one to three words
+  and 64 characters, a "Read:" line of 300 on one line, each file once,
+  an existing group keeps its spelling; anything else leaves the group
+  empty. A row a person placed is never changed, and a row a person
+  emptied stays empty.
+- One project is placed by one worker at a time (a lock per project), so
+  two workers do not invent two names for one thing. One file is worked
+  on by one worker at a time; that lock moved from the unit into
+  `ProcessProjectFileHandler` (the unit stays at ten constructor
+  parameters).
+- A read file is `ready` at once; while the sorter decides, the list item
+  says `sorting: true` for at most 10 minutes, so the list keeps asking
+  and the group lands without a reload.
+- The attachments of a mail take the mail's group and are not sorted on
+  their own.
+
+**Changes to the contract, agreed with the owner**
+
+- **One call per drop**, not one per file (`03` §20.4, 2026-12-03). With
+  one call per file the first file shaped the groups for all others.
+- **G27 measures the names with a second reader, on held projects**
+  (`06` §6; owner, 2026-12-07). The first version counted a name as
+  right when it was the gold word or one of 51 words added to the corpus
+  after reading the sorter's answers: with the gold word alone the bar
+  stood at 48 %. Now a second model reads the groups a project ended
+  with and answers three questions per name (its files fit, it is the
+  plain word for one part of the work, it is in the project's language),
+  and the bars are measured on four projects written after the sorter's
+  instruction. The split has two floors and no goal: the gold split is
+  one good answer among several, and the misses that remain are of that
+  kind (a lease under "Immobilier" instead of "Contrats", a list of
+  materials with prices under "Presupuestos" instead of "Diseño").
+- **The prompt names a size** (`03` §20.4, 2026-12-07): about one group
+  for every three files, at most 8. On the held projects the pairs the
+  gold keeps together rose from 63 % to 78 % in the first comparison.
+- **Tried and taken out again:** a second call that merges groups right
+  after the first. It answered "nothing to merge" in six of six calls
+  looked at, and the difference it seemed to make (77.5 % to 84.4 %) lies
+  inside the spread of five runs (78 % to 94 %).
+
+**Deviations from the brief**
+
+- `max_tokens` is 2,048 plus 160 per file, not 200: the shipped SORT
+  model reasons first, and with 200 it left 37 of 60 answers empty.
+- The language is the person's locale; a project has no language field.
+
+**G27** (`tests/Eval/ProjectFiles/corpus.json`: 130 made-up files, 13
+projects, de/en/es/fr/tr, four of them held back;
+`app:eval:project-files --runs=5`). The walk: all files of a project but
+the last three in one drop, then the three one by one. Default sort
+model (Groq gpt-oss-120b), second reader the default chat model, five
+live runs of 2026-12-07 recorded in `recorded.json`, mean:
+
+| | Held projects | Shaped on | Bar |
+| --- | --- | --- | --- |
+| Name accepted by the second reader | 88.5 % | 95.6 % | ≥ 85 % |
+| Stays together what the gold keeps together | 73.8 % | 88.5 % | floor 70 % |
+| A later file joins its group | 90.0 % | 94.8 % | floor 85 % |
+| Pairs together or apart as the gold | 90.7 % | 94.1 % | reported |
+| Projects split exactly as the gold | 5.0 % | 40.0 % | reported |
+| Most groups in a project | 6 | 6 | ≤ 8 |
+| Files without a group | 0 | 0 | 0 |
+| Same split when walked again (every project) | 95.9 % | | reported |
+| Median cost per file (every project) | 0.00017 | | ≤ 0.002 |
+
+The held numbers move by several points from one set of five runs to
+the next (73.8 % here, 77.5 % and 84.4 % in two earlier sets): four
+projects are few. CI replays the recording
+(`ProjectFilesRecordedTest`). The local Ollama run (75 % bar) is open:
+the stack has no Ollama.
+
+**Gate**
+
+- `make ci-local` green (PHPUnit 14,904). `make test-e2e` green (232
+  passed, 2 skipped).
+
+**Walk (2026-12-04, running stack, flags on, administrator, locale en)**
+
+- Sources → "Add source" → five German text files in one drop: all rows
+  are "Ready" at once, the list says `sorting` and after about 4.5 s each
+  has a group and a "Read:" line (Estimates ×2, Plans, Legal, Financing).
+- A mail with one attachment and a JPEG added later: the mail joins
+  "Estimates", its attachment follows with no line of its own; the JPEG
+  shows "Reading…", is read, then placed, with its capture time.
+- A file moved by hand (`PATCH`, "Meine Pläne") keeps its group through
+  `POST …/sources/read` and through a later drop; a late estimate joins
+  "Estimates". After the person clears the group it stays empty.
+- Deleting the project through its dialog removes everything (404).
+- Not walked: the Sources tab does not draw groups or the "Read:" line
+  yet (PJ52); they were read from the list's answer. The 429 over the
+  budget and a drop of more than 20 files are unit tests only.
+
+## 2026-12-08 — Web page entry
+
+**Decided by the owner, 2026-12-08:** "Create with AI → Web page" leaves the
+"New" menu for now. The approved mockup of PJ54 still shows four entries;
+the product shows three (Document, Sheet, Slides) until the step below lands.
+
+**Why.** The entry opened a project chat with "Create a web page about …",
+and the chat answered with markup as text: the backend makes DOCX, XLSX,
+PPTX, CSV and PDF only. Nothing landed under Files. With PJ53 every account
+would have met that dead end.
+
+**Changed.** The entry, its type member, its label and its started sentence
+in five locales, and its unused E2E selector are gone. The preview of a made
+page or SVG in the closed frame (G30) is untouched and stays tested.
+
+**Owed, its own step, before the entry returns**
+
+- The chat makes a `.html` file in a project chat and it lands under Files
+  (`03` line 1187).
+- G30 is walked by hand with a page the chat really made, not only with the
+  routed list of the test: closed frame, `sandbox="allow-scripts"`, no same
+  origin; upload of `.html` and `.svg` stays refused.
+- Then the entry, its copy in five locales and its selector come back, and
+  the product matches the mockup again.
+
+## 2026-12-08 — G33 walked locally
+
+There is no staging, so the owner asked for the walk on the local stack
+(one worker, flags `PROJECTS.ENABLED` and `FILES.MAIL_ENABLED` set by hand
+in the local database only). The five working days of team use are not
+part of this walk and are still owed.
+
+**Material.** Four projects, made in the browser and filled by drop:
+
+| Project | Files | Mails | Media |
+| --- | --- | --- | --- |
+| Flat, buy and renovate | 20 | 6 (HTML with a tracking pixel, attachments, a forwarded mail) | 150 photos in one drop |
+| Sales demo | 19 + slides made in a chat | — | one film of 106 MB |
+| Buying a company | 20 (reports of 42 and 35 pages) | 2 | — |
+| 50th birthday | 20 (guest list of 120 rows) | 2 | — |
+
+**Works.**
+
+- Drops of 20 files, the 106 MB film and 150 photos land at once; the
+  list updates without a reload (150 photos in about 26 s).
+- Mails show sender and subject; attachments and the forwarded mail are
+  their own rows "from the mail of …". The mail preview is plain text; no
+  request reached the tracking pixel's host.
+- The film plays in the preview (range requests, full length).
+- Sorting into named groups with "Read:" lines: 8 groups plus "Other" on
+  the flat project, 161 of 179 files placed when the walk ended.
+- Search finds file names, mail subjects and "Read:" lines.
+- Rename a group, move three selected files (toast with Undo), delete one
+  file behind the dialog.
+- Create with AI → Slides makes a `.pptx` that lands under Files.
+- A project chat answers from the 42-page reports with amounts and
+  sources; a birthday chat finds the allergy in a mail.
+- Phone width (375 px): no sideways scroll, every row action reachable.
+
+**Broke, by weight.**
+
+1. **Rows move under the pointer while files are being sorted.** The
+   delete dialog named `IMG_4224.jpg` after a click on the row of
+   `IMG_4223.jpg`: a file sorted into the group above pushed the rows
+   down between hover and click. The dialog names the file, so nothing was
+   lost unseen, but a quick reader deletes the wrong file. Needs a fix
+   before PJ53 (rows keep their place while the pointer is in the list, or
+   new rows land without moving the ones above).
+   **Fixed in #3539**, see "2026-12-08 — File rows stay put" below.
+2. **One big drop holds up every other project.** Project files share the
+   `async_index` queue with the search index (273 search messages in the
+   stream). After the 150 photos, the three newer projects had no file
+   sorted for over 15 minutes; the lag went from 447 to 391 in that time.
+   Owner's call: a queue of its own for `ProcessProjectFile`, a fair share
+   per project, or more workers in production.
+   **Fixed in #3543**, see "2026-12-08 — Project files on queues of
+   their own" below.
+3. **A confidential project chat searched the web unasked, with the
+   whole question as the search phrase.** The question on risks in the
+   company purchase reached the search provider word for word
+   (`BSEARCHRESULTS.BQUERY`), with the company's name in it. Cause: the
+   sorter votes on `BWEBSEARCH` from the question alone, before the
+   project's files are searched, so a name that lives in the files looks
+   like an unknown real-world subject. **Fixed in #3534**, see
+   "2026-12-08 — Web search in a project chat" below.
+4. **Counting over a long table is off by one.** The guest list has 72
+   confirmed guests, 16 of them vegetarian; the chat said 71 and 15, from
+   retrieved passages, with no word of doubt. A count over a whole file
+   needs the file, not passages.
+5. **Short sources lose to long ones.** 14 of 20 sources came from one
+   42-page report; the law firm's mail on the same clause was not used.
+6. **The file preview on the project page showed `files.download`.** The
+   route did not load the `files` namespace. **Fixed in #3532.**
+7. **Language.** Group names and "Read:" lines follow the person's locale
+   (`ProjectFilePlacer` passes `User::getLocale()`), so German files under
+   an English account get English groups. The plan says "the project's
+   language". The slide chat answered a German request with an English
+   first sentence, and the thinking lines switch language midway.
+8. Small: file rows show the upload date, not the date a mail was sent;
+   the mail preview shows UTC; "Uploading … 0 of 20" sits above the empty
+   state that still says "Drop files anywhere"; rows with a thumbnail and
+   rows with an icon do not line up; the selection bar offers "Move to …"
+   but no delete.
+
+**Open for PJ53.** 1 is a blocker in my reading. 3 is fixed (#3534). 2: the
+owner chose a queue of its own for project files (2026-12-08). The rest are
+follow-ups.
+
+## 2026-12-08 — Web search in a project chat
+
+Finding 3 of the G33 walk, merged as #3534. The owner's word (2026-12-08):
+web search first, before the other findings.
+
+**What a project chat does now.**
+
+- The sorter's `BWEBSEARCH` vote does not search (`TurnWebSearch`, reason
+  `project_files_first`). The mark is the processing option
+  `ProjectTurnContext::TURN_OPTION`, set in `StreamTurnPreparer::withProject()`.
+- The person's own request still searches: the Web Search toggle and
+  `/search`.
+- The answering model may ask for one search after it saw the project's
+  passages (`FreshInfoRequest`). In a project its instruction adds: the
+  files are the first source, ask only for facts about the outside world,
+  keep names, amounts, dates and wording from the files out of the phrase.
+- That request was only offered with multi-task routing off. With the
+  seeded default (`MULTITASK.ROUTING_ENABLED` = 1) a project chat would
+  never have searched on its own. `TurnDispatcher::returnsHandlerResult()`
+  now offers it for a project turn the sorter voted single-step. A turn
+  that is planned after all drops the option in `NodeContext`.
+- An automatic research run started from a project chat reads the
+  project's files only (`GateTurn::$filesOnly`), unless the person asked
+  for the web on that message.
+
+**Walked in the browser** (project "Firmenkauf Albrecht", multi-task
+routing on):
+
+| Question | Result |
+| --- | --- |
+| What the law firm says about Kessler AG | Answer from the files, no web row in `BSEARCHRESULTS` |
+| The ECB's key interest rate right now | Searched with "aktueller EZB Leitzins" |
+| Confidential details plus the transfer tax in Brandenburg | Searched with "Grunderwerbsteuer Brandenburg aktueller Satz 2026", none of the names or amounts |
+| Web Search toggle on, question with the firm's and the company's name | Searched with the question as typed |
+
+**Not what was first proposed.** "The phrase is never the question itself"
+holds for a search nobody asked for. With the toggle on, the question
+leaves as typed: that is the person's own request. A forced rewrite by the
+`tools:search` model was tried and taken out again, because it returned
+the question unchanged and kept every name.
+
+**Still open.**
+
+- A planned multi-step task: closed, see "2026-12-08 — A planned task
+  stays off the web in a project". The chat loop (`WebSearchTool`, off
+  locally) can still search the web in a project.
+- A project setting "web search: automatic / ask first / off". A step of
+  its own; it may need a schema change, so it waits for the owner's word.
+- Seen on the walk: a research report saved into the project is cited as a
+  source by later chats, ahead of the original documents.
+
+## 2026-12-08 — File rows stay put
+
+Finding 1 of the G33 walk, pull request #3539.
+
+- **Cause.** `useProjectFiles` asks every 2 s while a file is read and
+  replaces the list; `groupFiles()` regroups it, so a file that gets its
+  group pushes the rows under the pointer. A click then hit another file.
+- **Fix.** `frontend/src/composables/useSteadyRows.ts`, used by
+  `ProjectFilesTab.vue`. While the pointer or the keyboard focus is in the
+  list, every row keeps its place and its group, with fresh data inside
+  the row. Files that arrive meanwhile are appended. Leaving the list lets
+  it regroup. The person's own move or rename calls `settle()` and shows
+  at once.
+- **Walked in the browser** with 24 photos: order and groups held while
+  11 files were read, the list regrouped on leaving, an own move and a
+  rename showed at once.
+- **Limits.** A touch device has no hover and gets no hold; the delete
+  dialog names the file. An own action re-reads every group, so files
+  sorted meanwhile move at that moment.
+
+## 2026-12-08 — Project files on queues of their own
+
+Finding 2 of the G33 walk, pull request #3543. The owner's word
+(2026-12-08): a queue of its own.
+
+- **Two transports.** `async_project_files` and
+  `async_project_files_bulk`. A worker reads its queues in the order they
+  are named, so the bulk queue is read only when the fast one is empty.
+- **The rule** (`ProjectFileLane`): the first 10 files a project has
+  waiting go to the fast queue, the rest of the drop to the bulk queue.
+  "Waiting" is a row with no group yet whose read was queued in the last
+  30 minutes (`ProjectFileRepository::countWaiting()`).
+- **Worker lists.** Both queues were added to the two compose files and
+  to the default list in `_docker/backend/lib/container-runtime.sh`.
+  `tests/worker-consumes-every-queue.test.mjs` fails when a routed queue
+  is on no worker list or bulk comes before fast.
+- **Walked in the browser.** 40 photos into one project: 10 fast, 30
+  bulk. Two photos added to a second project were read after 14 s while
+  23 of the first drop still waited. Before, three projects waited over
+  15 minutes behind 150 photos.
+- **Not what was first proposed.** The limit of 10 is a constant, not an
+  admin setting. A fair share per project across more than two queues was
+  not built; two queues remove the wait that was measured.
+- **Production, rolled out on 2026-12-08.** The platform sets
+  `SYNAPLAN_WORKER_TRANSPORTS` on its workers;
+  metadist/synaplan-platform#50 adds both queues to `worker-bulk`. Order
+  kept: #3543 merged, the image tagged `latest` rebuilt by every CI run
+  on `main`, then the one line changed in the live compose file and the
+  three web nodes rolled one at a time. On each node `worker-bulk` logs
+  `consuming [async_extract async_index async_project_files
+  async_project_files_bulk]`. No env file on the nodes overrides the
+  list. The Helm chart uses the image default unless `worker.transports`
+  is set, so it needed no change.
+- **Seen on the roll.** On one node `worker-bulk` stopped once, right
+  after its start, with "Could not acknowledge redis message", and came
+  back by itself; nothing more in the minutes after. The chat worker had
+  no error. Cause not established; the time points at a message that was
+  in work while the container was replaced. Worth a look if it shows up
+  outside a roll.
+
+## 2026-12-08 — A planned task stays off the web in a project
+
+Branch `fix/projects-planned-task-web-search`. The owner's word
+(2026-12-08): close the gaps before the flags go on, this one first.
+
+**The gap.** #3534 stopped the sorter's vote from searching in a project
+chat. A turn that is planned in several steps went another way: the planner
+wrote a `web_search` step with a phrase made from the question and the
+files, and `WebSearchRunner` sent it. `UrlFetchRunner` opened any address
+the planner wrote, and an address can carry a name in its path or query.
+
+**The rule, in one place.** `App\Service\Project\ProjectFilesFirst::holds()`:
+the turn is a project chat (`ProjectTurnContext::TURN_OPTION`) and the
+person did not ask for the web on this message (toggle, `/search`, or the
+request in words). `TurnWebSearch` and `AutoResearchGate` now read the same
+rule. `TurnWebSearch` behaves as before. The research gate now also takes
+the request in words; before, only the toggle and `/search` opened the web
+for a research run in a project (review of the pull request).
+
+**What a planned turn does when the rule holds.**
+
+- `WebSearchRunner` makes no phrase and sends no search. The step ends as
+  done with a fixed sentence, so the steps after it still run and answer
+  from the files. A failed step would have skipped them.
+  The check comes before the runner's other exits, so the step is done
+  even where no search is set up.
+- `SearchRecovery` does not widen a step that was held back.
+- `UrlFetchRunner` opens only an address written in the message (a trailing
+  slash does not count as a difference).
+- The planner does not see `web_search` in its capability list, and gets
+  one paragraph telling it to leave the search out. The paragraph is needed:
+  the template's rules name `web_search` by word, and on the first walk the
+  model planned the step although the list did not offer it.
+
+**Walked in the browser** (fresh project "Firmenkauf Albrecht" with one
+text source, multi-task routing on, automatic research off for the planner
+turns):
+
+| Message | Result |
+| --- | --- |
+| Find current valuation multiples, compare with the Kessler AG price, save as Word | No search step, document made from the file, the reply says web search was not on for this message; 0 rows in `BSEARCHRESULTS` |
+| Same kind of request with the Web Search toggle on | Searched, 10 sources; `BQUERY` is the person's own phrase |
+| "Read https://example.com …" | The named page was read |
+| Plain chat, no project: population of Potsdam, save as Word | Searched as before |
+
+Before the planner paragraph was added, the same first message showed a
+"Web search" step marked done whose detail held the fixed sentence; no
+search left then either (0 rows).
+
+**Seen on the walk, not part of this change.** With automatic research on
+(`RESEARCH.AUTO_ENABLED` = 1, the local value), two multi-step questions in
+the project were taken by research, read the project's one file, and ended
+with "Stopped because this Standard research reached its round limit" and
+no answer. A research run over a small project should answer from what it
+read. A step of its own.
+
+**Still open.** The chat loop (`WebSearchTool`, flag off) and
+`ResearchRunner` in a saved task are not held to this rule.
+
+## 2026-12-08 — The owner's choices before the flags go on
+
+- Order: this web search gap, then the "project is full" sentence in the
+  chat, each its own pull request, flags off.
+- No staging exists. Instead of five days on staging, projects go on for
+  admins only at first. That is a new step and needs a design; a schema or
+  config change is asked first.
+- Findings 4, 5, 7 and 8 of the G33 walk all block the switch-on.
+
+## 2026-12-08 — Apps stay on, and a page of an app can be a source
+
+Decided with the owner on 2026-12-08. Plan only; no product code.
+
+- **Apps are on (§0 #43, changed).** A member's own connected apps work in
+  a shared chat and in a project chat without a switch. The owner of the
+  chat or project cannot forbid them. The app's owner can switch their own
+  app off for a chat; the installation's admin keeps today's switches.
+- **What makes that safe (§0 #45, now agreed).** The model that answers
+  sees the whole chat and can be talked into calling an app. The call is
+  caught in code, and `AppUseCheck` sees only the sender's own message of
+  this turn. #44, #46 and #47 stay as written; #46 is still not ticked.
+- **Known limit, unchanged.** Once the sender asked for the app, another
+  member's text can still colour what is looked up. The chip on the answer
+  shows it.
+- **Sources from apps (§0 #163, new).** A Notion page (PJ75) or a cloud
+  folder (PJ70, already planned) is chosen in "Add source". Both reuse a
+  watch that exists; the Notion page watch has been on `main` since
+  2026-10-27 (#2625) and was not built for projects. Contract: `03` §6.4a.
+  Journey: J-PJ-8a.
+- **Nothing of this is built.** `AppUseCheck`, the per-chat row and shared
+  chats are PJ16 and PJ17. Today a project chat of one person uses that
+  person's apps as any chat does.
+- **Open.** The boss's word on #134 for Notion pages as sources. Whether
+  Synaplan's Notion connection sees the list of recent pages was read from
+  the tool description of Notion's hosted server, not tried.
+
+## 2026-12-08 — The chat says once that its project is full
+
+Branch `feat/projects-full-notice`. The backend already marked the message
+(`03` §20.2, meta `project_full` = `1`); nothing showed it. Now the chat
+shows one line under that message: "This project is full. The file stays
+in this chat and was not added to the project. Remove a file from the
+project to make room." Five locales, key `projects.composer.projectFull`.
+
+- **The row.** `MessageApiFormatter` adds `projectFull` (boolean) to the
+  history row and the single-message row. The public shared-chat endpoint
+  always sends `false` (`formatManyForPublicShare`): its reader is not
+  told about the owner's project.
+- **Live.** `ProjectChatFullNotice::announce()` sends the stream event
+  `project_full` (no data): after the attached files
+  (`StreamTurnPreparer`), and again before `complete`
+  (`StreamCompletion`, `NonStreamingTurn`) for a file the turn made. The
+  frontend marks the person's message that the running answer replies to.
+- **Where the mark sits.** A made file marks the person's message too:
+  the generated-file stores pass the turn's incoming message. Only a
+  research report marks the reply.
+- **A continued answer.** The request of "Continue" is a hidden message.
+  A mark a made file left on it moves to the answer at completion
+  (`ProjectChatFullNotice::handOver`), and the event marks the answer.
+- **Frontend.** `utils/messageNotes.ts` holds the sentences under a
+  message (failed voice reply, stopped reading, full project); the voice
+  fields moved there from `history.ts` and `messageMapper.ts`, which are
+  at their size limits. `components/projects/ProjectFullNotice.vue` is
+  rendered by `ChatView` after the marked message.
+
+**Walked in the browser** (project "Firmenkauf Albrecht", 4 files,
+`PROJECTS.MAX_SOURCES` set to 1 locally for the walk and removed after):
+
+| Step | Result |
+| --- | --- |
+| New project chat, attach a text file, ask about it | The line appears under the message while the answer streams; the answer reads the file; the file has no project folder |
+| Second file in the same chat | No second line (1 line, 2 messages) |
+| Reload | The line is under the same message, once |
+| New project chat, ask for a Word file | The line under the request; the Word file stays in the chat |
+| New project chat, plain question first, Word file in the second turn | No line after the first turn; the line under the second request, without a reload |
+| Owner's history against the public share link of that chat | `projectFull` true on the marked row for the owner, false on every row for the public reader; the share was switched off again |
+| Limit removed, new project chat with a file | No line; the file is in the project folder, 5 project rows |
+| Dark theme | The line reads 9:1 on its card (light: about 10:1) |
+
+`BMESSAGEMETA` holds one `project_full` row per chat that hit the limit
+(three chats, three rows, all on the person's message).
+
+**The link.** The line ends with "Open project files". It leads to the
+project page on its Files tab (`/projects/{id}?tab=files`,
+`utils/projectLinks.ts`); the page opens the tab its link asks for and
+ignores a tab it does not know. A chat that is in no project any more
+keeps the line and shows no link.
+
+| Walked | Result |
+| --- | --- |
+| New project chat, full project, attach a file, send | line with the link, in the same turn |
+| Click the link | project page, Files tab selected |
+| Project page without `?tab` | Chats tab, as before |
+| Reload the chat, dark theme | line and link stay; link 8:1 on the card |
+| Chat moved to "No project" | line stays, no link; back in the project the link returns |
+
+**The chat loop needs no event.** A loop turn (`LOOP.ENABLED`, off) cannot
+find the project full: `ChatLoopGate` keeps a message with a file off the
+loop, and no tool of a run stores a file for a message
+(`RegistryChatRunToolbox` passes no message id), so nothing reaches
+`ProjectFileIntake`. A tool that makes project files in a run has to send
+the event with it.
+
+## 2026-12-08 — Projects can be on for admins only
+
+The owner's answer to "there is no staging": projects go on for admin
+accounts first. Decided with the owner on 2026-12-08: no new row and no
+schema change, the existing switch gets a third value; everyone else gets
+exactly what "off" gives.
+
+- **The switch.** `PROJECTS.ENABLED` and `PROJECTS_ENABLED` read `admins`
+  next to on and off (`ProjectsConfig::audience()`, `ProjectsAudience`). A
+  value it does not know is off. The variable still pins the row.
+- **Who has projects.** `ProjectsAccess`: `allows(User)` for a request,
+  `allowsOwner(userId)` for a chat's owner. Admin is the account level
+  `ADMIN`. The account is read only while the switch says `admins`.
+- **Where it is asked.** The two controllers (`deny`), the chat's project
+  for a turn (`ProjectChatScope::projectOf`, which the file intake and the
+  research report go through) and joining a project
+  (`ProjectChatMembership::move`). Leaving stays possible. The memory wall
+  does not depend on the switch, as before.
+- **Module status.** `isEnabled()` now means "on for someone", so the
+  module is configured and its routes are not gated away; the controller
+  refuses the member.
+- **Found on the walk, fixed.** The controllers' own 404 had another body
+  than the module gate's, and the app hides projects only on the gate's
+  (`error`, `module`, `docs`). A member got 404 and still saw an empty
+  Projects section and the picker. Both controllers now answer with
+  `ProjectsModule::notConfigured()`. The same held before for the three
+  routes the module does not list (`sources_read`, `sources_move`,
+  `groups_rename`) with the feature off.
+- **Tests.** `ProjectsAudienceTest`, `ProjectsAccessTest`, the scope and
+  membership tests, and two more columns in `ProjectAccessMatrixTest`:
+  every project route as a member (404 with the gate's body) and as an
+  admin (the owner's status).
+
+| Walked, local row `PROJECTS.ENABLED=admins` | Result |
+| --- | --- |
+| Admin: sidebar, project page, Files tab | as with the feature on |
+| Admin: new project chat, question about the contract | answer from the project's files, with sources |
+| Member (seeded PRO account): sidebar, composer | no Projects section, no project picker |
+| Member: list, create, sources, items by API | 404, the gate's body |
+| Member: the address of a project page | "Projects are not available here." |
+| Admin lowered to PRO for the walk: old project chat | a plain chat in the history; a question about the contract gets no project file |
+
+**Not done here.** No install is switched: production stays off until the
+owner says so (PJ53 is ask-first). There is no admin screen for the
+switch; it is set in the row or the variable.
+
+
+## 2026-12-08 — A project chat counts over the whole table
+
+Finding 4 of the G33 walk. Decided with the owner on 2026-12-08: the
+server counts, in the same pull request as "a short file comes whole". No
+schema change, no new dependency.
+
+- **The cause.** The classic chat path hands the model the 20 best pieces
+  of the search. In a project with several files not every piece of a
+  table arrives, and the pieces overlap by a row. A count from pieces is
+  a guess.
+- **A short file comes whole.** `ProjectWholeFiles` replaces the pieces of
+  the person's own file in the project's folder by the whole stored text,
+  best-scored file first, up to 24,000 characters a file and 48,000 in
+  all. The source is marked "the whole file"; pieces of a file that did
+  not fit are marked "a part of the file", with the rule not to count
+  from parts (`KnowledgeContextFormatter`).
+- **Whole was not enough.** With all 400 rows in view once, the model
+  still answered 217 where 214 is right. So the server counts.
+- **The server counts.** `ProjectTableCounts` adds a block "Tables counted
+  by the server" for the tables among the found files, at most 3 files,
+  best first, whatever their size: rows, how often each value stands in a
+  column with at most 12 different values, how often two such values
+  stand in one row, and sum, smallest and largest of a column of numbers
+  (`TableCounter`). `TableTextReader` reads the stored text: separated
+  text of a csv, tsv or txt file (every line the same width, a first line
+  of names), and the sheets of a spreadsheet as `StructuredTextExtractor`
+  writes them.
+- **When it does not count.** A text that was only partly read
+  (`ReadingNote`), a sheet cut at `OFFICE_TEXT_MAX_ROWS`, a text over
+  4 MB, a column whose numbers can be read two ways (`1.234`, or comma and
+  dot decimals mixed). A line of totals is left out, so that a sum is not
+  added twice: in a spreadsheet a line with a formula over several rows
+  (`TableTextReader`), and in any table a typed last line whose cells are
+  each empty, a word for "total" or the sum of the numbers above it
+  (`TableCounter`). The block then says that the last line holds totals.
+  A last row with a name of its own stays a row.
+- **Who is counted.** Only the person's own files in this project's
+  folder; a shared row, another folder and a chat outside a project get
+  nothing (`ProjectPassage`).
+
+| Walked, local, project "50. Geburtstag" with three tables | Before | Now |
+| --- | --- | --- |
+| Guest list, 120 rows: accepted / of those vegetarian (72 / 16) | wrong with other files in the project | 72 / 16 |
+| Suppliers, 400 rows: active / active and organic (214 / 69) | 217 with the whole file in view | 214 / 69 |
+| Customers, 2,000 rows: active / active and organic (972 / 309) | "I only see parts" | 972 / 309 |
+| The same question in a chat without a project | no project file | no project file, unchanged |
+
+A spreadsheet was not uploaded in the browser. A generated xlsx of 300
+rows with a line of totals went through the real extractor and the
+counter in the container: 300 rows, sum 48,000, the totals line left out.
+
+**Not done here, open.**
+
+- **The chat loop is unchanged.** It reads files with `read_document` in
+  slices of 8,000 characters and gets no counts. It ships off. Decided
+  with the owner on 2026-12-08: the counts reach `read_document` before
+  the loop goes on; that is a condition of turning it on.
+- **A file the search did not find is not counted.** One question about
+  two tables ("customers and suppliers") got the right numbers for the
+  table the search returned and "I have no supplier file" for the other:
+  all 20 pieces came from the long table. This is finding 5 (short
+  sources losing to long ones) seen from another side; it belongs to that
+  step.
+- **Counts by a condition the block does not list** (three columns, a
+  range of numbers) are not computed. The rule tells the model to count
+  from a whole file and say so, or to say that it cannot.
+
+## 2026-12-09 — The loop comes first
+
+Decided with the owner on 2026-12-09. Plan only; no product code.
+
+- **Why.** Finding 5 of the G33 walk has two faces: 14 of 20 passages from
+  one long report, and "there is no such file" for a table the search did
+  not return. The idea of the handoff (every file gets a place among the
+  20 passages) does not hold for a project of up to 500 files. The owner's
+  answer: the chat goes over the files itself, as the loop already can
+  (`knowledge_search` in the project's folder, `list_files`,
+  `read_document`).
+- **What stood in the way** (read in the code on `main` @ `3f2e81f04`):
+  `LOOP.ENABLED` is 0; `ChatLoopGate::decide` keeps a turn off the loop
+  when the message has files and when the provider is not flagged
+  `nativeToolRouting` (Anthropic and Groq are; OpenAI and Google hand
+  their calls back but are listed in
+  `ToolCallingCapability::HAND_OFF_ONLY`); `read_document` hands out no
+  counts.
+- **The owner's word.** Every provider (#165), messages with files (#166),
+  the server's counts first and the model's own computing later (#167), on
+  for good with no switch (#168), cost is no gate (#169), and all of it
+  before PJ53 (#164).
+- **New steps.** PJ76–PJ79 in `04_sprints.md`; PJ79 takes the place of
+  PJ11.
+- **Finding 7, decided the same day:** the language of group names and
+  "Read:" lines comes from the files. Not built yet.
+- **Not decided here.** §0 #13 ("Keep going"), #20 and #31 still wait for
+  their steps (PJ8, PJ10, PJ9).
+
+## 2026-12-09 — The loop has no cost limit of its own
+
+Owner, 2026-12-09, after #3578. Plan only.
+
+- **The word.** Nothing blocks the loop and the person sets nothing for
+  it. When the monthly budget is used up it stops and says so. That is
+  all.
+- **What it changes.** §0 #170 replaces #12 (the share per answer, default
+  10 %, chosen in Settings → Chat) and corrects #169, which still named
+  that limit. On `main` @ `b310d92af` the share lives in
+  `ChatRunCostLimit`, `MonthlyChatRunBudget`, `ChatRunCostGuard` and
+  `ChatRunLimitController`.
+- **New step.** PJ80, before PJ10 and PJ79.
+- **Stays.** Circle detection and Stop (#15), and that everyone pays for
+  their own use (#160).

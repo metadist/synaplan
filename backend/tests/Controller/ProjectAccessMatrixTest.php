@@ -26,7 +26,8 @@ use Symfony\Component\Uid\Uuid;
 /**
  * G28, fail closed: every route under `/api/v1/projects` has a row, and
  * every row answers as written for the owner, another signed-in account,
- * nobody signed in, and the feature switched off. A route without a row
+ * nobody signed in, the feature switched off, and the feature on for admins
+ * only: a member gets what "off" gives, an admin what the owner gets. A route without a row
  * fails the build, so a new route cannot ship without saying who reaches it.
  */
 final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessProbe
@@ -38,7 +39,8 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
 
     /**
      * Route name => method, path, JSON body, the owner's status, a stranger's
-     * status. Signed out is always 401, the feature off always 404.
+     * status. Signed out is always 401, the feature off always 404, and so is
+     * a member while the feature is for admins only.
      *
      * @var array<string, array{0: string, 1: string, 2: array<string, mixed>|null, 3: int, 4: int}>
      */
@@ -51,6 +53,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         'api_projects_sources_list' => ['GET', '/{uuid}/sources', null, 200, 404],
         'api_projects_sources_add' => ['POST', '/{uuid}/sources', ['type' => 'text', 'title' => 'Note', 'text' => 'The niche is 560 mm'], 201, 404],
         'api_projects_sources_refresh' => ['POST', '/{uuid}/sources/{linkId}/refresh', null, 200, 404],
+        'api_projects_sources_read' => ['POST', '/{uuid}/sources/read', null, 202, 404],
         'api_projects_sources_remove' => ['DELETE', '/{uuid}/sources/{fileId}', null, 200, 404],
         'api_projects_sources_move' => ['PATCH', '/{uuid}/sources/{fileId}', ['group' => 'Plans'], 200, 404],
         'api_projects_groups_rename' => ['POST', '/{uuid}/groups/rename', ['from' => 'Offers', 'to' => 'Quotes'], 200, 404],
@@ -109,7 +112,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     public static function cells(): iterable
     {
         foreach (array_keys(self::MATRIX) as $route) {
-            foreach (['owner', 'stranger', 'signed out', 'feature off'] as $who) {
+            foreach (['owner', 'stranger', 'signed out', 'feature off', 'admins only: member', 'admins only: admin'] as $who) {
                 yield $route.' / '.$who => [$route, $who];
             }
         }
@@ -119,12 +122,20 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     public function testEachCellAnswersAsWritten(string $route, string $who): void
     {
         [$method, $path, $body, $ownerStatus, $strangerStatus] = self::MATRIX[$route];
-        $this->switchFeature('feature off' !== $who);
+        $this->switchFeature(match (true) {
+            'feature off' === $who => '0',
+            str_starts_with($who, 'admins only') => 'admins',
+            default => '1',
+        });
         $owner = $this->newUser('project-matrix');
+        if ('admins only: admin' === $who) {
+            $owner->setUserLevel('ADMIN');
+            $this->em->flush();
+        }
         $url = self::PREFIX.strtr($path, $this->fixture($owner));
 
         $expected = match ($who) {
-            'owner' => $ownerStatus,
+            'owner', 'admins only: admin' => $ownerStatus,
             'stranger' => $strangerStatus,
             'signed out' => 401,
             default => 404,
@@ -138,6 +149,14 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         $this->send($route, $url);
 
         self::assertSame($expected, $this->client->getResponse()->getStatusCode(), $method.' '.$url.' as '.$who.': '.$this->client->getResponse()->getContent());
+        if ('feature off' === $who || 'admins only: member' === $who) {
+            // The body the app reads to hide projects: the module gate's own.
+            self::assertSame(
+                ['error' => 'feature_not_configured', 'module' => 'projects', 'docs' => 'modules/projects'],
+                json_decode((string) $this->client->getResponse()->getContent(), true),
+                $method.' '.$url.' as '.$who,
+            );
+        }
     }
 
     /**
@@ -161,7 +180,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     public function testAStrangersOwnProjectDoesNotReachTheOwnersRecord(string $route): void
     {
         [, $path, , $ownerStatus] = self::MATRIX[$route];
-        $this->switchFeature(true);
+        $this->switchFeature('1');
         $stranger = $this->newUser('project-matrix-stranger');
         $theirs = $this->fixture($stranger);
         $mixed = ['{uuid}' => $theirs['{uuid}']] + $this->fixture($this->newUser('project-matrix'));
@@ -221,9 +240,11 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         return $link;
     }
 
-    private function switchFeature(bool $on): void
+    /**
+     * @param '0'|'1'|'admins' $flag the board follows: on unless projects are off
+     */
+    private function switchFeature(string $flag): void
     {
-        $flag = $on ? '1' : '0';
-        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), $flag, $flag));
+        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), $flag, '0' === $flag ? '0' : '1'));
     }
 }

@@ -113,7 +113,7 @@ test.describe('@ci Memories', () => {
     })
   })
 
-  test('asking to forget a memory asks first: Undo keeps it, Delete removes it', async ({
+  test('asking to forget a memory asks first: Keep keeps it, Delete removes it', async ({
     page,
   }) => {
     test.setTimeout(TIMEOUTS.EXTREME + TIMEOUTS.VERY_LONG)
@@ -151,9 +151,9 @@ test.describe('@ci Memories', () => {
         await openApp(page)
       })
 
-      await test.step('Act: ask to forget one, then Undo', async () => {
+      await test.step('Act: ask to forget one, then Keep', async () => {
         await askToForget()
-        await page.locator(MEM.btnDeleteUndo).click()
+        await page.locator(MEM.btnDeleteKeep).click()
         await expect(modal).toBeHidden()
       })
 

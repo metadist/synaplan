@@ -58,7 +58,7 @@ final readonly class McpApprovalAllowance
             return false;
         }
         $tool = $m[2];
-        $classes = $this->view->classes($this->registry->toolsFor($server));
+        $classes = $this->view->classes($this->registry->allToolsFor($server));
         $class = $classes[$tool] ?? null;
         if (SideEffect::Write !== $class || PolicyOutcome::Block === $this->permissions->outcome($server, $tool, $class)) {
             return false;

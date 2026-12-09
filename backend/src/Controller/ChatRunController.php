@@ -1,0 +1,151 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller;
+
+use App\DTO\ChatRun;
+use App\Entity\User;
+use App\Service\Chat\Loop\ChatRunView;
+use App\Service\Run\RunNotFound;
+use Nelmio\ApiDocBundle\Attribute\Model;
+use OpenApi\Attributes as OA;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
+
+/**
+ * A chat run by its id, for the run card: where it stands, its events, Stop,
+ * and which chats work or wait. Only the person who started a run gets it.
+ */
+#[Route('/api/v1/runs')]
+#[OA\Tag(name: 'Chat')]
+final class ChatRunController extends AbstractController
+{
+    private const ID = '[0-9A-HJKMNP-TV-Z]{26}';
+
+    public function __construct(
+        private readonly ChatRunView $view,
+    ) {
+    }
+
+    #[Route('', name: 'chat_run_list', methods: ['GET'])]
+    #[OA\Get(path: '/api/v1/runs', summary: 'The chat runs the caller started in one chat, newest first', security: [['Bearer' => []]], tags: ['Chat'])]
+    #[OA\Parameter(name: 'chatId', in: 'query', required: true, schema: new OA\Schema(type: 'integer', minimum: 1), example: 42)]
+    #[OA\Response(response: 200, description: 'The runs', content: new OA\JsonContent(
+        required: ['runs'],
+        properties: [new OA\Property(property: 'runs', type: 'array', items: new OA\Items(ref: new Model(type: ChatRun::class)))],
+        type: 'object'
+    ))]
+    #[OA\Response(response: 400, description: 'chatId is missing')]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    public function list(Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (!$user instanceof User) {
+            return $this->unauthorized();
+        }
+        $chatId = $request->query->getInt('chatId');
+        if ($chatId < 1) {
+            return $this->json(['error' => 'chatId is required'], Response::HTTP_BAD_REQUEST);
+        }
+
+        return $this->json(['runs' => $this->view->ofChat($chatId, (int) $user->getId())]);
+    }
+
+    #[Route('/active', name: 'chat_run_active', methods: ['GET'])]
+    #[OA\Get(path: '/api/v1/runs/active', summary: 'The chats in which a run of the caller works or waits for them', security: [['Bearer' => []]], tags: ['Chat'])]
+    #[OA\Response(response: 200, description: 'Chat ids', content: new OA\JsonContent(
+        required: ['working', 'needsYou'],
+        properties: [
+            new OA\Property(property: 'working', type: 'array', items: new OA\Items(type: 'integer'), example: [42]),
+            new OA\Property(property: 'needsYou', type: 'array', items: new OA\Items(type: 'integer'), example: [57]),
+        ],
+        type: 'object'
+    ))]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    public function active(#[CurrentUser] ?User $user): JsonResponse
+    {
+        return $user instanceof User ? $this->json($this->view->marks((int) $user->getId())) : $this->unauthorized();
+    }
+
+    #[Route('/{id}', name: 'chat_run_show', requirements: ['id' => self::ID], methods: ['GET'])]
+    #[OA\Get(path: '/api/v1/runs/{id}', summary: 'Where a chat run stands', security: [['Bearer' => []]], tags: ['Chat'])]
+    #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'), example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P')]
+    #[OA\Response(response: 200, description: 'The run', content: new OA\JsonContent(ref: new Model(type: ChatRun::class)))]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 404, description: 'No such run of the caller')]
+    public function show(string $id, #[CurrentUser] ?User $user): JsonResponse
+    {
+        return $this->answer($user, fn (int $callerId): array => $this->view->show($id, $callerId));
+    }
+
+    #[Route('/{id}/events', name: 'chat_run_events', requirements: ['id' => self::ID], methods: ['GET'])]
+    #[OA\Get(path: '/api/v1/runs/{id}/events', summary: 'The events of a chat run after a cursor', description: 'Events are kept for 48 hours after a run ends; later the list is empty and the status still answers.', security: [['Bearer' => []]], tags: ['Chat'])]
+    #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'), example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P')]
+    #[OA\Parameter(name: 'after', in: 'query', required: false, description: 'The seq of the last event already read', schema: new OA\Schema(type: 'integer', minimum: 0, default: 0), example: 12)]
+    #[OA\Response(response: 200, description: 'The status and the events after the cursor, oldest first', content: new OA\JsonContent(
+        required: ['status', 'events'],
+        properties: [
+            new OA\Property(property: 'status', type: 'string', enum: ['queued', 'running', 'waiting_for_you', 'completed', 'stopped', 'budget_used', 'interrupted', 'failed'], example: 'running'),
+            new OA\Property(property: 'events', type: 'array', items: new OA\Items(
+                required: ['seq', 'event', 'data'],
+                properties: [
+                    new OA\Property(property: 'seq', type: 'integer', example: 13),
+                    new OA\Property(property: 'event', type: 'string', enum: ['run.started', 'step', 'text.delta', 'tool.call', 'tool.result', 'plan.updated', 'run.waiting', 'run.resumed', 'run.ended', 'run.checked', 'run.circling', 'run.wrap_up', 'notes.compacted'], example: 'tool.call'),
+                    new OA\Property(property: 'data', type: 'object', additionalProperties: true, example: ['tool' => 'knowledge_search']),
+                ],
+                type: 'object'
+            )),
+        ],
+        type: 'object'
+    ))]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 404, description: 'No such run of the caller')]
+    public function events(string $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        $after = $request->query->getInt('after');
+
+        return $this->answer($user, fn (int $callerId): array => $this->view->events($id, $callerId, $after));
+    }
+
+    #[Route('/{id}/stop', name: 'chat_run_stop', requirements: ['id' => self::ID], methods: ['POST'])]
+    #[OA\Post(path: '/api/v1/runs/{id}/stop', summary: 'Ask a chat run to stop', description: 'What the run wrote so far stays in the chat. A run that already ended is left as it is.', security: [['Bearer' => []]], tags: ['Chat'])]
+    #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'), example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P')]
+    #[OA\Response(response: 200, description: 'The status when asked, and whether a stop was requested', content: new OA\JsonContent(
+        required: ['status', 'stopping'],
+        properties: [
+            new OA\Property(property: 'status', type: 'string', example: 'running'),
+            new OA\Property(property: 'stopping', type: 'boolean', example: true),
+        ],
+        type: 'object'
+    ))]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 404, description: 'No such run of the caller')]
+    public function stop(string $id, #[CurrentUser] ?User $user): JsonResponse
+    {
+        return $this->answer($user, fn (int $callerId): array => $this->view->stop($id, $callerId));
+    }
+
+    /**
+     * @param \Closure(int): array<string, mixed> $read
+     */
+    private function answer(?User $user, \Closure $read): JsonResponse
+    {
+        if (!$user instanceof User) {
+            return $this->unauthorized();
+        }
+        try {
+            return $this->json($read((int) $user->getId()));
+        } catch (RunNotFound) {
+            return $this->json(['error' => 'Run not found'], Response::HTTP_NOT_FOUND);
+        }
+    }
+
+    private function unauthorized(): JsonResponse
+    {
+        return $this->json(['error' => 'Authentication required'], Response::HTTP_UNAUTHORIZED);
+    }
+}

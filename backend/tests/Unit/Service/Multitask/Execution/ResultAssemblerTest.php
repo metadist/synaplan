@@ -601,4 +601,92 @@ final class ResultAssemblerTest extends TestCase
         $this->assertStringContainsString("Une étape n'a pas pu être terminée : Backblaze · s3_head_bucket. outil inconnu", $result['content']);
         $this->assertStringNotContainsString("I couldn't fully complete", $result['content']);
     }
+
+    /**
+     * Reported from production: the search worked, the document step timed
+     * out, and the reply was the search results as they are written for the
+     * model. The failed step's own sentence is the reply.
+     */
+    public function testSearchMaterialIsNotTheReplyWhenTheDocumentStepExplainsItsFailure(): void
+    {
+        $sentence = 'I could not create the document: the AI model did not answer in time. Please try again in a few minutes.';
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'web_search', 'inputs' => ['query' => '$message.text']],
+                ['id' => 'n2', 'capability' => 'document_generation', 'depends_on' => ['n1'], 'inputs' => ['prompt' => 'Write the report from $n1.text']],
+            ],
+        ]);
+        $ctx = $this->context('market report as a Word file');
+        $ctx->setResult('n1', NodeResult::ok("Web search results. Use them as the source of truth.\n[1] Example — https://example.com", [], ['web_search' => true]));
+        $ctx->setResult('n2', NodeResult::explainedFailure($sentence));
+
+        $result = $this->assembler->assemble($plan, $ctx);
+
+        $this->assertSame($sentence, $result['content']);
+        $this->assertTrue($result['partial_failure']);
+        $this->assertSame('failed', $result['node_statuses']['n2']);
+    }
+
+    public function testAnExplainedFailureFollowsAnAnswerThatWasWritten(): void
+    {
+        $sentence = 'I could not create the document: the AI model did not return a usable file. Please try again.';
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'summarize', 'inputs' => ['text' => '$message.text']],
+                ['id' => 'n2', 'capability' => 'document_generation', 'depends_on' => ['n1'], 'inputs' => ['prompt' => 'Write $n1.text as a Word file']],
+            ],
+        ]);
+        $ctx = $this->context('summarize and save as Word');
+        $ctx->setResult('n1', NodeResult::ok('The plan has three parts.'));
+        $ctx->setResult('n2', NodeResult::explainedFailure($sentence));
+
+        $result = $this->assembler->assemble($plan, $ctx);
+
+        $this->assertSame("The plan has three parts.\n\n".$sentence, $result['content']);
+    }
+
+    public function testAnExplainedFailureAloneIsTheReply(): void
+    {
+        $sentence = 'Ich konnte das Dokument nicht erstellen: Das KI-Modell ist gerade nicht erreichbar. Bitte versuche es in ein paar Minuten noch einmal.';
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'de', 'reply_node' => 'n1',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'document_generation', 'inputs' => ['prompt' => '$message.text']],
+            ],
+        ]);
+        $ctx = $this->context('Schreibe den Plan als Word-Datei', 'de');
+        $ctx->setResult('n1', NodeResult::explainedFailure($sentence));
+
+        $result = $this->assembler->assemble($plan, $ctx);
+
+        $this->assertSame($sentence, $result['content']);
+        $this->assertTrue($result['all_failed']);
+        $this->assertTrue($result['metadata'][NodeResult::META_EXPLAINED]);
+    }
+
+    public function testAnExplainedFailureAlreadyWrittenIsNotRepeated(): void
+    {
+        $sentence = 'I could not create the document: the AI model did not answer in time. Please try again in a few minutes.';
+        $reply = "The document was not created.\n\n".$sentence;
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n3',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'document_generation', 'inputs' => ['prompt' => '$message.text']],
+                ['id' => 'n2', 'capability' => 'compose_reply', 'depends_on' => ['n1']],
+                ['id' => 'n3', 'capability' => 'text2sound', 'depends_on' => ['n2']],
+            ],
+        ]);
+        $ctx = $this->context('Write the plan as a Word file and read it aloud');
+        $ctx->setResult('n1', NodeResult::explainedFailure($sentence));
+        $ctx->setResult('n2', NodeResult::ok($reply));
+        $ctx->setResult('n3', NodeResult::failed('The spoken answer could not be made.'));
+
+        $result = $this->assembler->assemble($plan, $ctx);
+
+        $this->assertSame($reply, $result['content']);
+        $this->assertSame(1, substr_count($result['content'], $sentence));
+        $this->assertTrue($result['metadata'][NodeResult::META_EXPLAINED]);
+    }
 }

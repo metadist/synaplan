@@ -7,6 +7,7 @@ namespace App\Service\Multitask\Execution;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\Multitask\Execution\Parallel\MediaNodeDispatcher;
 use App\Service\Multitask\Execution\Parallel\MediaNodeRequest;
+use App\Service\Multitask\Execution\Recovery\ModelFallbackRecovery;
 use App\Service\Multitask\Execution\Recovery\SearchRecovery;
 use App\Service\Multitask\Execution\Recovery\ToolCallRecovery;
 use App\Service\Multitask\MultitaskRoutingConfig;
@@ -60,6 +61,7 @@ final readonly class DagExecutor
         private LoggerInterface $logger,
         private SearchRecovery $searchRecovery,
         private ?ToolCallRecovery $toolCallRecovery = null,
+        private ?ModelFallbackRecovery $modelFallback = null,
     ) {
     }
 
@@ -259,6 +261,13 @@ final readonly class DagExecutor
                 fn (string $query) => $this->emitState($progressCallback, $node, 'running', ['retrying' => true, 'query' => $query]),
                 $plan,
             );
+            $result = $this->modelFallback?->recover(
+                $runner,
+                $node,
+                $context,
+                $result,
+                fn () => $this->emitState($progressCallback, $node, 'running', ['retrying' => true, 'retry' => 'model']),
+            ) ?? $result;
         } catch (StreamCancelledException $e) {
             // Pressing Stop ends the whole turn, not one node. Demoting it to a
             // failed node result would strip the `cancelled` marker the caller

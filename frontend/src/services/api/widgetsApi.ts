@@ -3,6 +3,7 @@ import { postJsonWithBusyRetry } from './busyRetry'
 import { httpClient, getApiBaseUrl } from './httpClient'
 import { visitorPayload, type WidgetVisitorIdentity } from './widgetVisitorApi'
 import { useConfigStore } from '@/stores/config'
+import { forgetSearchRecent } from '@/composables/search/useSearchRecents'
 import type { RagSourceRef } from '@/stores/history'
 
 export class WidgetUnavailableError extends Error {
@@ -187,13 +188,12 @@ export async function updateWidget(widgetId: string, request: UpdateWidgetReques
   })
 }
 
-/**
- * Delete widget
- */
+/** Deletes a widget and drops it from the search palette's recently opened list. */
 export async function deleteWidget(widgetId: string): Promise<void> {
   await httpClient<{ success: boolean }>(`/api/v1/widgets/${widgetId}`, {
     method: 'DELETE',
   })
+  forgetSearchRecent(`widget:${widgetId}`)
 }
 
 /**

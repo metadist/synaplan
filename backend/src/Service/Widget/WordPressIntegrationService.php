@@ -154,13 +154,18 @@ final readonly class WordPressIntegrationService
         $this->em->flush();
 
         if (!empty($extractedText)) {
-            $this->vectorizationService->vectorizeAndStore(
+            // RAG chunks are keyed by the BFILES id, like every other upload path.
+            $vector = $this->vectorizationService->vectorizeAndStore(
                 $extractedText,
                 $user->getId(),
-                (int) $message->getId(),
+                (int) $fileEntity->getId(),
                 self::GROUP_KEY,
                 0,
             );
+            if ($vector['success']) {
+                $fileEntity->markVectorized()->setChunkCount($vector['chunks_created']);
+                $this->em->flush();
+            }
         }
 
         return [

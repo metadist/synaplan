@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\SmartSearch\Provider;
 
+use App\Model\SearchFold;
 use App\Service\SmartSearch\Index\StopWords;
 
 /**
@@ -29,7 +30,7 @@ final class SettingMatcher
      */
     public static function words(string $text): array
     {
-        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $words = preg_split('/[^\p{L}\p{N}]+/u', SearchFold::fold($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
         return array_values(array_unique(array_filter(
             $words,

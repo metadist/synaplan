@@ -13,6 +13,8 @@ Synaplan never updates itself automatically. Nothing changes on your server unti
 
 Synaplan shows its running version in the sidebar. When a newer release is published, the admin area displays the new version number next to the current one with a link to the release notes. Read the release notes first, then use that version number in step 2.
 
+You do not have to install the releases in between. Any release since 2.6.4 moves to any later one in one step, for example 4.2.8 to 6.1.0, and the web container migrates the data on its first start. The rule and its limits are in [Upgrade Path & Long-Term Compatibility](UPGRADE_PATH.md).
+
 ---
 
 ## Standard Production Update (`deploy/compose.yaml`)

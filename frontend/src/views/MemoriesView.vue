@@ -212,6 +212,7 @@
             <div class="flex flex-col gap-3">
               <button
                 class="w-full btn-primary py-3.5 rounded-xl font-semibold text-base flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition-shadow"
+                data-testid="btn-memories-enable"
                 @click="enableMemoriesForUser"
               >
                 <Icon icon="mdi:check-circle" class="w-6 h-6" />

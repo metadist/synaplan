@@ -244,7 +244,9 @@ class OllamaProvider implements ChatProviderInterface, EmbeddingProviderInterfac
             // Check if model exists before attempting to use it
             $availableModels = $this->getAvailableModels();
             if (empty($availableModels)) {
-                throw ProviderException::noModelAvailable('chat', 'ollama', $model);
+                // Keep why the list was empty: an outbound filter refusal must
+                // not count against the provider's circuit.
+                throw ProviderException::noModelAvailable('chat', 'ollama', $model, $this->probeFailure);
             }
 
             $modelExists = false;

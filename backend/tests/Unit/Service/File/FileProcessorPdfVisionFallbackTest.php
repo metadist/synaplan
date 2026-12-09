@@ -12,6 +12,7 @@ use App\Service\File\TextCleaner;
 use App\Service\File\TikaClient;
 use App\Service\File\VideoAnalysisService;
 use App\Service\Stt\WhisperService;
+use App\Tests\Support\PdfPageReaderFactory;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -132,7 +133,7 @@ final class FileProcessorPdfVisionFallbackTest extends TestCase
     {
         return new FileProcessor(
             $tika,
-            $rasterizer,
+            PdfPageReaderFactory::withoutTextLayer($rasterizer, $this->aiFacade, sys_get_temp_dir()),
             new TextCleaner(),
             $this->aiFacade,
             $this->createStub(WhisperService::class),

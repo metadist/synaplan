@@ -33,6 +33,8 @@ Always use CSS variables from `frontend/src/style.css`. **NEVER** use Tailwind c
 |----------|-----------|
 | Background | `var(--bg-app)`, `var(--bg-sidebar)`, `var(--bg-chat)`, `var(--bg-card)`, `var(--bg-chip)` |
 | Text | `var(--txt-primary)`, `var(--txt-secondary)`, `var(--brand)`, `var(--brand-light)` |
+| Ink on a brand fill | `var(--on-brand)` (white in light, near-black on the light blue of dark) |
+| Status | `var(--status-{success,warning,error,neutral,info})`, each with `-muted` and `-text` (see [Status colours](#status-colours)) |
 
 ### Utility Classes
 
@@ -45,6 +47,7 @@ Always use CSS variables from `frontend/src/style.css`. **NEVER** use Tailwind c
 | `btn-primary` | Primary button |
 | `hover-surface` | Hover state |
 | `pill`, `pill--active` | Pill buttons |
+| `status-pill`, `status-pill--{success,warning,error,neutral,info}` | The one chip for a state (see [Status colours](#status-colours)) |
 | `nav-item`, `nav-item--active` | Navigation items |
 | `tab-nav`, `tab-nav-item`, `tab-nav-item--active` | Page tab bars (canonical pill style; prefer `TabNav.vue`) |
 
@@ -54,6 +57,27 @@ Always use CSS variables from `frontend/src/style.css`. **NEVER** use Tailwind c
 - **Form controls (`input`, `textarea`, `select`):** Always apply `px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm` and the brand focus ring (`focus:outline-none focus:ring-2 focus:ring-[var(--brand)]`). Layout classes alone render an invisible field.
 - **Error copy:** `var(--danger)` is not defined; use `text-sm text-red-600 dark:text-red-400`.
 - **Contrast & inheritance:** Both light and dark themes must meet WCAG AA (4.5:1 for text, 3:1 for large text and icons). Never recolor `.pill`, `.txt-secondary`, or `.icon-ghost` from an ancestor selector—overlays and tooltips inside that subtree inherit the overridden ink.
+
+### Status colours
+
+A state (ready, waiting, failed, off, informational) takes its colours from the
+`--status-*` tokens in `style.css`. Light and dark each define them; OLED uses
+the dark ones. The chip and the text-only ink meet AA in all three themes.
+
+| State | Chip | Text or icon | Solid fill (bar, dot) |
+|-------|------|--------------|-----------------------|
+| Success | `status-pill status-pill--success` | `text-[var(--status-success-text)]` | `bg-[var(--status-success)]` |
+| Warning | `status-pill status-pill--warning` | `text-[var(--status-warning-text)]` | `bg-[var(--status-warning)]` |
+| Error | `status-pill status-pill--error` | `text-[var(--status-error-text)]` | `bg-[var(--status-error)]` |
+| Neutral | `status-pill status-pill--neutral` | `text-[var(--status-neutral-text)]` | `bg-[var(--status-neutral)]` |
+| Info | `status-pill status-pill--info` | `text-[var(--status-info-text)]` | `bg-[var(--status-info)]` |
+
+- A chip, badge or counter that names a state is a `.status-pill` with one modifier: the `-text` ink on the `-muted` tint. Add `uppercase tracking-wide` or `font-mono` where the content needs it; leave its colours alone.
+- Text on a filled bar uses the `-text` token on the `-muted` background. Never put white on a solid status colour or a 500 shade; it misses AA in at least one theme.
+- Ink on a brand fill is `var(--on-brand)`, not `text-white`: in dark the brand is a light blue.
+- Error copy keeps the house style above, `text-sm text-red-600 dark:text-red-400`.
+- Raw Tailwind status ink (`text-green-600`, `dark:text-amber-400`, …) is frozen per file in `frontend/tests/unit/style/rawColorLedger.json`. A file may lose uses, never gain them. The house error copy is not counted when it is written as the pair `text-red-600 dark:text-red-400`; either class alone is.
+- The `@ci` spec `frontend/tests/e2e/tests/contrast.spec.ts` audits the text on Chat, Library, AI settings, Apps, Chat widgets and Statistics in light, dark and OLED, and fails on anything below AA.
 
 ### Standard Layout
 
@@ -96,11 +120,12 @@ and the live-conversation waveform.
 | Close | `XMarkIcon` |
 | Share | `ShareIcon` |
 | Folder / new folder | `FolderIcon` / `FolderPlusIcon` |
+| Move to a group | `FolderArrowDownIcon` |
 | Live conversation | `mdi:waveform` (Heroicons has no waveform; `MicrophoneIcon` stays dictation, `SpeakerWaveIcon` stays spoken replies) |
 | End a live conversation | `PhoneXMarkIcon` (`LiveEndButton.vue`; the square stays "stop the answer") |
 
 File rows never hand-roll buttons: `frontend/src/components/files/FileRowActions.vue`
-owns the glyphs, order (chat → preview → download → Notion → delete), density (`p-1.5`,
+owns the glyphs, order (chat → preview → download → Notion → move → delete), density (`p-1.5`,
 `w-4 h-4` icons) and delete styling. Callers pass titles, test IDs and handlers
 only. A new file-row action extends the component, never a second button set.
 Row deletes carry `data-testid="btn-delete"` (E2E deletion journey); keep it stable.

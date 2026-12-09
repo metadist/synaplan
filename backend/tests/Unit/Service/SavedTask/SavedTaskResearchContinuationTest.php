@@ -111,7 +111,7 @@ final class SavedTaskResearchContinuationTest extends TestCase
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturn($this->createStub(User::class));
         $plans = $this->createStub(SavedTaskPlanFactory::class);
-        $plans->method('fromTask')->willReturn(TaskPlan::fromArray([
+        $plans->method('forRun')->willReturn(TaskPlan::fromArray([
             'version' => 1,
             'language' => 'en',
             'reply_node' => 'n2',

@@ -108,7 +108,7 @@ final readonly class MessageProcessor
 
             ['classification' => $classification, 'searchResults' => $searchResults, 'searchOnRequest' => $searchOnRequest]
                 = $this->webSearch->run($message, $classification, $promptMetadata, $options, $conversationHistory, $status, $perfTimer);
-            $options = $this->withSearchResults($message, $options, $searchResults, $searchOnRequest);
+            $options = $this->withSearchResults($message, $classification, $options, $searchResults, $searchOnRequest);
 
             [$options, $conversationHistory] = $this->history->applyRollingSummary($message, $classification, $options, $conversationHistory, $perfTimer);
 
@@ -204,7 +204,7 @@ final readonly class MessageProcessor
 
                 ['classification' => $classification, 'searchResults' => $searchResults, 'searchOnRequest' => $searchOnRequest]
                     = $this->webSearch->run($message, $classification, $promptMetadata, $options, $conversationHistory, $status);
-                $options = $this->withSearchResults($message, $options, $searchResults, $searchOnRequest);
+                $options = $this->withSearchResults($message, $classification, $options, $searchResults, $searchOnRequest);
 
                 // The same read-only summary as the stream, so email, MCP and
                 // webhook turns get the same long-thread context.
@@ -288,16 +288,17 @@ final readonly class MessageProcessor
      * one ({@see FreshInfoRequest}). Only on the direct route, where the
      * handler's request comes back to this processor.
      *
+     * @param array<string, mixed>      $classification
      * @param array<string, mixed>      $options
      * @param array<string, mixed>|null $searchResults
      *
      * @return array<string, mixed>
      */
-    private function withSearchResults(Message $message, array $options, ?array $searchResults, bool $searchOnRequest): array
+    private function withSearchResults(Message $message, array $classification, array $options, ?array $searchResults, bool $searchOnRequest): array
     {
         if ($searchResults) {
             $options['search_results'] = $searchResults;
-        } elseif ($searchOnRequest && null !== $this->freshInfo && $this->dispatcher->returnsHandlerResult($message)) {
+        } elseif ($searchOnRequest && null !== $this->freshInfo && $this->dispatcher->returnsHandlerResult($message, $options, $classification)) {
             $options[FreshInfoRequest::OPTION] = true;
         }
 

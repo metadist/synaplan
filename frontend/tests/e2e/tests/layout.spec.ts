@@ -10,7 +10,8 @@
  * project (via @layout). Visual snapshots (Layer 3) live in visual.spec.ts.
  */
 import { test, expect, LOGGED_OUT } from '../test-setup'
-import { openApp } from '../helpers/auth'
+import { login, openApp } from '../helpers/auth'
+import { CREDENTIALS } from '../config/credentials'
 import {
   NAV,
   CHAT,
@@ -357,6 +358,17 @@ test.describe('@ci @layout UI guard — key pages', () => {
     }
   })
 
+  test('people page fits a 320px screen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await login(page, CREDENTIALS.getAdminCredentials())
+    await page.goto('/admin/people')
+    await expect(page.locator(selectors.admin.sectionUsers)).toBeVisible({
+      timeout: TIMEOUTS.STANDARD,
+    })
+    await expectNoHorizontalOverflow(page, 'people @320px')
+    await expectInsideViewport(page, selectors.admin.userSearch, 'user search @320px')
+  })
+
   test('apps directory has no overflow', async ({ page }) => {
     await openApp(page)
     await page.goto('/apps')
@@ -378,12 +390,30 @@ test.describe('@ci @layout UI guard — key pages', () => {
     })
 
     // §2.8 B1: when "Select suggested models" is shown, it must stay inside
-    // the viewport on ~390px. The button is hidden unless every key-based
-    // provider has credentials (the CI E2E stack typically does not).
+    // the viewport on ~390px. The button is hidden while no provider is
+    // available, so the check runs only when it is there.
     const resetBtn = page.locator(selectors.models.resetDefaults)
     if (await resetBtn.isVisible()) {
       await resetBtn.scrollIntoViewIfNeeded()
       await expectInsideViewport(page, selectors.models.resetDefaults, 'reset-defaults button')
+    }
+  })
+
+  test('shared tab navigation shows the tab row or the dropdown, never both', async ({ page }) => {
+    await openApp(page)
+    await page.goto('/ai/models')
+    await expect(page.locator(selectors.models.page)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+
+    const tabRow = page.locator(`${selectors.models.page} nav.tab-nav[role="tablist"]`)
+    const dropdown = page.locator('[data-testid="tab-ai-models-mobile-trigger"]')
+    await expect(tabRow).toHaveCount(1)
+
+    if (isMobileViewport(page)) {
+      await expect(dropdown).toBeVisible({ timeout: TIMEOUTS.SHORT })
+      await expect(tabRow).toBeHidden()
+    } else {
+      await expect(tabRow).toBeVisible({ timeout: TIMEOUTS.SHORT })
+      await expect(dropdown).toBeHidden()
     }
   })
 

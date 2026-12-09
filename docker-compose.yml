@@ -65,7 +65,7 @@ services:
   # which then finishes in seconds because the stack is already healthy.
   # ----------------------------------------------------------------------------
   startup-notes:
-    image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     container_name: synaplan-startup-notes
     command:
       - sh
@@ -176,7 +176,7 @@ services:
 
   # Vue.js Frontend
   frontend:
-    image: node:26@sha256:6d0ae40489ede3f88e546051a5cfb39e4f84390909f8966590da1956b37ad65c
+    image: node:26@sha256:7cac8c49096be811e6fd4b965ace0998580f863837b09ad882cc236c461ac48a
     container_name: synaplan-frontend
     working_dir: /app
     entrypoint: ["/usr/local/bin/docker-entrypoint.sh"]
@@ -201,7 +201,7 @@ services:
       # Optional building blocks the boot page lists with a live on/off state
       # (TCP probe per entry). A profile that is not enabled leaves the host
       # name unresolvable, so the block shows as "off" with its enable command.
-      BOOT_STATUS_COMPANIONS: qdrant=qdrant:6333,centrifugo=centrifugo:8000,tika=tika:9998,collabora=collabora:9980,tts=tts:10200
+      BOOT_STATUS_COMPANIONS: qdrant=qdrant:6333,centrifugo=centrifugo:8000,tika=tika:9998,collabora=collabora:9980,tts=tts:10200,searxng=searxng:8080,docling=docling:5001,compute=compute:8080,transcriber=transcriber:8095,voice=voice:8096
       # Host ports the boot page links to. Probes above stay on container ports.
       SYNAPLAN_BACKEND_PORT: ${SYNAPLAN_BACKEND_PORT:-8000}
       SYNAPLAN_MAILHOG_UI_PORT: ${SYNAPLAN_MAILHOG_UI_PORT:-8025}
@@ -260,7 +260,7 @@ services:
   # rendering chunks (native binary + JS heap), which OOM-killed every build
   # and left dist-widget without widget.js.
   frontend-widgets:
-    image: node:26@sha256:6d0ae40489ede3f88e546051a5cfb39e4f84390909f8966590da1956b37ad65c
+    image: node:26@sha256:7cac8c49096be811e6fd4b965ace0998580f863837b09ad882cc236c461ac48a
     container_name: synaplan-frontend-widgets
     working_dir: /app
     # Wait for the generated Zod schemas before the first build: src/generated/
@@ -622,8 +622,9 @@ services:
       TOKEN_SECRET: 'change_me_in_production_use_openssl_rand_hex_32'
       LOCK_DSN: ${LOCK_DSN:-redis://redis:6379}
       # Redis (general-purpose: cache, locks, rate-limiter, Messenger Redis Streams
-      # transport). The worker consumes async_ai_high/async_extract/async_index,
-      # all of which use the Redis transport, so REDIS_DSN is mandatory here.
+      # transport). The worker consumes async_ai_high/async_extract/async_index
+      # and the two project-file queues, all of which use the Redis transport,
+      # so REDIS_DSN is mandatory here.
       REDIS_DSN: ${REDIS_DSN:-redis://redis:6379}
       # Realtime gateway (Centrifugo) -- MUST resolve to the same values as the
       # backend and centrifugo services, which read them from the same compose
@@ -742,6 +743,7 @@ services:
         echo "[worker] db + cache ready, starting messenger:consume (env=$$ENV)"
         exec php bin/console --env="$$ENV" messenger:consume \
           async_ai_high async_extract async_index \
+          async_project_files async_project_files_bulk \
           --time-limit=3600 --memory-limit=512M -v
     # Waits for a HEALTHY backend: the backend entrypoint runs
     # `composer install` into the shared ./backend/vendor bind mount. A worker
@@ -941,7 +943,7 @@ services:
 
   # MariaDB 11.8 Database
   db:
-    image: mariadb:13.1.2@sha256:b7738e01f283ab4d79d96777a587bb8dc2ad057554a11231e7c8d363a5892e6d
+    image: mariadb:13.1.2@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c
     container_name: synaplan-db
     command: --max-allowed-packet=256M --innodb-buffer-pool-size=512M
     environment:
@@ -984,7 +986,7 @@ services:
     # client publications from 7.x, whereas Redis 8.x dropped pub/sub fan-out to
     # the Centrifugo node (control messages arrived, publications did not),
     # which silently broke realtime delivery to dashboard + widget clients.
-    image: redis:8.12-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8.12-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     container_name: synaplan-redis
     command: >-
       redis-server
@@ -1012,7 +1014,7 @@ services:
   # Authentication uses short-lived JWTs issued by the PHP backend.
   # ----------------------------------------------------------------------------
   centrifugo:
-    image: centrifugo/centrifugo:v6.10.3@sha256:33fdbbce7d195dde316cbde17bc1d2a17b9e345de82799d1ec3c2bb8916e3803
+    image: centrifugo/centrifugo:v6.10.4@sha256:3299e4d3359cba433c563576535ee75b0621248ebaaa2ceff2b7d9258759abf5
     container_name: synaplan-centrifugo
     command: ["centrifugo", "-c", "/centrifugo/config.json"]
     volumes:
@@ -1053,7 +1055,7 @@ services:
   # app roles derive OLLAMA_BASE_URL from the same profile (see backend above).
   ollama:
     profiles: [local-ai]
-    image: ollama/ollama:latest@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+    image: ollama/ollama:latest@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     container_name: synaplan-ollama
     depends_on:
       backend:
@@ -1178,7 +1180,7 @@ services:
   # then set FREEAPI_BASE_URL=http://freeapi-fake:8787 and FEATURE_FREEAPI_ENABLED=true.
   # Canned answers, in-memory state; see _devextras/freeapi-fake/README.md.
   freeapi-fake:
-    image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+    image: node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
     container_name: synaplan-freeapi-fake
     profiles: [freeapi-fake]
     restart: unless-stopped
@@ -1204,7 +1206,7 @@ services:
 
   # Whisper Models Download (runs once)
   whisper-models:
-    image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     container_name: synaplan-whisper-models
     depends_on:
       backend:
@@ -1255,7 +1257,7 @@ services:
   # and point TELEGRAM_API_BASE_URL at http://telegram-stub:3998 on backend and worker.
   telegram-stub:
     profiles: [telegram-stub]
-    image: node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+    image: node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
     container_name: synaplan-telegram-stub
     user: node
     working_dir: /app
@@ -1287,7 +1289,7 @@ services:
 
   # Generates a self-signed TLS certificate for Keycloak HTTPS (runs once)
   keycloak_certs:
-    image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     container_name: synaplan-keycloak-certs
     depends_on:
       backend:
@@ -1302,7 +1304,7 @@ services:
 
   # Keycloak OIDC Identity Provider (optional - activated with --profile oidc)
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    image: quay.io/keycloak/keycloak:26.8@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
     container_name: synaplan-keycloak
     depends_on:
       keycloak_certs:
@@ -1342,7 +1344,7 @@ services:
       - synaplan-network
 
   keycloak_setup:
-    image: quay.io/keycloak/keycloak:26.8@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    image: quay.io/keycloak/keycloak:26.8@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
     container_name: synaplan-keycloak-setup
     depends_on:
       keycloak:
@@ -1373,7 +1375,7 @@ services:
   # (opencloud-eu/opencloud#3211) is in no release yet.
   # Docs: docs/DEVELOPMENT.md ("OpenCloud and its MCP server")
   opencloud:
-    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:4723474883c102134e68996a89b9b23d496f25b252df2fa7644f10213c6f07b6}
+    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:2fe4d662d7fdbc47944e8b358133291d2e5567ff9d8dc5f3862fc45936c32d96}
     # The tag moves: without this an image pulled long ago stays in use, and
     # an old one does not have the search route.
     pull_policy: always
@@ -1395,6 +1397,10 @@ services:
       # Keycloak user name.
       PROXY_AUTOPROVISION_ACCOUNTS: "true"
       PROXY_USER_OIDC_CLAIM: preferred_username
+      # Only tokens for OpenCloud, like a production setup: its own client's
+      # (an audience mapper names it) and the ones opencloud-mcp exchanges for
+      # it (the client scope opencloud, _docker/keycloak/setup.sh).
+      PROXY_OIDC_AUDIENCES: opencloud
       PROXY_USER_CS3_CLAIM: username
       PROXY_AUTOPROVISION_CLAIM_USERNAME: preferred_username
       PROXY_ROLE_ASSIGNMENT_DRIVER: default
@@ -1434,13 +1440,15 @@ services:
 
   # OpenCloud's MCP server. Synaplan sends it the Keycloak token of the person
   # who is signed in; it exchanges that for a token for OpenCloud.
-  # Built from a branch, for two reasons. The audience and the scope of the
-  # token exchange, which Keycloak needs, came after 0.2.0; the next release
-  # has them. The search with aggregations is opencloud-eu/opencloud-mcp#20,
-  # the branch named here.
+  # Built from a commit: 0.2.0 has neither the audience and scope of the token
+  # exchange nor the search with aggregations, and it takes only a token that
+  # names its address. The commit (opencloud-eu/opencloud-mcp#38) takes a token
+  # that names its client, which is what Keycloak puts there without an
+  # audience mapper (_docker/keycloak/setup.sh). Pinned, so that a later
+  # commit on main does not change the stack; the next release replaces it.
   opencloud-mcp:
     build:
-      context: https://github.com/opencloud-eu/opencloud-mcp.git#${SYNAPLAN_OPENCLOUD_MCP_REF:-feat/graph-search-aggregations}
+      context: https://github.com/opencloud-eu/opencloud-mcp.git#${SYNAPLAN_OPENCLOUD_MCP_REF:-fe46dea731cc9834727a0b755dfd37efd0ddddef}
     container_name: synaplan-opencloud-mcp
     environment:
       # Every call with a person's token goes to this address and nowhere else.
@@ -1450,9 +1458,9 @@ services:
       OPENCLOUD_MCP_LISTEN: ":8090"
       # Exactly as Keycloak's discovery names it.
       OPENCLOUD_MCP_OIDC_ISSUER: ${KC_HOSTNAME:-https://host.docker.internal:${SYNAPLAN_KEYCLOAK_HTTPS_PORT:-8443}}/realms/synaplan
-      # The audience a token has to carry. A name, nobody calls this address:
-      # _docker/keycloak/setup.sh puts the same value into Synaplan's tokens.
-      OPENCLOUD_MCP_RESOURCE: https://host.docker.internal:${SYNAPLAN_OPENCLOUD_PORT:-9200}/mcp
+      # A token has to name this client as its audience. No resource: Synaplan
+      # brings the person's token, so no client needs the metadata that tells
+      # where to sign in.
       OPENCLOUD_MCP_OIDC_CLIENT_ID: opencloud-mcp
       OPENCLOUD_MCP_OIDC_CLIENT_SECRET: opencloud-mcp-secret
       # Keycloak takes the target of an exchange as a client id, and leaves
@@ -1460,6 +1468,9 @@ services:
       # scope its userinfo endpoint answers 403 and OpenCloud refuses the token.
       OPENCLOUD_MCP_OIDC_EXCHANGE_AUDIENCE: opencloud
       OPENCLOUD_MCP_OIDC_EXCHANGE_SCOPE: openid profile email
+      # The search over the Graph API, with aggregations such as the artists
+      # of the music; without it the server searches by WebDAV.
+      OPENCLOUD_MCP_GRAPH_SEARCH: "true"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # Synaplan reaches it on the compose network (http://opencloud-mcp:8090/mcp);
@@ -1685,7 +1696,7 @@ services:
 
   # Qdrant Vector Database (memories + document vectors)
   qdrant:
-    image: qdrant/qdrant:v1.20.2@sha256:d277592721d2e3b73f9b797b53cf05e6a5bb2134f6d13fdbda4ca51782afbcac
+    image: qdrant/qdrant:v1.20.3@sha256:688a2aad51c5d5321b475f797ba54d706c712988b80a20d4a56bc70b321f3649
     container_name: synaplan-qdrant
     depends_on:
       backend:

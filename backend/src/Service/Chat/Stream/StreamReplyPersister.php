@@ -54,7 +54,7 @@ final readonly class StreamReplyPersister
             'length' => strlen($relay->responseText),
         ]);
 
-        $taskFiles = $this->announceHandlerFiles($sse, $turn, $metadata);
+        $taskFiles = $this->announceHandlerFiles($sse, $turn, $state, $metadata);
 
         $generatedFile = null;
         $handedOver = $this->handedOver($turn, $state, $metadata);
@@ -94,7 +94,7 @@ final readonly class StreamReplyPersister
      *
      * @return list<File> the plan's files to attach to the reply
      */
-    private function announceHandlerFiles(SseWriter $sse, StreamTurnRequest $turn, array $metadata): array
+    private function announceHandlerFiles(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, array $metadata): array
     {
         if (isset($metadata['file'])) {
             $sse->send('file', [
@@ -118,7 +118,7 @@ final readonly class StreamReplyPersister
                     'url' => $taskFile['path'],
                 ]);
             }
-            $taskFiles = $this->files->persistTaskPlanFiles($metadata['files'], $turn->caller->user->getId(), $turn->incognito);
+            $taskFiles = $this->files->persistTaskPlanFiles($metadata['files'], $turn->caller->user->getId(), $turn->incognito, $turn->incognito ? null : $state->incoming()->getId());
         }
 
         if (isset($metadata['links'])) {

@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Service\Compute\Contract\ComputeArtefact;
 use App\Service\File\FileHelper;
 use App\Service\File\UserUploadPathBuilder;
+use App\Service\Project\File\ProjectFileIntake;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -36,6 +37,7 @@ final readonly class ComputeArtefactStore
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
         private string $uploadDir,
+        private ?ProjectFileIntake $projectFiles = null,
     ) {
     }
 
@@ -56,6 +58,7 @@ final readonly class ComputeArtefactStore
         foreach ($this->client->listArtefacts(ComputeWorkspaceService::ownerString($userId), $runId) as $artefact) {
             $file = $this->storeOne($runId, $artefact, $userId, $maxBytes, $messageId);
             if ($file instanceof File) {
+                $this->projectFiles?->made($file, $messageId);
                 $stored[] = $file;
             }
         }

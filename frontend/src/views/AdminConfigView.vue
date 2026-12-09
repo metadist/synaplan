@@ -22,6 +22,7 @@ import { isMailerConfigured } from '@/utils/mailerConfigured'
 import {
   AI_INFRA_PATH,
   AI_TAB_SECTIONS,
+  FALLBACK_TAB_PREFIX,
   SYSTEM_CONFIG_GROUPS,
   SYSTEM_CONFIG_PATH,
   sectionKey,
@@ -52,8 +53,6 @@ const DARK_MODE_BRANDING_FIELDS = [
   'BRAND_SECONDARY_COLOR_DARK',
   'BRAND_ACCENT_COLOR_DARK',
 ]
-
-const FALLBACK_TAB_PREFIX = 'more_'
 
 interface ConfigTabView {
   id: string
@@ -181,6 +180,8 @@ function selectTab(tabId: string): void {
 watch(
   () => route.query.tab,
   (tab) => {
+    // A hit on AI infrastructure leaves this page; its tab is not one of ours.
+    if (route.path.replace(/\/+$/, '') !== SYSTEM_CONFIG_PATH) return
     const redirect = systemConfigRedirect(route)
     if (redirect !== true) {
       void router.replace(redirect)

@@ -48,6 +48,9 @@ const icon = computed(() => {
     generated: 'mdi:auto-fix',
     compute: 'mdi:file-cog-outline',
     notion: 'simple-icons:notion',
+    project_file: 'mdi:folder-outline',
+    project_link: 'mdi:link-variant',
+    project_text: 'mdi:note-text-outline',
   }
   return map[props.source] ?? 'mdi:tray-arrow-up'
 })

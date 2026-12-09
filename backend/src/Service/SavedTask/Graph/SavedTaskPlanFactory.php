@@ -10,9 +10,29 @@ use App\Service\Multitask\Plan\TaskPlan;
 
 final class SavedTaskPlanFactory
 {
+    /** Key of the planner's plan in the snapshot of a run that waits. */
+    public const RUN_PLAN = 'plan';
+
     public function __construct(
         private SavedTaskGraphValidator $validator,
     ) {
+    }
+
+    /**
+     * The plan a waiting run goes on with. A task with steps rebuilds them,
+     * so an edited step is noticed. A task without steps ran the plan the
+     * planner made for this run; a fresh plan would be a single chat step.
+     *
+     * @param array<string, mixed>|null $snapshot
+     */
+    public function forRun(SavedTask $task, ?array $snapshot): TaskPlan
+    {
+        $planned = $snapshot[self::RUN_PLAN] ?? null;
+        if (null === $task->getGraph() && is_array($planned)) {
+            return TaskPlan::fromArray($planned);
+        }
+
+        return $this->fromTask($task);
     }
 
     public function fromTask(SavedTask $task, string $language = 'en'): TaskPlan

@@ -6,6 +6,7 @@ namespace App\Service\Message\Chat;
 
 use App\Entity\Message;
 use App\Service\Infrastructure\PerfTimer;
+use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Runtime\RuntimeProfile;
 
 /**
@@ -78,6 +79,19 @@ final readonly class ChatTurn
     public function withPersonalContext(ChatPersonalContext $personal): self
     {
         return new self($this->message, $this->thread, $this->classification, $this->options, $this->profile, $this->promptData, $this->perfTimer, $this->knowledge, $personal);
+    }
+
+    /**
+     * The knowledge-base section of the turn context: the excerpts found for
+     * the question and, for a /docs question, the rule to name the file.
+     */
+    public function knowledgeSection(): string
+    {
+        if ('' === $this->knowledge->context) {
+            return '';
+        }
+
+        return $this->knowledge->context.(!empty($this->classification['slash_docs']) ? ChatPromptBlocks::docsCitationInstruction() : '');
     }
 
     /**

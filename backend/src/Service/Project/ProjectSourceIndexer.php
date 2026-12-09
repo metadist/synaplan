@@ -44,6 +44,17 @@ final readonly class ProjectSourceIndexer
         }
     }
 
+    /**
+     * Reading a picture, film or recording costs a model call: over the
+     * person's monthly budget it waits (429) and nothing changes.
+     */
+    public function assertBudget(User $user): void
+    {
+        if (!$this->rates->checkCostBudget($user)['allowed']) {
+            throw ProjectException::rateLimited('Your budget for this month is used up');
+        }
+    }
+
     public function assertStorage(User $user, int $bytes): void
     {
         try {
@@ -91,6 +102,33 @@ final readonly class ProjectSourceIndexer
         $file->setChunkCount((int) ($vector['chunks_created'] ?? 0));
         $this->em->flush();
         $this->rates->recordFileAnalysisOnce($user, (int) $file->getId(), ['source' => 'PROJECT', 'filename' => $title]);
+    }
+
+    /**
+     * Indexes the text a file already carries under the project's folder.
+     * The stored file stays as it is: a made document keeps its own format.
+     *
+     * @return bool whether the file is in the index now
+     */
+    public function indexStored(File $file, User $user, Project $project): bool
+    {
+        $this->vectorStorage->deleteByFile($project->getUserId(), (int) $file->getId());
+        $vector = $this->vectors->vectorizeAndStore(
+            $file->getFileText(),
+            $project->getUserId(),
+            (int) $file->getId(),
+            $project->getGroupKey(),
+            FileHelper::getFileTypeCode('txt'),
+        );
+        if (!($vector['success'] ?? false)) {
+            return false;
+        }
+        $file->markVectorized();
+        $file->setChunkCount((int) ($vector['chunks_created'] ?? 0));
+        $this->em->flush();
+        $this->rates->recordFileAnalysisOnce($user, (int) $file->getId(), ['source' => 'PROJECT', 'filename' => $file->getFileName()]);
+
+        return true;
     }
 
     /**

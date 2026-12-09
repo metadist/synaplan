@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Multitask\Execution;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Service\Message\Chat\FreshInfoRequest;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Plan\Capability;
@@ -31,6 +32,13 @@ final class NodeContextTest extends TestCase
         $m->method('getFiles')->willReturn(new ArrayCollection());
 
         return $m;
+    }
+
+    public function testANodeNeverGetsTheOptionToAskForAWebSearch(): void
+    {
+        $context = new NodeContext(new Message(), [], 1, [], [FreshInfoRequest::OPTION => true, 'rag_group_key' => 'grp_p1']);
+
+        self::assertSame(['rag_group_key' => 'grp_p1'], $context->options);
     }
 
     public function testAGrantedApprovalStaysOnThatNode(): void

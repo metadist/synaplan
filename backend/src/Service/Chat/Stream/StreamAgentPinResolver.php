@@ -11,6 +11,7 @@ use App\Service\Agent\AgentService;
 use App\Service\Agent\Exception\AgentArchivedException;
 use App\Service\Agent\Exception\AgentNotAccessibleException;
 use App\Service\Agent\Exception\AgentNotPublishedException;
+use App\Service\Agent\Exception\AgentPausedException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -82,6 +83,8 @@ final readonly class StreamAgentPinResolver
             throw StreamRequestRejected::json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
         } catch (AgentArchivedException) {
             throw StreamRequestRejected::json(['error' => 'archived'], Response::HTTP_GONE);
+        } catch (AgentPausedException) {
+            throw StreamRequestRejected::json(['error' => 'paused'], Response::HTTP_CONFLICT);
         }
     }
 }

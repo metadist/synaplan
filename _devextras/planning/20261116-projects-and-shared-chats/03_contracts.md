@@ -122,9 +122,8 @@ share means in money.
 | `cost_limit` | rule above | `budget_used` |
 | `payer_empty` | the rule above, with what the payer has left as the smaller amount (a budget already used up ends the run without a call, `budget_used`) | `budget_used` |
 | `circling` | §1.4, second trigger | `completed` |
-| `answer_now` | the person pressed "Answer now" | `completed` |
 
-The reason is stored in `BRUNS.BLEDGER.wrapup`. "Stop" is not a wrap-up: it
+There is no `answer_now` wrap-up for a chat run (§0 #171). The reason is stored in `BRUNS.BLEDGER.wrapup`. "Stop" is not a wrap-up: it
 is the kernel's cancel; the text written so far stays.
 
 "Keep going" is `POST /api/v1/runs` with `continueFrom = {uuid}`. The new
@@ -291,9 +290,13 @@ amount for others.
 | `BSOURCE` | varchar(16) | `connection` (`BCONNECTIONS`) \| `mcp` (`BMCPSERVERS`) |
 | `BREFID` | bigint | row in that table |
 | `BSCOPE` | json null | §6.4; null = the whole connection |
+| `BON` | tinyint, default 1 | 0 = the member switched this app of theirs off for this chat |
 | `BCREATED` | datetime | |
 
-Unique on (`BCHATID`, `BUSERID`, `BSOURCE`, `BREFID`). A row means "on".
+Unique on (`BCHATID`, `BUSERID`, `BSOURCE`, `BREFID`). No row means
+"on, the whole connection" (§0 #43, changed 2026-12-08). A row holds the
+member's own choice for this chat: off, or a narrower scope. Only the
+member whose app it is writes the row.
 Rows are deleted when the member leaves, the share ends or the connection
 is removed.
 
@@ -570,15 +573,20 @@ member's own budget; nobody pays for someone else.
 | Memory extraction | skipped |
 | Digests (`app:digest:run`) | the chat is excluded |
 | "Most recent other chat" tail | a shared chat is never the source and never gets one |
-| Connected apps | off unless granted, §6.3 |
+| Connected apps | on for their owner, used only when the owner's own message asks, §6.3 |
 | "Always allow" for writes | ignored, §6.3 |
 
 ### 6.3 Apps
 
 ```
 tools of a turn = the base tools
-                + for every grant of the SENDER in this chat: that app's tools, scoped
+                + for every app of the SENDER that the sender did not switch off
+                  in this chat: that app's tools, scoped
 ```
+
+There is no switch to turn on (§0 #43). The owner of the chat or of the
+project has no say over a member's apps. A switch of the installation
+(the app or the connector turned off by the admin) holds as in any chat.
 
 Another member's app is never in the list. That is the wall.
 
@@ -616,6 +624,38 @@ card read-only.
 | Dropbox | none; no read path exists | — |
 | Notion | `{"pages": ["id", …]}` — fetch only, search off, a fetched page must be one of them or have one as ancestor | after PJ18 |
 | Other MCP servers | none in v1 | — |
+
+### 6.4a A source from a connected app (§0 #163)
+
+| App | What is chosen | Kept current by | Step |
+| --- | -------------- | --------------- | ---- |
+| Notion | pages, one row each; sub-pages are chosen on their own | `NotionWatch` with the project's folder as its target; the page is fetched with the adder's connection, and a newer `page_last_edited_at` replaces the copy | PJ75 |
+| Nextcloud, OpenCloud, ownCloud | a folder or a file | the watched folders of roadmap row 9 | PJ70 |
+| WebDAV without the cloud app, Dropbox | nothing | — (Dropbox has no read path) | — |
+| Other MCP servers | nothing in this step; later the server's MCP resources | — | §9 |
+
+- **The copy is a project file.** Search, "the whole file", the server's
+  table counts, the file limit of the project and "the project is full"
+  hold for it as for an upload. Its row names where it came from, when it
+  was last refreshed, and the reason when a refresh fails.
+- **Whose account.** The target must be a project the person owns or is a
+  member of; the check is on the server. Every refresh runs with the
+  adder's connection. No other member's app is touched, ever.
+- **In a shared project** the dialog says before the source is added that
+  every member will read the copy. When the adder leaves the project or
+  disconnects the app, the copy stays and its row says "no longer
+  refreshed"; the adder can remove their sources.
+- **Removing the source** removes the copy and its watch.
+- **Checking.** A page is looked at every 15 minutes today, and a person
+  has at most 20 followed pages. For sources the limit counts per project,
+  a page that did not change for days is looked at less often, and the row
+  has "Refresh now". The numbers are fixed in PJ75.
+- **Picking a Notion page.** The dialog lists the person's recently viewed
+  pages and favorites, has a search, and takes a pasted link. Notion has
+  no list of every page of a workspace, and sorting by last edit and a
+  search by title only are tied to its Business plan, so the dialog does
+  not depend on them. PJ75 first checks that Synaplan's connection sees
+  the list tool.
 
 ### 6.5 What an answer records
 
@@ -1166,6 +1206,24 @@ file, with the project and with the account (`ProjectEraser`, G29).
   the project keeps it too; the chat still shows its own attachments and
   no longer searches the project (§0 #7).
 - Moving a chat into a project does not take its old attachments along.
+- A file needs its chat to join. A file made outside any chat (the media
+  page, the desktop app, "Combine" in the library, a widget) joins
+  nothing. The typed chat, the files of a task plan and the live voice
+  chat pass their message on, so what they make joins.
+- A research report is stored as a file only in a project chat: once, as
+  Markdown with its source list, when the run ends with a report. Outside
+  a project it stays the reply, exported on demand (decided 2026-12-07).
+- A file a person already filed in a folder of the library, or in another
+  project, is not taken out of it: it is only an attachment of the chat.
+  A library file that sits in no folder joins like a dropped one, whatever
+  way it reached the library (decided 2026-12-07).
+- A file that joined is indexed under the project's folder in the
+  background and then sorted (§20.4). A made picture, film or recording
+  without text is read on the budget of the chat's owner; over the budget
+  it stays listed and unread.
+- "Says so once": the first message whose file found the project full
+  carries the meta `project_full` = `1`; no later message of that chat
+  gets it.
 - A web page the AI makes is stored as an `.html` file of the project
   with origin `made`, and opens only in the closed frame. Uploading
   `.html` or `.svg` stays refused: this track widens the list of endings
@@ -1217,11 +1275,26 @@ file, with the project and with the account (`ProjectEraser`, G29).
 
 ### 20.4 Groups and the "Read:" line
 
-- After a file is read and indexed, one unit on `async_ai_low` makes one
-  call of the person's sort model with a structured answer
-  `{group, summary}`. Input: the file's name and kind, the first 2,000
-  characters of its text or description, the project's groups and the
-  project's language.
+- **Queues (changed 2026-12-08, owner).** The unit of a project file
+  (`ProcessProjectFile`) runs on queues of its own, not on `async_index`:
+  `async_project_files` and `async_project_files_bulk`. The first 10
+  files a project has waiting go to the first, the rest of a drop to the
+  second, which a worker reads only when the first is empty. Where this
+  section names another queue for that unit, this line wins. A
+  deployment that sets its worker's queue list itself names both, in
+  that order.
+- After a file is read and indexed, its unit places it.
+  The files of one person that wait in the project are placed in **one
+  call** of that person's sort model (at most 20 files per call; changed
+  2026-12-03, owner), with a structured answer
+  `{groups, files: [{n, group, summary}]}`. A file that comes alone gets
+  a call of its own with `{group, summary}`. Input: each file's name and
+  kind, the first 2,000 characters of its text or description, the
+  project's groups, the other files with the group each has, the
+  person's language, and how many groups a project of that many files
+  has (about one for every three files, never more than 8; added
+  2026-12-07, without a number the model made a group for nearly every
+  paper). Files of two people never share a call.
 - The group is one of the project's groups or a new name of one to three
   words. The answer is cleaned the way `FileGroupSorter` cleans it: one
   line, at most 64 characters, no control characters. An answer that
@@ -1462,7 +1535,7 @@ may pick a better one of the same kind.
 | G24 | integration, and a list test | `backend/tests/Integration/Service/Project/`, `backend/tests/Architecture/ProjectMemoryReadersTest.php` |
 | G25 | corpus with gold files | `backend/tests/Fixtures/mail/`, `backend/tests/Integration/Service/File/` |
 | G26 | integration | `backend/tests/Integration/Service/Project/` |
-| G27 | live corpus, and recorded answers | `backend/tests/Eval/ProjectFiles/` (`corpus.json`, `run.php`), unit tests for the clean-up |
+| G27 | live corpus with a second reader, and recorded answers and verdicts | `backend/tests/Eval/ProjectFiles/` (`corpus.json`, `recorded.json`), `app:eval:project-files`, unit tests for the clean-up |
 | G28, G38 | route list test | `backend/tests/Controller/ProjectAccessMatrixTest.php` |
 | G29 | table list test | `backend/tests/Integration/Service/Project/ProjectErasureCoverageTest.php` |
 | G30, G32, G34, G42 | Playwright | `frontend/tests/e2e/tests/projects*.spec.ts`, `layout.spec.ts` |

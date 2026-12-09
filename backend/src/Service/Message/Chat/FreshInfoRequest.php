@@ -38,7 +38,25 @@ final readonly class FreshInfoRequest
      * honoured. Deliberately narrow: the sorter already searched for the
      * questions it recognised, this catches the ones it did not.
      */
-    public static function instruction(): string
+    public static function instruction(bool $inProject = false): string
+    {
+        return self::baseInstruction().($inProject ? self::projectRule() : '');
+    }
+
+    /**
+     * A chat in a project: the files come first, and what only they say
+     * stays out of the phrase that leaves for the search engine.
+     */
+    private static function projectRule(): string
+    {
+        return "\n".'This chat belongs to a project. Its files are your first source: when they answer the question, '
+            .'answer from them and do not ask for a search. Ask only for facts from the outside world that the files '
+            .'do not hold. Write the search phrase about that public subject alone. Leave out names of people and '
+            .'companies, amounts, dates and wording that you know only from the project\'s files, unless the person '
+            .'asks about that named subject in the outside world.';
+    }
+
+    private static function baseInstruction(): string
     {
         return "\n\n## When you lack current information\n\n"
             .'If a correct answer depends on facts that may have changed since your training — '

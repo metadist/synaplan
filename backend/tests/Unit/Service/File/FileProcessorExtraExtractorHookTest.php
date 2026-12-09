@@ -15,7 +15,7 @@ use App\Plug\PlugDescriptor;
 use App\Plug\PlugHealth;
 use App\Service\File\FileProcessor;
 use App\Service\File\HeicConverter;
-use App\Service\File\PdfRasterizer;
+use App\Service\File\PdfPageReader;
 use App\Service\File\TextCleaner;
 use App\Service\File\TikaClient;
 use App\Service\File\VideoAnalysisService;
@@ -191,7 +191,7 @@ final class FileProcessorExtraExtractorHookTest extends TestCase
 
         $processor = new FileProcessor(
             $tika,
-            $this->createStub(PdfRasterizer::class),
+            $this->createStub(PdfPageReader::class),
             new TextCleaner(),
             $this->createStub(AiFacade::class),
             $this->createStub(WhisperService::class),
@@ -286,7 +286,7 @@ final class FileProcessorExtraExtractorHookTest extends TestCase
     ): FileProcessor {
         return new FileProcessor(
             $tika ?? $this->createStub(TikaClient::class),
-            $this->createStub(PdfRasterizer::class),
+            $this->createStub(PdfPageReader::class),
             new TextCleaner(),
             $this->createStub(AiFacade::class),
             $this->createStub(WhisperService::class),

@@ -79,7 +79,7 @@ final class McpApprovalAllowanceTest extends TestCase
             static fn (int $id, int $userId): ?McpServerConfig => 5 === $id && $server->getUserId() === $userId ? $server : null,
         );
         $registry = $this->createStub(McpToolRegistry::class);
-        $registry->method('toolsFor')->willReturn([
+        $registry->method('allToolsFor')->willReturn([
             ['name' => 'create', 'description' => '', 'inputSchema' => [], 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false]],
             ['name' => 'delete', 'description' => '', 'inputSchema' => [], 'annotations' => ['destructiveHint' => true]],
         ]);

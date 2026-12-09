@@ -885,7 +885,7 @@ PROMPT;
             $promptContent = trim($data['prompt']);
             $language = $data['language'] ?? 'en';
             $selectionRules = isset($data['selectionRules']) ? trim($data['selectionRules']) : null;
-            $metadata = $data['metadata'] ?? [];
+            $metadata = is_array($data['metadata'] ?? null) ? $data['metadata'] : [];
 
             // Prevent creating tool prompts (reserved for system)
             if (str_starts_with($topic, 'tools:')) {
@@ -904,7 +904,7 @@ PROMPT;
 
             // Gate the aiModel before any persistence so a 4xx response
             // leaves no half-written prompt behind (issue #891).
-            if (is_array($metadata) && !empty($metadata)) {
+            if (!empty($metadata)) {
                 $eligibilityResponse = $this->validateModelEligibility($user, $metadata);
                 if (null !== $eligibilityResponse) {
                     return $eligibilityResponse;
@@ -1787,21 +1787,21 @@ PROMPT;
     }
 
     /**
-     * Validate that the user is allowed to pin the model referenced
-     * in `metadata.aiModel` (issue #891).
+     * Validate that the user is allowed to pin the model referenced in
+     * `metadata.aiModel` (issue #891). A retired pin is first swapped in
+     * place for its successor, so the caller saves what chat uses.
      *
-     * Returns `null` when the metadata is acceptable, or a fully
-     * formed JsonResponse (400 / 403) that the caller MUST return to
-     * the client unchanged. Mirrors the shape of
-     * `ConfigController::saveDefaultModels` so the frontend's existing
-     * `ApiError` parsing (PR #908) lights up the same toast on both
-     * surfaces.
+     * Returns `null` when the metadata is acceptable, or a fully formed
+     * JsonResponse (400 / 403) that the caller MUST return unchanged. Same
+     * shape as `ConfigController::saveDefaultModels`, so the `ApiError`
+     * parsing (PR #908) lights up the same toast on both surfaces.
      *
      * @param array<string, mixed> $metadata
      */
-    private function validateModelEligibility(User $user, array $metadata): ?JsonResponse
+    private function validateModelEligibility(User $user, array &$metadata): ?JsonResponse
     {
         try {
+            $metadata = $this->modelEligibilityValidator->withRetiredModelReplaced($metadata);
             $this->modelEligibilityValidator->assertMetadataAllowed($user, $metadata);
 
             return null;

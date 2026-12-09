@@ -14,6 +14,7 @@ use App\Service\File\GeneratedDocumentBundle;
 use App\Service\File\GeneratedDocumentStore;
 use App\Service\File\GeneratedFileWriter;
 use App\Service\File\UnreadSourceGuard;
+use App\Service\Project\File\ProjectFileIntake;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -28,6 +29,12 @@ final readonly class ChatDocumentOutput
     /** The answer a channel stores when a document could not be created. */
     private const FILE_GENERATION_FAILED = '__FILE_GENERATION_FAILED__';
 
+    /**
+     * `document_generation.reason` when the model delivered a document and
+     * writing the file failed. Another model would not change that.
+     */
+    public const REASON_NOT_STORED = 'not_stored';
+
     public function __construct(
         private ModelRepository $modelRepository,
         private EntityManagerInterface $em,
@@ -36,6 +43,7 @@ final readonly class ChatDocumentOutput
         private ?GeneratedDocumentStore $generatedDocumentStore = null,
         private ?DocumentEditCoordinator $documentEditCoordinator = null,
         private ?UnreadSourceGuard $unreadSourceGuard = null,
+        private ?ProjectFileIntake $projectFiles = null,
     ) {
     }
 
@@ -67,6 +75,7 @@ final readonly class ChatDocumentOutput
     /**
      * @param list<array<string, mixed>> $messages
      * @param array<string, mixed>       $aiOptions
+     * @param callable(): void|null      $beat      the caller's sign of life, see {@see DocumentEditCoordinator::run()}
      */
     public function tryToolsEdit(
         string $topic,
@@ -76,6 +85,7 @@ final readonly class ChatDocumentOutput
         array $aiOptions,
         ?callable $progressCallback,
         bool $ephemeral,
+        ?callable $beat = null,
     ): ?DocumentEditResult {
         if (null === $this->documentEditCoordinator || null === $modelId) {
             return null;
@@ -95,13 +105,14 @@ final readonly class ChatDocumentOutput
                 ]);
             };
         }
-        $result = $this->documentEditCoordinator->run($messages, $message, $aiOptions, $progress, $ephemeral);
+        $result = $this->documentEditCoordinator->run($messages, $message, $aiOptions, $progress, $ephemeral, $beat);
         if (null === $result) {
             return null;
         }
         if ('' === trim($result->content) && null === $result->file) {
             return null;
         }
+        $this->projectFiles?->edited($result->file, $message->getId());
 
         return $result;
     }
@@ -255,6 +266,7 @@ final readonly class ChatDocumentOutput
         $bundle = $this->storeDocument($fileData, $message, $ephemeral);
         if (null === $bundle) {
             $this->logger->error('ChatHandler: File generation failed');
+            $metadata['document_generation'] = ['created' => false, 'reason' => self::REASON_NOT_STORED];
 
             return [self::FILE_GENERATION_FAILED, $metadata];
         }

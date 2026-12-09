@@ -15,6 +15,7 @@ use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
+use App\Service\Project\ProjectFilesFirst;
 use App\Service\Research\WebResearchService;
 use App\Service\Runtime\RuntimeProfile;
 use Psr\Log\LoggerInterface;
@@ -60,6 +61,18 @@ final readonly class WebSearchRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
+        // A plan is written from the question and the files. In a project chat
+        // its search phrase would carry the files' names out, so the step is
+        // held back unless the person asked for the web, before any other exit:
+        // the steps after it run and answer from the files.
+        if (ProjectFilesFirst::holds($context->options, $context->classification, $context->message->getText())) {
+            $this->logger->info('WebSearchRunner: held back, project chat answers from its files');
+
+            return NodeResult::ok(ProjectFilesFirst::NO_SEARCH, [], [
+                'web_search' => false,
+                ProjectFilesFirst::META_HELD_BACK => ProjectFilesFirst::REASON,
+            ]);
+        }
         if (AssistantPlanLimits::internetDisabled($this->profile($context))) {
             return NodeResult::failed('This assistant is not allowed to search the web.');
         }

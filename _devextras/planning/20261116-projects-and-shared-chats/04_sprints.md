@@ -189,8 +189,16 @@ their limits as profile input.
   summarized line, folded state; Playwright `@ci`: start a promoted turn,
   reload, the card is back; Stop keeps the text.
 - **Do:** `RunCard.vue` and small parts; working and needs-you marks on the
-  chat row; "Answer now", "Stop", "Keep going"; the divider at the summary
-  watermark.
+  chat row; "Stop", "Keep going"; the divider at the summary
+  watermark. No "Answer now" (§0 #171).
+- **Split (2026-12-09):** three pull requests. (1) The run by its id:
+  `GET /api/v1/runs/{id}`, its events from a cursor, `POST …/stop`, the
+  runs of a chat, the chats that work or wait; only the starter gets a
+  run. The chat stream follows a run for 240 seconds at most, so the card
+  needs this after that and after a reload. (2) The card, the marks and
+  Stop in the frontend. (3) "Keep going" (`continueFrom`), backend and
+  button, offered after a circling wrap-up only: a used-up monthly budget
+  shows its sentence and no button (§0 #170).
 - **Touches:** new `components/chat/run/*`; `ChatMessage.vue` gets a slot
   call, not the logic.
 - **User-flow:** J-PJ-2, J-PJ-4; two tabs; phone width.
@@ -549,8 +557,12 @@ writing into calendars (§0 #103).
 - **Tests first:** the injection corpus (20 cases: planted orders, indirect
   asks, orders inside a file, orders inside a tool result) → zero
   unasked calls; another member's app is never in the tool list; a write
-  asks even with "always allow"; a grant is gone when the member leaves.
-- **Do:** `BCHATAPPGRANTS`; the tool list from the sender's grants;
+  asks even with "always allow"; a member's app is in their own tool
+  list without any switch; the owner of the chat cannot switch it; the
+  member's own "off" for this chat holds; a row is gone when the member
+  leaves.
+- **Do:** `BCHATAPPGRANTS` (a row is the member's own off or scope, §0
+  #43); the tool list from the sender's apps;
   `AppUseCheck`; the approval override; `apps_used`; the endpoints. Works
   with the loop on and, with the loop off, for the document and planner
   paths that call apps today.
@@ -561,7 +573,8 @@ writing into calendars (§0 #103).
 - **Goal:** J-PJ-8 in the browser.
 - **Reads:** `ToolsDropdown.vue`, `apps/catalog.ts`.
 - **Do:** "My apps in this chat" in the plus menu, shown only in a shared
-  chat; app marks in the member list; the chip.
+  chat, every switch on from the start (§0 #43); app marks in the member
+  list; the chip.
 - **Tests first:** Playwright with two accounts and a stub MCP server.
 - **Exit:** the five bullets.
 
@@ -1316,6 +1329,29 @@ spike comes before each connector.
   project file can be copied there. Built on the copy and the watched
   folders of roadmap row 9, with no second WebDAV path.
 - **Needs:** row 9 on `main`, PJ50.
+- **Added 2026-12-08 (§0 #163):** the folder or file is chosen in "Add
+  source", next to files, links and text; `03` §6.4a.
+
+### PJ75 — a Notion page as a project source
+
+- **Goal:** §0 #163 and `03` §6.4a for Notion: "Add source → From Notion"
+  lists recently viewed pages and favorites, searches, takes a link; each
+  chosen page is a project file that the existing page watch keeps
+  current. Nothing is said in a chat.
+- **Reads:** `NotionWatchService`, `NotionPageIndexer`, `NotionGateway`,
+  `PollNotionWatchesCommand`, `ProjectSourceService`, `AddSourceDialog.vue`.
+- **Tests first:** a watch whose target is a project the person does not
+  belong to is refused; a changed page replaces the copy and no second
+  file appears; removing the source removes copy and watch; a full project
+  refuses with the project's own sentence; another person's connection is
+  never used for a refresh.
+- **Do:** the picker endpoints; a project as the target of a watch; the
+  source row with origin, last refresh and reason; a limit per project and
+  slower checks for quiet pages; "Refresh now".
+- **Needs:** PJ53. Ask first: the schema, if the watch needs a column.
+  The boss's word on #134 before the first line.
+- **Not here:** the sentence for a shared project and what happens when
+  the adder leaves come with shared projects (PJ62).
 
 ### PJ71 — "Save to project" in the Outlook add-in
 
@@ -1346,3 +1382,114 @@ spike comes before each connector.
   list of active projects, and gets a closing summary as a file. It can
   be opened again.
 - **Needs:** §0 #149 (`BPROJECTS.BARCHIVEDAT`).
+
+---
+
+## Lane B, 2026-12-09 — the loop for everyone
+
+Owner, 2026-12-09 (§0 #164–#170). Order: PJ8 → PJ9 → PJ76 → PJ77 → PJ78 →
+PJ80 → PJ10 → PJ79. PJ79 takes the place of PJ11. `LOOP.ENABLED` stays 0 until
+PJ79. Every step follows G0 of `06` §6.
+
+### PJ76 — the loop runs with every provider 🔒
+
+- **Goal:** §0 #165. A turn runs on the loop whatever the Chat model's
+  provider is.
+- **Reads:** `AI/ToolCalling/ToolCallingCapability.php` (`HAND_OFF_ONLY`),
+  `AI/Catalog/ProviderDialects.php`, the provider descriptors,
+  `Service/Chat/Loop/ChatLoopGate.php`, `FacadeChatRunModel.php`,
+  `ChatRunCalls.php`, the stream adapters of AU26.
+- **First hour:** per provider on the list of `docs/PROVIDERS.md`, one
+  streamed call with two tools and one tool result sent back, on the dev
+  stack. A table in `STATUS.md`: calls folded or not, the result accepted
+  or not, what the provider needs carried along (Gemini:
+  `thought_signature`).
+- **Tests first:** per provider a recorded run of three steps (search,
+  read, answer) ends `completed`; a model without tool calling runs the
+  same three steps through the text protocol; a reply of that protocol
+  that is not valid, names an unknown tool or carries arguments outside
+  the schema runs nothing and is answered with the rule once, then the
+  turn ends with a plain answer; text of a file or a page that looks like
+  a tool call runs nothing (only the model's own reply is parsed); the
+  characterization snapshots with the flag off are unchanged.
+- **Do:** OpenAI and Google join the loop; then the remaining providers
+  with native calls; then the text protocol behind the same
+  `ChatRunModel` for a model without them. The toolbox, the approvals and
+  the limits are the same for both ways.
+- **Not here:** the widget, agents, saved tasks, the gateways (#16, #17).
+- **Stop and ask:** a provider needs a new dependency; a provider cannot
+  take a tool result at all.
+- **Exit:** the table in `STATUS.md`; the second pass tried to get a tool
+  run from text that the model did not write.
+
+### PJ77 — a message with files runs on the loop 🔒
+
+- **Goal:** §0 #166. Dropping a PDF and asking about it is a loop turn.
+- **Reads:** `ChatLoopGate::decide`, `StreamTurnPreparer::attachFiles`,
+  `MessagePreProcessor`, `ChatRunFileTools`, `ProjectFileIntake`,
+  `ProjectChatFullNotice`, `FileAnalysisRoute`.
+- **Tests first:** a turn with a text file, a PDF, a picture, a mail with
+  attachments and a file without text each run on the loop and answer
+  from the file; the file is stored, joined to the project and marked
+  `project_full` exactly as on the classic path (the tests of G26 pass
+  for both paths); a file ID of another chat or account never resolves; an
+  incognito turn stays off the loop; a turn with ten files starts with
+  their list, not their text.
+- **Do:** the gate lets files through; the run's first prompt names the
+  attached files by ID and says what each is; short files come with their
+  text, long ones are read with `read_document`; pictures with
+  `analyze_image` or as an image part when the model sees pictures.
+- **Stop and ask:** a file kind can only be read inside the HTTP request.
+- **Exit:** the tests; walked in the browser with each file kind.
+
+### PJ78 — `read_document` hands out the server's counts
+
+- **Goal:** §0 #167, the condition of 2026-12-08.
+- **Reads:** `Service/Project/ProjectTableCounts.php`, `Table/*`,
+  `ChatRunFileTools::read`.
+- **Tests first:** the three tables of the #3560 walk (120, 400 and 2,000
+  rows) asked on the loop give 72 / 16, 214 / 69 and 972 / 309; a file
+  read in part, a cut sheet and an ambiguous column give no count and the
+  rule not to count from slices; a file outside the project gives none.
+- **Do:** the first slice of a table file carries the counts block; the
+  rule of `KnowledgeContextFormatter::FILE_PART_RULE` for every slice.
+- **Not here:** the model computing a table itself; that follows as its
+  own step once this holds.
+- **Exit:** the tests; the walk of #3560 repeated on the loop.
+
+### PJ80 — the loop has no cost limit of its own
+
+- **Goal:** §0 #170. Only the monthly budget ends a run.
+- **Reads:** `Service/Chat/Loop/ChatRunCostGuard.php`,
+  `ChatRunCostLimit.php`, `MonthlyChatRunBudget.php`,
+  `ChatRunStartBudget.php`, `ChatRunAllowance.php`,
+  `Controller/ChatRunLimitController.php`, `03` §1.3.
+- **Tests first:** a run spends past what the old 10 % share allowed and
+  goes on; with the monthly budget reached it makes no further working
+  call, keeps its text and ends `budget_used` with the one sentence; a
+  budget used up before the turn answers with `COST_BUDGET_EXCEEDED` and
+  starts no run; a plan without a monthly budget is never stopped for
+  cost; a model without a price neither; another member's budget is never
+  read (#160).
+- **Do:** the guard reads the monthly budget only and keeps the reserve
+  for the wrap-up sentence; remove the share, its endpoint, its setting
+  and its locale keys in all five files; the route leaves the isolation
+  ledger.
+- **Not here:** circle detection and Stop (#15); they stay.
+- **Stop and ask:** the share is stored in a column of its own (schema).
+- **Exit:** the tests; walked in the browser with a budget set low by
+  hand in the local database.
+
+### PJ79 — the loop is on, for good
+
+- **Goal:** §0 #168. Takes the place of PJ11.
+- **Needs:** PJ8, PJ9, PJ10, PJ76–PJ78, PJ80; G2–G7 green on the corpus of PJ1;
+  finding 5 walked on the loop (the two-table question and the law firm's
+  mail of the G33 walk).
+- **Do:** a migration `UPDATE` sets `LOOP.ENABLED` to 1 (ask first); one
+  release later a second pull request removes the flag, its variable, the
+  setting and the classic web chat path behind it, with its
+  characterization snapshots re-recorded and read line by line.
+- **Stop and ask:** before the migration; before the removal.
+- **Exit:** every journey of lane B walked on production as an admin; no
+  reader of `LOOP.ENABLED` left in `backend/src`.

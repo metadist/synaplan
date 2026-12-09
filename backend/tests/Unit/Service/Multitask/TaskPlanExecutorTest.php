@@ -16,6 +16,7 @@ use App\Service\Multitask\ClassificationPlanMapper;
 use App\Service\Multitask\ConnectedSystemMention;
 use App\Service\Multitask\Execution\DagExecutor;
 use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\TaskPlan;
 use App\Service\Multitask\TaskPlanExecutor;
@@ -314,6 +315,49 @@ final class TaskPlanExecutorTest extends TestCase
     public function testARefusedFolderReadDoesNotFallBackToLegacyRouter(): void
     {
         $this->assertFailedCapabilityDoesNotFallBack('folder_fetch', 'Synaplan may not read HR/Contracts in your Nextcloud. Nothing was read.');
+    }
+
+    /**
+     * The document step has tried its models and says what went wrong. The
+     * legacy router would hide that sentence and start the document again.
+     */
+    public function testAPlanThatExplainsItsOwnFailureDoesNotFallBackToLegacyRouter(): void
+    {
+        $sentence = 'I could not create the document: the AI model did not answer in time, and neither did the other models I tried. Please try again in a few minutes.';
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'document_generation'],
+                ['id' => 'n2', 'capability' => 'text2sound', 'depends_on' => ['n1']],
+            ],
+        ]);
+        $this->planner->method('plan')->willReturn(new TaskPlanResult($plan, fallback: false, modelId: 76));
+        $assembled = $this->assembled([
+            'content' => $sentence,
+            'all_failed' => true,
+            'metadata' => [NodeResult::META_EXPLAINED => true],
+            'node_statuses' => ['n1' => 'failed', 'n2' => 'skipped'],
+        ]);
+        $this->dagExecutor->method('execute')->willReturn($assembled);
+        $this->router->expects(self::never())->method('routeStream');
+        $this->router->expects(self::never())->method('route');
+
+        $statuses = [];
+        $streamed = [];
+        $classification = ['intent' => 'chat', 'language' => 'en', 'source' => 'ai_sorting'];
+        $streamedResult = $this->executor->executeStream(
+            $this->message(),
+            [],
+            $classification,
+            function (string $text) use (&$streamed): void { $streamed[] = $text; },
+            function (array $event) use (&$statuses): void { $statuses[] = $event['status'] ?? null; },
+        );
+        $bufferedResult = $this->executor->execute($this->message(), [], $classification);
+
+        self::assertSame($sentence, $streamedResult['content'] ?? null);
+        self::assertContains($sentence, $streamed);
+        self::assertNotContains('plan_discarded', $statuses);
+        self::assertSame($sentence, $bufferedResult['content'] ?? null);
     }
 
     private function assertFailedCapabilityDoesNotFallBack(string $capability, string $error): void

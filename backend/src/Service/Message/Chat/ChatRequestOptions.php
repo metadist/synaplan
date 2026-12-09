@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Message\Chat;
 
+use App\AI\Provider\PromptCacheKey;
 use App\AI\Provider\ReasoningLevelCatalog;
 use App\AI\Stream\VisibleAnswer;
 use App\AI\StructuredOutput\Schema\FileGenerationSchema;
@@ -17,7 +18,8 @@ use App\Service\Usage\AiChatUsageMeter;
  * The provider options of a chat turn, apart from its messages: provider and
  * model, structured output for documents, the routing tools of a deferred
  * hand-off, the output-token ceiling, the assistant's sampling settings, the
- * reasoning level the person picked, and the thinking budget of local models.
+ * reasoning level the person picked, the thinking budget of local models,
+ * and the chat's prompt-cache key.
  */
 final readonly class ChatRequestOptions
 {
@@ -158,7 +160,27 @@ final readonly class ChatRequestOptions
             $aiOptions[AiChatUsageMeter::CALLER_METERS] = true;
         }
 
-        return $this->withUsageContext($aiOptions, $turn);
+        return $this->withCacheKey($this->withUsageContext($aiOptions, $turn), $turn);
+    }
+
+    /**
+     * One key per chat, the same on every turn and every step of its runs,
+     * so the provider can serve the repeated prefix from its cache. A turn
+     * without a stored chat (incognito) has none.
+     *
+     * @param array<string, mixed> $aiOptions
+     *
+     * @return array<string, mixed>
+     */
+    private function withCacheKey(array $aiOptions, ChatTurn $turn): array
+    {
+        unset($aiOptions[PromptCacheKey::OPTION]);
+        $chatId = $turn->message->getChatId();
+        if (null !== $chatId && $chatId > 0) {
+            $aiOptions[PromptCacheKey::OPTION] = PromptCacheKey::forChat($chatId);
+        }
+
+        return $aiOptions;
     }
 
     /**

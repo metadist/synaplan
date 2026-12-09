@@ -11,6 +11,7 @@ use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileUploadService;
+use App\Service\Project\File\ProjectFileQueue;
 use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\File\ProjectSourcePresenter;
 use App\Service\Research\UrlContentService;
@@ -45,11 +46,11 @@ final readonly class ProjectSourceService
         private UrlContentService $urls,
         private ProjectSourceIndexer $indexer,
         private FileGroupDeletionService $deletion,
-        private ProjectsConfig $config,
         private EntityManagerInterface $em,
         private ProjectFileRows $rows,
         private ProjectFileRepository $projectFiles,
         private ProjectSourcePresenter $presenter,
+        private ProjectFileQueue $queue,
     ) {
     }
 
@@ -68,7 +69,7 @@ final readonly class ProjectSourceService
      */
     public function addFiles(Project $project, User $user, array $uploaded): array
     {
-        $this->assertRoom($project, \count($uploaded));
+        $this->rows->assertRoom($project, \count($uploaded));
         $result = $this->uploads->uploadBatch($uploaded, $user, $project->getGroupKey(), 'full');
 
         $changed = [];
@@ -81,6 +82,7 @@ final readonly class ProjectSourceService
             }
         }
         $this->em->flush();
+        $this->queue->addedAll($project, $changed);
         $added = [] === $changed ? [] : $this->presenter->presentAll($project, $changed);
 
         $errors = [];
@@ -102,7 +104,7 @@ final readonly class ProjectSourceService
         if ('' === $url || !preg_match('#^https?://#i', $url)) {
             throw ProjectException::invalid('url must start with http:// or https://');
         }
-        $this->assertRoom($project, 1);
+        $this->rows->assertRoom($project, 1);
         $this->indexer->assertRate($user);
 
         $file = $this->newRow($project, $url, self::SOURCE_LINK, 'link')->setSourceId($url);
@@ -126,16 +128,17 @@ final readonly class ProjectSourceService
         if (mb_strlen($text) > self::TEXT_MAX_CHARS) {
             throw ProjectException::invalid('text is longer than '.self::TEXT_MAX_CHARS.' characters');
         }
-        $this->assertRoom($project, 1);
+        $this->rows->assertRoom($project, 1);
         $this->indexer->assertRate($user);
         $this->indexer->assertStorage($user, \strlen($text));
 
         $file = $this->newRow($project, $title, self::SOURCE_TEXT, 'text');
         $this->em->persist($file);
         $this->em->flush();
-        $this->rows->record($project, $file, (int) $user->getId());
+        $row = $this->rows->record($project, $file, (int) $user->getId());
         $this->em->flush();
         $this->indexer->index($file, $user, $project, $text, $title);
+        $this->queue->added($project, $file, $row);
 
         return $this->present($project, $file);
     }
@@ -161,6 +164,15 @@ final readonly class ProjectSourceService
             throw ProjectException::invalid('Only a link, or a file that is unread or could not be read, can be read again');
         }
 
+        $row = $this->rows->record($project, $file, (int) $user->getId());
+        if (ProjectSource::STATE_UNREAD === $state && ProjectSourcePresenter::isFromChat($row)) {
+            // Indexing its own text costs nothing; the reader checks the
+            // budget itself before it has to read a picture or a recording.
+            $this->queue->arrived($project, $file, $row);
+
+            return $this->present($project, $file);
+        }
+        $this->indexer->assertBudget($user);
         $result = $this->uploads->describeVectorizeAndSort($file, $user);
         if (!$result['success']) {
             if ('rate_limited' === ($result['errorType'] ?? null)) {
@@ -168,8 +180,19 @@ final readonly class ProjectSourceService
             }
             $this->indexer->fail($file, $result['error'] ?? 'The file could not be read');
         }
+        $this->queue->added($project, $file);
 
         return $this->present($project, $file);
+    }
+
+    /**
+     * "Read now" for every file of the project that waits unread.
+     *
+     * @return int how many files went to the background reader
+     */
+    public function readAll(Project $project, User $user): int
+    {
+        return $this->queue->readAll($project, $user);
     }
 
     public function remove(Project $project, int $fileId): void
@@ -212,6 +235,7 @@ final readonly class ProjectSourceService
         $file->setFileName(mb_substr($title, 0, 250));
         $file->setOriginalName((string) $file->getSourceId());
         $this->indexer->index($file, $user, $project, $page->extractedText, $title);
+        $this->queue->added($project, $file);
 
         return $this->present($project, $file);
     }
@@ -240,14 +264,6 @@ final readonly class ProjectSourceService
             ->setSource($source)
             ->setOriginKind($kind)
             ->setStatus('uploaded');
-    }
-
-    private function assertRoom(Project $project, int $adding): void
-    {
-        $have = $this->projectFiles->countFilesInFolder($project->getUserId(), $project->getGroupKey());
-        if ($have + $adding > $this->config->maxSources()) {
-            throw ProjectException::limit('A project holds at most '.$this->config->maxSources().' sources');
-        }
     }
 
     private function present(Project $project, File $file): ProjectSource

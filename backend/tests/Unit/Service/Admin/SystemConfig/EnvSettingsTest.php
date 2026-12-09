@@ -53,6 +53,7 @@ final class EnvSettingsTest extends TestCase
     public function testAWriteLandsInPlaceWhenTheRenameRouteIsUnavailable(): void
     {
         $inode = fileinode($this->projectDir.'/.env');
+        $mount = $this->mount();
         mkdir($this->projectDir.'/.env.tmp');
 
         try {
@@ -62,6 +63,7 @@ final class EnvSettingsTest extends TestCase
         }
 
         self::assertSame("APP_ENV=dev\nOLLAMA_BASE_URL=http://ollama:11434\n", $this->envFile());
+        self::assertSame($this->envFile(), (string) file_get_contents($mount), 'The mount still shows the edit.');
         clearstatcache(true, $this->projectDir.'/.env');
         self::assertSame($inode, fileinode($this->projectDir.'/.env'), 'The mounted file keeps its identity.');
     }
@@ -159,6 +161,67 @@ final class EnvSettingsTest extends TestCase
         }
     }
 
+    /**
+     * The backup is the safety net of every edit: without one, nothing changes.
+     */
+    public function testAnEditChangesNothingWhenTheBackupCannotBeTaken(): void
+    {
+        mkdir($this->projectDir.'/var');
+        file_put_contents($this->projectDir.'/var/env-backups', 'not a directory');
+        $before = $this->envFile();
+
+        try {
+            $refused = ['success' => false, 'requiresRestart' => false, 'message' => 'Failed to create backup'];
+            self::assertSame($refused, $this->quietly(fn (): array => $this->settings()->write('APP_ENV', 'dev')));
+            self::assertSame($refused, $this->quietly(fn (): array => $this->settings()->remove('OLLAMA_BASE_URL')));
+            self::assertSame($before, $this->envFile());
+        } finally {
+            unlink($this->projectDir.'/var/env-backups');
+        }
+    }
+
+    public function testRemovingALineBacksTheFileUpFirst(): void
+    {
+        $before = $this->envFile();
+
+        $this->settings()->remove('OLLAMA_BASE_URL');
+
+        self::assertSame([$before], $this->backupContents());
+    }
+
+    public function testARestoreBacksTheCurrentFileUpFirst(): void
+    {
+        mkdir($this->projectDir.'/var/env-backups', 0o755, true);
+        file_put_contents($this->projectDir.'/var/env-backups/.env.backup.20200101_120000', "APP_ENV=old\n");
+        $current = $this->envFile();
+
+        self::assertTrue($this->settings()->restore('20200101_120000')['success']);
+
+        self::assertSame("APP_ENV=old\n", $this->envFile());
+        self::assertContains($current, $this->backupContents(), 'The file the restore replaced can be restored again.');
+    }
+
+    /**
+     * Same route as testAWriteLandsInPlaceWhenTheRenameRouteIsUnavailable,
+     * for the other two edits: production's single-file mount keeps its identity.
+     */
+    public function testRemovingAndRestoringLandInPlaceWhenTheRenameRouteIsUnavailable(): void
+    {
+        mkdir($this->projectDir.'/var/env-backups', 0o755, true);
+        file_put_contents($this->projectDir.'/var/env-backups/.env.backup.20200101_120000', "APP_ENV=old\n");
+        $mount = $this->mount();
+        mkdir($this->projectDir.'/.env.tmp');
+
+        try {
+            self::assertTrue($this->settings()->remove('OLLAMA_BASE_URL')['success']);
+            self::assertSame("APP_ENV=prod\n", (string) file_get_contents($mount), 'The mount still shows the removal.');
+            self::assertTrue($this->settings()->restore('20200101_120000')['success']);
+            self::assertSame("APP_ENV=old\n", (string) file_get_contents($mount), 'The mount still shows the restore.');
+        } finally {
+            rmdir($this->projectDir.'/.env.tmp');
+        }
+    }
+
     public function testTheRunningValueComesFromTheProcessEnvironment(): void
     {
         $_ENV['ENV_SETTINGS_TEST_KEY'] = 'from-env-array';
@@ -215,6 +278,46 @@ final class EnvSettingsTest extends TestCase
         self::assertSame($value, $parsed['OLLAMA_BASE_URL']);
         self::assertSame($value, $parsed['NEW_KEY']);
         self::assertSame('prod', $parsed['APP_ENV']);
+    }
+
+    /**
+     * @return list<string> the content of every backup, the newest first
+     */
+    private function backupContents(): array
+    {
+        return array_map(
+            fn (array $backup): string => (string) file_get_contents($this->projectDir.'/var/env-backups/.env.backup.'.$backup['id']),
+            $this->settings()->backups(),
+        );
+    }
+
+    /**
+     * Runs an edit whose failing mkdir() warns, without the warning reaching the report.
+     *
+     * @param callable(): array<string, mixed> $edit
+     *
+     * @return array<string, mixed>
+     */
+    private function quietly(callable $edit): array
+    {
+        set_error_handler(static fn (): bool => true);
+        try {
+            return $edit();
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    /**
+     * A second name for the .env file, standing in for the bind mount: it
+     * shows an edit only while the edit lands in the same file.
+     */
+    private function mount(): string
+    {
+        $mount = $this->projectDir.'/mounted.env';
+        link($this->projectDir.'/.env', $mount);
+
+        return $mount;
     }
 
     private function settings(): EnvSettings

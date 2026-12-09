@@ -14,12 +14,12 @@ use Psr\Log\NullLogger;
 
 final class SearchReindexUserMessageHandlerTest extends TestCase
 {
-    public function testAFailedBuildIsForgottenSoTheNextSearchQueuesItAgain(): void
+    public function testAFailedBuildIsMarkedFailedSoALaterSearchQueuesItAgain(): void
     {
         $indexer = $this->createMock(SearchIndexer::class);
         $indexer->method('reindexUser')->willThrowException(new \RuntimeException('database went away'));
         $backfill = $this->createMock(BackfillTracker::class);
-        $backfill->expects(self::once())->method('forget')->with(7);
+        $backfill->expects(self::once())->method('markFailed')->with(7);
         $backfill->expects(self::never())->method('markDone');
         $embedder = $this->createMock(SearchIndexEmbedder::class);
         $embedder->expects(self::never())->method('embedPending');
@@ -32,7 +32,7 @@ final class SearchReindexUserMessageHandlerTest extends TestCase
         $indexer = $this->createMock(SearchIndexer::class);
         $backfill = $this->createMock(BackfillTracker::class);
         $backfill->expects(self::once())->method('markDone')->with(7);
-        $backfill->expects(self::never())->method('forget');
+        $backfill->expects(self::never())->method('markFailed');
         $embedder = $this->createMock(SearchIndexEmbedder::class);
         $embedder->expects(self::once())->method('embedPending')->with(7);
 

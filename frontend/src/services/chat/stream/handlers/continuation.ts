@@ -46,6 +46,11 @@ const complete: StreamStatusHandler<ContinueTurn> = (payload, turn) => {
   }
 }
 
+/** A file the continued answer made found the project full; the answer carries the line. */
+const projectFull: StreamStatusHandler<ContinueTurn> = (_payload, turn) => {
+  turn.message.projectFull = true
+}
+
 const error: StreamStatusHandler<ContinueTurn> = (_payload, turn) => {
   turn.smoother.flush()
   turn.smoother.cancel()
@@ -59,5 +64,6 @@ export const continuationHandlers: StreamHandlers<ContinueTurn> = {
   data,
   reasoning,
   complete,
+  project_full: projectFull,
   error,
 }

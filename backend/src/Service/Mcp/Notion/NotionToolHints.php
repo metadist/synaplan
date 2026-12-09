@@ -119,9 +119,9 @@ final class NotionToolHints
     private const DESTRUCTIVE_HINTS = ['readOnlyHint' => false, 'destructiveHint' => true];
 
     /**
-     * @param list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}> $tools
+     * @param list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>, ui?: array{resourceUri: string|null, visibility: list<string>}}> $tools
      *
-     * @return list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}>
+     * @return list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>, ui?: array{resourceUri: string|null, visibility: list<string>}}>
      */
     public function apply(McpServerConfig $server, array $tools): array
     {
@@ -159,9 +159,9 @@ final class NotionToolHints
     }
 
     /**
-     * @param array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>} $tool
+     * @param array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>, ui?: array{resourceUri: string|null, visibility: list<string>}} $tool
      *
-     * @return array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}
+     * @return array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>, ui?: array{resourceUri: string|null, visibility: list<string>}}
      */
     private function annotate(array $tool): array
     {
@@ -192,10 +192,10 @@ final class NotionToolHints
     }
 
     /**
-     * @param array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>} $tool
-     * @param array{readOnlyHint: bool, destructiveHint: bool}                                                               $hints
+     * @param array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>, ui?: array{resourceUri: string|null, visibility: list<string>}} $tool
+     * @param array{readOnlyHint: bool, destructiveHint: bool}                                                                                                                               $hints
      *
-     * @return array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}
+     * @return array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>, ui?: array{resourceUri: string|null, visibility: list<string>}}
      */
     private function with(array $tool, array $hints): array
     {

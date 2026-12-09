@@ -9,7 +9,7 @@ use App\Entity\Project;
 use App\Repository\ChatRepository;
 use App\Service\Project\ProjectChatMembership;
 use App\Service\Project\ProjectException;
-use App\Service\Project\ProjectsConfig;
+use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
 use PHPUnit\Framework\TestCase;
 
@@ -41,6 +41,28 @@ final class ProjectChatMembershipTest extends TestCase
         self::assertNull($chat->getProjectId());
     }
 
+    public function testAdminsOnlyKeepsAMembersChatOut(): void
+    {
+        $chat = (new Chat())->setUserId(7);
+
+        try {
+            $this->membership(allowed: false)->move($chat, 'u-1');
+            self::fail('A member joined a project while projects are for admins only.');
+        } catch (ProjectException $e) {
+            self::assertSame(ProjectException::NOT_FOUND, $e->getCode());
+        }
+        self::assertNull($chat->getProjectId());
+    }
+
+    public function testAMemberCanStillLeaveWhileProjectsAreForAdminsOnly(): void
+    {
+        $chat = (new Chat())->setUserId(7)->setProjectId(42);
+
+        $this->membership(allowed: false)->move($chat, null);
+
+        self::assertNull($chat->getProjectId());
+    }
+
     private function project(): Project
     {
         $project = new Project(7, 'Kitchen', 'u-1', 'project:u-1');
@@ -49,13 +71,13 @@ final class ProjectChatMembershipTest extends TestCase
         return $project;
     }
 
-    private function membership(): ProjectChatMembership
+    private function membership(bool $allowed = true): ProjectChatMembership
     {
         $projects = $this->createStub(ProjectService::class);
         $projects->method('get')->willReturn($this->project());
-        $config = $this->createStub(ProjectsConfig::class);
-        $config->method('isEnabled')->willReturn(true);
+        $access = $this->createStub(ProjectsAccess::class);
+        $access->method('allowsOwner')->willReturn($allowed);
 
-        return new ProjectChatMembership($projects, $config, $this->createStub(ChatRepository::class));
+        return new ProjectChatMembership($projects, $access, $this->createStub(ChatRepository::class));
     }
 }

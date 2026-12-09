@@ -117,6 +117,75 @@ final class SorterVerdictTest extends TestCase
         self::assertArrayNotHasKey('media_type', $route);
     }
 
+    public function testAPictureEditStaysImageGenerationWhenTheSorterCallsItChat(): void
+    {
+        $text = 'tausch das auto unten rechts mit diesem orangenen ranger aus. außerdem oben nur berlin, und die schrift ein bisschen anders. schau dir nochmal die aktuellen bond poster an. der text der jetzt drauf ist soll bleiben aber etwas anders verteilt';
+        $route = $this->verdict([
+            'topic' => 'general', 'language' => 'de', 'web_search' => true, 'multi_step' => false,
+        ])->classify(
+            $this->message($text, ['ranger.png']),
+            $text,
+            [$this->outgoing('poster.png', ''), $this->outgoing('', 'Something went wrong while answering this request.')],
+            null,
+            false,
+            false,
+        );
+
+        self::assertSame(
+            ['mediamaker', 'image_generation', 'image', 'reference_images', false, false],
+            [$route['topic'], $route['intent'], $route['media_type'], $route['input_mode'], $route['multi_step'], $route['web_search']],
+        );
+    }
+
+    public function testAPictureEditAfterAFailedReplyStillUsesThePoster(): void
+    {
+        $text = 'tausch das auto unten rechts mit diesem orangenen ranger aus und die schrift ein bisschen anders';
+        $route = $this->verdict([
+            'topic' => 'general', 'language' => 'de', 'web_search' => true, 'multi_step' => true,
+        ])->classify(
+            $this->message($text),
+            $text,
+            [$this->outgoing('poster.png', ''), $this->outgoing('', 'Something went wrong')],
+            null,
+            false,
+            false,
+        );
+
+        self::assertSame('image_generation', $route['intent']);
+        self::assertFalse($route['multi_step']);
+        self::assertFalse($route['web_search']);
+    }
+
+    public function testLookingAtPostersWithoutAnEditStaysChat(): void
+    {
+        $text = 'schau dir nochmal die aktuellen bond poster an';
+        $route = $this->verdict([
+            'topic' => 'general', 'language' => 'de', 'web_search' => true, 'multi_step' => false,
+        ])->classify($this->message($text), $text, [$this->outgoing('poster.png', '')], null, false, false);
+
+        self::assertSame(['general', 'chat', true], [$route['topic'], $route['intent'], $route['web_search']]);
+    }
+
+    public function testAPictureEditWithoutAPictureStaysWithTheSorter(): void
+    {
+        $text = 'tausch das auto unten rechts mit diesem orangenen ranger aus';
+        $route = $this->verdict([
+            'topic' => 'general', 'language' => 'de', 'multi_step' => false,
+        ])->classify($this->message($text), $text, [], null, false, false);
+
+        self::assertSame(['general', 'chat'], [$route['topic'], $route['intent']]);
+    }
+
+    public function testAVideoRequestIsNotRewrittenAsAPictureEdit(): void
+    {
+        $text = 'tausch das auto unten rechts mit diesem orangenen ranger aus';
+        $route = $this->verdict([
+            'topic' => 'mediamaker', 'language' => 'de', 'media_type' => 'video', 'multi_step' => true,
+        ])->classify($this->message($text, ['ranger.png']), $text, [], null, false, false);
+
+        self::assertSame('video', $route['media_type']);
+    }
+
     public function testABareResizeOnAnAttachedPhotoStillPlans(): void
     {
         $route = $this->verdict(['topic' => 'general', 'language' => 'en', 'multi_step' => false])
@@ -163,6 +232,16 @@ final class SorterVerdictTest extends TestCase
 
             return $file;
         }, $files)));
+
+        return $message;
+    }
+
+    private function outgoing(string $path, string $text): Message
+    {
+        $message = $this->createStub(Message::class);
+        $message->method('getDirection')->willReturn('OUT');
+        $message->method('getFilePath')->willReturn($path);
+        $message->method('getText')->willReturn($text);
 
         return $message;
     }

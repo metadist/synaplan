@@ -75,14 +75,20 @@ final class SkillCatalog
      *                                      topic), `topic_metadata` (its
      *                                      BPROMPTMETA key/value map),
      *                                      `message_text` and `message` (the
-     *                                      turn's message and its entity)
+     *                                      turn's message and its entity),
+     *                                      `hiddenCapabilities` (capability
+     *                                      values this turn must not plan)
      */
     public function renderCapabilityList(?int $userId = null, array $context = []): string
     {
         $lines = [];
         $allowed = $context['allowedCapabilities'] ?? null;
+        $hidden = is_array($context['hiddenCapabilities'] ?? null) ? $context['hiddenCapabilities'] : [];
         foreach (Capability::cases() as $capability) {
             if (is_array($allowed) && !in_array($capability->value, $allowed, true)) {
+                continue;
+            }
+            if (in_array($capability->value, $hidden, true)) {
                 continue;
             }
             $profile = $context['runtime_profile'] ?? $context['assistant'] ?? null;

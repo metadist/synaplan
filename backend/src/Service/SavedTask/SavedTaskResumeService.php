@@ -34,6 +34,8 @@ use Psr\Log\LoggerInterface;
 
 final readonly class SavedTaskResumeService
 {
+    private ApprovalArgsRedactor $redactor;
+
     public function __construct(
         private SavedTaskRunRepository $runs,
         private SavedTaskRepository $tasks,
@@ -48,8 +50,10 @@ final readonly class SavedTaskResumeService
         private LoggerInterface $logger,
         private ApprovalPolicy $approvalPolicy,
         private StepInputResolver $inputs,
-        private ApprovalArgsRedactor $redactor = new ApprovalArgsRedactor(),
+        private SavedTaskResumeReply $reply,
     ) {
+        // A stateless helper, built here so the frozen constructor size does not grow.
+        $this->redactor = new ApprovalArgsRedactor();
     }
 
     public function resume(int $runId, string $nodeId, int $approvalId): SavedTaskRun
@@ -96,7 +100,7 @@ final readonly class SavedTaskResumeService
             return $this->failResume($run, $task, $approval, (new ToolNotRegisteredException($approval->getTool()))->getMessage(), true);
         }
 
-        $plan = $this->planFactory->fromTask($task);
+        $plan = $this->planFactory->forRun($task, $run->getPlanSnapshot());
         $node = $plan->nodeById($nodeId);
         $options = [
             'saved_task_run_id' => $runId,
@@ -123,15 +127,16 @@ final readonly class SavedTaskResumeService
         $context->grantApproval($nodeId, $approvalId);
         $assembled = $this->dagExecutor->resume($plan, $context, $nodeId, $approval->getArgs() ?? []);
 
-        return $this->settle($run, $task, $approval, $plan, $assembled, $runId, $nodeId);
+        return $this->settle($run, $task, $user, $approval, $plan, $assembled, $runId, $nodeId);
     }
 
     /**
-     * @param array{node_statuses: array<string, string>, all_failed: bool} $assembled
+     * @param array{content: string, node_statuses: array<string, string>, all_failed: bool} $assembled
      */
     private function settle(
         SavedTaskRun $run,
         SavedTask $task,
+        User $user,
         Approval $approval,
         TaskPlan $plan,
         array $assembled,
@@ -165,9 +170,15 @@ final readonly class SavedTaskResumeService
             return $run;
         }
 
-        $run->markCompleted($run->getMessageId(), $run->getPlanSnapshot());
+        $mailError = $this->reply->mail($task, $user, $assembled);
+        if (null !== $mailError) {
+            $run->markFailed($mailError, $run->getMessageId(), $run->getPlanSnapshot());
+            $task->recordFailure();
+        } else {
+            $run->markCompleted($run->getMessageId(), $run->getPlanSnapshot());
+            $task->recordSuccess();
+        }
         $run->clearWaitingNode();
-        $task->recordSuccess();
         $this->runs->save($run);
         $this->tasks->save($task);
         $approval->markExecuted('task_run:'.$runId);

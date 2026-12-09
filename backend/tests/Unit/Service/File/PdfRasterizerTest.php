@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\File;
 
 use App\Service\File\PdfRasterizer;
+use App\Tests\Support\TestPdf;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
@@ -104,6 +105,154 @@ final class PdfRasterizerTest extends TestCase
         $second = $this->rasterizer();
         self::assertSame($allowed, $second->willAttemptImagick());
         self::assertSame(1, PdfRasterizer::imagickPdfProbeCallCountForTests());
+    }
+
+    /**
+     * pdftoppm pads the page number to the width of the page count, so a
+     * 12-page PDF writes `-01.png` … `-12.png`. Looking for `-1.png` found
+     * page 10 alone and left the other files behind.
+     */
+    public function testEveryPageOfALongPdfComesBackInOrder(): void
+    {
+        if (!$this->pdftoppmAvailable()) {
+            self::markTestSkipped('pdftoppm is required to rasterize a multi-page PDF');
+        }
+
+        $dir = $this->workDir();
+        $pdf = $dir.'/long.pdf';
+        TestPdf::writeWithPages($pdf, array_map(static fn (int $n): string => 'Page '.$n, range(1, 12)));
+
+        $rasterizer = new PdfRasterizer(new NullLogger(), $dir, 20, 10, 20000, false);
+        $images = $rasterizer->pdfToPng($pdf);
+
+        try {
+            self::assertCount(10, $images);
+            self::assertSame(array_keys($images), range(0, 9));
+            foreach ($images as $image) {
+                self::assertFileExists($image);
+            }
+            // The cap is the number of pages asked for: nothing else was written.
+            self::assertCount(10, glob($dir.'/*.png') ?: []);
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
+    public function testNamedPagesAreRasterizedAndKeyedByPageNumber(): void
+    {
+        if (!$this->pdftoppmAvailable()) {
+            self::markTestSkipped('pdftoppm is required to rasterize a multi-page PDF');
+        }
+
+        $dir = $this->workDir();
+        $pdf = $dir.'/long.pdf';
+        TestPdf::writeWithPages($pdf, array_map(static fn (int $n): string => 'Page '.$n, range(1, 12)));
+
+        $rasterizer = new PdfRasterizer(new NullLogger(), $dir, 20, 10, 20000, false);
+        $images = $rasterizer->pagesToPng($pdf, [11, 2, 3, 2]);
+
+        try {
+            self::assertSame([2, 3, 11], array_keys($images));
+            self::assertCount(3, glob($dir.'/*.png') ?: []);
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
+    /**
+     * Scattered pages are one rasterizer call each. They share one time
+     * limit: once it is used up, the pages already written come back and
+     * the rest are skipped, instead of every call getting the full limit.
+     */
+    public function testScatteredPagesShareOneTimeLimit(): void
+    {
+        if (!$this->pdftoppmAvailable()) {
+            self::markTestSkipped('pdftoppm is required to rasterize a multi-page PDF');
+        }
+
+        $dir = $this->workDir();
+        $pdf = $dir.'/long.pdf';
+        TestPdf::writeWithPages($pdf, array_map(static fn (int $n): string => 'Page '.$n, range(1, 5)));
+
+        // One millisecond for the whole request: the first page is always
+        // tried, and by the time it is written the limit has passed.
+        $rasterizer = new PdfRasterizer(new NullLogger(), $dir, 20, 10, 1, false);
+        $images = $rasterizer->pagesToPng($pdf, [1, 3, 5]);
+
+        try {
+            self::assertSame([1], array_keys($images));
+            self::assertTrue($rasterizer->lastRunWasCut());
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
+    /**
+     * A rendering that ran to its end is not cut, and the mark of an
+     * earlier cut run does not stay on the next one.
+     */
+    public function testARenderingThatFinishedIsNotCut(): void
+    {
+        if (!$this->pdftoppmAvailable()) {
+            self::markTestSkipped('pdftoppm is required to rasterize a multi-page PDF');
+        }
+
+        $dir = $this->workDir();
+        $pdf = $dir.'/short.pdf';
+        TestPdf::writeWithPages($pdf, ['Page 1', 'Page 2', 'Page 3']);
+
+        try {
+            $hurried = new PdfRasterizer(new NullLogger(), $dir, 20, 10, 1, false);
+            $hurried->pagesToPng($pdf, [1, 3]);
+            self::assertTrue($hurried->lastRunWasCut());
+
+            $rasterizer = new PdfRasterizer(new NullLogger(), $dir, 20, 10, 20000, false);
+            self::assertCount(3, $rasterizer->pdfToPng($pdf));
+            self::assertFalse($rasterizer->lastRunWasCut());
+            self::assertSame([1, 3], array_keys($rasterizer->pagesToPng($pdf, [1, 3])));
+            self::assertFalse($rasterizer->lastRunWasCut());
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
+    public function testTwoReadsOfOnePdfDoNotShareFiles(): void
+    {
+        if (!$this->pdftoppmAvailable()) {
+            self::markTestSkipped('pdftoppm is required to rasterize a PDF');
+        }
+
+        $dir = $this->workDir();
+        $pdf = $dir.'/twice.pdf';
+        TestPdf::writeWithPages($pdf, ['Only page']);
+
+        $rasterizer = new PdfRasterizer(new NullLogger(), $dir, 20, 10, 20000, false);
+        $first = $rasterizer->pdfToPng($pdf);
+        $second = $rasterizer->pdfToPng($pdf);
+
+        try {
+            self::assertCount(1, $first);
+            self::assertCount(1, $second);
+            self::assertNotSame($first[0], $second[0]);
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
+    private function workDir(): string
+    {
+        $dir = sys_get_temp_dir().'/rasterizer-'.bin2hex(random_bytes(4));
+        self::assertTrue(mkdir($dir, 0775, true) || is_dir($dir));
+
+        return $dir;
+    }
+
+    private function removeDir(string $dir): void
+    {
+        foreach (glob($dir.'/*') ?: [] as $leftover) {
+            @unlink($leftover);
+        }
+        @rmdir($dir);
     }
 
     private function rasterizer(?bool $imagickPdfAllowed = null): PdfRasterizer

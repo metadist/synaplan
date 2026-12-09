@@ -48,6 +48,36 @@ final class AskUserRunnerTest extends TestCase
         self::assertSame(NodeStatus::Failed, $result->status);
     }
 
+    public function testAQuestionThePlannerWroteIntoTheInputsIsAsked(): void
+    {
+        $context = $this->createStub(NodeContext::class);
+        $context->method('resolveInputs')->willReturn([
+            'question' => 'Which OpenCloud space contains your home folder?',
+            'options' => ['Test User', 'Shares'],
+            'recommended' => 'Test User',
+        ]);
+
+        $result = (new AskUserRunner())->run(new TaskNode('n2', Capability::AskUser, [], ['question' => 'Which OpenCloud space contains your home folder?'], []), $context);
+
+        self::assertSame(NodeStatus::WaitingApproval, $result->status);
+        $ask = $result->metadata['ask_user'];
+        self::assertSame('Which OpenCloud space contains your home folder?', $ask['question']);
+        self::assertSame(['Test User', 'Shares'], $ask['options']);
+        self::assertSame('Test User', $ask['recommended']);
+    }
+
+    public function testAQuestionNamedPromptIsAskedAndParamsComeFirst(): void
+    {
+        $context = $this->createStub(NodeContext::class);
+        $context->method('resolveInputs')->willReturn(['prompt' => 'Which space? Please give its name.']);
+
+        $fromInputs = (new AskUserRunner())->run(new TaskNode('n2', Capability::AskUser, [], [], []), $context);
+        $fromParams = (new AskUserRunner())->run($this->node(['question' => 'How often?']), $context);
+
+        self::assertSame('Which space? Please give its name.', $fromInputs->metadata['ask_user']['question']);
+        self::assertSame('How often?', $fromParams->metadata['ask_user']['question']);
+    }
+
     private function node(array $params): TaskNode
     {
         return new TaskNode('n1', Capability::AskUser, [], [], $params);

@@ -1,0 +1,76 @@
+# Synaplan meeting notes for docker-jitsi-meet.
+#
+# Copy this folder into your docker-jitsi-meet folder as `synaplan`, run
+# ./synaplan/setup.sh with the setup text from Synaplan's administrator, then
+# start Jitsi with:
+#
+#   docker compose -f docker-compose.yml -f synaplan/compose.yml up -d
+#
+# Guide: docs/OPENDESK_MEETING_NOTES.md in github.com/metadist/synaplan
+services:
+  # Runs once on every start, before Prosody, Jicofo and the web page: copies
+  # the Prosody module out of the subtitles image (so it always matches the
+  # image) and writes Synaplan's part of the Jicofo, web and nginx config.
+  synaplan-files:
+    image: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6@sha256:294d40280b236262cdaa523f6575a23e8d03f57be1b848425f5e93fd5b972377}
+    user: "0:0"
+    entrypoint: ["sh", "/kit/files.sh"]
+    restart: "no"
+    environment:
+      - SYNAPLAN_URL
+      - SYNAPLAN_OIDC_ISSUER
+      - SYNAPLAN_OIDC_CLIENT_ID
+      - SYNAPLAN_ALLOW_FROM
+      - XMPP_DOMAIN
+      - XMPP_BOSH_URL_BASE
+    volumes:
+      - ./synaplan:/kit:ro
+      - ${CONFIG}/prosody/prosody-plugins-custom:/out/prosody-plugins-custom
+      - ${CONFIG}/jicofo:/out/jicofo
+      - ${CONFIG}/web:/out/web
+    network_mode: none
+
+  # The subtitles service. Jitsi's bridge streams each speaker to it; it sends
+  # the sound to Synaplan and the lines back into the meeting.
+  synaplan-transcriber:
+    image: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6@sha256:294d40280b236262cdaa523f6575a23e8d03f57be1b848425f5e93fd5b972377}
+    restart: ${RESTART_POLICY:-unless-stopped}
+    environment:
+      TRANSCRIBER_MODE: jitsi
+      SYNAPLAN_URL: ${SYNAPLAN_INTERNAL_URL:-${SYNAPLAN_URL:?Set SYNAPLAN_URL in .env}}
+      SYNAPLAN_TRANSCRIBER_SECRET: ${SYNAPLAN_TRANSCRIBER_SECRET:?Set SYNAPLAN_TRANSCRIBER_SECRET in .env}
+      TRANSCRIBER_AUTH_TOKEN: ${SYNASCRIBER_TRANSCRIBER_TOKEN:?Set SYNASCRIBER_TRANSCRIBER_TOKEN in .env, or run synaplan/setup.sh}
+      TRANSCRIBER_LANGUAGE: ${SYNAPLAN_LANGUAGE:-auto}
+    ports:
+      # /health and /check, for you only
+      - "127.0.0.1:${SYNAPLAN_CHECK_PORT:-8095}:8095"
+    networks:
+      meet.jitsi:
+
+  # Prosody, Jicofo and web read what synaplan-files wrote only when they
+  # start. The SYNAPLAN_KIT_* values change with the image or the settings,
+  # so "up -d" restarts exactly the services that need it (meetings running
+  # on them end).
+  prosody:
+    environment:
+      SYNASCRIBER_SECRET: ${SYNASCRIBER_SECRET:?Set SYNASCRIBER_SECRET in .env, or run synaplan/setup.sh}
+      SYNAPLAN_KIT_IMAGE: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6}
+    depends_on:
+      synaplan-files:
+        condition: service_completed_successfully
+
+  jicofo:
+    environment:
+      SYNASCRIBER_TRANSCRIBER_TOKEN: ${SYNASCRIBER_TRANSCRIBER_TOKEN}
+    depends_on:
+      synaplan-files:
+        condition: service_completed_successfully
+      synaplan-transcriber:
+        condition: service_started
+
+  web:
+    environment:
+      SYNAPLAN_KIT_SETTINGS: "${SYNAPLAN_URL:-} ${SYNAPLAN_OIDC_ISSUER:-} ${SYNAPLAN_OIDC_CLIENT_ID:-synascriber} ${SYNAPLAN_ALLOW_FROM:-}"
+    depends_on:
+      synaplan-files:
+        condition: service_completed_successfully

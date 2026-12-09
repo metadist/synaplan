@@ -196,7 +196,7 @@
               <Textarea
                 ref="textareaRef"
                 v-model="message"
-                :placeholder="composerPlaceholder"
+                :placeholder="liveLabels.placeholder"
                 :rows="1"
                 class="flex-1 min-w-0"
                 data-testid="input-chat-message"
@@ -426,9 +426,9 @@
                     ? 'bg-red-500 hover:bg-red-600 text-white'
                     : 'icon-ghost',
                 ]"
-                :aria-label="micLabel"
+                :aria-label="liveLabels.mic"
                 :aria-pressed="liveCall ? liveMuted : undefined"
-                :title="micTitle"
+                :title="liveLabels.micTitle"
                 data-testid="btn-chat-voice"
                 @click="liveCall ? liveToggleMute() : toggleRecording()"
               >
@@ -558,6 +558,7 @@ import type { FileItem } from '@/services/filesService'
 import { deleteFile, getFileGroups } from '@/services/filesService'
 import { AudioRecorder } from '@/services/audioRecorder'
 import { useLiveVoice } from '@/composables/useLiveVoice'
+import { useLiveComposerLabels } from '@/composables/useLiveComposerLabels'
 import { useLivePlaybackHold } from '@/composables/useLivePlaybackHold'
 import { reportLiveCall } from '@/services/liveVoice/nativeCall'
 import { useComposerStop } from '@/composables/useComposerStop'
@@ -571,6 +572,7 @@ import { liveShownPhase, liveStatusKeys } from '@/services/liveVoice/status'
 import { composeTyped } from '@/services/liveVoice/typedTurns'
 import LiveVoiceConsentDialog from '@/components/chat/LiveVoiceConsentDialog.vue'
 import { speechFailureMessageKey } from '@/utils/speechFailure'
+import { partialReadNotice } from '@/utils/partialRead'
 import { WebSpeechService, isWebSpeechSupported } from '@/services/webSpeechService'
 import { useConfigStore } from '@/stores/config'
 import { useI18n } from 'vue-i18n'
@@ -803,6 +805,8 @@ const selectedGroupLabel = computed(() => {
 })
 
 const SILENCE_TIMEOUT_MS = 4000
+/** A partial read is two sentences the person must not miss; the default toast is gone too fast. */
+const PARTIAL_READ_NOTICE_MS = 10000
 const silenceTimer = ref<ReturnType<typeof setTimeout> | null>(null)
 const autoSendPending = ref(false)
 
@@ -1834,6 +1838,13 @@ const uploadFiles = async (files: File[]) => {
       const previous = index === -1 ? undefined : uploadedFiles.value[index]
       if (previous) uploadedFiles.value[index] = readyUploadedFile(previous, result)
 
+      // The file stays attached: part of it was read. Say so now, before the
+      // person asks about pages the answer cannot cover.
+      if (result.extraction_quality === 'partial') {
+        const notice = partialReadNotice(result.filename, result.extraction_coverage)
+        warning(t(notice.key, notice.params), PARTIAL_READ_NOTICE_MS)
+      }
+
       if (result.text) {
         const preview = result.text.substring(0, 50) + (result.text.length > 50 ? '...' : '')
         const languageInfo = result.language ? ` (${result.language})` : ''
@@ -2182,18 +2193,7 @@ const liveDraft = computed(
 const livePanel = computed(
   () => livePhase.value === 'ended' || (liveCall.value && liveBudgetWarn.value)
 )
-const composerPlaceholder = computed(() => {
-  if (liveCall.value) return t('chatInput.liveVoice.composerHint')
-  return t(isMobile.value ? 'chatInput.placeholderShort' : 'chatInput.placeholder')
-})
-const micLabel = computed(() => {
-  if (!liveCall.value) return t('chatInput.voice')
-  return t(liveMuted.value ? 'chatInput.liveVoice.unmute' : 'chatInput.liveVoice.mute')
-})
-const micTitle = computed(() => {
-  if (liveCall.value) return micLabel.value
-  return t(useWebSpeech.value ? 'chatInput.voiceRealtime' : 'chatInput.voiceWhisper')
-})
+const liveLabels = useLiveComposerLabels(liveCall, liveMuted, isMobile, useWebSpeech)
 
 /** A private conversation stores nothing, so its copy must not claim a saved transcript. */
 function liveLine(key: string): string {

@@ -10,6 +10,10 @@ use App\Repository\ConfigRepository;
  * The switches of the projects feature. Off means every project route
  * answers 404 `feature_not_configured`, and a chat in a project is treated
  * as a plain chat (no pinned folder, no instructions).
+ *
+ * `PROJECTS.ENABLED` and `PROJECTS_ENABLED` have a third value, `admins`:
+ * on for accounts with the admin level, off for everyone else. Whether one
+ * person has projects is {@see ProjectsAccess}.
  */
 final readonly class ProjectsConfig
 {
@@ -26,6 +30,7 @@ final readonly class ProjectsConfig
 
     private const ON = ['1', 'true', 'on', 'yes'];
     private const OFF = ['0', 'false', 'off', 'no'];
+    private const ADMINS = ['admins', 'admin'];
 
     public function __construct(
         private ConfigRepository $configRepository,
@@ -39,12 +44,29 @@ final readonly class ProjectsConfig
      */
     public function envOverride(): ?bool
     {
-        return $this->pinned($this->envValue);
+        $pinned = $this->read($this->envValue);
+
+        return null === $pinned ? null : ProjectsAudience::Off !== $pinned;
     }
 
+    /**
+     * The variable when it names a position, else the stored row. A value
+     * that names none is off.
+     */
+    public function audience(): ProjectsAudience
+    {
+        return $this->read($this->envValue)
+            ?? $this->read((string) $this->configRepository->getValue(0, self::GROUP, self::ENABLED))
+            ?? ProjectsAudience::Off;
+    }
+
+    /**
+     * Whether the feature exists on this install, for someone. Who has it
+     * is {@see ProjectsAccess}.
+     */
     public function isEnabled(): bool
     {
-        return $this->pinned($this->envValue) ?? $this->storedOn(self::ENABLED);
+        return ProjectsAudience::Off !== $this->audience();
     }
 
     /**
@@ -77,6 +99,19 @@ final readonly class ProjectsConfig
     public function instructionsMaxChars(): int
     {
         return $this->positiveInt(self::INSTRUCTIONS_MAX_CHARS, self::DEFAULT_INSTRUCTIONS_MAX_CHARS);
+    }
+
+    private function read(string $value): ?ProjectsAudience
+    {
+        $value = strtolower(trim($value));
+        if (\in_array($value, self::ADMINS, true)) {
+            return ProjectsAudience::Admins;
+        }
+        if (\in_array($value, self::ON, true)) {
+            return ProjectsAudience::Everyone;
+        }
+
+        return \in_array($value, self::OFF, true) ? ProjectsAudience::Off : null;
     }
 
     private function pinned(string $envValue): ?bool

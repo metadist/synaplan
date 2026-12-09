@@ -10,6 +10,9 @@ namespace App\Service\Project;
  */
 final readonly class ProjectTurnContext
 {
+    /** The processing option that marks a turn of a chat in a project. */
+    public const TURN_OPTION = 'project_chat';
+
     public function __construct(
         public string $groupKey,
         public string $name,

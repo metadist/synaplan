@@ -62,7 +62,10 @@ final readonly class ChatDocumentSource implements SearchDocumentSourceInterface
             return null === $id ? null : ['userId' => $entity->getUserId(), 'refId' => (string) $id];
         }
 
-        if ($entity instanceof Message && [] === $changeSet && 'IN' === $entity->getDirection()) {
+        // A question added or deleted, or one whose text changed later: a
+        // Telegram edit, a voice transcript merged into the question it extends.
+        if ($entity instanceof Message && 'IN' === $entity->getDirection()
+            && ([] === $changeSet || array_key_exists('text', $changeSet))) {
             // The row belongs to the chat owner; in a shared chat the writer
             // (Message::getUserId()) can be someone else.
             // A message stored by chat id alone has no relation loaded; fall
@@ -104,7 +107,15 @@ final readonly class ChatDocumentSource implements SearchDocumentSourceInterface
 
     public function sharedRefIds(int $userId): array
     {
-        return array_map('strval', array_slice($this->sharedIds->forUser($userId, ConversationKind::KEY, Permission::Read), 0, self::MAX_SHARED));
+        $ids = array_slice($this->sharedIds->forUser($userId, ConversationKind::KEY, Permission::Read), 0, self::MAX_SHARED);
+        $byOwner = [];
+        foreach ($this->chats->findOwnerIdsByChatId($ids) as $chatId => $ownerId) {
+            if ($ownerId !== $userId) {
+                $byOwner[$ownerId][] = (string) $chatId;
+            }
+        }
+
+        return $byOwner;
     }
 
     public function resolve(int $userId, array $refIds): array

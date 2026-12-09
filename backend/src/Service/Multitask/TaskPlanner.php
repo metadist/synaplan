@@ -25,11 +25,14 @@ use App\Service\File\Office\OfficePdfRoutingDecorator;
 use App\Service\Message\SpokenInput;
 use App\Service\ModelConfigService;
 use App\Service\Multitask\Plan\AttachedDocumentPlan;
+use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\ImageFileWorkArbitration;
+use App\Service\Multitask\Plan\RawReadReply;
 use App\Service\Multitask\Plan\TaskPlan;
 use App\Service\Multitask\Plan\TaskPlanNormalizer;
 use App\Service\Multitask\Plan\TaskPlanValidator;
 use App\Service\Multitask\Skill\SkillCatalog;
+use App\Service\Project\ProjectFilesFirst;
 use App\Service\Prompt\PromptService;
 use App\Service\Prompt\TimeContextBuilder;
 use App\Service\RateLimitService;
@@ -167,6 +170,7 @@ final readonly class TaskPlanner
         $decoded = $this->skillCatalog->adjustPlan($decoded, (string) $message->getText(), $userId, $allowed, $adjustTopic, $message, $conversationHistory);
         $decoded = (new ImageFileWorkArbitration())->adjust($decoded, $message, $allowed);
         $decoded = (new AttachedDocumentPlan())->adjust($decoded, $message);
+        $decoded = (new RawReadReply())->adjust($decoded, (string) $message->getText(), $allowed, $adjustTopic);
         $errors = $this->validator->validate($decoded, $allowed);
         if ([] !== $errors) {
             $this->logger->info('TaskPlanner: plan failed validation, falling back', [
@@ -338,7 +342,8 @@ final readonly class TaskPlanner
         // topic + its metadata so per-prompt gates (`tool_mcp`) decide whether
         // their sub-catalog is injected at all (plan 09 §3.2).
         $turn = null === $message ? [] : ['message_text' => (string) $message->getText(), 'message' => $message];
-        $capabilityList = $this->skillCatalog->renderCapabilityList($userId, $this->catalogContext($userId, $options) + $turn);
+        $catalogContext = $this->catalogContext($userId, $options, $message?->getText());
+        $capabilityList = $this->skillCatalog->renderCapabilityList($userId, $catalogContext + $turn);
 
         if (null !== $this->officePdfRouting) {
             $topicsWithDesc = $this->officePdfRouting->decorateTopics($topicsWithDesc);
@@ -363,7 +368,11 @@ final readonly class TaskPlanner
             $text = $this->officePdfRouting->decoratePrompt($text);
         }
 
-        return $text."\n\n".$this->timeContextBlock($message, $options).$this->assistantInstructionBlock($options);
+        // The template's rules name web_search; in a project chat that did not
+        // ask for the web, the plan is told to leave it out.
+        $filesFirst = isset($catalogContext['hiddenCapabilities']) ? "\n\n".ProjectFilesFirst::PLANNER_NOTE : '';
+
+        return $text."\n\n".$this->timeContextBlock($message, $options).$this->assistantInstructionBlock($options).$filesFirst;
     }
 
     /**
@@ -436,9 +445,13 @@ final readonly class TaskPlanner
      *
      * @return array<string, mixed>
      */
-    private function catalogContext(?int $userId, array $options): array
+    private function catalogContext(?int $userId, array $options, ?string $messageText = null): array
     {
         $context = $this->topicCatalogContext($userId, $options);
+        $classification = is_array($options['classification'] ?? null) ? $options['classification'] : [];
+        if (ProjectFilesFirst::holds($options, $classification, $messageText)) {
+            $context['hiddenCapabilities'] = [Capability::WebSearch->value];
+        }
         if (true === ($options['saved_task'] ?? false)) {
             $context['saved_task'] = true;
         }
@@ -477,7 +490,6 @@ final readonly class TaskPlanner
         $context = ['topic' => $topic, 'topic_metadata' => $topicMetadata];
         $profile = $options['runtime_profile'] ?? null;
         if (!$profile instanceof RuntimeProfile) {
-            $classification = is_array($options['classification'] ?? null) ? $options['classification'] : [];
             $profile = $classification['runtime_profile'] ?? null;
         }
         if ($profile instanceof RuntimeProfile) {

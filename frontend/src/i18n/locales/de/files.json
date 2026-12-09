@@ -298,7 +298,10 @@
       "api": "API",
       "generated": "KI-erzeugt",
       "compute": "Dateiarbeit",
-      "notion": "Notion"
+      "notion": "Notion",
+      "project_file": "Projektdatei",
+      "project_link": "Projektlink",
+      "project_text": "Projektnotiz"
     },
     "vectorState": {
       "vectorized": "KI-durchsuchbar",

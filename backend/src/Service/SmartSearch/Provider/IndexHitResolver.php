@@ -9,14 +9,16 @@ use App\Service\SmartSearch\Index\SearchDocument;
 use App\Service\SmartSearch\Index\SearchIndexer;
 use App\Service\SmartSearch\SearchHit;
 use App\Service\SmartSearch\SearchRequest;
+use App\Service\SmartSearch\SharedItems;
 use App\Service\SmartSearch\SnippetBuilder;
 
 /**
- * Turns index rows into hits. Every row is re-read from its source, which is
- * both the permission check and the guard against stale rows.
+ * Finds the other people's rows a search may read (items shared with the
+ * user stay in their owner's rows) and turns index rows into hits. Every row
+ * is re-read from its source, which is both the permission check and the
+ * guard against stale rows.
  *
  * @phpstan-import-type IndexRow from SearchIndexRepository
- * @phpstan-import-type SharedRefs from SearchIndexRepository
  */
 final readonly class IndexHitResolver
 {
@@ -32,34 +34,26 @@ final readonly class IndexHitResolver
      */
     public function searchableKinds(SearchRequest $request): array
     {
-        $kinds = [];
-        foreach ($this->indexer->sources() as $kind => $source) {
-            if ($request->wants($kind) && $source->isEnabledFor($request->userId())) {
-                $kinds[] = $kind;
-            }
-        }
-
-        return $kinds;
+        return $this->enabledKinds($request->userId(), $request->kinds);
     }
 
     /**
-     * Ref ids of other people's rows the user may also search, per kind.
+     * Other people's rows the user may also search, and their owners.
      *
-     * @param list<string> $kinds
-     *
-     * @return SharedRefs
+     * @param list<string> $kinds the kinds the search asked for
      */
-    public function sharedRefs(SearchRequest $request, array $kinds): array
+    public function sharedItems(int $userId, array $kinds): SharedItems
     {
-        $shared = [];
-        foreach ($kinds as $kind) {
-            $refIds = $this->indexer->source($kind)?->sharedRefIds($request->userId()) ?? [];
-            if ([] !== $refIds) {
-                $shared[$kind] = $refIds;
+        $refs = [];
+        $ownerIds = [];
+        foreach ($this->enabledKinds($userId, $kinds) as $kind) {
+            foreach ($this->indexer->source($kind)?->sharedRefIds($userId) ?? [] as $ownerId => $refIds) {
+                $refs[$kind] = array_merge($refs[$kind] ?? [], $refIds);
+                $ownerIds[] = $ownerId;
             }
         }
 
-        return $shared;
+        return new SharedItems($refs, array_values(array_unique($ownerIds)));
     }
 
     /**
@@ -103,5 +97,22 @@ final readonly class IndexHitResolver
         }
 
         return $hits;
+    }
+
+    /**
+     * @param list<string> $kinds
+     *
+     * @return list<string>
+     */
+    private function enabledKinds(int $userId, array $kinds): array
+    {
+        $enabled = [];
+        foreach ($this->indexer->sources() as $kind => $source) {
+            if (in_array($kind, $kinds, true) && $source->isEnabledFor($userId)) {
+                $enabled[] = $kind;
+            }
+        }
+
+        return $enabled;
     }
 }

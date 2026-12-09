@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Message;
+use App\Model\SearchFold;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -13,7 +14,9 @@ use Doctrine\Persistence\ManagerRegistry;
  * and the messages around one of them.
  *
  * Bound to the chat's owner: a chat ID of someone else finds nothing. Terms
- * are matched literally; `%`, `_` and `\` in them are escaped.
+ * are matched literally; `%`, `_` and `\` in them are escaped. They are
+ * case-folded the way the column's collation compares ({@see SearchFold}),
+ * so "İnvoice" and "invoice" both find "İnvoice".
  *
  * @extends ServiceEntityRepository<Message>
  */
@@ -52,7 +55,7 @@ final class ChatMessageSearchRepository extends ServiceEntityRepository
         }
         foreach ($terms as $index => $term) {
             $qb->andWhere('LOWER(m.text) LIKE :term'.$index)
-                ->setParameter('term'.$index, '%'.addcslashes(mb_strtolower($term), '%_\\').'%');
+                ->setParameter('term'.$index, '%'.addcslashes(SearchFold::fold($term), '%_\\').'%');
         }
 
         /** @var list<Message> $messages */

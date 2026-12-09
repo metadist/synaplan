@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\SavedTask;
 
+use App\Entity\Agent;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\Prompt;
@@ -15,12 +16,12 @@ use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
-use App\Service\Email\InternalEmailService;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Message\MessageProcessor;
 use App\Service\Multitask\TaskPlanExecutor;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
+use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
 use App\Service\Usage\AiChatUsageMeter;
 use App\Service\Usage\FacadeMeteredChat;
 use Doctrine\ORM\EntityManagerInterface;
@@ -39,8 +40,6 @@ final readonly class SavedTaskRunner
      */
     public const CHAT_INSTRUCTION_TOPIC_PREFIX = 'saved-';
 
-    private SavedTaskDelivery $delivery;
-
     public function __construct(
         private SavedTaskConfig $config,
         private SavedTaskRepository $tasks,
@@ -53,13 +52,10 @@ final readonly class SavedTaskRunner
         private RateLimitService $rateLimits,
         private TaskPlanStore $planStore,
         private GeneratedFileRegistrar $generatedFiles,
-        private InternalEmailService $mail,
+        private SavedTaskResultMail $resultMail,
         private LoggerInterface $logger,
         private SavedTaskOutcomeNarrator $outcomeNarrator = new SavedTaskOutcomeNarrator(),
     ) {
-        // Stateless derivation; kept out of the constructor on purpose so the
-        // frozen constructor size (size ratchet) does not grow.
-        $this->delivery = new SavedTaskDelivery();
     }
 
     /**
@@ -83,12 +79,7 @@ final readonly class SavedTaskRunner
             throw new SavedTaskNotFoundException();
         }
 
-        $user = $this->users->find($ownerId);
-        if (!$user instanceof User || !$user->isActive()) {
-            $task->setEnabled(false);
-            $this->tasks->save($task);
-            throw new SavedTaskDisabledException('This account cannot run Saved Tasks');
-        }
+        $user = $this->ownerWhoCanRun($task, $ownerId);
 
         $run = new SavedTaskRun((int) $task->getId(), $trigger);
         $this->runs->save($run);
@@ -165,13 +156,7 @@ final readonly class SavedTaskRunner
 
             $waitingNode = $this->waitingNodeFromResult($result, $snapshot);
             if (null !== $waitingNode) {
-                // The resume re-resolves step inputs; a webhook-started run needs
-                // its starting event again or `from: trigger` values come back null.
-                $waitingSnapshot = [] !== $snapshot ? ['cards' => $snapshot] : [];
-                if ([] !== $triggerPayload) {
-                    $waitingSnapshot['trigger_payload'] = $triggerPayload;
-                }
-                $run->markWaitingApproval($waitingNode, $messageId, [] !== $waitingSnapshot ? $waitingSnapshot : null);
+                $run->markWaitingApproval($waitingNode, $messageId, $this->waitingSnapshot($task, $result, $snapshot, $triggerPayload));
                 $this->runs->save($run);
 
                 return ['run' => $run, 'task' => $task];
@@ -266,6 +251,26 @@ final readonly class SavedTaskRunner
         $options['allow_unattended'] = $task->allowsUnattended();
 
         return $options;
+    }
+
+    private function ownerWhoCanRun(SavedTask $task, int $ownerId): User
+    {
+        $agent = $this->em->getRepository(Agent::class)->findOneBy([
+            'promptId' => $task->getPromptId(),
+            'ownerId' => $ownerId,
+        ]);
+        if ($agent instanceof Agent && $agent->isPaused()) {
+            throw new SavedTaskDisabledException('This agent is paused.');
+        }
+
+        $user = $this->users->find($ownerId);
+        if (!$user instanceof User || !$user->isActive()) {
+            $task->setEnabled(false);
+            $this->tasks->save($task);
+            throw new SavedTaskDisabledException('This account cannot run Saved Tasks');
+        }
+
+        return $user;
     }
 
     /**
@@ -459,6 +464,33 @@ final readonly class SavedTaskRunner
     }
 
     /**
+     * What the resume needs besides the step cards. It re-resolves step
+     * inputs, so a webhook-started run needs its starting event again or
+     * `from: trigger` values come back null. A task without steps of its own
+     * ran the plan the planner made for this run, which the task cannot
+     * rebuild, so the run keeps that plan.
+     *
+     * @param array<string, mixed>       $result
+     * @param list<array<string, mixed>> $snapshot
+     * @param array<string, mixed>       $triggerPayload
+     *
+     * @return array<string, mixed>|null
+     */
+    private function waitingSnapshot(SavedTask $task, array $result, array $snapshot, array $triggerPayload): ?array
+    {
+        $waiting = [] !== $snapshot ? ['cards' => $snapshot] : [];
+        if ([] !== $triggerPayload) {
+            $waiting['trigger_payload'] = $triggerPayload;
+        }
+        $definition = $result['response']['metadata'][TaskPlanExecutor::PLAN_DEFINITION_KEY] ?? null;
+        if (null === $task->getGraph() && is_array($definition) && [] !== ($definition['tasks'] ?? [])) {
+            $waiting[SavedTaskPlanFactory::RUN_PLAN] = $definition;
+        }
+
+        return [] !== $waiting ? $waiting : null;
+    }
+
+    /**
      * @param array<string, mixed>                            $result
      * @param list<array<string, mixed>>|array<string, mixed> $snapshot
      */
@@ -541,11 +573,10 @@ final readonly class SavedTaskRunner
     {
         $this->recordRun($user, $result, $chat, $text);
 
-        if ($this->delivery->runnerMailsTheReply($task)) {
-            $mailError = $this->mailReplyToOwner($task, $user, $result);
-            if (null !== $mailError) {
-                return $this->fail($task, $run, $mailError, $messageId, $snapshot);
-            }
+        $content = $result['response']['content'] ?? null;
+        $mailError = $this->resultMail->deliver($task, $user, is_string($content) ? $content : '');
+        if (null !== $mailError) {
+            return $this->fail($task, $run, $mailError, $messageId, $snapshot);
         }
 
         $run->markCompleted($messageId, [] !== $snapshot ? ['cards' => $snapshot] : null);
@@ -559,66 +590,11 @@ final readonly class SavedTaskRunner
         return ['run' => $run, 'task' => $task];
     }
 
-    /**
-     * Mails the run's reply to the account owner when the task's delivery
-     * target is email. Returns the user-facing reason when nothing was sent.
-     *
-     * @param array<string, mixed> $result
-     */
-    private function mailReplyToOwner(SavedTask $task, User $user, array $result): ?string
-    {
-        $content = is_string($result['response']['content'] ?? null) ? trim($result['response']['content']) : '';
-        if ('' === $content) {
-            return null;
-        }
-        $address = trim($user->getMail());
-        if ('' === $address || str_ends_with(strtolower($address), '@synaplan.local')) {
-            return 'This task should mail its result, but this account has no email address.';
-        }
-        if (!$user->isEmailVerified()) {
-            return 'This task should mail its result, but the account email address is not verified yet.';
-        }
-
-        try {
-            $this->mail->sendTaskResultEmail(
-                $address,
-                $task->getName(),
-                $this->mail->withAutomaticAgentNotice($content, $user->getLocale()),
-            );
-        } catch (\Throwable $e) {
-            $this->logger->warning('SavedTaskRunner: result mail failed', [
-                'task_id' => $task->getId(),
-                'error' => $e->getMessage(),
-            ]);
-
-            return 'The result could not be emailed. It is saved in the task chat.';
-        }
-
-        return null;
-    }
-
     private function notifyPaused(SavedTask $task, string $reason): void
     {
         $user = $this->users->find($task->getOwnerId());
-        if (!$user instanceof User) {
-            return;
-        }
-        $address = trim($user->getMail());
-        if ('' === $address || str_ends_with(strtolower($address), '@synaplan.local')) {
-            return;
-        }
-
-        try {
-            $this->mail->sendTaskResultEmail(
-                $address,
-                'Saved Task paused: '.$task->getName(),
-                "The Saved Task “{$task->getName()}” was paused automatically after repeated failures.\n\nReason: {$reason}\n\nGo to AI Instructions to resume it.",
-            );
-        } catch (\Throwable $e) {
-            $this->logger->warning('SavedTaskRunner: pause notice failed', [
-                'task_id' => $task->getId(),
-                'error' => $e->getMessage(),
-            ]);
+        if ($user instanceof User) {
+            $this->resultMail->pauseNotice($task, $user, $reason);
         }
     }
 }

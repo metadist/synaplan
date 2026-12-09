@@ -110,6 +110,32 @@ final class MediaReferenceResolverTest extends TestCase
         $this->assertNull($this->resolve($catalog, ['input_mode' => 'reference_images', 'media_type' => 'image']));
     }
 
+    public function testASwapKeepsTheConversationPictureBesideTheNewFile(): void
+    {
+        $references = $this->resolver($this->catalogReturning([$this->image('file:6', 'poster.png')]))->resolve(
+            $this->message('tausch das auto unten rechts mit diesem orangenen ranger aus', ['a/photo.png']),
+            [],
+            ['input_mode' => 'reference_images', 'media_type' => 'image'],
+            [],
+        );
+
+        $this->assertSame([$this->uploadDir.'/a/photo.png'], $references->attachedImagePaths);
+        $this->assertSame('file:6', $references->editSource?->reference);
+    }
+
+    public function testAnEditOfTheAttachedPhotoDoesNotPullAnOlderPicture(): void
+    {
+        $references = $this->resolver($this->untouchedCatalog())->resolve(
+            $this->message('make the background blue', ['a/photo.png']),
+            [],
+            ['input_mode' => 'reference_images', 'media_type' => 'image'],
+            [],
+        );
+
+        $this->assertSame([$this->uploadDir.'/a/photo.png'], $references->attachedImagePaths);
+        $this->assertNull($references->editSource);
+    }
+
     public function testAttachedAndChainedImagesAreCollectedOnceEach(): void
     {
         $references = $this->resolver($this->untouchedCatalog())->resolve(

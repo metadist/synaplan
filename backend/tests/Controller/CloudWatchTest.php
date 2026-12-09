@@ -7,19 +7,31 @@ namespace App\Tests\Controller;
 use App\Entity\ApiKey;
 use App\Entity\CloudDelivery;
 use App\Entity\CloudWatch;
+use App\Entity\CloudWatchItem;
 use App\Entity\ExternalIdentity;
 use App\Entity\File;
 use App\Entity\PlatformInstance;
+use App\Entity\Prompt;
 use App\Entity\SavedPrompt;
 use App\Entity\SavedTask;
+use App\Entity\SavedTaskRun;
 use App\Entity\User;
+use App\Repository\CloudWatchItemRepository;
 use App\Repository\ConfigRepository;
+use App\Service\CloudWatch\QuietPeriod;
 use App\Service\CloudWatch\WatchLifecycleEffect;
 use App\Service\File\CloudFilesConfig;
+use App\Service\Iam\Erasure\CloudWatchEraser;
+use App\Service\Iam\Erasure\UserErasure;
+use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskDelivery;
+use App\Service\SavedTask\SavedTaskService;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -298,6 +310,7 @@ final class CloudWatchTest extends WebTestCase
         $this->enable();
         $cloud = $this->cloud('task');
         $task = new SavedTask((int) $cloud['user']->getId(), 1, 'Contract check');
+        $task->setTrigger(SavedTask::TRIGGER_MANUAL, ['delivery' => SavedTaskDelivery::EMAIL]);
         $this->em->persist($task);
         $this->em->flush();
         $this->client->request('POST', '/api/v1/cloud/watches', server: $cloud['server'] + ['CONTENT_TYPE' => 'application/json'], content: json_encode([
@@ -313,12 +326,200 @@ final class CloudWatchTest extends WebTestCase
         $fresh = $this->em->find(SavedTask::class, $task->getId());
         self::assertInstanceOf(SavedTask::class, $fresh);
         self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $fresh->getTriggerType());
+        self::assertSame(SavedTaskDelivery::EMAIL, $fresh->getTriggerConfig()['delivery'] ?? null, 'Binding the watch dropped email as the result target.');
 
         $this->client->request('DELETE', '/api/v1/cloud/watches/'.$watchId, server: $cloud['server']);
         $this->em->clear();
         $again = $this->em->find(SavedTask::class, $task->getId());
         self::assertInstanceOf(SavedTask::class, $again);
         self::assertSame(SavedTask::TRIGGER_MANUAL, $again->getTriggerType());
+        self::assertSame(SavedTaskDelivery::EMAIL, $again->getTriggerConfig()['delivery'] ?? null, 'Removing the watch dropped email as the result target.');
+    }
+
+    public function testANewFileStartsTheWatchedTaskOnceAfterItSettles(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('sweep');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+        self::assertSame('waiting', $this->json()['state'], (string) $this->client->getResponse()->getContent());
+
+        $this->sweep();
+        self::assertSame([], $this->runsOf($task), 'A file that is still being written must not start the task.');
+
+        $this->settle($watchId);
+        $this->sweep();
+        $runs = $this->runsOf($task);
+        self::assertCount(1, $runs, 'A settled file must start the watched task once.');
+        self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $runs[0]->getTrigger());
+        self::assertSame(SavedTaskRun::STATUS_COMPLETED, $runs[0]->getStatus(), (string) $runs[0]->getError());
+        $item = $this->em->getRepository(CloudWatchItem::class)->findOneBy(['watchId' => $watchId]);
+        self::assertInstanceOf(CloudWatchItem::class, $item);
+        self::assertSame(CloudWatchItem::STATE_DONE, $item->getState());
+
+        $this->settle($watchId);
+        $this->sweep();
+        self::assertCount(1, $this->runsOf($task), 'The next sweep started the task again for the same file.');
+    }
+
+    public function testWithSavedTasksOffANewFileStartsNoRun(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('sweepoff');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $cloud['user']->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '0');
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+
+        $this->settle($watchId);
+        $this->sweep();
+
+        self::assertSame([], $this->runsOf($task), 'The watch started a task although Saved Tasks are off for its owner.');
+        $item = $this->em->getRepository(CloudWatchItem::class)->findOneBy(['watchId' => $watchId]);
+        self::assertInstanceOf(CloudWatchItem::class, $item);
+        self::assertSame(CloudWatchItem::STATE_FAILED, $item->getState());
+        self::assertSame(CloudWatchItem::REASON_FAILED_RUN, $item->getReason());
+    }
+
+    public function testANewFileAfterItsTaskWasDeletedStopsTheWatchAndSaysWhy(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('taskgone');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        static::getContainer()->get(SavedTaskService::class)->delete($task);
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-2', 'v1', $this->notes());
+
+        $this->settle($watchId);
+        $this->sweep();
+
+        $watch = $this->em->find(CloudWatch::class, $watchId);
+        self::assertInstanceOf(CloudWatch::class, $watch);
+        self::assertSame(CloudWatch::STATE_ATTENTION, $watch->getState(), 'The watch still takes files for a task that was deleted.');
+        self::assertSame(CloudWatch::REASON_TASK_GONE, $watch->getReason());
+        $queued = array_filter(
+            static::getContainer()->get(CloudWatchItemRepository::class)->due(time()),
+            static fn (CloudWatchItem $item): bool => $item->getWatchId() === $watchId,
+        );
+        self::assertSame([], $queued, 'The other file of the stopped watch still takes a place in every sweep.');
+    }
+
+    public function testAScheduleOnTheWatchedTaskEndsTheWatch(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('rescheduled');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->em->clear();
+        $bound = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $bound);
+        static::getContainer()->get(SavedTaskService::class)->update($bound, [
+            'triggerType' => SavedTask::TRIGGER_SCHEDULE,
+            'triggerConfig' => ['kind' => 'daily', 'at' => '08:00', 'tz' => 'Europe/Berlin'],
+            'allowUnattended' => true,
+        ]);
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+
+        $this->settle($watchId);
+        $this->sweep();
+
+        self::assertSame([], $this->runsOf($task), 'The watch started a task that now runs on a schedule.');
+        $watch = $this->em->find(CloudWatch::class, $watchId);
+        self::assertInstanceOf(CloudWatch::class, $watch);
+        self::assertSame(CloudWatch::STATE_STOPPED, $watch->getState());
+        self::assertSame(CloudWatch::REASON_BY_OWNER, $watch->getReason());
+    }
+
+    public function testErasingAnAccountWhoseCloudIsDisconnectedRemovesItsWatchedFiles(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('erase');
+        $watchId = $this->watchFor($this->taskOf($cloud['user']), $cloud['server']);
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+        self::assertSame(1, $this->em->getRepository(CloudWatchItem::class)->count(['watchId' => $watchId]));
+        // Disconnecting the cloud removes the link the watch was made through.
+        $identity = $this->em->find(ExternalIdentity::class, $cloud['identity']->getId());
+        self::assertInstanceOf(ExternalIdentity::class, $identity);
+        $this->em->remove($identity);
+        $this->em->flush();
+
+        static::getContainer()->get(CloudWatchEraser::class)->erase(new UserErasure((int) $cloud['user']->getId(), $cloud['user']->getMail()));
+
+        $this->em->clear();
+        self::assertSame(0, $this->em->getRepository(CloudWatchItem::class)->count(['watchId' => $watchId]), 'Erasing the account left its watched files behind.');
+    }
+
+    private function taskOf(User $owner): SavedTask
+    {
+        $ownerId = (int) $owner->getId();
+        static::getContainer()->get(ConfigRepository::class)->setValue($ownerId, SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $prompt = new Prompt();
+        $prompt->setOwnerId($ownerId);
+        $prompt->setLanguage('en');
+        $prompt->setTopic('watch-'.bin2hex(random_bytes(3)));
+        $prompt->setShortDescription('Contract check');
+        $prompt->setPrompt('Summarize the new contract in one sentence.');
+        $this->em->persist($prompt);
+        $this->em->flush();
+        $task = new SavedTask($ownerId, (int) $prompt->getId(), 'Contract check');
+        $this->em->persist($task);
+        $this->em->flush();
+
+        return $task;
+    }
+
+    /**
+     * @param array<string, string> $server
+     */
+    private function watchFor(SavedTask $task, array $server): int
+    {
+        $this->client->request('POST', '/api/v1/cloud/watches', server: $server + ['CONTENT_TYPE' => 'application/json'], content: json_encode([
+            'target_kind' => 'folder',
+            'target_id' => 'incoming',
+            'target_path' => 'Incoming',
+            'preset' => 'task',
+            'task_id' => $task->getId(),
+        ], JSON_THROW_ON_ERROR));
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        $id = $this->json()['id'];
+        self::assertIsInt($id);
+
+        return $id;
+    }
+
+    private function notes(): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'watch');
+        self::assertIsString($path);
+        file_put_contents($path, 'The contract runs until March.');
+
+        return $path;
+    }
+
+    /** The file has been quiet for longer than the settle time. */
+    private function settle(int $watchId): void
+    {
+        $this->em->createQuery('UPDATE '.CloudWatchItem::class.' i SET i.updated = i.updated - :age WHERE i.watchId = :watch')
+            ->setParameter('age', QuietPeriod::SECONDS + 1)
+            ->setParameter('watch', $watchId)
+            ->execute();
+        $this->em->clear();
+    }
+
+    private function sweep(): void
+    {
+        $tester = new CommandTester((new Application(self::$kernel))->find('app:cloud-watches:sweep'));
+        $tester->execute([]);
+        self::assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+        $this->em->clear();
+    }
+
+    /** @return list<SavedTaskRun> */
+    private function runsOf(SavedTask $task): array
+    {
+        return $this->em->getRepository(SavedTaskRun::class)->findBy(['savedTaskId' => $task->getId()]);
     }
 
     private function enable(): void

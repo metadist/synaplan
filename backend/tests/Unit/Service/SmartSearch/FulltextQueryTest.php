@@ -58,6 +58,17 @@ final class FulltextQueryTest extends TestCase
         self::assertSame(['feature', 'iam', 'groups', 'enabled'], (new FulltextQuery('FEATURE_IAM_GROUPS_ENABLED'))->terms);
     }
 
+    public function testTurkishCapitalDottedIStaysInsideItsWord(): void
+    {
+        $query = new FulltextQuery('İnvoice');
+
+        self::assertSame(['invoice'], $query->terms);
+        self::assertSame('+invoice*', $query->booleanExpression());
+        self::assertSame(['istanbul', 'ili'], (new FulltextQuery('İSTANBUL İLİ'))->terms);
+        // A Turkish function word in capitals is still a function word.
+        self::assertSame(['invoice'], (new FulltextQuery('İnvoice İÇİN'))->terms);
+    }
+
     public function testShortWordsFallBackToLike(): void
     {
         $query = new FulltextQuery('Q3 50%');

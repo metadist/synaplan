@@ -6,6 +6,7 @@ export const selectors = {
     /** Error toast – use for fail-fast when racing with success state */
     error: notificationError,
     success: '[data-testid="comp-notification-item"][data-notification-type="success"]',
+    action: '[data-testid="btn-notification-action"]',
   },
   login: {
     email: '#email',
@@ -152,6 +153,16 @@ export const selectors = {
   },
   models: {
     page: '[data-testid="page-config-ai-models"]',
+    /** Fine-tuning under the default models: planner, reading and fact-checking */
+    plannerSection: '[data-testid="section-routing-planner-model"]',
+    agentModelsToggle: '[data-testid="btn-toggle-agent-models"]',
+    agentModelsSummary: '[data-testid="badge-agent-models-summary"]',
+    plannerSelect: '[data-testid="select-planner-model"]',
+    researchReadingSelect: '[data-testid="select-research-reading-model"]',
+    researchReadingAuto: '[data-testid="btn-select-research-reading-model-auto"]',
+    researchReadingMenu: '[data-testid="menu-select-research-reading-model"]',
+    researchCheckingSelect: '[data-testid="select-research-checking-model"]',
+    researchLeadNote: '[data-testid="text-research-lead-note"]',
     capabilityItem: '[data-testid="item-capability"]',
     capabilityDropdown: '[data-testid="btn-model-dropdown"]',
     capabilityOption: '[data-testid="btn-model-option"]',
@@ -161,6 +172,8 @@ export const selectors = {
     page: '[data-testid="page-rag-search"]',
     queryInput: '[data-testid="input-query"]',
     searchButton: '[data-testid="btn-search"]',
+    /** Folder filter: searches only the files of the knowledge folder with this name */
+    groupKeyInput: '[data-testid="input-group-key"]',
     searchSummary: '[data-testid="text-search-summary"]',
     resultsSection: '[data-testid="section-results"]',
     resultItem: '[data-testid="item-result"]',
@@ -207,6 +220,12 @@ export const selectors = {
     /** Wrapper that contains only the generated answer body (no timestamp, no footer). Use this for asserting reply text. */
     assistantAnswerBody: '[data-testid="section-message-text"]',
     messageText: '[data-testid="message-text"]',
+    /** A numbered citation in a reply; a click opens the reply's source list at that source */
+    citation: '[data-source-index]',
+    /** The reply's sources, open after the Sources toggle or a citation click */
+    sourcesList: '[data-testid="message-sources-list"]',
+    /** Documents from the user's library that the reply drew on, listed by file name under the answer */
+    knowledgeSources: '[data-testid="knowledge-sources"]',
     /** Classes the KaTeX library puts on its own output inside a message */
     katexFormula: '.katex',
     katexDisplay: '.katex-display',
@@ -253,50 +272,22 @@ export const selectors = {
     banner: '[data-testid="banner-incognito"]',
   },
   research: {
-    /** Removed with automatic research; asserted absent. */
-    menu: '[data-testid="btn-tool-research"]',
-    /** Gone from the card; Stop is the composer's send button while a run works. */
-    stop: '[data-testid="btn-research-stop"]',
-    answerNow: '[data-testid="btn-research-answer-now"]',
-    answerNowConsequence: '[data-testid="text-research-answer-now-consequence"]',
     /** The research inside the reply bubble; `data-status` carries the run status */
     turn: '[data-testid="research-turn"]',
-    working: '[data-testid="research-turn-working"]',
-    /** "Step 3 of 5" beside the headline while the run works */
-    stepOf: '[data-testid="text-research-step-of"]',
-    /** The row of the open phase that is happening right now */
-    activity: '[data-testid="text-research-activity"]',
+    /** The one line under a finished run; a click opens its phases */
     stepsToggle: '[data-testid="btn-research-steps"]',
-    summary: '[data-testid="text-research-summary"]',
     /** One phase of the run; `data-phase` names it, `data-state` is done, active or upcoming */
     phase: (id: 'understand' | 'plan' | 'gather' | 'write' | 'check') =>
       `[data-testid="research-phase"][data-phase="${id}"]`,
     phaseToggle: '[data-testid="btn-research-phase"]',
     phaseSummary: '[data-testid="text-research-phase-summary"]',
     steps: '[data-testid="list-research-steps"]',
-    /** The model's own sentence under a step: why a source was picked, what it said */
-    stepAside: '[data-testid="text-research-step-aside"]',
-    /** A done step folded to one line; a click opens it */
-    stepToggle: '[data-testid="btn-research-step"]',
-    /** The answer as the writer streams it, under the phases while the run works */
-    draft: '[data-testid="research-draft"]',
-    draftNote: '[data-testid="text-research-draft-note"]',
     lookDeeper: '[data-testid="btn-look-deeper"]',
     download: '[data-testid="btn-research-download"]',
     downloadFormat: (format: 'docx' | 'html' | 'md') =>
       `[data-testid="btn-research-download-${format}"]`,
-    lookDeeperSection: '[data-testid="section-look-deeper"]',
-    /** Admin tab: the automatic-research switch under the research switch */
-    adminAuto: '[data-testid="research-admin-auto"]',
-    adminAutoTurnOff: '[data-testid="research-admin-auto-switch"]',
-    adminAutoTurnOn: '[data-testid="research-admin-auto-switch"]',
-    adminAutoConsequence: '[data-testid="research-admin-auto-consequence"]',
-    adminAutoNeedsResearch: '[data-testid="research-admin-auto-needs-research"]',
-    /** Stays in the page. A research edit must not mount the fixed unsaved bar. */
-    adminSaveRow: '[data-testid="research-admin-save-row"]',
-    adminSave: '[data-testid="research-admin-save"]',
-    adminSaveStatus: '[data-testid="research-admin-save-status"]',
-    adminUnsaved: '[data-testid="section-unsaved-bar"]',
+    /** Admin tab: research on or off for the installation; `aria-checked` is the state */
+    adminEnabled: '[data-testid="research-admin-enabled"]',
   },
   multitask: {
     /** Task-plan block inside the assistant bubble (multi-node DAG turns) */
@@ -499,6 +490,19 @@ export const selectors = {
       saveButton: '[data-testid="btn-save"]',
       closeButton: '[data-testid="btn-close"]',
     },
+    /** Operator view of one widget's chats: /channels/widgets/:widgetId/chats */
+    sessions: {
+      page: '[data-testid="page-widget-sessions"]',
+      item: '[data-testid="item-widget-session"]',
+      /** Header counters (desktop row); the number is in data-count */
+      statTotal: '[data-testid="widget-sessions-stat-total"]',
+      statAi: '[data-testid="widget-sessions-stat-ai"]',
+      statHuman: '[data-testid="widget-sessions-stat-human"]',
+      takeOverButton: '[data-testid="btn-widget-session-takeover"]',
+      handBackButton: '[data-testid="btn-widget-session-handback"]',
+      userMessage: '[data-testid="widget-session-message"][data-sender="user"]',
+      systemMessage: '[data-testid="widget-session-message"][data-sender="system"]',
+    },
   },
   widget: {
     // Shadow DOM Host: The widget creates a shadow root inside this element
@@ -601,14 +605,48 @@ export const selectors = {
     sidebarRowPin: '[data-testid="btn-sidebar-project-pin"]',
     sidebarRowPinned: '[data-testid="icon-sidebar-project-pinned"]',
     name: '[data-testid="text-project-name"]',
-    tabSources: '[data-testid="tab-project-sources"]',
+    page: '[data-testid="page-project"]',
+    tabFiles: '[data-testid="tab-project-files"]',
     tabChats: '[data-testid="tab-project-chats"]',
-    addSource: '[data-testid="btn-project-add-source"]',
-    addSourceTextTab: '[data-testid="tab-project-add-source-text"]',
-    sourceTextTitle: '[data-testid="input-project-source-text-title"]',
-    sourceText: '[data-testid="input-project-source-text"]',
-    addSourceSubmit: '[data-testid="btn-project-add-source-submit"]',
-    sourceItem: '[data-testid^="item-project-source-"]',
+    tabAi: '[data-testid="tab-project-ai"]',
+    memoryRule: '[data-testid="text-project-memory-rule"]',
+    /** Files tab: "New" and its entries */
+    filesNew: '[data-testid="btn-project-files-new"]',
+    filesNewUpload: '[data-testid="btn-project-files-new-upload"]',
+    filesNewText: '[data-testid="btn-project-files-new-text"]',
+    filesUploadInput: '[data-testid="input-project-files-upload"]',
+    filesSearch: '[data-testid="input-project-files-search"]',
+    filesEmpty: '[data-testid="text-project-files-empty"]',
+    filesNoFile: '[data-testid="text-project-files-no-file"]',
+    dropOverlay: '[data-testid="overlay-project-drop"]',
+    addTextTitle: '[data-testid="input-project-source-text-title"]',
+    addText: '[data-testid="input-project-source-text"]',
+    addSubmit: '[data-testid="btn-project-add-source-submit"]',
+    /** One `li` per file; `data-state` is reading, ready, failed or unread */
+    fileItem: '[data-testid^="item-project-file-"]',
+    fileSelect: '[data-testid="input-project-file-select"]',
+    fileOpen: '[data-testid="btn-project-file-open"]',
+    fileMeta: '[data-testid="text-project-file-meta"]',
+    fileMove: '[data-testid="btn-project-file-move"]',
+    /** "Move to …": a group, "Other", "New group …" */
+    moveGroup: '[data-testid="btn-project-file-move-group"]',
+    moveOther: '[data-testid="btn-project-file-move-other"]',
+    moveNew: '[data-testid="btn-project-file-move-new"]',
+    moveSelected: '[data-testid="btn-project-files-move-selected"]',
+    selectionBar: '[data-testid="bar-project-files-selection"]',
+    /** One section per group; `data-group` is its name, empty for "Other" */
+    fileGroup: '[data-testid="section-project-file-group"]',
+    fileGroupName: '[data-testid="text-project-file-group-name"]',
+    fileGroupRename: '[data-testid="btn-project-file-group-rename"]',
+    /** A mail opened from its row */
+    filePreview: '[data-testid="modal-project-file-preview"]',
+    filePreviewClose: '[data-testid="btn-project-file-preview-close"]',
+    mailHead: '[data-testid="list-project-mail-head"]',
+    mailBody: '[data-testid="text-project-mail-body"]',
+    mailAttachment: '[data-testid="btn-project-mail-attachment"]',
+    /** A web page or an SVG opens in the closed frame of the artifact panel */
+    pageFrame: '[data-testid="artifact-frame"]',
+    pageClose: '[data-testid="btn-artifact-close"]',
     newChat: '[data-testid="btn-project-new-chat"]',
     delete: '[data-testid="btn-project-delete"]',
     /** Composer: the project picker, its options and the link to the project page */
@@ -677,6 +715,8 @@ export const selectors = {
     /** One card per task; rendered on /tasks and inline on the prompt editor */
     card: '[data-testid="saved-task-card"]',
     runNow: '[data-testid="btn-run-now"]',
+    /** "Where the result goes" on the card: the run mails its reply to the owner */
+    deliveryEmail: '[data-testid="btn-delivery-email"]',
     delete: '[data-testid="btn-delete-saved-task"]',
     /** Only rendered once the task has a chat (i.e. after it has run at least once) */
     showResults: '[data-testid="btn-show-results"]',
@@ -702,6 +742,7 @@ export const selectors = {
     featureStatus: '[data-testid="page-feature-status"]',
     setupStatus: '[data-testid="page-setup-status"]',
     capacity: '[data-testid="page-capacity"]',
+    notFound: '[data-testid="page-not-found"]',
   },
 
   capacity: {
@@ -787,6 +828,10 @@ export const selectors = {
     sectionPolicyDefaults: '[data-testid="section-policy-defaults"]',
     sectionPolicyLocks: '[data-testid="section-policy-locks"]',
     selectPolicyGroup: '[data-testid="select-policy-group"]',
+    sectionPolicyFeatures: '[data-testid="section-policy-features"]',
+    /** Policy key with dots as underscores, e.g. SAVEDTASKS_ENABLED. */
+    selectPolicyFeature: (key: string) => `[data-testid="select-feature-${key}"]`,
+    btnSavePolicies: '[data-testid="btn-save-policies"]',
     tabSignupCodes: '[data-testid="tab-signup-codes"]',
     tabAudit: '[data-testid="tab-audit"]',
     auditFilters: '[data-testid="audit-filters"]',
@@ -820,6 +865,8 @@ export const selectors = {
     cancelBtn: '[data-testid="btn-dialog-cancel"]',
     /** Text input rendered by useDialog().prompt() */
     promptInput: '[data-testid="input-dialog-prompt"]',
+    /** The panel while it or a control in it has focus. */
+    panelWithFocus: '[data-testid="modal-dialog"]:focus-within',
   },
   /** ConfirmDialog.vue component (used by FilesView etc. — NOT useDialog()) */
   confirmDialog: {
@@ -851,7 +898,7 @@ export const selectors = {
     btnSave: '[data-testid="btn-memory-save"]',
     /** Chat: confirm a memory the user asked to forget */
     deleteModal: '[data-testid="modal-memory-delete"]',
-    btnDeleteUndo: '[data-testid="btn-memory-delete-undo"]',
+    btnDeleteKeep: '[data-testid="btn-memory-delete-keep"]',
     btnDeleteConfirm: '[data-testid="btn-memory-delete-confirm"]',
     btnViewLongTerm: '[data-testid="btn-memories-view-long-term"]',
     sectionLongTerm: '[data-testid="section-long-term-memory"]',
@@ -871,6 +918,16 @@ export const selectors = {
     stateLongTermError: '[data-testid="state-long-term-error"]',
     btnLongTermRetry: '[data-testid="btn-long-term-retry"]',
     btnLongTermFromOverlay: '[data-testid="btn-long-term-from-overlay"]',
+    /** Overlay on /memories while the person has memories switched off */
+    btnEnable: '[data-testid="btn-memories-enable"]',
+    /** Settings → Chat: the person's own memories switch (label around the checkbox) */
+    toggleEnabled: '[data-testid="toggle-memories-enabled"]',
+    /** Under an answer: the memories that answer used ("N memories used") */
+    sectionUsed: '[data-testid="section-used-memories"]',
+    btnUsedToggle: '[data-testid="btn-used-memories-toggle"]',
+    itemUsed: '[data-testid="item-used-memory"]',
+    btnUsedEdit: '[data-testid="btn-used-memory-edit"]',
+    btnUsedDelete: '[data-testid="btn-used-memory-delete"]',
   },
   /** UnsavedChangesBar.vue (profile & config pages) */
   unsavedBar: {
@@ -909,6 +966,9 @@ export const selectors = {
     accountDoor: (id: string) => `[data-testid="account-door-${id}"]`,
     accountDoorSwitch: (id: string) => `[data-testid="account-door-${id}-switch"]`,
     accountDoorPeople: '[data-testid="account-door-operator-people"]',
+    /** System configuration: the open tab's panel and the field a `?highlight=` rings. */
+    configTab: (id: string) => `[data-testid="config-tab-${id}"]`,
+    configFieldHighlighted: '[data-testid="config-field-highlighted"]',
   },
   impersonation: {
     banner: '[data-testid="banner-impersonation"]',

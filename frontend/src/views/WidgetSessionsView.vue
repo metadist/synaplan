@@ -30,15 +30,27 @@
 
             <!-- Stats (inline on desktop) -->
             <div class="hidden md:flex items-center gap-3 text-xs txt-secondary flex-shrink-0">
-              <span class="flex items-center gap-1.5 font-medium txt-primary">
+              <span
+                class="flex items-center gap-1.5 font-medium txt-primary"
+                data-testid="widget-sessions-stat-total"
+                :data-count="totalSessions"
+              >
                 {{ totalSessions }} {{ $t('widgetSessions.totalShort') }}
               </span>
               <span class="txt-secondary">|</span>
-              <span class="flex items-center gap-1.5">
+              <span
+                class="flex items-center gap-1.5"
+                data-testid="widget-sessions-stat-ai"
+                :data-count="stats.ai"
+              >
                 <span class="w-2 h-2 rounded-full bg-blue-500 shadow-sm shadow-blue-500/50"></span>
                 {{ stats.ai }} {{ $t('widgetSessions.aiShort') }}
               </span>
-              <span class="flex items-center gap-1.5">
+              <span
+                class="flex items-center gap-1.5"
+                data-testid="widget-sessions-stat-human"
+                :data-count="stats.human"
+              >
                 <span
                   class="w-2 h-2 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50"
                 ></span>
@@ -305,6 +317,7 @@
                 <button
                   v-for="session in sessions"
                   :key="session.id"
+                  data-testid="item-widget-session"
                   :class="[
                     'w-full p-3 text-left rounded-xl transition-all duration-200 group',
                     selectedSession?.id === session.id
@@ -529,6 +542,7 @@
                   <div class="hidden lg:flex items-center gap-2 flex-shrink-0">
                     <button
                       v-if="selectedSession.mode === 'ai'"
+                      data-testid="btn-widget-session-takeover"
                       class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white text-xs font-medium transition-all duration-200 shadow-sm shadow-emerald-500/25 flex items-center gap-1.5"
                       @click="takeOver(selectedSession)"
                     >
@@ -537,6 +551,7 @@
                     </button>
                     <button
                       v-if="selectedSession.mode === 'human' || selectedSession.mode === 'waiting'"
+                      data-testid="btn-widget-session-handback"
                       class="px-4 py-2 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-500 text-xs font-medium transition-all duration-200 flex items-center gap-1.5"
                       @click="handBack(selectedSession)"
                     >
@@ -585,6 +600,8 @@
                   <div
                     v-for="message in sessionMessages"
                     :key="message.id"
+                    data-testid="widget-session-message"
+                    :data-sender="message.sender"
                     :class="['max-w-[80%]', message.direction === 'OUT' ? 'ml-auto' : 'mr-auto']"
                   >
                     <div
@@ -1020,6 +1037,7 @@ import ConnectionStatusBadge from '@/components/realtime/ConnectionStatusBadge.v
 import QuoteSelectionButton from '@/components/QuoteSelectionButton.vue'
 import QuoteChip from '@/components/QuoteChip.vue'
 import { useMessageQuoting, formatQuoteAsBlockquote } from '@/composables/useMessageQuoting'
+import { useWidgetSessionModes } from '@/composables/useWidgetSessionModes'
 
 const route = useRoute()
 const router = useRouter()
@@ -1211,6 +1229,13 @@ const totalSessions = computed(
   () => stats.value.ai + stats.value.human + stats.value.waiting + stats.value.internal
 )
 
+const modes = useWidgetSessionModes({
+  selectedSession,
+  sessions,
+  stats,
+  messages: sessionMessages,
+})
+
 const goBack = () => {
   router.push({ name: 'channels-widgets' })
 }
@@ -1384,8 +1409,9 @@ const viewSession = async (session: widgetSessionsApi.WidgetSession) => {
       return
     }
 
-    // Update selectedSession with fresh data from server (this is the key fix!)
-    // This ensures the mode and other properties are accurate
+    // Fresh data from the server. A mode that changed since the list loaded
+    // (another tab, a switch still in flight) moves the counters with it.
+    modes.setMode(session, response.session.mode)
     selectedSession.value = response.session
     sessionMessages.value = response.messages
 
@@ -1398,7 +1424,6 @@ const viewSession = async (session: widgetSessionsApi.WidgetSession) => {
     const sessionIndex = sessions.value.findIndex((s) => s.id === response.session.id)
     if (sessionIndex !== -1) {
       // Update only specific fields, don't replace entire object
-      sessions.value[sessionIndex].mode = response.session.mode
       sessions.value[sessionIndex].lastMessagePreview = response.session.lastMessagePreview
     }
 
@@ -1514,18 +1539,14 @@ const handleSessionEvent = (event: WidgetEvent) => {
 
         // Visitor sent a message while in human mode → set to waiting
         if (selectedSession.value.mode === 'human') {
-          selectedSession.value.mode = 'waiting'
-          stats.value.human = Math.max(0, stats.value.human - 1)
-          stats.value.waiting++
+          modes.setMode(selectedSession.value, 'waiting')
         }
       }
 
       // Operator replied from another tab → set waiting back to human.
       const isOperatorMessage = direction === 'OUT' && sender === 'human'
       if (isOperatorMessage && selectedSession.value.mode === 'waiting') {
-        selectedSession.value.mode = 'human'
-        stats.value.waiting = Math.max(0, stats.value.waiting - 1)
-        stats.value.human++
+        modes.setMode(selectedSession.value, 'human')
       }
 
       // Also update the session in the list to keep it in sync
@@ -1535,96 +1556,25 @@ const handleSessionEvent = (event: WidgetEvent) => {
         if (isUserMessage) {
           sessions.value[sessionIndex].messageCount =
             (sessions.value[sessionIndex].messageCount || 0) + 1
-          // Keep list mode in sync
-          if (sessions.value[sessionIndex].mode === 'human') {
-            sessions.value[sessionIndex].mode = 'waiting'
-          }
-        }
-        if (isOperatorMessage && sessions.value[sessionIndex].mode === 'waiting') {
-          sessions.value[sessionIndex].mode = 'human'
         }
       }
     }
 
     nextTick(() => scrollToBottom())
-  } else if (event.type === 'takeover') {
-    const takeoverText = (event.message as string) ?? t('widgetSessions.takeoverNotice')
+  } else if (event.type === 'takeover' || event.type === 'handback') {
+    const isTakeover = event.type === 'takeover'
+    // The mode only; lastMessagePreview reflects actual messages.
     if (selectedSession.value) {
-      const previousMode = selectedSession.value.mode
-      selectedSession.value.mode = 'human'
-      // DON'T update lastMessagePreview here - it should only reflect actual messages
-
-      // Update stats: previous mode → human
-      if (previousMode === 'ai') {
-        stats.value.ai = Math.max(0, stats.value.ai - 1)
-      } else if (previousMode === 'waiting') {
-        stats.value.waiting = Math.max(0, stats.value.waiting - 1)
-      }
-      if (previousMode !== 'human') {
-        stats.value.human++
-      }
-
-      // Update mode in the list (but NOT the preview)
-      const sessionIndex = sessions.value.findIndex((s) => s.id === selectedSession.value?.id)
-      if (sessionIndex !== -1) {
-        sessions.value[sessionIndex].mode = 'human'
-      }
+      modes.setMode(selectedSession.value, isTakeover ? 'human' : 'ai')
     }
-    // Drop any optimistic local placeholder (negative id) now that the
-    // authoritative takeover message has arrived, then render it. Falling back
-    // to a synthetic id keeps the notice visible even if the backend ever
-    // omits messageId.
-    sessionMessages.value = sessionMessages.value.filter(
-      (m) => !(m.sender === 'system' && m.id < 0)
-    )
-    const takeoverMsgId = (event.messageId as number) || -Date.now()
-    if (!sessionMessages.value.some((m) => m.id === takeoverMsgId)) {
-      sessionMessages.value.push({
-        id: takeoverMsgId,
-        direction: 'OUT',
-        text: takeoverText,
-        timestamp: (event.timestamp as number) ?? Math.floor(Date.now() / 1000),
-        sender: 'system',
-      })
-      nextTick(() => scrollToBottom())
-    }
-  } else if (event.type === 'handback') {
-    const handbackText = (event.message as string) ?? 'You are now chatting with our AI assistant.'
-    if (selectedSession.value) {
-      const previousMode = selectedSession.value.mode
-      selectedSession.value.mode = 'ai'
-      // DON'T update lastMessagePreview here - it should only reflect actual messages
-
-      // Update stats: previous mode → ai
-      if (previousMode === 'human') {
-        stats.value.human = Math.max(0, stats.value.human - 1)
-      } else if (previousMode === 'waiting') {
-        stats.value.waiting = Math.max(0, stats.value.waiting - 1)
-      }
-      if (previousMode !== 'ai') {
-        stats.value.ai++
-      }
-
-      // Update mode in the list (but NOT the preview)
-      const sessionIndex = sessions.value.findIndex((s) => s.id === selectedSession.value?.id)
-      if (sessionIndex !== -1) {
-        sessions.value[sessionIndex].mode = 'ai'
-      }
-    }
-    sessionMessages.value = sessionMessages.value.filter(
-      (m) => !(m.sender === 'system' && m.id < 0)
-    )
-    const handbackMsgId = (event.messageId as number) || -Date.now()
-    if (!sessionMessages.value.some((m) => m.id === handbackMsgId)) {
-      sessionMessages.value.push({
-        id: handbackMsgId,
-        direction: 'OUT',
-        text: handbackText,
-        timestamp: (event.timestamp as number) ?? Math.floor(Date.now() / 1000),
-        sender: 'system',
-      })
-      nextTick(() => scrollToBottom())
-    }
+    const added = modes.showServerNotice({
+      id: event.messageId as number | undefined,
+      text:
+        (event.message as string | undefined) ??
+        t(isTakeover ? 'widgetSessions.takeoverNotice' : 'widgetSessions.handbackNotice'),
+      timestamp: event.timestamp as number | undefined,
+    })
+    if (added) nextTick(() => scrollToBottom())
   }
   // NOTE: visitor typing previews used to arrive on the session channel
   // (`event.type === 'typing'`). They now stream over the dedicated
@@ -1656,42 +1606,13 @@ const takeOver = async (session: widgetSessionsApi.WidgetSession) => {
   })
   if (!confirmed) return
 
-  const previousMode = session.mode
-
   try {
     await widgetSessionsApi.takeOverSession(widgetId.value, session.sessionId)
-
-    // Update selectedSession if it's the current one
-    if (selectedSession.value?.id === session.id) {
-      selectedSession.value.mode = 'human'
-
-      // Optimistic system notice so the operator gets immediate feedback for
-      // their own action. The authoritative message (with a real id) arrives
-      // via the `takeover` WS event and replaces this negative-id placeholder.
-      sessionMessages.value.push({
-        id: -Date.now(),
-        direction: 'OUT',
-        text: t('widgetSessions.takeoverNotice'),
-        timestamp: Math.floor(Date.now() / 1000),
-        sender: 'system',
-      })
+    // The `takeover` realtime event often lands before this answer; the
+    // switch and its notice still count once.
+    if (modes.applyOwnSwitch(session, 'human', t('widgetSessions.takeoverNotice'))) {
       nextTick(() => scrollToBottom())
     }
-
-    // Update the session in the list
-    const sessionIndex = sessions.value.findIndex((s) => s.id === session.id)
-    if (sessionIndex !== -1) {
-      sessions.value[sessionIndex].mode = 'human'
-    }
-
-    // Update stats: decrement previous mode, increment human
-    if (previousMode === 'ai') {
-      stats.value.ai = Math.max(0, stats.value.ai - 1)
-    } else if (previousMode === 'waiting') {
-      stats.value.waiting = Math.max(0, stats.value.waiting - 1)
-    }
-    stats.value.human++
-
     success(t('widgetSessions.takeOverSuccess'))
   } catch (err: unknown) {
     error(getErrorMessage(err) || 'Failed to take over session')
@@ -1705,41 +1626,12 @@ const handBack = async (session: widgetSessionsApi.WidgetSession) => {
   })
   if (!confirmed) return
 
-  const previousMode = session.mode
-
   try {
     await widgetSessionsApi.handBackSession(widgetId.value, session.sessionId)
-
-    // Update selectedSession if it's the current one
-    if (selectedSession.value?.id === session.id) {
-      selectedSession.value.mode = 'ai'
-
-      // Optimistic system notice (replaced by the authoritative `handback` WS
-      // event carrying a real id).
-      sessionMessages.value.push({
-        id: -Date.now(),
-        direction: 'OUT',
-        text: t('widgetSessions.handbackNotice'),
-        timestamp: Math.floor(Date.now() / 1000),
-        sender: 'system',
-      })
+    // Same race as takeOver: the `handback` event may already be applied.
+    if (modes.applyOwnSwitch(session, 'ai', t('widgetSessions.handbackNotice'))) {
       nextTick(() => scrollToBottom())
     }
-
-    // Update the session in the list
-    const sessionIndex = sessions.value.findIndex((s) => s.id === session.id)
-    if (sessionIndex !== -1) {
-      sessions.value[sessionIndex].mode = 'ai'
-    }
-
-    // Update stats: decrement previous mode, increment ai
-    if (previousMode === 'human') {
-      stats.value.human = Math.max(0, stats.value.human - 1)
-    } else if (previousMode === 'waiting') {
-      stats.value.waiting = Math.max(0, stats.value.waiting - 1)
-    }
-    stats.value.ai++
-
     success(t('widgetSessions.handBackSuccess'))
   } catch (err: unknown) {
     error(getErrorMessage(err) || 'Failed to hand back session')
@@ -1950,12 +1842,7 @@ const sendMessage = async () => {
       }
 
       if (targetSession.mode === 'waiting') {
-        targetSession.mode = 'human'
-        if (sessionIndex !== -1) {
-          sessions.value[sessionIndex].mode = 'human'
-        }
-        stats.value.waiting = Math.max(0, stats.value.waiting - 1)
-        stats.value.human++
+        modes.setMode(targetSession, 'human')
       }
     }
 

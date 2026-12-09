@@ -440,8 +440,6 @@ final readonly class ModelConfigService
 
             $successor = $this->usableSuccessorOf($modelId, $userId, $setting);
             if (null !== $successor) {
-                $this->logSuccessorSwap($modelId, $successor, $setting);
-
                 return $successor;
             }
 
@@ -466,23 +464,23 @@ final readonly class ModelConfigService
      *
      * Desktop uses this so an unset Embed slot binds the workspace VECTORIZE
      * default (Ollama bge-m3), not the highest-rated cloud embed that happens
-     * to have a key. Test-stub BIDs (< 1) are treated as unset.
+     * to have a key. Test-stub BIDs (< 1) are treated as unset. A retired
+     * binding answers with its usable catalog successor, as in getDefaultModel().
      */
     public function getConfiguredDefaultModel(string $capability, ?int $userId = null): ?int
     {
         $setting = strtoupper($capability);
         $locked = $this->isDefaultLocked($userId, $setting);
         foreach ($this->eachDefaultModelId($userId, $setting) as $modelId) {
-            if ($modelId < 1) {
+            if ($modelId < 1 || (!$locked && !$this->isAllowedModel($userId, $modelId, $setting))) {
                 continue;
             }
-            if (!$locked && !$this->isAllowedModel($userId, $modelId, $setting)) {
-                continue;
-            }
-
             $model = $this->modelRepository->find($modelId);
-            if ($model instanceof Model && 1 === $model->getActive()) {
-                return $modelId;
+            $bound = $model instanceof Model && 1 === $model->getActive()
+                ? $modelId
+                : $this->usableSuccessorOf($modelId, $userId, $setting);
+            if (null !== $bound) {
+                return $bound;
             }
         }
 
@@ -660,8 +658,6 @@ final readonly class ModelConfigService
         if (!$this->isModelProviderUsable($modelId)) {
             $successor = $this->usableSuccessorOf($modelId, $userId, $capability);
             if (null !== $successor) {
-                $this->logSuccessorSwap($modelId, $successor, $capability);
-
                 return $successor;
             }
 
@@ -778,6 +774,8 @@ final readonly class ModelConfigService
             $visited[$successorId] = true;
 
             if ($this->isAllowedModel($userId, $successorId, $capability) && $this->isModelProviderUsable($successorId)) {
+                $this->logSuccessorSwap($modelId, $successorId, $capability);
+
                 return $successorId;
             }
 

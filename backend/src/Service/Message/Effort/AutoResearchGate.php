@@ -7,6 +7,7 @@ namespace App\Service\Message\Effort;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Project\ProjectFilesFirst;
 use App\Service\RateLimitService;
 use App\Service\Research\Run\ResearchBudgetConfig;
 use App\Service\Research\Run\ResearchBudgetStore;
@@ -75,6 +76,7 @@ final readonly class AutoResearchGate
             chatId: $message->getChatId(),
             assistantId: isset($options['agentId']) && is_numeric($options['agentId']) ? (int) $options['agentId'] : null,
             idempotencyKey: self::KEY_PREFIX.$message->getId(),
+            filesOnly: ProjectFilesFirst::holds($options, $classification, $message->getText()),
         );
 
         return $this->decideFor($user, $turn);
@@ -94,7 +96,7 @@ final readonly class AutoResearchGate
         if (Effort::Research !== $turn->verdict->effort || !$turn->verdict->voted) {
             return GateDecision::none();
         }
-        $web = $this->search->available((int) $user->getId());
+        $web = !$turn->filesOnly && $this->search->available((int) $user->getId());
         if (!$web && null === $turn->folder) {
             return GateDecision::heldBack(GateDecision::NO_SOURCES);
         }

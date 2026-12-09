@@ -11,7 +11,7 @@ namespace App\Service\Message\Chat;
 final readonly class ChatKnowledge
 {
     /**
-     * @param string                     $context    the knowledge-base block for the system prompt
+     * @param string                     $context    the knowledge-base block for the turn context
      * @param list<array<string, mixed>> $sources    the documents the block was cut from
      * @param array<string, mixed>|null  $webResults the turn's web results (buffered turns)
      */

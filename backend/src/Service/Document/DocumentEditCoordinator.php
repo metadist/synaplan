@@ -15,6 +15,7 @@ use App\Service\Document\Render\DocumentRenderer;
 use App\Service\Document\Serializer\DocumentModelSerializer;
 use App\Service\Document\Tool\DocumentSession;
 use App\Service\Document\Tool\DocumentToolResult;
+use App\Service\Exception\StreamCancelledException;
 use App\Service\File\FileGenerationEnvelope;
 use App\Service\File\FileHelper;
 use App\Service\File\GeneratedDocumentStore;
@@ -60,6 +61,9 @@ final readonly class DocumentEditCoordinator
      * @param list<array<string, mixed>>                                 $messages
      * @param array<string, mixed>                                       $options
      * @param callable(string, string, array<string, mixed>=): void|null $progress
+     * @param callable(): void|null                                      $beat     the caller's sign of life: after each tool step and before the file is stored
+     *
+     * @throws StreamCancelledException when the beat reports that the person pressed Stop; nothing is stored then
      */
     public function run(
         array $messages,
@@ -67,6 +71,7 @@ final readonly class DocumentEditCoordinator
         array $options,
         ?callable $progress = null,
         bool $ephemeral = false,
+        ?callable $beat = null,
     ): ?DocumentEditResult {
         $opened = $this->openSession($message);
         if (null === $opened) {
@@ -75,8 +80,14 @@ final readonly class DocumentEditCoordinator
         [$session, $fidelityLossy] = $opened;
 
         $onStep = null;
-        if (null !== $progress) {
-            $onStep = static function (DocumentToolResult $result, int $index) use ($progress): void {
+        if (null !== $progress || null !== $beat) {
+            $onStep = static function (DocumentToolResult $result, int $index) use ($progress, $beat): void {
+                if (null !== $beat) {
+                    $beat();
+                }
+                if (null === $progress) {
+                    return;
+                }
                 $progress('document_step', $result->labelKey, [
                     'index' => $index,
                     'labelKey' => $result->labelKey,
@@ -88,7 +99,28 @@ final readonly class DocumentEditCoordinator
 
         try {
             $loopResult = $this->loop->run($messages, $session, $options, $message->getUserId(), $onStep);
+            // The model's last call may have run for a while: ask once more
+            // before the document becomes a file.
+            if (null !== $beat) {
+                $beat();
+            }
+        } catch (StreamCancelledException $e) {
+            // Stop ends the turn. The classic envelope must not start now.
+            throw $e;
         } catch (\Throwable $e) {
+            // A buffered tool call can time out after the person pressed Stop
+            // without ever reporting a step. Ask once more before the classic
+            // envelope starts another model. A heartbeat that fails for
+            // another reason still falls back.
+            if (null !== $beat) {
+                try {
+                    $beat();
+                } catch (StreamCancelledException $cancelled) {
+                    throw $cancelled;
+                } catch (\Throwable) {
+                    // The classic envelope is the fallback.
+                }
+            }
             $this->logger->warning('DocumentEditCoordinator: loop failed, falling back', [
                 'error' => $e->getMessage(),
             ]);

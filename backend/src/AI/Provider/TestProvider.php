@@ -13,6 +13,7 @@ use App\AI\Interface\VisionProviderInterface;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\Tool\CatalogToolUse;
 use App\Service\Media\PublicMediaName;
+use App\Service\Prompt\TurnContextBlock;
 
 class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInterface, EmbeddingProviderInterface, VisionProviderInterface, ImageGenerationProviderInterface, SpeechToTextProviderInterface, TextToSpeechProviderInterface, FileAnalysisProviderInterface
 {
@@ -81,6 +82,11 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
         $toolResponse = $this->maybeToolResponse($messages, $options);
         if (null !== $toolResponse) {
             return $toolResponse;
+        }
+        $schema = $options['structured_output'] ?? null;
+        $research = TestResearchStages::answer($messages, $schema instanceof StructuredOutputSchema ? $schema : null);
+        if (null !== $research) {
+            return $this->wrapChatText($research);
         }
 
         $content = $this->generateContent($messages, $options);
@@ -221,7 +227,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
         // Multi-task planner prompt (tools:plan): return a schema-valid task plan.
         // Deterministic so E2E can exercise the multi-node DAG + task cards.
         if (str_contains($systemContent, 'Multi-Task Planner')) {
-            return $this->mockTaskPlan($userContent, $schema);
+            return TestMcpFetchPlan::answer($userContent, $systemContent) ?? TestResearchStepPlan::answer($userContent) ?? $this->mockTaskPlan($userContent, $schema);
         }
 
         // Search palette AI tier (tools:smart_search). Checked before the
@@ -303,7 +309,9 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
     }
 
     /**
-     * Flatten a chat message's content to plain text.
+     * Flatten a chat message's content to plain text, without the turn
+     * context the system puts in front of the person's words: a model reads
+     * past it, and a canned reply must not echo it.
      *
      * Once a vision-capable model is selected, ChatHandler sends the same
      * multimodal shape real providers receive: an array of parts
@@ -317,7 +325,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
     private function flattenContent(mixed $content): array
     {
         if (is_string($content)) {
-            return [$content, 0];
+            return [TurnContextBlock::strip($content), 0];
         }
 
         if (!is_array($content)) {
@@ -337,7 +345,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
             }
         }
 
-        return [implode("\n", $textParts), $imageCount];
+        return [TurnContextBlock::strip(implode("\n", $textParts)), $imageCount];
     }
 
     /**
@@ -543,7 +551,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
      */
     private function needsMultiStepPlan(string $text, string $systemContent = ''): bool
     {
-        return $this->isSummarizeTranslateRequest($text) || $this->isWebSearchPlanRequest($text) || ConnectedSystemSortVote::matches($text, $systemContent);
+        return $this->isSummarizeTranslateRequest($text) || $this->isWebSearchPlanRequest($text) || TestMcpFetchPlan::matches($text) || TestResearchStepPlan::matches($text) || ConnectedSystemSortVote::matches($text, $systemContent);
     }
 
     private function isSummarizeTranslateRequest(string $text): bool
