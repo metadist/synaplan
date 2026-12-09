@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Model;
 
+use App\AI\Credential\OpenAiCompatibleEndpointRegistry;
+use App\AI\Messages\Translator\OpenAiMessagesTranslator;
 use App\Entity\Model;
 use App\Service\Model\DesktopModelFacts;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -43,6 +45,21 @@ final class DesktopModelFactsTest extends TestCase
         $this->assertSame('A general chat model.', $facts['description']);
         $this->assertSame(['vision', 'tool_use'], $facts['features']);
         $this->assertSame(128000, $facts['contextWindow']);
+    }
+
+    public function testASeededRowKeepsItsDescriptionInItsJson(): void
+    {
+        $seeded = $this->model('Mistral', 'seeded-model', ['description' => '  Seeded with the catalog.  ']);
+        $this->assertSame('Seeded with the catalog.', DesktopModelFacts::of($seeded)['description']);
+
+        $edited = $this->model('Mistral', 'edited-model', ['description' => 'Seeded with the catalog.'])
+            ->setDescription('Written by an administrator.');
+        $this->assertSame('Written by an administrator.', DesktopModelFacts::of($edited)['description']);
+
+        foreach (['   ', 42, null] as $notAText) {
+            $facts = DesktopModelFacts::of($this->model('Mistral', 'plain-model', ['description' => $notAText]));
+            $this->assertArrayNotHasKey('description', $facts);
+        }
     }
 
     public function testAnImportedRowWithoutAPublishedPriceSendsNoPrices(): void
@@ -95,6 +112,22 @@ final class DesktopModelFactsTest extends TestCase
         $this->assertSame('DE', $placed['country']);
     }
 
+    public function testAnEndpointOfTheRegistryIsLocalOnlyWhenItsRowSaysSo(): void
+    {
+        $service = OpenAiCompatibleEndpointRegistry::PROVIDER_NAME;
+
+        $anyHost = DesktopModelFacts::of($this->model($service, 'gateway-model'));
+        $this->assertArrayNotHasKey('local', $anyHost);
+        $this->assertArrayNotHasKey('country', $anyHost);
+
+        $ownHost = DesktopModelFacts::of($this->model($service, 'own-model', ['meta' => ['jurisdiction' => 'local']]));
+        $this->assertTrue($ownHost['local']);
+
+        $hosted = DesktopModelFacts::of($this->model($service, 'hosted-model', ['meta' => ['jurisdiction' => 'nl']]));
+        $this->assertArrayNotHasKey('local', $hosted);
+        $this->assertSame('NL', $hosted['country']);
+    }
+
     public function testAnUnknownProviderOrAMalformedJurisdictionGivesNoPlace(): void
     {
         $unknownProvider = DesktopModelFacts::of($this->model('NoSuchProvider', 'plain-model'));
@@ -125,7 +158,6 @@ final class DesktopModelFactsTest extends TestCase
             return;
         }
         $this->assertSame($expected, $facts['effortLevels']);
-        $this->assertContains($facts['effortDefault'], $expected);
     }
 
     /**
@@ -161,14 +193,61 @@ final class DesktopModelFactsTest extends TestCase
         $this->assertNull(DesktopModelFacts::effortLevels($this->model('Anthropic', 'claude-sonnet-5-5')));
     }
 
-    public function testTheAuthoredDefaultLevelIsUsedWhenTheModelAcceptsIt(): void
+    /**
+     * A request without a level runs at the cheapest tier of the family on the
+     * Responses route, not at the default the catalog row names for the chat.
+     */
+    #[DataProvider('openAiFamilies')]
+    public function testTheDefaultLevelOfAnOpenAiModelIsTheOneTheGatewaySends(string $providerId, string $expected): void
     {
-        $model = $this->model('Anthropic', 'claude-sonnet-5-5', [
+        $model = $this->model('OpenAI', $providerId, [
+            'features' => ['reasoning'],
+            'reasoning_effort_default' => 'medium',
+        ]);
+
+        $facts = DesktopModelFacts::of($model);
+
+        $this->assertSame($expected, $facts['effortDefault']);
+        $this->assertSame($expected, OpenAiMessagesTranslator::responsesEffort($providerId, []));
+        $this->assertContains($expected, $facts['effortLevels']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function openAiFamilies(): iterable
+    {
+        yield 'no skip tier' => ['gpt-6-astra', 'low'];
+        yield 'a `none` skip tier' => ['gpt-6-sol', 'none'];
+        yield 'a `minimal` skip tier' => ['gpt-5', 'minimal'];
+        yield 'a family that starts at medium' => ['gpt-5.5-pro', 'medium'];
+    }
+
+    /**
+     * Anthropic and Gemini get no level from the gateway when the request
+     * names none, so the default the row names for the chat is not theirs.
+     */
+    #[DataProvider('routesThatDecideThemselves')]
+    public function testNoDefaultLevelIsNamedWhereTheProviderDecides(string $service, string $providerId): void
+    {
+        $model = $this->model($service, $providerId, [
             'features' => ['reasoning'],
             'meta' => ['reasoning_effort_default' => 'high'],
         ]);
 
-        $this->assertSame('high', DesktopModelFacts::of($model)['effortDefault']);
+        $facts = DesktopModelFacts::of($model);
+
+        $this->assertArrayHasKey('effortLevels', $facts);
+        $this->assertArrayNotHasKey('effortDefault', $facts);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function routesThatDecideThemselves(): iterable
+    {
+        yield 'Anthropic' => ['Anthropic', 'claude-sonnet-5-5'];
+        yield 'Gemini' => ['Google', 'gemini-4-carbon'];
     }
 
     /**

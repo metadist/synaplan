@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Service\Model;
 
 use App\AI\Catalog\ProviderCatalog;
+use App\AI\Catalog\ProviderDescriptor;
+use App\AI\Catalog\ProviderKeyStoreKind;
 use App\AI\Messages\Translator\OpenAiMessagesTranslator;
 use App\AI\Provider\Google\Gemini4Models;
 use App\AI\Provider\ReasoningLevelCatalog;
@@ -50,8 +52,8 @@ final class DesktopModelFacts
     {
         $facts = ['priceKnown' => $model->isPriceKnown()];
 
-        $description = trim((string) $model->getDescription());
-        if ('' !== $description) {
+        $description = self::description($model);
+        if (null !== $description) {
             $facts['description'] = $description;
         }
 
@@ -81,7 +83,10 @@ final class DesktopModelFacts
         $levels = self::effortLevels($model);
         if (null !== $levels && [] !== $levels) {
             $facts['effortLevels'] = $levels;
-            $facts['effortDefault'] = ReasoningLevelCatalog::defaultLevel($levels, $model->getJson());
+            $default = self::effortDefault($model, $levels);
+            if (null !== $default) {
+                $facts['effortDefault'] = $default;
+            }
         }
 
         return $facts;
@@ -115,6 +120,45 @@ final class DesktopModelFacts
     }
 
     /**
+     * The level a request without `output_config.effort` runs at, where the
+     * gateway chooses it: on the OpenAI Responses route that is the cheapest
+     * tier of the model's family, whatever default the catalog row names for
+     * the chat. Anthropic and Gemini get no level from the gateway and decide
+     * themselves, so there is none to name for them.
+     *
+     * @param list<string> $levels
+     */
+    private static function effortDefault(Model $model, array $levels): ?string
+    {
+        if ('openai' !== ModelCatalog::normalizeProvider($model->getService())) {
+            return null;
+        }
+
+        $lowest = OpenAiMessagesTranslator::lowestResponsesEffort($model->getProviderId());
+
+        return null !== $lowest && \in_array($lowest, $levels, true) ? $lowest : null;
+    }
+
+    /**
+     * The row's own description, or the one the catalog seeds into its JSON:
+     * a seeded row has no description column.
+     */
+    private static function description(Model $model): ?string
+    {
+        $description = trim((string) $model->getDescription());
+        if ('' !== $description) {
+            return $description;
+        }
+
+        $seeded = $model->getJson()['description'] ?? null;
+        if (!\is_string($seeded) || '' === trim($seeded)) {
+            return null;
+        }
+
+        return trim($seeded);
+    }
+
+    /**
      * Where the model processes data. The row's own `meta.jurisdiction` wins
      * over the provider's flag, because one provider can host in several
      * places.
@@ -123,9 +167,10 @@ final class DesktopModelFacts
      */
     private static function place(Model $model): array
     {
-        $branding = ProviderCatalog::builtIn()->find(ModelCatalog::normalizeProvider($model->getService()))?->branding;
+        $descriptor = ProviderCatalog::builtIn()->find(ModelCatalog::normalizeProvider($model->getService()));
+        $branding = $descriptor?->branding;
         $place = [];
-        if (true === $branding?->local) {
+        if (null !== $descriptor && self::runsOnTheOperatorsMachines($descriptor)) {
             $place['local'] = true;
         }
 
@@ -157,6 +202,17 @@ final class DesktopModelFacts
         }
 
         return $place;
+    }
+
+    /**
+     * A provider drawn as local runs on the operator's own machines, with one
+     * exception: an endpoint of the registry is any host an administrator
+     * entered, a public one included. Such a model is local only when its
+     * row says so (`meta.jurisdiction`).
+     */
+    private static function runsOnTheOperatorsMachines(ProviderDescriptor $descriptor): bool
+    {
+        return $descriptor->branding->local && ProviderKeyStoreKind::EndpointRegistry !== $descriptor->key?->store;
     }
 
     /**
