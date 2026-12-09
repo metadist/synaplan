@@ -702,6 +702,16 @@ jobs:
     name: Publish Transcriber Manifest
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # One run at a time may move a release tag of this image. Two pushes to
+    # main seconds apart otherwise publish side by side, and the verification
+    # of one reads the tag the other just wrote. The queue is per ref, so a
+    # version tag never waits behind main. GitHub keeps a single waiting job
+    # per group: a third run that arrives meanwhile cancels the waiting one.
+    # This image carries no revision label, so the lock is all it gets: the
+    # runs publish one after the other, in the order they arrive.
+    concurrency:
+      group: publish-transcriber-manifest-${{ github.ref }}
+      cancel-in-progress: false
     needs: [change-scope, transcriber-sidecar, transcriber-push-amd64, transcriber-push-arm64]
     if: >-
       always() &&
@@ -2613,6 +2623,14 @@ jobs:
     name: Publish Multi-Arch Manifest
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # One run at a time may move a release tag of this image. Two pushes to
+    # main seconds apart otherwise publish side by side, and the verification
+    # of one reads the tag the other just wrote. The queue is per ref, so a
+    # version tag never waits behind main. GitHub keeps a single waiting job
+    # per group: a third run that arrives meanwhile cancels the waiting one.
+    concurrency:
+      group: publish-manifest-${{ github.ref }}
+      cancel-in-progress: false
     # Joins the tested amd64 image and the native arm64 build under the release
     # tags. This is the only job that moves a release tag, and it is also the
     # one that proves the result: the verification below refuses any tag that
@@ -2696,8 +2714,25 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # A lock orders the runs by arrival, not by commit. An older commit that
+      # arrives last must not turn `latest` back to itself.
+      - name: Leave latest alone when a newer commit already holds it
+        id: newer
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+        run: |
+          set -euo pipefail
+          superseded="$(scripts/release-tag-superseded.sh "$LATEST_IMAGE" "$GITHUB_SHA")"
+          echo "superseded=${superseded}" >> "$GITHUB_OUTPUT"
+          if [ "$superseded" = true ]; then
+            echo "::notice::${LATEST_IMAGE} is already built from a newer commit than ${GITHUB_SHA}; this run does not move it."
+          fi
+
       - name: Publish multi-arch manifest
         id: release
+        if: steps.newer.outputs.superseded != 'true'
         env:
           AMD64_REF: ${{ needs.docker-push-amd64.outputs.ref }}
           TESTED_AMD64_DIGEST: ${{ needs.docker-push-amd64.outputs.digest }}
@@ -2737,6 +2772,7 @@ jobs:
           echo "digest=${manifest_digest}" >> "$GITHUB_OUTPUT"
 
       - name: Verify manifest and platforms
+        if: steps.newer.outputs.superseded != 'true'
         env:
           IMAGE_DIGEST: ${{ steps.release.outputs.digest }}
           IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
