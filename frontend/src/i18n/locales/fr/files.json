@@ -174,7 +174,6 @@
     "tabSearch": "Recherche",
     "tabVectors": "Vecteurs",
     "intro": "Les fichiers marqués recherchables par l’IA peuvent servir dans les chats et les agents.",
-    "introCta": "Ajouter des fichiers à vos sources…",
     "useInChat": "Utiliser dans le chat",
     "startedChatWithFolder": "Nouvelle discussion démarrée avec {folder}.",
     "startChatFailed": "Impossible de démarrer une nouvelle discussion. Rien n'a été ouvert.",
