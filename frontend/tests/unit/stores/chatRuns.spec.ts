@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   fetchChatRun: vi.fn(),
   fetchChatRunEvents: vi.fn(),
   fetchChatRunMarks: vi.fn(),
+  fetchChatRunSteps: vi.fn(),
   stopChatRun: vi.fn(),
 }))
 vi.mock('@/services/api/chatRunApi', () => api)
@@ -59,11 +60,23 @@ describe('chat runs store', () => {
       event: 'plan.updated',
       items: [{ text: 'Search', state: 'in_progress' }],
     })
-    runs.ingestStream('local-1', 7, { run_id: RUN, event: 'tool.call', tool: 'web_search' })
+    runs.ingestStream('local-1', 7, {
+      run_id: RUN,
+      event: 'tool.result',
+      seq: 4,
+      tool: 'web_search',
+      args: '{"query": "weather"}',
+      result: 'Sunny',
+      ms: 1200,
+    })
+    runs.ingestStream('local-1', 7, { run_id: RUN, event: 'thought', seq: 2, ms: 4000, text: '' })
 
     const card = runs.forMessage('local-1', null)
     expect(card?.plan).toEqual([{ text: 'Search', state: 'in_progress' }])
-    expect(card?.activity).toEqual({ kind: 'tool', tool: 'web_search' })
+    expect(card?.trail.map((step) => [step.seq, step.kind])).toEqual([
+      [2, 'thought'],
+      [4, 'tool'],
+    ])
     expect(runs.working.has(7)).toBe(true)
     expect(runs.forMessage('local-2', null)).toBeNull()
   })
@@ -124,12 +137,17 @@ describe('chat runs store', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(api.fetchChatRunEvents).toHaveBeenLastCalledWith(RUN, 0)
     expect(runs.cards[RUN].plan).toEqual([{ text: 'Search', state: 'done' }])
+    expect(runs.cards[RUN].trail).toEqual([
+      { kind: 'plan', seq: 2, items: [{ text: 'Search', state: 'done' }] },
+    ])
+    expect(runs.cards[RUN].trailComplete).toBe(false)
 
     await vi.advanceTimersByTimeAsync(2000)
     expect(api.fetchChatRunEvents).toHaveBeenLastCalledWith(RUN, 3)
     expect(runs.cards[RUN].status).toBe('stopped')
     expect(runs.cards[RUN].steps).toBe(3)
     expect(runs.cards[RUN].finishedAt).toBe(1_800_000_090_000)
+    expect(runs.cards[RUN].trailComplete).toBe(true)
     expect(runs.working.has(7)).toBe(false)
     expect(history.loadMessages).toHaveBeenCalledWith(7, 0, 50, true)
 
@@ -196,6 +214,80 @@ describe('chat runs store', () => {
 
     await runs.stop(RUN)
     expect(api.stopChatRun).not.toHaveBeenCalled()
+  })
+
+  it('reads the kept steps of a finished run once', async () => {
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view({ status: 'completed', finishedAt: 1_800_000_066 })])
+    api.fetchChatRunSteps.mockResolvedValue({
+      status: 'completed',
+      steps: [
+        { seq: 3, event: 'said', data: { step: 1, text: 'I will look that up.' }, at: 1 },
+        {
+          seq: 5,
+          event: 'tool.result',
+          data: { tool: 'web_fetch', args: '{}', result: 'ok' },
+          at: 2,
+        },
+        { seq: 9, event: 'run.ended', data: { status: 'completed' }, at: 3 },
+      ],
+    })
+    const runs = useChatRunsStore()
+    await runs.openChat(7)
+
+    await Promise.all([runs.loadSteps(RUN), runs.loadSteps(RUN)])
+    await runs.loadSteps(RUN)
+
+    expect(api.fetchChatRunSteps).toHaveBeenCalledTimes(1)
+    expect(runs.cards[RUN].trail.map((step) => step.kind)).toEqual(['said', 'tool'])
+    expect(runs.cards[RUN].trailComplete).toBe(true)
+  })
+
+  it('does not read kept steps while the run still works', async () => {
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view()])
+    const runs = useChatRunsStore()
+    await runs.openChat(7)
+
+    await runs.loadSteps(RUN)
+
+    expect(api.fetchChatRunSteps).not.toHaveBeenCalled()
+    expect(runs.workingIn(7)?.id).toBe(RUN)
+    expect(runs.workingIn(8)).toBeNull()
+    expect(runs.workingIn(null)).toBeNull()
+  })
+
+  it('reads the first steps of a run a stream joined late, and only once', async () => {
+    signIn()
+    api.fetchChatRunEvents.mockResolvedValue({
+      status: 'running',
+      events: [
+        { seq: 1, event: 'run.started', data: { chat_id: 7 } },
+        { seq: 2, event: 'said', data: { step: 1, text: 'I will look.' } },
+      ],
+    })
+    const runs = useChatRunsStore()
+    runs.ingestStream('local-1', 7, {
+      run_id: RUN,
+      event: 'tool.result',
+      seq: 5,
+      tool: 'web_search',
+    })
+
+    await runs.catchUp(RUN)
+    await runs.catchUp(RUN)
+
+    expect(api.fetchChatRunEvents).toHaveBeenCalledTimes(1)
+    expect(runs.cards[RUN].trail.map((step) => step.seq)).toEqual([2, 5])
+  })
+
+  it('reads nothing again for a run this page saw start', async () => {
+    const runs = useChatRunsStore()
+    runs.ingestStream('local-1', 7, { run_id: RUN, event: 'run.started', seq: 1, chat_id: 7 })
+
+    await runs.catchUp(RUN)
+
+    expect(api.fetchChatRunEvents).not.toHaveBeenCalled()
   })
 
   it('reads the marks of the sidebar', async () => {

@@ -4,12 +4,14 @@ import {
   GetChatRunEventsResponseSchema,
   GetChatRunListResponseSchema,
   GetChatRunShowResponseSchema,
+  GetChatRunStepsResponseSchema,
   PostChatRunStopResponseSchema,
 } from '@/generated/api-schemas'
 import { httpClient } from './httpClient'
 
 export type ChatRunView = z.infer<typeof GetChatRunShowResponseSchema>
 export type ChatRunEventsView = z.infer<typeof GetChatRunEventsResponseSchema>
+export type ChatRunStepsView = z.infer<typeof GetChatRunStepsResponseSchema>
 export type ChatRunMarks = z.infer<typeof GetChatRunActiveResponseSchema>
 
 const path = (id: string): string => `/api/v1/runs/${encodeURIComponent(id)}`
@@ -33,6 +35,11 @@ export async function fetchChatRunEvents(id: string, after: number): Promise<Cha
     params: { after: String(after) },
     schema: GetChatRunEventsResponseSchema,
   })
+}
+
+/** The steps a run kept: what it thought, said and called. They outlive the event log. */
+export async function fetchChatRunSteps(id: string): Promise<ChatRunStepsView> {
+  return httpClient(`${path(id)}/steps`, { schema: GetChatRunStepsResponseSchema })
 }
 
 /** Asks a run to stop. What it wrote stays. */

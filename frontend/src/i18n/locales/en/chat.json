@@ -85,21 +85,19 @@
     "run": {
       "working": "Working",
       "needsYou": "Waiting for you",
-      "stop": "Stop",
-      "stopping": "Stopping…",
       "stopFailed": "The run could not be stopped. Try again.",
       "summarized": "Conversation summarized",
       "plan": "Plan",
-      "noPlan": "There is no plan to show for this run.",
-      "steps": "Steps: {count}",
       "planState": {
         "pending": "To do",
         "in_progress": "In progress",
         "done": "Done"
       },
-      "duration": {
+      "took": {
+        "short": "briefly",
         "seconds": "{count} s",
-        "minutes": "{count} min"
+        "minutes": "{count} min",
+        "minutesSeconds": "{minutes} min {seconds} s"
       },
       "end": {
         "completed": "Worked {duration}",
@@ -107,21 +105,29 @@
         "budget_used": "Monthly budget used up after {duration}",
         "failed": "Ended early after {duration}"
       },
-      "activity": {
-        "thinking": "Thinking",
-        "wrapUp": "Writing the result",
-        "web_search": "Searching the web",
-        "web_fetch": "Reading a page",
-        "knowledge_search": "Searching your files",
-        "read_document": "Reading a file",
-        "list_files": "Looking through your files",
-        "analyze_image": "Looking at an image",
-        "code_execution": "Running code",
-        "conversation_search": "Searching this chat",
-        "update_plan": "Updating the plan",
-        "ask_user": "Preparing a question",
-        "tool": "Using a tool"
-      }
+      "thought": "Thought {duration}",
+      "explored": "Explored",
+      "did": {
+        "web_search": "Searched the web",
+        "web_fetch": "Read page",
+        "knowledge_search": "Searched your files",
+        "read_document": "Read file",
+        "list_files": "Looked through your files",
+        "conversation_search": "Searched this chat",
+        "tool_search": "Looked for tools",
+        "tool": "Ran"
+      },
+      "count": {
+        "search": "{count} search | {count} searches",
+        "page": "{count} page | {count} pages",
+        "file": "{count} file | {count} files",
+        "app": "{count} tool | {count} tools"
+      },
+      "input": "Input",
+      "result": "Result",
+      "noResult": "Nothing came back.",
+      "truncated": "Shortened: only the start is shown.",
+      "failed": "failed"
     },
     "listOrigin": {
       "web": "Chat",

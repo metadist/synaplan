@@ -85,21 +85,19 @@
     "run": {
       "working": "Çalışıyor",
       "needsYou": "Seni bekliyor",
-      "stop": "Durdur",
-      "stopping": "Durduruluyor…",
       "stopFailed": "Çalışma durdurulamadı. Tekrar dene.",
       "summarized": "Sohbet özetlendi",
       "plan": "Plan",
-      "noPlan": "Bu çalışma için gösterilecek bir plan yok.",
-      "steps": "Adım: {count}",
       "planState": {
         "pending": "Yapılacak",
         "in_progress": "Sürüyor",
         "done": "Bitti"
       },
-      "duration": {
+      "took": {
+        "short": "kısa süre",
         "seconds": "{count} sn",
-        "minutes": "{count} dk"
+        "minutes": "{count} dk",
+        "minutesSeconds": "{minutes} dk {seconds} sn"
       },
       "end": {
         "completed": "{duration} çalıştı",
@@ -107,21 +105,29 @@
         "budget_used": "Aylık bütçe {duration} sonra doldu",
         "failed": "{duration} sonra erken bitti"
       },
-      "activity": {
-        "thinking": "Düşünüyor",
-        "wrapUp": "Sonucu yazıyor",
-        "web_search": "Web'de arıyor",
-        "web_fetch": "Bir sayfa okuyor",
-        "knowledge_search": "Dosyalarında arıyor",
-        "read_document": "Bir dosya okuyor",
-        "list_files": "Dosyalarına bakıyor",
-        "analyze_image": "Bir görsele bakıyor",
-        "code_execution": "Kod çalıştırıyor",
-        "conversation_search": "Bu sohbette arıyor",
-        "update_plan": "Planı güncelliyor",
-        "ask_user": "Bir soru hazırlıyor",
-        "tool": "Bir araç kullanıyor"
-      }
+      "thought": "{duration} düşündü",
+      "explored": "İncelendi:",
+      "did": {
+        "web_search": "Web arandı:",
+        "web_fetch": "Sayfa okundu:",
+        "knowledge_search": "Dosyaların arandı:",
+        "read_document": "Dosya okundu:",
+        "list_files": "Dosyalarına bakıldı",
+        "conversation_search": "Bu sohbet arandı:",
+        "tool_search": "Araç arandı:",
+        "tool": "Çalıştırıldı:"
+      },
+      "count": {
+        "search": "{count} arama | {count} arama",
+        "page": "{count} sayfa | {count} sayfa",
+        "file": "{count} dosya | {count} dosya",
+        "app": "{count} araç | {count} araç"
+      },
+      "input": "Girdi",
+      "result": "Sonuç",
+      "noResult": "Hiçbir şey dönmedi.",
+      "truncated": "Kısaltıldı: yalnızca başı gösteriliyor.",
+      "failed": "başarısız"
     },
     "listOrigin": {
       "web": "Chat",
