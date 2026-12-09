@@ -224,8 +224,8 @@ final class ChatPromptBlocks
     /**
      * How the person's memory changes, for a turn that queues the memory job
      * (#3370). A separate step saves and updates after the answer, and a
-     * delete waits for the person: the streamed web chat asks them to
-     * confirm, every other channel leaves it to Memories in the web app.
+     * delete waits for the person: the web chat asks them to confirm, every
+     * other channel leaves it to Memories in the web app.
      */
     public static function memoryChangeNote(bool $confirmsDeleteInChat): string
     {

@@ -55,8 +55,8 @@ use Psr\Log\NullLogger;
  * #3370: memories change after the answer, in a separate step, and a delete
  * waits for the person. A turn that queues the memory job tells the model
  * so, also when no memory was loaded for it; a turn that queues none says
- * nothing about it. Only the streamed web chat confirms a delete in the
- * chat, so only there does the model point to that confirmation.
+ * nothing about it. Only the web chat confirms a delete in the chat,
+ * streamed or not, so only there does the model point to that confirmation.
  */
 final class ChatMemoryChangeNoteTest extends TestCase
 {
@@ -109,6 +109,32 @@ final class ChatMemoryChangeNoteTest extends TestCase
         self::assertStringContainsString('under Memories in the Synaplan web app', $system);
         self::assertStringNotContainsString('Synaplan asks them to confirm', $system);
         self::assertCount(1, array_filter($this->queued));
+    }
+
+    public function testABufferedWebTurnPointsToTheConfirmationToo(): void
+    {
+        $this->handler(withMemory: true)->handle($this->prompt('WEB'), [], self::classification());
+
+        self::assertStringContainsString(ChatPromptBlocks::memoryChangeNote(true), $this->lastSystemPrompt());
+        self::assertCount(1, array_filter($this->queued));
+    }
+
+    public function testAStreamedWhatsAppTurnPointsToMemoriesInTheWebApp(): void
+    {
+        $this->handler(withMemory: true)->handleStream($this->prompt('WHATSAPP'), [], self::classification(), static function (): void {
+        });
+
+        $system = $this->lastSystemPrompt();
+        self::assertStringContainsString(ChatPromptBlocks::memoryChangeNote(false), $system);
+        self::assertStringNotContainsString('Synaplan asks them to confirm', $system);
+        self::assertCount(1, array_filter($this->queued));
+    }
+
+    public function testALiveVoiceQuestionPointsToMemoriesInTheWebApp(): void
+    {
+        $this->handler(withMemory: true)->handle($this->prompt('WEB'), [], self::classification(), null, ['source' => 'live_voice']);
+
+        self::assertStringContainsString(ChatPromptBlocks::memoryChangeNote(false), $this->lastSystemPrompt());
     }
 
     public function testMemoriesSwitchedOffCarryNoNote(): void

@@ -63,7 +63,7 @@ final readonly class ChatSystemPromptAssembler
      */
     public function forBufferedTurn(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): ChatSystemPrompt
     {
-        ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback, false);
+        ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback);
         $languageDirective = self::languageDirective($turn->language());
         $prompt .= $languageDirective.$this->situation($turn, $options);
         if ($turn->isLiveVoice()) {
@@ -91,7 +91,7 @@ final readonly class ChatSystemPromptAssembler
      */
     public function forStreamedTurn(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): ChatSystemPrompt
     {
-        ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback, true);
+        ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback);
         $languageDirective = self::languageDirective($turn->language());
         $prompt .= $languageDirective;
         if (!empty($options['is_continuation'])) {
@@ -149,14 +149,11 @@ final readonly class ChatSystemPromptAssembler
      * inside the memory window. It changes only when the window slides, so
      * it stays in the system role with the rest of the stable prompt.
      *
-     * Only the streamed web chat shows the dialog that confirms a memory
-     * delete, so only there may the model point the person to it.
-     *
      * @param array<string, mixed> $options
      *
      * @return array{prompt: string, docs: list<array{slug: string, title: string, url: string}>}
      */
-    private function opening(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback, bool $confirmsDeleteInChat): array
+    private function opening(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): array
     {
         $decorated = $this->sections->decorateSelfAware($this->basePrompt($turn), $turn->topic(), $turn->message, $turn->classification, $options, $progressCallback, $model->modelId);
         $prompt = $this->documents->withPdfExportHint($decorated['prompt'], $turn->topic());
@@ -170,7 +167,7 @@ final readonly class ChatSystemPromptAssembler
         if (ProjectMemoryWall::REASON === ($turn->personal->memories['requestDisableContext']['reason'] ?? null)) {
             $prompt .= ChatPromptBlocks::projectMemoryNote();
         } elseif ($this->memoryJob->queues($turn->message, $turn->personal->memories, $options)) {
-            $prompt .= ChatPromptBlocks::memoryChangeNote($confirmsDeleteInChat);
+            $prompt .= ChatPromptBlocks::memoryChangeNote($turn->confirmsMemoryDeleteInChat());
         }
 
         $conversationSummary = $options['conversation_summary'] ?? '';
