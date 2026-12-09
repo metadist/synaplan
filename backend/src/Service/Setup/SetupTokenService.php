@@ -15,6 +15,10 @@ use App\Repository\ConfigRepository;
  * while setup is still required; `php bin/console app:setup:token` prints a
  * new one on demand. Only the SHA-256 of the token is stored, and the row is
  * removed once the first administrator exists.
+ *
+ * A deployment may supply the token itself in SETUP_TOKEN
+ * ({@see ProvidedSetupToken}). That token is then the only one that works: a
+ * token printed earlier no longer matches, and no new one is printed.
  */
 final readonly class SetupTokenService
 {
@@ -27,7 +31,21 @@ final readonly class SetupTokenService
 
     public function __construct(
         private ConfigRepository $configRepository,
+        private ProvidedSetupToken $providedToken,
     ) {
+    }
+
+    public function source(): SetupTokenSource
+    {
+        return $this->providedToken->isUsable() ? SetupTokenSource::Environment : SetupTokenSource::Log;
+    }
+
+    /**
+     * True when SETUP_TOKEN holds a value that is too short to be used.
+     */
+    public function isProvidedTokenRejected(): bool
+    {
+        return $this->providedToken->isSet() && !$this->providedToken->isUsable();
     }
 
     /**
@@ -56,10 +74,15 @@ final readonly class SetupTokenService
     }
 
     /**
-     * False for a wrong token and when no token has been issued at all.
+     * False for a wrong token and when no token has been issued at all. With a
+     * usable SETUP_TOKEN only that token matches.
      */
     public function matches(#[\SensitiveParameter] string $candidate): bool
     {
+        if ($this->providedToken->isUsable()) {
+            return $this->providedToken->matches($candidate);
+        }
+
         $stored = $this->configRepository->getValue(
             SetupConstants::OWNER_ID,
             SetupConstants::CONFIG_GROUP,
@@ -84,10 +107,8 @@ final readonly class SetupTokenService
     /**
      * Case, spaces and dashes do not matter, so a hand-typed token works.
      */
-    private function hash(string $token): string
+    private function hash(#[\SensitiveParameter] string $token): string
     {
-        $normalized = preg_replace('/[^A-Z0-9]/', '', strtoupper($token));
-
-        return hash('sha256', is_string($normalized) ? $normalized : '');
+        return hash('sha256', ProvidedSetupToken::normalize($token));
     }
 }
