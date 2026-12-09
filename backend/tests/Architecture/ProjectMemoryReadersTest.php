@@ -61,6 +61,7 @@ final class ProjectMemoryReadersTest extends TestCase
         // Write path of a turn: every extraction is built in one place and checked again by the worker.
         'src/Service/Memory/PendingMemoryExtraction.php' => 'src/Service/Memory/PendingMemoryExtraction.php',
         'src/Service/Message/Handler/ChatHandler.php' => 'src/Service/Memory/PendingMemoryExtraction.php',
+        'src/Service/Message/Chat/ChatSystemPromptAssembler.php' => 'src/Service/Memory/PendingMemoryExtraction.php',
         'src/Service/Message/Handler/Media/MediaTurnMemory.php' => 'src/Service/Memory/PendingMemoryExtraction.php',
         'src/Service/Memory/MemoryExtractionDispatcher.php' => 'src/Service/Memory/PendingMemoryExtraction.php',
         'src/Service/Chat/Stream/StreamTurnFinisher.php' => 'src/Service/Memory/PendingMemoryExtraction.php',

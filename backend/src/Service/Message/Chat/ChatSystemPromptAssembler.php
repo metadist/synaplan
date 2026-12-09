@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Message\Chat;
 
 use App\Service\Document\ChatDocumentOutput;
+use App\Service\Memory\PendingMemoryExtraction;
 use App\Service\Project\ProjectMemoryWall;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Prompt\ChatPromptBlocks;
@@ -19,8 +20,8 @@ use Psr\Log\LoggerInterface;
  *
  * The system prompt holds what stays put for the whole conversation: the
  * assistant or topic prompt with its platform hints, the project's
- * instructions, the rolling conversation summary, the language, the mode
- * rules and the person's country. It is byte-identical from turn to turn,
+ * instructions, how the person's memory changes, the rolling conversation
+ * summary, the language, the mode rules and the person's country. It is byte-identical from turn to turn,
  * so a provider cache keeps it and the thread behind it.
  *
  * The turn context holds what the system looked up for this one message:
@@ -51,6 +52,7 @@ final readonly class ChatSystemPromptAssembler
         private ChatDocumentOutput $documents,
         private ChatMessageAssembler $messages,
         private LoggerInterface $logger,
+        private PendingMemoryExtraction $memoryJob,
     ) {
     }
 
@@ -61,7 +63,7 @@ final readonly class ChatSystemPromptAssembler
      */
     public function forBufferedTurn(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): ChatSystemPrompt
     {
-        ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback);
+        ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback, false);
         $languageDirective = self::languageDirective($turn->language());
         $prompt .= $languageDirective.$this->situation($turn, $options);
         if ($turn->isLiveVoice()) {
@@ -89,7 +91,7 @@ final readonly class ChatSystemPromptAssembler
      */
     public function forStreamedTurn(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): ChatSystemPrompt
     {
-        ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback);
+        ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback, true);
         $languageDirective = self::languageDirective($turn->language());
         $prompt .= $languageDirective;
         if (!empty($options['is_continuation'])) {
@@ -139,19 +141,22 @@ final readonly class ChatSystemPromptAssembler
 
     /**
      * The sections every channel starts with, in this order: the assistant
-     * or topic prompt, platform hints, the project's instructions and the
-     * conversation summary.
+     * or topic prompt, platform hints, the project's instructions, how the
+     * person's memory changes and the conversation summary.
      *
      * The summary condenses the older turns of a long thread, so the topic
      * and the person's position survive while the verbatim thread stays
      * inside the memory window. It changes only when the window slides, so
      * it stays in the system role with the rest of the stable prompt.
      *
+     * Only the streamed web chat shows the dialog that confirms a memory
+     * delete, so only there may the model point the person to it.
+     *
      * @param array<string, mixed> $options
      *
      * @return array{prompt: string, docs: list<array{slug: string, title: string, url: string}>}
      */
-    private function opening(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): array
+    private function opening(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback, bool $confirmsDeleteInChat): array
     {
         $decorated = $this->sections->decorateSelfAware($this->basePrompt($turn), $turn->topic(), $turn->message, $turn->classification, $options, $progressCallback, $model->modelId);
         $prompt = $this->documents->withPdfExportHint($decorated['prompt'], $turn->topic());
@@ -164,6 +169,8 @@ final readonly class ChatSystemPromptAssembler
 
         if (ProjectMemoryWall::REASON === ($turn->personal->memories['requestDisableContext']['reason'] ?? null)) {
             $prompt .= ChatPromptBlocks::projectMemoryNote();
+        } elseif ($this->memoryJob->queues($turn->message, $turn->personal->memories, $options)) {
+            $prompt .= ChatPromptBlocks::memoryChangeNote($confirmsDeleteInChat);
         }
 
         $conversationSummary = $options['conversation_summary'] ?? '';
