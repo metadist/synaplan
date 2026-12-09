@@ -122,9 +122,8 @@ share means in money.
 | `cost_limit` | rule above | `budget_used` |
 | `payer_empty` | the rule above, with what the payer has left as the smaller amount (a budget already used up ends the run without a call, `budget_used`) | `budget_used` |
 | `circling` | §1.4, second trigger | `completed` |
-| `answer_now` | the person pressed "Answer now" | `completed` |
 
-The reason is stored in `BRUNS.BLEDGER.wrapup`. "Stop" is not a wrap-up: it
+There is no `answer_now` wrap-up for a chat run (§0 #171). The reason is stored in `BRUNS.BLEDGER.wrapup`. "Stop" is not a wrap-up: it
 is the kernel's cancel; the text written so far stays.
 
 "Keep going" is `POST /api/v1/runs` with `continueFrom = {uuid}`. The new

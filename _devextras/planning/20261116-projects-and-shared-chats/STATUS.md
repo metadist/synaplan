@@ -36,6 +36,7 @@ to them.
 | PJ52 | merged | #3514, #3516 | The Files tab: drop anywhere, groups, preview. Gates G30 and G32. #3516 fixed the tab bar on phones. See "2026-12-07 — PJ52" below. |
 | "Web page" out of "Create with AI" | merged | #3531 | Owner's word, 2026-12-08: the entry goes for now, because the chat makes no web page as a file. It comes back with the made `.html` file (`03` line 1187). See "2026-12-08 — Web page entry" below. |
 | Loop first | plan | — | Owner, 2026-12-09: lane B before PJ53; PJ76–PJ79 are new. See "2026-12-09 — The loop comes first" below. |
+| No "Answer now" on the loop | plan | — | Owner, 2026-12-09: §0 #171. PJ8 is three pull requests (run API, card, "Keep going"); J-PJ-4 is the circling wrap-up since #170. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
