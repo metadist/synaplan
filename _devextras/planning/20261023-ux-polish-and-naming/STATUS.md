@@ -9,6 +9,7 @@ and a CI run are entries here, not chat messages.
 | ---- | ---- | ------------ | ----- | ----- |
 | 2026-10-23 | UP0 | — | written, not committed | plan, visual check, naming map |
 | 2026-10-23 | §0 | — | ticked | owner interview: D1–D15 all as proposed (D1 option A — "agent"); UP1 and UP6 start now, beside rows 21 and 22 |
+| 2026-12-09 | UP4 | the UP4 pull request | in review | The file list rows carry `group_label` and the folder list `label` (OpenAPI `FileListItem`, `FileListPage`, `FileGroupList`), from `KnowledgeFolderLabels` with one query per owner kind per page: `TASKPROMPT:agent:{slug}` takes the agent's name, `TASKPROMPT:{topic}` the widget's when exactly one widget answers with it and the topic's description otherwise, `WIDGET:{id}` the widget's; an owner that is gone gives null and the screen says "Folder". D13 said null for plain folders too; a folder a person named keeps its own name as its label instead, so `group_label ?? "Folder"` holds everywhere. The Library tiles, file links, heading, breadcrumb, upload target, move menu and the chat's knowledge picker show names; the topic editor titles a topic by its description and says "Linked to: {name}" and "{n} passages"; purposes in plain words and "Email"; `files.introCta` was unused and is gone. Five locales |
 
 ## Baselines
 
@@ -27,6 +28,32 @@ Taken on `main` at `a9f75713b`. Commands in
 | 2026-10-23 | Contrast failures after settle, 13 pages | light 8, dark 4, OLED 2 (all chips, badges, the budget bar, one key badge) |
 
 ## Walks
+
+### 2026-12-09 — J-UP-6 (UP4)
+
+Dev stack on `main` `3f2e81f04` plus the UP4 branch, `admin@synaplan.com`,
+headless Chromium 1440 × 900 and 320 × 760, video attached to the UP4 pull
+request. The walk creates a topic, a widget that answers with it and one file
+in the topic's folder, and deletes all three at the end. **Before** is the
+same walk against `main`'s frontend.
+
+1. Library: the folder tile, the file's folder link and the open folder's
+   heading read the widget's name; no `TASKPROMPT:` text on the page. The
+   folder opens 1.7 s after the page shows (findability, ten seconds).
+   **Before:** tile, link and heading read `TASKPROMPT:walk-folder-…`.
+2. AI settings → Topics: the list and the editor title name the topic by its
+   description. **Before:** "(custom) walk-folder-… - Questions at the front
+   desk …". The knowledge tab counts passages ("0 passages"). **Before:**
+   "0 chunks · Currently linked to: default" — the lowercase `default` the
+   backend sends slipped past the check for `DEFAULT`.
+3. AI settings → Default models: "Choosing a topic", "Making files
+   searchable", "Reading documents". Apps: the category reads "Email".
+4. 320 px: the folder link truncates and keeps the widget's name in its
+   title; no sideways scroll.
+
+15 checks, none failed (before: 13 failed). The dev stack does not vectorize
+the walk's upload, so "Linked to: {name}" and "1 passage" are proven in
+`folder-names.spec.ts` on the test stack, from a second topic's knowledge tab.
 
 ### 2026-10-23 — visual check (UP0)
 
