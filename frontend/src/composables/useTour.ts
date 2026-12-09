@@ -1,5 +1,5 @@
 import { ref, readonly } from 'vue'
-import { driver, type DriveStep, type PopoverDOM } from 'driver.js'
+import { driver, type DriveStep, type Driver, type PopoverDOM } from 'driver.js'
 import 'driver.js/dist/driver.css'
 import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -15,6 +15,7 @@ const LATER_TARGET_WAIT_MS = 1500
 
 const seen = ref<string[]>([])
 const activeTour = ref<string | null>(null)
+let activeDriver: Driver | null = null
 let loadedFor: 'guest' | number | null = null
 let loading: Promise<void> | null = null
 
@@ -191,6 +192,7 @@ function startTour(id: string): boolean {
 
   const finish = (): void => {
     activeTour.value = null
+    activeDriver = null
     void markSeen(id)
   }
 
@@ -235,8 +237,23 @@ function startTour(id: string): boolean {
       instance.destroy()
     },
   })
+  activeDriver = instance
   instance.drive()
   return true
+}
+
+/**
+ * Closes the running tour as the close button does. Leaving the tour's page
+ * ends it: its highlight would point at nothing and keep the next page dimmed.
+ */
+function endActiveTour(): void {
+  const instance = activeDriver
+  const id = activeTour.value
+  if (!instance || !id) return
+  activeTour.value = null
+  activeDriver = null
+  void markSeen(id)
+  instance.destroy()
 }
 
 /**
@@ -285,6 +302,7 @@ export function useTour() {
     seen: readonly(seen),
     activeTour: readonly(activeTour),
     startTour,
+    endActiveTour,
     maybeAutoStart,
     hasTour,
     markSeen,

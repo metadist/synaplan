@@ -89,6 +89,25 @@ describe('useTour', () => {
     lastConfig?.onDestroyStarted?.()
   })
 
+  it('ends the running tour as the close button does, so another can start', () => {
+    useTour().startTour('demo')
+
+    useTour().endActiveTour()
+
+    expect(destroySpy).toHaveBeenCalledOnce()
+    expect(useTour().activeTour.value).toBeNull()
+    expect(JSON.parse(localStorage.getItem('synaplan.toursSeen') ?? '[]')).toEqual(['demo'])
+    expect(useTour().startTour('demo')).toBe(true)
+    lastConfig?.onDestroyStarted?.()
+  })
+
+  it('does nothing when asked to end a tour that is not running', () => {
+    useTour().endActiveTour()
+
+    expect(destroySpy).not.toHaveBeenCalled()
+    expect(localStorage.getItem('synaplan.toursSeen')).toBeNull()
+  })
+
   it('refuses an unknown tour', () => {
     expect(useTour().startTour('nope')).toBe(false)
     expect(useTour().hasTour('nope')).toBe(false)
