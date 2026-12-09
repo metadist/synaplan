@@ -12,7 +12,7 @@ services:
   # the Prosody module out of the subtitles image (so it always matches the
   # image) and writes Synaplan's part of the Jicofo, web and nginx config.
   synaplan-files:
-    image: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6@sha256:294d40280b236262cdaa523f6575a23e8d03f57be1b848425f5e93fd5b972377}
+    image: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6@sha256:24968a2cb6dd1398a96d2159fe2ec0850f63737adbc45c0b13e8e59aae0dd08d}
     user: "0:0"
     entrypoint: ["sh", "/kit/files.sh"]
     restart: "no"
@@ -33,7 +33,7 @@ services:
   # The subtitles service. Jitsi's bridge streams each speaker to it; it sends
   # the sound to Synaplan and the lines back into the meeting.
   synaplan-transcriber:
-    image: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6@sha256:294d40280b236262cdaa523f6575a23e8d03f57be1b848425f5e93fd5b972377}
+    image: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6@sha256:24968a2cb6dd1398a96d2159fe2ec0850f63737adbc45c0b13e8e59aae0dd08d}
     restart: ${RESTART_POLICY:-unless-stopped}
     environment:
       TRANSCRIBER_MODE: jitsi
