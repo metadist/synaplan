@@ -6,6 +6,9 @@ namespace App\Controller;
 
 use App\DTO\ChatRun;
 use App\Entity\User;
+use App\Service\Chat\Loop\ChatLoopOff;
+use App\Service\Chat\Loop\ChatRunContinuation;
+use App\Service\Chat\Loop\ChatRunNotContinuable;
 use App\Service\Chat\Loop\ChatRunView;
 use App\Service\Run\RunNotFound;
 use Nelmio\ApiDocBundle\Attribute\Model;
@@ -19,7 +22,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
  * A chat run by its id: where it stands, its events, the steps it keeps, Stop,
- * and which chats work or wait. Only the person who started a run gets it.
+ * "Keep going", and which chats work or wait. Only the person who started a
+ * run gets it.
  */
 #[Route('/api/v1/runs')]
 #[OA\Tag(name: 'Chat')]
@@ -29,6 +33,7 @@ final class ChatRunController extends AbstractController
 
     public function __construct(
         private readonly ChatRunView $view,
+        private readonly ChatRunContinuation $continuation,
     ) {
     }
 
@@ -53,6 +58,41 @@ final class ChatRunController extends AbstractController
         }
 
         return $this->json(['runs' => $this->view->ofChat($chatId, (int) $user->getId())]);
+    }
+
+    #[Route('', name: 'chat_run_continue', methods: ['POST'])]
+    #[OA\Post(path: '/api/v1/runs', summary: 'Keep going: start a run that goes on where an ended one stopped', description: 'The new run starts from the notes, the plan and the transcript of the ended run, writes into the same chat message below what is already there, and has a cost limit of its own. Only a run that was stopped, was interrupted or gave up can go on, once, and only while its answer is still the last one in the chat.', security: [['Bearer' => []]], tags: ['Chat'])]
+    #[OA\RequestBody(required: true, content: new OA\JsonContent(
+        required: ['continueFrom'],
+        properties: [new OA\Property(property: 'continueFrom', type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$', example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', description: 'The id of the ended run')],
+        type: 'object'
+    ))]
+    #[OA\Response(response: 201, description: 'The run that goes on', content: new OA\JsonContent(ref: new Model(type: ChatRun::class)))]
+    #[OA\Response(response: 400, description: 'continueFrom is missing or not a run id')]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 404, description: 'No such run of the caller')]
+    #[OA\Response(response: 409, description: 'The run cannot go on: it still works, ended with an answer or on the budget, was continued already, is too old, or the chat moved on', content: new OA\JsonContent(
+        required: ['error'],
+        properties: [new OA\Property(property: 'error', type: 'string', example: 'This answer cannot be continued any more. Send a new message instead.')],
+        type: 'object'
+    ))]
+    public function continue(Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (!$user instanceof User) {
+            return $this->unauthorized();
+        }
+        $from = $request->getPayload()->get('continueFrom');
+        if (!\is_string($from) || 1 !== preg_match('/^'.self::ID.'$/D', $from)) {
+            return $this->json(['error' => 'continueFrom is required'], Response::HTTP_BAD_REQUEST);
+        }
+        $callerId = (int) $user->getId();
+        try {
+            return $this->json($this->view->show($this->continuation->open($from, $callerId), $callerId), Response::HTTP_CREATED);
+        } catch (RunNotFound) {
+            return $this->json(['error' => 'Run not found'], Response::HTTP_NOT_FOUND);
+        } catch (ChatRunNotContinuable|ChatLoopOff $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
+        }
     }
 
     #[Route('/active', name: 'chat_run_active', methods: ['GET'])]

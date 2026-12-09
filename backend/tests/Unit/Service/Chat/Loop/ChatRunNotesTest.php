@@ -10,14 +10,13 @@ use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunModelFailed;
 use App\Service\Chat\Loop\ChatRunNotes;
 use App\Service\Chat\Loop\ChatRunReply;
-use App\Service\Chat\Loop\ChatRunWrapUp;
 use App\Service\Chat\Loop\TranscriptCompactor;
 
 /**
  * Notes and compaction of a long run (03 §1.5): the older part of the
  * transcript becomes notes, a fact survives two compactions, the IDs the run
- * saw stay usable, notes never hold image data, and a failed compaction ends
- * in a wrap-up, not in an error.
+ * saw stay usable, notes never hold image data, and a failed compaction
+ * drops the older steps and the run goes on.
  */
 final class ChatRunNotesTest extends ChatLoopCase
 {
@@ -118,41 +117,69 @@ final class ChatRunNotesTest extends ChatLoopCase
         self::assertNull(ChatRunNotes::read('notes'));
     }
 
-    public function testAFailedCompactionEndsInAWrapUp(): void
+    public function testAFailedCompactionDropsTheOlderStepsAndTheRunGoesOn(): void
     {
         $this->tools->echo = true;
         $model = $this->compacting(new CompactingChatRunModel(
-            new ScriptedChatRunModel(...$this->working('a', 16)),
+            new ScriptedChatRunModel(...[...$this->working('a', 16), ScriptedChatRunModel::says('The hob costs 749 euros.')]),
             [new ChatRunModelFailed('down')],
         ));
         $state = $this->open();
 
-        $this->drain(40);
+        $this->drain(60);
 
         $stored = $this->stored($state->runId);
-        self::assertSame(ChatRunEnd::ContextFull, $stored->end);
-        self::assertStringStartsWith(ChatRunWrapUp::opening(ChatRunEnd::ContextFull, 'de')."\n\nReading more.", (string) $stored->answer);
-        self::assertContains(ChatRunEvents::WRAP_UP, $this->eventNames($state->runId));
-        self::assertSame(0, $stored->compactions);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertSame('The hob costs 749 euros.', $stored->answer);
+        self::assertNotContains(ChatRunEvents::WRAP_UP, $this->eventNames($state->runId));
+        self::assertGreaterThanOrEqual(1, $stored->compactions);
+        self::assertNull($stored->notes, 'No notes were written, so none are claimed.');
+        // The question stays word for word, the oldest steps are gone, and the model was told so.
+        self::assertSame(['role' => 'user', 'content' => 'What changed in the release?'], $stored->messages[0]);
+        self::assertLessThan(16, \count(array_filter($stored->messages, static fn (array $m): bool => 'assistant' === $m['role'])));
+        self::assertContains(TranscriptCompactor::DROPPED, array_column($stored->messages, 'content'));
         $calls = $model->work->calls;
-        self::assertSame([], $calls[\count($calls) - 1]['tools']);
-        self::assertSame(ChatRunWrapUp::instruction(ChatRunEnd::ContextFull), $calls[\count($calls) - 1]['messages'][\count($calls[\count($calls) - 1]['messages']) - 1]['content']);
+        self::assertNotSame([], $calls[\count($calls) - 1]['tools'], 'The run kept its tools: it did not wrap up.');
     }
 
-    public function testNotesThatAreNotJsonOrHaveNoGoalFailTheCompaction(): void
+    public function testNotesAlreadyWrittenSurviveALaterDrop(): void
+    {
+        $this->tools->echo = true;
+        $this->compacting(new CompactingChatRunModel(
+            new ScriptedChatRunModel(...[...$this->working('a', 24), ScriptedChatRunModel::says('The hob costs 749 euros.')]),
+            [
+                $this->notes(['goal' => 'Find the price of the hob.', 'facts' => [['text' => self::FACT, 'ref' => 'message 10']]]),
+                new ChatRunModelFailed('down'),
+            ],
+        ));
+        $state = $this->open();
+
+        $this->drain(80);
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertGreaterThanOrEqual(2, $stored->compactions);
+        self::assertNotNull($stored->notes);
+        self::assertSame(self::FACT, $stored->notes->facts[0]['text']);
+    }
+
+    public function testNotesThatAreNotJsonOrHaveNoGoalAreNotKept(): void
     {
         foreach (['Here are the notes: the hob is 749.', '{"goal": "x"', '{"plan": []}'] as $answer) {
             $this->setUp();
             $this->tools->echo = true;
             $this->compacting(new CompactingChatRunModel(
-                new ScriptedChatRunModel(...$this->working('a', 16)),
+                new ScriptedChatRunModel(...[...$this->working('a', 16), ScriptedChatRunModel::says('Done.')]),
                 [new ChatRunReply($answer, [], 1_000)],
             ));
             $state = $this->open();
 
-            $this->drain(40);
+            $this->drain(60);
 
-            self::assertSame(ChatRunEnd::ContextFull, $this->stored($state->runId)->end, $answer);
+            $stored = $this->stored($state->runId);
+            self::assertSame(ChatRunEnd::Answered, $stored->end, $answer);
+            self::assertNull($stored->notes, $answer);
+            self::assertContains(TranscriptCompactor::DROPPED, array_column($stored->messages, 'content'), $answer);
         }
     }
 

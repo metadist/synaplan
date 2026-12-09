@@ -1,0 +1,316 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service\Chat\Loop;
+
+use App\Entity\Message;
+use App\Entity\Run;
+use App\Repository\ConfigRepository;
+use App\Repository\MessageRepository;
+use App\Repository\RunRepository;
+use App\Service\Chat\Loop\ChatLoopConfig;
+use App\Service\Chat\Loop\ChatLoopTools;
+use App\Service\Chat\Loop\ChatRunContinuation;
+use App\Service\Chat\Loop\ChatRunDelivery;
+use App\Service\Chat\Loop\ChatRunEnd;
+use App\Service\Chat\Loop\ChatRunEvents;
+use App\Service\Chat\Loop\ChatRunModelFailed;
+use App\Service\Chat\Loop\ChatRunNotContinuable;
+use App\Service\Chat\Loop\ChatRunNotes;
+use App\Service\Chat\Loop\ChatRunRecords;
+use App\Service\Chat\Loop\ChatRunStarter;
+use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Chat\Loop\ChatRunStep;
+use App\Service\Chat\Loop\MessengerChatRunUnitBus;
+use App\Service\Run\RunCheckpointStore;
+use App\Service\Run\RunIds;
+use App\Service\Run\RunNotFound;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+
+/**
+ * "Keep going": a run that was stopped, was interrupted or gave up goes on
+ * in a new run that starts from its transcript, notes and plan and writes
+ * below what the chat message already holds. Only its starter may ask, once,
+ * and only while the answer is still the end of the chat.
+ */
+final class ChatRunContinuationTest extends ChatLoopCase
+{
+    private const REPLY_ID = 31;
+    private const STRANGER_ID = 8;
+
+    /** @var array<string, Run> */
+    private array $rows = [];
+
+    /** @var array<string, string> what the reply message carries */
+    private array $meta = [];
+    private string $replyStatus = 'complete';
+    private bool $newerMessage = false;
+
+    public function testKeepGoingStartsANewRunFromWhereTheOldOneStopped(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Read the release notes', 'state' => 'in_progress']]]),
+            ScriptedChatRunModel::calls('web_search', ['query' => 'release notes']),
+            new ChatRunModelFailed('down'),
+            new ChatRunModelFailed('down'),
+            ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Read the release notes', 'state' => 'done']]]),
+            ScriptedChatRunModel::says('All done.'),
+            ScriptedChatRunModel::calls(ChatLoopTools::FINISH, ['result' => 'The login was fixed in 4.2.', 'outcome' => 'done']),
+        ));
+        $old = $this->ended('I will read the release notes.');
+        self::assertSame(ChatRunEnd::ModelFailed, $old->end);
+
+        $newId = $this->continuation()->open($old->runId, self::USER_ID);
+
+        self::assertNotSame($old->runId, $newId);
+        $new = $this->stored($newId);
+        self::assertFalse($new->isTerminal());
+        self::assertSame([0, 0], [$new->costMicro, $new->steps], 'The new run has a limit of its own.');
+        self::assertSame(self::REPLY_ID, $new->replyMessageId);
+        self::assertSame($old->plan, $new->plan);
+        self::assertSame('Find what changed.', $new->notes?->goal);
+        self::assertSame('I will read the release notes.', $new->said);
+        self::assertSame($old->head, $new->head);
+        self::assertSame(ChatRunContinuation::INSTRUCTION, $new->messages[\count($new->messages) - 1]['content']);
+        self::assertSame($newId, $this->meta[ChatRunDelivery::META], 'The message names the run that works on it now.');
+        self::assertSame('processing', $this->replyStatus);
+        self::assertSame([ChatRunEvents::STARTED, ChatRunEvents::PLAN], $this->eventNames($newId));
+        self::assertSame(self::USER_ID, $this->rows[$newId]->getStartedBy());
+
+        $this->drain(40);
+
+        $done = $this->stored($newId);
+        self::assertSame(ChatRunEnd::Finished, $done->end);
+        // Below what the message already held: what the new run said, then its answer.
+        self::assertSame("I will read the release notes.\n\nAll done.\n\nThe login was fixed in 4.2.", ChatRunDelivery::text($done));
+        // The old transcript went along: the last call still sees the first search and its result.
+        $last = $model->calls[\count($model->calls) - 1]['messages'];
+        self::assertContains('web_search', array_column($last, 'name'));
+    }
+
+    public function testAnotherAccountFindsNoRunAndStartsNothing(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
+        $old = $this->ended();
+
+        try {
+            $this->continuation()->open($old->runId, self::STRANGER_ID);
+            self::fail('Another account continued the run.');
+        } catch (RunNotFound) {
+        }
+
+        self::assertCount(1, $this->rows);
+        self::assertSame($old->runId, $this->meta[ChatRunDelivery::META]);
+        self::assertSame([], $this->bus->queued);
+    }
+
+    public function testARunThatAnsweredCannotGoOn(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The login was fixed.')));
+        $old = $this->ended();
+        self::assertSame(ChatRunEnd::Answered, $old->end);
+
+        $this->refused($old->runId);
+    }
+
+    public function testARunThatStillWorksCannotGoOn(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $state = $this->working();
+
+        $this->refused($state->runId);
+    }
+
+    public function testItGoesOnOnlyOnce(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
+        $old = $this->ended();
+        $this->continuation()->open($old->runId, self::USER_ID);
+        $this->bus->queued = [];
+        $this->rows[array_key_last($this->rows)]->progress(Run::STATUS_COMPLETED, null, 1, 0, 'answered', 1);
+
+        $this->refused($old->runId);
+        self::assertCount(2, $this->rows);
+    }
+
+    public function testNotWhileAnotherRunWorksInTheChat(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
+        $old = $this->ended();
+        $busy = new Run(RunIds::newId($this->clock), Run::KIND_CHAT, self::USER_ID, ChatRunRecords::ORIGIN, 'Another question', 1);
+        $busy->setStartedBy(self::USER_ID);
+        $busy->setChatId(self::CHAT_ID);
+        $busy->progress(Run::STATUS_RUNNING, null, 0, 0, null, 1);
+        $this->rows[$busy->getUuid()] = $busy;
+
+        $this->refused($old->runId);
+    }
+
+    public function testNotAfterThePersonSentANewMessage(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
+        $old = $this->ended();
+        $this->newerMessage = true;
+
+        $this->refused($old->runId);
+    }
+
+    public function testNotAfterTheCheckpointIsGone(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
+        $old = $this->ended();
+        $this->clock->sleep(RunCheckpointStore::DEFAULT_RETENTION_HOURS * 3600 + 60);
+
+        $this->refused($old->runId);
+    }
+
+    public function testAStepWhoseToolCallsWereNotAllAnsweredIsLeftOut(): void
+    {
+        $state = new ChatRunState('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [
+            ['role' => 'user', 'content' => 'What changed?'],
+            ['role' => 'assistant', 'content' => '', 'tool_calls' => [['id' => 'a', 'type' => 'function', 'function' => ['name' => 'web_search', 'arguments' => '{}']]]],
+            ['role' => 'tool', 'tool_call_id' => 'a', 'name' => 'web_search', 'content' => 'Three links.'],
+            ['role' => 'assistant', 'content' => 'Two more.', 'tool_calls' => [
+                ['id' => 'b', 'type' => 'function', 'function' => ['name' => 'web_search', 'arguments' => '{}']],
+                ['id' => 'c', 'type' => 'function', 'function' => ['name' => 'web_search', 'arguments' => '{}']],
+            ]],
+            ['role' => 'tool', 'tool_call_id' => 'b', 'name' => 'web_search', 'content' => 'One link.'],
+        ], 1);
+        $state->head = 1;
+        $state->finish(ChatRunEnd::StoppedByUser);
+
+        $transcript = ChatRunContinuation::transcript($state);
+
+        self::assertSame(['user', 'assistant', 'tool', 'user'], array_column($transcript, 'role'));
+        self::assertSame(ChatRunContinuation::INSTRUCTION, $transcript[3]['content']);
+    }
+
+    public function testARunThatGaveUpIsToldToTryDifferentlyAndKeepsItsAnswer(): void
+    {
+        $state = new ChatRunState('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [
+            ['role' => 'user', 'content' => 'What changed?'],
+        ], 1);
+        $state->head = 1;
+        $state->said = 'Looking.';
+        $state->finish(ChatRunEnd::Circling, 'I was going in circles. So far: nothing.');
+
+        $transcript = ChatRunContinuation::transcript($state);
+
+        self::assertSame(['role' => 'assistant', 'content' => 'I was going in circles. So far: nothing.'], $transcript[1]);
+        self::assertSame(ChatRunContinuation::INSTRUCTION.ChatRunContinuation::DIFFERENTLY, $transcript[2]['content']);
+        self::assertSame("Looking.\n\nI was going in circles. So far: nothing.", ChatRunDelivery::kept($state));
+    }
+
+    public function testAnInterruptedRunKeepsWhatItSaidWithoutTheSentenceForWhyItEnded(): void
+    {
+        $state = new ChatRunState('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [], 1);
+        $state->said = 'Looking.';
+        $state->finish(ChatRunEnd::WorkerLost);
+
+        self::assertSame('Looking.', ChatRunDelivery::kept($state));
+        self::assertNotSame('Looking.', ChatRunDelivery::text($state));
+    }
+
+    public function testTheButtonIsOfferedOnlyForEndsThatCanGoOnAndWhileTheCheckpointIsKept(): void
+    {
+        $now = 1_000_000;
+        foreach (['stopped_by_user', 'worker_lost', 'model_failed', 'circling', 'no_progress', 'context_full'] as $reason) {
+            self::assertTrue(ChatRunContinuation::offered($reason, $now - 60, true, $now), $reason);
+        }
+        foreach (['answered', 'finished', 'finish_fallback', 'cost_limit', 'payer_empty', 'budget_used', 'loop_off', 'account_gone', 'chat_gone', null, 'nonsense'] as $reason) {
+            self::assertFalse(ChatRunContinuation::offered($reason, $now - 60, true, $now), (string) $reason);
+        }
+        self::assertFalse(ChatRunContinuation::offered('stopped_by_user', $now - 60, false, $now), 'Without its message there is nothing to go on in.');
+        self::assertFalse(ChatRunContinuation::offered('stopped_by_user', null, true, $now));
+        self::assertFalse(ChatRunContinuation::offered('stopped_by_user', $now - RunCheckpointStore::DEFAULT_RETENTION_HOURS * 3600, true, $now), 'The checkpoint is gone.');
+    }
+
+    private function refused(string $runId): void
+    {
+        $before = \count($this->rows);
+        try {
+            $this->continuation()->open($runId, self::USER_ID);
+            self::fail('The run went on.');
+        } catch (ChatRunNotContinuable) {
+        }
+        self::assertCount($before, $this->rows, 'A refused request starts no run.');
+    }
+
+    /** A run with a reply message, drained until it ended. */
+    private function ended(string $said = ''): ChatRunState
+    {
+        $state = $this->working($said);
+        $this->drain(40);
+
+        return $this->stored($state->runId);
+    }
+
+    private function working(string $said = ''): ChatRunState
+    {
+        $state = new ChatRunState(RunIds::newId($this->clock), self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [['role' => 'user', 'content' => 'What changed?']], $this->clock->now()->getTimestamp());
+        $state->head = 1;
+        $state->replyMessageId = self::REPLY_ID;
+        $state->said = $said;
+        $state->notes = new ChatRunNotes('Find what changed.');
+        $this->store->runs()->open($state);
+        $this->bus->dispatch($state->runId, ChatRunStep::UNIT, 1, 0);
+        $row = new Run($state->runId, Run::KIND_CHAT, self::USER_ID, ChatRunRecords::ORIGIN, 'What changed?', 1);
+        $row->setStartedBy(self::USER_ID);
+        $row->setChatId(self::CHAT_ID);
+        $row->progress(Run::STATUS_COMPLETED, null, 1, 0, null, 1);
+        $this->rows[$state->runId] = $row;
+        $this->meta[ChatRunDelivery::META] = $state->runId;
+
+        return $state;
+    }
+
+    private function continuation(): ChatRunContinuation
+    {
+        $runs = $this->createStub(RunRepository::class);
+        $runs->method('save')->willReturnCallback(function (Run $run): void {
+            $this->rows[$run->getUuid()] = $run;
+        });
+        $runs->method('findOneByUuid')->willReturnCallback(fn (string $id): ?Run => $this->rows[$id] ?? null);
+        $runs->method('chatsWithChatRunsIn')->willReturnCallback(function (int $userId, array $statuses): array {
+            $out = [];
+            foreach ($this->rows as $row) {
+                if ($row->getStartedBy() === $userId && \in_array($row->getStatus(), $statuses, true)) {
+                    $out[] = ['chatId' => (int) $row->getChatId(), 'status' => $row->getStatus()];
+                }
+            }
+
+            return $out;
+        });
+        $reply = $this->createStub(Message::class);
+        $reply->method('getId')->willReturn(self::REPLY_ID);
+        $reply->method('getChatId')->willReturn(self::CHAT_ID);
+        $reply->method('getUserId')->willReturn(self::USER_ID);
+        $reply->method('getDirection')->willReturn('OUT');
+        $reply->method('getMeta')->willReturnCallback(fn (string $key): ?string => $this->meta[$key] ?? null);
+        $reply->method('setMeta')->willReturnCallback(function (string $key, string $value) use ($reply): Message {
+            $this->meta[$key] = $value;
+
+            return $reply;
+        });
+        $reply->method('setStatus')->willReturnCallback(function (string $status) use ($reply): Message {
+            $this->replyStatus = $status;
+
+            return $reply;
+        });
+        $messages = $this->createStub(MessageRepository::class);
+        $messages->method('find')->willReturnCallback(static fn (mixed $id): ?Message => self::REPLY_ID === $id ? $reply : null);
+        $messages->method('hasInboundAfter')->willReturnCallback(fn (): bool => $this->newerMessage);
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (object $message): Envelope {
+            $this->bus->dispatch($message->runId(), $message->unit(), $message->seq(), 0);
+
+            return new Envelope($message);
+        });
+        $records = new ChatRunRecords($runs, $this->clock);
+        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), $records, $this->events, new ChatLoopConfig($this->createStub(ConfigRepository::class), '1'), $this->clock, $this->keys);
+
+        return new ChatRunContinuation($this->store, $records, $starter, $runs, $messages);
+    }
+}

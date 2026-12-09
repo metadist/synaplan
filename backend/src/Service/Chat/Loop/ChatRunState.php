@@ -78,6 +78,9 @@ final class ChatRunState implements RunState
      */
     public array $stall = ChatRunStallDetector::EMPTY;
 
+    /** The run gave itself its one fresh start ({@see ChatRunSecondTry}); the next dead end ends it. */
+    public bool $retried = false;
+
     /** Model calls that failed in a row; a call that answers clears it. */
     public int $modelFailures = 0;
 

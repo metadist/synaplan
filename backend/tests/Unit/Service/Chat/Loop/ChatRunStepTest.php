@@ -10,6 +10,7 @@ use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunModelFailed;
 use App\Service\Chat\Loop\ChatRunReply;
+use App\Service\Chat\Loop\ChatRunSecondTry;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatRunStep;
@@ -340,19 +341,39 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertSame('The short answer is yes.', $stored->answer);
     }
 
-    public function testAModelThatNeverMovesThePlanEndsAfterFiveNudges(): void
+    public function testAModelThatNeverMovesThePlanGetsOneFreshStartThenEnds(): void
     {
         $this->model(new ScriptedChatRunModel(
             ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Search', 'state' => 'pending']]]),
-            ...array_fill(0, 5, ScriptedChatRunModel::says('Thinking.')),
+            ...array_fill(0, 10, ScriptedChatRunModel::says('Thinking.')),
         ));
         $state = $this->open();
 
-        $this->drain();
+        $this->drain(40);
 
         $stored = $this->stored($state->runId);
         self::assertSame(ChatRunEnd::NoProgress, $stored->end);
-        self::assertSame(6, $stored->steps);
+        self::assertSame(11, $stored->steps);
+        self::assertTrue($stored->retried);
+        self::assertSame(1, \count(array_keys(array_column($stored->messages, 'content'), ChatRunSecondTry::NO_PROGRESS, true)));
+    }
+
+    public function testAfterItsFreshStartAModelThatWorksAgainFinishes(): void
+    {
+        $this->model(new ScriptedChatRunModel(...[
+            ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Search', 'state' => 'pending']]]),
+            ...array_fill(0, 5, ScriptedChatRunModel::says('Thinking.')),
+            ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Search', 'state' => 'done']]]),
+            ScriptedChatRunModel::says('All done.'),
+            ScriptedChatRunModel::calls(ChatLoopTools::FINISH, ['result' => 'The login was fixed.', 'outcome' => 'done']),
+        ]));
+        $state = $this->open();
+
+        $this->drain(40);
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Finished, $stored->end);
+        self::assertSame('The login was fixed.', $stored->answer);
     }
 
     public function testAFailedCallIsTriedOnceMoreWithoutRunningTheToolsAgain(): void
