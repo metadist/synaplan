@@ -9,6 +9,7 @@ and a CI run are entries here, not chat messages.
 | ---- | ---- | ------------ | ----- | ----- |
 | 2026-10-23 | UP0 | — | written, not committed | plan, visual check, naming map |
 | 2026-10-23 | §0 | — | ticked | owner interview: D1–D15 all as proposed (D1 option A — "agent"); UP1 and UP6 start now, beside rows 21 and 22 |
+| 2026-12-09 | UP2 | the UP2 pull request | in review | `--status-info-{muted,text}` in light and dark and `.status-pill` with five modifiers (D10), on the widget chips and session cards, Statistics (phone, plan status, both budget bars), the cost pills, Apps "Connected" / "Needs attention" and the System status state, version and tier badges. Brand counters (tab bar, "N models") take `--on-brand` ink; the red error texts and links in API keys and Desktop, which had no dark variant, use the house error copy; the watermark is 0.035 in dark and 0.025 under OLED (D15). Gates: `rawColorLedger.json` (D11, 526 uses in 101 files, house error copy not counted) and the `@ci` `contrast.spec.ts` (D12); the walk's audit moved to `frontend/tests/e2e/helpers/contrastAudit.ts` |
 
 ## Baselines
 
@@ -25,14 +26,53 @@ Taken on `main` at `a9f75713b`. Commands in
 | 2026-10-23 | English labels in Title Case | ~755 |
 | 2026-10-23 | English strings with "assistant(s)" / "agent(s)" | 189 / 26 |
 | 2026-10-23 | Contrast failures after settle, 13 pages | light 8, dark 4, OLED 2 (all chips, badges, the budget bar, one key badge) |
+| 2026-12-09 | Raw Tailwind status colours in `*.vue`, before / after UP2 | 801 in 160 files / 763 in 159 |
+| 2026-12-09 | The D11 ledger after UP2 (`*.vue` and `*.ts`, house error copy not counted) | 526 uses in 101 files |
+| 2026-12-09 | `--status-*-text` token uses, before / after UP2 | 103 / 121 |
+| 2026-12-09 | `text-red-600` without a `dark:` variant, before / after UP2 | 6 (one text, four `text-red-500` links, one checkbox) / 1 (the checkbox accent) |
+| 2026-12-09 | Contrast failures after settle, the six D12 pages and System status, before / after UP2 | light 18, dark 16, OLED 6 / 0, 0, 0 |
 
 ## Walks
+
+### 2026-12-09 — J-UP-3, contrast half (UP2)
+
+Dev stack on `main` `3f2e81f04` plus the UP2 branch, `admin@synaplan.com`,
+headless Chromium 1440 × 900, the audit of
+`frontend/tests/e2e/helpers/contrastAudit.ts` after every page settled. The
+walk reports itself as a normal browser so the watermark shows, marks every
+tour as seen, and creates one widget so the chips are on screen; it deletes
+the widget at the end. **Before** is the same walk against `main`'s sources.
+
+| Page | light | dark | OLED |
+| ---- | ----- | ---- | ---- |
+| Chat `/` | 0 | 0 | 0 |
+| Library `/files` | 0 | 0 | 0 |
+| AI settings `/ai/models` | 0 | 0 | 0 |
+| Apps `/apps` | 0 | 0 (before 1: the tab counter, 2.86) | 0 |
+| Chat widgets `/channels/widgets` | 0 (before 5: "Active" 2.91, "0 AI" 3.99, "0 Human" 2.52, "0 Waiting" 2.53, "0 Internal" 4.16) | 0 (before 1: "0 Internal" 4.47) | 0 |
+| Statistics `/statistics` | 0 (before 2: "No limit" 2.22, "Active" 3.20) | 0 (before 2: "No limit" 2.22, "No" 3.49) | 0 (before 2: "No limit" 2.22, "No" 4.16) |
+| System status `/admin/features`, categories open | 0 (before 11: "disabled" 2.54 ×7, info badges 3.68 ×3, "On" 3.30) | 0 (before 12: "N models" 2.86 ×8, info badges 2.54 ×3, "On" 1.74) | 0 (before 4: info badges 2.54 ×3, "On" 1.74) |
+
+Every page also reports one approximate row, the avatar initial "A" in the
+sidebar: its background is a gradient, so the audit assumes the page colour
+(`~`); the spec reports such rows and does not fail on them. Where the
+2026-10-23 walk measured the same chip (V3, V4), the before ratio matches it
+to the hundredth; the Apps tab counter and the System status badges are new
+on this list. On OLED the watermark over the Getting started card drops from
+a clear grey bird (0.06) to a faint one (0.025); dark is fainter too (0.035,
+was 0.06) and light is unchanged.
+
+Exit checks: the `@ci` spec fails on `main`'s sources in all three themes
+with the rows above and passes on the branch; the ledger spec fails on a
+deliberate `text-green-600` in a clean file, an extra raw shade in a listed
+file and one fewer in another (scratch edits, discarded).
 
 ### 2026-10-23 — visual check (UP0)
 
 Dev stack on `main` at `a9f75713b`, `admin@synaplan.com`, V2 design,
 English, Cursor browser with a 1440 × 900 viewport and 320 × 700 for
-overflow. The audit is [`walk/contrast-audit.js`](./walk/contrast-audit.js),
+overflow. The audit was `walk/contrast-audit.js` (since UP2
+[`frontend/tests/e2e/helpers/contrastAudit.ts`](../../../frontend/tests/e2e/helpers/contrastAudit.ts)),
 run in the page through CDP `Runtime.evaluate`.
 
 1. Signed in with **Continue as administrator**. Chat opened on the last
