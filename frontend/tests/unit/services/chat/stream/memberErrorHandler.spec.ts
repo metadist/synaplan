@@ -184,15 +184,13 @@ describe('member error handler', () => {
     )
   })
 
-  it('shows the Stop notice for a cancelled turn with no text yet', () => {
+  it('takes away the answer of a cancelled turn that wrote nothing, and says nothing', () => {
     const turn = fakeMemberTurn()
 
     memberErrorHandler({ status: 'error', error: 'Stream cancelled by user' }, turn)
 
-    expect(turn.history.updateStreamingMessage).toHaveBeenCalledWith(
-      'assistant-1',
-      'message.cancelledByUser'
-    )
+    expect(turn.history.updateStreamingMessage).not.toHaveBeenCalled()
+    expect(turn.history.removeMessage).toHaveBeenCalledWith('assistant-1')
     expect(turn.chats.clearLocalTurnFinished).toHaveBeenCalledWith(42)
   })
 

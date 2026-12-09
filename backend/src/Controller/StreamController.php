@@ -333,7 +333,7 @@ class StreamController extends AbstractController
             properties: [
                 new OA\Property(property: 'trackId', type: 'integer', example: 1234567890),
                 new OA\Property(property: 'chatId', type: 'integer', example: 123),
-                new OA\Property(property: 'content', type: 'string', example: 'Partial response\n\n_Cancelled by user_'),
+                new OA\Property(property: 'content', type: 'string', example: 'Partial response'),
             ]
         )
     )]
@@ -343,7 +343,7 @@ class StreamController extends AbstractController
         content: new OA\JsonContent(
             properties: [
                 new OA\Property(property: 'success', type: 'boolean', example: true),
-                new OA\Property(property: 'messageId', type: 'integer', example: 456),
+                new OA\Property(property: 'messageId', type: 'integer', nullable: true, example: 456, description: 'Null when the turn wrote nothing and no reply was stored'),
             ]
         )
     )]

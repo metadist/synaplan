@@ -1043,7 +1043,6 @@
         "audio": "El audio suele estar listo en pocos minutos."
       }
     },
-    "cancelledByUser": "⚠️ Cancelado por el usuario",
     "truncated": "Esta respuesta fue cortada porque el modelo alcanzó su límite de tokens.",
     "continueButton": "Continuar respuesta",
     "jsonViewer": {

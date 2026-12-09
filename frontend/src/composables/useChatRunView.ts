@@ -2,6 +2,7 @@ import { computed, type ComputedRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
 import { answerWithoutSaid } from '@/services/chat/run/runSteps'
+import { hasAnswerContent } from '@/services/chat/stoppedAnswer'
 import { useChatRunsStore } from '@/stores/chatRuns'
 import { useChatsStore } from '@/stores/chats'
 import type { Message, Part } from '@/stores/history'
@@ -16,12 +17,14 @@ interface Shown {
  * What the chat view needs from the runs of its chat: the answer without the
  * sentences its run wrote between steps (the step list above the answer shows
  * those), and Stop for a run that works. Stopping the run itself, with or
- * without a stream, keeps its answer the one answer of the turn.
+ * without a stream, keeps its answer the one answer of the turn. A stopped run
+ * adds no sentence of its own: one that had not answered yet shows no bubble.
  */
 export function useChatRunView(): {
   working: ComputedRef<boolean>
   stop: () => Promise<void>
   answerParts: (message: Message) => Part[]
+  stoppedSilent: (message: Message) => boolean
 } {
   const { t } = useI18n()
   const runs = useChatRunsStore()
@@ -65,5 +68,13 @@ export function useChatRunView(): {
     return parts
   }
 
-  return { working, stop, answerParts }
+  /** A run its person stopped before it answered: the line of its steps stands alone, with no bubble. */
+  function stoppedSilent(message: Message): boolean {
+    if (message.role !== 'assistant' || message.isStreaming === true) return false
+    if (message.errorReason || (message.files?.length ?? 0) > 0) return false
+    const card = runs.forMessage(message.id, message.backendMessageId)
+    return card !== null && card.status === 'stopped' && !hasAnswerContent(answerParts(message))
+  }
+
+  return { working, stop, answerParts, stoppedSilent }
 }

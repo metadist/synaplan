@@ -23,9 +23,7 @@ exports[`ChatView stream transcripts > Stop in the middle of an answer 1`] = `
       "modelLabel": "GPT Answer",
       "parts": [
         {
-          "content": "Once upon a time
-
-⚠️ Cancelled by user",
+          "content": "Once upon a time",
           "type": "text",
         },
       ],

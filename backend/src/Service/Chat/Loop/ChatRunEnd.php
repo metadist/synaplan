@@ -6,7 +6,8 @@ namespace App\Service\Chat\Loop;
 
 /**
  * Why a chat run ended, and the one true sentence the chat shows for it when
- * the run has no answer of its own to deliver.
+ * the run has no answer of its own to deliver. A run its person stopped says
+ * nothing more: it has no sentence.
  */
 enum ChatRunEnd: string
 {
@@ -52,13 +53,6 @@ enum ChatRunEnd: string
             'es' => 'Me detuve porque la conversación se hizo demasiado larga para seguir trabajando.',
             'fr' => 'Je me suis arrêté, car la conversation est devenue trop longue pour continuer.',
             'tr' => 'Konuşma çalışmaya devam edemeyeceğim kadar uzadığı için durdum.',
-        ],
-        'stopped_by_user' => [
-            'en' => 'Stopped. Nothing more was done after you stopped it.',
-            'de' => 'Gestoppt. Nach dem Stopp wurde nichts mehr getan.',
-            'es' => 'Detenido. No se hizo nada más después de detenerlo.',
-            'fr' => 'Arrêté. Rien de plus n\'a été fait après l\'arrêt.',
-            'tr' => 'Durduruldu. Durdurduktan sonra başka bir şey yapılmadı.',
         ],
         'loop_off' => [
             'en' => 'Stopped: an administrator turned off long chat runs.',

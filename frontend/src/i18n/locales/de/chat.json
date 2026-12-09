@@ -1036,7 +1036,6 @@
         "audio": "Audio ist meist innerhalb weniger Minuten fertig."
       }
     },
-    "cancelledByUser": "⚠️ Vom Benutzer abgebrochen",
     "truncated": "Diese Antwort wurde abgeschnitten, weil das Modell sein Token-Limit erreicht hat.",
     "continueButton": "Antwort fortsetzen",
     "jsonViewer": {

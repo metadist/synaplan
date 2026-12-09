@@ -231,7 +231,15 @@
                 liveStageRows && !liveStageRows.has(message.id) ? 'max-md:hidden' : 'contents'
               "
             >
+              <RunStoppedRow
+                v-if="stoppedSilent(message)"
+                :message-id="message.id"
+                :stored-message-id="message.backendMessageId"
+                :chat-id="chatsStore.activeChatId"
+                :provider="message.provider"
+              />
               <ChatMessage
+                v-else
                 :role="message.role"
                 :parts="answerParts(message)"
                 :timestamp="message.timestamp"
@@ -756,7 +764,9 @@ import { useApprovalsStore } from '@/stores/approvals'
 import { placeApprovals } from '@/utils/approvalPlacement'
 import { useRealtimeStore } from '@/stores/realtime'
 import RunSteps from '@/components/chat/run/RunSteps.vue'
+import RunStoppedRow from '@/components/chat/run/RunStoppedRow.vue'
 import { useChatRunView } from '@/composables/useChatRunView'
+import { hasAnswerContent } from '@/services/chat/stoppedAnswer'
 import ApprovalCard from '@/components/chat/ApprovalCard.vue'
 import ConversationFilesBar from '@/components/chat/ConversationFilesBar.vue'
 import { useConversationFiles } from '@/composables/useConversationFiles'
@@ -957,7 +967,7 @@ const isDragging = ref(false)
 const dragCounter = ref(0)
 const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
-const { working: runWorking, stop: stopRun, answerParts } = useChatRunView()
+const { working: runWorking, stop: stopRun, answerParts, stoppedSilent } = useChatRunView()
 const chatRunsStore = useChatRunsStore()
 const sharedConversationLocked = computed(() =>
   isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
@@ -3509,46 +3519,20 @@ const handleUserStop = async () => {
   processingStatus.value = ''
   processingMetadata.value = {}
 
-  // Finish any streaming message and add cancellation notice
+  // Finish any streaming message
   const streamingMessage = historyStore.messages.find((m) => m.isStreaming)
   if (streamingMessage) {
     // Remove any TTS loading indicators (voice reply was in progress when cancelled)
     streamingMessage.parts = streamingMessage.parts.filter((p) => p.type !== 'tts_loading')
 
-    const cancelMessage = t('message.cancelledByUser')
-
-    // Collect the current content for saving to backend
-    let finalContent: string
-
-    // Add cancellation message if there's no content yet
-    if (
-      streamingMessage.parts.length === 0 ||
-      (streamingMessage.parts.length === 1 && streamingMessage.parts[0].content === '')
-    ) {
-      historyStore.updateStreamingMessage(streamingMessage.id, cancelMessage)
-      finalContent = cancelMessage
-    } else {
-      // Collect existing text content
-      finalContent = streamingMessage.parts
-        .filter((p) => p.type === 'text')
-        .map((p) => p.content || '')
-        .join('\n\n')
-
-      // Append cancellation notice to existing content
-      const lastPart = streamingMessage.parts[streamingMessage.parts.length - 1]
-      if (lastPart && lastPart.type === 'text') {
-        lastPart.content += `\n\n${cancelMessage}`
-      } else {
-        streamingMessage.parts.push({
-          type: 'text',
-          content: `\n\n${cancelMessage}`,
-        })
-      }
-
-      finalContent += `\n\n${cancelMessage}`
-    }
+    // Stop adds nothing: what was written stays, an answer that wrote nothing goes.
+    const finalContent = streamingMessage.parts
+      .filter((p) => p.type === 'text')
+      .map((p) => p.content || '')
+      .join('\n\n')
 
     historyStore.finishStreamingMessage(streamingMessage.id)
+    if (!hasAnswerContent(streamingMessage.parts)) historyStore.removeMessage(streamingMessage.id)
 
     // Save the cancelled message to backend so it persists after refresh
     // CRITICAL: Use the ORIGINAL chatId where stream was started, NOT the current active chat!
@@ -3559,8 +3543,7 @@ const handleUserStop = async () => {
 
     if (isGuestMode.value) {
       // Guests can't persist messages via the auth-guarded /save-cancelled
-      // endpoint (issue #1037). The cancellation notice is already shown
-      // locally above, so we simply skip the backend save.
+      // endpoint (issue #1037), so the backend save is skipped.
     } else if (incognitoStore.active) {
       // Incognito: nothing may be persisted — the partial answer stays only
       // in the in-memory transcript.

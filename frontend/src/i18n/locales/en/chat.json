@@ -1038,7 +1038,6 @@
         "audio": "Audio usually finishes within a few minutes."
       }
     },
-    "cancelledByUser": "⚠️ Cancelled by user",
     "truncated": "This response was cut short because the model reached its token limit.",
     "continueButton": "Continue response",
     "jsonViewer": {

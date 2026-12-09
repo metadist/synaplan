@@ -1038,7 +1038,6 @@
         "audio": "L’audio se termine généralement en quelques minutes."
       }
     },
-    "cancelledByUser": "⚠️ Annulé par l’utilisateur",
     "truncated": "Cette réponse a été interrompue car le modèle a atteint sa limite de jetons.",
     "continueButton": "Continuer la réponse",
     "jsonViewer": {
