@@ -447,6 +447,22 @@ images, no tools) and Muse Glimmer 30B (tools, images, reasoning stays on).
 The same key also reaches global providers; those are not seeded. Create a
 key at [llmtr.com](https://llmtr.com/). Docs: [llmtr.com/docs/en](https://llmtr.com/docs/en/).
 
+### TensorX (EU)
+
+```bash
+TENSORX_API_KEY=your_key_here
+```
+
+OpenAI-compatible chat at `https://api.tensorx.ai/v1`, hosted in the EU.
+TensorX says it keeps no prompt data. A key allows 60 requests per minute and
+2,000,000 tokens per minute, so a busy install should not point its sort
+model here. The key is checked against `GET /v1/models`, which lists the
+models only with a valid key. Prices come from TensorX's own list, not from
+LiteLLM. The catalog has no TensorX rows yet: after the key is saved the
+provider is listed under Providers & keys and offers no models until its rows
+ship. Create a key at [app.tensorx.ai](https://app.tensorx.ai). Docs:
+[docs.tensorx.ai](https://docs.tensorx.ai/).
+
 ### HuggingFace
 
 ```bash

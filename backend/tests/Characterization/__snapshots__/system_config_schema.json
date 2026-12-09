@@ -2003,6 +2003,16 @@
                 "tab": "channels",
                 "type": "url"
             },
+            "TENSORX_API_KEY": {
+                "default": "",
+                "description": "TensorX API key — models hosted in the EU (GLM, DeepSeek, Kimi, MiniMax, Qwen); TensorX says it keeps no prompt data. 60 requests per minute per key. Create it at https://app.tensorx.ai",
+                "managedBy": "ai-infrastructure",
+                "section": "cloud",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "THEHIVE_API_KEY": {
                 "default": "",
                 "description": "TheHive API key — Flux Schnell and SDXL image generation",
@@ -2259,6 +2269,7 @@
                             "HUGGINGFACE_API_KEY",
                             "SCALEWAY_API_KEY",
                             "LLMTR_API_KEY",
+                            "TENSORX_API_KEY",
                             "GOOGLE_VERTEX_ACCESS_TOKEN"
                         ],
                         "id": "cloud",
@@ -4005,6 +4016,12 @@
                 "isSet": false,
                 "value": ""
             },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "THEHIVE_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
@@ -5348,6 +5365,12 @@
             "TELEGRAM_WEBHOOK_BASE_URL": {
                 "isMasked": false,
                 "isSet": false,
+                "value": ""
+            },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
                 "value": ""
             },
             "THEHIVE_API_KEY": {
@@ -7633,6 +7656,16 @@
                 "tab": "channels",
                 "type": "url"
             },
+            "TENSORX_API_KEY": {
+                "default": "",
+                "description": "TensorX API key — models hosted in the EU (GLM, DeepSeek, Kimi, MiniMax, Qwen); TensorX says it keeps no prompt data. 60 requests per minute per key. Create it at https://app.tensorx.ai",
+                "managedBy": "ai-infrastructure",
+                "section": "cloud",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "THEHIVE_API_KEY": {
                 "default": "",
                 "description": "TheHive API key — Flux Schnell and SDXL image generation",
@@ -7889,6 +7922,7 @@
                             "HUGGINGFACE_API_KEY",
                             "SCALEWAY_API_KEY",
                             "LLMTR_API_KEY",
+                            "TENSORX_API_KEY",
                             "GOOGLE_VERTEX_ACCESS_TOKEN"
                         ],
                         "id": "cloud",
@@ -9739,6 +9773,12 @@
                 "isSet": false,
                 "value": ""
             },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "THEHIVE_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
@@ -10983,6 +11023,12 @@
             "TELEGRAM_WEBHOOK_BASE_URL": {
                 "isMasked": false,
                 "isSet": false,
+                "value": ""
+            },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
                 "value": ""
             },
             "THEHIVE_API_KEY": {
@@ -12247,6 +12293,12 @@
             "TELEGRAM_WEBHOOK_BASE_URL": {
                 "isMasked": false,
                 "isSet": false,
+                "value": ""
+            },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
                 "value": ""
             },
             "THEHIVE_API_KEY": {
@@ -13579,6 +13631,12 @@
                 "isSet": false,
                 "value": ""
             },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "THEHIVE_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
@@ -14907,6 +14965,12 @@
             "TELEGRAM_WEBHOOK_BASE_URL": {
                 "isMasked": false,
                 "isSet": false,
+                "value": ""
+            },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
                 "value": ""
             },
             "THEHIVE_API_KEY": {

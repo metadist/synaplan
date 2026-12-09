@@ -126,6 +126,12 @@ describe('Provider Flag Utility', () => {
     expect(getProviderIcon('LLMTR')).toBe('mdi:robot-outline')
   })
 
+  it('should return the EU flag for TensorX', () => {
+    expect(getProviderFlag('TensorX')).toBe('circle-flags:eu')
+    expect(getProviderFlag('tensorx')).toBe('circle-flags:eu')
+    expect(getProviderIcon('TensorX')).toBe('mdi:chip')
+  })
+
   it('should return the French flag for Scaleway', () => {
     expect(getProviderFlag('Scaleway')).toBe('circle-flags:fr')
     expect(getProviderFlag('scaleway')).toBe('circle-flags:fr')
