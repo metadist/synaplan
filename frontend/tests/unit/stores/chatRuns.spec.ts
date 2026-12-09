@@ -223,7 +223,12 @@ describe('chat runs store', () => {
       status: 'completed',
       steps: [
         { seq: 3, event: 'said', data: { step: 1, text: 'I will look that up.' }, at: 1 },
-        { seq: 5, event: 'tool.result', data: { tool: 'web_fetch', args: '{}', result: 'ok' }, at: 2 },
+        {
+          seq: 5,
+          event: 'tool.result',
+          data: { tool: 'web_fetch', args: '{}', result: 'ok' },
+          at: 2,
+        },
         { seq: 9, event: 'run.ended', data: { status: 'completed' }, at: 3 },
       ],
     })

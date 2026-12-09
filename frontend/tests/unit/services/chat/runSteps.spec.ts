@@ -66,7 +66,10 @@ describe('run steps from events', () => {
       kind: 'thought',
       text: 'Check the date.',
     })
-    expect(stepFrom(1, 'thought', { ms: 4200, text: '' })).toMatchObject({ kind: 'thought', ms: 4200 })
+    expect(stepFrom(1, 'thought', { ms: 4200, text: '' })).toMatchObject({
+      kind: 'thought',
+      ms: 4200,
+    })
   })
 
   it('keeps the steps in the order they happened and each one once', () => {
@@ -150,7 +153,10 @@ describe('the answer without what the run said between steps', () => {
 
   it('takes the sentences off the start', () => {
     expect(
-      answerWithoutSaid('I will search for it.\n\nNow I read the page.\n\nPHP 8.6 is current.', said)
+      answerWithoutSaid(
+        'I will search for it.\n\nNow I read the page.\n\nPHP 8.6 is current.',
+        said
+      )
     ).toBe('PHP 8.6 is current.')
   })
 

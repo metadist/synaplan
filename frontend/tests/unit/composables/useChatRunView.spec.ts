@@ -79,7 +79,9 @@ describe('the answer the chat shows for a run', () => {
     run('running').trail = [{ kind: 'said', seq: 2, text: 'I will look that up.' }]
     const { answerParts } = useChatRunView()
 
-    expect(answerParts(answer('I will look that up.'))).toEqual([{ type: 'code', content: 'echo 1' }])
+    expect(answerParts(answer('I will look that up.'))).toEqual([
+      { type: 'code', content: 'echo 1' },
+    ])
   })
 })
 
