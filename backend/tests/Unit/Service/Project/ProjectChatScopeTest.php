@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\Project;
 use App\Repository\ProjectRepository;
 use App\Service\Project\ProjectChatScope;
+use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
 use PHPUnit\Framework\TestCase;
@@ -23,6 +24,17 @@ final class ProjectChatScopeTest extends TestCase
         self::assertNotNull($context);
         self::assertSame('project:u-1', $context->groupKey);
         self::assertSame('Answer in French', $context->instructions);
+    }
+
+    public function testAProjectWithoutInstructionsStillSaysWhatItIs(): void
+    {
+        $project = new Project(7, 'Kitchen', 'u-1', 'project:u-1');
+        $chat = $this->chat(7, 5);
+        $context = $this->scope(true, $project, overviewFor: $chat)->forChat($chat);
+
+        self::assertNotNull($context);
+        self::assertNull($context->instructions);
+        self::assertSame('[overview of Kitchen]', $context->overview);
     }
 
     public function testFlagOffTreatsTheChatAsPlain(): void
@@ -59,7 +71,7 @@ final class ProjectChatScopeTest extends TestCase
         return $chat;
     }
 
-    private function scope(bool $enabled, ?Project $project, bool $allowed = true): ProjectChatScope
+    private function scope(bool $enabled, ?Project $project, bool $allowed = true, ?Chat $overviewFor = null): ProjectChatScope
     {
         $config = $this->createStub(ProjectsConfig::class);
         $config->method('isEnabled')->willReturn($enabled);
@@ -69,6 +81,14 @@ final class ProjectChatScopeTest extends TestCase
         $repo = $this->createStub(ProjectRepository::class);
         $repo->method('findById')->willReturn($project);
 
-        return new ProjectChatScope($config, $repo, $access);
+        if (null !== $overviewFor) {
+            $overview = $this->createMock(ProjectOverview::class);
+            $overview->expects(self::once())->method('block')->with($project, $overviewFor)->willReturn('[overview of Kitchen]');
+        } else {
+            $overview = $this->createStub(ProjectOverview::class);
+            $overview->method('block')->willReturn('');
+        }
+
+        return new ProjectChatScope($config, $repo, $access, $overview);
     }
 }

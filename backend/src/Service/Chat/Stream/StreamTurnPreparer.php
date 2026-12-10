@@ -461,6 +461,7 @@ final readonly class StreamTurnPreparer
         $processingOptions['rag_group_key'] = $project->groupKey;
         $processingOptions['project_instructions'] = $project->instructions;
         $processingOptions['project_name'] = $project->name;
+        $processingOptions['project_overview'] = $project->overview;
         $processingOptions[ProjectTurnContext::TURN_OPTION] = true;
 
         return $processingOptions;

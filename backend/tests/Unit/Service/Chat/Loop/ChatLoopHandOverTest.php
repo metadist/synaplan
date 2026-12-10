@@ -37,6 +37,7 @@ use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
 use App\Service\ModelConfigService;
 use App\Service\Project\ProjectChatScope;
+use App\Service\Project\ProjectOverviewBlock;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
@@ -169,6 +170,27 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertStringContainsString('metric', (string) $call->messages[0]['content'], 'the request itself still has the project');
         self::assertStringContainsString('The hob is 60 cm wide.', (string) $call->messages[1]['content'], 'the first call still has the sources');
         self::assertContains('knowledge_search', array_map(static fn (array $tool): string => $tool['function']['name'], $call->aiOptions['tools']));
+    }
+
+    public function testTheRunPromptCarriesTheProjectOverviewAsItIsAtEachUnit(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $atStart = ProjectOverviewBlock::render('Kitchen', null, 3, [], ['offer.pdf'], []);
+        $project = new ProjectTurnContext('grp_p1', 'Kitchen', null, $atStart);
+        $messages = [['role' => 'system', 'content' => 'You help.'.$atStart], ['role' => 'user', 'content' => 'What is this project?']];
+
+        $call = $this->turn('1', $project)->prepare($this->chatTurn(), $this->choice(), $messages, [], $this->options(['rag_group_key' => 'grp_p1', 'project_name' => 'Kitchen', 'project_instructions' => null, 'project_overview' => $atStart]));
+
+        self::assertNotNull($call);
+        self::assertSame('You help.', $call->basePrompt, 'the overview of the first call is not frozen into the run');
+        self::assertStringContainsString('Name: "Kitchen"', (string) $call->messages[0]['content'], 'the request itself knows the project without instructions');
+
+        $state = new ChatRunState('run-1', self::USER_ID, self::CHAT_ID, null, 'anthropic', 'm', 'en', (string) $call->basePrompt, [], 1);
+        $later = ProjectOverviewBlock::render('Kitchen', null, 4, [], ['plan.jpg'], []);
+        $system = ChatLoopPrompt::system($state, $this->scope(new ProjectTurnContext('grp_p1', 'Kitchen', null, $later)));
+        self::assertStringContainsString('Files: 4', $system);
+        self::assertStringNotContainsString('Instructions from the owner', $system);
+        self::assertStringNotContainsString(ProjectOverviewBlock::OPEN, ChatLoopPrompt::system($state, $this->scope()), 'a chat that left its project loses the block at the next unit');
     }
 
     public function testAToolCallHandsOverAndTheRunGoesOnFromThatAnswer(): void

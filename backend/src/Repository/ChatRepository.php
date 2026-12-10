@@ -97,6 +97,34 @@ class ChatRepository extends ServiceEntityRepository
     }
 
     /**
+     * The titles of the owner's latest chats in one project, the most
+     * recently changed first. Owner and project are both named, so a chat of
+     * another account or another project never comes back. Chats without a
+     * title are left out.
+     *
+     * @return list<string>
+     */
+    public function latestTitlesInProject(int $userId, int $projectId, ?int $exceptChatId, int $limit): array
+    {
+        $query = $this->createQueryBuilder('c')
+            ->select('c.title AS title')
+            ->where('c.userId = :user')
+            ->andWhere('c.projectId = :project')
+            ->andWhere('c.title IS NOT NULL')
+            ->andWhere("c.title <> ''")
+            ->orderBy('c.updatedAt', 'DESC')
+            ->addOrderBy('c.id', 'DESC')
+            ->setMaxResults($limit)
+            ->setParameter('user', $userId)
+            ->setParameter('project', $projectId);
+        if (null !== $exceptChatId) {
+            $query->andWhere('c.id <> :except')->setParameter('except', $exceptChatId);
+        }
+
+        return array_values(array_map(static fn (array $row): string => (string) $row['title'], $query->getQuery()->getArrayResult()));
+    }
+
+    /**
      * Chats for a page of share or audit rows, with messages already loaded
      * so display titles do not query once per chat.
      *
