@@ -15,19 +15,37 @@ export const SHARED_ANSWER_POLL_DELAYS_MS = [3_000, 5_000, 10_000, 20_000] as co
 export const SHARED_ANSWER_POLL_LIMIT_MS = 31 * 60 * 1000
 
 /**
+ * A read that has not finished by then is given up, so a request or a body
+ * that stalls cannot hold the page before {@link SHARED_ANSWER_POLL_LIMIT_MS}.
+ */
+export const SHARED_ANSWER_READ_TIMEOUT_MS = 15_000
+
+/** Settles with an error when `signal` aborts. */
+function whenAborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('Shared chat read gave up')), {
+      once: true,
+    })
+  })
+}
+
+/**
  * Reads a shared chat again while its answer is still being written, so the
  * reader sees the answer once it is done without reloading the page.
  *
  * `read` loads the chat into the page and says whether it is still answering.
- * A read that fails leaves the page as it is; the next one tries again.
+ * It gets a signal that aborts when the read takes longer than
+ * {@link SHARED_ANSWER_READ_TIMEOUT_MS} or the page goes away. A read that
+ * fails or is given up leaves the page as it is; the next one tries again.
  */
-export function useSharedAnswerPoll(read: () => Promise<boolean>) {
+export function useSharedAnswerPoll(read: (signal: AbortSignal) => Promise<boolean>) {
   /** The page stopped asking by itself while the answer was still unfinished. */
   const stalled = ref(false)
   let timer: ReturnType<typeof setTimeout> | null = null
   let startedAt: number | null = null
   let reads = 0
   let stopped = false
+  let inFlight: AbortController | null = null
 
   function stop() {
     stopped = true
@@ -35,6 +53,7 @@ export function useSharedAnswerPoll(read: () => Promise<boolean>) {
       clearTimeout(timer)
       timer = null
     }
+    inFlight?.abort()
   }
 
   function readLater() {
@@ -54,11 +73,18 @@ export function useSharedAnswerPoll(read: () => Promise<boolean>) {
   }
 
   async function readNow(): Promise<boolean> {
+    const controller = new AbortController()
+    inFlight = controller
+    const deadline = setTimeout(() => controller.abort(), SHARED_ANSWER_READ_TIMEOUT_MS)
     try {
-      return await read()
+      // The race returns even from a read that does not listen to the signal.
+      return await Promise.race([read(controller.signal), whenAborted(controller.signal)])
     } catch {
       // Keep what the page shows; the next read tries again.
       return true
+    } finally {
+      clearTimeout(deadline)
+      if (inFlight === controller) inFlight = null
     }
   }
 
@@ -71,7 +97,7 @@ export function useSharedAnswerPoll(read: () => Promise<boolean>) {
 
   /** The reader asks again after the page stopped: read now, then a fresh round. */
   async function checkAgain() {
-    if (stopped || timer !== null) return
+    if (stopped || timer !== null || inFlight !== null) return
     stalled.value = false
     startedAt = Date.now()
     reads = 0

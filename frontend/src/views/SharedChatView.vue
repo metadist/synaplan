@@ -654,10 +654,11 @@ watch([chat, messages, pageTitle, pageDescription, currentLang], () => {
 })
 
 /** Loads the chat into the page; true while its answer is still being written. */
-async function readSharedChat(): Promise<boolean> {
+async function readSharedChat(signal?: AbortSignal): Promise<boolean> {
   const data = await httpClient(`/api/v1/chats/shared/${token.value}`, {
     skipAuth: true,
     schema: GetSharedChatResponseSchema,
+    signal,
   })
 
   if (!data.success) {

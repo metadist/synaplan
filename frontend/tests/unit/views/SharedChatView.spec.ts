@@ -8,6 +8,7 @@ import { httpClient } from '@/services/api/httpClient'
 import {
   SHARED_ANSWER_POLL_DELAYS_MS,
   SHARED_ANSWER_POLL_LIMIT_MS,
+  SHARED_ANSWER_READ_TIMEOUT_MS,
 } from '@/composables/useSharedAnswerPoll'
 
 vi.mock('@/services/api/httpClient', async (importOriginal) => {
@@ -447,6 +448,48 @@ describe('SharedChatView answer still being written', () => {
     await flushPromises()
     expect(wrapper.text()).toContain(answer.text)
     expect(httpClient).toHaveBeenCalledTimes(3)
+  })
+
+  it('gives up a read that hangs and asks again', async () => {
+    let hungSignal: AbortSignal | null | undefined
+    const hang = (_url: string, options?: RequestInit) => {
+      hungSignal = options?.signal
+      // Never settles and never listens to the signal: the poll must not wait on it.
+      return new Promise<never>(() => {})
+    }
+    vi.mocked(httpClient)
+      .mockResolvedValueOnce(
+        GetSharedChatResponseSchema.parse({
+          success: true,
+          chat,
+          messages: [question],
+          answering: true,
+        })
+      )
+      .mockImplementationOnce(hang as unknown as typeof httpClient)
+      .mockResolvedValueOnce(
+        GetSharedChatResponseSchema.parse({
+          success: true,
+          chat,
+          messages: [question, answer],
+          answering: false,
+        })
+      )
+
+    const wrapper = await open()
+    await vi.advanceTimersByTimeAsync(SHARED_ANSWER_POLL_DELAYS_MS[0])
+    expect(httpClient).toHaveBeenCalledTimes(2)
+    expect(hungSignal?.aborted).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(SHARED_ANSWER_READ_TIMEOUT_MS)
+    expect(hungSignal?.aborted).toBe(true)
+    expect(wrapper.find('[data-testid="shared-answer-pending"]').exists()).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(SHARED_ANSWER_POLL_DELAYS_MS[1])
+    await flushPromises()
+    expect(httpClient).toHaveBeenCalledTimes(3)
+    expect(wrapper.text()).toContain(answer.text)
+    expect(wrapper.find('[data-testid="shared-answer-pending"]').exists()).toBe(false)
   })
 
   it('offers to check again once it stopped asking by itself', async () => {
