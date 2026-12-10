@@ -59,8 +59,7 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
      * options parameter, so a reasonable HF-routed default is required.
      *
      * This is the catalog's HuggingFace image-analysis row, partner pin
-     * included, so the fallback is a model the catalog still sells and its
-     * price is the catalog price.
+     * included, so the fallback is a model the catalog still offers.
      */
     private const DEFAULT_VISION_MODEL = 'moonshotai/Kimi-K2.6:deepinfra';
     private const DEFAULT_VISION_MAX_TOKENS = 1000;

@@ -152,7 +152,7 @@ class HuggingFaceProviderTest extends TestCase
     /**
      * The fallback is spelled out in the provider, so the retirement registry
      * cannot see it. It has to be a model the catalog still offers for image
-     * analysis, or the request goes to a model without a price row.
+     * analysis, or the request goes to a retired one.
      */
     public function testExplainImageWithoutAModelUsesALiveCatalogVisionRow(): void
     {

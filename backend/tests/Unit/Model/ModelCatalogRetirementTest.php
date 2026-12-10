@@ -186,9 +186,10 @@ final class ModelCatalogRetirementTest extends TestCase
 
     /**
      * DeepInfra stopped serving Kimi K2.5 and K2.7 Code through the
-     * HuggingFace router, so both pins answer HTTP 400. Stored bindings follow
-     * Kimi K2.6, chat to chat and vision to vision, and K2.6 stays live. BID
-     * 128 retired to K2.7 Code once and must not end on a retired row.
+     * HuggingFace router, so both pins answer HTTP 400. Each row names Kimi
+     * K2.6 as its successor, chat to chat and vision to vision, and K2.6
+     * stays live. BID 128 retired to K2.7 Code once and must not end on a
+     * retired row.
      */
     public function testTheKimiK25AndK27CodeRowsRetireToKimiK26(): void
     {
