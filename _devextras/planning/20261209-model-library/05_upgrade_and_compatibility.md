@@ -22,7 +22,12 @@ compatibility rules every step of this plan follows. Binding:
    the Outlook add-in, the Nextcloud, OpenCloud and ownCloud apps, and API
    clients see more rows and new fields, never a changed or missing one.
 
-## 2. Id ranges (ML0)
+## 2. A model is its key, not its id (ML0)
+
+*Revised 2026-12-10 on the owner's review of #3630. The first version gave
+catalog rows and runtime rows separate id ranges and raised the
+auto-increment counter. The owner rejected ranges: an id must not matter
+when a model is added.*
 
 ### 2.1 The problem, measured
 
@@ -32,12 +37,12 @@ compatibility rules every step of this plan follows. Binding:
   every endpoint import (`ModelImportApplier`).
 - On this machine `BMODELS`' next auto-increment value is 460, the same id
   the next catalog row will get (W5).
-- When a release then ships catalog id 460, `ModelSeeder` finds a row
-  without a fingerprint whose values differ and **preserves** it. The new
-  catalog model never appears on that install, and every key that resolves
-  through `ModelCatalog::findBidByKey()` to 460 lands on the hand-added
-  model instead. A default seeded by key, a group default, a retirement's
-  successor — all would point at the wrong model.
+- The code treated the catalog's id as the database id. When a release
+  shipped catalog id 460, `ModelSeeder` found another model there and
+  **preserved** it. The new catalog model never appeared on that install,
+  and every key that resolved through `ModelCatalog::findBidByKey()` to 460
+  landed on the hand-added model. A default seeded by key, a group default,
+  a retirement's successor — all pointed at the wrong model.
 
 This is a live bug today for any install where an administrator added or
 imported a model. The library would create far more runtime rows, so it is
@@ -45,52 +50,41 @@ fixed first.
 
 ### 2.2 The fix
 
+A model is identified by provider, provider model id and task: its key.
+The numeric id is a detail of one database.
+
 | Part | What |
 | ---- | ---- |
-| Migration | `ALTER TABLE BMODELS AUTO_INCREMENT = 1000000`. InnoDB never sets the counter at or below the highest id in use, so running it again changes nothing. Raw SQL, as production migrations are written. `down()` leaves the counter alone |
-| Catalog band | New catalog rows take ids from 10,000. Ids from the highest catalog id on the day ML0 merges (459 today) up to 9,999 are never given to a catalog row, so a runtime row an install created before the upgrade can never meet one. ML0 should land before the next catalog row is added, because that row would take 460 |
-| Test | Every `ModelCatalog` id is at most the legacy maximum (459 today) or in 10,000–99,999. `ModelSeeder::RESEARCH_TEST_MODEL` (900001) stays below 1,000,000, and its existing test (more than 100,000 above the highest catalog id) still holds |
-| Scaffold | `app:provider:scaffold` prints the next free id from 10,000 |
-| Seeder warning | When a catalog id is held by a row with another key, `app:model:seed` names it: "Catalog id {id} ({key}) is held by {other key}; the catalog row was not written." The admin Model status page shows the same line |
+| Seeder | `ModelSeeder` finds the row of a catalog model by what it is. The id in the catalog is where the row goes while that id is free. When another model holds it, the catalog model is inserted under the next free id and found there on every later run. The run says so: "Id 460 holds {model}, so {catalog model} was added under id {n}." |
+| Key lookup | `ModelCatalog::localId()` is the one rule: the row at the catalog's id when it is the catalog's (same model, or it carries the seeder's fingerprint), else the seeded row of the same model elsewhere, else the catalog's id while it is free, else null. Services use `ModelRepository::findIdByCatalogKey()`, seeders `ModelCatalog::localIdByKey()` |
+| Callers | Every place that turned a key into an id through the catalog's own number now uses the lookup: defaults (seeded, recommended, per provider), group policies and allow-lists, agents and assistant aliases, prompt bundles, the Messages gateway, research, live voice, rerank, desktop media, process hints, retirements' successors, `app:model:enable`, `disable` and `set-default` |
+| No migration | No schema change and no counter change. Nothing to roll back |
+| Tests | The collision is played on the real database: seed, find again, enable and disable, an administrator's rename (`CatalogModelIdentityTest`) |
 
-On a Galera cluster the `ALTER TABLE` runs as total-order DDL on every
-node, and interleaved auto-increment steps keep their offsets above the
-floor.
+`ModelCatalog::findBidByKey()` stays for code that only asks whether the
+catalog knows a key (bundle validation, policy validation).
 
 ### 2.3 Collisions that already happened
 
-An install may already hold such a collision from an earlier release. ML0's
-warning finds it. Moving the runtime row is a separate, explicit command,
-built only when an install reports one (`app:models:relocate --id=…
---dry-run`): it moves the row to a free id from 1,000,000 and rewrites every
-reference in one transaction. The references, found by a schema scan in that
-step and pinned by a test:
-
-| Reference | Table and column |
-| --------- | ---------------- |
-| Usage | `BUSELOG.BMODEL_ID` |
-| Price history | `BMODEL_PRICE_HISTORY.BMODEL_ID` |
-| Health | `BMODELHEALTH.BMODELID` |
-| Live voice sessions | `BVOICESESSIONS.BMODELID` |
-| Re-embedding runs | `BREVECTORIZE_RUNS.BMODEL_FROM_ID`, `BMODEL_TO_ID` |
-| Successors | `BMODELS.BSUCCESSORID` |
-| Defaults | `BCONFIG` and `BGROUPCONFIG` rows of group `DEFAULTMODEL` holding the numeric id |
-| Allow-lists | `id:<BID>` entries in `MODELS.ALLOWED` |
-| Anything else that stores a model id | Listed by the scan: message meta, prompts, agents, widgets |
+An install that already holds such a collision from an earlier release heals
+on the next `app:seed`: the catalog model is added under a free id, and keys
+resolve to it. A default that was written as the number 460 while the
+hand-added model sat there keeps pointing at the hand-added model, which is
+what that install has been answering with. Nothing is moved or renumbered.
 
 ## 3. Migrations and seeders in this plan
 
 | Step | Change | Notes |
 | ---- | ------ | ----- |
-| ML0 | The auto-increment floor | The only migration of v1 |
+| ML0 | none | Identity by key needs no schema change (§2) |
 | ML3 | none | Settings default in code; shelves and chains are new `BCONFIG` rows |
 | ML8 | none | Same |
 | 00 #12 option (b), only if the owner picks it | `ALTER TABLE BMODELS ADD COLUMN IF NOT EXISTS BSCOPE VARCHAR(16) NOT NULL DEFAULT 'workspace'`, then a backfill from `BJSON` | Raw idempotent SQL; a later drop follows the two-phase rule of `docs/MIGRATIONS.md` |
 
 Seeder rules:
 
-- `ModelSeeder` iterates `ModelCatalog::all()` and so never touches a row
-  from 1,000,000 up. Rows created at runtime carry no
+- `ModelSeeder` iterates `ModelCatalog::all()` and matches each model by
+  its key (§2), so it never touches a row made at runtime. Such rows carry no
   `__catalog_fingerprint`, and the seeder never reads one for them.
 - The catalog adoption of 02 §8 is one new branch on the insert path, with a
   test for each case (no runtime twin, a personal twin, a workspace twin).
@@ -157,14 +151,14 @@ ML2 while personal models exist, run
 `app:models:library --suspend-personal`. It sets `BACTIVE = 0` on every
 personal row and records that it did; `--resume-personal` reverses it after
 the next upgrade. The upgrade notes say this in their first paragraph.
-Backups and the id floor are safe to roll back: an older release ignores
-`MODELFALLBACK.*`, and a higher auto-increment counter breaks nothing.
+Backups are safe to roll back: an older release ignores
+`MODELFALLBACK.*`. ML0 changes no schema and no counter.
 
 ## 8. Upgrade notes (draft for the release)
 
 > **Models you add yourself, and backups.** Nothing changes until you turn
-> it on. Runtime model rows now get ids from 1,000,000, so a model you
-> added by hand can no longer collide with a model a later release ships;
-> if the seeder names a collision, see `docs/MODEL_LIBRARY.md`. If you roll
+> it on. A model is now found by its key, not its number, so a model you
+> added by hand can no longer hide a model a later release ships; when the
+> two meet, the seeder adds the new model under a free id and says so. If you roll
 > back to an earlier release while people have added models, run
 > `php bin/console app:models:library --suspend-personal` first.

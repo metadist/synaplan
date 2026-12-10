@@ -300,13 +300,44 @@ These routes are for Synaplan Desktop. They are not a public Agents CRUD.
 | `GET` | `/v1/models/catalog` | Selectable models in eight groups (`CHAT`, `SOUND2TEXT`, `TEXT2SOUND`, `PIC2TEXT`, `TEXT2PIC`, `TEXT2VID`, `VECTORIZE`, `ANALYZE`). `id` is the catalog key `service:providerId:tag`. Unavailable rows stay listed with `available` / `unavailableReason`. `maxOutput` is the provider output ceiling when the model row has one, and is omitted when unknown. `defaults` is the workspace DEFAULTMODEL key per group; `VECTORIZE` is the platform index model (Ollama `bge-m3` unless the operator changed it). Desktop shows that key on the Embed slot (locked) and never sends `vectorize_model` — `DESKTOP:` folders always index with VECTORIZE so search and index stay in one space. |
 | `GET` | `/v1/assistants` | Reader `publicView` list, including `models.chat` / `vision` / `vectorize`. `AGENTS.ENABLED` off → **404** with code `assistants_disabled` (not an empty list). |
 | `GET` | `/v1/assistants/{id}` | One runnable Agent. Same 404 when the flag is off. |
-| `POST` | `/v1/messages` | Existing Anthropic SSE. Optional headers `x-synaplan-agent-id` and `x-synaplan-rag-group-key` (`DESKTOP:{projectId}`), and `x-synaplan-memories: off`, with which a client declines the account's memories for the turn while keeping the folder search. The JSON `model` (provider id or catalog key) **always wins** over the Agent recipe. Any catalog **chat** model on Anthropic, Gemini, or an OpenAI-compatible host (Groq, Mistral, Ollama, …) is translated; `MODEL_ALIASES` is not required. |
+| `POST` | `/v1/messages` | Existing Anthropic SSE. Optional headers `x-synaplan-agent-id` and `x-synaplan-rag-group-key` (`DESKTOP:{projectId}`), and `x-synaplan-memories: off`, with which a client declines the account's memories for the turn while keeping the folder search. With `x-synaplan-activity: on` a streamed turn also carries a `synaplan_activity` event before and after each tool call Synaplan runs itself (`docs/ANTHROPIC_COMPATIBLE_API.md`, "Activity events"); without that header the stream is unchanged. The JSON `model` (provider id or catalog key) **always wins** over the Agent recipe. Any catalog **chat** model on Anthropic, Gemini, or an OpenAI-compatible host (Groq, Mistral, Ollama, …) is translated; `MODEL_ALIASES` is not required. |
 | `POST` | `/v1/media/generate` | Image or video from the project IMAGE / VIDEO catalog key (`model` required — no account-default fallback). Returns a stored `/api/v1/files/uploads/…` URL. Desktop saves the bytes in the project `out/` folder and uploads a searchable copy into `DESKTOP:{projectId}`. |
 | `POST` | `/v1/audio/speech` | Speech from the project SPEAK catalog key (`model` required). Same save-local-and-add-to-project path as generated images. |
 | `POST` | `/api/v1/files/upload` and `/api/v1/files/{id}/process` | Existing `desktop:files` surface plus optional `vectorize_model` / `analyze_model` catalog keys. Unknown or wrong-capability keys are **400**. Omitted `vectorize_model` uses `DEFAULTMODEL.VECTORIZE` (the same model chat search uses). A `vectorize_model` on a `DESKTOP:` folder is **ignored** so an older Desktop build cannot index into a different space. `process_level=vectorize` only indexes — `analyze_model` is fail-closed validated so a bad DOCS binding is rejected, but it is **not** applied because that path does not run document analysis. |
 
 `GET /api/v1/config/models` stays `messages:*`. `GET /api/v1/agents*` stays
 `agents:*`. A paired key must not reach either.
+
+### Model facts in the catalog
+
+A catalog entry also carries what a person needs to choose a model. Each fact
+is optional: a row that does not have it leaves the field out, so a client
+shows "not published" and never a guess. A client that reads only the fields
+up to `maxOutput` sees the entry it always saw.
+
+| Field | Meaning |
+| ----- | ------- |
+| `description` | The catalog description, in English: the row's own text, or the one seeded with the catalog |
+| `quality` | The catalog quality figure, 0 to 10 |
+| `priceKnown`, `priceIn`, `priceOut`, `priceInUnit`, `priceOutUnit` | USD per unit. `per1M` is one million tokens. `priceKnown: false` means the listing published no price, and the prices are left out |
+| `country` | Where the model processes data: an ISO 3166-1 alpha-2 code in upper case, or `EU`. The row's own `meta.jurisdiction` wins over the provider's flag |
+| `local` | `true` when the model runs on the operator's own machines. A model on an OpenAI-compatible endpoint is `local` only when its row says so (`meta.jurisdiction: local`), because such an endpoint can be any host |
+| `features` | The feature names of the row (`reasoning`, `vision`, `tool_use`, …) |
+| `contextWindow` | Tokens in and out together |
+| `effortLevels` | The effort levels a client can set as `output_config.effort` in the body of `POST /v1/messages`, cheapest first |
+| `effortDefault` | The level a request runs at when it names none. Listed only where the gateway chooses it |
+
+`effortLevels` is listed only where the gateway hands a level to the
+provider: Anthropic models with levels (the body is passed on as sent),
+OpenAI reasoning models (mapped on the Responses route) and Gemini models
+that take a thinking level. Every other route drops the field today, so its
+models list no levels.
+
+`effortDefault` is listed for OpenAI reasoning models only. There the gateway
+sends the cheapest level of the model's family when the request names none,
+whatever default the catalog row names for the chat. Anthropic and Gemini
+get no level in that case and decide themselves, so the field is left out
+and a client shows no level name for "not set".
 
 Dictation stays on the existing `/v1/audio/transcriptions*` routes (also
 `desktop:messages`). The catalog `SOUND2TEXT` group is the source of truth

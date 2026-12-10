@@ -188,6 +188,7 @@ final readonly class GatewayToolLoop
      * @param CatalogSnapshot                                                         $snapshot
      * @param callable(string|array{event: string, data: array<string, mixed>}): void $emit
      * @param list<string>                                                            $replacedServerTools
+     * @param bool                                                                    $activity            the client asked for `synaplan_activity` events around Synaplan's tool calls
      */
     public function runStream(
         array $requestBody,
@@ -197,6 +198,7 @@ final readonly class GatewayToolLoop
         array $snapshot,
         callable $emit,
         array $replacedServerTools = [],
+        bool $activity = false,
     ): MessagesUsage {
         $body = $this->injectTools($requestBody, $snapshot, $replacedServerTools);
         $context = $translatorContext;
@@ -206,7 +208,7 @@ final readonly class GatewayToolLoop
         $adapter = new MessagesStreamAdapter(
             $body,
             static fn (array $turnBody, callable $onChunk): MessagesUsage => $translator->stream($turnBody, $context, $onChunk),
-            new MessagesEventEmitter($emit),
+            new MessagesEventEmitter($emit, $activity),
             $user,
             $snapshot['dispatch'],
             $this->owned,

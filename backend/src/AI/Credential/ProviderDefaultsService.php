@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\AI\Credential;
 
 use App\AI\Catalog\ProviderCatalog;
-use App\Model\ModelCatalog;
 use App\Repository\ConfigRepository;
+use App\Repository\ModelRepository;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 
@@ -18,7 +18,7 @@ use Psr\Log\LoggerInterface;
  * Replaces the fragile raw-SQL approach previously used by the install
  * script (`UPDATE BCONFIG SET BVALUE='9' ...`): every binding references the
  * catalog by a stable `service:providerId:tag` key and is resolved through
- * {@see ModelCatalog::findBidByKey} at apply time, so catalog renumbering can
+ * {@see ModelRepository::findIdByCatalogKey} at apply time, so catalog renumbering can
  * never silently repoint installs at the wrong model.
  *
  * Only capabilities the provider actually covers are written; everything else
@@ -35,6 +35,7 @@ final readonly class ProviderDefaultsService
         private LoggerInterface $logger,
         private ProviderKeyCatalog $keyCatalog,
         private ProviderCatalog $catalog,
+        private ModelRepository $models,
     ) {
     }
 
@@ -138,9 +139,9 @@ final readonly class ProviderDefaultsService
 
         $resolved = [];
         foreach ($mapping as $capability => $modelKey) {
-            $bid = ModelCatalog::findBidByKey($modelKey);
+            $bid = $this->models->findIdByCatalogKey($modelKey);
             if (null === $bid) {
-                throw new \RuntimeException(sprintf("ProviderDefaultsService: model key '%s' (provider %s, capability %s) does not resolve to exactly one ModelCatalog entry.", $modelKey, $provider, $capability));
+                throw new \RuntimeException(sprintf("ProviderDefaultsService: model key '%s' (provider %s, capability %s) does not resolve to a model of this install.", $modelKey, $provider, $capability));
             }
             $resolved[$capability] = $bid;
         }

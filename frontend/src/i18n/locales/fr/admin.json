@@ -1118,6 +1118,10 @@
       "title": "Clé API LLMTR",
       "message": "Créez une clé API chez LLMTR, puis collez-la ici. Cela active des modèles hébergés en Turquie (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Les invites de ces modèles sont traitées en Turquie."
     },
+    "tensorx": {
+      "title": "Clé API TensorX",
+      "message": "Créez une clé API chez TensorX, puis collez-la ici. Cela active des modèles hébergés dans l'UE (GLM, DeepSeek, Kimi, MiniMax, Qwen). Selon TensorX, aucune donnée des invites n'est conservée. Une clé permet 60 requêtes par minute."
+    },
     "openrouter": {
       "title": "Clé API OpenRouter",
       "message": "Créez une clé API chez OpenRouter, puis collez-la ici. Une seule clé donne accès aux modèles de nombreux laboratoires. OpenRouter choisit l'hébergeur de chaque requête ; Synaplan ne demande que des hébergeurs qui, selon OpenRouter, ne conservent aucune donnée des invites. Les hébergeurs qui conservent les invites pour la détection des abus (« Safety Retention ») restent autorisés, sauf si les paramètres de confidentialité de votre compte OpenRouter indiquent « ZDR only ». Les hébergeurs peuvent être hors de l'UE."

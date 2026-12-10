@@ -342,6 +342,32 @@ class ModelCatalogTest extends TestCase
         ModelCatalog::upsert($connection, $model);
     }
 
+    /**
+     * The seeder and every key lookup find a model by provider, provider
+     * model id and task. Two catalog rows with the same three would be one
+     * model to them.
+     */
+    public function testNoTwoCatalogRowsAreTheSameModel(): void
+    {
+        $ids = [];
+        foreach (ModelCatalog::all() as $row) {
+            $ids[ModelCatalog::identity($row)][] = $row['id'];
+        }
+
+        $this->assertSame([], array_filter($ids, static fn (array $rows): bool => count($rows) > 1));
+    }
+
+    public function testIdentityIgnoresTheIdAndTheSpellingOfTheProvider(): void
+    {
+        $row = ['id' => 1, 'service' => 'Groq', 'providerId' => 'openai/GPT-oss-120b', 'tag' => 'chat'];
+
+        $this->assertSame(
+            ModelCatalog::identity($row),
+            ModelCatalog::identity(['id' => 99, 'service' => ' groq ', 'providerId' => 'openai/gpt-oss-120b', 'tag' => 'CHAT']),
+        );
+        $this->assertNotSame(ModelCatalog::identity($row), ModelCatalog::identity(array_merge($row, ['tag' => 'pic2text'])));
+    }
+
     public function testEnableInsertsMissingModel(): void
     {
         $connection = $this->createMock(Connection::class);
@@ -404,7 +430,8 @@ class ModelCatalogTest extends TestCase
     public function testDisableInsertsMissingRowSoTheDeactivationSurvivesReseed(): void
     {
         $connection = $this->createMock(Connection::class);
-        $connection->method('fetchOne')->willReturn(false);
+        // Not there, id free, then there after the insert.
+        $connection->method('fetchOne')->willReturnOnConsecutiveCalls(false, false, '42');
         $model = ModelCatalog::find('groq:qwen/qwen3.6-27b:chat')[0];
 
         $statements = [];

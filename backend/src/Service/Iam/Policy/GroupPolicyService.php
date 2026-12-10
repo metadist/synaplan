@@ -281,7 +281,7 @@ final readonly class GroupPolicyService
             if ($needle === $catalogKey || $needle === $shortKey) {
                 return true;
             }
-            if (ModelCatalog::findBidByKey($key) === $modelId) {
+            if ($this->modelRepository->findIdByCatalogKey($key) === $modelId) {
                 return true;
             }
         }
@@ -383,7 +383,7 @@ final readonly class GroupPolicyService
         $allowedSet = [];
         foreach ($allowed as $key) {
             $allowedSet[strtolower($key)] = true;
-            $bid = ModelCatalog::findBidByKey($key);
+            $bid = $this->modelRepository->findIdByCatalogKey($key);
             if (null !== $bid) {
                 $allowedSet['id:'.$bid] = true;
             }
@@ -459,7 +459,7 @@ final readonly class GroupPolicyService
             return 0 !== $id ? $id : null;
         }
 
-        return ModelCatalog::findBidByKey($raw);
+        return $this->modelRepository->findIdByCatalogKey($raw);
     }
 
     public function validateStoredValue(string $group, string $setting, string $stored): void

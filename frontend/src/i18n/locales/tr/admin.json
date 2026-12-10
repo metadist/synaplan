@@ -1114,6 +1114,10 @@
       "title": "LLMTR API anahtarı",
       "message": "LLMTR'de bir API anahtarı oluşturun ve buraya yapıştırın. Bu, Türkiye'de barındırılan modelleri açar (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Bu modellerin istemleri Türkiye'de işlenir."
     },
+    "tensorx": {
+      "title": "TensorX API anahtarı",
+      "message": "TensorX'te bir API anahtarı oluşturun ve buraya yapıştırın. Bu, AB'de barındırılan modelleri açar (GLM, DeepSeek, Kimi, MiniMax, Qwen). TensorX'e göre istem verileri saklanmaz. Bir anahtar dakikada 60 isteğe izin verir."
+    },
     "openrouter": {
       "title": "OpenRouter API anahtarı",
       "message": "OpenRouter'da bir API anahtarı oluşturun ve buraya yapıştırın. Tek bir anahtar birçok laboratuvarın modellerine erişir. Her istek için sunucuyu OpenRouter seçer; Synaplan yalnızca OpenRouter'a göre istem verilerini saklamayan sunucuları ister. Kötüye kullanım denetimi için istemleri saklayan sunuculara (\"Safety Retention\") OpenRouter hesabınızın gizlilik ayarlarında \"ZDR only\" seçilmedikçe izin verilir. Sunucular AB dışında olabilir."

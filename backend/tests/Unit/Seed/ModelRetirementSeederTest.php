@@ -194,7 +194,11 @@ final class ModelRetirementSeederTest extends TestCase
         $mock = $this->createStub(Connection::class);
 
         // @phpstan-ignore-next-line method.notFound
-        $mock->method('fetchAllAssociative')->willReturn($rows);
+        $mock->method('fetchAllAssociative')->willReturnCallback(
+            // The retirement rows answer the seeder's own read; the successor
+            // lookup finds no copy of the successor under another id.
+            static fn (string $sql): array => str_contains($sql, 'BRETIREDON') ? $rows : [],
+        );
 
         // @phpstan-ignore-next-line method.notFound
         $mock->method('executeStatement')

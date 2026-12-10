@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service\Research\Run;
 
 use App\Entity\Model;
-use App\Model\ModelCatalog;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelHealthRepository;
 use App\Repository\ModelRepository;
@@ -50,7 +49,7 @@ final readonly class ConfigResearchModelLookup implements ResearchModelLookup
 
     public function byKey(int $userId, string $catalogKey): ?ResearchModelChoice
     {
-        $id = ModelCatalog::findBidByKey($catalogKey);
+        $id = $this->repository->findIdByCatalogKey($catalogKey);
         if (null === $id) {
             return null;
         }

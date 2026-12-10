@@ -76,16 +76,18 @@ final class DefaultModelConfigSeederTest extends TestCase
         $this->assertNotContains('RERANK', $settings);
     }
 
-    public function testResolveProdDefaultsIsPrivateStaticContract(): void
+    public function testResolveProdDefaultsIsAPrivateHelperOfTheSeeder(): void
     {
-        // Documents the contract on resolveProdDefaults() — it must be a private
-        // static helper called from seed(). If this test breaks, the seeder API
-        // changed and the throwing-on-missing-key behaviour needs to be re-verified.
+        // Documents the contract on resolveProdDefaults(): a private helper
+        // called from seed(). It reads the database, because a key resolves to
+        // the id the model has on this install, so it is not static. If this
+        // test breaks, the seeder API changed and the throwing-on-missing-key
+        // behaviour needs to be re-verified.
         $reflection = new \ReflectionClass(DefaultModelConfigSeeder::class);
         $resolver = $reflection->getMethod('resolveProdDefaults');
 
         $this->assertTrue($resolver->isPrivate());
-        $this->assertTrue($resolver->isStatic());
+        $this->assertFalse($resolver->isStatic());
     }
 
     public function testTestEnvSeedDoesNotTouchModelCatalogResolution(): void

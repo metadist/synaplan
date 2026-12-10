@@ -303,6 +303,127 @@ final class ModelSeederTest extends TestCase
 
         $this->assertSame(1, $result->preserved);
         $this->assertSame(0, $result->updated);
+        $this->assertSame([], $result->notes, 'the same model with another price is an edit; it stays where it is');
+    }
+
+    /**
+     * An administrator added a model, and it took the id a later release
+     * gave a catalog model. Both stay: the catalog model is added under the
+     * next free id, and the administrator's row is not touched.
+     */
+    public function testACatalogModelWhoseIdIsTakenIsAddedUnderAFreeId(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $writes = [];
+        $connection = $this->buildConnection(
+            existing: $this->seedExistingFromCatalog([$target['id'] => $this->handAddedModel($target['id'])]),
+            expectedWrites: 1,
+            onWrite: static function (array $params) use (&$writes): void {
+                $writes[] = $params;
+            },
+        );
+        // @phpstan-ignore-next-line method.notFound
+        $connection->method('lastInsertId')->willReturn(4711);
+
+        $result = (new ModelSeeder($connection, 'prod'))->seed();
+
+        $this->assertSame(1, $result->inserted);
+        $this->assertSame(0, $result->preserved);
+        $this->assertNull($writes[0][0], 'no id is named, so the database gives the next free one');
+        $this->assertSame($target['providerId'], $writes[0][6]);
+        $this->assertSame([
+            sprintf(
+                'Id %d holds Hand-added model (Ollama, chat), so %s (%s, %s) was added under id 4711.',
+                $target['id'],
+                $target['name'],
+                $target['service'],
+                $target['tag'],
+            ),
+        ], $result->notes);
+    }
+
+    /**
+     * On the next run the catalog model is found by what it is, under the id
+     * it got. Nothing is inserted a second time.
+     */
+    public function testACatalogModelUnderAnotherIdIsFoundAgain(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $existing = $this->seedExistingFromCatalog([$target['id'] => $this->handAddedModel($target['id'])]);
+        $existing[] = $this->stampFingerprint(array_merge($target, ['id' => 4711]));
+        $connection = $this->buildConnection(existing: $existing, expectedWrites: 0);
+
+        $result = (new ModelSeeder($connection, 'prod'))->seed();
+
+        $this->assertSame(0, $result->inserted);
+        $this->assertSame(0, $result->preserved);
+        $this->assertSame(count(ModelCatalog::all()), $result->skipped);
+        $this->assertSame([], $result->notes);
+    }
+
+    /**
+     * A catalog change reaches the model under the id it has here, and never
+     * the other model that holds the catalog's id.
+     */
+    public function testACatalogChangeReachesAModelUnderAnotherId(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $existing = $this->seedExistingFromCatalog([$target['id'] => $this->handAddedModel($target['id'])]);
+        $existing[] = $this->stampFingerprint(array_merge($target, ['id' => 4711, 'priceIn' => 999.99]));
+        $writes = [];
+        $connection = $this->buildConnection(
+            existing: $existing,
+            expectedWrites: 1,
+            onWrite: static function (array $params) use (&$writes): void {
+                $writes[] = $params;
+            },
+        );
+
+        $result = (new ModelSeeder($connection, 'prod'))->seed();
+
+        $this->assertSame(1, $result->updated);
+        $this->assertSame(4711, $writes[0][0]);
+        $this->assertSame($target['providerId'], $writes[0][6]);
+    }
+
+    /**
+     * A catalog row an administrator renamed to another model keeps its
+     * fingerprint: the catalog wrote it once, so it is that row, edited, and
+     * no second row is added.
+     */
+    public function testAnEditedCatalogRowStaysTheCatalogsRow(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $edited = $this->stampFingerprint($target);
+        $edited['providerId'] = 'another-model';
+        $connection = $this->buildConnection(existing: $this->seedExistingFromCatalog([$target['id'] => $edited]), expectedWrites: 0);
+
+        $result = (new ModelSeeder($connection, 'prod'))->seed();
+
+        $this->assertSame(1, $result->preserved);
+        $this->assertSame(0, $result->inserted);
+        $this->assertSame([], $result->notes);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function handAddedModel(int $id): array
+    {
+        return [
+            'id' => $id,
+            'service' => 'Ollama',
+            'name' => 'Hand-added model',
+            'tag' => 'chat',
+            'providerId' => 'hand-added:7b',
+            'priceIn' => 0.0,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.0,
+            'outUnit' => 'per1M',
+            'quality' => 5,
+            'rating' => 0,
+            'json' => ['description' => 'Added in Admin → Models'],
+        ];
     }
 
     /**

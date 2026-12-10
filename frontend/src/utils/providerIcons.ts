@@ -65,6 +65,8 @@ export const getProviderIcon = (provider: string): string => {
     return 'simple-icons:scaleway'
   } else if (providerCompact.includes('llmtr')) {
     return 'mdi:robot-outline'
+  } else if (providerCompact.includes('tensorx')) {
+    return 'mdi:chip'
   } else if (providerLower.includes('openrouter')) {
     return 'simple-icons:openrouter'
   }
@@ -114,6 +116,9 @@ export const getProviderFlag = (provider: string): string => {
   } else if (p.replace(/[\s_-]/g, '').includes('llmtr')) {
     // LLMTR's own rows run on servers in Turkey.
     return 'circle-flags:tr'
+  } else if (p.replace(/[\s_-]/g, '').includes('tensorx')) {
+    // TensorX hosts every model it serves in the EU.
+    return 'circle-flags:eu'
   } else if (p.includes('mistral') || p.includes('scaleway')) {
     // Scaleway Generative APIs run in Paris. Every model on that provider
     // is French infrastructure, including Llama, Qwen and Whisper rows.
