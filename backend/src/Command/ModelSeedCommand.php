@@ -40,8 +40,8 @@ final class ModelSeedCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
         $result = $this->seeder->seed();
-        foreach ($result->warnings as $warning) {
-            $io->warning($warning);
+        foreach ($result->notes as $note) {
+            $io->note($note);
         }
         $io->success(sprintf(
             'Models reconciled: inserted=%d, updated=%d, skipped=%d, preserved=%d.',

@@ -22,9 +22,4 @@ final class RerankCatalog
     {
         return strtolower($service).':'.strtolower(str_replace(':', '-', $providerId)).':'.strtolower($tag);
     }
-
-    public static function bidByKey(string $key): ?int
-    {
-        return ModelCatalog::findBidByKey($key);
-    }
 }

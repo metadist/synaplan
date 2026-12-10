@@ -102,7 +102,7 @@ The row:
 
 | Column | Value |
 | ------ | ----- |
-| `BID` | From 1,000,000 (00 #26) |
+| `BID` | The next free id; nothing depends on its value (00 #26) |
 | `BSERVICE`, `BPROVID`, `BTAG` | `openrouter`, `qwen/qwen4-35b-a3b`, `chat` |
 | `BNAME` | The listed name without the "Lab: " prefix, at most 48 characters |
 | `BPRICEIN`, `BPRICEOUT` | Per million, `per1M` units |

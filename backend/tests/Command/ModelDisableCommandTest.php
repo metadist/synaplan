@@ -48,7 +48,10 @@ class ModelDisableCommandTest extends TestCase
 
     private function givenModelsAreMissing(): void
     {
-        $this->connection->method('fetchOne')->willReturn(false);
+        // Missing until the command has inserted the row.
+        $this->connection->method('fetchOne')->willReturnCallback(
+            fn (): string|false => [] === $this->statements ? false : '42',
+        );
     }
 
     public function testDisableDeactivatesInsteadOfDeleting(): void

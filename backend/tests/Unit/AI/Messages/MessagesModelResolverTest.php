@@ -8,6 +8,7 @@ use App\AI\Messages\MessagesModelResolver;
 use App\Entity\Model;
 use App\Repository\ModelRepository;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
+use App\Tests\Support\CatalogKeyModels;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -22,7 +23,7 @@ final class MessagesModelResolverTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->modelRepository = $this->createMock(ModelRepository::class);
+        $this->modelRepository = CatalogKeyModels::seeded($this->createMock(ModelRepository::class));
         $this->config = $this->createMock(MessagesGatewayConfig::class);
         $this->config->method('modelAliases')->willReturn([]);
         $this->resolver = new MessagesModelResolver(

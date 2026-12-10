@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\AI\Messages;
 
 use App\Entity\Model;
-use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use Psr\Log\LoggerInterface;
@@ -130,7 +129,7 @@ final readonly class MessagesModelResolver
             return null;
         }
 
-        $bid = ModelCatalog::findBidByKey($key);
+        $bid = $this->modelRepository->findIdByCatalogKey($key);
         if (null === $bid) {
             return null;
         }

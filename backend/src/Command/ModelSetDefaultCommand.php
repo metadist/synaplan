@@ -82,7 +82,12 @@ class ModelSetDefaultCommand extends Command
                 continue;
             }
 
-            $modelId = $model['id'];
+            $modelId = ModelCatalog::localId($this->connection, $model);
+            if (null === $modelId) {
+                $io->warning("Model '$modelKey' is not seeded on this install. Run app:model:seed first.");
+                $errors = true;
+                continue;
+            }
 
             $this->connection->executeStatement(
                 'DELETE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = ? AND BSETTING = ?',

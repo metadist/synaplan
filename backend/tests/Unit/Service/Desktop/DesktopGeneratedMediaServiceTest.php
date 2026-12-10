@@ -7,9 +7,11 @@ namespace App\Tests\Unit\Service\Desktop;
 use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Entity\User;
+use App\Repository\ModelRepository;
 use App\Service\Desktop\DesktopGeneratedMediaService;
 use App\Service\Media\MediaGenerationServiceInterface;
 use App\Service\RateLimitService;
+use App\Tests\Support\CatalogKeyModels;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use PHPUnit\Framework\TestCase;
@@ -165,6 +167,7 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
             $rateLimit,
             $em,
             '/tmp/uploads',
+            CatalogKeyModels::seeded($this->createStub(ModelRepository::class)),
         );
 
         $out = $svc->speak($user, 'Guten Morgen', 'piper:piper-multi:text2sound', 'de');
@@ -213,6 +216,7 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
             $rateLimit,
             $em,
             '/tmp/uploads',
+            CatalogKeyModels::seeded($this->createStub(ModelRepository::class)),
         );
 
         $out = $svc->speak($user, 'Bonjour', 'piper:piper-multi:text2sound');
@@ -229,6 +233,7 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
             $this->createMock(RateLimitService::class),
             $em ?? $this->createMock(EntityManagerInterface::class),
             '/tmp/uploads',
+            CatalogKeyModels::seeded($this->createStub(ModelRepository::class)),
         );
     }
 }

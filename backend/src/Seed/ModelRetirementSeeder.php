@@ -90,7 +90,7 @@ final readonly class ModelRetirementSeeder implements SeederInterface
                 continue;
             }
 
-            $successorBid = ModelCatalog::successorBid($bid);
+            $successorBid = $this->successorId($bid);
 
             if ($this->isUpToDate($row, $record['retiredOn'], $successorBid)) {
                 ++$skipped;
@@ -110,6 +110,18 @@ final readonly class ModelRetirementSeeder implements SeederInterface
         }
 
         return new SeedResult('model-retirements', 0, $updated, $skipped);
+    }
+
+    /**
+     * The successor's id on this install. The catalog names the successor by
+     * key; its row may sit under another id than the catalog's
+     * ({@see ModelCatalog::localId()}).
+     */
+    private function successorId(int $retiredBid): ?int
+    {
+        $key = ModelCatalog::retirement($retiredBid)['successor'] ?? null;
+
+        return null === $key ? null : ModelCatalog::localIdByKey($this->connection, $key);
     }
 
     /**

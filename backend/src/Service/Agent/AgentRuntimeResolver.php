@@ -9,7 +9,6 @@ use App\Entity\AgentVersion;
 use App\Entity\Model;
 use App\Entity\Prompt;
 use App\Entity\User;
-use App\Model\ModelCatalog;
 use App\Repository\AgentRepository;
 use App\Repository\AgentVersionRepository;
 use App\Repository\MessageMetaRepository;
@@ -187,7 +186,7 @@ final readonly class AgentRuntimeResolver
                 continue;
             }
 
-            $bid = ModelCatalog::findBidByKey($key);
+            $bid = $this->models->findIdByCatalogKey($key);
             if (null === $bid || !$this->isUsableModel($bid)) {
                 $notes[] = 'model_fallback:'.$capability;
                 $resolved[$capability] = $this->modelConfigService->getDefaultModel($setting, $userId);

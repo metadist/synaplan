@@ -25,12 +25,13 @@ final readonly class SeedResult
          */
         public int $preserved = 0,
         /**
-         * Sentences an operator must read, such as a catalog row the seeder
-         * could not write because another row holds its id.
+         * Sentences for the operator about something the run did that the
+         * counters do not show, such as a catalog model added under another
+         * id than the catalog names.
          *
          * @var list<string>
          */
-        public array $warnings = [],
+        public array $notes = [],
     ) {
     }
 
