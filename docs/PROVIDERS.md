@@ -44,10 +44,7 @@ you generated before. It writes:
 And it prints, to paste:
 
 - **One model row** for `ModelCatalog::MODELS`
-  (`backend/src/Model/ModelCatalog.php`) with the next free id. Catalog
-  ids start at 10,000 (`App\Model\ModelIdRange`): the ids below that, above
-  the legacy rows, may hold models an install added at runtime, and rows
-  made at runtime start at 1,000,000. The
+  (`backend/src/Model/ModelCatalog.php`) with the next free id. The
   lowercase of `service` is the provider name (`'Acme'` → `acme`); the
   `providerId` is the model id the API expects. Edit price, context window,
   `features` and `jurisdiction` from the provider's model page, then

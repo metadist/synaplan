@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\AI\Catalog\Scaffold;
 
 use App\Model\ModelCatalog;
-use App\Model\ModelIdRange;
 
 /**
  * Builds the one class a new OpenAI-compatible provider is, its unit test,
@@ -71,13 +70,11 @@ final readonly class ProviderScaffolder
         return str_starts_with($path, $this->projectDir.'/') ? substr($path, \strlen($this->projectDir) + 1) : $path;
     }
 
-    /**
-     * The next free id of the catalog band. Ids below it belong to the legacy
-     * catalog or to rows an install made at runtime ({@see ModelIdRange}).
-     */
     public function nextModelId(): int
     {
-        return ModelIdRange::nextCatalogId(array_map(static fn (array $row): int => (int) ($row['id'] ?? 0), ModelCatalog::all()));
+        $ids = array_map(static fn (array $row): int => (int) ($row['id'] ?? 0), ModelCatalog::all());
+
+        return ([] === $ids ? 0 : max($ids)) + 1;
     }
 
     private function providerClass(ProviderScaffoldRequest $r): string
