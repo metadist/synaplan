@@ -1120,7 +1120,7 @@
     },
     "tensorx": {
       "title": "TensorX-API-Schlüssel",
-      "message": "Erstelle einen API-Schlüssel bei TensorX und füge ihn hier ein. Damit kommen GLM 5.3 für den Chat und GLM 5.3 Flash für schnelle Antworten, Zusammenfassungen und Bilder hinzu, beide in der EU gehostet. Laut TensorX werden keine Prompt-Daten gespeichert. Ein Schlüssel erlaubt 60 Anfragen pro Minute."
+      "message": "Erstelle einen API-Schlüssel bei TensorX und füge ihn hier ein. Damit kommen GLM 5.3 für den Chat und GLM 5.3 Flash für schnelle Antworten und Bilder hinzu, beide in der EU gehostet. Laut TensorX werden keine Prompt-Daten gespeichert. Ein Schlüssel erlaubt 60 Anfragen pro Minute."
     },
     "openrouter": {
       "title": "OpenRouter-API-Schlüssel",

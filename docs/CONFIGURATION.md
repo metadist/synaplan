@@ -460,9 +460,10 @@ model here. The key is checked against `GET /v1/models`, which lists the
 models only with a valid key. Prices come from TensorX's own list, not from
 LiteLLM. The catalog has three rows: GLM 5.3 (chat, text only), GLM 5.3 Flash
 (chat) and GLM 5.3 Flash (Vision). "Use as default" binds GLM 5.3 to chat and
-GLM 5.3 Flash to summaries and image reading; sorting, planning, tools and
-analysis stay with the provider that has them, because TensorX accepts
-`strict` schemas without enforcing them. Create a key at [app.tensorx.ai](https://app.tensorx.ai). Docs:
+GLM 5.3 Flash to image reading and to the routing summary model (`SUMMARIZE`).
+Sorting, planning, tools and analysis stay with the provider that has them,
+because TensorX accepts `strict` schemas without enforcing them. Document and
+conversation summaries follow the analysis model, then the chat model. Create a key at [app.tensorx.ai](https://app.tensorx.ai). Docs:
 [docs.tensorx.ai](https://docs.tensorx.ai/).
 
 ### OpenRouter

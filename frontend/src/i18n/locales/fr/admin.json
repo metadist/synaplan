@@ -1120,7 +1120,7 @@
     },
     "tensorx": {
       "title": "Clé API TensorX",
-      "message": "Créez une clé API chez TensorX, puis collez-la ici. Cela ajoute GLM 5.3 pour le chat et GLM 5.3 Flash pour les réponses rapides, les résumés et les images, tous deux hébergés dans l'UE. Selon TensorX, aucune donnée des invites n'est conservée. Une clé permet 60 requêtes par minute."
+      "message": "Créez une clé API chez TensorX, puis collez-la ici. Cela ajoute GLM 5.3 pour le chat et GLM 5.3 Flash pour les réponses rapides et les images, tous deux hébergés dans l'UE. Selon TensorX, aucune donnée des invites n'est conservée. Une clé permet 60 requêtes par minute."
     },
     "openrouter": {
       "title": "Clé API OpenRouter",

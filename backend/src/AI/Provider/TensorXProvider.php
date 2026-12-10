@@ -71,10 +71,12 @@ class TensorXProvider extends AbstractChatCompletionsCloudProvider
                 // Tool use is the row's `tool_use` feature.
                 catalogToolUse: false,
             ),
-            // The strong model answers; the fast one summarizes and reads
-            // images. Sort, plan, tools and analyze need a schema the model
-            // keeps, and TensorX does not enforce `strict`: they stay with the
-            // provider that has them until a recorded run says otherwise.
+            // The strong model answers; the fast one reads images and is the
+            // routing summary model (SUMMARIZE, RoutingModelsService).
+            // Document and conversation summaries follow ANALYZE, then CHAT.
+            // Sort, plan, tools and analyze need a schema the model keeps, and
+            // TensorX does not enforce `strict`: they stay with the provider
+            // that has them until a recorded run says otherwise.
             defaults: new ProviderDefaults(bindings: [
                 'CHAT' => self::PROVIDER_NAME.':'.self::DEFAULT_CHAT_MODEL.':chat',
                 'SUMMARIZE' => self::PROVIDER_NAME.':'.self::DEFAULT_FAST_MODEL.':chat',
