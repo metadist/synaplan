@@ -26,7 +26,7 @@ None of these is decided. Each is marked where a step depends on it.
 | D2 | Existing keys with `[]` or `webhooks:*` (full access today) | Keep them working (grandfather rule, CORE-3). Mark them "full access (legacy)" in the UI with a one-click "Restrict to API" action. No silent narrowing. A later migration is a separate decision. |
 | D3 | `?api_key=` query authentication | Deprecate now: still accepted, but answer with a `Deprecation` header and log the key id. Remove in the next minor release. No client in this repository uses it. |
 | D4 | Store keys hashed | Yes. Two-phase: add `BKEYHASH` and look up by hash; drop `BKEY` in a later release. The WordPress issuer stops re-returning an existing key. Schema change, so ask first. |
-| D5 | Server tools on `/v1/chat/completions` | Off by default. A client opts in per request (`synaplan_tools: ["web_search"]`), or an admin turns on `MESSAGES_GATEWAY.OPENAI_SERVER_TOOLS`. MCP is never injected into a call that did not ask for it. |
+| D5 | Server tools on `/v1/chat/completions` | Off by default. A client opts in per request (`synaplan_tools: ["web_search"]`). There is no admin switch back to automatic tools. MCP is never injected into a call that did not ask for it. |
 | D6 | API session summary (`SESSION_SUMMARY_ENABLED`) | Default off for new installs. Existing installs: a migration `UPDATE` only where the row still holds the seeded `1` and no admin ever saved it. Otherwise leave it and show it on the admin page. |
 | D7 | Unknown request parameters | Accept and ignore unknown keys (same as today, documented). Reject known keys with an invalid value (400 `invalid_request_error`, `param` set), like OpenAI. |
 | D8 | Key format | `syn_` prefix plus a CRC32 checksum so GitHub secret scanning can register it. Old `sk_` keys keep working. |
@@ -236,9 +236,7 @@ client asks for more.
 
 - `OpenAiGatewayToolCatalog::build()` returns no Synaplan tools unless the
   request carries `synaplan_tools` (list of `web_search`, `mcp`,
-  `code_execution`) or the admin switch `OPENAI_SERVER_TOOLS` is on (D5).
-  The switch is a boolean setting: add its member probe to
-  `AdminSwitchReachesMembersTest` and a `BCONFIG` default of off.
+  `code_execution`) (D5). There is no admin switch.
 - MCP only when `mcp` is named, never merged into a call that only sent
   client tools.
 - `tool_choice: "required"` or a named server tool applies to the first

@@ -12,7 +12,7 @@ Decided 2026-12-10 by the owner:
   management. New keys cannot be legacy. Narrowing them is a later step,
   after logging which routes they use.
 - D5: server tools off on `/v1/chat/completions`; opt-in per request
-  (`synaplan_tools`) or the admin switch.
+  (`synaplan_tools`) only. No admin switch back to the old behaviour.
 - D9: `/v1/models` lists every kind, filtered by the allow-list, deduplicated,
   with `synaplan:kind`.
 
@@ -22,7 +22,7 @@ D3, D4, D6, D7, D8 are open.
 | ---- | ----- | ----- |
 | PA1 | backend-only, migration | merged (#3642), legacy-key route log (#3652) |
 | PA2 | backend-only | merged (#3660) |
-| PA3 | backend-only | in review — branch `fix/api-server-tools-opt-in`; admin switch `OPENAI_SERVER_TOOLS` follows in its own PR |
+| PA3 | backend-only | in review — branch `fix/api-server-tools-opt-in` |
 | PA4 | backend-only | not started |
 | PA5 | backend-only | not started |
 | PA6 | backend-only | not started — needs D7 |
