@@ -163,7 +163,8 @@ are refused on save.
   vectorized unless the user later saves a file through the normal upload
   path.
 - API keys need the `compute:run` scope to offer `code_execution` on the
-  `/v1` gateways. Session chat uses the product flags, not that scope.
+  `/v1` gateways. On `/v1/chat/completions` the request must also name it in
+  `synaplan_tools`. Session chat uses the product flags, not that scope.
 - Agents stay opted out until `code_run` is listed on the agent.
 
 ## Policy

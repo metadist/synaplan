@@ -13,6 +13,7 @@ use App\AI\Messages\Tools\GatewayToolLoop;
 use App\AI\Messages\Tools\NativeToolRegistry;
 use App\AI\Messages\Tools\WebFetchTool;
 use App\AI\Messages\Tools\WebSearchTool;
+use App\AI\OpenAI\OpenAiGatewayToolCatalog;
 use App\AI\OpenAI\OpenAiGatewayToolLoop;
 use App\AI\Service\AiFacade;
 use App\DTO\UserMemoryDTO;
@@ -416,6 +417,7 @@ final class ToolLoopHarness
         $result = $this->openai->complete($this->user, [['role' => 'user', 'content' => 'Edit the report']], [
             'model' => 'test',
             'tools' => $clientTools,
+            OpenAiGatewayToolLoop::SERVER_TOOLS => OpenAiGatewayToolCatalog::SERVER_TOOLS,
         ]);
         $finish = is_string($result['finish_reason'] ?? null) ? $result['finish_reason'] : '';
         $recorded = [
@@ -460,7 +462,7 @@ final class ToolLoopHarness
                 }
                 $events[] = $this->openAiEvent($chunk);
             },
-            ['model' => 'test', 'tools' => $clientTools],
+            ['model' => 'test', 'tools' => $clientTools, OpenAiGatewayToolLoop::SERVER_TOOLS => OpenAiGatewayToolCatalog::SERVER_TOOLS],
         );
 
         return [
@@ -1260,7 +1262,7 @@ final class ToolLoopHarness
             return $reply;
         });
 
-        $openaiCatalog = $this->double(\App\AI\OpenAI\OpenAiGatewayToolCatalog::class);
+        $openaiCatalog = $this->double(OpenAiGatewayToolCatalog::class);
         $openaiCatalog->method('build')->willReturnCallback(fn (): array => $this->catalog);
 
         $users = $this->double(UserRepository::class);

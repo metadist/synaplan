@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Api;
 
+use App\AI\OpenAI\OpenAiGatewayToolCatalog;
 use App\AI\Tool\OpenAiToolShapes;
 
 /**
@@ -106,8 +107,36 @@ final readonly class OpenAiChatCompletionRequest
                 incognito: true === ($body['incognito'] ?? false),
                 topP: isset($body['top_p']) && is_numeric($body['top_p']) ? (float) $body['top_p'] : null,
                 topK: isset($body['top_k']) && is_numeric($body['top_k']) ? (int) $body['top_k'] : null,
+                serverTools: self::serverTools($body),
             ),
         );
+    }
+
+    /**
+     * `synaplan_tools`: the Synaplan tools this call may use. Absent means none.
+     *
+     * @param array<string, mixed> $body
+     *
+     * @return list<string>
+     */
+    private static function serverTools(array $body): array
+    {
+        if (!array_key_exists('synaplan_tools', $body) || null === $body['synaplan_tools']) {
+            return [];
+        }
+        $raw = $body['synaplan_tools'];
+        if (!is_array($raw) || !array_is_list($raw)) {
+            throw new OpenAiChatCompletionRequestException('synaplan_tools must be an array of tool names', 'invalid_synaplan_tools');
+        }
+        $names = [];
+        foreach ($raw as $name) {
+            if (!is_string($name) || !in_array($name, OpenAiGatewayToolCatalog::SERVER_TOOLS, true)) {
+                throw new OpenAiChatCompletionRequestException(sprintf('synaplan_tools may only contain %s', implode(', ', OpenAiGatewayToolCatalog::SERVER_TOOLS)), 'invalid_synaplan_tools');
+            }
+            $names[$name] = $name;
+        }
+
+        return array_values($names);
     }
 
     /**
@@ -118,7 +147,7 @@ final readonly class OpenAiChatCompletionRequest
      */
     public function requestsTools(): bool
     {
-        if ([] !== $this->tools) {
+        if ([] !== $this->tools || ([] !== $this->flags->serverTools && 'none' !== $this->toolChoice)) {
             return true;
         }
 

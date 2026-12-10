@@ -94,6 +94,7 @@ class OpenAICompatibleController extends AbstractController
                 new OA\Property(property: 'max_tokens', type: 'integer', example: 4096),
                 new OA\Property(property: 'stream', type: 'boolean', example: false),
                 new OA\Property(property: 'incognito', type: 'boolean', example: false, description: 'Process this call and store nothing. When true, no session chat, message, or digest row is created.'),
+                new OA\Property(property: 'synaplan_tools', type: 'array', items: new OA\Items(type: 'string', enum: ['web_search', 'mcp', 'code_execution']), example: ['web_search'], description: 'Synaplan tools the model may use on this call; absent means none. web_search: Brave search. mcp: your connected read-only MCP servers. code_execution: the sandbox, needs the compute:run scope. Ignored with tool_choice none. Requires a model with synaplan:tool_use.'),
                 new OA\Property(
                     property: 'tools',
                     type: 'array',
@@ -301,8 +302,8 @@ class OpenAICompatibleController extends AbstractController
         if (null !== $optionsProfile) {
             $options['runtime_profile'] = $optionsProfile;
         }
-        if ($gateAllows && 'none' !== $parsed->toolChoice) {
-            $options = array_merge($options, ['server_tool_loop' => true, OpenAiGatewayToolLoop::DEMO_HOURLY_CAP_WAIVED => $demoHourlyCapWaived]);
+        if ($gateAllows && 'none' !== $parsed->toolChoice && [] !== $parsed->flags->serverTools) {
+            $options = array_merge($options, ['server_tool_loop' => true, OpenAiGatewayToolLoop::DEMO_HOURLY_CAP_WAIVED => $demoHourlyCapWaived, OpenAiGatewayToolLoop::SERVER_TOOLS => $parsed->flags->serverTools]);
         }
         if (null !== $parsed->temperature) {
             $options['temperature'] = $parsed->temperature;

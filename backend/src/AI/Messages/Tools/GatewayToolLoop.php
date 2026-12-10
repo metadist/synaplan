@@ -93,6 +93,10 @@ final readonly class GatewayToolLoop
         if ([] === $snapshot['tools']) {
             return $requestBody;
         }
+        // tool_choice none: the client wants no tool at all, Synaplan's included.
+        if ('none' === ($requestBody['tool_choice']['type'] ?? null)) {
+            return $this->stripServerTools($requestBody, $replacedServerTools);
+        }
 
         $requestBody = $this->stripServerTools($requestBody, $replacedServerTools);
         $clientTools = \is_array($requestBody['tools'] ?? null) ? array_values(array_filter($requestBody['tools'], '\is_array')) : [];

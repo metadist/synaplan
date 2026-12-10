@@ -33,6 +33,30 @@ use Psr\Log\NullLogger;
 
 final class GatewayToolLoopTest extends TestCase
 {
+    public function testToolChoiceNoneKeepsSynaplanToolsOut(): void
+    {
+        $loop = new GatewayToolLoop(
+            new McpToolCatalogAdapter($this->createMock(\App\Service\Mcp\McpToolRegistry::class)),
+            new GatewayOwnedDeps(
+                $this->createMock(McpClient::class),
+                $this->createMock(McpServerConfigRepository::class),
+                new NativeToolRegistry($this->createMock(WebSearchTool::class), $this->createMock(WebFetchTool::class)),
+                $this->createMock(AnalyzeImageTool::class),
+            ),
+            $this->createConfiguredMock(MessagesGatewayConfig::class, ['mcpMaxIterations' => 8]),
+            $this->createMock(RateLimitService::class),
+            new NullLogger(),
+        );
+        $snapshot = ['tools' => [['name' => 'mcp__1__rag_search', 'description' => 'search', 'input_schema' => ['type' => 'object']]], 'dispatch' => []];
+        $client = [['name' => 'get_weather', 'input_schema' => ['type' => 'object']]];
+
+        $body = $loop->injectTools(['tools' => $client, 'tool_choice' => ['type' => 'none']], $snapshot);
+        self::assertSame($client, $body['tools']);
+
+        $body = $loop->injectTools(['tools' => $client, 'tool_choice' => ['type' => 'auto']], $snapshot);
+        self::assertSame(['mcp__1__rag_search', 'get_weather'], array_column($body['tools'], 'name'));
+    }
+
     public function testCompleteLoopExecutesToolAndRePrompts(): void
     {
         $user = $this->createMock(User::class);

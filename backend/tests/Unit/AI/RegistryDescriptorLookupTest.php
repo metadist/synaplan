@@ -70,7 +70,20 @@ final class RegistryDescriptorLookupTest extends TestCase
         self::assertSame($registered, $this->openAiDescriptor($registry, true));
     }
 
-    private function gatewayDescriptor(ToolRegistry $registry, bool $enabled): ToolDescriptor
+    public function testCodeExecutionCountsAsAWriteOnBothGateways(): void
+    {
+        $registry = $this->createStub(ToolRegistry::class);
+        $code = ['kind' => GatewayToolCatalog::KIND_NATIVE, 'serverId' => 0, 'tool' => 'code_execution', 'annotations' => ['readOnlyHint' => false]];
+
+        self::assertSame(SideEffect::Write, $this->gatewayDescriptor($registry, false, $code)->sideEffect);
+        self::assertSame(SideEffect::Write, $this->openAiDescriptor($registry, false, $code)->sideEffect);
+        self::assertSame(SideEffect::Read, $this->openAiDescriptor($registry, false)->sideEffect);
+    }
+
+    /**
+     * @param array{kind: string, serverId: int, tool: string, annotations: array<string, mixed>}|null $entry
+     */
+    private function gatewayDescriptor(ToolRegistry $registry, bool $enabled, ?array $entry = null): ToolDescriptor
     {
         $config = $this->createStub(ToolsConfig::class);
         $config->method('isRegistryEnabled')->willReturn($enabled);
@@ -92,13 +105,16 @@ final class RegistryDescriptorLookupTest extends TestCase
             },
         );
         $method = new \ReflectionMethod(GatewayOwnedCall::class, 'descriptorFor');
-        $descriptor = $method->invoke($call, 7, 'web_search', $this->entry());
+        $descriptor = $method->invoke($call, 7, 'web_search', $entry ?? $this->entry());
         self::assertInstanceOf(ToolDescriptor::class, $descriptor);
 
         return $descriptor;
     }
 
-    private function openAiDescriptor(ToolRegistry $registry, bool $enabled): ToolDescriptor
+    /**
+     * @param array{kind: string, serverId: int, tool: string, annotations: array<string, mixed>}|null $entry
+     */
+    private function openAiDescriptor(ToolRegistry $registry, bool $enabled, ?array $entry = null): ToolDescriptor
     {
         $config = $this->createStub(ToolsConfig::class);
         $config->method('isRegistryEnabled')->willReturn($enabled);
@@ -122,7 +138,7 @@ final class RegistryDescriptorLookupTest extends TestCase
             toolsConfig: $config,
         );
         $method = new \ReflectionMethod(OpenAiGatewayToolLoop::class, 'descriptorFor');
-        $descriptor = $method->invoke($loop, 7, 'web_search', $this->entry());
+        $descriptor = $method->invoke($loop, 7, 'web_search', $entry ?? $this->entry());
         self::assertInstanceOf(ToolDescriptor::class, $descriptor);
 
         return $descriptor;

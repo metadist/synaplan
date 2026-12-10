@@ -21,8 +21,8 @@ D3, D4, D6, D7, D8 are open.
 | Step | Class | State |
 | ---- | ----- | ----- |
 | PA1 | backend-only, migration | merged (#3642), legacy-key route log (#3652) |
-| PA2 | backend-only | in review — branch `fix/api-model-policy` |
-| PA3 | backend-only | not started |
+| PA2 | backend-only | merged (#3660) |
+| PA3 | backend-only | in review — branch `fix/api-server-tools-opt-in`; admin switch `OPENAI_SERVER_TOOLS` follows in its own PR |
 | PA4 | backend-only | not started |
 | PA5 | backend-only | not started |
 | PA6 | backend-only | not started — needs D7 |
