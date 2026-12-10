@@ -1114,6 +1114,10 @@
       "title": "LLMTR API anahtarı",
       "message": "LLMTR'de bir API anahtarı oluşturun ve buraya yapıştırın. Bu, Türkiye'de barındırılan modelleri açar (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Bu modellerin istemleri Türkiye'de işlenir."
     },
+    "tensorx": {
+      "title": "TensorX API anahtarı",
+      "message": "TensorX'te bir API anahtarı oluşturun ve buraya yapıştırın. Bu, AB'de barındırılan modelleri açar (GLM, DeepSeek, Kimi, MiniMax, Qwen). TensorX'e göre istem verileri saklanmaz. Bir anahtar dakikada 60 isteğe izin verir."
+    },
     "huggingface": {
       "title": "HuggingFace API jetonu",
       "message": "HuggingFace ayarlarında bir erişim jetonu oluşturun ve HuggingFace Inference modellerini kullanmak için buraya yapıştırın."

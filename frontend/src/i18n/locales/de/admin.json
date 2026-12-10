@@ -1118,6 +1118,10 @@
       "title": "LLMTR-API-Schlüssel",
       "message": "Erstelle einen API-Schlüssel bei LLMTR und füge ihn hier ein. Damit stehen in der Türkei gehostete Modelle bereit (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Prompts für diese Modelle werden in der Türkei verarbeitet."
     },
+    "tensorx": {
+      "title": "TensorX-API-Schlüssel",
+      "message": "Erstelle einen API-Schlüssel bei TensorX und füge ihn hier ein. Damit stehen in der EU gehostete Modelle bereit (GLM, DeepSeek, Kimi, MiniMax, Qwen). Laut TensorX werden keine Prompt-Daten gespeichert. Ein Schlüssel erlaubt 60 Anfragen pro Minute."
+    },
     "huggingface": {
       "title": "HuggingFace-API-Token",
       "message": "Erstelle ein Access-Token in den HuggingFace-Einstellungen und füge es hier ein, um HuggingFace-Inference-Modelle zu nutzen."

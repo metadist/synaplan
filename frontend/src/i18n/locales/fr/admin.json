@@ -1118,6 +1118,10 @@
       "title": "Clé API LLMTR",
       "message": "Créez une clé API chez LLMTR, puis collez-la ici. Cela active des modèles hébergés en Turquie (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Les invites de ces modèles sont traitées en Turquie."
     },
+    "tensorx": {
+      "title": "Clé API TensorX",
+      "message": "Créez une clé API chez TensorX, puis collez-la ici. Cela active des modèles hébergés dans l'UE (GLM, DeepSeek, Kimi, MiniMax, Qwen). Selon TensorX, aucune donnée des invites n'est conservée. Une clé permet 60 requêtes par minute."
+    },
     "huggingface": {
       "title": "Jeton API HuggingFace",
       "message": "Créez un jeton d’accès dans vos réglages HuggingFace, puis collez-le ici pour utiliser les modèles HuggingFace Inference."
