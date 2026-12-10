@@ -4022,8 +4022,8 @@ class ModelCatalog
                 // through 2026-12-31, $18/1M from 2027-01-01; 25 tokens/sec).
                 // The TTS path meters INPUT characters, so the rate is converted
                 // per character: ~25 audio tok/sec ÷ ~15 chars/sec of speech ×
-                // $9/1M = $0.000015/char. Re-check on 2027-01-01, see
-                // docs/PRICING_MAINTENANCE.md "Time-boxed / reminders".
+                // $9/1M = $0.000015/char. ScheduledPriceSteps doubles it to
+                // $0.00003/char on 2027-01-01 (text input doubles too).
                 'description' => 'Google Gemini 3.8 Flash TTS - flagship speech generation in 130 languages with 30 prebuilt voices, expressive audio tags and natural prosody.',
                 'pricing_mode' => 'per_character',
                 'mode_prices' => ['input_cost_per_character' => 0.000015],
@@ -4050,8 +4050,8 @@ class ModelCatalog
                 // through 2026-12-31, $12/1M from 2027-01-01; 25 tokens/sec).
                 // The TTS path meters INPUT characters, so the rate is converted
                 // per character: ~25 audio tok/sec ÷ ~15 chars/sec of speech ×
-                // $6/1M = $0.00001/char. Re-check on 2027-01-01, see
-                // docs/PRICING_MAINTENANCE.md "Time-boxed / reminders".
+                // $6/1M = $0.00001/char. ScheduledPriceSteps doubles it to
+                // $0.00002/char on 2027-01-01 (text input doubles too).
                 'description' => 'Google Gemini 3.8 Flash-Lite TTS - cost-efficient speech generation in 101 languages with the same voices and API as 3.8 Flash TTS.',
                 'pricing_mode' => 'per_character',
                 'mode_prices' => ['input_cost_per_character' => 0.00001],
