@@ -7678,5 +7678,81 @@ class ModelCatalog
                 'meta' => ['context_window' => '131072', 'max_output' => '16384', 'host' => 'llmtr.com', 'jurisdiction' => 'TR'],
             ],
         ],
+        // ==================== TENSORX (EU) ====================
+        // Hosted in the EU; TensorX says it keeps no prompt data. Prices from
+        // GET https://api.tensorx.ai/v1/models on 2026-12-10 (USD per million;
+        // reasoning tokens bill as output). The same key lists eight more chat
+        // models (DeepSeek, Kimi, MiniMax, Qwen); they are not seeded here.
+        // `strict: true` is accepted and not enforced. 60 requests per minute
+        // per key. https://docs.tensorx.ai/
+        [
+            'id' => 461,
+            'service' => 'TensorX',
+            'name' => 'GLM 5.3',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'z-ai/glm-5.3',
+            'priceIn' => 1.75,
+            'inUnit' => 'per1M',
+            'priceOut' => 4.50,
+            'outUnit' => 'per1M',
+            'quality' => 9,
+            'rating' => 1,
+            'json' => [
+                'description' => 'GLM 5.3 on TensorX, hosted in the EU with no prompt data kept — agents, code and long documents. Tools and reasoning. Text only. 1M context. $1.75 / $4.50 per million tokens; cached input is $0.4375.',
+                'max_tokens' => 64000,
+                'params' => ['model' => 'z-ai/glm-5.3'],
+                'features' => ['reasoning', 'tool_use', 'code', 'multilingual'],
+                'cache_read_price_per_1M' => 0.4375,
+                'meta' => ['context_window' => '1048576', 'max_output' => '64000', 'host' => 'api.tensorx.ai', 'jurisdiction' => 'EU'],
+            ],
+        ],
+        [
+            'id' => 462,
+            'service' => 'TensorX',
+            'name' => 'GLM 5.3 Flash',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'z-ai/glm-5.3-flash',
+            'priceIn' => 0.20,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.50,
+            'outUnit' => 'per1M',
+            'quality' => 7,
+            'rating' => 1,
+            'json' => [
+                'description' => 'GLM 5.3 Flash on TensorX, hosted in the EU with no prompt data kept — the fast, low-cost model for everyday chat and summaries. Tools, reasoning and images. 1M context. $0.20 / $0.50 per million tokens; cached input is $0.05.',
+                'max_tokens' => 64000,
+                'params' => ['model' => 'z-ai/glm-5.3-flash'],
+                'features' => ['vision', 'reasoning', 'tool_use', 'multilingual'],
+                'cache_read_price_per_1M' => 0.05,
+                'meta' => ['context_window' => '1048576', 'max_output' => '64000', 'host' => 'api.tensorx.ai', 'jurisdiction' => 'EU'],
+            ],
+        ],
+        [
+            'id' => 463,
+            'service' => 'TensorX',
+            'name' => 'GLM 5.3 Flash (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'z-ai/glm-5.3-flash',
+            'priceIn' => 0.20,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.50,
+            'outUnit' => 'per1M',
+            'quality' => 7,
+            'rating' => 1,
+            'json' => [
+                'description' => 'GLM 5.3 Flash on TensorX — image understanding, hosted in the EU with no prompt data kept.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                'params' => ['model' => 'z-ai/glm-5.3-flash'],
+                'features' => ['vision', 'ocr', 'multilingual'],
+                'cache_read_price_per_1M' => 0.05,
+                'meta' => ['supports_images' => true, 'host' => 'api.tensorx.ai', 'jurisdiction' => 'EU'],
+            ],
+        ],
     ];
 }

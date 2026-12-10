@@ -188,7 +188,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             }
             ++$seen;
         }
-        self::assertSame(15, $seen, 'fourteen keyed chat providers and Ollama declare defaults');
+        self::assertSame(16, $seen, 'fifteen keyed chat providers and Ollama declare defaults');
     }
 
     /** T6 — the preference order is the descriptor ranks */
@@ -206,7 +206,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
         $defaults = self::getContainer()->get(ProviderDefaultsService::class);
         \assert($defaults instanceof ProviderDefaultsService);
         self::assertSame(array_values($ranked), $defaults->preferenceOrder());
-        self::assertSame(['groq', 'openai', 'google', 'mistral', 'anthropic', 'trustedtokens', 'huggingface', 'xai', 'a2agent', 'meta', 'cerebras', 'ollama', 'scaleway', 'llmtr'], $defaults->preferenceOrder());
+        self::assertSame(['groq', 'openai', 'google', 'mistral', 'anthropic', 'trustedtokens', 'huggingface', 'xai', 'a2agent', 'meta', 'cerebras', 'ollama', 'scaleway', 'llmtr', 'tensorx'], $defaults->preferenceOrder());
         self::assertSame(range(1, \count($ranked)), array_keys($ranked), 'ranks are 1..n without gaps');
     }
 
@@ -609,7 +609,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             }
         }
         self::assertNotContains('openrouter', $this->registry->getRegisteredProviderNames('vision'));
-        self::assertNotContains('tensorx', $this->registry->getRegisteredProviderNames('vision'));
+        self::assertContains('tensorx', $this->registry->getRegisteredProviderNames('vision'), 'its rows are priced, so it may read images');
     }
 
     /** T22 */

@@ -44,8 +44,8 @@ Checks Passed is green and Copilot has reviewed its head; the owner merges.
 | OR4 | not started | — | Schema spike; bindings only on a pass |
 | OR5 | not started | — | Docs |
 | TX0 | done | — | The four calls are below |
-| TX1 | in review | [#3631](https://github.com/metadist/synaplan/pull/3631) | Key check `GET /v1/models`; `streamedReasoning()` reads `delta.reasoning`. No vision before the rows, as in #3632 |
-| TX2 | not started | — | Waits for #3631 merged; rows from W2, rank 15, vision on with the rows. J-TX-1 … J-TX-3 |
+| TX1 | merged 2026-12-10 | [#3631](https://github.com/metadist/synaplan/pull/3631) | Key check `GET /v1/models`; `streamedReasoning()` reads `delta.reasoning`. No vision before the rows, as in #3632 |
+| TX2 | in review | [#3641](https://github.com/metadist/synaplan/pull/3641) | Three rows on the owner's ask of 2026-12-10 (two chat, one vision): `z-ai/glm-5.3` chat, `z-ai/glm-5.3-flash` chat and pic2text. Prices re-read from `GET /v1/models` on 2026-12-10. Bindings CHAT, SUMMARIZE, PIC2TEXT; rank 15; vision on with the rows |
 | TX3 | not started | — | Schema spike on `z-ai/glm-5.3` |
 | TX4 | not started | — | Docs, may share OR5's pull request |
 

@@ -8,6 +8,7 @@ use App\AI\Catalog\Attribute\AsAiProvider;
 use App\AI\Catalog\ModelListing;
 use App\AI\Catalog\ProviderBranding;
 use App\AI\Catalog\ProviderCapability;
+use App\AI\Catalog\ProviderDefaults;
 use App\AI\Catalog\ProviderDescriptor;
 use App\AI\Catalog\ProviderDialects;
 use App\AI\Catalog\ProviderEndpoint;
@@ -43,17 +44,15 @@ class TensorXProvider extends AbstractChatCompletionsCloudProvider
     private const PROVIDER_NAME = 'tensorx';
     private const BASE_URI = 'https://api.tensorx.ai/v1';
     private const DEFAULT_CHAT_MODEL = 'z-ai/glm-5.3';
+    private const DEFAULT_FAST_MODEL = 'z-ai/glm-5.3-flash';
 
     public static function descriptor(): ProviderDescriptor
     {
         return new ProviderDescriptor(
             name: self::PROVIDER_NAME,
             displayName: 'TensorX',
-            // Vision (`z-ai/glm-5.3-flash` read a test image in TX0) joins
-            // with the priced catalog rows. Without one, AiVisionExecutor's
-            // fallback to every keyed vision provider would send pictures
-            // here with no price.
-            capabilities: [ProviderCapability::Chat],
+            // Vision is `z-ai/glm-5.3-flash`; `z-ai/glm-5.3` reads no images.
+            capabilities: [ProviderCapability::Chat, ProviderCapability::Vision],
             endpoints: [ProviderEndpoint::chatCompletions(self::BASE_URI.'/chat/completions')],
             key: ProviderKeySpec::platform(
                 envVar: 'TENSORX_API_KEY',
@@ -61,10 +60,6 @@ class TensorXProvider extends AbstractChatCompletionsCloudProvider
                 validation: ProviderKeyValidation::bearer(self::BASE_URI.'/models'),
                 listOrder: 18,
                 modelListing: ModelListing::Lists,
-                // No catalog row serves chat yet. Until the rows ship, saving
-                // this key must not end the Synaplan Demo or offer "Use as
-                // default", which would leave the install without a chat model.
-                servesChat: false,
                 fieldDescription: 'TensorX API key — models hosted in the EU (GLM, DeepSeek, Kimi, MiniMax, Qwen); TensorX says it keeps no prompt data. 60 requests per minute per key. Create it at https://app.tensorx.ai',
                 configSection: ProviderKeyPresentation::SECTION_CLOUD,
                 configOrder: 14,
@@ -76,9 +71,17 @@ class TensorXProvider extends AbstractChatCompletionsCloudProvider
                 // Tool use is the row's `tool_use` feature.
                 catalogToolUse: false,
             ),
-            // The catalog rows and the default bindings come in a later step;
-            // until then this provider is never picked automatically.
-            defaults: null,
+            // The strong model answers; the fast one reads images and is the
+            // routing summary model (SUMMARIZE, RoutingModelsService).
+            // Document and conversation summaries follow ANALYZE, then CHAT.
+            // Sort, plan, tools and analyze need a schema the model keeps, and
+            // TensorX does not enforce `strict`: they stay with the provider
+            // that has them until a recorded run says otherwise.
+            defaults: new ProviderDefaults(bindings: [
+                'CHAT' => self::PROVIDER_NAME.':'.self::DEFAULT_CHAT_MODEL.':chat',
+                'SUMMARIZE' => self::PROVIDER_NAME.':'.self::DEFAULT_FAST_MODEL.':chat',
+                'PIC2TEXT' => self::PROVIDER_NAME.':'.self::DEFAULT_FAST_MODEL.':pic2text',
+            ], preferenceRank: 15),
             pricing: ProviderPricing::none(),
             liveVoiceSessions: null,
             branding: new ProviderBranding(icon: 'mdi:chip', flag: 'circle-flags:eu', helpKey: self::PROVIDER_NAME),
@@ -102,12 +105,15 @@ class TensorXProvider extends AbstractChatCompletionsCloudProvider
 
     public function getCapabilities(): array
     {
-        return ['chat'];
+        return ['chat', 'vision'];
     }
 
     public function getDefaultModels(): array
     {
-        return ['chat' => self::DEFAULT_CHAT_MODEL];
+        return [
+            'chat' => self::DEFAULT_CHAT_MODEL,
+            'vision' => self::DEFAULT_FAST_MODEL,
+        ];
     }
 
     protected function baseUri(): string

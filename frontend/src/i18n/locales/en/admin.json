@@ -1120,7 +1120,7 @@
     },
     "tensorx": {
       "title": "TensorX API key",
-      "message": "Create an API key at TensorX, then paste it here. This unlocks models hosted in the EU (GLM, DeepSeek, Kimi, MiniMax, Qwen). TensorX says it keeps no prompt data. A key allows 60 requests per minute."
+      "message": "Create an API key at TensorX, then paste it here. This adds GLM 5.3 for chat and GLM 5.3 Flash for fast answers and images, both hosted in the EU. TensorX says it keeps no prompt data. A key allows 60 requests per minute."
     },
     "openrouter": {
       "title": "OpenRouter API key",

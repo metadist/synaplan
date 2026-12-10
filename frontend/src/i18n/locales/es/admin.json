@@ -1116,7 +1116,7 @@
     },
     "tensorx": {
       "title": "Clave API de TensorX",
-      "message": "Crea una clave API en TensorX y pégala aquí. Así se activan modelos alojados en la UE (GLM, DeepSeek, Kimi, MiniMax, Qwen). Según TensorX, no se guardan los datos de los prompts. Una clave permite 60 solicitudes por minuto."
+      "message": "Crea una clave API en TensorX y pégala aquí. Así se añaden GLM 5.3 para el chat y GLM 5.3 Flash para respuestas rápidas e imágenes, ambos alojados en la UE. Según TensorX, no se guardan los datos de los prompts. Una clave permite 60 solicitudes por minuto."
     },
     "openrouter": {
       "title": "Clave API de OpenRouter",
