@@ -455,6 +455,13 @@ manage keys, and it does not include the [hub](./HUB.md) or `code_execution`.
 Nobody can create a new legacy key. Replace one with a key that has only the
 scopes its app needs, then delete the old one.
 
+To find those scopes, every request of a legacy key writes one `notice` line
+to the log: `Legacy API key used` with the key id, owner id, method, route
+name and status (`LegacyApiKeyUsageSubscriber`). The route name, not the
+address, so no ids from the path reach the log. The lines use their own
+channel, `legacy_api_key`, which is written whatever `LOG_LEVEL` says. Count the routes per key with, for example,
+`docker logs synaplan-platform 2>&1 | grep "Legacy API key used"`.
+
 ## Error Format
 
 Errors follow the OpenAI error format:
