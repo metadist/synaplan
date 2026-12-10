@@ -8,6 +8,7 @@ use App\Model\CatalogPriceOwnership;
 use App\Model\ModelCatalog;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
+use Symfony\Component\Lock\LockFactory;
 
 /**
  * Idempotent seeder for the AI model catalog (BMODELS).
@@ -37,13 +38,18 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
  *        - otherwise → PRESERVE (assume the operator customised it manually,
  *          err on the side of not destroying data).
  *
- * Which DB row is "the" row of a catalog model is decided by what the model
- * is (provider, provider model id, task), not by its number ({@see place()}).
- * The id in the catalog is where the row goes while that id is free. BMODELS
- * also holds rows made at runtime (an administrator's "Add model", an endpoint
- * import); when one of them has the id, the catalog model is inserted under
- * the next free id and found there on every later run. Readers resolve a key
- * the same way ({@see ModelCatalog::localId()}).
+ * Which DB row is "the" row of a catalog entry is not decided by its number
+ * ({@see place()}). The id in the catalog is where the row goes while that id
+ * is free. BMODELS also holds rows made at runtime (an administrator's "Add
+ * model", an endpoint import); when one of them has the id, the catalog model
+ * is inserted under the next free id and marked with its catalog entry
+ * ({@see ModelCatalog::ORIGIN_KEY}), so it is found again there, also after
+ * an administrator renamed it, and a later catalog entry whose number
+ * happens to be that id never takes it. Readers
+ * resolve a key the same way ({@see ModelCatalog::localId()}).
+ *
+ * A run holds a lock shared by all nodes: `app:seed` runs on every container
+ * start, and two runs that both saw a taken id would each add the model.
  *
  * Result: container startup only touches BMODELS for new models or genuine
  * code-side changes against untouched rows. Operator overrides survive every
@@ -87,9 +93,13 @@ final readonly class ModelSeeder implements SeederInterface
     private const ACTION_PRESERVE = 'preserve';
     private const ACTION_SKIP = 'skip';
 
+    private const LOCK = 'seed:models';
+    private const LOCK_TTL_SECONDS = 300;
+
     public function __construct(
         private Connection $connection,
         private string $environment,
+        private LockFactory $locks,
     ) {
     }
 
@@ -104,6 +114,20 @@ final readonly class ModelSeeder implements SeederInterface
     }
 
     public function seed(): SeedResult
+    {
+        // The state is read inside the lock, so a run that waited sees what
+        // the run before it wrote.
+        $lock = $this->locks->createLock(self::LOCK, self::LOCK_TTL_SECONDS);
+        $lock->acquire(true);
+
+        try {
+            return $this->reconcile();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function reconcile(): SeedResult
     {
         $existing = $this->loadExistingRowsById();
         $counters = [
@@ -146,21 +170,30 @@ final readonly class ModelSeeder implements SeederInterface
             }
         }
 
-        $seeded = $this->seededIdsByIdentity($existing);
+        $entries = $this->idsByEntry($existing);
         $notes = [];
+        $waiting = [];
         foreach (ModelCatalog::all() as $catalog) {
-            [$row, $held] = $this->place($catalog, $existing, $seeded);
-            $action = $this->processRow($row, $held);
-            ++$counters[$action];
+            [$row, $held] = $this->place($catalog, $existing, $entries);
             if (null === $row['id']) {
-                $notes[] = sprintf(
-                    'Id %d holds %s, so %s was added under id %d.',
-                    (int) $catalog['id'],
-                    $this->describe($existing[$catalog['id']]),
-                    $this->describe($catalog),
-                    (int) $this->connection->lastInsertId(),
-                );
+                // Added last. An insert without an id takes the next free
+                // one, and that must not be an id a catalog row of this same
+                // run is still to be written at.
+                $waiting[] = $row;
+                continue;
             }
+            ++$counters[$this->processRow($row, $held)];
+        }
+
+        foreach ($waiting as $row) {
+            ++$counters[$this->processRow($row, null)];
+            $notes[] = sprintf(
+                'Id %d holds %s, so %s was added under id %d.',
+                (int) $row['catalogId'],
+                $this->describe($existing[$row['catalogId']]),
+                $this->describe($row),
+                (int) $this->connection->lastInsertId(),
+            );
         }
 
         return new SeedResult(
@@ -174,68 +207,63 @@ final readonly class ModelSeeder implements SeederInterface
     }
 
     /**
-     * The row a catalog model is reconciled against, and the id it is
-     * written under. Mirrors {@see ModelCatalog::localId()}:
+     * The row a catalog entry is reconciled against, and the id it is
+     * written under. The same rule as {@see ModelCatalog::localId()}:
      *
-     *   1. The row at the catalog's id is the catalog's: it is the same model,
-     *      or it carries a fingerprint (only this seeder writes one, so the
-     *      row was seeded from this catalog entry and edited or renamed since).
-     *   2. A seeded row of the same model elsewhere: an earlier run put it
-     *      there because the id was taken.
+     *   1. A row marked as this entry: an earlier run added it under another
+     *      id because the catalog's id was taken.
+     *   2. The unmarked row at the catalog's id, when it is the same model or
+     *      carries a fingerprint.
      *   3. The catalog's id is free: insert there.
-     *   4. Another model holds the id: insert under the next free id
-     *      (`'id' => null`).
+     *   4. Another model holds the id (a row made at runtime, or a row marked
+     *      as another entry): insert under the next free id (`'id' => null`).
      *
      * @param array<string, mixed>             $catalog
      * @param array<int, array<string, mixed>> $existing indexed by BID
-     * @param array<string, int>               $seeded   {@see seededIdsByIdentity()}
+     * @param array<int, int>                  $entries  {@see idsByEntry()}
      *
-     * @return array{array<string, mixed>, array<string, mixed>|null} the catalog row with the id to write, and the DB row behind it
+     * @return array{array<string, mixed>, array<string, mixed>|null} the catalog row with the id to write and its entry, and the DB row behind it
      */
-    private function place(array $catalog, array $existing, array $seeded): array
+    private function place(array $catalog, array $existing, array $entries): array
     {
-        $identity = ModelCatalog::identity($catalog);
-        $atId = $existing[$catalog['id']] ?? null;
+        $entry = (int) $catalog['id'];
+        $catalog['catalogId'] = $entry;
 
-        if (null !== $atId && (ModelCatalog::identity($atId) === $identity || $this->isSeeded($atId))) {
-            return [$catalog, $atId];
+        $marked = $entries[$entry] ?? null;
+        if (null !== $marked) {
+            return [array_merge($catalog, ['id' => $marked]), $existing[$marked]];
         }
 
-        $elsewhere = $seeded[$identity] ?? null;
-        if (null !== $elsewhere) {
-            return [array_merge($catalog, ['id' => $elsewhere]), $existing[$elsewhere]];
+        $atId = $existing[$entry] ?? null;
+        if (null === $atId) {
+            return [$catalog, null];
         }
 
-        return null === $atId ? [$catalog, null] : [array_merge($catalog, ['id' => null]), null];
+        return ModelCatalog::holdsEntry($catalog, $atId)
+            ? [$catalog, $atId]
+            : [array_merge($catalog, ['id' => null]), null];
     }
 
     /**
-     * The lowest id of every model this seeder has written, by identity.
+     * Where each marked catalog entry sits: entry => BID. The row at the
+     * entry's own id wins over a copy elsewhere, then the lowest id.
      *
      * @param array<int, array<string, mixed>> $existing indexed by BID
      *
-     * @return array<string, int>
+     * @return array<int, int>
      */
-    private function seededIdsByIdentity(array $existing): array
+    private function idsByEntry(array $existing): array
     {
         $ids = [];
         foreach ($existing as $id => $row) {
-            if (!$this->isSeeded($row)) {
+            $entry = ModelCatalog::origin($row);
+            if (null === $entry || ($ids[$entry] ?? null) === $entry) {
                 continue;
             }
-            $identity = ModelCatalog::identity($row);
-            $ids[$identity] = min($ids[$identity] ?? $id, $id);
+            $ids[$entry] = $id === $entry ? $id : min($ids[$entry] ?? $id, $id);
         }
 
         return $ids;
-    }
-
-    /**
-     * @param array<string, mixed> $row DB row in catalog shape
-     */
-    private function isSeeded(array $row): bool
-    {
-        return is_string($row['json'][ModelCatalog::FINGERPRINT_KEY] ?? null);
     }
 
     /**
