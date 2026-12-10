@@ -118,7 +118,7 @@ final class StreamRagGroupKeyTest extends TestCase
             $this->createStub(MessageForwardingService::class),
             new StreamMessageMeta(new NullLogger()),
             new NullLogger(),
-            new ProjectChatScope($config, $repo, $access, $overview),
+            new ProjectChatScope($config, $repo, $access, $overview, $this->createStub(\App\Repository\ProjectBriefRepository::class)),
             new StreamAttachmentGate($this->createStub(MessageRepository::class)),
             $this->createStub(ProjectFileIntake::class),
             $this->createStub(ChatRunMessageAnswer::class),

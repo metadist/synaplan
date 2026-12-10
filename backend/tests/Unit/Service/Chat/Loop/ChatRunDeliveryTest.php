@@ -12,6 +12,7 @@ use App\Repository\MessageRepository;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Project\Brief\ProjectBriefDispatcher;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -26,6 +27,8 @@ final class ChatRunDeliveryTest extends TestCase
 
     /** @var list<object> */
     private array $persisted = [];
+
+    private int $briefQueued = 0;
 
     public function testTheAnswerGoesIntoTheMessageTheTurnWrote(): void
     {
@@ -103,6 +106,7 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertTrue($delivery->deliver($this->finished()));
         self::assertFalse($delivery->deliver($this->finished()));
         self::assertCount(1, $this->persisted);
+        self::assertSame(1, $this->briefQueued, 'the posted answer queues the project brief once');
     }
 
     private function finished(): ChatRunState
@@ -135,7 +139,11 @@ final class ChatRunDeliveryTest extends TestCase
             $this->persisted[] = $entity;
         });
         $clock = new MockClock();
+        $brief = $this->createStub(ProjectBriefDispatcher::class);
+        $brief->method('afterAnswer')->willReturnCallback(function (): void {
+            ++$this->briefQueued;
+        });
 
-        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock);
+        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $brief);
     }
 }

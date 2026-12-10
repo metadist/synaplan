@@ -6,7 +6,9 @@ namespace App\Service\Project;
 
 use App\Entity\Chat;
 use App\Entity\Project;
+use App\Repository\ProjectBriefRepository;
 use App\Repository\ProjectRepository;
+use App\Service\Project\Brief\ProjectBriefText;
 
 /**
  * Resolves the project of a chat for one turn. The folder comes from the
@@ -21,6 +23,7 @@ final readonly class ProjectChatScope
         private ProjectRepository $projects,
         private ProjectsAccess $access,
         private ProjectOverview $overview,
+        private ProjectBriefRepository $briefs,
     ) {
     }
 
@@ -35,7 +38,7 @@ final readonly class ProjectChatScope
             $project->getGroupKey(),
             $project->getName(),
             $this->cut($project->getInstructions()),
-            $this->overview->block($project, $chat),
+            $this->overview->block($project, $chat).ProjectBriefText::block($this->briefs->current((int) $project->getId())['text'] ?? null),
         );
     }
 

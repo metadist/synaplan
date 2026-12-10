@@ -129,6 +129,10 @@ framework:
             'App\Message\RefreshConversationSummaryCommand': async_ai_high
             # After-turn digest of other chats — quiet applies only to the live chat.
             'App\Message\DigestOtherChatsCommand': async_ai_high
+            # The brief the AI keeps about a project: brought up to date after
+            # an answer in one of its chats, rebuilt when one of them is deleted.
+            'App\Message\UpdateProjectBriefCommand': async_ai_high
+            'App\Message\RebuildProjectBriefCommand': async_ai_high
             # API-session summary — folds gateway request excerpts into a
             # rolling per-session summary chat, off the SSE hot path.
             'App\Message\SummarizeApiSessionCommand': async_ai_high
