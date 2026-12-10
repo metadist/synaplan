@@ -446,7 +446,9 @@ still revoke itself with `DELETE /api/v1/apikeys/{its own id}`.
 **Keys from before.** Until this release a key with no scopes, or with only
 webhook scopes, had full access to the account. The upgrade moves such a key
 to `api` plus its webhook scopes (`webhooks:*` when it had none), so model
-calls and the mail relay keep working. An integration that called other
+calls and the mail relay keep working. A key of an admin account with no
+scopes, or only `webhooks:*`, becomes `*` instead, so the admin key of the
+Nextcloud and ownCloud apps keeps provisioning users. An integration that called other
 `/api/*` routes with such a key needs a new key with the scopes it uses.
 
 ## Error Format

@@ -21,6 +21,12 @@ use Doctrine\Migrations\AbstractMigration;
  * reaching `/api/v1/webhooks/email`. Every other route needs a new key with
  * the scopes it requires, or `*`.
  *
+ * Exception: a key owned by an admin whose list is empty or exactly
+ * `["webhooks:*"]` (the old form default) becomes `["*"]`. The Nextcloud
+ * and ownCloud apps provision their users with such an admin key; narrowing
+ * it would stop provisioning on every instance that uses them. `*` still
+ * cannot manage keys, and the key list shows it as full access.
+ *
  * WordPress plugin keys (`["widgets", "api"]`) lose `api`: it reached no path
  * before, and it names the gateway now. The plugin's `/api.php` calls look
  * the key up themselves and do not depend on scopes.
@@ -44,14 +50,16 @@ final class Version20261210120000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        $rows = $this->connection->fetchAllAssociative('SELECT BID, BSCOPES FROM BAPIKEYS');
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT k.BID, k.BSCOPES, u.BUSERLEVEL FROM BAPIKEYS k LEFT JOIN BUSER u ON u.BID = k.BOWNERID',
+        );
 
         foreach ($rows as $row) {
             $stored = $row['BSCOPES'];
             $decoded = null === $stored ? [] : json_decode((string) $stored, true);
             $this->abortIf(!\is_array($decoded), sprintf('API key %s has a scope list that is not a JSON array.', (string) $row['BID']));
 
-            $narrowed = $this->narrowed($this->normalized($decoded));
+            $narrowed = $this->narrowed($this->normalized($decoded), 'ADMIN' === ($row['BUSERLEVEL'] ?? null));
             if (null === $narrowed) {
                 continue;
             }
@@ -76,8 +84,12 @@ final class Version20261210120000 extends AbstractMigration
      *
      * @return list<string>|null the new list, or null to leave the key alone
      */
-    private function narrowed(array $scopes): ?array
+    private function narrowed(array $scopes, bool $adminOwner): ?array
     {
+        if ($adminOwner && ([] === $scopes || ['webhooks:*'] === $scopes)) {
+            return ['*'];
+        }
+
         if ([] === $scopes) {
             return ['api', 'webhooks:*'];
         }

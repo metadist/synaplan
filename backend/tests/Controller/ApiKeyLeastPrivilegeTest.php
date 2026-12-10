@@ -165,7 +165,7 @@ final class ApiKeyLeastPrivilegeTest extends WebTestCase
     }
 
     /**
-     * @param array<string, mixed> $payload
+     * @param array<string, mixed>  $payload
      * @param array<string, string> $server
      */
     private function send(string $method, string $uri, array $payload, array $server = []): void
