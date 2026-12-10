@@ -8,7 +8,9 @@ use App\Entity\ApiKey;
 use App\Security\ApiKeyScope;
 use App\Security\LegacyApiKeyUsageSubscriber;
 use PHPUnit\Framework\TestCase;
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\AbstractLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
@@ -22,6 +24,13 @@ final class LegacyApiKeyUsageSubscriberTest extends TestCase
 {
     /** @var list<array{level: mixed, message: string, context: array<array-key, mixed>}> */
     private array $records = [];
+
+    private CacheItemPoolInterface $cache;
+
+    protected function setUp(): void
+    {
+        $this->cache = new ArrayAdapter();
+    }
 
     public function testALegacyKeyLogsItsRouteAndStatus(): void
     {
@@ -63,6 +72,33 @@ final class LegacyApiKeyUsageSubscriberTest extends TestCase
         self::assertSame([], $this->records);
     }
 
+    public function testTheSameCallIsLoggedOnceWithinTheWindow(): void
+    {
+        $key = $this->key([ApiKeyScope::LEGACY]);
+
+        $this->dispatch($key, 'api_chats_list', 200);
+        $this->dispatch($key, 'api_chats_list', 200);
+        $this->dispatch($key, 'api_chats_list', 403);
+        $this->dispatch($key, 'api_chats_show', 200);
+
+        self::assertSame(
+            [['api_chats_list', 200], ['api_chats_list', 403], ['api_chats_show', 200]],
+            array_map(static fn (array $record): array => [$record['context']['route'], $record['context']['status']], $this->records),
+        );
+    }
+
+    public function testAnUnreachableCacheStillLogsAndKeepsTheResponse(): void
+    {
+        $cache = $this->createStub(CacheItemPoolInterface::class);
+        $cache->method('getItem')->willThrowException(new \RuntimeException('Redis down'));
+        $this->cache = $cache;
+
+        $this->dispatch($this->key([ApiKeyScope::LEGACY]), 'api_chats_list', 200);
+        $this->dispatch($this->key([ApiKeyScope::LEGACY]), 'api_chats_list', 200);
+
+        self::assertCount(2, $this->records);
+    }
+
     /**
      * @param list<string> $scopes
      */
@@ -82,7 +118,7 @@ final class LegacyApiKeyUsageSubscriberTest extends TestCase
         }
 
         $event = new ResponseEvent($this->createStub(HttpKernelInterface::class), $request, $type, new Response('', $status));
-        (new LegacyApiKeyUsageSubscriber($this->logger()))->onKernelResponse($event);
+        (new LegacyApiKeyUsageSubscriber($this->logger(), $this->cache))->onKernelResponse($event);
     }
 
     private function logger(): AbstractLogger
