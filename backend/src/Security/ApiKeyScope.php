@@ -12,11 +12,11 @@ namespace App\Security;
  * blocker this class closes. It is a *security fix*, so it must not break the
  * integrations that already rely on unscoped keys.
  *
- * Only an explicit `*` means full access. Every other list is *restricted*
+ * `*` and {@see LEGACY} reach every path. Every other list is *restricted*
  * and reaches exactly the paths {@see requiredScopesForPath()} maps to it;
  * an empty list reaches nothing but the self-service paths. Migration
- * Version20261210120000 moved the keys that used to be full access (an empty
- * list, or only webhook scopes) to `api` plus their webhook scopes.
+ * Version20261210120000 marked the keys that used to be full access (an
+ * empty list, or only webhook scopes) as {@see LEGACY}, so they keep working.
  *
  * A manual key gets {@see API} unless its owner picks more
  * ({@see ApiKeyScopeVocabulary}). Desktop pairing ({@see pairingScopes()})
@@ -32,6 +32,13 @@ final class ApiKeyScope
 {
     /** Explicit full access. */
     public const WILDCARD = '*';
+
+    /**
+     * A key from before scopes were enforced. It reaches every path, as it
+     * always did, but no tool or hub grant that needs `*` or its own scope.
+     * Only the migration sets it; no form or API can choose it.
+     */
+    public const LEGACY = 'legacy';
 
     /**
      * The model gateway and nothing else: the OpenAI and Anthropic compatible
@@ -352,13 +359,23 @@ final class ApiKeyScope
     }
 
     /**
-     * A key is restricted unless its scope list contains `*`.
+     * A key is restricted unless its scope list contains `*` or {@see LEGACY}.
      *
      * @param list<string>|array<int|string, mixed> $scopes
      */
     public static function isRestricted(array $scopes): bool
     {
-        return !\in_array(self::WILDCARD, self::normalize($scopes), true);
+        $normalized = self::normalize($scopes);
+
+        return !\in_array(self::WILDCARD, $normalized, true) && !\in_array(self::LEGACY, $normalized, true);
+    }
+
+    /**
+     * @param list<string>|array<int|string, mixed> $scopes
+     */
+    public static function isLegacy(array $scopes): bool
+    {
+        return \in_array(self::LEGACY, self::normalize($scopes), true);
     }
 
     /**

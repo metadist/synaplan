@@ -18,6 +18,20 @@ final class ApiKeyScopeTest extends TestCase
         self::assertTrue(ApiKeyScope::allows([], '/api/v1/auth/me'));
     }
 
+    public function testALegacyKeyKeepsItsOldReachButNoToolGrants(): void
+    {
+        $legacy = [ApiKeyScope::LEGACY];
+
+        self::assertFalse(ApiKeyScope::isRestricted($legacy));
+        self::assertTrue(ApiKeyScope::isLegacy($legacy));
+        self::assertTrue(ApiKeyScope::grantsMcpServer($legacy));
+        self::assertNull(ApiKeyScope::hubGrant($legacy));
+        self::assertFalse(ApiKeyScope::grantsComputeRun($legacy));
+        self::assertFalse(ApiKeyScope::isPairedDesktop($legacy));
+        self::assertTrue(ApiKeyScope::isSessionOnly('GET', '/api/v1/apikeys'));
+        self::assertFalse(ApiKeyScope::isLegacy(['*']));
+    }
+
     public function testWildcardIsNotRestricted(): void
     {
         self::assertFalse(ApiKeyScope::isRestricted(['*']));

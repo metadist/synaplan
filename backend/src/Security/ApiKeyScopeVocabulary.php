@@ -7,8 +7,9 @@ namespace App\Security;
 /**
  * The scopes a person or an admin may put on a key ({@see ApiKeyScope}).
  *
- * `freeapi` (the Demo plugin mints it) and `widgets` (the WordPress issuer
- * mints it) are not on the list: nobody picks them by hand.
+ * `freeapi` (the Demo plugin mints it), `widgets` (the WordPress issuer
+ * mints it) and `legacy` (only the migration sets it) are not on the list:
+ * nobody picks them by hand.
  */
 final class ApiKeyScopeVocabulary
 {

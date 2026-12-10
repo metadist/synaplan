@@ -746,6 +746,10 @@
           "write": "Okuma ve yazma"
         },
         "hubHint": "Yalnızca hub seçimiyle anahtar hub'a ulaşır, başka hiçbir şeye ulaşmaz. Aynı MCP bağlantısında Synaplan'ın kendi araçlarını kullanmak için MCP sunucusunu da ekleyin."
+      },
+      "legacy": {
+        "badge": "Eski",
+        "hint": "Eski anahtarlar, anahtarların izinleri olmadan önce oluşturuldu. API anahtarlarını yönetmek dışında sahip oldukları tam erişimi korurlar. Bunu yalnızca uygulamasının ihtiyaç duyduğu izinlere sahip yeni bir anahtarla değiştirin, ardından eskisini silin."
       }
     },
     "desktop": {

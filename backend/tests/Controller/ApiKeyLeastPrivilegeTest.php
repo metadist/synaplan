@@ -53,6 +53,20 @@ final class ApiKeyLeastPrivilegeTest extends WebTestCase
         }
     }
 
+    public function testALegacyKeyKeepsItsReachButCannotManageKeys(): void
+    {
+        $owner = $this->user('least-privilege-legacy@synaplan.internal', 'PRO');
+        $secret = 'sk_'.bin2hex(random_bytes(20));
+        $this->persistKey($owner, ['legacy'], $secret);
+        $server = ['HTTP_X_API_KEY' => $secret];
+
+        $this->client->request('GET', '/api/v1/chats', server: $server);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+
+        $this->client->request('GET', '/api/v1/apikeys', server: $server);
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+    }
+
     public function testAFullAccessKeyCannotManageKeysButCanRevokeItself(): void
     {
         $owner = $this->user('least-privilege-wildcard@synaplan.internal', 'PRO');
@@ -114,6 +128,7 @@ final class ApiKeyLeastPrivilegeTest extends WebTestCase
         yield 'empty scopes' => [['name' => 'Bot', 'scopes' => []], 'scopes'];
         yield 'unknown scope' => [['name' => 'Bot', 'scopes' => ['api', 'admin']], 'scopes'];
         yield 'demo scope' => [['name' => 'Bot', 'scopes' => ['freeapi']], 'scopes'];
+        yield 'legacy scope' => [['name' => 'Bot', 'scopes' => ['legacy']], 'scopes'];
         yield 'scope is not a string' => [['name' => 'Bot', 'scopes' => [7]], 'scopes'];
     }
 

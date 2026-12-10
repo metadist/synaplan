@@ -988,6 +988,10 @@
           "write": "Lecture et écriture"
         },
         "hubHint": "Avec seulement un choix hub, la clé atteint le hub et rien d'autre. Ajoutez Serveur MCP pour utiliser les outils de Synaplan dans la même connexion MCP."
+      },
+      "legacy": {
+        "badge": "Ancienne",
+        "hint": "Les anciennes clés ont été créées avant que les clés aient des autorisations. Elles gardent leur accès complet, sauf la gestion des clés API. Remplacez-la par une nouvelle clé limitée à ce dont son application a besoin, puis supprimez l'ancienne."
       }
     },
     "desktop": {

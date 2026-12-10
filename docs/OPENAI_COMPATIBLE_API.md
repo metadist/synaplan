@@ -431,6 +431,7 @@ anything gets `api`:
 | `api` | `POST /v1/chat/completions`, `GET /v1/models`, `POST /v1/embeddings`, `POST /v1/images/generations`, `POST /v1/messages`, `POST /v1/messages/count_tokens` |
 | `webhooks:*` | every `/api/v1/webhooks/*` route (`webhooks:email` and `webhooks:whatsapp` reach only their own) |
 | `*` | the whole account, except key management (below) |
+| `legacy` | a key from before scopes: the whole account, except key management, the hub and `code_execution` (below) |
 
 Ticking an area on the key form limits the key to what you ticked. Pairing a
 [Synaplan Desktop](./DESKTOP.md) computer mints a small `desktop:*` set
@@ -444,12 +445,12 @@ including `*`; create, change and delete keys while signed in. A key may
 still revoke itself with `DELETE /api/v1/apikeys/{its own id}`.
 
 **Keys from before.** Until this release a key with no scopes, or with only
-webhook scopes, had full access to the account. The upgrade moves such a key
-to `api` plus its webhook scopes (`webhooks:*` when it had none), so model
-calls and the mail relay keep working. A key of an admin account with no
-scopes, or only `webhooks:*`, becomes `*` instead, so the admin key of the
-Nextcloud and ownCloud apps keeps provisioning users. An integration that called other
-`/api/*` routes with such a key needs a new key with the scopes it uses.
+webhook scopes, had full access to the account. The upgrade marks such a key
+`legacy`: it keeps that access, so the integrations using it keep working,
+and the key list shows it as **Legacy**. Like every key it can no longer
+manage keys, and it does not include the [hub](./HUB.md) or `code_execution`.
+Nobody can create a new legacy key. Replace one with a key that has only the
+scopes its app needs, then delete the old one.
 
 ## Error Format
 

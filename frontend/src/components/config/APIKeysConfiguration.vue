@@ -232,6 +232,13 @@
                   >
                     {{ $t('config.apiKeys.linkedPlatform') }}
                   </span>
+                  <span
+                    v-if="apiKey.legacy"
+                    class="status-pill status-pill--warning"
+                    data-testid="badge-legacy-key"
+                  >
+                    {{ $t('config.apiKeys.legacy.badge') }}
+                  </span>
                 </div>
               </td>
               <td class="px-6 py-4">
@@ -296,6 +303,13 @@
           </tbody>
         </table>
       </div>
+      <p
+        v-if="hasLegacyKeys"
+        class="px-6 py-3 text-xs txt-secondary border-t border-light-border/30 dark:border-dark-border/20"
+        data-testid="text-legacy-hint"
+      >
+        {{ $t('config.apiKeys.legacy.hint') }}
+      </p>
     </div>
 
     <!-- API Key Created Modal -->
@@ -459,9 +473,12 @@ interface UIApiKey {
   lastUsed: number | null
   scopes: string[]
   linkedPlatform: { client: string; host: string } | null
+  legacy: boolean
 }
 
+const LEGACY_SCOPE = 'legacy'
 const apiKeys = ref<UIApiKey[]>([])
+const hasLegacyKeys = computed(() => apiKeys.value.some((key) => key.legacy))
 const newKeyName = ref('')
 const scopeChoices = ref<ScopeChoices>(noScopeChoices())
 const computeEnabled = computed(() => getConfigSync().features?.computeEnabled === true)
@@ -493,6 +510,7 @@ const loadAPIKeys = async () => {
       lastUsed: key.last_used || null,
       scopes: key.scopes,
       linkedPlatform: key.linked_platform ?? null,
+      legacy: key.scopes.includes(LEGACY_SCOPE),
     }))
   } catch (err: unknown) {
     console.error('Failed to load API keys:', err)
@@ -527,6 +545,7 @@ const createAPIKey = async () => {
       lastUsed: null,
       scopes: response.api_key.scopes,
       linkedPlatform: null,
+      legacy: false,
     }
 
     apiKeys.value.unshift(newKey)

@@ -872,8 +872,8 @@ Features tab). Members see **Account → My groups**. Rollback is the same toggl
 (or SQL with `'0'`, or `FEATURE_IAM_GROUPS_ENABLED=false`). Group rows stay in
 the database.
 
-API keys: a key reaches the Users routes only with `iam:read`, `iam:manage`
-or `*` ([key scopes](OPENAI_COMPATIBLE_API.md#key-scopes)). The
+API keys: a key reaches the Users routes only with `iam:read`, `iam:manage`,
+`*` or `legacy` ([key scopes](OPENAI_COMPATIBLE_API.md#key-scopes)). The
 [hub](HUB.md) needs `hub:read`, `hub:write` or `*`.
 
 ---

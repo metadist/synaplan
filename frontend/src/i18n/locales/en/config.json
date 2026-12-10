@@ -990,6 +990,10 @@
           "write": "Read and write"
         },
         "hubHint": "With only a hub choice, the key reaches the hub and nothing else. Add MCP server to use Synaplan's own tools in the same MCP connection."
+      },
+      "legacy": {
+        "badge": "Legacy",
+        "hint": "Legacy keys were created before keys had permissions. They keep the full access they had, except managing API keys. Replace one with a new key that only has what its app needs, then delete the old key."
       }
     },
     "desktop": {

@@ -989,6 +989,10 @@
           "write": "Lesen und schreiben"
         },
         "hubHint": "Nur mit einer Hub-Wahl erreicht der Schlüssel den Hub und sonst nichts. Wähle zusätzlich MCP-Server, um Synaplans eigene Tools in derselben MCP-Verbindung zu nutzen."
+      },
+      "legacy": {
+        "badge": "Legacy",
+        "hint": "Legacy-Keys stammen aus der Zeit vor den Key-Berechtigungen. Sie behalten ihren bisherigen Vollzugriff, nur API-Keys verwalten können sie nicht mehr. Ersetze einen solchen Key durch einen neuen, der nur hat, was seine App braucht, und lösche dann den alten."
       }
     },
     "desktop": {

@@ -56,7 +56,7 @@ call from running.
 3. **The client has a hub grant.** An API key reaches the hub only with the
    scope `hub:read` or `hub:write`, chosen when the key is created
    (**Apps → API & developers → Hub**). `hub:write` includes `hub:read`.
-   An explicit `*` includes the hub; no other scope does. A token the identity
+   An explicit `*` includes the hub; no other scope does, `legacy` included. A token the identity
    provider issued for Synaplan and Synaplan's own session are the person
    themselves and reach read and write. A linked cloud (Nextcloud, ownCloud,
    OpenCloud) signs in with Synaplan's OAuth and never reaches the hub: its

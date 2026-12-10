@@ -62,15 +62,7 @@ The procedure for retiring a model is in [Model Catalog & Pricing Maintenance](P
   An empty result is the normal case. Otherwise give one of the two accounts another address, then upgrade. If the upgrade has already stopped there, change the address in the database and start the container again. The migrations continue where they stopped.
 - **An edit to a model row is kept, with these exceptions.** A catalog entry that pins its price (`pricePinned`) replaces a price-only edit. A retired model is switched off even when an operator had switched it on. And a release can overwrite a row on purpose in a migration, as `Version20260904120000` did for BIDs 251 and 252.
 - **A stored setting keeps its value**, including a default from an older release, unless a release changes it on purpose. That is a migration, or a guarded step in a seeder when the new value needs a catalog row that only `app:seed` inserts. `DefaultModelConfigSeeder::repointGlobalNanoBananaImageDefaults()` moved the global image default that way.
-- **API keys from before were narrowed on purpose** (`Version20261210120000`). A key with no scopes, or with only webhook scopes, used to reach the whole account. It now reaches the model gateway (`api`) and its webhooks. A key of an admin account with no scopes, or only `webhooks:*`, becomes `*` instead, so the Nextcloud and ownCloud apps keep provisioning users with it. An integration that called other `/api/*` routes with such a key answers `403 insufficient_scope` after the upgrade and needs a new key with the scopes it uses, or `*`. No key manages keys any more. Check before the jump which keys this touches:
-
-  ```sql
-  SELECT k.BID, k.BOWNERID, u.BUSERLEVEL, k.BNAME, k.BSCOPES, FROM_UNIXTIME(k.BLASTUSED) AS last_used
-    FROM BAPIKEYS k LEFT JOIN BUSER u ON u.BID = k.BOWNERID
-   WHERE k.BSTATUS = 'active' AND (k.BSCOPES IS NULL OR k.BSCOPES IN ('[]', '["webhooks:*"]', '["webhooks:email"]', '["webhooks:whatsapp"]', '["webhooks:email","webhooks:whatsapp"]'));
-  ```
-
-  See [key scopes](OPENAI_COMPATIBLE_API.md#key-scopes).
+- **API keys from before are marked `legacy`** (`Version20261210120000`). A key with no scopes, or with only webhook scopes, used to reach the whole account. It keeps that access as the scope `legacy` and shows as **Legacy** on the key list. Two things change for every key, legacy included: no API key can create, change or delete keys any more (a key can still revoke itself), and a new key made without choosing scopes reaches only the model gateway (`api`). A script that managed keys with an API key gets `403 insufficient_scope` and must do it while signed in. See [key scopes](OPENAI_COMPATIBLE_API.md#key-scopes).
 - **Your own changes.** A fork that changes the schema, or a table edited by hand, is outside this promise.
 
 ---

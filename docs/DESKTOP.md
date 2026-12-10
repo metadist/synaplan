@@ -135,9 +135,10 @@ and `DELETE /api/v1/apikeys/{ownId}` (a key may always revoke *itself* — a
 leaked key can only destroy itself, never the owner's other keys). Every other
 `/api/v1/apikeys` call is refused to every key, `*` included.
 
-Manual keys, `api`, webhook scopes and the upgrade of keys from before are
-described in [key scopes](OPENAI_COMPATIBLE_API.md#key-scopes). Only `*` is
-full access; the logic is one pure class, `App\Security\ApiKeyScope`.
+Manual keys, `api`, webhook scopes and `legacy` (keys from before scopes,
+which keep their old access) are described in
+[key scopes](OPENAI_COMPATIBLE_API.md#key-scopes). The logic is one pure
+class, `App\Security\ApiKeyScope`.
 
 ## Pairing
 

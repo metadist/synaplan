@@ -746,6 +746,10 @@
           "write": "Lectura y escritura"
         },
         "hubHint": "Con solo una opción de hub, la clave llega al hub y a nada más. Añade Servidor MCP para usar las herramientas propias de Synaplan en la misma conexión MCP."
+      },
+      "legacy": {
+        "badge": "Heredada",
+        "hint": "Las claves heredadas se crearon antes de que las claves tuvieran permisos. Conservan el acceso completo que tenían, salvo gestionar claves de API. Sustitúyela por una clave nueva con solo lo que necesita su aplicación y luego elimina la antigua."
       }
     },
     "desktop": {
