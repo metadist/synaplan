@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
+use App\AI\Exception\ProviderException;
+use App\AI\Interface\ChatProviderInterface;
+use App\AI\Interface\ToolCallingChatProviderInterface;
+use App\AI\Service\ProviderRegistry;
 use App\AI\ToolCalling\ToolCallingCapability;
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Entity\Model;
 use App\Repository\ConfigRepository;
+use App\Repository\ModelRepository;
 use App\Service\Chat\Loop\ChatLoopConfig;
 use App\Service\Chat\Loop\ChatLoopGate;
+use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
 use App\Service\Chat\Loop\ChatRunStartBudget;
 use App\Service\ModelConfigService;
@@ -19,6 +26,9 @@ use PHPUnit\Framework\TestCase;
 
 final class ChatLoopGateTest extends TestCase
 {
+    /** @var list<int> the model ids the gate looked up */
+    private array $asked = [];
+
     private const OWNER = 7;
 
     public function testAPlainStreamedTurnInTheOwnChatRunsOnTheLoop(): void
@@ -74,9 +84,36 @@ final class ChatLoopGateTest extends TestCase
         self::assertFalse($this->gate('0')->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
     }
 
-    public function testAModelThatCannotCallToolsWhileStreamingKeepsTodaysPath(): void
+    public function testAModelOfAProviderWithoutToolsKeepsTodaysPath(): void
     {
         self::assertFalse($this->gate('1', 'ollama')->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
+    }
+
+    public function testAModelOfAnyProviderThatCallsToolsRunsOnTheLoop(): void
+    {
+        foreach (['mistral', 'xai', 'scaleway'] as $provider) {
+            self::assertTrue($this->gate('1', $provider)->forTurn($this->message(), [ChatLoopGate::OPTION => true], []), $provider);
+        }
+    }
+
+    public function testAModelWithoutTheToolFlagKeepsTodaysPath(): void
+    {
+        self::assertFalse($this->gate('1', 'scaleway', null, [])->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
+    }
+
+    public function testAModelItsProviderRefusesToolsForKeepsTodaysPath(): void
+    {
+        self::assertFalse($this->gate('1', 'refuses')->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
+    }
+
+    public function testAProviderThatIsNotAvailableKeepsTodaysPath(): void
+    {
+        self::assertFalse($this->gate('1', 'missing')->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
+    }
+
+    public function testAChatWithoutAModelKeepsTodaysPath(): void
+    {
+        self::assertFalse($this->gate('1', null)->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
     }
 
     public function testOpenAiAndGoogleModelsRunOnTheLoop(): void
@@ -90,9 +127,9 @@ final class ChatLoopGateTest extends TestCase
     {
         $models = $this->createMock(ModelConfigService::class);
         $models->expects(self::never())->method('getDefaultModel');
-        $models->expects(self::once())->method('getProviderForModel')->with(42)->willReturn('anthropic');
 
-        self::assertTrue($this->gate('1', null, $models)->forTurn($this->message(), [ChatLoopGate::OPTION => true, 'model_id' => 42], []));
+        self::assertTrue($this->gate('1', 'anthropic', $models)->forTurn($this->message(), [ChatLoopGate::OPTION => true, 'model_id' => 42], []));
+        self::assertSame([42], $this->asked);
     }
 
     public function testTheAnswerDoesNotChangeWithinATurn(): void
@@ -105,17 +142,39 @@ final class ChatLoopGateTest extends TestCase
         self::assertFalse($gate->forTurn($this->message(), ['incognito' => true], []));
     }
 
-    private function gate(string $env = '1', ?string $provider = 'anthropic', ?ModelConfigService $models = null): ChatLoopGate
+    /**
+     * @param list<string> $features the features of the chat model's row
+     */
+    private function gate(string $env = '1', ?string $provider = 'anthropic', ?ModelConfigService $models = null, array $features = ['tool_use']): ChatLoopGate
     {
         if (null === $models) {
             $models = $this->createStub(ModelConfigService::class);
             $models->method('getDefaultModel')->willReturn(5);
-            $models->method('getProviderForModel')->willReturn($provider);
         }
+        $this->asked = [];
+        $rows = $this->createStub(ModelRepository::class);
+        $rows->method('find')->willReturnCallback(function (int $id) use ($provider, $features): ?Model {
+            $this->asked[] = $id;
+
+            return null === $provider ? null : (new Model())->setService(ucfirst($provider))->setProviderId('some-model')->setTag('chat')->setJson(['features' => $features]);
+        });
+        $registry = $this->createStub(ProviderRegistry::class);
+        $registry->method('getChatProvider')->willReturnCallback(function (string $name): ChatProviderInterface {
+            if ('missing' === $name) {
+                throw new ProviderException('not available', $name);
+            }
+            if ('ollama' === $name) {
+                return $this->createStub(ChatProviderInterface::class);
+            }
+            $chat = $this->createStub(ToolCallingChatProviderInterface::class);
+            $chat->method('supportsToolCalling')->willReturn('refuses' !== $name);
+
+            return $chat;
+        });
 
         $start = new ChatRunStartBudget(new SwitchedChatRunBudget(), $this->createStub(RateLimitService::class), new ChatRunLoopLimits());
 
-        return new ChatLoopGate(new ChatLoopConfig($this->createStub(ConfigRepository::class), $env), $models, new ToolCallingCapability(), $start);
+        return new ChatLoopGate(new ChatLoopConfig($this->createStub(ConfigRepository::class), $env), $models, new ChatLoopModels(new ToolCallingCapability(), $registry), $rows, $start);
     }
 
     private function message(): Message

@@ -26,6 +26,7 @@ use App\AI\Provider\GoogleProvider;
 use App\AI\Stream\StreamTextCapture;
 use App\AI\StructuredOutput\StructuredOutputRecovery;
 use App\AI\StructuredOutput\StructuredOutputSchema;
+use App\AI\Tool\StreamedToolCalls;
 use App\Service\Email\InternalEmailService;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\File\FileHelper;
@@ -370,7 +371,8 @@ class AiFacade
                 $call,
                 function (AiCall $c, callable $onChunk) use ($provider, $answer): mixed {
                     $this->logger->info('🟢 AiFacade: Calling provider chatStream');
-                    $res = $provider->chatStream($c->payload->messages, $onChunk, array_diff_key($c->options->providerOptions, ['_bill_to' => true]));
+                    $folded = new StreamedToolCalls($c->options->providerOptions);
+                    $res = $folded->into($provider->chatStream($c->payload->messages, $folded->watch($onChunk), array_diff_key($c->options->providerOptions, ['_bill_to' => true])));
                     $this->logger->info('🔵 AiFacade: Provider chatStream completed');
                     $res['content'] = $answer->text();
 

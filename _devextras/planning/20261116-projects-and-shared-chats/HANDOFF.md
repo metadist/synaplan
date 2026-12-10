@@ -4,7 +4,8 @@
 everything below it; inside it, "Update 2026-12-10" wins. PJ8, PJ9 and
 PJ81 (a project chat knows its project) are merged, PJ82 (the project
 brief) is merged too. PJ76 (the loop with every provider) is built in
-three parts; part 1 (OpenAI and Google) is in review.**
+three parts; parts 1 and 2 (every model that calls tools) are in review
+in #3659.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -89,11 +90,11 @@ PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
    (§0 #183): own table `BPROJECTBRIEFS`, nobody reads or edits it in the
    app. `STATUS.md`, "2026-12-10 — PJ82". For PJ20: the brief learns from
    shared chats only. For the board (Phase C): the board is the truth.
-3. **PJ76** — three parts. Part 1 in review: OpenAI and Google on the
-   loop (`ToolCallingCapability::loops()`). Part 2: fold streamed tool
-   calls in `AiFacade::chatStream`, then every provider with native
-   calls. Part 3: the text protocol. Until then the other providers run
-   the classic path. The measured table is in `STATUS.md`, "2026-12-10 —
+3. **PJ76** — three parts. Parts 1 and 2 in review (#3659): every model
+   that calls tools runs on the loop (`ChatLoopModels`; streamed calls
+   are folded by `StreamedToolCalls` in `AiFacade::chatStream`). Part 3,
+   the next pull request: the text protocol for Perplexity, Ollama and
+   Triton, which keep the classic path until then. The measured table is in `STATUS.md`, "2026-12-10 —
    PJ76".
 
 **What to watch**

@@ -7,7 +7,6 @@ namespace App\Service\Chat\Loop;
 use App\AI\Provider\PromptCacheKey;
 use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
-use App\AI\ToolCalling\ToolCallingCapability;
 use App\AI\ToolCalling\ToolCallParser;
 use App\Service\ModelConfigService;
 use Psr\Log\LoggerInterface;
@@ -27,7 +26,7 @@ final readonly class FacadeChatRunModel implements ChatRunModel
     public function __construct(
         private AiFacade $ai,
         private ModelConfigService $models,
-        private ToolCallingCapability $capability,
+        private ChatLoopModels $loopModels,
         private ToolCallParser $parser,
         private LoggerInterface $logger,
     ) {
@@ -47,7 +46,7 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         if (null !== $state->model) {
             $options['model'] = $state->model;
         }
-        $loops = $this->capability->loops($provider);
+        $loops = $this->loopModels->sendsTools($provider, $state->model);
         $stream = null !== $onText && $loops;
         if ([] !== $tools && $loops) {
             $options['tools'] = $tools;
