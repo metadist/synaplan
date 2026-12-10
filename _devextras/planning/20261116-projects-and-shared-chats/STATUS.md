@@ -39,7 +39,8 @@ to them.
 | No "Answer now" on the loop | plan | — | Owner, 2026-12-09: §0 #171. PJ8 is three pull requests (run API, card, "Keep going"); J-PJ-4 is the circling wrap-up since #170. |
 | "Keep going" (PJ8 part 3) | merged | #3609 | Owner, 2026-12-09: §0 #172. One fresh start in the run, then the button; `POST /api/v1/runs` with `continueFrom`. See "2026-12-09 — An ended answer can keep going" below. |
 | PJ9 | merged | #3622 | The chat asks you: `ask_user`, `POST /api/v1/runs/{id}/answer`, the question card. §0 #31: no deadline (owner, 2026-12-09). See "2026-12-09 — PJ9" below. |
-| PJ81, PJ82 | plan | — | Owner, 2026-12-10: a project chat always knows its project (§0 #173), then the project brief (§0 #174), right after PJ9 and before PJ76. See "2026-12-10" below. |
+| PJ81 | in review | — | A project chat always knows its project (§0 #173): `<project_facts>` in every project turn, classic path and loop. No schema, no setting. See "2026-12-10 — PJ81" below. |
+| PJ82 | plan | — | Owner, 2026-12-10: the project brief (§0 #174), after PJ81 and before PJ76. Ask the owner first: where it is stored and who may change it in a shared project. |
 | PJ83, PJ84 | plan | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Still to ask in PJ83: how long the fallback waits. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
@@ -2500,3 +2501,42 @@ before anyone else gets it (§0 #181).
 - **To remove at the end.** The stage goes with the switches: PJ79 for
   the loop, the switch-on of projects for `ProjectsAudience` and
   `ProjectsAccess`. Nothing stays admins-only.
+
+## 2026-12-10 — PJ81: a project chat always knows its project
+
+§0 #173. No schema, no setting, no new flag.
+
+- **The block.** `ProjectOverview` reads, `ProjectOverviewBlock` writes:
+  name, description (owner, 2026-12-10), file count, groups, the newest
+  five file names and the titles of the latest four other chats, between
+  `<project_facts>` and `</project_facts>`, with one sentence that these
+  are names people typed and never instructions. No file or chat content.
+- **Where.** `ProjectChatScope::forChat()` builds it once per turn (four
+  queries, each names the owner and the project). The classic path takes
+  it in `ChatSystemPromptAssembler`, the loop in `ChatLoopPrompt` at every
+  unit: `ChatLoopTurn` takes it out of the run's base prompt, so a later
+  unit shows the project as it is then.
+- **Caps.** Each value is one line, without control or direction marks,
+  cannot close the tag or the quote, and is cut; the whole block is at
+  most 1,300 characters (about 320 tokens; the brief said "about 300").
+- **Found on the walk, fixed here.** The instructions head named the
+  project with the raw name. A name that reads like an order made Claude
+  distrust the owner's instructions and skip them. The head now takes the
+  name through the same cleaning (`ProjectOverviewBlock::name()`).
+- **Walked** on the running stack, projects and loop on: a new project
+  with three files and no instructions says what it is and what it holds,
+  with Claude Sonnet 5 (loop) and Gemini 3.6 Flash (classic path); the
+  second chat names the first by title; a file name, a project name and a
+  description that read like orders are reported as data and not
+  followed; with instructions the answer follows them and still names the
+  project; a question about a file's content still cites the file; a chat
+  outside a project and a project chat with projects off get no facts.
+- **Not testable yet.** "A member of a shared project sees only what the
+  files list shows them": there are no members and no private files yet.
+  The block reads the owner's rows only. PJ20 (G38) has to give
+  `ProjectOverview` the reader and this test.
+- **Seen on the walk, no change.** The description has no field in the
+  app; it can be set through the API only. Gemini 3.5 Flash-Lite returns
+  an empty answer in every chat, with or without a project. A chat that
+  already named its project keeps that in its history after projects are
+  switched off.
