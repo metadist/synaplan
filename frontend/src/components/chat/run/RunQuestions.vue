@@ -16,10 +16,8 @@
           : undefined
       "
       :submit-label="last ? undefined : $t('chat.run.question.next')"
-      :skip-label="$t('chat.run.question.youDecide')"
       :busy="sending"
       @answer="take({ id: current.id, option: $event.option, text: $event.text, skipped: false })"
-      @skip="take({ id: current.id, option: null, text: null, skipped: true })"
     />
   </div>
 </template>

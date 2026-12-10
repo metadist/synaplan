@@ -2413,6 +2413,20 @@ Owner, 2026-12-09: §0 #31 is "wait until answered", not 24 hours.
   Walked: "Empfiehl mir einen Laptop." brings the card with four
   questions; "explain what an induction hob is" is answered at once; a hob
   search whose budget and width the memory already held asked nothing.
+- **The card after the owner's second look** (§0 #176). "You decide" is
+  gone from the run's card (the planner's card keeps "Skip"). The field to
+  type in opens only with the last row, "Something else"; a question
+  without options is the field alone. The options are rows with a letter
+  chip instead of bare radio buttons, the picked one in the brand colour;
+  "Next" puts the keyboard on the first answer of the next question.
+  "Recommended" needs a reason: rule 3 and the tool say that a budget, a
+  size, a place, a date or a taste has none. Rule 3 also names the question
+  list at the end of an answer as the mistake it is. Walked with Claude
+  Sonnet 5, light and dark: "Ich suche einen neuen Fernseher fürs
+  Wohnzimmer." asked four questions, none recommended, and went on with
+  three options and one typed answer; "Pinia oder Vuex" for a Vue 3 app
+  with TypeScript marked Pinia. Before the last wording of rule 3 the same
+  television prompt was answered twice with questions in the text.
 - **A project chat did not know its project.** "What is this project?" in
   a project without instructions got "I have no information": the name
   travels only inside the instructions block. Two new steps, placed by the

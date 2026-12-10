@@ -92,7 +92,6 @@
       "question": {
         "position": "Pregunta {current} de {total}",
         "next": "Siguiente",
-        "youDecide": "Decide tú",
         "leftToAi": "Se dejó a la IA",
         "failed": "No se pudieron enviar tus respuestas. Inténtalo de nuevo.",
         "gone": "Esta pregunta ya no está abierta."
@@ -823,6 +822,7 @@
     "askSubmit": "Enviar",
     "askSkip": "Omitir",
     "askOwnAnswer": "Otra cosa…",
+    "askOwnPlaceholder": "Escribe tu respuesta…",
     "askNeedAnswer": "Elige una opción o escribe una respuesta.",
     "researchContinues": "Puedes cerrar esta ventana. La investigación sigue, y el informe aparece en este chat. El siguiente paso empieza cuando el informe está listo.",
     "askFailed": "La ejecución no pudo continuar. Envía un mensaje nuevo.",

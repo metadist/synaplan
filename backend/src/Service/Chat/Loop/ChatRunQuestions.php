@@ -39,7 +39,7 @@ final class ChatRunQuestions
                             'id' => ['type' => 'string', 'description' => 'A short name for the question, e.g. budget.'],
                             'text' => ['type' => 'string', 'description' => 'The question, one sentence, in the language of the person.'],
                             'options' => ['type' => 'array', 'maxItems' => self::MAX_OPTIONS, 'items' => ['type' => 'string'], 'description' => 'Short answers to pick from. Leave empty for a question only free text answers.'],
-                            'recommended' => ['type' => 'integer', 'description' => 'Index of the option you would pick, starting at 0. Leave out when none stands out.'],
+                            'recommended' => ['type' => 'integer', 'description' => 'Index of the option you would pick, starting at 0, and only with a reason from the chat or from what you found. Leave it out where only the person can know the answer: their budget, a size, a place, a date, their taste.'],
                             'allow_text' => ['type' => 'boolean', 'description' => 'Whether the person may type an answer of their own. Default true.'],
                         ],
                         'required' => ['id', 'text'],

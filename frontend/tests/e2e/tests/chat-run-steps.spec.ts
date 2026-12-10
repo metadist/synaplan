@@ -255,8 +255,17 @@ test.describe('@ci Chat run steps', () => {
     await expect(card).toContainText('What is your budget?')
     await expect(card).toContainText('Recommended')
 
-    // Keyboard only: tick the second option, Enter goes to the next question.
-    await card.getByTestId('input-ask-user-option-1').check()
+    // The field for an own answer opens only with the last option.
+    await expect(card.getByTestId('btn-ask-user-skip')).toHaveCount(0)
+    await expect(card.getByTestId('input-ask-user')).toHaveCount(0)
+    await card.getByText('Something else').click()
+    await expect(card.getByTestId('input-ask-user')).toBeFocused()
+
+    // Keyboard only: arrow up to the second option, Enter goes to the next question.
+    await card.getByTestId('input-ask-user-option-own').focus()
+    await page.keyboard.press('ArrowUp')
+    await expect(card.getByTestId('input-ask-user-option-1')).toBeChecked()
+    await expect(card.getByTestId('input-ask-user')).toHaveCount(0)
     await page.keyboard.press('Enter')
     await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 2 of 2')
 
@@ -266,14 +275,15 @@ test.describe('@ci Chat run steps', () => {
       timeout: TIMEOUTS.LONG,
     })
 
-    await card.getByTestId('btn-ask-user-skip').click()
+    await card.getByTestId('input-ask-user').fill('78 cm')
+    await page.keyboard.press('Enter')
 
     await expect(card).toHaveCount(0)
     await expect(page.getByTestId('run-steps')).toHaveAttribute('data-status', 'running')
     expect(run.answered).toEqual({
       answers: [
         { id: 'budget', option: 1, text: null, skipped: false },
-        { id: 'width', option: null, text: null, skipped: true },
+        { id: 'width', option: null, text: '78 cm', skipped: false },
       ],
     })
   })

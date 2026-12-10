@@ -92,7 +92,6 @@
       "question": {
         "position": "Question {current} of {total}",
         "next": "Next",
-        "youDecide": "You decide",
         "leftToAi": "Left to the AI",
         "failed": "Your answers could not be sent. Try again.",
         "gone": "This question is no longer open."
@@ -809,6 +808,7 @@
     "askSubmit": "Submit",
     "askSkip": "Skip",
     "askOwnAnswer": "Something else…",
+    "askOwnPlaceholder": "Type your answer…",
     "askNeedAnswer": "Choose an option or type an answer.",
     "researchContinues": "You can close this window. Research continues, and the report appears in this chat. The next step runs when the report is ready.",
     "askFailed": "The run could not continue. Send a new message.",

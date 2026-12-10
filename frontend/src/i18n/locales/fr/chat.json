@@ -92,7 +92,6 @@
       "question": {
         "position": "Question {current} sur {total}",
         "next": "Suivant",
-        "youDecide": "À vous de décider",
         "leftToAi": "Laissé à l'IA",
         "failed": "Vos réponses n'ont pas pu être envoyées. Réessayez.",
         "gone": "Cette question n'est plus ouverte."
@@ -809,6 +808,7 @@
     "askSubmit": "Envoyer",
     "askSkip": "Ignorer",
     "askOwnAnswer": "Autre chose…",
+    "askOwnPlaceholder": "Saisissez votre réponse…",
     "askNeedAnswer": "Choisissez une option ou écrivez une réponse.",
     "researchContinues": "Vous pouvez fermer cette fenêtre. La recherche continue, et le rapport apparaît dans ce chat. L’étape suivante démarre quand le rapport est prêt.",
     "askFailed": "L'exécution n'a pas pu continuer. Envoyez un nouveau message.",

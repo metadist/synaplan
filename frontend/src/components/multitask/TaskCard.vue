@@ -436,6 +436,7 @@ const outputShown = computed(() =>
       :recommended="recommendedIndex"
       :allow-text="card.askUser.allowText"
       :readonly="isReadonly"
+      skippable
       @answer="submitAsk"
       @skip="emit('askUser', { nodeId: card.nodeId, answer: '', skip: true })"
     />

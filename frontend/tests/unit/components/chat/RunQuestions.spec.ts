@@ -30,6 +30,7 @@ const RUN = '01M9CQHZ8TTZT4GDPKQEQMQR78'
 const KEY = `synaplan.runAnswers.${RUN}`
 const SUBMIT = '[data-testid="btn-ask-user-submit"]'
 const SKIP = '[data-testid="btn-ask-user-skip"]'
+const OPTION = '[data-testid="input-ask-user-option-0"]'
 const TEXT = '[data-testid="input-ask-user"]'
 
 const QUESTIONS = [
@@ -96,7 +97,7 @@ describe('RunQuestions', () => {
     expect(wrapper.text()).toContain('Question 1 of 2')
     expect(wrapper.text()).toContain('What is your budget?')
     expect(wrapper.find(SUBMIT).text()).toBe('Next')
-    expect(wrapper.find(SKIP).text()).toBe('You decide')
+    expect(wrapper.find(SKIP).exists()).toBe(false)
 
     await wrapper.find('[data-testid="input-ask-user-option-1"]').setValue(true)
     await wrapper.find('form').trigger('submit')
@@ -117,25 +118,27 @@ describe('RunQuestions', () => {
     expect(sessionStorage.getItem(KEY)).toBeNull()
   })
 
-  it('sends a skipped question as left to the AI', async () => {
+  it('sends the answers once while they travel', async () => {
     api.answerChatRun.mockReturnValue(new Promise(() => undefined))
     const { wrapper } = mountQuestions({ questions: [QUESTIONS[0]] })
 
     expect(wrapper.text()).not.toContain('Question 1 of')
-    await wrapper.find(SKIP).trigger('click')
+    await wrapper.find(OPTION).setValue(true)
+    await wrapper.find('form').trigger('submit')
 
     expect(api.answerChatRun).toHaveBeenCalledWith(RUN, [
-      { id: 'budget', option: null, text: null, skipped: true },
+      { id: 'budget', option: 0, text: null, skipped: false },
     ])
     // While the answers travel, a second press sends nothing.
     expect(wrapper.find(SUBMIT).attributes('disabled')).toBeDefined()
-    await wrapper.find(SKIP).trigger('click')
+    await wrapper.find('form').trigger('submit')
     expect(api.answerChatRun).toHaveBeenCalledTimes(1)
   })
 
   it('goes on at the second question after a reload', async () => {
     const first = mountQuestions()
-    await first.wrapper.find(SKIP).trigger('click')
+    await first.wrapper.find(OPTION).setValue(true)
+    await first.wrapper.find('form').trigger('submit')
     first.wrapper.unmount()
 
     const { wrapper } = mountQuestions()
@@ -158,19 +161,21 @@ describe('RunQuestions', () => {
     api.answerChatRun.mockRejectedValue(new ApiError(500, 'down'))
     const { wrapper, runs } = mountQuestions({ questions: [QUESTIONS[0]] })
 
-    await wrapper.find(SKIP).trigger('click')
+    await wrapper.find(OPTION).setValue(true)
+    await wrapper.find('form').trigger('submit')
     await flushPromises()
 
     expect(notify.error).toHaveBeenCalledWith('Your answers could not be sent. Try again.')
     expect(runs.cards[RUN].questions).not.toBeNull()
-    expect(wrapper.find(SKIP).attributes('disabled')).toBeUndefined()
+    expect(wrapper.find(SUBMIT).attributes('disabled')).toBeUndefined()
   })
 
   it('lets the questions leave when the run asks nothing any more', async () => {
     api.answerChatRun.mockRejectedValue(new ApiError(409, 'gone'))
     const { wrapper, runs } = mountQuestions({ questions: [QUESTIONS[0]] })
 
-    await wrapper.find(SKIP).trigger('click')
+    await wrapper.find(OPTION).setValue(true)
+    await wrapper.find('form').trigger('submit')
     await flushPromises()
 
     expect(notify.error).toHaveBeenCalledWith('This question is no longer open.')
