@@ -50,7 +50,11 @@ final readonly class ListedModelPrice
         return new self(true, $priceIn, $priceOut);
     }
 
-    private static function perMillion(mixed $perToken): ?float
+    /**
+     * A USD-per-token value (string or number) in USD per million tokens.
+     * Null when it is missing, not a number, or negative: unknown, not free.
+     */
+    public static function perMillion(mixed $perToken): ?float
     {
         if (is_string($perToken)) {
             $perToken = trim($perToken);
