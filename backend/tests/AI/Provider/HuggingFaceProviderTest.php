@@ -186,6 +186,7 @@ class HuggingFaceProviderTest extends TestCase
         }
 
         $this->assertContains($captured['model'] ?? null, $liveVisionIds);
+        $this->assertSame('default', $captured['service_tier'] ?? null, 'Vision calls bill the standard tier like chat');
     }
 
     public function testCreateVariationsAlwaysThrows(): void
@@ -241,6 +242,40 @@ class HuggingFaceProviderTest extends TestCase
         $this->assertSame(0.1, $body['presence_penalty']);
         $this->assertSame(0.2, $body['frequency_penalty']);
         $this->assertContains('Authorization: Bearer test-key', $captured['opts']['headers']);
+    }
+
+    /**
+     * Without an explicit tier the router may answer from DeepInfra's priority
+     * endpoint, billed at 1.5x the catalog price. Both chat paths must ask for
+     * the standard tier, and a caller option must not switch it.
+     */
+    public function testChatAndStreamRequestTheStandardServiceTier(): void
+    {
+        $bodies = [];
+        $client = new MockHttpClient(function (string $method, string $url, array $opts) use (&$bodies): MockResponse {
+            $body = json_decode($opts['body'], true);
+            $bodies[] = $body;
+
+            if (true === $body['stream']) {
+                return new MockResponse(["data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\ndata: [DONE]\n"], [
+                    'response_headers' => ['content-type' => 'text/event-stream'],
+                ]);
+            }
+
+            return new MockResponse(json_encode(['choices' => [['message' => ['content' => 'ok']]]]));
+        });
+        $provider = $this->makeProvider(httpClient: $client);
+        $options = ['model' => 'moonshotai/Kimi-K2.6:deepinfra', 'service_tier' => 'priority'];
+
+        $provider->chat([['role' => 'user', 'content' => 'hi']], $options);
+        $provider->chatStream([['role' => 'user', 'content' => 'hi']], static function (): void {}, $options);
+
+        $this->assertCount(2, $bodies);
+        $this->assertFalse($bodies[0]['stream']);
+        $this->assertTrue($bodies[1]['stream']);
+        foreach ($bodies as $body) {
+            $this->assertSame('default', $body['service_tier']);
+        }
     }
 
     public function testChatAppliesProviderStrategySuffix(): void
