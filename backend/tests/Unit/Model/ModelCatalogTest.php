@@ -2037,7 +2037,12 @@ class ModelCatalogTest extends TestCase
         $this->assertCount(1, $stt);
         $this->assertSame(360, $stt[0]['id']);
         $this->assertSame('per_second', $stt[0]['json']['pricing_mode'] ?? null);
+        // Google bills the audio ($0.003/min) and the transcript ($0.002/min).
+        // Both are billed on the audio duration, so both are per minute.
         $this->assertEqualsWithDelta(0.003, (float) $stt[0]['priceIn'], 1e-9);
+        $this->assertSame('permin', $stt[0]['inUnit']);
+        $this->assertEqualsWithDelta(0.002, (float) $stt[0]['priceOut'], 1e-9);
+        $this->assertSame('permin', $stt[0]['outUnit']);
     }
 
     /**
