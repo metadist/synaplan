@@ -978,7 +978,11 @@
       "planRequired": "API keys are part of a paid plan.",
       "seePlans": "See plans",
       "scopes": {
-        "hint": "Leave unchecked for API access only: chat completions, models, embeddings, images and messages. Checking an area limits this key to the areas you check. File work adds chat and file scopes so the key can run scripts — it does not grant admin access. No API key can create, change or delete API keys. The hub is never included unless you choose it below.",
+        "hint": "Pick what this key may reach. API access (chat completions, models, embeddings, images and messages) is preselected; each area you tick adds to it. File work adds chat and file scopes so the key can run scripts — it does not grant admin access. No API key can create, change or delete API keys.",
+        "api": "API access — chat completions, models, embeddings, images and messages",
+        "fullAccess": "Full access — everything your account can do",
+        "fullAccessWarning": "This key can read and change everything in your account, including the admin areas you can reach and the hub. Only key management stays limited to signed-in use. Choose it only when a narrower key will not do.",
+        "noneChosen": "Choose at least one area for this key.",
         "iamRead": "Users — view groups",
         "iamManage": "Users — manage groups",
         "computeRun": "File work — run short scripts on copies of your files",
@@ -989,7 +993,7 @@
           "read": "Read only",
           "write": "Read and write"
         },
-        "hubHint": "With only a hub choice, the key reaches the hub and nothing else. Add MCP server to use Synaplan's own tools in the same MCP connection."
+        "hubHint": "Untick API access for a key that reaches the hub and nothing else. Add MCP server to use Synaplan's own tools in the same MCP connection."
       },
       "legacy": {
         "badge": "Legacy",

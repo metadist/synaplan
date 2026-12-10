@@ -976,7 +976,11 @@
       "planRequired": "Les clés API font partie d'une offre payante.",
       "seePlans": "Voir les offres",
       "scopes": {
-        "hint": "Laissez décoché pour un accès à l’API uniquement : chat completions, modèles, embeddings, images et messages. Cocher un domaine limite cette clé aux domaines cochés. Le travail sur fichiers ajoute les portées chat et fichiers pour exécuter des scripts — pas d’accès administrateur. Aucune clé d’API ne peut créer, modifier ou supprimer des clés d’API. Le hub n’est inclus que si vous le choisissez ci-dessous.",
+        "hint": "Choisissez ce que cette clé peut atteindre. L’accès à l’API (chat completions, modèles, embeddings, images et messages) est présélectionné ; chaque domaine coché s’y ajoute. Le travail sur fichiers ajoute les portées chat et fichiers pour exécuter des scripts — pas d’accès administrateur. Aucune clé d’API ne peut créer, modifier ou supprimer des clés d’API.",
+        "api": "Accès à l’API — chat completions, modèles, embeddings, images et messages",
+        "fullAccess": "Accès complet — tout ce que votre compte peut faire",
+        "fullAccessWarning": "Cette clé peut lire et modifier tout votre compte, y compris les zones d’administration auxquelles vous avez accès et le hub. Seule la gestion des clés reste réservée à une session connectée. Choisissez-la uniquement si une clé plus restreinte ne suffit pas.",
+        "noneChosen": "Choisissez au moins un domaine pour cette clé.",
         "iamRead": "Utilisateurs — voir les groupes",
         "iamManage": "Utilisateurs — gérer les groupes",
         "computeRun": "Travail sur fichiers — exécuter de courts scripts sur des copies de vos fichiers",
@@ -987,7 +991,7 @@
           "read": "Lecture seule",
           "write": "Lecture et écriture"
         },
-        "hubHint": "Avec seulement un choix hub, la clé atteint le hub et rien d'autre. Ajoutez Serveur MCP pour utiliser les outils de Synaplan dans la même connexion MCP."
+        "hubHint": "Décochez Accès à l’API pour une clé qui n’atteint que le hub. Ajoutez Serveur MCP pour utiliser les outils de Synaplan dans la même connexion MCP."
       },
       "legacy": {
         "badge": "Ancienne",

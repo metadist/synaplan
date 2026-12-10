@@ -5,12 +5,12 @@ Plan: [`00_master_plan.md`](./00_master_plan.md).
 Decided 2026-12-10 by the owner:
 
 - D1: new `api` scope for the gateway routes, the default for a manual key.
-- D2: **narrow now**, not grandfather. A migration moves keys with `[]` or
-  only webhook scopes to `api` plus their webhook scopes (`webhooks:*` when
-  empty). `webhooks:*`, `webhooks:email` and `webhooks:whatsapp` became real
-  path scopes for `/api/v1/webhooks/*`, so the mail relay's admin key keeps
-  working. `/api/v1/apikeys` is session-only for every key (self-revoke
-  stays).
+- D2: first "narrow now"; revised the same day after the production check
+  (about 40 active `["webhooks:*"]` keys, many used daily by Nextcloud,
+  shops, SIS and MCP clients). Keys with no scopes or only webhook scopes
+  become `["legacy"]`: the old reach, a Legacy badge on the key list, no key
+  management. New keys cannot be legacy. Narrowing them is a later step,
+  after logging which routes they use.
 - D5: server tools off on `/v1/chat/completions`; opt-in per request
   (`synaplan_tools`) or the admin switch.
 - D9: `/v1/models` lists every kind, filtered by the allow-list, deduplicated,

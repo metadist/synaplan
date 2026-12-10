@@ -169,7 +169,7 @@ final class AdminUserProvisioningController extends AbstractController
         try {
             $minted = $this->provisioning->mintApiKeyForUser(
                 $target,
-                (string) ($data['name'] ?? 'external-integration'),
+                \is_string($data['name'] ?? null) ? $data['name'] : '',
                 is_array($data['scopes'] ?? null) ? $data['scopes'] : [],
                 $instance,
             );

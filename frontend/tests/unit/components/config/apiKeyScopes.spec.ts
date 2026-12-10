@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { noScopeChoices, scopesFor } from '@/components/config/apiKeyScopes'
+import { defaultScopeChoices, noScopeChoices, scopesFor } from '@/components/config/apiKeyScopes'
 
 describe('scopesFor', () => {
-  it('gives gateway access only when nothing is chosen, never the hub', () => {
-    expect(scopesFor(noScopeChoices(), true)).toEqual(['api'])
+  it('starts with gateway access only, never the hub', () => {
+    expect(scopesFor(defaultScopeChoices(), true)).toEqual(['api'])
+  })
+
+  it('mints nothing when every choice is cleared, so the form can refuse it', () => {
+    expect(scopesFor(noScopeChoices(), true)).toEqual([])
+  })
+
+  it('adds each ticked area to the gateway', () => {
+    expect(scopesFor({ ...defaultScopeChoices(), iamRead: true }, false)).toEqual([
+      'api',
+      'iam:read',
+    ])
   })
 
   it('mints exactly the hub grant that was chosen', () => {
@@ -20,6 +31,12 @@ describe('scopesFor', () => {
   it('adds file work only while it is available', () => {
     const choices = { ...noScopeChoices(), computeRun: true }
     expect(scopesFor(choices, true)).toEqual(['compute:run', 'desktop:messages', 'desktop:files'])
-    expect(scopesFor(choices, false)).toEqual(['api'])
+    expect(scopesFor(choices, false)).toEqual([])
+  })
+
+  it('mints only the wildcard for full access, whatever else is ticked', () => {
+    expect(
+      scopesFor({ ...defaultScopeChoices(), fullAccess: true, iamManage: true, hub: 'read' }, true)
+    ).toEqual(['*'])
   })
 })

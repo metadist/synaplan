@@ -977,7 +977,11 @@
       "planRequired": "API-Schlüssel gehören zu einem bezahlten Tarif.",
       "seePlans": "Tarife ansehen",
       "scopes": {
-        "hint": "Leer lassen für reinen API-Zugriff: Chat Completions, Modelle, Embeddings, Bilder und Messages. Ein Häkchen begrenzt diesen Schlüssel auf die gewählten Bereiche. Dateiarbeit fügt Chat- und Dateiberechtigungen hinzu, damit Skripte laufen können — kein Admin-Zugriff. Kein API-Schlüssel kann API-Schlüssel anlegen, ändern oder löschen. Der Hub ist nur dabei, wenn du ihn unten wählst.",
+        "hint": "Wähle, was dieser Schlüssel erreichen darf. API-Zugriff (Chat Completions, Modelle, Embeddings, Bilder und Messages) ist vorausgewählt; jeder angehakte Bereich kommt dazu. Dateiarbeit fügt Chat- und Dateiberechtigungen hinzu, damit Skripte laufen können — kein Admin-Zugriff. Kein API-Schlüssel kann API-Schlüssel anlegen, ändern oder löschen.",
+        "api": "API-Zugriff — Chat Completions, Modelle, Embeddings, Bilder und Messages",
+        "fullAccess": "Vollzugriff — alles, was dein Konto kann",
+        "fullAccessWarning": "Dieser Schlüssel kann alles in deinem Konto lesen und ändern, auch die Admin-Bereiche, die du erreichst, und den Hub. Nur die Schlüsselverwaltung bleibt der Anmeldung vorbehalten. Wähle ihn nur, wenn ein engerer Schlüssel nicht reicht.",
+        "noneChosen": "Wähle mindestens einen Bereich für diesen Schlüssel.",
         "iamRead": "Benutzer — Gruppen ansehen",
         "iamManage": "Benutzer — Gruppen verwalten",
         "computeRun": "Dateiarbeit — kurze Skripte auf Kopien Ihrer Dateien ausführen",
@@ -988,7 +992,7 @@
           "read": "Nur lesen",
           "write": "Lesen und schreiben"
         },
-        "hubHint": "Nur mit einer Hub-Wahl erreicht der Schlüssel den Hub und sonst nichts. Wähle zusätzlich MCP-Server, um Synaplans eigene Tools in derselben MCP-Verbindung zu nutzen."
+        "hubHint": "Entferne das Häkchen bei API-Zugriff für einen Schlüssel, der nur den Hub erreicht. Wähle zusätzlich MCP-Server, um Synaplans eigene Tools in derselben MCP-Verbindung zu nutzen."
       },
       "legacy": {
         "badge": "Legacy",

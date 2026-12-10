@@ -734,7 +734,11 @@
       "planRequired": "Las claves API forman parte de un plan de pago.",
       "seePlans": "Ver planes",
       "scopes": {
-        "hint": "Déjelo sin marcar para acceso solo a la API: chat completions, modelos, embeddings, imágenes y mensajes. Marcar un área limita esta clave a las áreas marcadas. El trabajo con archivos añade ámbitos de chat y archivos para ejecutar scripts — no otorga acceso de administrador. Ninguna clave de API puede crear, cambiar ni eliminar claves de API. El hub solo se incluye si lo elige abajo.",
+        "hint": "Elija a qué puede acceder esta clave. El acceso a la API (chat completions, modelos, embeddings, imágenes y mensajes) viene preseleccionado; cada área que marque se suma. El trabajo con archivos añade ámbitos de chat y archivos para ejecutar scripts — no otorga acceso de administrador. Ninguna clave de API puede crear, cambiar ni eliminar claves de API.",
+        "api": "Acceso a la API — chat completions, modelos, embeddings, imágenes y mensajes",
+        "fullAccess": "Acceso completo — todo lo que puede hacer su cuenta",
+        "fullAccessWarning": "Esta clave puede leer y cambiar todo en su cuenta, incluidas las áreas de administración a las que tiene acceso y el hub. Solo la gestión de claves sigue requiriendo una sesión iniciada. Elíjala solo si una clave más limitada no basta.",
+        "noneChosen": "Elija al menos un área para esta clave.",
         "iamRead": "Usuarios — ver grupos",
         "iamManage": "Usuarios — administrar grupos",
         "computeRun": "Trabajo con archivos — ejecutar scripts cortos sobre copias de tus archivos",
@@ -745,7 +749,7 @@
           "read": "Solo lectura",
           "write": "Lectura y escritura"
         },
-        "hubHint": "Con solo una opción de hub, la clave llega al hub y a nada más. Añade Servidor MCP para usar las herramientas propias de Synaplan en la misma conexión MCP."
+        "hubHint": "Desmarque Acceso a la API para una clave que llegue solo al hub. Añade Servidor MCP para usar las herramientas propias de Synaplan en la misma conexión MCP."
       },
       "legacy": {
         "badge": "Heredada",

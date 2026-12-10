@@ -48,7 +48,13 @@ final class Version20261210120000 extends AbstractMigration
         foreach ($rows as $row) {
             $stored = $row['BSCOPES'];
             $decoded = null === $stored ? [] : json_decode((string) $stored, true);
-            $this->abortIf(!\is_array($decoded), sprintf('API key %s has a scope list that is not a JSON array.', (string) $row['BID']));
+            // The entity cannot load a value that is not a JSON array, so such
+            // a key never authenticated and is no full-access key. Skip it
+            // rather than stop the whole upgrade on one bad row.
+            if (!\is_array($decoded)) {
+                $this->warnIf(true, sprintf('API key %s has a scope list that is not a JSON array; left unchanged.', (string) $row['BID']));
+                continue;
+            }
 
             $replacement = $this->replacement($this->normalized($decoded));
             if (null === $replacement) {
