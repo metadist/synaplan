@@ -64,6 +64,26 @@ final class StreamedToolCalls
         return new self($messages, $options, $tools, true);
     }
 
+    /**
+     * Makes the call and returns its result with the calls of the reply.
+     * A text call that offered tools and came back with neither text nor
+     * a call is made once more: an empty reply is no answer.
+     *
+     * @param callable(list<array<string, mixed>>, callable, array<string, mixed>): mixed $call the provider's stream call
+     */
+    public function run(callable $call, callable $onChunk): mixed
+    {
+        $result = $this->into($call($this->messages, $this->watch($onChunk), $this->options));
+        if (!$this->asText || [] === $this->tools || '' !== trim($this->reply) || !\is_array($result) || [] !== $result['tool_calls']) {
+            return $result;
+        }
+        $this->reply = '';
+        $this->shown = 0;
+        $again = $this->into($call(TextToolProtocol::askedAgain($this->messages), $this->watch($onChunk), $this->options));
+
+        return self::withUsageOf($again, $result);
+    }
+
     /** The stream callback to hand to the provider. */
     public function watch(callable $onChunk): callable
     {
@@ -115,6 +135,27 @@ final class StreamedToolCalls
             return $result;
         }
         $result['tool_calls'] = $this->calls->complete();
+
+        return $result;
+    }
+
+    /**
+     * The second attempt's result, billed for both attempts.
+     *
+     * @param array<string, mixed> $first
+     */
+    private static function withUsageOf(mixed $result, array $first): mixed
+    {
+        if (!\is_array($result) || !\is_array($first['usage'] ?? null)) {
+            return $result;
+        }
+        $usage = \is_array($result['usage'] ?? null) ? $result['usage'] : [];
+        foreach ($first['usage'] as $key => $value) {
+            if (\is_int($value) || \is_float($value)) {
+                $usage[$key] = $value + (\is_int($usage[$key] ?? null) || \is_float($usage[$key] ?? null) ? $usage[$key] : 0);
+            }
+        }
+        $result['usage'] = $usage;
 
         return $result;
     }

@@ -168,6 +168,75 @@ final class StreamedToolCallsTest extends TestCase
         self::assertSame([], $calls);
     }
 
+    public function testAnEmptyTextReplyIsAskedForOnceMore(): void
+    {
+        $calls = StreamedToolCalls::open(self::MESSAGES, ['tools' => self::TOOLS, 'model' => 'm', TextToolProtocol::OPTION => true]);
+        $sent = [];
+        $replies = [[], ['<use_tool>{"name":"search_files","arguments":{"query":"delivery"}}</use_tool>']];
+
+        $result = $calls->run(function (array $messages, callable $onChunk, array $options) use (&$sent, &$replies): array {
+            $sent[] = ['messages' => $messages, 'options' => $options];
+            foreach (array_shift($replies) as $piece) {
+                $onChunk($piece);
+            }
+
+            return ['usage' => ['prompt_tokens' => 100, 'completion_tokens' => 7, 'total_tokens' => 107]];
+        }, $this->caller());
+
+        self::assertCount(2, $sent);
+        self::assertSame(['model' => 'm'], $sent[1]['options']);
+        self::assertStringNotContainsString('arrived empty', $sent[0]['messages'][1]['content']);
+        self::assertStringEndsWith('(Your last reply arrived empty. Reply now as ordinary text: either one <use_tool> block, or your answer.)', $sent[1]['messages'][1]['content']);
+        self::assertSame('search_files', $result['tool_calls'][0]['function']['name']);
+        self::assertSame(['prompt_tokens' => 200, 'completion_tokens' => 14, 'total_tokens' => 214], $result['usage'], 'both attempts are billed');
+        self::assertSame([], $this->seen);
+    }
+
+    public function testAReplyThatStaysEmptyIsNotAskedForAThirdTime(): void
+    {
+        $calls = StreamedToolCalls::open(self::MESSAGES, ['tools' => self::TOOLS, TextToolProtocol::OPTION => true]);
+        $made = 0;
+
+        $result = $calls->run(static function () use (&$made): array {
+            ++$made;
+
+            return ['usage' => []];
+        }, $this->caller());
+
+        self::assertSame(2, $made);
+        self::assertSame([], $result['tool_calls']);
+    }
+
+    public function testAnAnswerOrACallIsNotAskedForAgain(): void
+    {
+        foreach ([['Week 12.'], ['<use_tool>{"name":"read_file","arguments":{"id":"f7"}}</use_tool>'], ['<use_tool>broken</use_tool>']] as $pieces) {
+            $calls = StreamedToolCalls::open(self::MESSAGES, ['tools' => self::TOOLS, TextToolProtocol::OPTION => true]);
+            $made = 0;
+            $calls->run(static function (array $messages, callable $onChunk) use (&$made, $pieces): array {
+                ++$made;
+                array_map($onChunk, $pieces);
+
+                return ['usage' => []];
+            }, $this->caller());
+
+            self::assertSame(1, $made, $pieces[0]);
+        }
+    }
+
+    public function testOnlyATextCallWithToolsIsAskedForAgain(): void
+    {
+        foreach ([['tools' => self::TOOLS], [TextToolProtocol::OPTION => true], []] as $options) {
+            $made = 0;
+            StreamedToolCalls::open(self::MESSAGES, $options)->run(static function () use (&$made): array {
+                ++$made;
+
+                return ['usage' => []];
+            }, $this->caller());
+
+            self::assertSame(1, $made);
+        }
+    }
+
     /**
      * One call of a model that streams $pieces as its reply.
      *

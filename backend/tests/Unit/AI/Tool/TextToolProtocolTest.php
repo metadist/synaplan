@@ -10,6 +10,26 @@ use PHPUnit\Framework\TestCase;
 
 final class TextToolProtocolTest extends TestCase
 {
+    public function testTheSameCallWrittenTwiceRunsOnce(): void
+    {
+        $tools = [['type' => 'function', 'function' => ['name' => 'find', 'parameters' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string']]]]]];
+        $block = '<use_tool>{"name":"find","arguments":{"q":"oak"}}</use_tool>';
+
+        $read = TextToolProtocol::read($block."\n".$block.'<use_tool>{"name":"find","arguments":{"q":"pine"}}</use_tool>', $tools);
+
+        self::assertSame(['{"q":"oak"}', '{"q":"pine"}'], array_map(static fn (array $c): string => $c['function']['arguments'], $read['calls']));
+    }
+
+    public function testAskingAgainAddsTheNoteToThePersonsTurn(): void
+    {
+        $again = TextToolProtocol::askedAgain([['role' => 'system', 'content' => 'S'], ['role' => 'user', 'content' => 'Hi']]);
+        self::assertCount(2, $again);
+        self::assertStringStartsWith("Hi\n\n(Your last reply arrived empty.", $again[1]['content']);
+
+        $afterAssistant = TextToolProtocol::askedAgain([['role' => 'assistant', 'content' => 'A']]);
+        self::assertSame('user', $afterAssistant[1]['role']);
+    }
+
     private const TOOLS = [
         ['type' => 'function', 'function' => ['name' => 'search_files', 'description' => "Searches the\nproject files.", 'parameters' => ['type' => 'object', 'properties' => ['query' => ['type' => 'string']], 'required' => ['query'], 'additionalProperties' => false]]],
         ['type' => 'function', 'function' => ['name' => 'read_file', 'description' => 'Reads one file.', 'parameters' => ['type' => 'object', 'properties' => ['id' => ['type' => 'string']], 'required' => ['id']]]],
@@ -162,7 +182,9 @@ final class TextToolProtocolTest extends TestCase
 
     public function testNoMoreThanEightCallsOfOneReplyAreRead(): void
     {
-        $read = TextToolProtocol::read(str_repeat('<use_tool>{"name":"read_file","arguments":{"id":"f7"}}</use_tool>', 12), self::TOOLS);
+        $reply = implode('', array_map(static fn (int $i): string => '<use_tool>{"name":"read_file","arguments":{"id":"f'.$i.'"}}</use_tool>', range(1, 12)));
+
+        $read = TextToolProtocol::read($reply, self::TOOLS);
 
         self::assertCount(8, $read['calls']);
     }

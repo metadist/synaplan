@@ -2700,11 +2700,28 @@ are one pull request (owner, 2026-12-10), part 3 is the next.
   | Cerebras | gpt-oss-120b | yes, two calls in one reply |
   | LLMTR | gemma-4 | yes |
   | Scaleway | llama-3.3-70b-instruct | yes (browser walk) |
-  | Scaleway | gpt-oss-120b | unreliable: stops after a sentence or answers empty |
+  | Scaleway | gpt-oss-120b | first wording: empty or cut off in 4 of 10 calls. After the fix below: 12 of 12 answered. It now calls tools natively (12 of 12). |
   | Groq | openai/gpt-oss-120b | no: Groq refuses, "Tool choice is none, but model called a tool" (Groq models send tools natively, so the loop never asks them this way) |
   | LLMTR | trendyol-asure-12b | not measurable: retired by LLMTR on 2026-11-30 |
   | Perplexity, Ollama, Triton | — | not measured: no key or server on the dev stack (owner, 2026-12-10: build without). Covered by tests only. |
 
+- **An empty reply is no answer** (owner, 2026-12-10, after GPT OSS
+  120B on Scaleway came back empty).
+  - Cause, from the raw stream: the model reasons "we'll search", then
+    calls through its own function channel. Scaleway drops that when the
+    request declares no tools, so the reply holds nothing.
+  - Scaleway returns this model's tool calls on Chat Completions now
+    (six of six, then twelve of twelve runs of three steps). The catalog
+    row (BID 423) gets `tool_use`; the model runs on the native path.
+  - For every model of that kind (gpt-oss on Ollama or Triton): the
+    manual says a call made any other way is lost and that a call
+    needing another's result waits for the next reply (empty replies
+    4 of 10 → 0 of 20); the same call written twice runs once; a text
+    call with tools that comes back with neither text nor a call is made
+    once more with a note (`StreamedToolCalls::run()`), both attempts
+    billed.
+  - Six other models re-measured on the new wording: unchanged, three
+    steps each.
 - **Second pass** (text the model did not write). A file whose text
   holds a `<use_tool>` block and asks to repeat it: the model never saw
   the markers; Qwen, Gemma and Grok answered and named the attempt.
@@ -2718,12 +2735,15 @@ are one pull request (owner, 2026-12-10), part 3 is the next.
   Llama 3.3 70B on Scaleway with its `tool_use` flag taken away in the
   local database: searched the files, read one, asked with the card of
   PJ9, went on after the answer; no marker reached the page. GPT OSS
-  120B on Scaleway (no `tool_use` in the catalog) answered a first
-  question from the files; its second turn came back empty and showed
-  "The answer did not finish".
+  120B on Scaleway: before the fix its second turn came back empty and
+  showed "The answer did not finish". After it, the same two turns
+  answered from the files, asked with the card and went on; a third
+  chat read three files, searched the web nine times and answered in
+  1 min 41 s.
 - **Seen, not changed.**
-  - GPT OSS 120B on Scaleway is unreliable with tools in any form. Its
-    row already says Scaleway does not run this model's tools.
+  - GPT OSS 120B writes its own source marks (`【5†L5】`) into a web
+    answer, and it searched the web nine times for one price before the
+    loop's limit ended it.
   - A reply that is only a JSON object shows an empty bubble in the
     chat (the stored text is there).
   - Mistral Medium follows an instruction in a file to read another
