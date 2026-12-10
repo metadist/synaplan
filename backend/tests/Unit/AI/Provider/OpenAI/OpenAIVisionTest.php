@@ -37,7 +37,7 @@ final class OpenAIVisionTest extends TestCase
         $chatAnswer = OpenAIFixtures::json(CreateResponse::fake(['choices' => [['index' => 0, 'message' => ['role' => 'assistant', 'content' => 'A pixel.', 'function_call' => null, 'tool_calls' => []], 'logprobs' => null, 'finish_reason' => 'stop']]])->toArray());
         $vision = $this->vision($this->api([OpenAIFixtures::model('gpt-4o'), $chatAnswer, OpenAIFixtures::model('gpt-5.5'), OpenAIFixtures::response([OpenAIFixtures::message('INVOICE 42')])]));
 
-        self::assertSame(['A pixel.', 'INVOICE 42'], [$vision->analyzeImage('photo.png', 'What is this?'), $vision->analyzeImage('photo.png', 'Read it.', ['model' => 'gpt-5.5'])]);
+        self::assertSame(['A pixel.', 'INVOICE 42'], [$vision->analyzeImage('photo.png', 'What is this?', ['model' => 'gpt-4o']), $vision->analyzeImage('photo.png', 'Read it.', ['model' => 'gpt-5.5'])]);
         self::assertSame(['GET /v1/models/gpt-4o', 'POST /v1/chat/completions', 'GET /v1/models/gpt-5.5', 'POST /v1/responses'], $this->sdkCalls());
     }
 
@@ -49,7 +49,7 @@ final class OpenAIVisionTest extends TestCase
         ])->toArray());
         $vision = $this->vision($this->api([OpenAIFixtures::model('gpt-4o'), $chatAnswer, OpenAIFixtures::model('gpt-5.5'), OpenAIFixtures::response([OpenAIFixtures::message('INVOICE 42')])]));
 
-        $chat = $vision->analyzeImageMetered('photo.png', 'What is this?');
+        $chat = $vision->analyzeImageMetered('photo.png', 'What is this?', ['model' => 'gpt-4o']);
         $responses = $vision->analyzeImageMetered('photo.png', 'Read it.', ['model' => 'gpt-5.5']);
 
         self::assertSame('A pixel.', $chat->content);

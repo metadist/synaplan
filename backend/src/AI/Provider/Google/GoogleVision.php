@@ -15,6 +15,9 @@ use Psr\Log\LoggerInterface;
  */
 final class GoogleVision
 {
+    /** The model a vision call uses when the caller names none. */
+    public const DEFAULT_MODEL = 'gemini-3.8-flash';
+
     private const DEFAULT_TIMEOUT_SECONDS = 60;
     private const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
 
@@ -65,7 +68,7 @@ final class GoogleVision
             $mimeType1 = mime_content_type($fullPath1) ?: 'application/octet-stream';
             $mimeType2 = mime_content_type($fullPath2) ?: 'application/octet-stream';
 
-            $model = 'gemini-3.8-flash';
+            $model = self::DEFAULT_MODEL;
             $url = $this->api->modelUrl($model, 'generateContent');
 
             $payload = [
@@ -124,7 +127,7 @@ final class GoogleVision
         $key = $this->api->requireKey();
 
         try {
-            $model = $options['model'] ?? 'gemini-3.8-flash';
+            $model = $options['model'] ?? self::DEFAULT_MODEL;
 
             $fullPath = $this->uploadDir.'/'.ltrim($imagePath, '/');
 
