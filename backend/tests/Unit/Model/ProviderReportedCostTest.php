@@ -89,13 +89,18 @@ final class ProviderReportedCostTest extends TestCase
     {
         yield 'none named' => [['total_tokens' => 900, 'provider_cost' => null]];
         yield 'zero for a call that spent tokens' => [['total_tokens' => 900, 'provider_cost' => 0.0]];
+        yield 'zero with the directions named and no total' => [['prompt_tokens' => 700, 'completion_tokens' => 200, 'provider_cost' => 0.0]];
+        yield 'zero with only the answer counted' => [['completion_tokens' => 200, 'provider_cost' => 0]];
+        yield 'zero with no count at all, the tokens estimated from the text' => [['provider_cost' => 0.0]];
         yield 'negative' => [['total_tokens' => 900, 'provider_cost' => -0.5]];
         yield 'not a number' => [['total_tokens' => 900, 'provider_cost' => '0.5']];
     }
 
     public function testZeroForACallThatSpentNoTokensIsZero(): void
     {
-        $settled = ProviderReportedCost::settle(self::estimate('0.000000', '0.000000', '0.000000'), ['total_tokens' => 0, 'provider_cost' => 0.0]);
+        $nothingSpent = new CostResult('0.000000', '0.000000', '0.000000', '0.000000', ['price_known' => true], 0);
+
+        $settled = ProviderReportedCost::settle($nothingSpent, ['prompt_tokens' => 0, 'completion_tokens' => 0, 'total_tokens' => 0, 'provider_cost' => 0.0]);
 
         self::assertSame('0.000000', $settled->totalCost);
         self::assertSame('provider', $settled->priceSnapshot['cost_source']);

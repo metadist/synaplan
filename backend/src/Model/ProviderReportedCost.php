@@ -36,8 +36,8 @@ final class ProviderReportedCost
         }
 
         $reported = $usage[self::USAGE_KEY];
-        $tokens = (int) ($usage['total_tokens'] ?? 0);
-        $isUsable = (\is_int($reported) || \is_float($reported)) && ($reported > 0 || (0 == $reported && $tokens <= 0));
+        $isUsable = (\is_int($reported) || \is_float($reported))
+            && ($reported > 0 || (0 == $reported && !self::spentTokens($estimate, $usage)));
         if (!$isUsable) {
             return new CostResult(
                 totalCost: $estimate->totalCost,
@@ -68,5 +68,23 @@ final class ProviderReportedCost
             ],
             billedInputTokens: $estimate->billedInputTokens,
         );
+    }
+
+    /**
+     * Whether the call used tokens, by any count at hand. A usage may name
+     * the directions without a total, or no count at all: the usage row then
+     * estimates the tokens from the text, and the estimate carries them.
+     *
+     * @param array<array-key, mixed> $usage
+     */
+    private static function spentTokens(CostResult $estimate, array $usage): bool
+    {
+        foreach (['total_tokens', 'prompt_tokens', 'completion_tokens'] as $count) {
+            if (is_numeric($usage[$count] ?? null) && $usage[$count] > 0) {
+                return true;
+            }
+        }
+
+        return $estimate->billedInputTokens > 0 || (float) $estimate->totalCost > 0;
     }
 }

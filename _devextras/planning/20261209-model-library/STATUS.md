@@ -40,7 +40,7 @@ Checks Passed is green and Copilot has reviewed its head; the owner merges.
 | OR0 | done | — | The six calls are below |
 | OR1 | in review | [#3632](https://github.com/metadist/synaplan/pull/3632) | Key check `GET /api/v1/key`; routing policy on every request. Copilot's two findings fixed: the zero-retention copy now names the account's "ZDR only" setting, and no vision before the rows |
 | OR2 | in review | [#3643](https://github.com/metadist/synaplan/pull/3643) | Rows 464–466: GLM 5.4 (chat), DeepSeek V4.1 Flash (chat), GLM 5.4 (Vision). Rank 16, vision on, a saved key serves chat. Walked in the browser with the real key on 2026-12-10: chat and a picture answered by `z-ai/glm-5.4` |
-| OR3 | in review | branch `feat/openrouter-charged-cost` | Billing half: `usage.cost` is the raw cost of the usage row for chat, streamed chat and image reading; the catalog price is the fallback, marked `cost_source: catalog`. Walked with the real key on 2026-12-10: an image call was billed $0.003345 where the row's price gave $0.006410. The "Answered by" line stays with ML6 |
+| OR3 | in review | [#3648](https://github.com/metadist/synaplan/pull/3648) | Billing half: `usage.cost` is the raw cost of the usage row for chat, streamed chat and image reading; the catalog price is the fallback, marked `cost_source: catalog`. Walked with the real key on 2026-12-10: an image call was billed $0.003345 where the row's price gave $0.006410. The "Answered by" line stays with ML6 |
 | OR4 | not started | — | Schema spike; bindings only on a pass |
 | OR5 | not started | — | Docs |
 | TX0 | done | — | The four calls are below |
