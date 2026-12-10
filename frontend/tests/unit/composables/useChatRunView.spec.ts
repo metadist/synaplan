@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useChatRunView } from '@/composables/useChatRunView'
-import { emptyRunCard } from '@/services/chat/run/runCard'
+import { emptyRunCard, type RunStatus } from '@/services/chat/run/runCard'
 import { useChatRunsStore } from '@/stores/chatRuns'
 import type { Message } from '@/stores/history'
 
@@ -38,7 +38,7 @@ function answer(content: string): Message {
   } as Message
 }
 
-function run(status: 'running' | 'completed' | 'stopped' = 'completed') {
+function run(status: RunStatus = 'completed') {
   const runs = useChatRunsStore()
   runs.cards[RUN] = { ...emptyRunCard(RUN, 0), chatId: 7, messageId: 42, status }
   return runs.cards[RUN]
@@ -89,9 +89,9 @@ describe('a run its person stopped', () => {
   it('shows no bubble when it had not answered yet', () => {
     run('stopped')
 
-    expect(useChatRunView().stoppedSilent({ ...answer(''), parts: [] } as Message)).toBe(true)
+    expect(useChatRunView().stepsOnly({ ...answer(''), parts: [] } as Message)).toBe(true)
     expect(
-      useChatRunView().stoppedSilent({
+      useChatRunView().stepsOnly({
         ...answer(''),
         parts: [{ type: 'text', content: '' }],
       } as Message)
@@ -101,13 +101,34 @@ describe('a run its person stopped', () => {
   it('keeps the bubble for what it had written', () => {
     run('stopped')
 
-    expect(useChatRunView().stoppedSilent(answer('Half an answer'))).toBe(false)
+    expect(useChatRunView().stepsOnly(answer('Half an answer'))).toBe(false)
+  })
+
+  it.each(['running', 'waiting_for_you', 'queued'] as const)(
+    'shows no bubble while a %s run has no word of its answer yet',
+    (status) => {
+      run(status)
+
+      expect(useChatRunView().stepsOnly({ ...answer(''), parts: [] } as Message)).toBe(true)
+      expect(
+        useChatRunView().stepsOnly({ ...answer(''), parts: [], isStreaming: true } as Message)
+      ).toBe(true)
+      expect(useChatRunView().stepsOnly(answer('The first words'))).toBe(false)
+    }
+  )
+
+  it('keeps the bubble of an answer that failed', () => {
+    run('running')
+
+    expect(
+      useChatRunView().stepsOnly({ ...answer(''), parts: [], errorReason: 'failed' } as Message)
+    ).toBe(false)
   })
 
   it('keeps the bubble of every other answer', () => {
-    expect(useChatRunView().stoppedSilent({ ...answer(''), parts: [] } as Message)).toBe(false)
+    expect(useChatRunView().stepsOnly({ ...answer(''), parts: [] } as Message)).toBe(false)
     run('completed')
-    expect(useChatRunView().stoppedSilent({ ...answer(''), parts: [] } as Message)).toBe(false)
+    expect(useChatRunView().stepsOnly({ ...answer(''), parts: [] } as Message)).toBe(false)
   })
 })
 

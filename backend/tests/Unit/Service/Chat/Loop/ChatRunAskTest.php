@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 use App\Entity\Run;
 use App\Message\RunChatUnit;
 use App\Repository\ApprovalRepository;
+use App\Service\Chat\Loop\ChatLoopPrompt;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunAsking;
 use App\Service\Chat\Loop\ChatRunEnd;
@@ -305,5 +306,13 @@ final class ChatRunAskTest extends ChatLoopCase
             $this->bus->dispatch($message->runId(), $message->unit(), $message->seq(), 0);
         }
         $this->messages = [];
+    }
+
+    public function testTheLoopRulesSendAQuestionBackThroughTheCard(): void
+    {
+        $rules = ChatLoopPrompt::rules();
+
+        self::assertStringContainsString(ChatRunQuestions::NAME, $rules);
+        self::assertStringContainsString('never into the text of your answer', $rules);
     }
 }

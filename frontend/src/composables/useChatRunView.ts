@@ -1,6 +1,7 @@
 import { computed, type ComputedRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
+import { isLive } from '@/services/chat/run/runCard'
 import { answerWithoutSaid } from '@/services/chat/run/runSteps'
 import { hasAnswerContent } from '@/services/chat/stoppedAnswer'
 import { useChatRunsStore } from '@/stores/chatRuns'
@@ -18,13 +19,14 @@ interface Shown {
  * sentences its run wrote between steps (the step list above the answer shows
  * those), and Stop for a run that works. Stopping the run itself, with or
  * without a stream, keeps its answer the one answer of the turn. A stopped run
- * adds no sentence of its own: one that had not answered yet shows no bubble.
+ * adds no sentence of its own: one that had not answered yet shows no bubble,
+ * and neither does a run that has not written a word of its answer yet.
  */
 export function useChatRunView(): {
   working: ComputedRef<boolean>
   stop: () => Promise<void>
   answerParts: (message: Message) => Part[]
-  stoppedSilent: (message: Message) => boolean
+  stepsOnly: (message: Message) => boolean
 } {
   const { t } = useI18n()
   const runs = useChatRunsStore()
@@ -68,13 +70,18 @@ export function useChatRunView(): {
     return parts
   }
 
-  /** A run its person stopped before it answered: the line of its steps stands alone, with no bubble. */
-  function stoppedSilent(message: Message): boolean {
-    if (message.role !== 'assistant' || message.isStreaming === true) return false
+  /**
+   * An answer that has no word yet shows no bubble, only the line of its
+   * steps: while its run works or waits for its person, and for good once
+   * the person stopped it before it answered.
+   */
+  function stepsOnly(message: Message): boolean {
+    if (message.role !== 'assistant') return false
     if (message.errorReason || (message.files?.length ?? 0) > 0) return false
     const card = runs.forMessage(message.id, message.backendMessageId)
-    return card !== null && card.status === 'stopped' && !hasAnswerContent(answerParts(message))
+    if (card === null || hasAnswerContent(answerParts(message))) return false
+    return isLive(card.status) || (card.status === 'stopped' && message.isStreaming !== true)
   }
 
-  return { working, stop, answerParts, stoppedSilent }
+  return { working, stop, answerParts, stepsOnly }
 }

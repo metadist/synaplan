@@ -27,7 +27,7 @@ final class ChatRunQuestions
     {
         return ChatLoopTools::fn(
             self::NAME,
-            'Ask the person when you cannot do the work well without their choice: a budget, a size, which of several things they mean. Ask early, before the long work, and everything in one call. Do not ask what the chat, its files or its project already say, and do not ask for permission to go on. The work waits until they answer; a question they leave to you is yours to decide.',
+            'The only way to ask the person a question back: they get a card to tick, which is easier than answering questions written into your text. Use it when you cannot do the work well without their choice: a budget, a size, which of several things they mean. Ask early, before the long work, and everything in one call. Do not ask what the chat, its files or its project already say, and do not ask for permission to go on. The work waits until they answer; a question they leave to you is yours to decide.',
             [
                 'questions' => [
                     'type' => 'array',

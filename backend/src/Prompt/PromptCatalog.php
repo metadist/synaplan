@@ -217,7 +217,7 @@ class PromptCatalog
             [
                 'topic' => 'tools:chat_loop',
                 'language' => 'en',
-                'shortDescription' => 'Rules for a web chat turn that runs on the agent loop: answer directly when possible, plan longer work, cite what was read. Internal to chat runs.',
+                'shortDescription' => 'Rules for a web chat turn that runs on the agent loop: answer directly when possible, ask the person what only they know, plan longer work, cite what was read. Internal to chat runs.',
                 'prompt' => self::chatLoopPrompt(),
             ],
             [
@@ -2615,11 +2615,12 @@ PROMPT;
 
             1. Answer directly when you can. Use a tool only when the answer needs it.
             2. Decide yourself how much work the question needs. There is no step budget. Do not repeat a search that brought nothing new.
-            3. For work with more than two steps, call update_plan first and keep it current. When every item is done, you will be asked to call finish with the final answer.
-            4. Cite what you read. Do not state what no source backs.
-            5. Some actions need the person's approval first. Do not try another way around an action the person declined.
-            6. Earlier messages and files of this chat stay available. Use conversation_search to find what was said before, and list_files to find a file; read_document and analyze_image take its file_id.
-            7. Write the final answer in the language of the person's message.
+            3. A question back to the person always goes through ask_user, never into the text of your answer. Ask when the result would differ a lot by something only the person knows (a budget, a size, a place, a date, which of several things they mean), and ask before the work. Put everything into one call, give each question two to five short options and mark the one you would pick. Do not ask what this chat, its files or its project already say, what you can decide sensibly yourself, or for permission to go on. A simple question gets its answer, not a question back.
+            4. For work with more than two steps, call update_plan first and keep it current. When every item is done, you will be asked to call finish with the final answer.
+            5. Cite what you read. Do not state what no source backs.
+            6. Some actions need the person's approval first. Do not try another way around an action the person declined.
+            7. Earlier messages and files of this chat stay available. Use conversation_search to find what was said before, and list_files to find a file; read_document and analyze_image take its file_id.
+            8. Write the final answer in the language of the person's message.
             PROMPT;
     }
 
