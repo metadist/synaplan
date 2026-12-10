@@ -345,6 +345,22 @@ Google deprecated `gemini-4-argon` by mail on 2026-12-02 and on its [deprecation
 
 Retired ahead of the redirect, via the registry, no migration. A stored binding follows `BSUCCESSORID`, so a chat that ran on Argon keeps working on Carbon without a settings change, and nobody sees Carbon answers under the Argon name. The Argon price step left `ScheduledPriceSteps`, because a step needs a live row. The retired rows carry the standard price in force since 2026-12-01 ($4 / $20, cache $0.20), so the seeder writes that price, and a request that still reaches Argon is billed at the price Google charges.
 
+### LLMTR Trendyol Asure 12B shutdown (2026-11-30)
+
+LLMTR retired `llmtr/trendyol-asure-12b` on 2026-11-30. The retirement rests on three things LLMTR publishes, all read on 2026-12-10:
+
+- Its [model page](https://llmtr.com/docs/en/gateway/llmtr-trendyol/) states the date, that requests answer `410 model_retired` and are not routed to another model, and that the model "has no direct successor".
+- `GET https://llmtr.com/v1/models` lists 429 ids, 10 of them under `llmtr/`, and this one is not among them.
+- `GET https://llmtr.com/v1/models/llmtr/trendyol-asure-12b` answers `404`; the same call for `llmtr/gemma-4` and `llmtr/qwen3-8-27b` answers `200`.
+
+The `410` on the chat endpoint is LLMTR's statement. It was not measured.
+
+| BID | Model | `providerId` | Successor |
+| --- | ----- | ------------ | --------- |
+| 444 | Trendyol Asure 12B | `llmtr/trendyol-asure-12b` | `llmtr:llmtr/gemma-4:chat` (BID 441) |
+
+Retired via the registry, no migration. `ModelRetirementSeeder` stamps `BRETIREDON`/`BSUCCESSORID` and switches the row off on deploy. LLMTR names no direct successor and points to its active catalog. Gemma 4 is the closest catalog row on the same key: hosted in Turkey, reads images, 128K context against 40K, and at $2 / $5 the lowest LLMTR chat price in the catalog. Muse Glimmer 30B costs the same, but its reasoning stays on. A stored binding follows `BSUCCESSORID`, so a chat that ran on Asure keeps working and stays in Turkey, at 20 times the input and 10 times the output price (Asure was $0.10 / $0.50). Without a successor the binding would fall to the capability default, which can cost more still or run outside Turkey. LLMTR also lists smaller text-only models under `llmtr/` at $1 / $3 (`llmtr/qwen3-5-4b`, `llmtr/nanbeige4-2-3b`); they are not in the catalog. No `LlmtrProvider` default named the retired model. The key help text (provider descriptor and the five `admin.json` locales), `backend/.env.example` and `docs/CONFIGURATION.md` no longer list it.
+
 ## Maintenance links
 
 **Official provider price pages** (use these first — step 2 of the playbook):
