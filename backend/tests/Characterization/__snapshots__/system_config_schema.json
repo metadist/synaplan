@@ -1349,7 +1349,7 @@
             },
             "LLMTR_API_KEY": {
                 "default": "",
-                "description": "LLMTR API key — models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Create it at https://llmtr.com/",
+                "description": "LLMTR API key — models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Muse Glimmer). Create it at https://llmtr.com/",
                 "managedBy": "ai-infrastructure",
                 "section": "cloud",
                 "sensitive": true,
@@ -7025,7 +7025,7 @@
             },
             "LLMTR_API_KEY": {
                 "default": "",
-                "description": "LLMTR API key — models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Create it at https://llmtr.com/",
+                "description": "LLMTR API key — models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Muse Glimmer). Create it at https://llmtr.com/",
                 "managedBy": "ai-infrastructure",
                 "section": "cloud",
                 "sensitive": true,

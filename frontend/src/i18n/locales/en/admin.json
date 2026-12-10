@@ -1116,7 +1116,7 @@
     },
     "llmtr": {
       "title": "LLMTR API key",
-      "message": "Create an API key at LLMTR, then paste it here. This unlocks models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Prompts for those models are processed in Turkey."
+      "message": "Create an API key at LLMTR, then paste it here. This unlocks models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Muse Glimmer). Prompts for those models are processed in Turkey."
     },
     "tensorx": {
       "title": "TensorX API key",
