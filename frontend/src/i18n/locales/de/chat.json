@@ -85,7 +85,9 @@
       "keepGoingFailed": "Die Antwort konnte nicht fortgesetzt werden. Versuche es erneut.",
       "keepGoingGone": "Diese Antwort lässt sich nicht mehr fortsetzen. Schicke stattdessen eine neue Nachricht.",
       "question": {
-        "position": "Frage {current} von {total}",
+        "position": "{current} von {total}",
+        "previous": "Vorherige Frage",
+        "forward": "Nächste Frage",
         "next": "Weiter",
         "leftToAi": "Der KI überlassen",
         "byMessage": "Mit einer Nachricht beantwortet",

@@ -32,6 +32,9 @@ const SUBMIT = '[data-testid="btn-ask-user-submit"]'
 const SKIP = '[data-testid="btn-ask-user-skip"]'
 const OPTION = '[data-testid="input-ask-user-option-0"]'
 const TEXT = '[data-testid="input-ask-user"]'
+const POSITION = '[data-testid="text-run-question-position"]'
+const BACK = '[data-testid="btn-run-question-previous"]'
+const FORWARD = '[data-testid="btn-run-question-forward"]'
 
 const QUESTIONS = [
   {
@@ -94,7 +97,8 @@ describe('RunQuestions', () => {
     })
     const { wrapper, runs } = mountQuestions()
 
-    expect(wrapper.text()).toContain('Question 1 of 2')
+    expect(wrapper.find(POSITION).text()).toBe('1 of 2')
+    expect(wrapper.find(BACK).attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('What is your budget?')
     expect(wrapper.find(SUBMIT).text()).toBe('Next')
     expect(wrapper.find(SKIP).exists()).toBe(false)
@@ -103,7 +107,8 @@ describe('RunQuestions', () => {
     await wrapper.find('form').trigger('submit')
     expect(api.answerChatRun).not.toHaveBeenCalled()
 
-    expect(wrapper.text()).toContain('Question 2 of 2')
+    expect(wrapper.find(POSITION).text()).toBe('2 of 2')
+    expect(wrapper.find(FORWARD).attributes('disabled')).toBeDefined()
     expect(wrapper.find(SUBMIT).text()).toBe('Submit')
     await wrapper.find(TEXT).setValue('78 cm')
     await wrapper.find('form').trigger('submit')
@@ -122,7 +127,7 @@ describe('RunQuestions', () => {
     api.answerChatRun.mockReturnValue(new Promise(() => undefined))
     const { wrapper } = mountQuestions({ questions: [QUESTIONS[0]] })
 
-    expect(wrapper.text()).not.toContain('Question 1 of')
+    expect(wrapper.find(POSITION).exists()).toBe(false)
     await wrapper.find(OPTION).setValue(true)
     await wrapper.find('form').trigger('submit')
 
@@ -143,18 +148,56 @@ describe('RunQuestions', () => {
 
     const { wrapper } = mountQuestions()
 
-    expect(wrapper.text()).toContain('Question 2 of 2')
+    expect(wrapper.find(POSITION).text()).toBe('2 of 2')
   })
 
   it('forgets answers kept for other questions', () => {
     sessionStorage.setItem(
       KEY,
-      JSON.stringify([{ id: 'colour', option: 0, text: null, skipped: false }])
+      JSON.stringify({ at: 1, drafts: { colour: { option: 0, text: null } } })
     )
 
     const { wrapper } = mountQuestions()
 
-    expect(wrapper.text()).toContain('Question 1 of 2')
+    expect(wrapper.find(POSITION).text()).toBe('1 of 2')
+  })
+
+  it('goes back to an answer and shows it as it was picked', async () => {
+    const { wrapper } = mountQuestions()
+
+    await wrapper.find('[data-testid="input-ask-user-option-1"]').setValue(true)
+    await wrapper.find(FORWARD).trigger('click')
+    expect(wrapper.find(POSITION).text()).toBe('2 of 2')
+    await wrapper.find(BACK).trigger('click')
+
+    expect(wrapper.find(POSITION).text()).toBe('1 of 2')
+    const picked = wrapper.find('[data-testid="input-ask-user-option-1"]').element
+    expect((picked as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('leaves a question passed without an answer to the run', async () => {
+    api.answerChatRun.mockReturnValue(new Promise(() => undefined))
+    const { wrapper } = mountQuestions()
+
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.find(POSITION).text()).toBe('2 of 2')
+    await wrapper.find(TEXT).setValue('78 cm')
+    await wrapper.find('form').trigger('submit')
+
+    expect(api.answerChatRun).toHaveBeenCalledWith(RUN, [
+      { id: 'budget', option: null, text: null, skipped: true },
+      { id: 'width', option: null, text: '78 cm', skipped: false },
+    ])
+  })
+
+  it('asks for an answer when none was given to any question', async () => {
+    const { wrapper } = mountQuestions()
+
+    await wrapper.find(FORWARD).trigger('click')
+    await wrapper.find('form').trigger('submit')
+
+    expect(api.answerChatRun).not.toHaveBeenCalled()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
   })
 
   it('keeps the question and says so when the answers could not be sent', async () => {

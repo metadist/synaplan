@@ -1,14 +1,17 @@
 <template>
   <form ref="form" class="space-y-3" data-testid="ask-user-card" @submit.prevent="submit">
-    <div class="space-y-1">
-      <p v-if="heading" class="text-xs txt-secondary" data-testid="text-ask-user-heading">
-        {{ heading }}
-      </p>
-      <p :id="`${name}-question`" class="text-sm font-medium txt-primary">{{ question }}</p>
-      <p v-if="readonly" class="text-sm txt-secondary">{{ $t('taskPlan.askReadOnly') }}</p>
-      <p v-else-if="multiple" class="text-xs txt-secondary" data-testid="text-ask-user-several">
-        {{ $t('taskPlan.askSeveral') }}
-      </p>
+    <div class="flex items-start gap-3">
+      <div class="flex-1 min-w-0 space-y-1">
+        <p v-if="heading" class="text-xs txt-secondary" data-testid="text-ask-user-heading">
+          {{ heading }}
+        </p>
+        <p :id="`${name}-question`" class="text-sm font-medium txt-primary">{{ question }}</p>
+        <p v-if="readonly" class="text-sm txt-secondary">{{ $t('taskPlan.askReadOnly') }}</p>
+        <p v-else-if="multiple" class="text-xs txt-secondary" data-testid="text-ask-user-several">
+          {{ $t('taskPlan.askSeveral') }}
+        </p>
+      </div>
+      <slot name="corner" />
     </div>
     <div
       v-if="options.length > 0"
@@ -116,6 +119,13 @@ import { CheckIcon } from '@heroicons/vue/24/outline'
  * A question that takes several answers shows the rows as boxes to tick,
  * and what is typed under "Something else" stands beside the ticked ones.
  */
+export interface AskUserAnswer {
+  option: number | null
+  text: string | null
+  /** The ticked options of a question that takes several. */
+  options?: number[]
+}
+
 const props = defineProps<{
   /** Names the radio group; unique on the page. */
   name: string
@@ -131,13 +141,19 @@ const props = defineProps<{
   /** A line above the question, such as "Question 1 of 2". */
   heading?: string
   submitLabel?: string
+  /** What was answered before, when the person comes back to the question. */
+  initial?: AskUserAnswer | null
+  /** Sending without an answer skips the question instead of asking for one. */
+  optional?: boolean
   /** Offers "Skip" beside the answer. */
   skippable?: boolean
   busy?: boolean
 }>()
 
 const emit = defineEmits<{
-  answer: [payload: { option: number | null; text: string | null; options?: number[] }]
+  answer: [payload: AskUserAnswer]
+  /** What the answer would be right now; null while there is none. */
+  change: [payload: AskUserAnswer | null]
   skip: []
 }>()
 
@@ -172,17 +188,45 @@ const typing = computed(
   () => props.allowText && (props.options.length === 0 || picked.value.includes(OWN))
 )
 
-// The next question starts empty, with the keyboard on its first answer.
+/** A question starts with what was answered before, or empty. */
+function restore(): void {
+  const before = props.initial ?? null
+  const rows = before?.options ?? (typeof before?.option === 'number' ? [before.option] : [])
+  const typed = before?.text ?? ''
+  picked.value = typed !== '' && props.options.length > 0 ? [...rows, OWN] : [...rows]
+  text.value = typed
+  error.value = ''
+}
+restore()
+
+// Another question: the keyboard goes to its first answer, unless it rests on an arrow that led here.
 watch(
   () => props.name,
   async () => {
-    picked.value = []
-    text.value = ''
-    error.value = ''
+    const onArrow = document.activeElement?.closest('[data-ask-user-keep-focus]') != null
+    restore()
     await nextTick()
+    if (onArrow) return
     form.value?.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled)')?.focus()
   }
 )
+
+/** The answer as it stands; null while nothing is picked or typed. */
+function current(): AskUserAnswer | null {
+  const typed = typing.value ? text.value.trim() : ''
+  const ticked = picked.value.filter((row) => row !== OWN).sort((a, b) => a - b)
+  // "Something else" without a word is no answer yet.
+  if (typing.value && typed === '') return null
+  if (props.multiple) {
+    return ticked.length === 0 && !typing.value
+      ? null
+      : { option: null, text: typing.value ? typed : null, options: ticked }
+  }
+  if (typing.value) return { option: null, text: typed }
+  return ticked.length === 0 ? null : { option: ticked[0], text: null }
+}
+
+watch([picked, text], () => emit('change', current()))
 
 // Picking "Something else" puts the cursor into its field.
 async function pick(index: number): Promise<void> {
@@ -197,17 +241,14 @@ async function pick(index: number): Promise<void> {
 
 function submit(): void {
   if (props.readonly || props.busy) return
-  const typed = typing.value ? text.value.trim() : ''
-  const ticked = picked.value.filter((row) => row !== OWN).sort((a, b) => a - b)
-  if (typing.value ? typed === '' : ticked.length === 0) {
+  const answer = current()
+  if (answer !== null) {
+    error.value = ''
+    emit('answer', answer)
+  } else if (props.optional) {
+    emit('skip')
+  } else {
     error.value = t('taskPlan.askNeedAnswer')
-    return
   }
-  error.value = ''
-  if (props.multiple) {
-    emit('answer', { option: null, text: typing.value ? typed : null, options: ticked })
-    return
-  }
-  emit('answer', typing.value ? { option: null, text: typed } : { option: ticked[0], text: null })
 }
 </script>

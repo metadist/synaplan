@@ -90,7 +90,9 @@
       "keepGoingFailed": "The answer could not be continued. Try again.",
       "keepGoingGone": "This answer cannot be continued any more. Send a new message instead.",
       "question": {
-        "position": "Question {current} of {total}",
+        "position": "{current} of {total}",
+        "previous": "Previous question",
+        "forward": "Next question",
         "next": "Next",
         "leftToAi": "Left to the AI",
         "byMessage": "Answered with a message",

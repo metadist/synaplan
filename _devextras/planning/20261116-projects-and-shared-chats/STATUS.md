@@ -2453,6 +2453,14 @@ Owner, 2026-12-09: §0 #31 is "wait until answered", not 24 hours.
   walk the interim sentence stood twice, in the steps and in a bubble,
   whenever the model's thoughts came before its words: `answerParts` only
   looked at the first part. It now looks behind the thinking parts.
+- **Arrows on the question card** (§0 #179). "Question 1 of 4" above the
+  question became "1 of 4" at the top right between two arrows. The card
+  keeps a draft per question, so going back shows what was picked; a
+  question passed without an answer is sent as skipped. The tab remembers
+  the drafts and the question the person is at. Walked with Claude Sonnet
+  5 on the smartphone prompt: answered 1 and 3, passed 2 and 4, went back
+  and forth, reloaded at 4 of 4, sent; the steps show "Left to the AI" for
+  the two, and the answer names what it assumed for them.
 - **A project chat did not know its project.** "What is this project?" in
   a project without instructions got "I have no information": the name
   travels only inside the instructions block. Two new steps, placed by the

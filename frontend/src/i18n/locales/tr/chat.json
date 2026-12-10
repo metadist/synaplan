@@ -90,7 +90,9 @@
       "keepGoingFailed": "Cevap sürdürülemedi. Tekrar deneyin.",
       "keepGoingGone": "Bu cevap artık sürdürülemez. Bunun yerine yeni bir mesaj gönderin.",
       "question": {
-        "position": "Soru {current} / {total}",
+        "position": "{current} / {total}",
+        "previous": "Önceki soru",
+        "forward": "Sonraki soru",
         "next": "İleri",
         "leftToAi": "Yapay zekâya bırakıldı",
         "byMessage": "Bir mesajla yanıtlandı",

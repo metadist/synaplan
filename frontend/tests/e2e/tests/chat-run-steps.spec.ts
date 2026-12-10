@@ -260,7 +260,7 @@ test.describe('@ci Chat run steps', () => {
 
     const card = page.getByTestId('run-questions')
     await expect(card).toBeVisible({ timeout: TIMEOUTS.LONG })
-    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 1 of 3')
+    await expect(card.getByTestId('text-run-question-position')).toHaveText('1 of 3')
     await expect(card).toContainText('What is your budget?')
     await expect(card).toContainText('Recommended')
 
@@ -276,7 +276,7 @@ test.describe('@ci Chat run steps', () => {
     await expect(card.getByTestId('input-ask-user-option-1')).toBeChecked()
     await expect(card.getByTestId('input-ask-user')).toHaveCount(0)
     await page.keyboard.press('Enter')
-    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 2 of 3')
+    await expect(card.getByTestId('text-run-question-position')).toHaveText('2 of 3')
 
     // A question that takes several answers: tick two, untick one, tick another.
     await expect(card.getByTestId('text-ask-user-several')).toBeVisible()
@@ -286,11 +286,19 @@ test.describe('@ci Chat run steps', () => {
     await card.getByText('Bridge zone').click()
     await expect(card.getByTestId('input-ask-user-option-1')).not.toBeChecked()
     await card.getByTestId('btn-ask-user-submit').click()
-    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 3 of 3')
+    await expect(card.getByTestId('text-run-question-position')).toHaveText('3 of 3')
+
+    // The arrows go back to an answer as it was given, and forward again.
+    await card.getByTestId('btn-run-question-previous').click()
+    await expect(card.getByTestId('text-run-question-position')).toHaveText('2 of 3')
+    await expect(card.getByTestId('input-ask-user-option-0')).toBeChecked()
+    await expect(card.getByTestId('input-ask-user-option-2')).toBeChecked()
+    await card.getByTestId('btn-run-question-forward').click()
+    await expect(card.getByTestId('text-run-question-position')).toHaveText('3 of 3')
 
     // What was answered so far survives a reload.
     await page.reload()
-    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 3 of 3', {
+    await expect(card.getByTestId('text-run-question-position')).toHaveText('3 of 3', {
       timeout: TIMEOUTS.LONG,
     })
 
