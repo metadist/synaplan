@@ -66,12 +66,20 @@ final readonly class ModelRetirementSeeder implements SeederInterface
             return new SeedResult('model-retirements', 0);
         }
 
-        $existing = $this->loadRows(array_keys($retirements));
+        // The catalog names the retired entry by its id there. The row may sit
+        // under another id on this install ({@see ModelCatalog::localId()}).
+        $localIds = [];
+        foreach (array_keys($retirements) as $entry) {
+            $localIds[$entry] = ModelCatalog::localIdOfEntry($this->connection, $entry);
+        }
+
+        $existing = $this->loadRows(array_values(array_filter($localIds, static fn (?int $id): bool => null !== $id)));
         $updated = 0;
         $skipped = 0;
 
-        foreach ($retirements as $bid => $record) {
-            $row = $existing[$bid] ?? null;
+        foreach ($retirements as $entry => $record) {
+            $bid = $localIds[$entry];
+            $row = null === $bid ? null : ($existing[$bid] ?? null);
             if (null === $row) {
                 ++$skipped;
                 continue;
@@ -90,7 +98,7 @@ final readonly class ModelRetirementSeeder implements SeederInterface
                 continue;
             }
 
-            $successorBid = $this->successorId($bid);
+            $successorBid = $this->successorId($entry);
 
             if ($this->isUpToDate($row, $record['retiredOn'], $successorBid)) {
                 ++$skipped;
@@ -117,9 +125,9 @@ final readonly class ModelRetirementSeeder implements SeederInterface
      * key; its row may sit under another id than the catalog's
      * ({@see ModelCatalog::localId()}).
      */
-    private function successorId(int $retiredBid): ?int
+    private function successorId(int $retiredEntry): ?int
     {
-        $key = ModelCatalog::retirement($retiredBid)['successor'] ?? null;
+        $key = ModelCatalog::retirement($retiredEntry)['successor'] ?? null;
 
         return null === $key ? null : ModelCatalog::localIdByKey($this->connection, $key);
     }

@@ -6,8 +6,10 @@ namespace App\Tests\Integration\Model;
 
 use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
+use App\Seed\ModelRetirementSeeder;
 use App\Seed\ModelSeeder;
 use Doctrine\DBAL\Connection;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -20,6 +22,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class CatalogModelIdentityTest extends KernelTestCase
 {
     private const KEY = 'groq:openai/gpt-oss-120b:chat';
+    private const OTHER_KEY = 'groq:qwen/qwen3.6-27b:chat';
 
     private Connection $connection;
     private ModelRepository $models;
@@ -83,6 +86,67 @@ final class CatalogModelIdentityTest extends KernelTestCase
         ));
     }
 
+    public function testARenamedModelUnderAnotherIdKeepsItsKey(): void
+    {
+        $this->putAHandAddedModelOnTheCatalogsId();
+        $this->seed();
+        $id = (int) $this->models->findIdByCatalogKey(self::KEY);
+        $this->connection->executeStatement('UPDATE BMODELS SET BPROVID = ? WHERE BID = ?', ['renamed-by-admin', $id]);
+
+        $result = $this->seed();
+
+        self::assertSame(0, $result->inserted, 'the mark says which catalog entry the row is; no second copy');
+        self::assertSame($id, $this->models->findIdByCatalogKey(self::KEY));
+    }
+
+    /**
+     * The model sits on the id another catalog entry names: the next free id
+     * an earlier run gave it is the number a later release uses. That entry
+     * does not take the row over, and each key keeps its own model.
+     */
+    public function testAnotherCatalogEntryDoesNotTakeAModelThatSitsOnItsId(): void
+    {
+        $other = ModelCatalog::find(self::OTHER_KEY)[0];
+        $this->putAHandAddedModelOnTheCatalogsId();
+        $this->seed();
+        $moved = (int) $this->models->findIdByCatalogKey(self::KEY);
+        $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$other['id']]);
+        $this->connection->executeStatement('UPDATE BMODELS SET BID = ? WHERE BID = ?', [$other['id'], $moved]);
+
+        $this->seed();
+
+        self::assertSame($other['id'], $this->models->findIdByCatalogKey(self::KEY));
+        self::assertSame($this->catalogRow['providerId'], $this->providerIdAt((int) $other['id']), 'the row was not overwritten');
+        $otherId = $this->models->findIdByCatalogKey(self::OTHER_KEY);
+        self::assertNotNull($otherId);
+        self::assertNotSame($other['id'], $otherId);
+        self::assertSame($other['providerId'], $this->providerIdAt($otherId));
+    }
+
+    public function testARetirementReachesTheModelUnderAnotherId(): void
+    {
+        $retirements = ModelCatalog::retirements();
+        // A retired model the catalog still lists: only such a row is seeded,
+        // so only such a row can sit under another id.
+        $entry = array_values(array_intersect(array_keys($retirements), array_column(ModelCatalog::all(), 'id')))[0] ?? null;
+        self::assertNotNull($entry, 'the catalog lists at least one retired model');
+        $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$entry]);
+        $this->insertHandAddedModel($entry);
+        $this->seed();
+        $id = ModelCatalog::localIdOfEntry($this->connection, $entry);
+        self::assertNotNull($id);
+        self::assertNotSame($entry, $id);
+        $this->connection->executeStatement('UPDATE BMODELS SET BRETIREDON = NULL, BACTIVE = 1 WHERE BID = ?', [$id]);
+
+        (new ModelRetirementSeeder($this->connection, new NullLogger()))->seed();
+
+        self::assertSame(
+            ['BRETIREDON' => $retirements[$entry]['retiredOn'], 'BACTIVE' => 0],
+            array_map(static fn (mixed $v): mixed => is_numeric($v) ? (int) $v : $v, (array) $this->connection->fetchAssociative('SELECT BRETIREDON, BACTIVE FROM BMODELS WHERE BID = ?', [$id])),
+        );
+        self::assertSame(1, $this->activeAt($entry), 'the hand-added model on the retired entry\'s id is not retired');
+    }
+
     public function testDisableAndEnableReachTheModelAndNotTheHolderOfItsId(): void
     {
         $this->putAHandAddedModelOnTheCatalogsId();
@@ -128,7 +192,7 @@ final class CatalogModelIdentityTest extends KernelTestCase
     {
         $this->models->reset();
 
-        return (new ModelSeeder($this->connection, 'prod'))->seed();
+        return (new ModelSeeder($this->connection, 'prod', self::getContainer()->get('lock.factory')))->seed();
     }
 
     /**
@@ -138,10 +202,15 @@ final class CatalogModelIdentityTest extends KernelTestCase
     private function putAHandAddedModelOnTheCatalogsId(): void
     {
         $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$this->catalogRow['id']]);
+        $this->insertHandAddedModel((int) $this->catalogRow['id']);
+    }
+
+    private function insertHandAddedModel(int $id): void
+    {
         $this->connection->executeStatement(
             'INSERT INTO BMODELS (BID, BSERVICE, BNAME, BTAG, BSELECTABLE, BACTIVE, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BISDEFAULT, BSHOWWHENFREE, BJSON)'
             ." VALUES (?, 'Ollama', 'Hand-added model', 'chat', 1, 1, 'hand-added:7b', 0, 'per1M', 0, 'per1M', 5, 0, 0, 0, ?)",
-            [$this->catalogRow['id'], json_encode(['description' => 'Added in Admin → Models'], \JSON_THROW_ON_ERROR)],
+            [$id, json_encode(['description' => 'Added in Admin → Models'], \JSON_THROW_ON_ERROR)],
         );
         $this->models->reset();
     }
