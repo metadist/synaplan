@@ -458,9 +458,11 @@ TensorX says it keeps no prompt data. A key allows 60 requests per minute and
 2,000,000 tokens per minute, so a busy install should not point its sort
 model here. The key is checked against `GET /v1/models`, which lists the
 models only with a valid key. Prices come from TensorX's own list, not from
-LiteLLM. The catalog has no TensorX rows yet: after the key is saved the
-provider is listed under Providers & keys and offers no models until its rows
-ship. Create a key at [app.tensorx.ai](https://app.tensorx.ai). Docs:
+LiteLLM. The catalog has three rows: GLM 5.3 (chat, text only), GLM 5.3 Flash
+(chat) and GLM 5.3 Flash (Vision). "Use as default" binds GLM 5.3 to chat and
+GLM 5.3 Flash to summaries and image reading; sorting, planning, tools and
+analysis stay with the provider that has them, because TensorX accepts
+`strict` schemas without enforcing them. Create a key at [app.tensorx.ai](https://app.tensorx.ai). Docs:
 [docs.tensorx.ai](https://docs.tensorx.ai/).
 
 ### OpenRouter

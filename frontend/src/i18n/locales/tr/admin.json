@@ -1116,7 +1116,7 @@
     },
     "tensorx": {
       "title": "TensorX API anahtarı",
-      "message": "TensorX'te bir API anahtarı oluşturun ve buraya yapıştırın. Bu, AB'de barındırılan modelleri açar (GLM, DeepSeek, Kimi, MiniMax, Qwen). TensorX'e göre istem verileri saklanmaz. Bir anahtar dakikada 60 isteğe izin verir."
+      "message": "TensorX'te bir API anahtarı oluşturun ve buraya yapıştırın. Bu, sohbet için GLM 5.3'ü ve hızlı yanıtlar, özetler ve görseller için GLM 5.3 Flash'ı ekler; ikisi de AB'de barındırılır. TensorX'e göre istem verileri saklanmaz. Bir anahtar dakikada 60 isteğe izin verir."
     },
     "openrouter": {
       "title": "OpenRouter API anahtarı",

@@ -9,6 +9,7 @@ use App\AI\Catalog\ProviderCapability;
 use App\AI\Catalog\ProviderCatalog;
 use App\AI\Provider\TensorXProvider;
 use App\AI\StructuredOutput\StructuredOutputDialect;
+use App\Model\ModelCatalog;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -28,8 +29,9 @@ final class TensorXProviderTest extends TestCase
         self::assertSame('https://api.tensorx.ai/v1/chat/completions', $descriptor->chatCompletionsUrl());
         self::assertContains('api.tensorx.ai', $descriptor->hosts());
         self::assertTrue($descriptor->hasCapability(ProviderCapability::Chat));
-        self::assertFalse($descriptor->hasCapability(ProviderCapability::Vision), 'vision joins with the priced rows: the key-only vision fallback must not pick it before');
-        self::assertSame(['chat'], (new TensorXProvider(new NullLogger()))->getCapabilities());
+        self::assertTrue($descriptor->hasCapability(ProviderCapability::Vision));
+        self::assertSame(['chat', 'vision'], (new TensorXProvider(new NullLogger()))->getCapabilities());
+        self::assertSame(['chat' => 'z-ai/glm-5.3', 'vision' => 'z-ai/glm-5.3-flash'], (new TensorXProvider(new NullLogger()))->getDefaultModels());
         self::assertSame('circle-flags:eu', $descriptor->branding->flag);
         self::assertSame('tensorx', $descriptor->branding->helpKey);
     }
@@ -52,13 +54,43 @@ final class TensorXProviderTest extends TestCase
         self::assertFalse($dialects->catalogToolUse);
     }
 
-    public function testItIsNeverPickedAutomaticallyAndLiteLlmDoesNotPriceIt(): void
+    public function testTheStrongModelAnswersAndTheFastOneSummarizesAndReadsImages(): void
     {
         $descriptor = TensorXProvider::descriptor();
+        $defaults = $descriptor->defaults;
 
-        self::assertNull($descriptor->defaults, 'no catalog rows yet, so nothing to bind');
-        self::assertFalse($descriptor->key?->servesChat, 'saving the key must not end the Demo while no row serves chat');
-        self::assertFalse($descriptor->pricing->synced);
+        self::assertNotNull($defaults);
+        self::assertSame([
+            'CHAT' => 'tensorx:z-ai/glm-5.3:chat',
+            'SUMMARIZE' => 'tensorx:z-ai/glm-5.3-flash:chat',
+            'PIC2TEXT' => 'tensorx:z-ai/glm-5.3-flash:pic2text',
+        ], $defaults->bindings, 'no sort, plan, tools or analyze: TensorX does not enforce a strict schema');
+        self::assertSame(15, $defaults->preferenceRank);
+        self::assertTrue($descriptor->key?->servesChat);
+        self::assertFalse($descriptor->pricing->synced, 'the prices are the catalog rows, read from TensorX itself');
+    }
+
+    public function testEveryBindingNamesOneCatalogRowWithThePriceOfTheList(): void
+    {
+        $rows = [];
+        foreach (TensorXProvider::descriptor()->defaults->bindings ?? [] as $capability => $key) {
+            $found = ModelCatalog::find($key);
+            self::assertCount(1, $found, $key);
+            $rows[$capability] = [$found[0]['priceIn'], $found[0]['priceOut'], $found[0]['json']['cache_read_price_per_1M'], $found[0]['json']['meta']['jurisdiction']];
+        }
+
+        // GET https://api.tensorx.ai/v1/models, 2026-12-10.
+        self::assertSame([
+            'CHAT' => [1.75, 4.50, 0.4375, 'EU'],
+            'SUMMARIZE' => [0.20, 0.50, 0.05, 'EU'],
+            'PIC2TEXT' => [0.20, 0.50, 0.05, 'EU'],
+        ], $rows);
+    }
+
+    public function testTheModelThatReadsNoImagesHasNoVisionFeature(): void
+    {
+        self::assertNotContains('vision', ModelCatalog::find('tensorx:z-ai/glm-5.3:chat')[0]['json']['features']);
+        self::assertContains('vision', ModelCatalog::find('tensorx:z-ai/glm-5.3-flash:chat')[0]['json']['features']);
     }
 
     public function testStreamedReasoningIsReadFromTheChunk(): void
