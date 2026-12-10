@@ -195,7 +195,7 @@ final class ChatRunEdgesTest extends TestCase
     private function model(AiFacade $ai, bool $tools): FacadeChatRunModel
     {
         $capability = $this->createStub(ToolCallingCapability::class);
-        $capability->method('supports')->willReturn($tools);
+        $capability->method('loops')->willReturn($tools);
 
         return new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $capability, new ToolCallParser(), new NullLogger());
     }

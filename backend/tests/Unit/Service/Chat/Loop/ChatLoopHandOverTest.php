@@ -288,7 +288,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $models->method('getDefaultModel')->willReturn(3);
         $models->method('getProviderForModel')->willReturn('test');
         $capability = $this->createStub(ToolCallingCapability::class);
-        $capability->method('supports')->willReturn(true);
+        $capability->method('loops')->willReturn(true);
         $projects = $this->createStub(ProjectChatScope::class);
         $projects->method('forChat')->willReturn($project);
 

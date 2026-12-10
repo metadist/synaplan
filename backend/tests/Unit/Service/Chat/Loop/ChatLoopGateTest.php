@@ -79,6 +79,13 @@ final class ChatLoopGateTest extends TestCase
         self::assertFalse($this->gate('1', 'ollama')->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
     }
 
+    public function testOpenAiAndGoogleModelsRunOnTheLoop(): void
+    {
+        foreach (['openai', 'google'] as $provider) {
+            self::assertTrue($this->gate('1', $provider)->forTurn($this->message(), [ChatLoopGate::OPTION => true], []), $provider);
+        }
+    }
+
     public function testTheChosenModelDecidesBeforeTheDefault(): void
     {
         $models = $this->createMock(ModelConfigService::class);

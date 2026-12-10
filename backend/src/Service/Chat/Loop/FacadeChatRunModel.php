@@ -47,8 +47,9 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         if (null !== $state->model) {
             $options['model'] = $state->model;
         }
-        $stream = null !== $onText && $this->capability->supports($provider, $state->model, true);
-        if ([] !== $tools && $this->capability->supports($provider, $state->model, $stream)) {
+        $loops = $this->capability->loops($provider);
+        $stream = null !== $onText && $loops;
+        if ([] !== $tools && $loops) {
             $options['tools'] = $tools;
             $options['tool_choice'] = $toolChoice ?? 'auto';
         }

@@ -91,7 +91,7 @@ final readonly class ChatLoopGate
         }
         $provider = $this->provider($message, $options);
 
-        return null !== $provider && $this->capability->supports($provider, null, true);
+        return null !== $provider && $this->capability->loops($provider);
     }
 
     /**

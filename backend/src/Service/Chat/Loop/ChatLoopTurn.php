@@ -59,7 +59,7 @@ final readonly class ChatLoopTurn
     {
         $system = $messages[0] ?? null;
         if (!$this->gate->forTurn($turn->message, $options, $turn->classification)
-            || null === $model->provider || !$this->capability->supports($model->provider, $model->modelName, true)
+            || null === $model->provider || !$this->capability->loops($model->provider)
             || 'system' !== ($system['role'] ?? null) || !\is_string($system['content'] ?? null)) {
             return null;
         }
