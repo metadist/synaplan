@@ -19,6 +19,8 @@
     "state_saving": "Saving",
     "state_starting": "Starting",
     "admin": "Settings",
+    "settings_elsewhere": "Administrators change the settings under Admin › Meeting notes.",
+    "settings_open": "Open settings",
     "offer": "Synaplan writes subtitles for Jitsi and OpenTalk. Nextcloud Talk and BigBlueButton follow. Each meeting app needs its own small service. Set speech once, then turn on the app you run.",
     "nav_speech": "Speech",
     "nav_jitsi": "Jitsi",

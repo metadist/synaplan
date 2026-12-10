@@ -2,7 +2,7 @@
   "id": "synascriber",
   "name": "synascriber",
   "namespace": "Plugin\\SynaScriber",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "displayName": "Meeting notes",
   "description": "Written notes of Jitsi and OpenTalk meetings. Speech becomes text on your organisation's servers; audio is not kept.",
   "author": "metadist",

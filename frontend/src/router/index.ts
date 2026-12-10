@@ -41,6 +41,7 @@ import { settingsRoutes } from '@/router/settingsRoutes'
 import { connectRoutes } from '@/router/connectRoutes'
 import { assistantsRouteGuard } from '@/router/assistantGuards'
 import { capacityRoute } from '@/router/capacityRoute'
+import { adminPluginRoute } from '@/router/adminPluginRoute'
 import { aiModelsTabRedirect, routingRedirect, topicsRedirect } from '@/router/aiSettingsRedirects'
 import {
   approvalsRouteGuard,
@@ -647,6 +648,7 @@ const router = createRouter({
       },
     },
     capacityRoute,
+    adminPluginRoute,
     {
       path: '/setup/status',
       name: 'setup-status',

@@ -1,6 +1,6 @@
 # Meeting subtitles
 
-This plugin is Synaplan's side of subtitles for **Jitsi** and for **OpenTalk**. **Nextcloud Talk** and **BigBlueButton** follow. An administrator opens **Admin → Meeting notes**. The page is **Speech**, then **Jitsi**, then **OpenTalk**, then **Next**.
+This plugin is Synaplan's side of subtitles for **Jitsi** and for **OpenTalk**. **Nextcloud Talk** and **BigBlueButton** follow. An administrator opens **Admin → Meeting notes**. The page is **Speech**, then **Jitsi**, then **OpenTalk**, then **Next**. Everyone finds their own notes under **Apps → Plugins → Meeting notes**; that page holds no settings.
 
 An administrator installs it by starting one small program and telling the meeting app where that program is. Jitsi and OpenTalk each need their own program. The admin of the meeting app does that with a kit from [sidecars/synaplan-transcriber/install](../../sidecars/synaplan-transcriber/install/). There are kits for docker-jitsi-meet, the Jitsi Debian packages, OpenTalk with Docker, systemd, and a Helm chart in synaplan-charts.
 
@@ -41,7 +41,7 @@ How a Jitsi meeting moves from the button to the saved file: [ARCHITECTURE.md](A
 |------|-------|---------|
 | `backend/` | this plugin | Synaplan |
 | `frontend/jitsi/loader.js` | served by Synaplan, loaded by Jitsi | the browser: button and subtitles |
-| `frontend/index.js` | this plugin | the plugin page in Synaplan |
+| `frontend/index.js` | this plugin | the plugin page in Synaplan: the notes under Apps, the settings under Admin |
 | `frontend/setup.js` | this plugin | the setup text for the other admin, and the last-contact line |
 | `mod_synascriber.lua` | [the subtitles image](../../sidecars/synaplan-transcriber/prosody/) | Jitsi's Prosody |
 | subtitles service | [sidecars/synaplan-transcriber](../../sidecars/synaplan-transcriber/) | its own container or systemd service |

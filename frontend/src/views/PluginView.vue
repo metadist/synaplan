@@ -49,6 +49,9 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 
 const pluginName = computed(() => route.params.pluginName as string)
+// The plugin's Admin page (/admin/plugins/:pluginName) asks for its settings
+// only; the page under Apps shows what the person uses.
+const view = computed<'admin' | 'user'>(() => (route.meta.requiresAdmin ? 'admin' : 'user'))
 const loadGate = createLoadGate()
 
 const plugin = computed(() => {
@@ -112,6 +115,7 @@ async function loadPlugin() {
         pluginBaseUrl: pluginBaseUrl,
         config: activePlugin,
         locale: active,
+        view: view.value,
         t: pluginTranslator(local, english),
         request: (path: string, init?: RequestInit) =>
           authedFetch(`${configStore.apiBaseUrl}${path}`, init ?? {}),
@@ -156,8 +160,8 @@ onUnmounted(() => {
   unloadPlugin()
 })
 
-// Watch for plugin name changes to switch plugins
-watch(pluginName, () => {
+// Switching plugins, or between a plugin's Apps and Admin pages, reuses this view.
+watch([pluginName, view], () => {
   loadPlugin()
 })
 

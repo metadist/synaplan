@@ -19,6 +19,8 @@
     "state_saving": "Wird gespeichert",
     "state_starting": "Startet",
     "admin": "Einstellungen",
+    "settings_elsewhere": "Administratoren ändern die Einstellungen unter Admin › Mitschrift.",
+    "settings_open": "Einstellungen öffnen",
     "offer": "Synaplan schreibt Untertitel für Jitsi und OpenTalk. Nextcloud Talk und BigBlueButton folgen. Jede Besprechungssoftware braucht einen eigenen kleinen Dienst. Sprache einmal einrichten, dann die Software einschalten, die Sie betreiben.",
     "nav_speech": "Sprache",
     "nav_jitsi": "Jitsi",

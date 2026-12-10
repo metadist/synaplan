@@ -68,6 +68,8 @@ describe('useNavSections', () => {
     expect(wrapper.vm.sectionKeyForPath('/channels/tasks')).toBe('assistants')
     expect(wrapper.vm.sectionKeyForPath('/channels/approvals')).toBe('assistants')
     expect(wrapper.vm.sectionKeyForPath('/admin/people')).toBe('operate')
+    expect(wrapper.vm.sectionKeyForPath('/admin/plugins/synascriber')).toBe('operate')
+    expect(wrapper.vm.sectionKeyForPath('/plugins/synascriber')).toBe('channels')
     expect(wrapper.vm.sectionKeyForPath('/profile')).toBeNull()
   })
 
