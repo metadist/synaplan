@@ -2616,7 +2616,11 @@ approved by the owner. No route, no screen, no locale key, no new flag.
   | OpenRouter | deepseek-v4.1-flash | yes, two calls in step one | no, deltas only | — |
   | TensorX | glm-5.3-flash | yes | no, deltas only | — |
   | A2Agent | deepseek-v4-flash | called a tool again in step three | no, deltas only | — |
-  | Cerebras, LLMTR, Scaleway, TrustedTokens | — | not measured: no key on the dev stack | same base class as Meta | — |
+  | Cerebras | gpt-oss-120b | yes | no, deltas only | — |
+  | Scaleway | qwen3.8-27b | yes | no, deltas only | — |
+  | TrustedTokens | GLM-5.3-Flash | yes | no, deltas only | — |
+  | LLMTR | gemma-4, muse-glimmer-30b-tr | yes; muse-glimmer made three calls in step one | no, deltas only | — |
+  | LLMTR | qwen3-8-27b | not measured: the provider answered "under maintenance" | — | — |
   | Perplexity, Ollama, Triton | — | not measured: not reachable on the dev stack | no tools in the request | text protocol (part 3) |
 
   Every provider that was reached took the tool results. "Deltas only":
