@@ -423,8 +423,9 @@ Both use the same Synaplan API keys. Create keys at **Settings > API Keys** in t
 ### Key scopes
 
 Every key carries **scopes**, and a key reaches only the routes its scopes
-name. A key you create on **Apps → API & developers** without ticking
-anything gets `api`:
+name. On **Apps → API & developers** the form starts with **API access**
+(`api`) ticked; a key sent to `POST /api/v1/apikeys` without `scopes` gets
+the same:
 
 | Scope | Reaches |
 | ----- | ------- |
@@ -432,10 +433,12 @@ anything gets `api`:
 | `webhooks:*` | every `/api/v1/webhooks/*` route (`webhooks:email` and `webhooks:whatsapp` reach only their own) |
 | `*` | the whole account, except key management (below) |
 
-Ticking an area on the key form limits the key to what you ticked. Pairing a
+Each area you tick on the key form adds its scopes. **Full access** mints
+`*` and shows a warning first. A key needs at least one scope. Pairing a
 [Synaplan Desktop](./DESKTOP.md) computer mints a small `desktop:*` set
 (chat, MCP, files, jobs), so a lost laptop can be revoked without exposing
-the whole account. The [hub](./HUB.md) needs `hub:read` or `hub:write`.
+the whole account. Apart from `*`, the [hub](./HUB.md) needs `hub:read` or
+`hub:write`.
 `POST /api/v1/apikeys` answers `400` for an unknown scope or an empty list,
 and `409` when the account already holds 50 active keys.
 
@@ -448,8 +451,9 @@ webhook scopes, had full access to the account. The upgrade moves such a key
 to `api` plus its webhook scopes (`webhooks:*` when it had none), so model
 calls and the mail relay keep working. A key of an admin account with no
 scopes, or only `webhooks:*`, becomes `*` instead, so the admin key of the
-Nextcloud and ownCloud apps keeps provisioning users. An integration that called other
-`/api/*` routes with such a key needs a new key with the scopes it uses.
+Nextcloud and ownCloud apps keeps provisioning users. An integration that
+called other `/api/*` routes with such a key needs a new key with the scopes
+it uses, or with **Full access**.
 
 ## Error Format
 

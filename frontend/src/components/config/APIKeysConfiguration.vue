@@ -77,7 +77,7 @@
             @keypress.enter="createAPIKey"
           />
           <button
-            :disabled="!newKeyName.trim() || creating"
+            :disabled="!canCreate"
             class="w-full sm:w-auto sm:shrink-0 btn-primary px-5 py-2.5 rounded-xl font-medium text-sm flex items-center justify-center gap-2 whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             data-testid="btn-create"
             @click="createAPIKey"
@@ -428,7 +428,7 @@ import {
 import PageHeader from '@/components/PageHeader.vue'
 import ApiUsageIntro from '@/components/config/ApiUsageIntro.vue'
 import ApiKeyScopeChoices from '@/components/config/ApiKeyScopeChoices.vue'
-import { noScopeChoices, scopesFor, type ScopeChoices } from '@/components/config/apiKeyScopes'
+import { defaultScopeChoices, scopesFor, type ScopeChoices } from '@/components/config/apiKeyScopes'
 import { isHubEnabled } from '@/composables/useHubFeature'
 import {
   listApiKeys,
@@ -463,13 +463,17 @@ interface UIApiKey {
 
 const apiKeys = ref<UIApiKey[]>([])
 const newKeyName = ref('')
-const scopeChoices = ref<ScopeChoices>(noScopeChoices())
+const scopeChoices = ref<ScopeChoices>(defaultScopeChoices())
 const computeEnabled = computed(() => getConfigSync().features?.computeEnabled === true)
 const hubEnabled = computed(() => isHubEnabled())
 // loading tracks the initial key-list fetch; creating tracks key creation only,
 // so the form stays usable while the list loads.
 const loading = ref(false)
 const creating = ref(false)
+const chosenScopes = computed(() => scopesFor(scopeChoices.value, computeEnabled.value))
+const canCreate = computed(
+  () => newKeyName.value.trim() !== '' && chosenScopes.value.length > 0 && !creating.value
+)
 const error = ref<string | null>(null)
 const showKeyModal = ref(false)
 const newlyCreatedKey = ref<string>('')
@@ -503,7 +507,7 @@ const loadAPIKeys = async () => {
 }
 
 const createAPIKey = async () => {
-  if (!newKeyName.value.trim() || creating.value) return
+  if (!canCreate.value) return
 
   try {
     creating.value = true
@@ -511,7 +515,7 @@ const createAPIKey = async () => {
 
     const response = await createApiKey({
       name: newKeyName.value,
-      scopes: scopesFor(scopeChoices.value, computeEnabled.value),
+      scopes: chosenScopes.value,
     })
 
     // Add to list with full key
@@ -531,7 +535,7 @@ const createAPIKey = async () => {
 
     apiKeys.value.unshift(newKey)
     newKeyName.value = ''
-    scopeChoices.value = noScopeChoices()
+    scopeChoices.value = defaultScopeChoices()
 
     // Shown once. Stays open until Close, Escape, or the backdrop.
     newlyCreatedKey.value = response.api_key.key

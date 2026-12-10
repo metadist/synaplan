@@ -65,9 +65,10 @@ The procedure for retiring a model is in [Model Catalog & Pricing Maintenance](P
 - **API keys from before were narrowed on purpose** (`Version20261210120000`). A key with no scopes, or with only webhook scopes, used to reach the whole account. It now reaches the model gateway (`api`) and its webhooks. A key of an admin account with no scopes, or only `webhooks:*`, becomes `*` instead, so the Nextcloud and ownCloud apps keep provisioning users with it. An integration that called other `/api/*` routes with such a key answers `403 insufficient_scope` after the upgrade and needs a new key with the scopes it uses, or `*`. No key manages keys any more. Check before the jump which keys this touches:
 
   ```sql
-  SELECT k.BID, k.BOWNERID, u.BUSERLEVEL, k.BNAME, k.BSCOPES, FROM_UNIXTIME(k.BLASTUSED) AS last_used
+  SELECT k.BID, k.BOWNERID, u.BUSERLEVEL, k.BSTATUS, k.BNAME, k.BSCOPES, FROM_UNIXTIME(k.BLASTUSED) AS last_used
     FROM BAPIKEYS k LEFT JOIN BUSER u ON u.BID = k.BOWNERID
-   WHERE k.BSTATUS = 'active' AND (k.BSCOPES IS NULL OR k.BSCOPES IN ('[]', '["webhooks:*"]', '["webhooks:email"]', '["webhooks:whatsapp"]', '["webhooks:email","webhooks:whatsapp"]'));
+   WHERE k.BSCOPES IS NULL
+      OR REPLACE(k.BSCOPES, ' ', '') REGEXP '^\\[("webhooks:(email|whatsapp|\\*)",?)*\\]$';
   ```
 
   See [key scopes](OPENAI_COMPATIBLE_API.md#key-scopes).

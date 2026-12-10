@@ -734,7 +734,11 @@
       "planRequired": "API anahtarları ücretli bir plana dahildir.",
       "seePlans": "Planları gör",
       "scopes": {
-        "hint": "Yalnızca API erişimi için işaretlemeyin: chat completions, modeller, embeddings, görseller ve mesajlar. Bir alanı işaretlemek bu anahtarı işaretlenen alanlarla sınırlar. Dosya işi, betik çalıştırabilmek için sohbet ve dosya kapsamları ekler — yönetici erişimi vermez. Hiçbir API anahtarı API anahtarı oluşturamaz, değiştiremez veya silemez. Hub yalnızca aşağıdan seçerseniz dahil edilir.",
+        "hint": "Bu anahtarın nelere erişebileceğini seçin. API erişimi (chat completions, modeller, embeddings, görseller ve mesajlar) önceden seçilidir; işaretlediğiniz her alan buna eklenir. Dosya işi, betik çalıştırabilmek için sohbet ve dosya kapsamları ekler — yönetici erişimi vermez. Hiçbir API anahtarı API anahtarı oluşturamaz, değiştiremez veya silemez.",
+        "api": "API erişimi — chat completions, modeller, embeddings, görseller ve mesajlar",
+        "fullAccess": "Tam erişim — hesabınızın yapabildiği her şey",
+        "fullAccessWarning": "Bu anahtar, erişebildiğiniz yönetici alanları ve hub dahil hesabınızdaki her şeyi okuyabilir ve değiştirebilir. Yalnızca anahtar yönetimi oturum açmayı gerektirmeye devam eder. Yalnızca daha dar bir anahtar yetmediğinde seçin.",
+        "noneChosen": "Bu anahtar için en az bir alan seçin.",
         "iamRead": "Kullanıcılar — grupları görüntüle",
         "iamManage": "Kullanıcılar — grupları yönet",
         "computeRun": "Dosya işi — dosyalarınızın kopyalarında kısa betikler çalıştır",
@@ -745,7 +749,7 @@
           "read": "Yalnızca okuma",
           "write": "Okuma ve yazma"
         },
-        "hubHint": "Yalnızca hub seçimiyle anahtar hub'a ulaşır, başka hiçbir şeye ulaşmaz. Aynı MCP bağlantısında Synaplan'ın kendi araçlarını kullanmak için MCP sunucusunu da ekleyin."
+        "hubHint": "Yalnızca hub'a ulaşan bir anahtar için API erişimi işaretini kaldırın. Aynı MCP bağlantısında Synaplan'ın kendi araçlarını kullanmak için MCP sunucusunu da ekleyin."
       }
     },
     "desktop": {
