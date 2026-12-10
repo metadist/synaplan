@@ -205,6 +205,32 @@ The first-turn passages stay. The tool descriptions say to use them when those p
 
 The client never has to answer these calls. A turn that also asks for a client tool such as `write_file` still returns only that client tool.
 
+### Activity events (`x-synaplan-activity`)
+
+The gateway hides the tool rounds it runs itself. A client sees pings while they run, and the names of those tools on the last delta (`synaplan_server_tools`). A client written for Synaplan can ask to be told while it happens: it sends `x-synaplan-activity: on` with a streamed request, and the stream then carries one event when a call starts and one when it ended.
+
+```
+event: synaplan_activity
+data: {"type":"synaplan_activity","tool":"web_search","phase":"start","detail":"current Node LTS"}
+
+event: ping
+data: {"type":"ping"}
+
+event: synaplan_activity
+data: {"type":"synaplan_activity","tool":"web_search","phase":"end","ok":true}
+```
+
+| Field | Value |
+| ----- | ----- |
+| `tool` | `web_search`, `web_fetch`, `knowledge_search` or `read_document` for Synaplan's own tool of that name. `tool` for every other call the gateway runs: a custom tool, a tool of a connected MCP server, any other built-in. A custom or MCP tool that happens to be called `web_search` is `tool`. |
+| `phase` | `start` or `end`. The `end` of a call comes before the `start` of the next one. |
+| `detail` | Only on `start`, and only when there is one: the search words of `web_search` and `knowledge_search`, or the host of the page `web_fetch` reads (no path, no query string, no sign-in part). One line, at most 160 characters, without control characters and without Unicode marks that set the reading direction. Never sent for `read_document` or `tool`. |
+| `ok` | Only on `end`. `true` when the tool ran and gave the model its result. `false` in every other case: the call failed, was refused, was not run, or was stopped because it needs an approval first (the model is then told that a request was created, and the tool has not run). A call past the limit of calls in one turn is not run; its `start` and `end` follow the calls that ran. |
+
+The events stand between two content blocks. They carry no `index` and are no part of the message; every other event, the block numbers, `message_delta` and the usage are the same with and without them. A client tool is not announced, because the client runs it itself.
+
+The header is the opt-in, and it is read per request. It is meant for a client that is no web page: like `X-Synaplan-Context` and `X-Synaplan-Memories`, it is not among the request headers the server allows from a page of another origin (`backend/config/packages/nelmio_cors.yaml`). Without it, or with any other value, the stream is event for event the one an Anthropic client expects. That also holds for a paired desktop key, so a client that does not know the event never receives it. A response that is not streamed is never changed, and `POST /v1/chat/completions` has no such events. On the Anthropic passthrough, a search or page read that `api.anthropic.com` runs itself arrives as Anthropic's own `server_tool_use` blocks and has no activity event.
+
 ## Vision
 
 Image blocks are forwarded on every route: unchanged on the Anthropic passthrough, as `image_url` (data URI or URL) for OpenAI, and as `inlineData` / `fileData` for Gemini.

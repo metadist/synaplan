@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\AI\Messages\DesktopTurnOptions;
 use App\AI\Messages\GatewayAutoResearch;
 use App\AI\Messages\GatewayEffortRating;
 use App\AI\Messages\GatewayResearchReply;
@@ -80,6 +81,7 @@ final class MessagesApiController extends AbstractController
     #[OA\Parameter(name: 'x-synaplan-agent-id', in: 'header', required: false, schema: new OA\Schema(type: 'integer'), description: 'Optional Assistant id to pin this turn. Ignored when missing, invalid, or AGENTS.ENABLED is off. Does not replace the body model.')]
     #[OA\Parameter(name: 'x-synaplan-rag-group-key', in: 'header', required: false, schema: new OA\Schema(type: 'string', example: 'DESKTOP:personal'), description: 'Optional knowledge folder. Desktop sends DESKTOP:{projectId}. Combined with a pinned Assistant\'s folders; never dropped.')]
     #[OA\Parameter(name: 'x-synaplan-memories', in: 'header', required: false, schema: new OA\Schema(type: 'string', enum: ['off'], example: 'off'), description: 'Optional. `off` keeps the account\'s memories out of this turn, also where context injection is on. The knowledge search stays. Any other value is ignored: a client cannot add memories the operator did not switch on.')]
+    #[OA\Parameter(name: 'x-synaplan-activity', in: 'header', required: false, schema: new OA\Schema(type: 'string', enum: ['on'], example: 'on'), description: 'Optional, for a client that reads Synaplan\'s own stream events. With `on`, a streamed turn carries a `synaplan_activity` event before and after each tool call Synaplan runs itself: `{"type":"synaplan_activity","tool":"web_search","phase":"start","detail":"…"}` and `{"type":"synaplan_activity","tool":"web_search","phase":"end","ok":true}`. `tool` is `web_search`, `web_fetch`, `knowledge_search`, `read_document`, or `tool` for any other call. `detail` is the search words or the host of the page, at most 160 characters, and is never sent for `tool`. The events carry no block index and are no part of the message. Without the header, or with any other value, the stream is unchanged. A response that is not streamed is never changed.')]
     #[OA\Parameter(name: 'x-synaplan-effort', in: 'header', required: false, schema: new OA\Schema(type: 'string', enum: ['auto', 'answer'], default: 'answer'), description: 'With `auto` the gateway rates the last user message like the chat does and may start a research instead of asking the model; the reply is then one assistant message with the notice sentence, `x-synaplan-research-run` carries the run id and `x-synaplan-effort` the rating (`research`, `lookup`, `answer`). Without the header the turn runs as always.')]
     #[OA\Response(response: 200, description: 'Message response or SSE stream. Response headers: `x-synaplan-web-search`, `x-synaplan-web-fetch`, `x-synaplan-vision`; with `x-synaplan-effort: auto` also `x-synaplan-effort`, `x-synaplan-research-run` (a research started) or `x-synaplan-research-limit` (rated research, held back: no_sources, too_many, budget, plan_limit, unavailable).')]
     #[OA\Response(response: 401, description: 'Authentication required')]
@@ -113,6 +115,8 @@ final class MessagesApiController extends AbstractController
         }
 
         if ($prepared['stream']) {
+            $prepared['activity'] = DesktopTurnOptions::fromRequest($request)->activity;
+
             return $this->streamResponse($prepared, $user);
         }
 
