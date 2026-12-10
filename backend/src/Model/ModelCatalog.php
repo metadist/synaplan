@@ -489,8 +489,8 @@ class ModelCatalog
         // --- 2026-11-26 (TrustedTokens dropped GLM-5.2) ---
         // TrustedTokens no longer serves zai-org/GLM-5.2. GLM-5.3 (BID 331) is
         // the same family on the same provider and key, at the same price
-        // ($1.50 / $4.50, cache $0.30), with reasoning and tools and a larger
-        // context window (1M vs 230K).
+        // (€1.50 / €4.50, cache €0.30), with reasoning and tools and the same
+        // 230K context window.
         309 => [
             'providerId' => 'zai-org/GLM-5.2',
             'retiredOn' => '2026-11-26',
@@ -5437,6 +5437,9 @@ class ModelCatalog
         // https://api.trustedtokens.eu/v1.
         // Not covered by LiteLLM sync — verify manually against the two URLs
         // above.
+        // `meta.context_window` is `providers[].max_total_tokens` of that JSON
+        // (read 2026-12-10). It sizes what the app sends, so a value above the
+        // provider's lets a request grow past what the provider accepts.
         // GLM-5.3 / GLM-5.3-Flash / DeepSeek V4 + Chimera added 2026-08-29
         // (BIDs 331–337).
         // BID 335 retired 2026-09-08; BIDs 336 and 337 retired 2026-09-17;
@@ -5580,14 +5583,14 @@ class ModelCatalog
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'Z.ai GLM-5.3 via TrustedTokens (Germany) — experimental flagship for coding. Reasoning + tools. ~1M context.',
+                'description' => 'Z.ai GLM-5.3 via TrustedTokens (Germany) — experimental flagship for coding. Reasoning + tools. ~230K context.',
                 'max_tokens' => 32768,
                 'params' => ['model' => 'zai-org/GLM-5.3'],
                 'features' => ['reasoning', 'tool_use', 'code', 'multilingual'],
                 'cache_read_price_per_1M' => 0.3350,
                 'meta' => [
                     'family' => 'zhipu',
-                    'context_window' => '1048576',
+                    'context_window' => '230000',
                     'max_output' => '32768',
                     'host' => 'trustedtokens.eu',
                     'jurisdiction' => 'DE',
@@ -5671,13 +5674,13 @@ class ModelCatalog
             'quality' => 9,
             'rating' => 1,
             'json' => [
-                'description' => 'TNG DeepSeek R1T2 Chimera via TrustedTokens (Germany) — production-stable merge of DeepSeek-R1, R1-0528 and V3-0324 for complex coding. Reasoning + tools. ~164K context.',
+                'description' => 'TNG DeepSeek R1T2 Chimera via TrustedTokens (Germany) — production-stable merge of DeepSeek-R1, R1-0528 and V3-0324 for complex coding. Reasoning + tools. ~65K context.',
                 'max_tokens' => 32768,
                 'params' => ['model' => 'tngtech/DeepSeek-TNG-R1T2-Chimera'],
                 'features' => ['reasoning', 'tool_use', 'code', 'multilingual'],
                 'cache_read_price_per_1M' => 0.2233,
                 'meta' => [
-                    'context_window' => '163840',
+                    'context_window' => '65536',
                     'max_output' => '32768',
                     'host' => 'trustedtokens.eu',
                     'jurisdiction' => 'DE',

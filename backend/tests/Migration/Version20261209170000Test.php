@@ -38,6 +38,17 @@ final class Version20261209170000Test extends KernelTestCase
         334 => [1.00, 3.00, 0.20, 1.00, 3.00, 0.20],
     ];
 
+    /**
+     * Description and context window the migration froze on 2026-12-09. The
+     * catalog has since taken the windows TrustedTokens publishes.
+     *
+     * BID => [description, context window]
+     */
+    private const FROZEN_CONTEXT = [
+        331 => ['Z.ai GLM-5.3 via TrustedTokens (Germany) — experimental flagship for coding. Reasoning + tools. ~1M context.', '1048576'],
+        334 => ['TNG DeepSeek R1T2 Chimera via TrustedTokens (Germany) — production-stable merge of DeepSeek-R1, R1-0528 and V3-0324 for complex coding. Reasoning + tools. ~164K context.', '163840'],
+    ];
+
     private Connection $connection;
 
     protected function setUp(): void
@@ -106,6 +117,37 @@ final class Version20261209170000Test extends KernelTestCase
         self::getContainer()->get(ModelSeeder::class)->seed();
 
         self::assertSame($corrected, $this->fetchRow(332));
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function rowsWithALaterContextWindow(): iterable
+    {
+        yield 'GLM-5.3' => [331];
+        yield 'R1T2 Chimera' => [334];
+    }
+
+    /**
+     * An install that runs this migration and the later catalog in one start:
+     * the migration writes its snapshot, and the seed after it applies the
+     * context window the catalog holds now.
+     */
+    #[DataProvider('rowsWithALaterContextWindow')]
+    public function testTheSeederAppliesALaterContextWindowToACorrectedRow(int $bid): void
+    {
+        $this->givenPreviousRow($bid);
+        $this->runMigration();
+        self::assertSame(self::FROZEN_CONTEXT[$bid][1], $this->decodeJson($this->fetchRow($bid))['meta']['context_window']);
+
+        self::getContainer()->get(ModelSeeder::class)->seed();
+
+        $catalogRow = $this->catalogRow($bid);
+        $json = $this->decodeJson($this->fetchRow($bid));
+        self::assertSame(ModelCatalog::fingerprint($catalogRow), $json['__catalog_fingerprint'] ?? null);
+        unset($json['__catalog_fingerprint']);
+        self::assertSame($catalogRow['json'], $json);
+        self::assertEqualsWithDelta((float) $catalogRow['priceIn'], (float) $this->fetchRow($bid)['BPRICEIN'], 1e-9);
     }
 
     public function testANonPriceAdminEditKeepsTheWholeRow(): void
@@ -261,9 +303,15 @@ final class Version20261209170000Test extends KernelTestCase
         self::assertSame('2026-12-01 00:00:00', $earlier['BVALID_TO']);
     }
 
+    /**
+     * The row is the one the seeder wrote on the day of the migration. A row
+     * a later catalog seeded before this migration ran is not recognised, and
+     * its open interval stays. The container migrates before it seeds, and no
+     * sync writes these rows, so that order needs a seed run by hand.
+     */
     public function testARowTheSeederAlreadyCorrectedGetsItsHistoryMoved(): void
     {
-        ModelCatalog::upsert($this->connection, $this->catalogRow(334));
+        ModelCatalog::upsert($this->connection, $this->migrationEraCatalogRow(334));
         $this->givenInterval(334, 'litellm', 1.00, 3.00, 0.20, '2026-12-01 00:00:00');
 
         $this->runMigration();
@@ -345,7 +393,7 @@ final class Version20261209170000Test extends KernelTestCase
 
     private function assertCorrected(int $bid): void
     {
-        $catalogRow = $this->catalogRow($bid);
+        $catalogRow = $this->migrationEraCatalogRow($bid);
         $row = $this->fetchRow($bid);
         self::assertEqualsWithDelta((float) $catalogRow['priceIn'], (float) $row['BPRICEIN'], 1e-9);
         self::assertEqualsWithDelta((float) $catalogRow['priceOut'], (float) $row['BPRICEOUT'], 1e-9);
@@ -381,7 +429,7 @@ final class Version20261209170000Test extends KernelTestCase
     private function previousRow(int $bid): array
     {
         [$in, $out, $cached] = self::RATES[$bid];
-        $previous = $this->catalogRow($bid);
+        $previous = $this->migrationEraCatalogRow($bid);
         $previous['priceIn'] = $in;
         $previous['priceOut'] = $out;
         $previous['json']['cache_read_price_per_1M'] = $cached;
@@ -414,6 +462,22 @@ final class Version20261209170000Test extends KernelTestCase
         self::assertIsArray($decoded);
 
         return $decoded;
+    }
+
+    /**
+     * The catalog row as the migration froze it. A later change to a field
+     * that is not a price reaches the row through ModelSeeder, not here.
+     *
+     * @return array<string, mixed>
+     */
+    private function migrationEraCatalogRow(int $bid): array
+    {
+        $row = $this->catalogRow($bid);
+        if (isset(self::FROZEN_CONTEXT[$bid])) {
+            [$row['json']['description'], $row['json']['meta']['context_window']] = self::FROZEN_CONTEXT[$bid];
+        }
+
+        return $row;
     }
 
     /**

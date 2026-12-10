@@ -1147,7 +1147,9 @@ class ModelCatalogTest extends TestCase
      * 335–337 retired; BID 309 (GLM-5.2) retired 2026-11-26).
      * Provider ids keep the upstream org/name form. TrustedTokens publishes
      * EUR per 1M; the live rows hold USD per 1M at 1 EUR = 1.1165 USD. The
-     * retired rows keep the figures they were last sold at.
+     * retired rows keep the figures they were last sold at. The context
+     * windows are `providers[].max_total_tokens` of the same JSON (read
+     * 2026-12-10).
      */
     public function testTrustedTokensModelsAreAvailableWithExpectedApiIds(): void
     {
@@ -1242,6 +1244,15 @@ class ModelCatalogTest extends TestCase
         $this->assertEqualsWithDelta(0.03, (float) ($v4Flash[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
         $this->assertEqualsWithDelta(0.03, (float) ($v4Flash0731[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
         $this->assertEqualsWithDelta(0.45, (float) ($v4Pro[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+
+        // The window sizes how much attachment text goes out and when a chat
+        // run folds its transcript. A value above the provider's lets a
+        // request grow past what the provider accepts.
+        $this->assertSame('230000', $glm53[0]['json']['meta']['context_window'] ?? null);
+        $this->assertSame('1048576', $glm53Flash[0]['json']['meta']['context_window'] ?? null);
+        $this->assertSame('65536', $chimera[0]['json']['meta']['context_window'] ?? null);
+        $this->assertSame('262144', $qwenChat[0]['json']['meta']['context_window'] ?? null);
+        $this->assertSame('131072', $gptOss[0]['json']['meta']['context_window'] ?? null);
 
         $rows = [
             $glm[0], $glm53[0], $glm53Flash[0], $glm53FlashVision[0],

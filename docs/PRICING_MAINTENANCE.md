@@ -221,7 +221,7 @@ Retired via the registry (`ModelCatalog::RETIREMENTS`, no migration): the catalo
 
 ### TrustedTokens GLM-5.2 shutdown (2026-11-26)
 
-TrustedTokens no longer serves `zai-org/GLM-5.2`. GLM-5.3 is the same family on the same provider and key, at the same list price (€1.50 / €4.50, cache €0.30), with reasoning and tools and a larger context window (1M vs 230k).
+TrustedTokens no longer serves `zai-org/GLM-5.2`. GLM-5.3 is the same family on the same provider and key, at the same list price (€1.50 / €4.50, cache €0.30), with reasoning and tools and the same 230k context window.
 
 | BID | Model | `providerId` | Successor |
 | --- | ----- | ------------ | --------- |
@@ -410,9 +410,9 @@ German sovereign OpenAI-compatible inference (`https://api.trustedtokens.eu/v1`)
 | BID | Model | Catalog in/out (USD) | Official (EUR per 1M) | Context |
 | --- | ----- | -------------------- | --------------------- | ------- |
 | 309 | `zai-org/GLM-5.2` | retired 2026-11-26 — see [TrustedTokens GLM-5.2 shutdown](#trustedtokens-glm-52-shutdown-2026-11-26) | — | — |
-| 331 | `zai-org/GLM-5.3` | $1.6748 / $5.0243 (cache $0.3350) | €1.50 / €4.50 (cache €0.30) | 1M |
+| 331 | `zai-org/GLM-5.3` | $1.6748 / $5.0243 (cache $0.3350) | €1.50 / €4.50 (cache €0.30) | 230k |
 | 332 / 333 | `zai-org/GLM-5.3-Flash` (chat + vision) | $0.3350 / $0.6699 (cache $0.0670) | €0.30 / €0.60 (cache €0.06) | 1M |
-| 334 | `tngtech/DeepSeek-TNG-R1T2-Chimera` | $1.1165 / $3.3495 (cache $0.2233) | €1.00 / €3.00 (cache €0.20) | 164k |
+| 334 | `tngtech/DeepSeek-TNG-R1T2-Chimera` | $1.1165 / $3.3495 (cache $0.2233) | €1.00 / €3.00 (cache €0.20) | 65k |
 | 335 | `deepseek-ai/DeepSeek-V4-Flash` | retired 2026-09-08 — see [TrustedTokens DeepSeek V4 Flash shutdown](#trustedtokens-deepseek-v4-flash-shutdown-2026-09-08) | — | — |
 | 336 | `deepseek-ai/DeepSeek-V4-Flash-0731` | retired 2026-09-17 — see [TrustedTokens DeepSeek V4 Flash 0731 and V4 Pro shutdown](#trustedtokens-deepseek-v4-flash-0731-and-v4-pro-shutdown-2026-09-17) | — | — |
 | 337 | `deepseek-ai/DeepSeek-V4-Pro-0813` | retired 2026-09-17 — see [TrustedTokens DeepSeek V4 Flash 0731 and V4 Pro shutdown](#trustedtokens-deepseek-v4-flash-0731-and-v4-pro-shutdown-2026-09-17) | — | — |
@@ -420,6 +420,8 @@ German sovereign OpenAI-compatible inference (`https://api.trustedtokens.eu/v1`)
 | 312 | `openai/gpt-oss-120b` | $0.1675 / $0.6699 (cache $0.0558) | €0.15 / €0.60 (cache €0.05) | 131k |
 
 Not in LiteLLM → lands in the sync's `unmatched` bucket; re-verify via `curl https://trustedtokens.eu/api/public/models` (`providers[].pricing`, EUR per token). New BIDs land on existing installs through `ModelSeeder` (`app:seed` on container start) — no data migration is required for additive catalog rows.
+
+The Context column is `providers[].max_total_tokens` of the same JSON, input and output together (read 2026-12-10), and the catalog holds it as `meta.context_window`. That value sizes what the app sends: the share of an attachment that goes out verbatim, the point where a chat run folds its transcript into notes and the batches of its checker. A research run reads it only to tell the user that its reader has a short context. A value above the provider's lets a request grow past what the provider accepts, so re-read it together with the prices. Until 2026-12-10 the catalog held 1M for GLM-5.3 (BID 331) and 164k for R1T2 Chimera (BID 334), from the day the rows were added (2026-08-29); TrustedTokens publishes 230,000 and 65,536. A corrected window is not a price, so it needs no migration: `ModelSeeder` applies it on the next container start to every row nobody edited. A row an operator edited keeps the window it has, like every other field of that row.
 
 ### A2Agent (verified 2026-09-14)
 
