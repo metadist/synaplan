@@ -1118,6 +1118,10 @@
       "title": "Clave API de TensorX",
       "message": "Crea una clave API en TensorX y pégala aquí. Así se activan modelos alojados en la UE (GLM, DeepSeek, Kimi, MiniMax, Qwen). Según TensorX, no se guardan los datos de los prompts. Una clave permite 60 solicitudes por minuto."
     },
+    "openrouter": {
+      "title": "Clave API de OpenRouter",
+      "message": "Crea una clave API en OpenRouter y pégala aquí. Una sola clave llega a modelos de muchos laboratorios. OpenRouter elige el host de cada solicitud; Synaplan solo pide hosts que, según OpenRouter, no guardan los datos de los prompts. Los hosts que guardan prompts para controles de abuso («Safety Retention») siguen permitidos salvo que la configuración de privacidad de tu cuenta de OpenRouter indique «ZDR only». Los hosts pueden estar fuera de la UE."
+    },
     "huggingface": {
       "title": "Token API de HuggingFace",
       "message": "Crea un token de acceso en la configuración de HuggingFace y pégalo aquí para usar los modelos de HuggingFace Inference."

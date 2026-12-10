@@ -1122,6 +1122,10 @@
       "title": "TensorX-API-Schlüssel",
       "message": "Erstelle einen API-Schlüssel bei TensorX und füge ihn hier ein. Damit stehen in der EU gehostete Modelle bereit (GLM, DeepSeek, Kimi, MiniMax, Qwen). Laut TensorX werden keine Prompt-Daten gespeichert. Ein Schlüssel erlaubt 60 Anfragen pro Minute."
     },
+    "openrouter": {
+      "title": "OpenRouter-API-Schlüssel",
+      "message": "Erstelle einen API-Schlüssel bei OpenRouter und füge ihn hier ein. Ein Schlüssel erreicht Modelle vieler Anbieter. OpenRouter wählt für jede Anfrage den Host; Synaplan fragt nur Hosts an, die laut OpenRouter keine Prompt-Daten speichern. Hosts, die Prompts zur Missbrauchsprüfung aufbewahren („Safety Retention“), bleiben erlaubt, bis in den Datenschutzeinstellungen deines OpenRouter-Kontos „ZDR only“ gewählt ist. Hosts können außerhalb der EU liegen."
+    },
     "huggingface": {
       "title": "HuggingFace-API-Token",
       "message": "Erstelle ein Access-Token in den HuggingFace-Einstellungen und füge es hier ein, um HuggingFace-Inference-Modelle zu nutzen."

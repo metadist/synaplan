@@ -67,6 +67,8 @@ export const getProviderIcon = (provider: string): string => {
     return 'mdi:robot-outline'
   } else if (providerCompact.includes('tensorx')) {
     return 'mdi:chip'
+  } else if (providerLower.includes('openrouter')) {
+    return 'simple-icons:openrouter'
   }
 
   return 'mdi:robot'
