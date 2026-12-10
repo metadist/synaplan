@@ -42,6 +42,8 @@ final class ApiModelIdControllerTest extends WebTestCase
         $this->owner->setCreated(date('YmdHis'));
         $this->owner->setEmailVerified(true);
         $this->em->persist($this->owner);
+        // The key copies the owner's id, so the owner needs one first.
+        $this->em->flush();
 
         $this->key = 'sk_'.bin2hex(random_bytes(20));
         $this->em->persist((new ApiKey())
