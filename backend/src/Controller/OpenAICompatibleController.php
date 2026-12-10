@@ -13,7 +13,6 @@ use App\AI\Tool\ToolCallAccumulator;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Message\SummarizeApiSessionCommand;
-use App\Repository\ModelRepository;
 use App\Service\Agent\AgentRuntimeResolver;
 use App\Service\Agent\AssistantAliasResolver;
 use App\Service\Api\OpenAiChatCompletionRequest;
@@ -21,10 +20,11 @@ use App\Service\Api\OpenAiChatCompletionRequestException;
 use App\Service\Api\OpenAiChatCompletionResponder;
 use App\Service\Api\OpenAiGatewayAdmission;
 use App\Service\Api\OpenAiGatewayException;
+use App\Service\Api\OpenAiGatewayModels;
+use App\Service\Api\OpenAiModelList;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
-use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\FacadeMeteredChat;
 use OpenApi\Attributes as OA;
@@ -50,8 +50,8 @@ class OpenAICompatibleController extends AbstractController
 {
     public function __construct(
         private AiFacade $aiFacade,
-        private ModelRepository $modelRepository,
-        private ModelConfigService $modelConfigService,
+        private OpenAiGatewayModels $gatewayModels,
+        private OpenAiModelList $modelList,
         private RateLimitService $rateLimitService,
         private MessagesGatewayConfig $messagesGatewayConfig,
         private MessageBusInterface $messageBus,
@@ -168,7 +168,8 @@ class OpenAICompatibleController extends AbstractController
     )]
     #[OA\Response(response: 400, description: 'Invalid request or tools not supported on this model')]
     #[OA\Response(response: 401, description: 'Authentication required')]
-    #[OA\Response(response: 404, description: 'Model not found')]
+    #[OA\Response(response: 403, description: 'The group allow-list does not contain the named model (model_not_allowed)')]
+    #[OA\Response(response: 404, description: 'No active chat model has that id (model_not_found); a named model never falls back to the default')]
     #[OA\Response(response: 429, description: 'Rate limit or budget exceeded')]
     public function chatCompletions(Request $request, #[CurrentUser] ?User $user): Response
     {
@@ -197,7 +198,7 @@ class OpenAICompatibleController extends AbstractController
     #[OA\Get(
         path: '/v1/models',
         summary: 'List available models (OpenAI-compatible)',
-        description: 'Returns a list of all available models in OpenAI format. Models that pass the dual tool-calling gate include capabilities: ["synaplan:tool_use"].',
+        description: 'Returns every active model the caller may use, filtered by the group allow-list, one row per id. synaplan:kind names the route that takes it: chat, embedding, image, video, speech or transcription. Models that pass the dual tool-calling gate include capabilities: ["synaplan:tool_use"].',
         security: [['Bearer' => []]],
         tags: ['OpenAI Compatible']
     )]
@@ -216,6 +217,7 @@ class OpenAICompatibleController extends AbstractController
                             new OA\Property(property: 'object', type: 'string', example: 'model'),
                             new OA\Property(property: 'created', type: 'integer', example: 1700000000),
                             new OA\Property(property: 'owned_by', type: 'string', example: 'openai'),
+                            new OA\Property(property: 'synaplan:kind', type: 'string', enum: ['chat', 'embedding', 'image', 'video', 'speech', 'transcription'], example: 'chat'),
                             new OA\Property(
                                 property: 'capabilities',
                                 type: 'array',
@@ -235,21 +237,7 @@ class OpenAICompatibleController extends AbstractController
             return $this->openAiError('Authentication required', 'invalid_request_error', 'invalid_api_key', 401);
         }
 
-        $models = $this->modelRepository->findBy(['active' => 1]);
-        $data = [];
-
-        foreach ($models as $model) {
-            $row = [
-                'id' => $model->getProviderId() ?: $model->getName(),
-                'object' => 'model',
-                'created' => 1700000000,
-                'owned_by' => strtolower($model->getService()),
-            ];
-            if ($this->toolCallingGate->allows($model)) {
-                $row['capabilities'] = [OpenAiToolCallingGate::CAPABILITY];
-            }
-            $data[] = $row;
-        }
+        $data = $this->modelList->forUser((int) $user->getId());
         foreach ($this->assistantAliases?->listAliases($user) ?? [] as $alias) {
             $data[] = $alias;
         }
@@ -276,7 +264,7 @@ class OpenAICompatibleController extends AbstractController
             }
             $resolvedModel = null !== $alias['chatModel']
                 ? $this->resolvedFromEntity($alias['chatModel'])
-                : $this->resolveModel(null, $user->getId());
+                : $this->resolveChatModel(null, $user->getId());
             if ('' !== $alias['instruction']) {
                 array_unshift($messages, ['role' => 'system', 'content' => $alias['instruction']]);
             }
@@ -289,17 +277,10 @@ class OpenAICompatibleController extends AbstractController
                 }
             }
         } else {
-            $resolvedModel = $this->resolveModel($parsed->model, $user->getId());
+            $resolvedModel = $this->resolveChatModel($parsed->model, $user->getId());
         }
-        if (null === $resolvedModel) {
-            return $this->openAiError(
-                null !== $parsed->model && '' !== $parsed->model
-                    ? sprintf('The model `%s` does not exist or is not available.', $parsed->model)
-                    : 'No model specified and no default chat model is configured.',
-                'invalid_request_error',
-                'model_not_found',
-                404,
-            );
+        if ($resolvedModel instanceof OpenAiGatewayException) {
+            return $resolvedModel->toResponse();
         }
 
         $gateAllows = $this->toolCallingGate->allows($resolvedModel['entity']);
@@ -755,55 +736,18 @@ class OpenAICompatibleController extends AbstractController
     }
 
     /**
-     * Resolve a model string (e.g., "gpt-4o") to a Synaplan model with provider info.
+     * A configured CHAT or SORT default wins on identity; SORT matching a chat
+     * row is the free-sort custom-endpoint case.
      *
-     * @return array{provider: string, providerModelId: string, displayModel: string, model_id: int, entity: Model}|null
+     * @return array{provider: string, providerModelId: string, displayModel: string, model_id: int, entity: Model}|OpenAiGatewayException
      */
-    private function resolveModel(?string $modelString, int $userId): ?array
+    private function resolveChatModel(?string $requested, int $userId): array|OpenAiGatewayException
     {
-        if ($modelString) {
-            // Only a chat-tagged CHAT or SORT default may win on identity.
-            // SORT matching a chat row is the free-sort custom-endpoint case.
-            // A PIC2TEXT default is often the vision twin of the same
-            // providerId: it has no tool_use and would bill the vision row.
-            foreach (['CHAT', 'SORT'] as $capability) {
-                $configuredId = $this->modelConfigService->getConfiguredDefaultModel($capability, $userId);
-                $configured = null !== $configuredId ? $this->modelRepository->find($configuredId) : null;
-                if ($configured instanceof Model
-                    && 'chat' === strtolower((string) $configured->getTag())
-                    && ($configured->getProviderId() === $modelString || $configured->getName() === $modelString)
-                ) {
-                    return $this->resolvedFromEntity($configured);
-                }
-            }
-
-            $chat = $this->modelRepository->findActiveByTagAndIdentity('chat', $modelString);
-            if ($chat instanceof Model) {
-                return $this->resolvedFromEntity($chat);
-            }
-
-            foreach (['providerId', 'name'] as $field) {
-                $model = $this->modelRepository->findOneBy([$field => $modelString, 'active' => 1]);
-                if ($model instanceof Model) {
-                    return $this->resolvedFromEntity($model);
-                }
-            }
+        try {
+            return $this->resolvedFromEntity($this->gatewayModels->resolve('chat', 'CHAT', $requested, $userId, ['CHAT', 'SORT']));
+        } catch (OpenAiGatewayException $e) {
+            return $e;
         }
-
-        $defaultModelId = $this->modelConfigService->getDefaultModel('CHAT', $userId);
-        if ($defaultModelId) {
-            $defaultModel = $this->modelRepository->find($defaultModelId);
-            if ($defaultModel instanceof Model) {
-                return $this->resolvedFromEntity($defaultModel);
-            }
-        }
-
-        $this->logger->warning('OpenAI-compatible: No matching model and no CHAT default configured', [
-            'requested_model' => $modelString,
-            'user_id' => $userId,
-        ]);
-
-        return null;
     }
 
     /**

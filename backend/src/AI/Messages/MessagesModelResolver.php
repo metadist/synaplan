@@ -6,6 +6,7 @@ namespace App\AI\Messages;
 
 use App\Entity\Model;
 use App\Repository\ModelRepository;
+use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use Psr\Log\LoggerInterface;
 
@@ -13,7 +14,9 @@ use Psr\Log\LoggerInterface;
  * Resolves a Claude Code / Anthropic model id against BMODELS.
  *
  * Order: exact providerId → exact name → MODEL_ALIASES map → strip trailing
- * `-YYYYMMDD` and retry providerId/name → fail closed (null).
+ * `-YYYYMMDD` and retry providerId/name → fail closed (null). Only active
+ * chat rows match: an embedding or image row with the same id is never run
+ * as a chat model, and a vision twin is not billed for a chat turn.
  *
  * Unknown models must NOT pass through: CostCalculationService returns zero
  * cost for a null model_id, which would silently disable budget enforcement.
@@ -29,10 +32,13 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class MessagesModelResolver
 {
+    private const CHAT_TAG = 'chat';
+
     public function __construct(
         private ModelRepository $modelRepository,
         private MessagesGatewayConfig $config,
         private LoggerInterface $logger,
+        private ModelAllowListGuard $allowList,
     ) {
     }
 
@@ -93,6 +99,16 @@ final readonly class MessagesModelResolver
     }
 
     /**
+     * Whether the caller's group allow-list leaves out a model the request named.
+     *
+     * @param ResolvedModel $resolved
+     */
+    public function isOutsideAllowList(int $userId, array $resolved): bool
+    {
+        return !$this->allowList->isAllowed($userId, $resolved['model_id']);
+    }
+
+    /**
      * Use this BMODELS row as-is. A second lookup by provider id is unsafe:
      * chat and pic2text rows can share one provider id.
      *
@@ -135,7 +151,7 @@ final readonly class MessagesModelResolver
         }
 
         $model = $this->modelRepository->find($bid);
-        if (!$model instanceof Model || 1 !== $model->getActive()) {
+        if (!$model instanceof Model || 1 !== $model->getActive() || self::CHAT_TAG !== strtolower($model->getTag())) {
             return null;
         }
 
@@ -174,7 +190,9 @@ final readonly class MessagesModelResolver
         $byProviderId = $this->modelRepository->createQueryBuilder('m')
             ->where('m.providerId = :pid')
             ->andWhere('m.active = 1')
+            ->andWhere('LOWER(m.tag) = :tag')
             ->setParameter('pid', $idOrName)
+            ->setParameter('tag', self::CHAT_TAG)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
@@ -186,7 +204,9 @@ final readonly class MessagesModelResolver
         $byName = $this->modelRepository->createQueryBuilder('m')
             ->where('m.name = :name')
             ->andWhere('m.active = 1')
+            ->andWhere('LOWER(m.tag) = :tag')
             ->setParameter('name', $idOrName)
+            ->setParameter('tag', self::CHAT_TAG)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();

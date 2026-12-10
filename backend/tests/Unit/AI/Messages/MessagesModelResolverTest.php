@@ -9,6 +9,7 @@ use App\Entity\Model;
 use App\Repository\ModelRepository;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Tests\Support\CatalogKeyModels;
+use App\Tests\Support\OpenAiGatewayDoubles;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -17,6 +18,8 @@ use Psr\Log\LoggerInterface;
 
 final class MessagesModelResolverTest extends TestCase
 {
+    use OpenAiGatewayDoubles;
+
     private ModelRepository&MockObject $modelRepository;
     private MessagesGatewayConfig&MockObject $config;
     private MessagesModelResolver $resolver;
@@ -30,6 +33,7 @@ final class MessagesModelResolverTest extends TestCase
             $this->modelRepository,
             $this->config,
             $this->createMock(LoggerInterface::class),
+            $this->openAllowList(),
         );
     }
 
@@ -64,6 +68,7 @@ final class MessagesModelResolverTest extends TestCase
             $this->modelRepository,
             $this->config,
             $this->createMock(LoggerInterface::class),
+            $this->openAllowList(),
         );
 
         $model = $this->makeModel(7, 'Anthropic', 'claude-sonnet-4-5-20250929', 'Sonnet');
@@ -86,6 +91,7 @@ final class MessagesModelResolverTest extends TestCase
             $this->modelRepository,
             $this->config,
             $this->createMock(LoggerInterface::class),
+            $this->openAllowList(),
         );
 
         $model = $this->makeModel(11, 'OpenAI', 'gpt-4o', 'GPT-4o');
@@ -114,6 +120,27 @@ final class MessagesModelResolverTest extends TestCase
 
     public function testResolveByCatalogKey(): void
     {
+        $key = 'anthropic:claude-haiku-5-5:chat';
+        $bid = \App\Model\ModelCatalog::findBidByKey($key);
+        if (null === $bid) {
+            $this->markTestSkipped('Catalog key '.$key.' is not in ModelCatalog on this install.');
+        }
+
+        $model = $this->makeModel($bid, 'Anthropic', 'claude-haiku-5-5', 'Claude Haiku 5.5');
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('chat');
+        $this->modelRepository->expects($this->once())->method('find')->with($bid)->willReturn($model);
+
+        $resolved = $this->resolver->resolve($key);
+
+        $this->assertNotNull($resolved);
+        $this->assertSame($bid, $resolved['model_id']);
+        $this->assertSame('claude-haiku-5-5', $resolved['providerModelId']);
+        $this->assertSame($key, $resolved['requested']);
+    }
+
+    public function testCatalogKeyOfAnEmbeddingModelIsNotAChatModel(): void
+    {
         $key = 'ollama:bge-m3:vectorize';
         $bid = \App\Model\ModelCatalog::findBidByKey($key);
         if (null === $bid) {
@@ -122,14 +149,11 @@ final class MessagesModelResolverTest extends TestCase
 
         $model = $this->makeModel($bid, 'Ollama', 'bge-m3', 'bge-m3');
         $model->method('getActive')->willReturn(1);
-        $this->modelRepository->expects($this->once())->method('find')->with($bid)->willReturn($model);
+        $model->method('getTag')->willReturn('vectorize');
+        $this->modelRepository->method('find')->willReturn($model);
+        $this->expectLookupSequence([null, null, null, null]);
 
-        $resolved = $this->resolver->resolve($key);
-
-        $this->assertNotNull($resolved);
-        $this->assertSame($bid, $resolved['model_id']);
-        $this->assertSame('bge-m3', $resolved['providerModelId']);
-        $this->assertSame($key, $resolved['requested']);
+        $this->assertNull($this->resolver->resolve($key));
     }
 
     public function testResolveSelectedKeepsTheChosenRow(): void

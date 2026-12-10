@@ -17,6 +17,7 @@ use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\RecordedUsage;
+use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -29,6 +30,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final class OpenAICompatibleControllerToolsTest extends TestCase
 {
+    use OpenAiGatewayDoubles;
+
     private const WEATHER_TOOL = [
         'type' => 'function',
         'function' => [
@@ -226,6 +229,8 @@ final class OpenAICompatibleControllerToolsTest extends TestCase
     {
         $this->toolCallingGate->method('allows')->willReturn(false);
         $model = $this->createMock(Model::class);
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('chat');
         $model->method('getService')->willReturn('Ollama');
         $model->method('getProviderId')->willReturn('llama3.1:8b');
         $model->method('getId')->willReturn(3);
@@ -274,11 +279,14 @@ final class OpenAICompatibleControllerToolsTest extends TestCase
     {
         $capable = $this->capableModel();
         $plain = $this->createMock(Model::class);
+        $plain->method('getActive')->willReturn(1);
+        $plain->method('getTag')->willReturn('chat');
         $plain->method('getProviderId')->willReturn('llama3.1:8b');
         $plain->method('getName')->willReturn('Llama');
         $plain->method('getService')->willReturn('Ollama');
 
-        $this->modelRepository->expects(self::any())->method('findBy')->with(['active' => 1])->willReturn([$capable, $plain]);
+        $this->modelRepository->method('findActiveByTag')
+            ->willReturnCallback(static fn (string $tag): array => 'chat' === $tag ? [$capable, $plain] : []);
         $this->toolCallingGate->method('allows')->willReturnCallback(
             static fn (Model $model): bool => 'test-model' === $model->getProviderId()
         );
@@ -329,6 +337,8 @@ final class OpenAICompatibleControllerToolsTest extends TestCase
     private function capableModel(): Model
     {
         $model = $this->createMock(Model::class);
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('chat');
         $model->method('getService')->willReturn('test');
         $model->method('getProviderId')->willReturn('test-model');
         $model->method('getName')->willReturn('Test Model');
@@ -350,8 +360,8 @@ final class OpenAICompatibleControllerToolsTest extends TestCase
 
         return new OpenAICompatibleController(
             $this->aiFacade,
-            $this->modelRepository,
-            $this->modelConfigService,
+            $this->gatewayModels($this->modelRepository, $this->modelConfigService),
+            $this->modelList($this->modelRepository, $this->toolCallingGate),
             $this->rateLimitService,
             $this->createConfiguredMock(MessagesGatewayConfig::class, ['isSessionSummaryEnabled' => false]),
             $this->createMock(MessageBusInterface::class),

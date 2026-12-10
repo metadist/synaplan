@@ -45,6 +45,10 @@ Same Synaplan API keys as the OpenAI-compatible API:
 The key needs the `api` scope (the default for a new key), `desktop:messages`
 or `*`. See [key scopes](./OPENAI_COMPATIBLE_API.md#key-scopes).
 
+`model` must name an active chat model. An unknown name, or an embedding or
+image model, answers `404` `not_found_error`. A model your group's
+allowed-models list leaves out answers `403` `permission_error`.
+
 ## Feature flags (`BCONFIG` group `MESSAGES_GATEWAY`)
 
 Defaults are **off** except budget notices, session summaries (both only take

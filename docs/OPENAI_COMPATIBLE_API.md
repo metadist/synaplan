@@ -108,10 +108,18 @@ Creates a chat completion. Supports both streaming and non-streaming modes.
 
 **Model Resolution:**
 
-The `model` field is matched against Synaplan's model registry in this order:
+The `model` field is matched against Synaplan's active chat models in this
+order:
 1. Exact match on `providerId` (e.g., `gpt-4o`, `llama3.1:8b`)
 2. Exact match on model `name`
-3. Falls back to the user's default chat model
+
+Leave `model` out to use the caller's default chat model. A name that matches
+no active chat model answers `404` `model_not_found` with `param: "model"`;
+it never falls back to the default, so a typo does not run (and bill) a
+different model. A model your group's allowed-models list leaves out answers
+`403` `model_not_allowed`. The same two rules hold on `/v1/embeddings`,
+`/v1/images/generations`, `/v1/audio/transcriptions`, `/v1/messages`
+(`403` `permission_error` there), and the desktop media and speech routes.
 
 Use `GET /v1/models` to see available model IDs. Models that pass the dual
 tool-calling gate (provider implements tool calling **and** the catalog row
@@ -388,9 +396,13 @@ still requires `messages:*`.
 
 ### `GET /v1/models`
 
-Returns all available models in OpenAI format. An additive `capabilities`
-array is present only when **both** tool-calling gates pass (the chat
-provider implements tool calling and the catalog row has `tool_use`).
+Returns every active model the caller may name, in OpenAI format: chat,
+embedding, image, video, speech, and transcription models, filtered by the
+group's allowed-models list. Each id appears once. `synaplan:kind` says which
+route takes the model (`chat`, `embedding`, `image`, `video`, `speech`,
+`transcription`). An additive `capabilities` array is present only on chat
+models that pass **both** tool-calling gates (the chat provider implements
+tool calling and the catalog row has `tool_use`).
 
 > This lists the models Synaplan **serves**. To go the other way and pull the
 > models an upstream OpenAI-compatible endpoint or Ollama offers **into** the
@@ -403,8 +415,9 @@ provider implements tool calling and the catalog row has `tool_use`).
 {
   "object": "list",
   "data": [
-    {"id": "gpt-4o", "object": "model", "created": 1700000000, "owned_by": "openai", "capabilities": ["synaplan:tool_use"]},
-    {"id": "llama3.1:8b", "object": "model", "created": 1700000000, "owned_by": "ollama"}
+    {"id": "gpt-4o", "object": "model", "created": 1700000000, "owned_by": "openai", "synaplan:kind": "chat", "capabilities": ["synaplan:tool_use"]},
+    {"id": "llama3.1:8b", "object": "model", "created": 1700000000, "owned_by": "ollama", "synaplan:kind": "chat"},
+    {"id": "bge-m3", "object": "model", "created": 1700000000, "owned_by": "ollama", "synaplan:kind": "embedding"}
   ]
 }
 ```
@@ -483,7 +496,8 @@ Errors follow the OpenAI error format:
 |-------------|---------|
 | 400 | Bad request (invalid JSON, missing messages or audio) |
 | 401 | Authentication required or invalid API key |
-| 404 | Model or session not found |
+| 403 | The key's scopes do not reach the route, or the model is not in the group's allowed-models list (`model_not_allowed`) |
+| 404 | Model or session not found (`model_not_found` for an unknown model or one of another kind) |
 | 409 | Transcription session is closed |
 | 429 | Rate limit exceeded |
 | 500 | Server error |

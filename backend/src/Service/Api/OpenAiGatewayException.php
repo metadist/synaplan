@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Api;
 
+use App\Service\Iam\Policy\ModelNotAllowedException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
 /**
@@ -17,6 +18,7 @@ final class OpenAiGatewayException extends \RuntimeException
         public readonly string $type,
         public readonly string $errorCode,
         public readonly int $httpStatus,
+        public readonly ?string $param = null,
     ) {
         parent::__construct($message);
     }
@@ -35,7 +37,13 @@ final class OpenAiGatewayException extends \RuntimeException
             'invalid_request_error',
             'model_not_found',
             404,
+            'model',
         );
+    }
+
+    public static function modelNotAllowed(ModelNotAllowedException $e): self
+    {
+        return new self($e->getMessage(), 'invalid_request_error', 'model_not_allowed', 403, 'model');
     }
 
     public static function rateLimited(): self
@@ -59,7 +67,7 @@ final class OpenAiGatewayException extends \RuntimeException
             'error' => [
                 'message' => $this->getMessage(),
                 'type' => $this->type,
-                'param' => null,
+                'param' => $this->param,
                 'code' => $this->errorCode,
             ],
         ], $this->httpStatus);

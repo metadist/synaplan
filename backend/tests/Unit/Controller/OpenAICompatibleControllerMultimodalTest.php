@@ -15,6 +15,7 @@ use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\RecordedUsage;
+use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -34,6 +35,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final class OpenAICompatibleControllerMultimodalTest extends TestCase
 {
+    use OpenAiGatewayDoubles;
+
     private const IMAGE_MESSAGE = [
         'role' => 'user',
         'content' => [
@@ -162,8 +165,8 @@ final class OpenAICompatibleControllerMultimodalTest extends TestCase
     {
         return new OpenAICompatibleController(
             $aiFacade,
-            $this->createMock(ModelRepository::class),
-            $this->createMock(ModelConfigService::class),
+            $this->gatewayModels($this->createMock(ModelRepository::class), $this->createMock(ModelConfigService::class)),
+            $this->modelList($this->createMock(ModelRepository::class), $this->createMock(OpenAiToolCallingGate::class)),
             $rateLimits,
             $this->createConfiguredMock(MessagesGatewayConfig::class, ['isSessionSummaryEnabled' => false]),
             $this->createMock(MessageBusInterface::class),

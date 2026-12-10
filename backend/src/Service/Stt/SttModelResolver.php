@@ -6,6 +6,7 @@ namespace App\Service\Stt;
 
 use App\Entity\Model;
 use App\Repository\ModelRepository;
+use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\ModelConfigService;
 use App\Service\Stt\Exception\SttModelNotFoundException;
 
@@ -26,6 +27,7 @@ final readonly class SttModelResolver
     public function __construct(
         private ModelRepository $modelRepository,
         private ModelConfigService $modelConfigService,
+        private ModelAllowListGuard $allowList,
     ) {
     }
 
@@ -37,6 +39,8 @@ final readonly class SttModelResolver
         if (null !== $modelString && '' !== trim($modelString)) {
             $model = $this->modelRepository->findActiveByTagAndIdentity(self::TAG, trim($modelString));
             if (null !== $model) {
+                $this->allowList->assertAllowed($userId, $model, trim($modelString));
+
                 return $this->toResolved($model);
             }
 
@@ -74,12 +78,18 @@ final readonly class SttModelResolver
     }
 
     /**
+     * The models this caller may name: active SOUND2TEXT rows the group
+     * allow-list accepts.
+     *
      * @return list<array{id: string, object: string, created: int, owned_by: string, tag: string}>
      */
-    public function listModels(): array
+    public function listModels(int $userId): array
     {
         $data = [];
         foreach ($this->modelRepository->findActiveByTag(self::TAG) as $model) {
+            if (!$this->allowList->isAllowed($userId, (int) $model->getId())) {
+                continue;
+            }
             $data[] = [
                 'id' => $model->getProviderId() ?: $model->getName(),
                 'object' => 'model',
