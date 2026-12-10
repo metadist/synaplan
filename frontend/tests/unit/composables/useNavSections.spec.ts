@@ -71,6 +71,16 @@ describe('useNavSections', () => {
     expect(wrapper.vm.sectionKeyForPath('/profile')).toBeNull()
   })
 
+  it('opens an Admin page from the Admin icon even after the meeting-notes plugin page', async () => {
+    localStorage.clear()
+    localStorage.setItem('synaplan.nav.lastOperate', '/plugins/synascriber')
+    const wrapper = mountSections({ email: 'admin@test.com', level: 'ADMIN' })
+    await wrapper.vm.$router.push('/')
+    await wrapper.vm.selectSection('operate')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.path).toBe('/admin')
+  })
+
   it('ends the Agents panel with AI settings in a Settings group, and its rail button opens an agent page', async () => {
     localStorage.clear()
     const onSettings = mountSections({ email: 'user@test.com', level: 'PRO' })

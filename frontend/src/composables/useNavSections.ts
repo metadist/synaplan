@@ -294,7 +294,15 @@ export function useNavSections() {
     if (key === 'operate') {
       const children = operateItem.value?.children ?? []
       const last = lastNavDestination('operate')
-      if (last && longestMatch(children, operatePath.value, last)) return last
+      // Operate also lists pages that live elsewhere (meeting notes is a
+      // plugin page); the Admin icon reopens only an Admin page.
+      if (
+        last &&
+        sectionKeyForPath(last) === 'operate' &&
+        longestMatch(children, operatePath.value, last)
+      ) {
+        return last
+      }
       return children[0]?.path ?? '/admin'
     }
     const children = groupsFor(key).flatMap((group) => group.items)
