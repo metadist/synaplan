@@ -1124,7 +1124,7 @@
     },
     "openrouter": {
       "title": "OpenRouter API key",
-      "message": "Create an API key at OpenRouter, then paste it here. One key reaches models from many labs. OpenRouter picks the host for each request; Synaplan asks only for hosts that, according to OpenRouter, keep no prompt data. Hosts that keep prompts for abuse checks (\"Safety Retention\") stay allowed unless your OpenRouter privacy settings say \"ZDR only\". Hosts may be outside the EU."
+      "message": "Create an API key at OpenRouter, then paste it here. One key reaches models from many labs. OpenRouter picks the host for each request; Synaplan asks only for hosts that, according to OpenRouter, keep no prompt data. Hosts that keep prompts for abuse checks (\"Safety Retention\") stay allowed unless your OpenRouter privacy settings say \"ZDR only\". Hosts may be outside the EU. This adds GLM 5.4 for chat and images and DeepSeek V4.1 Flash for fast answers."
     },
     "huggingface": {
       "title": "HuggingFace API token",

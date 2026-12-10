@@ -486,9 +486,16 @@ prompts for a while for abuse checks, until its privacy settings
 them, so set "ZDR only" for the zero-retention rule to hold. Hosts may be
 outside the EU. The key
 is checked against `GET /api/v1/key`, because the model list answers without
-a key. LiteLLM does not price these rows. The catalog has no OpenRouter rows
-yet: after the key is saved the provider is listed under Providers & keys and
-offers no models until its rows ship. Create a key at
+a key. LiteLLM does not price these rows.
+
+The catalog has three rows: GLM 5.4 (chat), DeepSeek V4.1 Flash (chat) and
+GLM 5.4 (Vision). **Use as default** binds GLM 5.4 to chat and image reading
+and DeepSeek V4.1 Flash to the routing summary model (`SUMMARIZE`); sorting,
+planning, tools and analysis stay with the provider that has them. A row's
+price is the highest any zero-retention host listed for the model when the row
+was written, so usage is billed at that price even when a cheaper host
+answers. Cached input is billed as input. Every other OpenRouter model is
+added from the model library. Create a key at
 [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys).
 
 ### HuggingFace

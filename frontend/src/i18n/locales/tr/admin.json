@@ -1120,7 +1120,7 @@
     },
     "openrouter": {
       "title": "OpenRouter API anahtarı",
-      "message": "OpenRouter'da bir API anahtarı oluşturun ve buraya yapıştırın. Tek bir anahtar birçok laboratuvarın modellerine erişir. Her istek için sunucuyu OpenRouter seçer; Synaplan yalnızca OpenRouter'a göre istem verilerini saklamayan sunucuları ister. Kötüye kullanım denetimi için istemleri saklayan sunuculara (\"Safety Retention\") OpenRouter hesabınızın gizlilik ayarlarında \"ZDR only\" seçilmedikçe izin verilir. Sunucular AB dışında olabilir."
+      "message": "OpenRouter'da bir API anahtarı oluşturun ve buraya yapıştırın. Tek bir anahtar birçok laboratuvarın modellerine erişir. Her istek için sunucuyu OpenRouter seçer; Synaplan yalnızca OpenRouter'a göre istem verilerini saklamayan sunucuları ister. Kötüye kullanım denetimi için istemleri saklayan sunuculara (\"Safety Retention\") OpenRouter hesabınızın gizlilik ayarlarında \"ZDR only\" seçilmedikçe izin verilir. Sunucular AB dışında olabilir. Bu, sohbet ve görseller için GLM 5.4'ü ve hızlı yanıtlar için DeepSeek V4.1 Flash'ı ekler."
     },
     "huggingface": {
       "title": "HuggingFace API jetonu",

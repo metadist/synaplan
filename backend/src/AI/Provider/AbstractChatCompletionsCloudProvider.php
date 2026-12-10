@@ -207,8 +207,12 @@ abstract class AbstractChatCompletionsCloudProvider implements ChatProviderInter
                     ]);
                 }
 
-                if (isset($response->choices[0]->delta->content)) {
-                    $callback($response->choices[0]->delta->content);
+                // OpenRouter sends `content: ""` beside every reasoning delta.
+                // Passed on, each one would end the reasoning block, and the
+                // answer would carry one block per reasoning token.
+                $content = $response->choices[0]->delta->content ?? null;
+                if (null !== $content && '' !== $content) {
+                    $callback($content);
                 }
 
                 $this->emitChatCompletionsToolDeltas($responseArray['choices'][0] ?? [], $callback);
