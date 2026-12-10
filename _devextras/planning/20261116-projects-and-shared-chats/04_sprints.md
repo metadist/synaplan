@@ -1528,9 +1528,13 @@ the first thing a person notices.
 - **Do:** take `incognito` out of the gate; mark the run as incognito and
   give it the same lifetime as the turn; drop the writing tools from its
   tool list; delete the run with the chat.
-- **Stop and ask:** before storing anything of an incognito turn that the
-  classic path does not store today (the run row and its events are such a
-  thing); if a reload cannot find the run without storing it.
+- **Decided (owner, 2026-12-10):** the run, its events and its tool
+  results may be stored while the person is in the incognito chat, and are
+  deleted from the database when they leave it. A tab that just closes
+  never says so, which is why the timed clean-up of the tests is part of
+  this step.
+- **Stop and ask:** before keeping anything of an incognito turn after the
+  person left; before choosing how long a run of a closed tab may lie.
 - **Exit:** the tests; walked in the browser: steps, Stop, the question
   card, a reload, then closing the chat and looking for traces as an admin.
 
@@ -1550,8 +1554,10 @@ the first thing a person notices.
   the guest signs up, their chat keeps its answers.
 - **Do:** take `is_guest_mode` out of the gate; let the run routes
   authorize by guest session; tie the budget to the guest limits.
-- **Stop and ask:** before a guest can cause more cost per message than
-  today; if the run routes need a new way to sign a guest in.
+- **Decided (owner, 2026-12-10):** a guest's run may cost more per
+  message than a guest's answer does today. The guest's message and cost
+  limits still end it.
+- **Stop and ask:** if the run routes need a new way to sign a guest in.
 - **Exit:** the tests; walked signed out in the browser: steps, Stop, the
   question card, a reload, the limit reached.
 
