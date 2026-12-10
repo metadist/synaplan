@@ -328,7 +328,12 @@
             </div>
           </div>
 
-          <SharedAnswerPending v-if="answering" :brand="config.branding.name" />
+          <SharedAnswerPending
+            v-if="answering"
+            :brand="config.branding.name"
+            :stalled="answerStalled"
+            @check-again="checkAgain"
+          />
         </div>
 
         <!-- Footer CTA -->
@@ -665,7 +670,11 @@ async function readSharedChat(): Promise<boolean> {
   return answering.value
 }
 
-const answerPoll = useSharedAnswerPoll(readSharedChat)
+const {
+  follow: followAnswer,
+  checkAgain,
+  stalled: answerStalled,
+} = useSharedAnswerPoll(readSharedChat)
 
 onMounted(async () => {
   // Initialize language from URL
@@ -678,7 +687,7 @@ onMounted(async () => {
   }
 
   try {
-    answerPoll.follow(await readSharedChat())
+    followAnswer(await readSharedChat())
   } catch (err) {
     console.error('Failed to load shared chat:', err)
     error.value = true

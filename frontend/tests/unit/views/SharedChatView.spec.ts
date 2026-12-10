@@ -5,7 +5,10 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import SharedChatView from '@/views/SharedChatView.vue'
 import { GetSharedChatResponseSchema } from '@/generated/api-schemas'
 import { httpClient } from '@/services/api/httpClient'
-import { SHARED_ANSWER_POLL_DELAYS_MS } from '@/composables/useSharedAnswerPoll'
+import {
+  SHARED_ANSWER_POLL_DELAYS_MS,
+  SHARED_ANSWER_POLL_LIMIT_MS,
+} from '@/composables/useSharedAnswerPoll'
 
 vi.mock('@/services/api/httpClient', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/api/httpClient')>()
@@ -324,8 +327,9 @@ describe('SharedChatView answer still being written', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.mocked(httpClient).mockReset()
-    // flushPromises() waits on setImmediate, so only the poll's timers are fake.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    // flushPromises() waits on setImmediate, so only the poll's timers and
+    // its clock are fake.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   })
 
   afterEach(() => {
@@ -443,5 +447,43 @@ describe('SharedChatView answer still being written', () => {
     await flushPromises()
     expect(wrapper.text()).toContain(answer.text)
     expect(httpClient).toHaveBeenCalledTimes(3)
+  })
+
+  it('offers to check again once it stopped asking by itself', async () => {
+    const writing = GetSharedChatResponseSchema.parse({
+      success: true,
+      chat,
+      messages: [question],
+      answering: true,
+    })
+    vi.mocked(httpClient).mockResolvedValue(writing)
+
+    const wrapper = await open()
+    await vi.advanceTimersByTimeAsync(SHARED_ANSWER_POLL_LIMIT_MS + 60_000)
+    await flushPromises()
+
+    const button = wrapper.find('[data-testid="btn-shared-answer-check-again"]')
+    expect(button.exists()).toBe(true)
+    expect(wrapper.text()).toContain('taking longer than usual')
+    expect(wrapper.text()).not.toContain('is still working on this answer')
+
+    const readsWhenStopped = vi.mocked(httpClient).mock.calls.length
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    expect(httpClient).toHaveBeenCalledTimes(readsWhenStopped)
+
+    vi.mocked(httpClient).mockResolvedValue(
+      GetSharedChatResponseSchema.parse({
+        success: true,
+        chat,
+        messages: [question, answer],
+        answering: false,
+      })
+    )
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(httpClient).toHaveBeenCalledTimes(readsWhenStopped + 1)
+    expect(wrapper.text()).toContain(answer.text)
+    expect(wrapper.find('[data-testid="shared-answer-pending"]').exists()).toBe(false)
   })
 })

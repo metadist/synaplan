@@ -528,6 +528,8 @@
     "user": "User",
     "assistant": "{brand} AI",
     "answering": "{brand} AI is still working on this answer. It appears here as soon as it is ready.",
+    "answerStalled": "This answer is taking longer than usual. It may be waiting for the person who shared this chat.",
+    "checkAgain": "Check again",
     "ctaTitle": "Want to create your own AI conversations?",
     "ctaDesc": "{brand} helps you build intelligent chatbots, automate workflows, and create amazing AI-powered experiences.",
     "getStarted": "Get started free",

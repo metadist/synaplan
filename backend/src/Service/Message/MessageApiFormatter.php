@@ -74,16 +74,17 @@ final readonly class MessageApiFormatter
     }
 
     /**
-     * Whether a turn of the chat is still running: a question or an answer
-     * that is not finished yet. A turn left behind is settled after 30
-     * minutes ({@see StuckChatReaper}); a chat run that asked its person a
-     * question stays open until they reply.
+     * Whether a turn the reader can see is still running: a question or an
+     * answer that is not finished yet. Rows the reader does not see (another
+     * version, an edited-away question, an inactive branch) do not count. A
+     * turn left behind is settled after 30 minutes ({@see StuckChatReaper});
+     * a chat run that asked its person a question stays open until they reply.
      *
      * @param list<Message> $messages
      */
     public static function isAnswering(array $messages): bool
     {
-        foreach ($messages as $message) {
+        foreach (self::visible($messages) as $message) {
             if (self::isUnfinished($message)) {
                 return true;
             }

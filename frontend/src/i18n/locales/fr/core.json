@@ -528,6 +528,8 @@
     "user": "Utilisateur",
     "assistant": "IA {brand}",
     "answering": "{brand} AI travaille encore sur cette réponse. Elle s'affichera ici dès qu'elle sera prête.",
+    "answerStalled": "Cette réponse prend plus de temps que d'habitude. Elle attend peut-être la personne qui a partagé ce chat.",
+    "checkAgain": "Vérifier à nouveau",
     "ctaTitle": "Vous voulez créer vos propres conversations IA ?",
     "ctaDesc": "{brand} vous aide à créer des chatbots intelligents, à automatiser des processus et à concevoir des expériences IA remarquables.",
     "getStarted": "Commencer gratuitement",
