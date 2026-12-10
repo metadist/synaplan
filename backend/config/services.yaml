@@ -1510,6 +1510,7 @@ services:
     App\Service\Chat\Loop\ChatLoopConfig:
         arguments:
             $envValue: '%env(LOOP_ENABLED)%'
+            $users: '@App\Repository\UserRepository'
 
     App\Service\Chat\Loop\ChatRunWorld: '@App\Service\Chat\Loop\ResolvingChatRunWorld'
     App\Service\Chat\Loop\ChatRunModel: '@App\Service\Chat\Loop\FacadeChatRunModel'

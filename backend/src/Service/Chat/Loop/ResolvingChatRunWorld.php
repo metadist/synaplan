@@ -27,7 +27,7 @@ final readonly class ResolvingChatRunWorld implements ChatRunWorld
 
     public function resolve(ChatRunState $state): ChatRunScope|ChatRunEnd
     {
-        if (!$this->config->isEnabled()) {
+        if (!$this->config->allows($state->userId)) {
             return ChatRunEnd::LoopOff;
         }
         $user = $this->users->find($state->userId);

@@ -40,7 +40,7 @@ to them.
 | "Keep going" (PJ8 part 3) | merged | #3609 | Owner, 2026-12-09: §0 #172. One fresh start in the run, then the button; `POST /api/v1/runs` with `continueFrom`. See "2026-12-09 — An ended answer can keep going" below. |
 | PJ9 | merged | #3622 | The chat asks you: `ask_user`, `POST /api/v1/runs/{id}/answer`, the question card. §0 #31: no deadline (owner, 2026-12-09). See "2026-12-09 — PJ9" below. |
 | PJ81, PJ82 | plan | — | Owner, 2026-12-10: a project chat always knows its project (§0 #173), then the project brief (§0 #174), right after PJ9 and before PJ76. See "2026-12-10" below. |
-| PJ83, PJ84 | plan | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. Still to ask in PJ83: whether a reload ends the incognito chat, and how long the fallback waits. |
+| PJ83, PJ84 | plan | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Still to ask in PJ83: how long the fallback waits. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
@@ -2474,3 +2474,29 @@ Owner, 2026-12-09: §0 #31 is "wait until answered", not 24 hours.
   while the branch was checked out served the old frontend and showed
   "Waiting for you" without the card: the API carried the questions, the
   served `runCard.ts` was the old one.
+
+## 2026-12-10 — The loop can be on for admins only
+
+The owner wants to test on production what is built so far, as an admin,
+before anyone else gets it (§0 #181).
+
+- **The switch.** `LOOP.ENABLED` and `LOOP_ENABLED` read `admins` next to
+  on and off (`ChatLoopConfig::audience()`, `ChatLoopAudience`), like the
+  projects switch since 2026-12-08. A value it does not know is off. The
+  variable still pins the row.
+- **Who has the loop.** `ChatLoopConfig::allows(userId)`. Admin is the
+  account level `ADMIN`. The account is read only while the switch says
+  `admins`; an account that is gone is not an admin.
+- **Where it is asked.** The gate of a turn (`ChatLoopGate`), the start of
+  a run (`ChatRunStarter`, which "Keep going" goes through), every unit of
+  a running run (`ResolvingChatRunWorld`: an admin who loses the level
+  ends at the next unit) and the cost-limit setting
+  (`ChatRunLimitController`).
+- **A member** gets exactly what "off" gives: the classic path.
+- **Production.** `PROJECTS_ENABLED=admins` and `LOOP_ENABLED=admins`.
+  Mails as files (`FILES.MAIL_ENABLED`) and the board have no stage of
+  their own: mails are on or off for the install, the board follows
+  projects.
+- **To remove at the end.** The stage goes with the switches: PJ79 for
+  the loop, the switch-on of projects for `ProjectsAudience` and
+  `ProjectsAccess`. Nothing stays admins-only.

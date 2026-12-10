@@ -56,6 +56,10 @@ G33 walk (§0 #164). Order: PJ8 → PJ9 → PJ81 → PJ82 → PJ76 → PJ77 → 
 PJ78 → PJ80 → PJ10 → PJ79, which takes the place of PJ11. PJ81 and PJ82 give a
 project chat its project (§0 #173, #174; owner, 2026-12-10). Findings 7 and 8 are built beside it.
 
+Until the plan is through, production runs both switches at `admins`
+(`PROJECTS_ENABLED=admins`, `LOOP_ENABLED=admins`; §0 #181): admins test
+there, members see nothing new. The stage is removed with the switches.
+
 ## 3. What this page changes
 
 | Was (`00`–`05`) | Is | Rows |

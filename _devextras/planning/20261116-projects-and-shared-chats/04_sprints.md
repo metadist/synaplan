@@ -1544,11 +1544,14 @@ the first thing a person notices.
   worker writes a row for it afterwards; the fallback deletes a chat whose
   page never said goodbye; after leaving, the app shows a new chat that is
   not incognito and the old address answers 404.
-- **Stop and ask:** a reload fires `pagehide` like a closing tab, and the
-  page cannot tell the two apart. Either a reload ends the incognito chat
-  too, or the server waits a short while after the signal and keeps the
-  chat when the same tab comes back. Ask the owner which, and how long
-  the fallback waits, before building.
+- **A reload keeps the chat (owner, 2026-12-10, §0 #182):** a reload
+  fires `pagehide` like a closing tab, and the page cannot tell the two
+  apart. The server waits about a minute after the signal and deletes the
+  chat only if the same tab did not come back. Test both: the tab comes
+  back within the wait and the chat stays; it does not and the chat is
+  gone. A second tab or another account cannot call a chat back.
+- **Stop and ask:** how long the fallback waits for a tab that sent no
+  signal at all.
 - **Exit:** the tests; walked in the browser: steps, Stop, the question
   card, a reload, then closing the chat and looking for traces as an admin.
 
@@ -1622,7 +1625,11 @@ the first thing a person notices.
 - **Do:** a migration `UPDATE` sets `LOOP.ENABLED` to 1 (ask first); one
   release later a second pull request removes the flag, its variable, the
   setting and the classic web chat path behind it, with its
-  characterization snapshots re-recorded and read line by line.
+  characterization snapshots re-recorded and read line by line. That pull
+  request also removes the admins stage of §0 #181: the value `admins`,
+  `ChatLoopAudience` and `ChatLoopConfig::allows()`. Until then production
+  runs `LOOP_ENABLED=admins`.
 - **Stop and ask:** before the migration; before the removal.
 - **Exit:** every journey of lane B walked on production as an admin; no
-  reader of `LOOP.ENABLED` left in `backend/src`.
+  reader of `LOOP.ENABLED` and no `admins` value of the loop left in
+  `backend/src`.

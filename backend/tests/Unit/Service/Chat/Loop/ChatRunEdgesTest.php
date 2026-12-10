@@ -109,6 +109,15 @@ final class ChatRunEdgesTest extends TestCase
         $this->starter($runs, '0', $this->createStub(MessageBusInterface::class))->start($this->request());
     }
 
+    public function testNothingStartsForAMemberWhileTheLoopIsForAdmins(): void
+    {
+        $runs = $this->createMock(RunRepository::class);
+        $runs->expects(self::never())->method('save');
+
+        $this->expectException(ChatLoopOff::class);
+        $this->starter($runs, 'admins', $this->createStub(MessageBusInterface::class))->start($this->request());
+    }
+
     public function testARetriedStartReturnsTheFirstRunAndQueuesOneUnit(): void
     {
         $saved = [];

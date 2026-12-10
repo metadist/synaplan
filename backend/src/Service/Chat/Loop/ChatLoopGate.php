@@ -86,7 +86,7 @@ final readonly class ChatLoopGate
                 return false;
             }
         }
-        if (!$this->config->isEnabled()) {
+        if (!$this->config->allows($message->getUserId())) {
             return false;
         }
         $provider = $this->provider($message, $options);
