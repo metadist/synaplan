@@ -527,6 +527,7 @@
     "createOwn": "Créez vos propres conversations propulsées par l’IA",
     "user": "Utilisateur",
     "assistant": "IA {brand}",
+    "answering": "{brand} AI travaille encore sur cette réponse. Elle s'affichera ici dès qu'elle sera prête.",
     "ctaTitle": "Vous voulez créer vos propres conversations IA ?",
     "ctaDesc": "{brand} vous aide à créer des chatbots intelligents, à automatiser des processus et à concevoir des expériences IA remarquables.",
     "getStarted": "Commencer gratuitement",

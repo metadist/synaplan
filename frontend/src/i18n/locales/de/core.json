@@ -528,6 +528,7 @@
     "createOwn": "Erstelle deine eigenen KI-gestützten Unterhaltungen",
     "user": "Benutzer",
     "assistant": "{brand} AI",
+    "answering": "{brand} AI arbeitet noch an dieser Antwort. Sie erscheint hier, sobald sie fertig ist.",
     "ctaTitle": "Möchtest du eigene KI-Unterhaltungen erstellen?",
     "ctaDesc": "{brand} hilft dir, intelligente Chatbots zu erstellen, Workflows zu automatisieren und erstaunliche KI-gestützte Erlebnisse zu schaffen.",
     "getStarted": "Kostenlos starten",
