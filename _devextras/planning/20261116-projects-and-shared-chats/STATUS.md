@@ -39,8 +39,8 @@ to them.
 | No "Answer now" on the loop | plan | — | Owner, 2026-12-09: §0 #171. PJ8 is three pull requests (run API, card, "Keep going"); J-PJ-4 is the circling wrap-up since #170. |
 | "Keep going" (PJ8 part 3) | merged | #3609 | Owner, 2026-12-09: §0 #172. One fresh start in the run, then the button; `POST /api/v1/runs` with `continueFrom`. See "2026-12-09 — An ended answer can keep going" below. |
 | PJ9 | merged | #3622 | The chat asks you: `ask_user`, `POST /api/v1/runs/{id}/answer`, the question card. §0 #31: no deadline (owner, 2026-12-09). See "2026-12-09 — PJ9" below. |
-| PJ81 | in review | — | A project chat always knows its project (§0 #173): `<project_facts>` in every project turn, classic path and loop. No schema, no setting. See "2026-12-10 — PJ81" below. |
-| PJ82 | plan | — | Owner, 2026-12-10: the project brief (§0 #174), after PJ81 and before PJ76. Ask the owner first: where it is stored and who may change it in a shared project. |
+| PJ81 | merged | #3653 | A project chat always knows its project (§0 #173): `<project_facts>` in every project turn, classic path and loop. No schema, no setting. See "2026-12-10 — PJ81" below. |
+| PJ82 | in review | — | The project brief (§0 #174, #183): the AI's own note per project, table `BPROJECTBRIEFS`, never shown in the app. See "2026-12-10 — PJ82" below. |
 | PJ83, PJ84 | plan | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Still to ask in PJ83: how long the fallback waits. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
@@ -2540,3 +2540,56 @@ before anyone else gets it (§0 #181).
   an empty answer in every chat, with or without a project. A chat that
   already named its project keeps that in its history after projects are
   switched off.
+
+## 2026-12-10 — PJ82: the project brief
+
+§0 #174 as changed by #183 (owner, 2026-12-10). Schema: one new table,
+approved by the owner. No route, no screen, no locale key, no new flag.
+
+- **What it is.** One text per project that the AI keeps: purpose, what
+  is settled, what is open. Every project turn carries it after
+  `<project_facts>`, between `<project_brief>` tags, as data
+  (`ProjectChatScope`, `ProjectBriefText::block`). Nobody reads or edits
+  it in the app.
+- **Storage.** `BPROJECTBRIEFS`, one row per version, unique on project
+  and version, the newest counts, the last 20 are kept
+  (`ProjectBriefRepository`). Two updates from the same version: the
+  second fails on the unique key and reads again.
+- **The update.** After an answer in a project chat, on the classic path
+  (`StreamTurnFinisher`) and after a run of the loop
+  (`ChatRunDelivery`), a job on `async_ai_high` asks the Text Analytics
+  model (ANALYZE, then CHAT) with the prompt `tools:project_brief`. It
+  answers `NO_CHANGE` or the whole brief. A failed, empty or overlong
+  answer (over 12,000 characters) leaves the old brief. Target in the
+  prompt: about 500 words. Not for incognito chats. Costs one more model
+  call per project answer, paid from the person's budget and logged as
+  `MESSAGE_DIGEST`.
+- **What may enter it.** Only lines of the person, and the brief so far.
+  The assistant's answers go in as "Assistant (context only)", cut to
+  800 characters. Every line is scrubbed and cannot close its frame or
+  pose as the other speaker. Text that tries to steer an assistant is
+  left out and not described.
+- **Forgetting.** Deleting the project and erasing the account remove
+  the rows. A project chat that is deleted or moved out queues a rebuild
+  from the chats that are left (newest 10); with none left the brief is
+  empty. `app:project:brief-reset <project-uuid>` empties one brief and
+  never prints it.
+- **Changed next to it.** The note about project memory
+  (`ChatPromptBlocks::projectMemoryNote`) no longer lets the model say
+  that other chats of the project will not know what was said.
+- **Walked** on the local stack, projects and loop on: three chats (two
+  on the loop with Claude Sonnet 5, one classic with Gemini 3.6 Flash);
+  the second chat answered "Where do we stand?" from the brief; a
+  correction replaced the old date; a proposal nobody confirmed stayed a
+  proposal; a pasted mail with instructions was not followed and did not
+  reach the brief; deleting the chat rebuilt the brief without it; the
+  reset command emptied it.
+- **Seen on the walk, open.** After a rebuild, facts the assistant read
+  from project files can stand under "Open" as "not yet confirmed". They
+  are marked and are data, but they did not come from the person. The
+  product has no account data export, so the brief is in none. The
+  update model is whatever Text Analytics is set to; on the walk stack
+  that was Claude Sonnet 5, about half a cent per update.
+- **For later.** PJ20: the brief learns from shared chats only and is
+  read as the member. Phase C: the board is the truth and the brief
+  never contradicts it.

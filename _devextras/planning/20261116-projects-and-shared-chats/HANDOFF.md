@@ -1,9 +1,10 @@
 # HANDOFF — Projects and shared chats
 
 **Last updated 2026-12-10. Section 0 is the current state and wins over
-everything below it; inside it, "Update 2026-12-10" wins. PJ8 and PJ9 are
-merged, PJ81 (a project chat knows its project) is in review. The next step
-is PJ82 (the project brief): ask the owner first.**
+everything below it; inside it, "Update 2026-12-10" wins. PJ8, PJ9 and
+PJ81 (a project chat knows its project) are merged, PJ82 (the project
+brief) is in review on `feat/project-brief`. The next step after that is
+PJ76.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -79,13 +80,15 @@ where they differ.
 PJ81 → PJ82 → PJ76 → PJ77 → PJ83 → PJ84 → PJ78 → PJ80 → PJ10 → PJ79, then
 PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
 
-1. **PJ81** — in review. Every project turn carries `<project_facts>`
+1. **PJ81** — merged (#3653). Every project turn carries `<project_facts>`
    (`ProjectOverview`, `ProjectOverviewBlock`): name, description, file
    count, groups, newest file names, latest other chat titles, as marked
    data with fixed caps. `STATUS.md`, "2026-12-10 — PJ81". When projects
    get members (PJ20), the block must read as the member, not the owner.
-2. **PJ82** — ask the owner first: where the brief is stored (schema) and
-   who may change it in a shared project.
+2. **PJ82** — in review, branch `feat/project-brief`. Owner, 2026-12-10
+   (§0 #183): own table `BPROJECTBRIEFS`, nobody reads or edits it in the
+   app. `STATUS.md`, "2026-12-10 — PJ82". For PJ20: the brief learns from
+   shared chats only. For the board (Phase C): the board is the truth.
 3. **PJ76** — until it is built the loop takes Anthropic and Groq models
    only; every other provider runs the classic path and shows the old
    research card.

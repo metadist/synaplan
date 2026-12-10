@@ -78,6 +78,6 @@ final class ProjectChatMembershipTest extends TestCase
         $access = $this->createStub(ProjectsAccess::class);
         $access->method('allowsOwner')->willReturn($allowed);
 
-        return new ProjectChatMembership($projects, $access, $this->createStub(ChatRepository::class));
+        return new ProjectChatMembership($projects, $access, $this->createStub(ChatRepository::class), $this->createStub(\App\Service\Project\Brief\ProjectBriefDispatcher::class));
     }
 }

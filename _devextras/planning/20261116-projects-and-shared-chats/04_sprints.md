@@ -1428,31 +1428,31 @@ the first thing a person notices.
   classic path: a new project with three files and no instructions
   answers what it is and what it holds.
 
-### PJ82 — the project brief 🔒
+### PJ82 — the project brief
 
 - **Goal:** §0 #174. A new chat of a project knows where the project
   stands without the person saying it again.
 - **Reads:** `01` §2.6 and §2.7 (Claude's status document), §0 #112–#115
   and #122, `05` §4, the memory job after an answer (#3370), the AI tab of
   the project page.
-- **First hour:** the open questions of #174 put to the owner with one
-  proposal each: where the brief is stored (a column on the project or a
-  row of its own: schema, ask first), its cap, who may edit it in a shared
-  project, and how it lives beside the board's open items once Phase C is
-  built.
+- **Decided (§0 #183, owner, 2026-12-10):** a table of its own,
+  `BPROJECTBRIEFS`, one row per version; about one page; nobody reads or
+  edits it in the app.
 - **Tests first:** a chat that settles something ("the kitchen is ordered
   for 12 March") changes the brief after the answer, in place; a second
   chat of the project answers "where do we stand?" from it; a suggestion
-  of the AI that nobody confirmed is not written as settled; the answer
-  never says the brief was updated; a failed update leaves the old brief
-  and shows nothing false; the person's edit wins over the next automatic
-  update of the same sentence; undo restores the text before the last
-  change; text from a file, a page or a mail never reaches the brief as an
-  instruction, and the brief is given to the model as data; someone
-  outside the project reads and writes nothing (404).
+  of the AI that nobody confirmed is not written as settled; a person who
+  says in a chat that something in it is wrong corrects it; the answer
+  never says the brief was updated; a failed update leaves the old brief;
+  two updates that start from the same version do not lose one; text from
+  a file, a page or a mail never reaches the brief as an instruction, and
+  the brief is given to the model as data; no route returns it; deleting
+  the project removes it, deleting a chat of the project rebuilds it; the
+  admin command resets it. (No data export yet: the product has no
+  account export that lists tables. The export that comes must hold it.)
 - **Do:** the brief in the project's turn block of PJ81; the update as a
-  job after the answer; the brief under AI with edit and undo; five
-  locales.
+  job after the answer, on the classic path and after a run of the loop;
+  the export; the reset command. No screen, no locale key.
 - **Not here:** the board, reminders, the notes list of PJ22.
 - **Stop and ask:** before the schema change; if the update needs a model
   call that the person's budget does not cover.

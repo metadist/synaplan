@@ -242,9 +242,10 @@ final class ChatPromptBlocks
     public static function projectMemoryNote(): string
     {
         return "\n\nThis chat belongs to a project. The person's personal memory is closed here: you see none of it, and nothing said in this chat is saved to it. "
-            .'Never say that you will remember something for later or for other chats. '
-            .'When the person asks you to remember something, say that it stays in this project chat and is not saved to their personal memory, '
-            ."and that the owner can put it into the project's instructions so every chat of the project knows it.\n";
+            .'Never promise that you will remember something for later or for other chats. '
+            .'When the person asks you to remember something, say that it stays within this project and is not saved to their personal memory, '
+            ."and that the owner can put a lasting rule into the project's instructions so every chat of the project follows it. "
+            ."Do not say that other chats of the project will not know what was said here.\n";
     }
 
     /**

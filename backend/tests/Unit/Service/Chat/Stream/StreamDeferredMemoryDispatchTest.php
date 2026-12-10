@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Chat\Stream;
 
 use App\Controller\StreamController;
+use App\Entity\Chat;
 use App\Entity\User;
 use App\Message\ExtractMemoriesCommand;
 use App\Service\Chat\ChatTitleService;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
+use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamTurnFinisher;
 use App\Service\Chat\Stream\StreamTurnOptions;
@@ -16,6 +18,7 @@ use App\Service\Chat\Stream\StreamTurnRequest;
 use App\Service\Chat\Stream\StreamUserInput;
 use App\Service\Memory\MemoryExtractionDispatcher;
 use App\Service\Message\MessageForwardingService;
+use App\Service\Project\Brief\ProjectBriefDispatcher;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -57,13 +60,7 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
     {
         $this->memoryExtractionDispatcher = $this->createMock(MemoryExtractionDispatcher::class);
 
-        $this->finisher = new StreamTurnFinisher(
-            $this->createStub(EntityManagerInterface::class),
-            $this->memoryExtractionDispatcher,
-            $this->createStub(ConversationSummaryRefreshDispatcher::class),
-            $this->createStub(MessageForwardingService::class),
-            $this->createStub(ChatTitleService::class),
-        );
+        $this->finisher = $this->finisher($this->memoryExtractionDispatcher, $this->createStub(ProjectBriefDispatcher::class));
     }
 
     public function testDispatchesExtractionPayloadOnce(): void
@@ -119,6 +116,48 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         $this->memoryExtractionDispatcher->expects($this->never())->method('dispatch');
 
         $this->finisher->afterReply($this->turn(true), null, ['extraction_payload' => $command], 'reply text');
+    }
+
+    public function testAStoredAnswerQueuesTheProjectBrief(): void
+    {
+        $chat = new Chat();
+        $brief = $this->createMock(ProjectBriefDispatcher::class);
+        $brief->expects(self::once())->method('afterAnswer')->with($chat);
+
+        $this->briefFinisher($brief)->afterReply($this->turn(false), $chat, [], 'reply text');
+    }
+
+    public function testATurnHandedToAChatRunLeavesTheBriefToTheRun(): void
+    {
+        $brief = $this->createMock(ProjectBriefDispatcher::class);
+        $brief->expects(self::never())->method('afterAnswer');
+
+        $this->briefFinisher($brief)->afterReply($this->turn(false), new Chat(), [ChatRunDelivery::META => '01RUN'], 'reply text');
+    }
+
+    public function testAnIncognitoTurnNeverQueuesTheProjectBrief(): void
+    {
+        $brief = $this->createMock(ProjectBriefDispatcher::class);
+        $brief->expects(self::never())->method('afterAnswer');
+
+        $this->briefFinisher($brief)->afterReply($this->turn(true), new Chat(), [], 'reply text');
+    }
+
+    private function briefFinisher(ProjectBriefDispatcher $brief): StreamTurnFinisher
+    {
+        return $this->finisher($this->createStub(MemoryExtractionDispatcher::class), $brief);
+    }
+
+    private function finisher(MemoryExtractionDispatcher $memory, ProjectBriefDispatcher $brief): StreamTurnFinisher
+    {
+        return new StreamTurnFinisher(
+            $this->createStub(EntityManagerInterface::class),
+            $memory,
+            $this->createStub(ConversationSummaryRefreshDispatcher::class),
+            $this->createStub(MessageForwardingService::class),
+            $this->createStub(ChatTitleService::class),
+            $brief,
+        );
     }
 
     private function turn(bool $incognito): StreamTurnRequest
