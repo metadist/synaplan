@@ -9,6 +9,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import { requestComposerFocus } from './useComposerTyping'
+import { isOperatePath, operateHomePath } from './navOperateHome'
 import {
   groupNavChildren,
   isNavChildActive,
@@ -211,7 +212,7 @@ export function useNavSections() {
       return 'chats'
     }
     if (path.startsWith('/files')) return 'library'
-    if (path.startsWith('/admin') || path === '/setup') return 'operate'
+    if (isOperatePath(path)) return 'operate'
     // Prefixes, not the live child list, so a hidden child still lights its section.
     if (
       path.startsWith('/ai/') ||
@@ -293,9 +294,7 @@ export function useNavSections() {
     if (key === 'library') return '/files'
     if (key === 'operate') {
       const children = operateItem.value?.children ?? []
-      const last = lastNavDestination('operate')
-      if (last && longestMatch(children, operatePath.value, last)) return last
-      return children[0]?.path ?? '/admin'
+      return operateHomePath(children, (last) => !!longestMatch(children, operatePath.value, last))
     }
     const children = groupsFor(key).flatMap((group) => group.items)
     const last = lastNavDestination('manage')

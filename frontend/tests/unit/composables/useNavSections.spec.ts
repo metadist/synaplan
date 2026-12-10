@@ -68,7 +68,19 @@ describe('useNavSections', () => {
     expect(wrapper.vm.sectionKeyForPath('/channels/tasks')).toBe('assistants')
     expect(wrapper.vm.sectionKeyForPath('/channels/approvals')).toBe('assistants')
     expect(wrapper.vm.sectionKeyForPath('/admin/people')).toBe('operate')
+    expect(wrapper.vm.sectionKeyForPath('/admin/plugins/synascriber')).toBe('operate')
+    expect(wrapper.vm.sectionKeyForPath('/plugins/synascriber')).toBe('channels')
     expect(wrapper.vm.sectionKeyForPath('/profile')).toBeNull()
+  })
+
+  it('opens an Admin page from the Admin icon even after the meeting-notes plugin page', async () => {
+    localStorage.clear()
+    localStorage.setItem('synaplan.nav.lastOperate', '/plugins/synascriber')
+    const wrapper = mountSections({ email: 'admin@test.com', level: 'ADMIN' })
+    await wrapper.vm.$router.push('/')
+    await wrapper.vm.selectSection('operate')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.path).toBe('/admin')
   })
 
   it('ends the Agents panel with AI settings in a Settings group, and its rail button opens an agent page', async () => {

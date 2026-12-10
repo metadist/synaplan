@@ -16,7 +16,7 @@ export function meetingNotesNavEntries(label: string): MeetingNotesNavEntry[] {
   return [
     {
       key: 'admin-meeting-notes',
-      path: '/plugins/synascriber',
+      path: '/admin/plugins/synascriber',
       label,
       icon: LanguageIcon,
     },

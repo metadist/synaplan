@@ -323,6 +323,10 @@ describe('useNavItems rail', () => {
     ])
     expect(children.find((child) => child.key === 'admin-features')?.label).toBe('System status')
     expect(children.some((child) => child.path === '/admin/model-status')).toBe(false)
+    // The settings page sits under Admin; the plugin page under Apps holds the notes.
+    expect(children.find((child) => child.key === 'admin-meeting-notes')?.path).toBe(
+      '/admin/plugins/synascriber'
+    )
   })
 
   it('lists Partners only once the server is publicly reachable', async () => {
