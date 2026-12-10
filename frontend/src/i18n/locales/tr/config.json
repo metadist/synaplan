@@ -734,7 +734,7 @@
       "planRequired": "API anahtarları ücretli bir plana dahildir.",
       "seePlans": "Planları gör",
       "scopes": {
-        "hint": "Tam erişim için işaretlemeyin. Kullanıcılar kutusu bu anahtarı sınırlar. Dosya işi, betik çalıştırabilmek için sohbet ve dosya kapsamları ekler — yönetici erişimi vermez. Hub hiçbir zaman tam erişimin parçası değildir: aşağıdan seçin.",
+        "hint": "Yalnızca API erişimi için işaretlemeyin: chat completions, modeller, embeddings, görseller ve mesajlar. Bir alanı işaretlemek bu anahtarı işaretlenen alanlarla sınırlar. Dosya işi, betik çalıştırabilmek için sohbet ve dosya kapsamları ekler — yönetici erişimi vermez. Hiçbir API anahtarı API anahtarı oluşturamaz, değiştiremez veya silemez. Hub yalnızca aşağıdan seçerseniz dahil edilir.",
         "iamRead": "Kullanıcılar — grupları görüntüle",
         "iamManage": "Kullanıcılar — grupları yönet",
         "computeRun": "Dosya işi — dosyalarınızın kopyalarında kısa betikler çalıştır",

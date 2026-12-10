@@ -734,7 +734,7 @@
       "planRequired": "Las claves API forman parte de un plan de pago.",
       "seePlans": "Ver planes",
       "scopes": {
-        "hint": "Déjelo sin marcar para acceso completo. Marcar Usuarios limita esta clave. El trabajo con archivos añade ámbitos de chat y archivos para ejecutar scripts — no otorga acceso de administrador. El hub nunca forma parte del acceso completo: elíjalo abajo.",
+        "hint": "Déjelo sin marcar para acceso solo a la API: chat completions, modelos, embeddings, imágenes y mensajes. Marcar un área limita esta clave a las áreas marcadas. El trabajo con archivos añade ámbitos de chat y archivos para ejecutar scripts — no otorga acceso de administrador. Ninguna clave de API puede crear, cambiar ni eliminar claves de API. El hub solo se incluye si lo elige abajo.",
         "iamRead": "Usuarios — ver grupos",
         "iamManage": "Usuarios — administrar grupos",
         "computeRun": "Trabajo con archivos — ejecutar scripts cortos sobre copias de tus archivos",

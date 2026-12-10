@@ -8,6 +8,7 @@ use App\Entity\ApiKey;
 use App\Entity\ExternalIdentity;
 use App\Entity\PlatformInstance;
 use App\Entity\User;
+use App\Service\ApiKey\ApiKeyInput;
 use App\Repository\ApiKeyRepository;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
@@ -286,9 +287,11 @@ final class AdminUserProvisioningService
      * returned ONCE — the caller must store it; only a prefix is persisted for
      * display.
      *
-     * @param string[] $scopes
+     * @param array<mixed> $scopes known scopes, at least one
      *
      * @return array{entity: ApiKey, plainKey: string}
+     *
+     * @throws \App\Exception\InvalidApiKeyInputException when the name or scopes are invalid
      */
     public function mintApiKeyForUser(User $user, string $name, array $scopes, ?PlatformInstance $instance = null): array
     {
@@ -297,9 +300,10 @@ final class AdminUserProvisioningService
         $apiKey = new ApiKey();
         $apiKey->setOwner($user);
         $apiKey->setKey($plainKey);
-        $apiKey->setName('' !== trim($name) ? trim($name) : 'external-integration');
+        $apiKey->setName(ApiKeyInput::name('' !== trim($name) ? $name : 'external-integration'));
         $apiKey->setStatus('active');
-        $apiKey->setScopes([] !== $scopes ? array_values($scopes) : ['*']);
+        // The partner names what the key may do; there is no full-access default.
+        $apiKey->setScopes(ApiKeyInput::scopes(array_values($scopes)));
 
         if (null !== $instance) {
             $this->requireIdentityOnInstance($user, $instance);

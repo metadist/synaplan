@@ -42,11 +42,8 @@ Same Synaplan API keys as the OpenAI-compatible API:
 - `x-api-key: sk_…`
 - `Authorization: Bearer sk_…`
 
-Keys can carry **scopes**, but this does not affect existing keys: an unscoped
-key (the default) and a webhook-only key both keep **full access** exactly as
-before. The only restricted keys today are those minted by
-[Synaplan Desktop](./DESKTOP.md) pairing, which are limited to a small
-`desktop:*` set. See [scoped vs. legacy keys](./OPENAI_COMPATIBLE_API.md#scoped-vs-legacy-keys).
+The key needs the `api` scope (the default for a new key), `desktop:messages`
+or `*`. See [key scopes](./OPENAI_COMPATIBLE_API.md#key-scopes).
 
 ## Feature flags (`BCONFIG` group `MESSAGES_GATEWAY`)
 

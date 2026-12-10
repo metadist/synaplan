@@ -56,8 +56,7 @@ call from running.
 3. **The client has a hub grant.** An API key reaches the hub only with the
    scope `hub:read` or `hub:write`, chosen when the key is created
    (**Apps → API & developers → Hub**). `hub:write` includes `hub:read`.
-   Keys with full access from before (no scopes, or only `webhooks:*`) do
-   **not** include the hub; an explicit `*` does. A token the identity
+   An explicit `*` includes the hub; no other scope does. A token the identity
    provider issued for Synaplan and Synaplan's own session are the person
    themselves and reach read and write. A linked cloud (Nextcloud, ownCloud,
    OpenCloud) signs in with Synaplan's OAuth and never reaches the hub: its
@@ -268,7 +267,7 @@ claude mcp add --transport http synaplan https://your-synaplan-host/mcp \
 - A key whose hub scope is its only way to `/mcp` sees only the hub tools,
   and the server's instructions describe just those; other scopes the key
   holds do not change that. Synaplan's own tools need `desktop:mcp` (the
-  **MCP server** box on the key form), `desktop:*` or full access.
+  **MCP server** box on the key form), `desktop:*` or `*`.
 - Names are the REST names. Each description starts with
   `[Service through Synaplan]`, and the service's hints (`readOnlyHint`,
   `destructiveHint`, `idempotentHint`, `openWorldHint`) are passed on.

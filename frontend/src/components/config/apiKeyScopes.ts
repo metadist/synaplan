@@ -16,8 +16,8 @@ export function noScopeChoices(): ScopeChoices {
 }
 
 /**
- * Scopes for a new key. Nothing chosen keeps the legacy full access
- * (`webhooks:*`), which never includes the hub: the hub is always chosen.
+ * Scopes for a new key. Nothing chosen gives `api`: the model gateway and
+ * nothing else. The hub is only ever chosen.
  */
 export function scopesFor(choices: ScopeChoices, computeEnabled: boolean): string[] {
   const scopes: string[] = []
@@ -28,5 +28,5 @@ export function scopesFor(choices: ScopeChoices, computeEnabled: boolean): strin
   }
   if (choices.mcpServer) scopes.push('desktop:mcp')
   if (choices.hub !== 'none') scopes.push(`hub:${choices.hub}`)
-  return scopes.length === 0 ? ['webhooks:*'] : scopes
+  return scopes.length === 0 ? ['api'] : scopes
 }

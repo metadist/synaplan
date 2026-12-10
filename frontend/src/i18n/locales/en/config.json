@@ -978,7 +978,7 @@
       "planRequired": "API keys are part of a paid plan.",
       "seePlans": "See plans",
       "scopes": {
-        "hint": "Leave unchecked for full access. Checking Users limits this key to Users. File work adds chat and file scopes so the key can run scripts — it does not grant admin access. The hub is never part of full access: choose it below.",
+        "hint": "Leave unchecked for API access only: chat completions, models, embeddings, images and messages. Checking an area limits this key to the areas you check. File work adds chat and file scopes so the key can run scripts — it does not grant admin access. No API key can create, change or delete API keys. The hub is never included unless you choose it below.",
         "iamRead": "Users — view groups",
         "iamManage": "Users — manage groups",
         "computeRun": "File work — run short scripts on copies of your files",

@@ -420,20 +420,34 @@ Two methods are supported:
 
 Both use the same Synaplan API keys. Create keys at **Settings > API Keys** in the Synaplan UI.
 
-### Scoped vs. legacy keys
+### Key scopes
 
-Synaplan API keys can carry **scopes** that limit what a key may do. This does
-**not** change existing keys: a key with no scopes (every key created before
-scopes existed, and any key you create without choosing scopes) keeps **full
-access**, exactly as before, and so does a webhook-only key. Your current
-integrations are unaffected — nothing that worked yesterday stops working.
+Every key carries **scopes**, and a key reaches only the routes its scopes
+name. A key you create on **Apps → API & developers** without ticking
+anything gets `api`:
 
-A key is restricted when it was minted for one purpose: pairing a
-[Synaplan Desktop](./DESKTOP.md) computer limits it to a small `desktop:*`
-scope set (chat, MCP, files, jobs) so a lost laptop can be revoked without
-exposing the whole account, and the choices on the key form (**Apps → API &
-developers**) limit it to what you ticked. Full access never includes the
-[hub](./HUB.md), which needs `hub:read` or `hub:write`.
+| Scope | Reaches |
+| ----- | ------- |
+| `api` | `POST /v1/chat/completions`, `GET /v1/models`, `POST /v1/embeddings`, `POST /v1/images/generations`, `POST /v1/messages`, `POST /v1/messages/count_tokens` |
+| `webhooks:*` | every `/api/v1/webhooks/*` route (`webhooks:email` and `webhooks:whatsapp` reach only their own) |
+| `*` | the whole account, except key management (below) |
+
+Ticking an area on the key form limits the key to what you ticked. Pairing a
+[Synaplan Desktop](./DESKTOP.md) computer mints a small `desktop:*` set
+(chat, MCP, files, jobs), so a lost laptop can be revoked without exposing
+the whole account. The [hub](./HUB.md) needs `hub:read` or `hub:write`.
+`POST /api/v1/apikeys` answers `400` for an unknown scope or an empty list,
+and `409` when the account already holds 50 active keys.
+
+**No key manages keys.** `/api/v1/apikeys` answers `403` to every API key,
+including `*`; create, change and delete keys while signed in. A key may
+still revoke itself with `DELETE /api/v1/apikeys/{its own id}`.
+
+**Keys from before.** Until this release a key with no scopes, or with only
+webhook scopes, had full access to the account. The upgrade moves such a key
+to `api` plus its webhook scopes (`webhooks:*` when it had none), so model
+calls and the mail relay keep working. An integration that called other
+`/api/*` routes with such a key needs a new key with the scopes it uses.
 
 ## Error Format
 

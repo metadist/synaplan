@@ -212,7 +212,7 @@ final class ModuleRoutesGateContractTest extends WebTestCase
         $plain = 'sk_'.bin2hex(random_bytes(16));
         /** @var EntityManagerInterface $em */
         $em = static::getContainer()->get('doctrine')->getManager();
-        $em->persist((new ApiKey())->setOwner($owner)->setKey($plain)->setStatus('active')->setName('Module gate contract')->setScopes([]));
+        $em->persist((new ApiKey())->setOwner($owner)->setKey($plain)->setStatus('active')->setName('Module gate contract')->setScopes(['*']));
         $em->flush();
 
         return $plain;

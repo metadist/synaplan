@@ -817,8 +817,8 @@ service for someone. What an administrator controls:
   outcome. Arguments are not written to the audit log.
 
 Connections an organisation shares with people and the paired cloud are never
-relayed through the hub. A key reaches the hub only with a `hub:read` or
-`hub:write` scope; full-access keys from before do not include it.
+relayed through the hub. A key reaches the hub only with a `hub:read`,
+`hub:write` or `*` scope.
 
 ### Publishing an agent to a group
 
@@ -872,9 +872,9 @@ Features tab). Members see **Account → My groups**. Rollback is the same toggl
 (or SQL with `'0'`, or `FEATURE_IAM_GROUPS_ENABLED=false`). Group rows stay in
 the database.
 
-API keys: empty or legacy webhook-only scopes keep full access. A key that
-opts into `iam:read` or `iam:manage` is limited to those Users routes. Full
-access never includes the [hub](HUB.md): it needs `hub:read` or `hub:write`.
+API keys: a key reaches the Users routes only with `iam:read`, `iam:manage`
+or `*` ([key scopes](OPENAI_COMPATIBLE_API.md#key-scopes)). The
+[hub](HUB.md) needs `hub:read`, `hub:write` or `*`.
 
 ---
 

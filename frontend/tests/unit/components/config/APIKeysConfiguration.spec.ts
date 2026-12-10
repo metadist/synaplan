@@ -63,7 +63,7 @@ describe('APIKeysConfiguration — one-time key dialog', () => {
         name: 'Claude',
         key: SECRET,
         key_prefix: 'sk_live_…',
-        scopes: ['webhooks:*'],
+        scopes: ['api'],
         created: 1_700_000_000,
         status: 'active',
         last_used: null,

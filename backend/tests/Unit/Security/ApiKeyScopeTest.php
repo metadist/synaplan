@@ -10,9 +10,12 @@ use PHPUnit\Framework\TestCase;
 
 final class ApiKeyScopeTest extends TestCase
 {
-    public function testEmptyScopesAreNotRestricted(): void
+    public function testAnEmptyListIsRestrictedAndReachesNothing(): void
     {
-        self::assertFalse(ApiKeyScope::isRestricted([]));
+        self::assertTrue(ApiKeyScope::isRestricted([]));
+        self::assertFalse(ApiKeyScope::allows([], '/v1/chat/completions', 'POST'));
+        self::assertFalse(ApiKeyScope::allows([], '/api/v1/admin/users'));
+        self::assertTrue(ApiKeyScope::allows([], '/api/v1/auth/me'));
     }
 
     public function testWildcardIsNotRestricted(): void
@@ -24,21 +27,52 @@ final class ApiKeyScopeTest extends TestCase
     /**
      * @param list<string> $scopes
      */
-    #[DataProvider('legacyWebhookLists')]
-    public function testLegacyWebhookOnlyListsAreNotRestricted(array $scopes): void
+    #[DataProvider('webhookLists')]
+    public function testWebhookListsAreRestrictedToTheirWebhooks(array $scopes, bool $email, bool $generic): void
     {
-        self::assertFalse(ApiKeyScope::isRestricted($scopes));
+        self::assertTrue(ApiKeyScope::isRestricted($scopes));
+        self::assertSame($email, ApiKeyScope::allows($scopes, '/api/v1/webhooks/email', 'POST'));
+        self::assertSame($generic, ApiKeyScope::allows($scopes, '/api/v1/webhooks/generic', 'POST'));
+        self::assertFalse(ApiKeyScope::allows($scopes, '/api/v1/messages/send', 'POST'));
+        self::assertFalse(ApiKeyScope::allows($scopes, '/api/v1/admin/users'));
+        self::assertFalse(ApiKeyScope::allows($scopes, '/v1/chat/completions', 'POST'));
     }
 
     /**
-     * @return iterable<string, array{0: list<string>}>
+     * @return iterable<string, array{0: list<string>, 1: bool, 2: bool}>
      */
-    public static function legacyWebhookLists(): iterable
+    public static function webhookLists(): iterable
     {
-        yield 'webhooks:*' => [['webhooks:*']];
-        yield 'webhooks:email' => [['webhooks:email']];
-        yield 'webhooks:whatsapp' => [['webhooks:whatsapp']];
-        yield 'both webhook scopes' => [['webhooks:email', 'webhooks:whatsapp']];
+        yield 'webhooks:*' => [['webhooks:*'], true, true];
+        yield 'webhooks:email' => [['webhooks:email'], true, false];
+        yield 'webhooks:whatsapp' => [['webhooks:whatsapp'], false, false];
+        yield 'both webhook scopes' => [['webhooks:email', 'webhooks:whatsapp'], true, false];
+    }
+
+    public function testTheApiScopeReachesTheModelGatewayOnly(): void
+    {
+        foreach (ApiKeyScope::API_GATEWAY_PATHS as $path) {
+            self::assertTrue(ApiKeyScope::allows(['api'], $path, 'POST'), $path);
+        }
+        self::assertTrue(ApiKeyScope::allows(['api'], '/v1/models', 'GET'));
+
+        foreach (['/v1/research', '/v1/media/generate', '/v1/audio/speech', '/v1/audio/transcriptions', '/v1/assistants', '/v1/models/catalog', '/api/v1/messages/send', '/api/v1/admin/users', '/api/v1/files', '/mcp'] as $path) {
+            self::assertFalse(ApiKeyScope::allows(['api'], $path, 'POST'), $path);
+        }
+        self::assertFalse(ApiKeyScope::grantsComputeRun(['api']));
+        self::assertFalse(ApiKeyScope::grantsMcpServer(['api']));
+    }
+
+    public function testNoKeyManagesKeys(): void
+    {
+        foreach ([['*'], ['api'], ['webhooks:*'], [], ApiKeyScope::pairingScopes(), ApiKeyScope::addinScopes()] as $scopes) {
+            foreach (['GET /api/v1/apikeys', 'POST /api/v1/apikeys', 'PATCH /api/v1/apikeys/12', 'DELETE /api/v1/apikeys/12', 'PATCH /api/v1/apikeys/%31%32'] as $call) {
+                [$method, $path] = explode(' ', $call);
+                self::assertTrue(ApiKeyScope::isSessionOnly($method, $path), $call);
+                self::assertFalse(ApiKeyScope::allows($scopes, $path, $method), $call);
+            }
+        }
+        self::assertFalse(ApiKeyScope::isSessionOnly('GET', '/api/v1/apikeysx'));
     }
 
     public function testDesktopScopesAreRestricted(): void
@@ -54,7 +88,7 @@ final class ApiKeyScopeTest extends TestCase
 
     public function testBlankStringsAreIgnored(): void
     {
-        self::assertFalse(ApiKeyScope::isRestricted(['', '  ']));
+        self::assertTrue(ApiKeyScope::isRestricted(['', '  ']));
         self::assertFalse(ApiKeyScope::isRestricted([' * ']));
     }
 
@@ -79,13 +113,13 @@ final class ApiKeyScopeTest extends TestCase
         self::assertTrue(ApiKeyScope::grantsComputeRun(['*']));
         self::assertTrue(ApiKeyScope::grantsComputeRun(['desktop:messages', 'compute:run']));
         self::assertSame(
-            [ApiKeyScope::DESKTOP_MESSAGES],
+            [ApiKeyScope::API, ApiKeyScope::DESKTOP_MESSAGES],
             ApiKeyScope::requiredScopesForPath('/v1/messages'),
         );
         self::assertFalse(\in_array(ApiKeyScope::COMPUTE_RUN, ApiKeyScope::pairingScopes(), true));
     }
 
-    public function testTheHubIsAnExplicitGrantThatLegacyKeysDoNotInherit(): void
+    public function testTheHubIsAnExplicitGrant(): void
     {
         self::assertNull(ApiKeyScope::hubGrant([]));
         self::assertNull(ApiKeyScope::hubGrant(['webhooks:*']));
@@ -104,7 +138,7 @@ final class ApiKeyScopeTest extends TestCase
 
     public function testOnlyAnMcpGrantOpensSynaplansOwnToolsNextToTheHub(): void
     {
-        self::assertTrue(ApiKeyScope::grantsMcpServer([]), 'legacy full access');
+        self::assertFalse(ApiKeyScope::grantsMcpServer([]));
         self::assertTrue(ApiKeyScope::grantsMcpServer(['*']));
         self::assertTrue(ApiKeyScope::grantsMcpServer(['desktop:mcp', 'hub:read']));
         self::assertTrue(ApiKeyScope::grantsMcpServer(['desktop:*']));
@@ -352,12 +386,6 @@ final class ApiKeyScopeTest extends TestCase
         self::assertFalse(ApiKeyScope::allows($scopes, '/api/v1/admin/users'));
     }
 
-    public function testLegacyWebhookKeyIsNotRestricted(): void
-    {
-        self::assertFalse(ApiKeyScope::isRestricted(['webhooks:*']));
-        self::assertFalse(ApiKeyScope::isRestricted([]));
-    }
-
     public function testAgentsScopeReachesAgentsOnly(): void
     {
         $scopes = [ApiKeyScope::AGENTS_ALL];
@@ -530,8 +558,8 @@ final class ApiKeyScopeTest extends TestCase
     {
         self::assertTrue(ApiKeyScope::allows(['desktop:messages'], '/v1/chat/completions', 'POST'));
         self::assertTrue(ApiKeyScope::allows(['freeapi'], '/v1/chat/completions', 'POST'));
-        self::assertSame(['freeapi', 'desktop:messages', 'chat'], ApiKeyScope::requiredScopesForPath('/v1/chat/completions', 'POST'));
-        self::assertSame(['freeapi', 'desktop:messages'], ApiKeyScope::requiredScopesForPath('/v1/chat/completions', 'GET'));
+        self::assertSame(['api', 'freeapi', 'desktop:messages', 'chat'], ApiKeyScope::requiredScopesForPath('/v1/chat/completions', 'POST'));
+        self::assertSame(['api', 'freeapi', 'desktop:messages'], ApiKeyScope::requiredScopesForPath('/v1/chat/completions', 'GET'));
         self::assertSame(['chat', 'memories'], ApiKeyScope::requiredScopesForPath('/api/v1/config/memory-service/check', 'GET'));
     }
 

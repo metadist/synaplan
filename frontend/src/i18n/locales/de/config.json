@@ -977,7 +977,7 @@
       "planRequired": "API-Schlüssel gehören zu einem bezahlten Tarif.",
       "seePlans": "Tarife ansehen",
       "scopes": {
-        "hint": "Leer lassen für vollen Zugriff. Ein Häkchen bei Benutzer begrenzt diesen Schlüssel. Dateiarbeit fügt Chat- und Dateiberechtigungen hinzu, damit Skripte laufen können — kein Admin-Zugriff. Der Hub gehört nie zum vollen Zugriff: Wähle ihn unten.",
+        "hint": "Leer lassen für reinen API-Zugriff: Chat Completions, Modelle, Embeddings, Bilder und Messages. Ein Häkchen begrenzt diesen Schlüssel auf die gewählten Bereiche. Dateiarbeit fügt Chat- und Dateiberechtigungen hinzu, damit Skripte laufen können — kein Admin-Zugriff. Kein API-Schlüssel kann API-Schlüssel anlegen, ändern oder löschen. Der Hub ist nur dabei, wenn du ihn unten wählst.",
         "iamRead": "Benutzer — Gruppen ansehen",
         "iamManage": "Benutzer — Gruppen verwalten",
         "computeRun": "Dateiarbeit — kurze Skripte auf Kopien Ihrer Dateien ausführen",
