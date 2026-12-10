@@ -4559,16 +4559,21 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'gemini-3.5-transcribe',
-            // Official blended rate ~$0.005/min; input audio is $0.003/min
-            // ($2.00/1M audio tokens at 25 tok/s). Billed on duration.
+            // Google bills the audio and the transcript: $2.00 / 1M audio
+            // tokens (25 tokens/s, $0.003/min) and $12.00 / 1M text tokens,
+            // which it publishes as $0.002/min (175 tokens/min), ~$0.005/min
+            // together. https://aistudio.google.com/docs/pricing (read
+            // 2026-12-10). A `per_second` row bills priceIn and priceOut on
+            // the audio duration, so both are authored per minute; a
+            // per-token priceOut would count seconds as tokens.
             'priceIn' => 0.003,
             'inUnit' => 'permin',
-            'priceOut' => 0,
-            'outUnit' => '-',
+            'priceOut' => 0.002,
+            'outUnit' => 'permin',
             'quality' => 9,
             'rating' => 1,
             'json' => [
-                'description' => 'Google Gemini 3.5 Transcribe - speech-to-text. ~$0.003/min of audio.',
+                'description' => 'Google Gemini 3.5 Transcribe - speech-to-text. ~$0.005/min of audio.',
                 'pricing_mode' => 'per_second',
                 'params' => ['model' => 'gemini-3.5-transcribe'],
                 'features' => [],
