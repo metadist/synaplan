@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 /**
- * Per-token prices a provider has announced for a fixed date.
+ * Prices a provider has announced for a fixed date.
  *
  * A provider sometimes publishes both sides of a price change in advance
  * ("$2.00 through November 30, 2026. $4.00 starting December 1, 2026."). The
@@ -26,10 +26,13 @@ namespace App\Model;
  *
  * Entries are keyed by canonical provider plus upstream model id, the same key
  * as {@see ModelCatalog::litellmDeviationKey()}, so a reseller offering the
- * same model id under its own price list is never touched. Prices are USD per
- * 1M tokens. The step starts at 00:00 UTC of `effectiveFrom`: providers do not
- * publish the hour, and UTC is the earliest reading, so a request is never
- * billed below the rate the provider charges for it.
+ * same model id under its own price list is never touched. Prices are USD in
+ * the entry's `unit`: `per1M` for a per-token row (per 1M tokens), `perChar`
+ * for a text-to-speech row billed by the characters it speaks. A stored price
+ * in any other unit is left alone. The step starts at 00:00 UTC of
+ * `effectiveFrom`: providers do not publish the hour, and UTC is the earliest
+ * reading, so a request is never billed below the rate the provider charges
+ * for it.
  *
  * Once a step is in force everywhere, fold it into the catalog row (make the
  * later price the row's price) and delete the entry.
@@ -38,7 +41,20 @@ final class ScheduledPriceSteps
 {
     private const PRICE_EPSILON = 1e-9;
 
-    private const PER_MILLION_UNITS = ['per1m', 'per1mtokens'];
+    /** The stored unit spellings, lowercased, that each step unit accepts. */
+    private const UNIT_SPELLINGS = [
+        'per1M' => ['per1m', 'per1mtokens'],
+        'perChar' => ['perchar'],
+    ];
+
+    /**
+     * The `json.mode_prices` key a row of that unit repeats its input price
+     * under (the drift check reads it there). It follows the step together
+     * with `priceIn`.
+     */
+    private const MODE_PRICE_OF_PRICE_IN = [
+        'perChar' => 'input_cost_per_character',
+    ];
 
     private const GOOGLE_PRICING_URL = 'https://aistudio.google.com/docs/pricing';
 
@@ -48,8 +64,9 @@ final class ScheduledPriceSteps
     /**
      * @var array<string, array{
      *     effectiveFrom: string,
-     *     before: array{priceIn: float, priceOut: float, cacheRead: float},
-     *     after: array{priceIn: float, priceOut: float, cacheRead: float},
+     *     unit: 'per1M'|'perChar',
+     *     before: array{priceIn: float, priceOut: float, cacheRead: ?float},
+     *     after: array{priceIn: float, priceOut: float, cacheRead: ?float},
      *     source: string,
      *     verifiedOn: string
      * }>
@@ -57,6 +74,7 @@ final class ScheduledPriceSteps
     private const STEPS = [
         'google:gemini-4-carbon' => [
             'effectiveFrom' => '2026-12-01',
+            'unit' => 'per1M',
             'before' => ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.10],
             'after' => ['priceIn' => 4.0, 'priceOut' => 20.0, 'cacheRead' => 0.20],
             'source' => self::GOOGLE_PRICING_URL,
@@ -64,6 +82,7 @@ final class ScheduledPriceSteps
         ],
         'google:gemini-3.8-flash' => [
             'effectiveFrom' => '2027-01-01',
+            'unit' => 'per1M',
             'before' => ['priceIn' => 0.75, 'priceOut' => 3.75, 'cacheRead' => 0.075],
             'after' => ['priceIn' => 1.50, 'priceOut' => 7.50, 'cacheRead' => 0.15],
             'source' => self::GOOGLE_PRICING_URL,
@@ -71,10 +90,30 @@ final class ScheduledPriceSteps
         ],
         'google:gemini-3.6-flash' => [
             'effectiveFrom' => '2027-01-01',
+            'unit' => 'per1M',
             'before' => ['priceIn' => 0.75, 'priceOut' => 3.75, 'cacheRead' => 0.075],
             'after' => ['priceIn' => 1.50, 'priceOut' => 7.50, 'cacheRead' => 0.15],
             'source' => self::GOOGLE_PRICING_URL,
             'verifiedOn' => '2026-11-30',
+        ],
+        // Google bills TTS per 1M audio-output tokens ($9 -> $18 for Flash,
+        // $6 -> $12 for Flash-Lite) and per 1M text-input tokens ($0.50 ->
+        // $1.00); both double, so the per-character rate doubles as well.
+        'google:gemini-3.8-flash-tts' => [
+            'effectiveFrom' => '2027-01-01',
+            'unit' => 'perChar',
+            'before' => ['priceIn' => 0.000015, 'priceOut' => 0.0, 'cacheRead' => null],
+            'after' => ['priceIn' => 0.00003, 'priceOut' => 0.0, 'cacheRead' => null],
+            'source' => self::GOOGLE_PRICING_URL,
+            'verifiedOn' => '2026-12-10',
+        ],
+        'google:gemini-3.8-flash-lite-tts' => [
+            'effectiveFrom' => '2027-01-01',
+            'unit' => 'perChar',
+            'before' => ['priceIn' => 0.00001, 'priceOut' => 0.0, 'cacheRead' => null],
+            'after' => ['priceIn' => 0.00002, 'priceOut' => 0.0, 'cacheRead' => null],
+            'source' => self::GOOGLE_PRICING_URL,
+            'verifiedOn' => '2026-12-10',
         ],
     ];
 
@@ -83,8 +122,9 @@ final class ScheduledPriceSteps
      *
      * @return array<string, array{
      *     effectiveFrom: string,
-     *     before: array{priceIn: float, priceOut: float, cacheRead: float},
-     *     after: array{priceIn: float, priceOut: float, cacheRead: float},
+     *     unit: 'per1M'|'perChar',
+     *     before: array{priceIn: float, priceOut: float, cacheRead: ?float},
+     *     after: array{priceIn: float, priceOut: float, cacheRead: ?float},
      *     source: string,
      *     verifiedOn: string
      * }>
@@ -95,21 +135,21 @@ final class ScheduledPriceSteps
     }
 
     /**
-     * The price in force at $at for a stored per-token price.
+     * The price in force at $at for a stored price.
      *
      * Null means "leave the stored price as it is": the model has no step, the
-     * price is not authored per 1M tokens, or the stored input/output pair is
-     * neither side of the step. The cached-input rate follows the step only
-     * when it is the stored side's own rate; any other value is kept.
+     * price is not authored in the step's unit, or the stored input/output
+     * pair is neither side of the step. The cached-input rate follows the step
+     * only when it is the stored side's own rate; any other value is kept.
      *
      * @param array{priceIn: float, priceOut: float, cacheRead: ?float, inUnit: string, outUnit: string} $stored
      *
-     * @return array{priceIn: float, priceOut: float, cacheRead: ?float, effectiveFrom: string}|null
+     * @return array{priceIn: float, priceOut: float, cacheRead: ?float, effectiveFrom: string, unit: string}|null
      */
     public static function priceAt(string $service, string $providerId, array $stored, \DateTimeInterface $at): ?array
     {
         $step = self::STEPS[ModelCatalog::litellmDeviationKey($service, $providerId)] ?? null;
-        if (null === $step || !self::isPerMillion($stored['inUnit']) || !self::isPerMillion($stored['outUnit'])) {
+        if (null === $step || !self::isUnit($step['unit'], $stored['inUnit']) || !self::isUnit($step['unit'], $stored['outUnit'])) {
             return null;
         }
 
@@ -120,7 +160,8 @@ final class ScheduledPriceSteps
 
         $inForce = $step[self::isInForce($step['effectiveFrom'], $at) ? 'after' : 'before'];
         $cacheRead = $stored['cacheRead'];
-        if (null !== $cacheRead && self::same($cacheRead, $step[$storedSide]['cacheRead'])) {
+        $storedSideCacheRead = $step[$storedSide]['cacheRead'];
+        if (null !== $cacheRead && null !== $storedSideCacheRead && self::same($cacheRead, $storedSideCacheRead)) {
             $cacheRead = $inForce['cacheRead'];
         }
 
@@ -129,6 +170,7 @@ final class ScheduledPriceSteps
             'priceOut' => $inForce['priceOut'],
             'cacheRead' => $cacheRead,
             'effectiveFrom' => $step['effectiveFrom'],
+            'unit' => $step['unit'],
         ];
     }
 
@@ -159,6 +201,14 @@ final class ScheduledPriceSteps
             );
             if (null === $inForce) {
                 continue;
+            }
+
+            // The repeated input price follows only while it is the row's own.
+            $modePriceKey = self::MODE_PRICE_OF_PRICE_IN[$inForce['unit']] ?? null;
+            $modePrices = is_array($json['mode_prices'] ?? null) ? $json['mode_prices'] : [];
+            $modePrice = null !== $modePriceKey ? ($modePrices[$modePriceKey] ?? null) : null;
+            if (null !== $modePriceKey && is_numeric($modePrice) && self::same((float) $modePrice, (float) ($row['priceIn'] ?? 0.0))) {
+                $rows[$index]['json']['mode_prices'][$modePriceKey] = $inForce['priceIn'];
             }
 
             $rows[$index]['priceIn'] = $inForce['priceIn'];
@@ -196,7 +246,7 @@ final class ScheduledPriceSteps
     }
 
     /**
-     * @param array{before: array{priceIn: float, priceOut: float, cacheRead: float}, after: array{priceIn: float, priceOut: float, cacheRead: float}} $step
+     * @param array{before: array{priceIn: float, priceOut: float, cacheRead: ?float}, after: array{priceIn: float, priceOut: float, cacheRead: ?float}} $step
      */
     private static function sideOf(array $step, float $priceIn, float $priceOut): ?string
     {
@@ -209,9 +259,9 @@ final class ScheduledPriceSteps
         return null;
     }
 
-    private static function isPerMillion(string $unit): bool
+    private static function isUnit(string $stepUnit, string $storedUnit): bool
     {
-        return in_array(strtolower($unit), self::PER_MILLION_UNITS, true);
+        return in_array(strtolower($storedUnit), self::UNIT_SPELLINGS[$stepUnit] ?? [], true);
     }
 
     private static function same(float $a, float $b): bool
