@@ -232,10 +232,11 @@
               "
             >
               <RunStoppedRow
-                v-if="stoppedSilent(message)"
+                v-if="stepsOnly(message) && !approvalsByMessage.has(message.id)"
                 :message-id="message.id"
                 :stored-message-id="message.backendMessageId"
                 :chat-id="chatsStore.activeChatId"
+                :streaming="message.isStreaming === true"
                 :provider="message.provider"
               />
               <ChatMessage
@@ -974,7 +975,7 @@ const isDragging = ref(false)
 const dragCounter = ref(0)
 const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
-const { working: runWorking, stop: stopRun, answerParts, stoppedSilent } = useChatRunView()
+const { working: runWorking, stop: stopRun, answerParts, stepsOnly } = useChatRunView()
 const chatRunsStore = useChatRunsStore()
 const sharedConversationLocked = computed(() =>
   isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
@@ -3423,6 +3424,7 @@ const streamAIResponse = async (userMessage: string, options?: StreamTurnOptions
     return
   }
 
+  if (!options?.attach) chatRunsStore.messageSent(chatsStore.activeChatId)
   const messageId = historyStore.addStreamingMessage('assistant', provider, modelLabel)
   const canvas = streamCanvasFor(
     messageId,

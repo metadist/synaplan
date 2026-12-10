@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import {
+  answerChatRun,
   continueChatRun,
   fetchChatRun,
   fetchChatRunEvents,
@@ -9,6 +10,7 @@ import {
   fetchChatRuns,
   fetchChatRunSteps,
   stopChatRun,
+  type ChatRunAnswer,
   type ChatRunView,
 } from '@/services/api/chatRunApi'
 import { ApiError } from '@/services/api/httpClient'
@@ -74,6 +76,7 @@ function createRunBook() {
     card.steps = Math.max(card.steps, view.steps)
     card.startedAt = view.startedAt * 1000
     card.finishedAt = view.finishedAt === null ? null : view.finishedAt * 1000
+    card.questions = view.questions ?? null
     card.continuable = view.continuable
     if (!isLive(card.status)) card.stopping = false
     return card
@@ -318,7 +321,42 @@ function createRunActions(book: RunBook) {
     }
   }
 
-  return { stop, settle, keepGoing }
+  /** Sends the person's answers to a run that asked; it goes on with them. */
+  async function answer(id: string, answers: ChatRunAnswer[]): Promise<void> {
+    const card = book.cards.value[id]
+    if (card === undefined) return
+    try {
+      book.mark(book.adopt(await answerChatRun(id, answers)))
+    } catch (error) {
+      // 409: the run asks nothing any more, so the questions leave.
+      if (error instanceof ApiError && error.status === 409) card.questions = null
+      throw error
+    }
+  }
+
+  return { stop, settle, keepGoing, answer }
+}
+
+/** How long after a message went out its chat's waiting run is read again. */
+const MESSAGE_ANSWER_MS = 1500
+
+/**
+ * A message written while a run of the chat waits with its questions is the
+ * answer to them: the server ends that run. The card leaves at once, and the
+ * run is read again soon, so its steps say how the questions were answered.
+ */
+function createMessageAnswer(book: RunBook, follower: ReturnType<typeof createRunFollower>) {
+  return function messageSent(chatId: number | null): void {
+    if (chatId === null) return
+    for (const card of Object.values(book.cards.value)) {
+      if (card.chatId !== chatId || card.status !== 'waiting_for_you' || !card.questions) continue
+      card.questions = null
+      book.mark(card)
+      const id = card.id
+      follower.unfollow(id)
+      setTimeout(() => follower.follow(id), MESSAGE_ANSWER_MS)
+    }
+  }
 }
 
 /**
@@ -334,6 +372,7 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
   const follower = createRunFollower(book)
   const marks = createMarksWatch(book)
   const actions = createRunActions(book)
+  const messageSent = createMessageAnswer(book, follower)
   const chatLoads = new Map<number, { at: number; pending: Promise<void> }>()
 
   /** Reads the runs of a chat, so its answers get their cards back after a reload. */
@@ -400,6 +439,8 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
     stop: actions.stop,
     settle: actions.settle,
     keepGoing: actions.keepGoing,
+    answer: actions.answer,
+    messageSent,
     loadMarks: marks.loadMarks,
     watchMarks: marks.watchMarks,
     reset,

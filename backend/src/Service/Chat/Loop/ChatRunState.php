@@ -33,6 +33,7 @@ final class ChatRunState implements RunState
     public const DECISION_REJECTED = 'rejected';
 
     public const WAIT_APPROVAL = 'approval';
+    public const WAIT_QUESTION = 'question';
 
     public ChatRunStatus $status = ChatRunStatus::Running;
     public ?ChatRunEnd $end = null;
@@ -90,7 +91,11 @@ final class ChatRunState implements RunState
     /** @var list<array<string, mixed>> the transcript after the system prompt */
     public array $messages = [];
 
-    /** @var list<array{id: string, name: string, args: array<string, mixed>, approval?: int, decision?: string}> */
+    /**
+     * @var list<array{id: string, name: string, args: array<string, mixed>, approval?: int, decision?: string,
+     *     questions?: list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}>,
+     *     answers?: list<array{id: string, option: ?int, text: ?string, skipped: bool, options?: list<int>}>}>
+     */
     public array $pending = [];
 
     /** @var list<array{text: string, state: string}> */
@@ -206,6 +211,13 @@ final class ChatRunState implements RunState
     {
         $this->status = ChatRunStatus::Waiting;
         $this->waitReason = self::WAIT_APPROVAL;
+    }
+
+    /** The run asked the person something and does nothing until they answer. */
+    public function waitForQuestion(): void
+    {
+        $this->status = ChatRunStatus::Waiting;
+        $this->waitReason = self::WAIT_QUESTION;
     }
 
     public function resume(): void

@@ -33,6 +33,7 @@ final readonly class ChatRunStep
     private ChatRunCostGuard $cost;
     private ChatRunStallDetector $stall;
     private TranscriptCompactor $compactor;
+    private ChatRunQuestionStep $questions;
 
     public function __construct(
         private ChatRunWorld $world,
@@ -46,6 +47,7 @@ final readonly class ChatRunStep
         $this->cost = new ChatRunCostGuard($budget, $limits);
         $this->stall = new ChatRunStallDetector($limits);
         $this->compactor = new TranscriptCompactor($model, $events, $limits);
+        $this->questions = new ChatRunQuestionStep($events);
     }
 
     /**
@@ -164,7 +166,7 @@ final readonly class ChatRunStep
         [$tools, $choice] = match ($state->mode) {
             ChatRunState::MODE_FINISH => [[ChatLoopTools::finish()], 'required'],
             ChatRunState::MODE_FINISH_JSON, ChatRunState::MODE_WRAP_UP => [[], null],
-            default => [[...$this->tools->declarations($scope, $state->opened), ChatLoopTools::updatePlan()], 'auto'],
+            default => [[...$this->tools->declarations($scope, $state->opened), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()], 'auto'],
         };
         if (ChatRunState::MODE_FINISH_JSON === $state->mode) {
             $messages[] = ['role' => 'user', 'content' => ChatRunAnswer::JSON_REQUEST];
@@ -213,6 +215,12 @@ final readonly class ChatRunStep
                 return false;
             }
             $call = $state->pending[0];
+            if (ChatRunQuestions::NAME === $call['name']) {
+                if (!$this->questions->settle($state)) {
+                    return false;
+                }
+                continue;
+            }
             $began = hrtime(true);
             $decision = $call['decision'] ?? null;
             if (null === $decision && isset($call['approval'])) {

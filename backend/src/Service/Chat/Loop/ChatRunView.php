@@ -29,6 +29,7 @@ final readonly class ChatRunView
         private ChatRunStarter $starter,
         private ChatRunStepLog $kept,
         private ClockInterface $clock,
+        private ChatRunStore $store,
     ) {
     }
 
@@ -144,6 +145,8 @@ final readonly class ChatRunView
             'steps' => $run->getSteps(),
             'startedAt' => $run->getStarted() ?? $run->getCreated(),
             'finishedAt' => $run->getFinished(),
+            // Only a run that asks has questions, so only that run's checkpoint is read.
+            'questions' => ChatRunState::WAIT_QUESTION === $run->getWaitReason() && Run::STATUS_WAITING === $run->getStatus() ? ChatRunAsking::open($this->store->load($run->getUuid())) : null,
             'continuable' => ChatRunContinuation::offered($run->getOutcome(), $run->getFinished(), null !== $reply, $this->clock->now()->getTimestamp()),
         ];
     }

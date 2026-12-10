@@ -44,6 +44,8 @@
         <RunStepRow v-else :step="row.step" />
       </li>
     </ol>
+
+    <RunQuestions v-if="card.questions" :run="card" />
   </div>
 </template>
 
@@ -54,6 +56,7 @@ import { BellAlertIcon, ChevronDownIcon } from '@heroicons/vue/24/outline'
 import { isLive } from '@/services/chat/run/runCard'
 import { runRows } from '@/services/chat/run/runSteps'
 import { useChatRunsStore } from '@/stores/chatRuns'
+import RunQuestions from './RunQuestions.vue'
 import RunStepRow from './RunStepRow.vue'
 import RunToolGroup from './RunToolGroup.vue'
 import { CHEVRON, TOGGLE, useTook } from './runStepText'

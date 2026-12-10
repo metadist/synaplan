@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyRunEvent, emptyRunCard, isLive } from '@/services/chat/run/runCard'
+import { applyRunEvent, emptyRunCard, isLive, questionsFrom } from '@/services/chat/run/runCard'
 
 const NOW = 1_800_000_000_000
 
@@ -69,5 +69,13 @@ describe('run card events', () => {
 
     expect(card.status).toBe('running')
     expect(card.trail).toEqual([])
+  })
+  it('reads whether a question takes several answers', () => {
+    const questions = questionsFrom([
+      { id: 'a', text: 'A?', options: ['x', 'y'], multiple: true },
+      { id: 'b', text: 'B?', options: ['x'], multiple: true },
+      { id: 'c', text: 'C?', options: ['x', 'y'] },
+    ])
+    expect(questions?.map((question) => question.multiple)).toEqual([true, false, false])
   })
 })

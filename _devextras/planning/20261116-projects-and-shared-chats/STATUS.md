@@ -37,7 +37,9 @@ to them.
 | "Web page" out of "Create with AI" | merged | #3531 | Owner's word, 2026-12-08: the entry goes for now, because the chat makes no web page as a file. It comes back with the made `.html` file (`03` line 1187). See "2026-12-08 — Web page entry" below. |
 | Loop first | plan | — | Owner, 2026-12-09: lane B before PJ53; PJ76–PJ79 are new. See "2026-12-09 — The loop comes first" below. |
 | No "Answer now" on the loop | plan | — | Owner, 2026-12-09: §0 #171. PJ8 is three pull requests (run API, card, "Keep going"); J-PJ-4 is the circling wrap-up since #170. |
-| "Keep going" (PJ8 part 3) | in review | — | Owner, 2026-12-09: §0 #172. One fresh start in the run, then the button; `POST /api/v1/runs` with `continueFrom`. See "2026-12-09 — An ended answer can keep going" below. |
+| "Keep going" (PJ8 part 3) | merged | #3609 | Owner, 2026-12-09: §0 #172. One fresh start in the run, then the button; `POST /api/v1/runs` with `continueFrom`. See "2026-12-09 — An ended answer can keep going" below. |
+| PJ9 | in review | #3622 | The chat asks you: `ask_user`, `POST /api/v1/runs/{id}/answer`, the question card. §0 #31: no deadline (owner, 2026-12-09). See "2026-12-09 — PJ9" below. |
+| PJ81, PJ82 | plan | — | Owner, 2026-12-10: a project chat always knows its project (§0 #173), then the project brief (§0 #174), right after PJ9 and before PJ76. See "2026-12-10" below. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
@@ -2369,3 +2371,105 @@ Owner, 2026-12-09 ("build it like your table"). §0 #172.
 - **Not done.** While a continued run works its text arrives when it ends,
   not word by word (the steps are live). The step list of the stopped run
   is not shown any more once the answer went on.
+
+## 2026-12-09 — PJ9: the chat asks you
+
+Owner, 2026-12-09: §0 #31 is "wait until answered", not 24 hours.
+
+- **Backend.** The loop offers `ask_user` on the first call and on every
+  unit (up to 4 questions, 5 options each). The call puts the run to
+  `waiting_for_you` with reason `question`; `GET /api/v1/runs/{id}` carries
+  `questions`. `POST /api/v1/runs/{id}/answer` takes the answers once
+  (400 for answers that do not fit, 409 when nothing is asked any more, 404
+  for everyone but the starter) and the run goes on with them. The reaper
+  keeps the checkpoint of a run that asks alive.
+- **Frontend.** `AskUserCard.vue` is the one question card, used by the run
+  (`RunQuestions.vue`: one question at a time, "Next", "You decide") and by
+  `TaskCard.vue`, which lost 44 lines. Answers so far survive a reload
+  (session storage). After sending, the steps show each question with its
+  answer.
+- **Walked** on the stack as the dev administrator: asked for a hob, got
+  "Question 1 of 2", ticked B and pressed Enter, reloaded at question 2,
+  typed "65 cm" and pressed Enter; the run searched with both answers.
+- **Open, not in this step.**
+  - Others in a shared chat do not see the card: a run is visible to its
+    starter only. The read-only line stays for `TaskCard`.
+  - A new message while a question is open starts its own answer; the
+    question stays open above it until it is answered or left to the AI.
+    Steering a run with a new message is a later step.
+  - A waiting run has no Stop in the composer; "You decide" ends the wait.
+  - Closed on 2026-12-10: the model asked in text unless told to use the
+    card. Rule 3 of `tools:chat_loop` now sends every question back
+    through `ask_user`; see "2026-12-10" below.
+
+## 2026-12-10 — After the owner's first walk of PJ9
+
+- **No bubble before the first word (§0 #175).** While a run works or
+  waits, the chat shows its steps and no bubble under them; an approval
+  keeps the bubble, its card stands in it. In the pull request of PJ9.
+- **The card without being told.** The owner: nobody writes "use
+  ask_user". Rule 3 of `tools:chat_loop` and the tool's description now
+  say that a question back goes through the card and never into the text.
+  Walked: "Empfiehl mir einen Laptop." brings the card with four
+  questions; "explain what an induction hob is" is answered at once; a hob
+  search whose budget and width the memory already held asked nothing.
+- **The card after the owner's second look** (§0 #176). "You decide" is
+  gone from the run's card (the planner's card keeps "Skip"). The field to
+  type in opens only with the last row, "Something else"; a question
+  without options is the field alone. The options are rows with a letter
+  chip instead of bare radio buttons, the picked one in the brand colour;
+  "Next" puts the keyboard on the first answer of the next question.
+  "Recommended" needs a reason: rule 3 and the tool say that a budget, a
+  size, a place, a date or a taste has none. Rule 3 also names the question
+  list at the end of an answer as the mistake it is. Walked with Claude
+  Sonnet 5, light and dark: "Ich suche einen neuen Fernseher fürs
+  Wohnzimmer." asked four questions, none recommended, and went on with
+  three options and one typed answer; "Pinia oder Vuex" for a Vue 3 app
+  with TypeScript marked Pinia. Before the last wording of rule 3 the same
+  television prompt was answered twice with questions in the text.
+- **A waiting question got a timeout answer, and a message is an answer**
+  (§0 #177). The reply row of a run stays `processing` while the run waits,
+  and `StuckChatReaper` failed it after 30 minutes with "The selected model
+  took too long". It now leaves the answer of a run that still works or
+  waits alone and fails it only once the run is gone. A chat message sent
+  while the card is open ends that run with the end `answered_in_chat`
+  (no sentence, no "Keep going"), the step list shows each question with
+  "Answered with a message", and the new turn's prompt lists what was
+  asked. Walked with Claude Sonnet 5: "Empfiehl mir einen Laptop." asked
+  three questions, "Zum Programmieren, bis 1500 Euro, 14 Zoll." closed the
+  card and was answered without a second round of questions; a waiting
+  answer aged by two hours stayed `processing` after `app:chat:reap-stuck`.
+  The card can linger for about a second after the message is sent.
+- **A question that takes several answers** (§0 #178). `ask_user` has a
+  `multiple` flag per question; the card shows tick boxes, the answer
+  carries `options` (indexes, validated against that question, de-duplicated,
+  sorted) and an own text beside them. Walked with Claude Sonnet 5: "Ich
+  suche ein neues Smartphone." asked four questions, one of them with
+  several answers; Kamera, Akkulaufzeit and a typed "wasserdicht" reached
+  the model as one answer and the step list shows them joined by "; ".
+  The owner's own example (five things for a study, "I do not know what to
+  get first") was first answered directly; after rule 3 named "which of
+  several things matter most to them" it asked through the card. On that
+  walk the interim sentence stood twice, in the steps and in a bubble,
+  whenever the model's thoughts came before its words: `answerParts` only
+  looked at the first part. It now looks behind the thinking parts.
+- **Arrows on the question card** (§0 #179). "Question 1 of 4" above the
+  question became "1 of 4" at the top right between two arrows. The card
+  keeps a draft per question, so going back shows what was picked; a
+  question passed without an answer is sent as skipped. The tab remembers
+  the drafts and the question the person is at. Walked with Claude Sonnet
+  5 on the smartphone prompt: answered 1 and 3, passed 2 and 4, went back
+  and forth, reloaded at 4 of 4, sent; the steps show "Left to the AI" for
+  the two, and the answer names what it assumed for them.
+- **A project chat did not know its project.** "What is this project?" in
+  a project without instructions got "I have no information": the name
+  travels only inside the instructions block. Two new steps, placed by the
+  owner right after PJ9: PJ81 (name, files, latest chats in every project
+  turn, as marked data; §0 #173) and PJ82 (the brief the AI keeps; §0
+  #174, storage and write rule still to ask).
+- **Seen on the walk, no change.** A model of a provider that is not on
+  the loop yet (Gemini) still gets the research card with "Answer now":
+  that is the classic path until PJ76. A dev server that was running
+  while the branch was checked out served the old frontend and showed
+  "Waiting for you" without the card: the API carried the questions, the
+  served `runCard.ts` was the old one.

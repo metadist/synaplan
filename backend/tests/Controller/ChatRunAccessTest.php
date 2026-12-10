@@ -10,7 +10,9 @@ use App\Entity\User;
 use App\Repository\RunRepository;
 use App\Repository\RunStepRepository;
 use App\Service\Chat\ChatDeletionService;
+use App\Service\Chat\Loop\ChatRunAsking;
 use App\Service\Chat\Loop\ChatRunEvents;
+use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStepDetail;
@@ -49,7 +51,10 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         'chat_run_events' => ['GET', '/api/v1/runs/{id}/events'],
         'chat_run_steps' => ['GET', '/api/v1/runs/{id}/steps'],
         'chat_run_stop' => ['POST', '/api/v1/runs/{id}/stop'],
+        'chat_run_answer' => ['POST', '/api/v1/runs/{id}/answer'],
     ];
+
+    private const ANSWERS = '{"answers":[{"id":"budget","option":1}]}';
 
     private const SECRET_PLAN_LINE = 'Compare the three loan offers of the owner';
 
@@ -103,7 +108,7 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
     {
         $owner = $this->createUser('chat-run-owner');
         $stranger = $this->createUser('chat-run-stranger');
-        $runId = $this->openRun($owner, $this->chat($owner), Run::STATUS_RUNNING);
+        $runId = 'chat_run_answer' === $route ? $this->askingRun($owner, $this->chat($owner)) : $this->openRun($owner, $this->chat($owner), Run::STATUS_RUNNING);
         $this->openRun($stranger, $this->chat($stranger), Run::STATUS_RUNNING);
 
         $this->send($route, $runId, $stranger);
@@ -111,6 +116,9 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         self::assertSame(404, $this->client->getResponse()->getStatusCode(), 'The stranger was not refused: '.$body);
         self::assertStringNotContainsString(self::SECRET_PLAN_LINE, $body, 'The refusal shows the owner\'s plan.');
         self::assertFalse($this->store()->runs()->cancelRequested($runId), 'The stranger asked the owner\'s run to stop.');
+        if ('chat_run_answer' === $route) {
+            self::assertNotNull(ChatRunAsking::open($this->store()->load($runId)), 'The stranger answered the owner\'s question.');
+        }
 
         $this->send($route, $runId, $owner);
         $body = (string) $this->client->getInternalResponse()->getContent();
@@ -227,6 +235,45 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         self::assertFalse($this->store()->runs()->cancelRequested($finished));
     }
 
+    public function testTheOwnerAnswersOnceAndTheRunGoesOn(): void
+    {
+        $owner = $this->createUser('chat-run-asked');
+        $runId = $this->askingRun($owner, $this->chat($owner));
+        $this->authenticateClient($this->client, $owner);
+
+        $this->client->request('GET', '/api/v1/runs/'.$runId);
+        $shown = $this->json();
+        self::assertSame('question', $shown['waitReason'] ?? null);
+        self::assertSame('budget', $shown['questions'][0]['id'] ?? null);
+        self::assertSame(['up to 500', '500 to 1,000'], $shown['questions'][0]['options'] ?? null);
+
+        $json = ['CONTENT_TYPE' => 'application/json'];
+        $this->client->request('POST', '/api/v1/runs/'.$runId.'/answer', [], [], $json, '{"answers":[{"id":"budget","option":9}]}');
+        self::assertSame(400, $this->client->getResponse()->getStatusCode());
+        self::assertNotNull(ChatRunAsking::open($this->store()->load($runId)), 'A refused answer must leave the question open.');
+
+        $this->client->request('POST', '/api/v1/runs/'.$runId.'/answer', [], [], $json, self::ANSWERS);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getInternalResponse()->getContent());
+        // The test stack runs the next unit at once, so the run is past its question either way.
+        self::assertNotSame('waiting_for_you', $this->json()['status'] ?? null);
+        self::assertNull($this->json()['questions'] ?? null);
+        self::assertNull(ChatRunAsking::open($this->store()->load($runId)));
+
+        $this->client->request('POST', '/api/v1/runs/'.$runId.'/answer', [], [], $json, self::ANSWERS);
+        self::assertSame(409, $this->client->getResponse()->getStatusCode(), 'A second answer must be refused.');
+    }
+
+    public function testARunThatAsksNothingTakesNoAnswer(): void
+    {
+        $owner = $this->createUser('chat-run-not-asked');
+        $runId = $this->openRun($owner, $this->chat($owner), Run::STATUS_RUNNING);
+        $this->authenticateClient($this->client, $owner);
+
+        $this->client->request('POST', '/api/v1/runs/'.$runId.'/answer', [], [], ['CONTENT_TYPE' => 'application/json'], self::ANSWERS);
+
+        self::assertSame(409, $this->client->getResponse()->getStatusCode());
+    }
+
     public function testKeepGoingIsRefusedToAStrangerAndStartsNothing(): void
     {
         $owner = $this->createUser('chat-run-continue-owner');
@@ -336,7 +383,7 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         [$method, $path] = self::MATRIX[$route];
         $this->client->getCookieJar()->clear();
         $this->authenticateClient($this->client, $as);
-        $this->client->request($method, strtr($path, ['{id}' => $runId]));
+        $this->client->request($method, strtr($path, ['{id}' => $runId]), [], [], ['CONTENT_TYPE' => 'application/json'], 'chat_run_answer' === $route ? self::ANSWERS : '{}');
 
         self::assertSame($route, $this->client->getRequest()->attributes->get('_route'), $method.' '.$path.' reached another route than its row.');
     }
@@ -369,6 +416,30 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         $events->append($runId, ChatRunEvents::STARTED, ['chat_id' => $chat->getId()]);
         $events->append($runId, ChatRunEvents::PLAN, ['items' => [['text' => self::SECRET_PLAN_LINE, 'state' => ChatRunState::PLAN_ACTIVE]]]);
         $events->append($runId, ChatRunEvents::TOOL_CALL, ['tool' => 'knowledge_search']);
+
+        return $runId;
+    }
+
+    /** A run that asked its person one question and waits for the answer. */
+    private function askingRun(User $owner, Chat $chat): string
+    {
+        $clock = static::getContainer()->get(ClockInterface::class);
+        $now = $clock->now()->getTimestamp();
+        $runId = RunIds::newId($clock);
+        $this->runIds[] = $runId;
+        $state = new ChatRunState($runId, (int) $owner->getId(), (int) $chat->getId(), null, 'test', 'test', 'en', '', [], $now);
+        $questions = ChatRunQuestions::parse(['questions' => [['id' => 'budget', 'text' => 'What is your budget?', 'options' => ['up to 500', '500 to 1,000']]]]);
+        self::assertNotNull($questions);
+        $state->pending[] = ['id' => 'call_1', 'name' => ChatRunQuestions::NAME, 'args' => [], 'questions' => $questions];
+        $state->waitForQuestion();
+        $this->store()->runs()->open($state);
+
+        $row = new Run($runId, Run::KIND_CHAT, (int) $owner->getId(), ChatRunRecords::ORIGIN, 'The owner\'s message', $now);
+        $row->setStartedBy((int) $owner->getId());
+        $row->setChatId((int) $chat->getId());
+        $row->progress(Run::STATUS_WAITING, ChatRunState::WAIT_QUESTION, 1, 0, null, $now);
+        static::getContainer()->get(RunRepository::class)->save($row);
+        static::getContainer()->get(ChatRunEvents::class)->append($runId, ChatRunEvents::STARTED, ['chat_id' => $chat->getId()]);
 
         return $runId;
     }

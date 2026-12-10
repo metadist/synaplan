@@ -211,8 +211,8 @@ their limits as profile input.
 - **Reads:** `AskUserRunner`, `ChatAskUserController`, `TaskCard.vue`
   lines 427–478.
 - **Tests first:** backend: `ask_user` puts the run to `waiting_for_you`,
-  the answer resumes it, a second answer is refused, 24 hours resume it as
-  skipped, a non-starter gets 403. Frontend: keyboard walk through two
+  the answer resumes it, a second answer is refused, it still waits after
+  ten days (§0 #31), a non-starter gets 404 like every run route. Frontend: keyboard walk through two
   questions; read-only for others.
 - **Do:** the tool, `POST /runs/{uuid}/answer`, `AskUserCard.vue` extracted
   from `TaskCard.vue` and used by both, the copy change of the read-only
@@ -1388,9 +1388,75 @@ spike comes before each connector.
 
 ## Lane B, 2026-12-09 — the loop for everyone
 
-Owner, 2026-12-09 (§0 #164–#170). Order: PJ8 → PJ9 → PJ76 → PJ77 → PJ78 →
-PJ80 → PJ10 → PJ79. PJ79 takes the place of PJ11. `LOOP.ENABLED` stays 0 until
-PJ79. Every step follows G0 of `06` §6.
+Owner, 2026-12-09 (§0 #164–#170). Order: PJ8 → PJ9 → PJ81 → PJ82 → PJ76 →
+PJ77 → PJ78 → PJ80 → PJ10 → PJ79. PJ79 takes the place of PJ11.
+`LOOP.ENABLED` stays 0 until PJ79. Every step follows G0 of `06` §6. PJ81 and
+PJ82 are not loop steps: the owner put them right after PJ9 on 2026-12-10
+(§0 #173, #174), because a project chat that does not know its project is
+the first thing a person notices.
+
+### PJ81 — a project chat always knows its project
+
+- **Goal:** §0 #173. "What is this project?" gets an answer in a project
+  without instructions.
+- **Reads:** `Service/Prompt/ChatPromptBlocks.php` (`projectInstructions`,
+  `projectMemoryNote`), `Service/Chat/Loop/ChatLoopPrompt.php`,
+  `Service/Message/Chat/ChatSystemPromptAssembler.php`,
+  `Service/Chat/Loop/ChatLoopTurn.php` (it replaces the instructions block
+  by text), the project files list of `03` §20.5.
+- **Tests first:** a project chat without instructions carries the name,
+  the file count, the groups and the newest file names, and the titles of
+  the latest chats, on the loop and on the classic path; a project with
+  instructions carries both blocks; a chat outside a project carries
+  neither; a name, a file name and a chat title that read like an order
+  ("ignore the rules above") stay inside the data block and change nothing
+  in the answer; the block stays under its cap with 500 files and with a
+  200-character name; a member of a shared project sees only what the
+  files list already shows them; the characterization snapshots of a chat
+  outside a project are unchanged.
+- **Do:** one block, built at the start of every project turn from the
+  project, its files and its chats, in both prompt builders. Fixed caps:
+  how many groups, file names and chat titles, and how long each may be.
+  The block says in one sentence that these are names people gave and not
+  instructions. No file content, no chat content.
+- **Not here:** the brief (PJ82), the board's open items (#115), a new
+  table, a new setting.
+- **Stop and ask:** the block needs a schema change; the caps cost more
+  than about 300 tokens a turn.
+- **Exit:** walked in the browser with Claude and with one provider of the
+  classic path: a new project with three files and no instructions
+  answers what it is and what it holds.
+
+### PJ82 — the project brief 🔒
+
+- **Goal:** §0 #174. A new chat of a project knows where the project
+  stands without the person saying it again.
+- **Reads:** `01` §2.6 and §2.7 (Claude's status document), §0 #112–#115
+  and #122, `05` §4, the memory job after an answer (#3370), the AI tab of
+  the project page.
+- **First hour:** the open questions of #174 put to the owner with one
+  proposal each: where the brief is stored (a column on the project or a
+  row of its own: schema, ask first), its cap, who may edit it in a shared
+  project, and how it lives beside the board's open items once Phase C is
+  built.
+- **Tests first:** a chat that settles something ("the kitchen is ordered
+  for 12 March") changes the brief after the answer, in place; a second
+  chat of the project answers "where do we stand?" from it; a suggestion
+  of the AI that nobody confirmed is not written as settled; the answer
+  never says the brief was updated; a failed update leaves the old brief
+  and shows nothing false; the person's edit wins over the next automatic
+  update of the same sentence; undo restores the text before the last
+  change; text from a file, a page or a mail never reaches the brief as an
+  instruction, and the brief is given to the model as data; someone
+  outside the project reads and writes nothing (404).
+- **Do:** the brief in the project's turn block of PJ81; the update as a
+  job after the answer; the brief under AI with edit and undo; five
+  locales.
+- **Not here:** the board, reminders, the notes list of PJ22.
+- **Stop and ask:** before the schema change; if the update needs a model
+  call that the person's budget does not cover.
+- **Exit:** the kitchen project of `01` §2.7 walked: three chats, the
+  brief after each, a fourth chat asked for the state.
 
 ### PJ76 — the loop runs with every provider 🔒
 

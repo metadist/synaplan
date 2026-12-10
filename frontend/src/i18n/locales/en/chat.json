@@ -89,6 +89,16 @@
       "keepGoing": "Keep going",
       "keepGoingFailed": "The answer could not be continued. Try again.",
       "keepGoingGone": "This answer cannot be continued any more. Send a new message instead.",
+      "question": {
+        "position": "{current} of {total}",
+        "previous": "Previous question",
+        "forward": "Next question",
+        "next": "Next",
+        "leftToAi": "Left to the AI",
+        "byMessage": "Answered with a message",
+        "failed": "Your answers could not be sent. Try again.",
+        "gone": "This question is no longer open."
+      },
       "summarized": "Conversation summarized",
       "plan": "Plan",
       "planState": {
@@ -800,6 +810,9 @@
     "recommended": "Recommended",
     "askSubmit": "Submit",
     "askSkip": "Skip",
+    "askOwnAnswer": "Something else…",
+    "askOwnPlaceholder": "Type your answer…",
+    "askSeveral": "You can pick more than one.",
     "askNeedAnswer": "Choose an option or type an answer.",
     "researchContinues": "You can close this window. Research continues, and the report appears in this chat. The next step runs when the report is ready.",
     "askFailed": "The run could not continue. Send a new message.",

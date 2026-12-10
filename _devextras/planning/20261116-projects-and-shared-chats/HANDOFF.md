@@ -42,7 +42,8 @@ order" below where they differ.
 
 - **Finding 5 is closed by the loop, not by a fix on the classic path.**
   Nothing is built for it there.
-- **Order now:** PJ8 → PJ9 → PJ76 (every provider) → PJ77 (messages with
+- **Order now:** PJ8 → PJ9 → PJ81 (a project chat knows its project) →
+  PJ82 (the project brief; owner, 2026-12-10, §0 #173, #174) → PJ76 (every provider) → PJ77 (messages with
   files) → PJ78 (the server's counts in `read_document`) → PJ80 (no cost limit of
   its own) → PJ10 → PJ79
   (on for good, flag removed). Briefs: `04_sprints.md`, "Lane B,
@@ -798,7 +799,7 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
 - **PJ5a-Grenzen:** der Lauf bietet keine Dokument-Tools, keine Skills und keinen
   Server-Code an (sie lesen ihren Kontext aus dem HTTP-Request). Gemini braucht die
   `thought_signature` der Tool-Aufrufe; sie wird im Transkript mitgeführt.
-- **Offene §0-Zeilen** (nicht selbst entscheiden): vor PJ9 #31; vor PJ10 #20; vor PJ11 #65. PJ5 selbst hat keine offene Zeile.
+- **Offene §0-Zeilen** (nicht selbst entscheiden): #31 ist entschieden (2026-12-09: ohne Frist warten); vor PJ10 #20; vor PJ11 #65. PJ5 selbst hat keine offene Zeile.
 - **Lokale E2E:** etwa 50–53 Tests schlagen auf diesem Stack auch auf `main` fehl
   (Umgebung). Vergleich immer gegen `main`; bekannte Fälle in `docs/E2E_TESTING.md`.
 - **Veralteter Stack nach Codeänderung:** `backend worker scheduler pump` neu starten

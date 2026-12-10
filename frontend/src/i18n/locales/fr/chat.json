@@ -89,6 +89,16 @@
       "keepGoing": "Continuer",
       "keepGoingFailed": "La réponse n'a pas pu être poursuivie. Réessayez.",
       "keepGoingGone": "Cette réponse ne peut plus être poursuivie. Envoyez plutôt un nouveau message.",
+      "question": {
+        "position": "{current} sur {total}",
+        "previous": "Question précédente",
+        "forward": "Question suivante",
+        "next": "Suivant",
+        "leftToAi": "Laissé à l'IA",
+        "byMessage": "Répondu par un message",
+        "failed": "Vos réponses n'ont pas pu être envoyées. Réessayez.",
+        "gone": "Cette question n'est plus ouverte."
+      },
       "summarized": "Conversation résumée",
       "plan": "Plan",
       "planState": {
@@ -800,6 +810,9 @@
     "recommended": "Recommandé",
     "askSubmit": "Envoyer",
     "askSkip": "Ignorer",
+    "askOwnAnswer": "Autre chose…",
+    "askOwnPlaceholder": "Saisissez votre réponse…",
+    "askSeveral": "Vous pouvez en choisir plusieurs.",
     "askNeedAnswer": "Choisissez une option ou écrivez une réponse.",
     "researchContinues": "Vous pouvez fermer cette fenêtre. La recherche continue, et le rapport apparaît dans ce chat. L’étape suivante démarre quand le rapport est prêt.",
     "askFailed": "L'exécution n'a pas pu continuer. Envoyez un nouveau message.",

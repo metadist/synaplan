@@ -46,7 +46,20 @@ export interface RunSummarizedStep {
   seq: number
 }
 
-export type RunStep = RunThoughtStep | RunSaidStep | RunToolStep | RunPlanStep | RunSummarizedStep
+/**
+ * The run asked its person and got these answers; a null answer was left to
+ * the run. With `byMessage` the person wrote a chat message instead of using
+ * the card, so no question has an answer of its own.
+ */
+export interface RunAskedStep {
+  kind: 'asked'
+  seq: number
+  byMessage: boolean
+  answers: { question: string; answer: string | null }[]
+}
+
+export type RunStep =
+  RunThoughtStep | RunSaidStep | RunToolStep | RunPlanStep | RunSummarizedStep | RunAskedStep
 
 /** Every model call waits about a second for its first word. A thought shorter than this, with nothing to read, is that wait and not worth a line. */
 const SHORT_THOUGHT_MS = 2000
@@ -95,6 +108,19 @@ export function stepFrom(
     }
     case 'notes.compacted':
       return { kind: 'summarized', seq }
+    case 'run.resumed': {
+      if (data.reason !== 'question' || !Array.isArray(data.answers)) return null
+      const answers = data.answers.flatMap((pair: unknown) => {
+        if (typeof pair !== 'object' || pair === null) return []
+        const { question, answer } = pair as Record<string, unknown>
+        return typeof question === 'string'
+          ? [{ question, answer: typeof answer === 'string' ? answer : null }]
+          : []
+      })
+      return answers.length === 0
+        ? null
+        : { kind: 'asked', seq, byMessage: data.by === 'message', answers }
+    }
     default:
       return null
   }

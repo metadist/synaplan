@@ -5,6 +5,7 @@ import {
   GetChatRunListResponseSchema,
   GetChatRunShowResponseSchema,
   GetChatRunStepsResponseSchema,
+  PostChatRunAnswerResponseSchema,
   PostChatRunContinueResponseSchema,
   PostChatRunStopResponseSchema,
 } from '@/generated/api-schemas'
@@ -59,6 +60,25 @@ export async function continueChatRun(id: string): Promise<ChatRunView> {
     method: 'POST',
     body: JSON.stringify({ continueFrom: id }),
     schema: PostChatRunContinueResponseSchema,
+  })
+}
+
+/** One answer to a question of a run: an option, several where it takes several, a typed text, or left to the run. */
+export interface ChatRunAnswer {
+  id: string
+  option: number | null
+  /** The ticked options of a question that takes several. */
+  options?: number[]
+  text: string | null
+  skipped: boolean
+}
+
+/** Answers what a waiting run asked. Answers 409 when it asks nothing any more. */
+export async function answerChatRun(id: string, answers: ChatRunAnswer[]): Promise<ChatRunView> {
+  return httpClient(`${path(id)}/answer`, {
+    method: 'POST',
+    body: JSON.stringify({ answers }),
+    schema: PostChatRunAnswerResponseSchema,
   })
 }
 

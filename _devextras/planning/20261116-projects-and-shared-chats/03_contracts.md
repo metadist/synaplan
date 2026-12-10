@@ -490,8 +490,9 @@ call.
 - Answer: `POST /api/v1/runs/{uuid}/answer`
   `{answers: [{id, option: 1 | null, text: "…" | null, skipped: bool}]}`.
   Only `BRUNS.BSTARTEDBY` may call it.
-- After `LOOP.QUESTION_WAIT_HOURS` (24) the kernel's reaper resumes the run
-  with every open question `skipped`.
+- A question has no deadline (§0 #31): the run waits until its person
+  answers. The kernel's reaper re-saves the checkpoint of a run that asks,
+  so it does not expire; a stop request ends it as stopped.
 - `AskUserRunner` (multi-step plans) keeps its endpoint and uses the same
   card component.
 
@@ -884,7 +885,6 @@ existing installs ships as a migration `UPDATE`.
 | `LOOP` | `WRAPUP_RESERVE_PERCENT` | 10 | the least reserve, as a share of the run's limit, §1.3 |
 | `LOOP` | `STALL_REPEAT` / `STALL_NO_NEW` / `STALL_ERRORS` | 3 / 6 / 5 | §1.4 |
 | `LOOP` | `COMPACT_AT_PERCENT` / `COMPACT_KEEP_STEPS` | 70 / 4 | §1.5 |
-| `LOOP` | `QUESTION_WAIT_HOURS` | 24 | |
 | `SHARED_CHATS` | `ENABLED` | 0 | "Can write", app switches |
 | `SHARED_CHATS` | `MAX_MEMBERS` | 20 | per chat |
 | `PROJECTS` | `ENABLED` | 0 | |

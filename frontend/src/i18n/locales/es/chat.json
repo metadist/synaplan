@@ -89,6 +89,16 @@
       "keepGoing": "Continuar",
       "keepGoingFailed": "No se pudo continuar la respuesta. Inténtalo de nuevo.",
       "keepGoingGone": "Esta respuesta ya no se puede continuar. Envía un mensaje nuevo.",
+      "question": {
+        "position": "{current} de {total}",
+        "previous": "Pregunta anterior",
+        "forward": "Pregunta siguiente",
+        "next": "Siguiente",
+        "leftToAi": "Se dejó a la IA",
+        "byMessage": "Respondido con un mensaje",
+        "failed": "No se pudieron enviar tus respuestas. Inténtalo de nuevo.",
+        "gone": "Esta pregunta ya no está abierta."
+      },
       "summarized": "Conversación resumida",
       "plan": "Plan",
       "planState": {
@@ -814,6 +824,9 @@
     "recommended": "Recomendado",
     "askSubmit": "Enviar",
     "askSkip": "Omitir",
+    "askOwnAnswer": "Otra cosa…",
+    "askOwnPlaceholder": "Escribe tu respuesta…",
+    "askSeveral": "Puedes elegir más de una.",
     "askNeedAnswer": "Elige una opción o escribe una respuesta.",
     "researchContinues": "Puedes cerrar esta ventana. La investigación sigue, y el informe aparece en este chat. El siguiente paso empieza cuando el informe está listo.",
     "askFailed": "La ejecución no pudo continuar. Envía un mensaje nuevo.",

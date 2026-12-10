@@ -8,6 +8,8 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Loop\ChatRunDelivery;
+use App\Service\Chat\Loop\ChatRunStore;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -15,6 +17,10 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Moves chat messages and files that never left a non-terminal state to
  * `error` after a TTL. The in-flight request is the fast path; this is the
  * guarantee after a worker restart or a lost Messenger message (issue #1913).
+ *
+ * The answer of a chat run is not stuck while its run lives: a run may work
+ * for long, and one that asked its person waits with no deadline. Its row
+ * is failed here only once the run is gone.
  */
 final readonly class StuckChatReaper
 {
@@ -32,6 +38,7 @@ final readonly class StuckChatReaper
         private FileRepository $files,
         private EntityManagerInterface $em,
         private TranslatorInterface $translator,
+        private ChatRunStore $runs,
     ) {
     }
 
@@ -86,7 +93,20 @@ final readonly class StuckChatReaper
         }
 
         return in_array($message->getStatus(), self::MESSAGE_STATUSES, true)
-            && $message->getUnixTimestamp() < $cutoff;
+            && $message->getUnixTimestamp() < $cutoff
+            && !$this->heldByRun($message);
+    }
+
+    /** Whether the row is the answer of a chat run that still works or waits. */
+    private function heldByRun(Message $message): bool
+    {
+        $runId = $message->getMeta(ChatRunDelivery::META);
+        if (null === $runId || '' === $runId) {
+            return false;
+        }
+        $state = $this->runs->load($runId);
+
+        return null !== $state && !$state->isTerminal();
     }
 
     private function stillStaleFile(File $file, int $cutoff): bool

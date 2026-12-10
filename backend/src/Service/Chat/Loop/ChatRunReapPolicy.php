@@ -21,6 +21,9 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
     /** A wait with no decision is declined before the checkpoint's own lifetime runs out. */
     public const MAX_WAIT_SECONDS = (ChatRunStore::ACTIVE_TTL_HOURS - 2) * 3600;
 
+    /** A run that waits for an answer is saved again this often, long before its checkpoint expires. */
+    public const KEEP_ALIVE_SECONDS = 24 * 3600;
+
     public function __construct(
         private ChatRunStore $store,
         private ApprovalRepository $approvals,
@@ -42,6 +45,9 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
         if ($this->store->runs()->cancelRequested($state->runId)) {
             return $this->stop($state);
         }
+        if (ChatRunState::WAIT_QUESTION === $state->waitReason) {
+            return $this->keepAsking($state, $ageSeconds);
+        }
         $approvalId = $state->awaitedApproval();
         if (null === $approvalId) {
             return false;
@@ -54,6 +60,19 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
         }
 
         return null !== $decision && $this->resume->continue($state, $approvalId, $decision);
+    }
+
+    /**
+     * A question has no deadline: the run waits until its person answers or
+     * stops it. Saving the checkpoint again keeps it from expiring.
+     */
+    private function keepAsking(ChatRunState $state, int $ageSeconds): bool
+    {
+        if ($ageSeconds >= self::KEEP_ALIVE_SECONDS) {
+            $this->store->runs()->underClaim($state, ChatRunUnitHandler::LEASE_MS, static fn (): bool => true);
+        }
+
+        return false;
     }
 
     public function resumeUnit(RunState $state): string

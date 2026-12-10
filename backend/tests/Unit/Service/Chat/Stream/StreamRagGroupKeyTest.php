@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Entity\WidgetSession;
 use App\Repository\MessageRepository;
 use App\Repository\ProjectRepository;
+use App\Service\Chat\Loop\ChatRunMessageAnswer;
 use App\Service\Chat\Stream\StreamAttachmentGate;
 use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamMessageMeta;
@@ -113,6 +114,7 @@ final class StreamRagGroupKeyTest extends TestCase
             new ProjectChatScope($config, $repo, $access),
             new StreamAttachmentGate($this->createStub(MessageRepository::class)),
             $this->createStub(ProjectFileIntake::class),
+            $this->createStub(ChatRunMessageAnswer::class),
         );
 
         $state = new StreamTurnState($turn, new PerfTimer(), ['id' => null, 'name' => null, 'provider' => null]);
