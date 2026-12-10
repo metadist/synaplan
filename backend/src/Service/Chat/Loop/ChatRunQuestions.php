@@ -19,6 +19,12 @@ final class ChatRunQuestions
     public const MAX_OPTION_CHARS = 120;
     public const MAX_ANSWER_CHARS = 1000;
 
+    /** How the step list marks questions the person answered with a chat message instead of the card. */
+    public const BY_MESSAGE = 'message';
+
+    /** The turn option that carries the questions a chat message answers. */
+    public const TURN_OPTION = 'answered_questions';
+
     public const INVALID = 'ask_user needs questions: 1 to 4 items of {id, text, options (0 to 5 short strings), recommended (index of the option you would pick), allow_text}. A question without options must allow text.';
     public const ASKED = 'You already asked the person in this step. Wait for the answers.';
 

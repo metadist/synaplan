@@ -105,14 +105,14 @@ final readonly class ChatRunDelivery
         return str_ends_with($text, "\n\n") ? '' : "\n\n";
     }
 
-    /** The answer, or the sentence for why the run ended without one. A stop by its person adds nothing. */
+    /** The answer, or the sentence for why the run ended without one. A stop by its person adds nothing, and neither does their answer in a chat message. */
     private static function last(ChatRunState $state): string
     {
         if (null !== $state->answer && '' !== trim($state->answer)) {
             return $state->answer;
         }
         $end = $state->end ?? ChatRunEnd::NoProgress;
-        if (ChatRunEnd::StoppedByUser === $end) {
+        if (ChatRunEnd::StoppedByUser === $end || ChatRunEnd::AnsweredInChat === $end) {
             return '';
         }
         $sentence = $end->sentence($state->locale);

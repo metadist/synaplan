@@ -93,6 +93,7 @@
         "position": "Soru {current} / {total}",
         "next": "İleri",
         "leftToAi": "Yapay zekâya bırakıldı",
+        "byMessage": "Bir mesajla yanıtlandı",
         "failed": "Cevapların gönderilemedi. Tekrar dene.",
         "gone": "Bu soru artık açık değil."
       },

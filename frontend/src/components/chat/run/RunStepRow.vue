@@ -26,7 +26,10 @@
   >
     <li v-for="(pair, at) in step.answers" :key="at" class="break-words">
       {{ pair.question }}
-      <span class="txt-primary">{{ pair.answer ?? t('chat.run.question.leftToAi') }}</span>
+      <span class="txt-primary">{{
+        pair.answer ??
+        t(step.byMessage ? 'chat.run.question.byMessage' : 'chat.run.question.leftToAi')
+      }}</span>
     </li>
   </ul>
 

@@ -7,12 +7,16 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 use App\Entity\Run;
 use App\Message\RunChatUnit;
 use App\Repository\ApprovalRepository;
+use App\Repository\RunRepository;
 use App\Service\Chat\Loop\ChatLoopPrompt;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunAsking;
+use App\Service\Chat\Loop\ChatRunContinuation;
+use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunInvalidAnswers;
+use App\Service\Chat\Loop\ChatRunMessageAnswer;
 use App\Service\Chat\Loop\ChatRunNotAsking;
 use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Chat\Loop\ChatRunReapPolicy;
@@ -266,6 +270,75 @@ final class ChatRunAskTest extends ChatLoopCase
         self::assertNull($parsed[0]['recommended'], 'A recommendation that names no option is dropped.');
         self::assertFalse($parsed[0]['allowText']);
         self::assertTrue($parsed[1]['allowText']);
+    }
+
+    public function testAChatMessageAnswersTheQuestionsAndEndsTheRunWithoutAWord(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO)));
+        $state = $this->open('Find me a hob.');
+        $this->drain();
+
+        $asked = $this->messageAnswer($state->runId, Run::STATUS_WAITING)->take(self::CHAT_ID, self::USER_ID);
+
+        self::assertNotNull($asked);
+        self::assertSame(['budget', 'width'], array_column($asked, 'id'));
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::AnsweredInChat, $stored->end);
+        self::assertSame(ChatRunStatus::Completed, $stored->status);
+        self::assertSame([], $stored->pending);
+        self::assertSame('', ChatRunDelivery::text($stored), 'The run adds no word: the message gets its own answer.');
+        self::assertCount(1, $model->calls, 'The run calls no model again.');
+        self::assertSame([], $this->bus->queued);
+        self::assertSame([ChatRunEvents::RESUMED, ChatRunEvents::ENDED], \array_slice($this->eventNames($state->runId), -2));
+        self::assertNotContains(ChatRunEnd::AnsweredInChat, ChatRunContinuation::ENDS, 'Nothing is left to keep going with.');
+
+        // The card's answers come too late, and a second message finds nothing to close.
+        self::assertNull($this->messageAnswer($state->runId, Run::STATUS_WAITING)->take(self::CHAT_ID, self::USER_ID));
+        $this->expectException(ChatRunNotAsking::class);
+        $this->asking()->answer($state->runId, self::USER_ID, [['id' => 'budget', 'option' => 0]]);
+    }
+
+    public function testAMessageClosesOnlyAWaitingQuestionOfItsOwnChat(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO)));
+        $state = $this->open('Find me a hob.');
+        $this->drain();
+
+        self::assertNull($this->messageAnswer($state->runId, Run::STATUS_COMPLETED)->take(self::CHAT_ID, self::USER_ID), 'A run whose row has ended is not looked at.');
+        self::assertNull($this->messageAnswer($state->runId, Run::STATUS_WAITING)->take(self::CHAT_ID + 1, self::USER_ID), 'A run of another chat stays open.');
+        self::assertNull($this->messageAnswer($state->runId, Run::STATUS_WAITING)->take(self::CHAT_ID, self::STRANGER_ID), 'Another person starts no run here.');
+        self::assertNotNull(ChatRunAsking::open($this->stored($state->runId)));
+    }
+
+    public function testAMessageDoesNotOverrideAnswersTheCardAlreadySent(): void
+    {
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO),
+            ScriptedChatRunModel::says('Done.'),
+        ));
+        $state = $this->open();
+        $this->drain();
+        $this->asking()->answer($state->runId, self::USER_ID, [['id' => 'budget', 'option' => 0], ['id' => 'width', 'text' => '60']]);
+
+        self::assertNull($this->messageAnswer($state->runId, Run::STATUS_WAITING)->take(self::CHAT_ID, self::USER_ID));
+        self::assertNull($this->stored($state->runId)->end, 'The run goes on with the card\'s answers.');
+    }
+
+    /** The rows a person's chat holds: the run under test, in the given status, for its starter only. */
+    private function messageAnswer(string $runId, string $status): ChatRunMessageAnswer
+    {
+        $rows = $this->createStub(RunRepository::class);
+        $rows->method('chatRunsStartedBy')->willReturnCallback(static function (int $userId, int $chatId) use ($runId, $status): array {
+            if (self::USER_ID !== $userId) {
+                return [];
+            }
+            $run = new Run($runId, Run::KIND_CHAT, self::USER_ID, ChatRunRecords::ORIGIN, 'Question', 0);
+            $run->progress($status, null, 0, 0, null, 0);
+
+            return [$run];
+        });
+
+        return new ChatRunMessageAnswer($rows, $this->store, $this->handler, $this->events);
     }
 
     private function asking(): ChatRunAsking

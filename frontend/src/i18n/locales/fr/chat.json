@@ -93,6 +93,7 @@
         "position": "Question {current} sur {total}",
         "next": "Suivant",
         "leftToAi": "Laissé à l'IA",
+        "byMessage": "Répondu par un message",
         "failed": "Vos réponses n'ont pas pu être envoyées. Réessayez.",
         "gone": "Cette question n'est plus ouverte."
       },

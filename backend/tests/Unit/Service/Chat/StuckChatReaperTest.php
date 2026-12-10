@@ -8,6 +8,9 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Loop\ChatRunDelivery;
+use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\StuckChatReaper;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -56,7 +59,7 @@ final class StuckChatReaperTest extends TestCase
         $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturn('The selected model took too long to answer. Please try again or switch to a different model.');
 
-        $reaper = new StuckChatReaper($messages, $files, $em, $translator);
+        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs());
         $result = $reaper->reap(1_700_000_000);
 
         self::assertSame(2, $result['messages']);
@@ -101,6 +104,7 @@ final class StuckChatReaperTest extends TestCase
             $files,
             $em,
             $this->createStub(TranslatorInterface::class),
+            $this->runs(),
         );
 
         self::assertSame(['messages' => 0, 'files' => 0], $reaper->reap(1_700_000_000));
@@ -128,7 +132,7 @@ final class StuckChatReaperTest extends TestCase
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->expects(self::never())->method('trans');
 
-        $reaper = new StuckChatReaper($messages, $files, $em, $translator);
+        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs());
         $result = $reaper->reap(1_700_000_000);
 
         self::assertSame(1, $result['messages']);
@@ -150,8 +154,58 @@ final class StuckChatReaperTest extends TestCase
             $files,
             $em,
             $this->createStub(TranslatorInterface::class),
+            $this->runs(),
         );
 
         self::assertSame(['messages' => 0, 'files' => 0], $reaper->reap());
+    }
+
+    public function testTheAnswerOfARunThatStillWaitsOrWorksIsLeftAlone(): void
+    {
+        $waiting = $this->runRow('run-waiting');
+        $gone = $this->runRow('run-gone');
+        $ended = $this->runRow('run-ended');
+
+        $messages = $this->createStub(MessageRepository::class);
+        $messages->method('findStaleNonTerminal')->willReturn([$waiting, $gone, $ended]);
+        $files = $this->createStub(FileRepository::class);
+        $files->method('findStaleProcessing')->willReturn([]);
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('contains')->willReturn(false);
+        $translator = $this->createStub(TranslatorInterface::class);
+        $translator->method('trans')->willReturn('The selected model took too long to answer.');
+
+        $live = $this->createStub(ChatRunState::class);
+        $live->method('isTerminal')->willReturn(false);
+        $over = $this->createStub(ChatRunState::class);
+        $over->method('isTerminal')->willReturn(true);
+        $runs = $this->createStub(ChatRunStore::class);
+        $runs->method('load')->willReturnMap([['run-waiting', $live], ['run-gone', null], ['run-ended', $over]]);
+
+        $result = (new StuckChatReaper($messages, $files, $em, $translator, $runs))->reap(1_700_000_000);
+
+        self::assertSame(2, $result['messages']);
+        self::assertSame('processing', $waiting->getStatus(), 'A run that waits for its person has no deadline.');
+        self::assertSame('', $waiting->getText());
+        self::assertSame('error', $gone->getStatus(), 'A row whose run is gone is stuck like any other.');
+        self::assertSame('error', $ended->getStatus());
+    }
+
+    private function runRow(string $runId): Message
+    {
+        $row = new Message();
+        $row->setStatus('processing');
+        $row->setDirection('OUT');
+        $row->setText('');
+        $row->setLanguage('en');
+        $row->setUnixTimestamp(1_699_000_000);
+        $row->setMeta(ChatRunDelivery::META, $runId);
+
+        return $row;
+    }
+
+    private function runs(): ChatRunStore
+    {
+        return $this->createStub(ChatRunStore::class);
     }
 }

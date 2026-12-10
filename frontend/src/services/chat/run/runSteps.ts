@@ -46,10 +46,15 @@ export interface RunSummarizedStep {
   seq: number
 }
 
-/** The run asked its person and got these answers; a null answer was left to the run. */
+/**
+ * The run asked its person and got these answers; a null answer was left to
+ * the run. With `byMessage` the person wrote a chat message instead of using
+ * the card, so no question has an answer of its own.
+ */
 export interface RunAskedStep {
   kind: 'asked'
   seq: number
+  byMessage: boolean
   answers: { question: string; answer: string | null }[]
 }
 
@@ -112,7 +117,9 @@ export function stepFrom(
           ? [{ question, answer: typeof answer === 'string' ? answer : null }]
           : []
       })
-      return answers.length === 0 ? null : { kind: 'asked', seq, answers }
+      return answers.length === 0
+        ? null
+        : { kind: 'asked', seq, byMessage: data.by === 'message', answers }
     }
     default:
       return null

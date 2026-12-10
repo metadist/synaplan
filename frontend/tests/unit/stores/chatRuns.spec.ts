@@ -461,7 +461,46 @@ describe('chat runs store', () => {
     expect(card?.trail[card.trail.length - 1]).toEqual({
       kind: 'asked',
       seq: 5,
+      byMessage: false,
       answers: [{ question: 'A?', answer: null }],
     })
+  })
+
+  it('takes the card away when a message is sent and reads how the questions were answered', async () => {
+    vi.useFakeTimers()
+    const runs = useChatRunsStore()
+    runs.ingestStream('local-1', 7, { run_id: RUN, event: 'run.started', chat_id: 7 })
+    runs.ingestStream('local-1', 7, {
+      run_id: RUN,
+      seq: 4,
+      event: 'run.waiting',
+      reason: 'question',
+      questions: [{ id: 'a', text: 'A?', options: ['x'], recommended: null, allowText: true }],
+    })
+    api.fetchChatRunEvents.mockResolvedValue({
+      status: 'completed',
+      events: [
+        {
+          seq: 5,
+          event: 'run.resumed',
+          data: { reason: 'question', by: 'message', answers: [{ question: 'A?', answer: null }] },
+        },
+        { seq: 6, event: 'run.ended', data: { status: 'completed', reason: 'answered_in_chat' } },
+      ],
+    })
+    api.fetchChatRun.mockResolvedValue(view({ status: 'completed', reason: 'answered_in_chat' }))
+
+    runs.messageSent(8)
+    expect(runs.forMessage('local-1', null)?.questions).not.toBeNull()
+
+    runs.messageSent(7)
+    expect(runs.forMessage('local-1', null)?.questions).toBeNull()
+    expect(api.fetchChatRunEvents).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1600)
+    const card = runs.forMessage('local-1', null)
+    expect(card?.status).toBe('completed')
+    expect(card?.trail[card.trail.length - 1]).toMatchObject({ kind: 'asked', byMessage: true })
+    vi.useRealTimers()
   })
 })

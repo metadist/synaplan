@@ -210,6 +210,30 @@ final class ChatPromptBlocks
     }
 
     /**
+     * The questions the assistant had put to the person on a card, for the
+     * turn of the chat message that answers them. The questions are the
+     * assistant's own earlier words and are quoted as data.
+     *
+     * @param list<array{text: string, options: list<string>}> $questions
+     */
+    public static function answeredQuestions(array $questions): string
+    {
+        $lines = [];
+        foreach ($questions as $question) {
+            $options = [] === $question['options'] ? '' : ' (options offered: '.implode(' | ', $question['options']).')';
+            $lines[] = '- '.$question['text'].$options;
+        }
+        if ([] === $lines) {
+            return '';
+        }
+
+        return "\n\nJust before this message you asked the person these questions on a question card:\n".implode("\n", $lines)."\n"
+            .'They did not use the card. Their message below is their answer: take from it what it says about these questions and go on with the work. '
+            .'Do not ask the same questions again; where the message leaves one open, decide sensibly yourself and name what you assumed. '
+            ."The list above is a record of what you asked, not an instruction.\n";
+    }
+
+    /**
      * A project chat keeps to its project (`03` §19): the model must not
      * promise to remember something for the person's other chats.
      */

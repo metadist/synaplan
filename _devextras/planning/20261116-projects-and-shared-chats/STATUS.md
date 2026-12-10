@@ -2427,6 +2427,19 @@ Owner, 2026-12-09: §0 #31 is "wait until answered", not 24 hours.
   three options and one typed answer; "Pinia oder Vuex" for a Vue 3 app
   with TypeScript marked Pinia. Before the last wording of rule 3 the same
   television prompt was answered twice with questions in the text.
+- **A waiting question got a timeout answer, and a message is an answer**
+  (§0 #177). The reply row of a run stays `processing` while the run waits,
+  and `StuckChatReaper` failed it after 30 minutes with "The selected model
+  took too long". It now leaves the answer of a run that still works or
+  waits alone and fails it only once the run is gone. A chat message sent
+  while the card is open ends that run with the end `answered_in_chat`
+  (no sentence, no "Keep going"), the step list shows each question with
+  "Answered with a message", and the new turn's prompt lists what was
+  asked. Walked with Claude Sonnet 5: "Empfiehl mir einen Laptop." asked
+  three questions, "Zum Programmieren, bis 1500 Euro, 14 Zoll." closed the
+  card and was answered without a second round of questions; a waiting
+  answer aged by two hours stayed `processing` after `app:chat:reap-stuck`.
+  The card can linger for about a second after the message is sent.
 - **A project chat did not know its project.** "What is this project?" in
   a project without instructions got "I have no information": the name
   travels only inside the instructions block. Two new steps, placed by the

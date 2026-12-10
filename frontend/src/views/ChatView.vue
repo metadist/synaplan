@@ -3424,6 +3424,7 @@ const streamAIResponse = async (userMessage: string, options?: StreamTurnOptions
     return
   }
 
+  if (!options?.attach) chatRunsStore.messageSent(chatsStore.activeChatId)
   const messageId = historyStore.addStreamingMessage('assistant', provider, modelLabel)
   const canvas = streamCanvasFor(
     messageId,

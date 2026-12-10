@@ -337,6 +337,28 @@ function createRunActions(book: RunBook) {
   return { stop, settle, keepGoing, answer }
 }
 
+/** How long after a message went out its chat's waiting run is read again. */
+const MESSAGE_ANSWER_MS = 1500
+
+/**
+ * A message written while a run of the chat waits with its questions is the
+ * answer to them: the server ends that run. The card leaves at once, and the
+ * run is read again soon, so its steps say how the questions were answered.
+ */
+function createMessageAnswer(book: RunBook, follower: ReturnType<typeof createRunFollower>) {
+  return function messageSent(chatId: number | null): void {
+    if (chatId === null) return
+    for (const card of Object.values(book.cards.value)) {
+      if (card.chatId !== chatId || card.status !== 'waiting_for_you' || !card.questions) continue
+      card.questions = null
+      book.mark(card)
+      const id = card.id
+      follower.unfollow(id)
+      setTimeout(() => follower.follow(id), MESSAGE_ANSWER_MS)
+    }
+  }
+}
+
 /**
  * The chat runs the signed-in person can see: each run with its steps, and
  * the chats in which a run works or waits for them.
@@ -350,6 +372,7 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
   const follower = createRunFollower(book)
   const marks = createMarksWatch(book)
   const actions = createRunActions(book)
+  const messageSent = createMessageAnswer(book, follower)
   const chatLoads = new Map<number, { at: number; pending: Promise<void> }>()
 
   /** Reads the runs of a chat, so its answers get their cards back after a reload. */
@@ -417,6 +440,7 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
     settle: actions.settle,
     keepGoing: actions.keepGoing,
     answer: actions.answer,
+    messageSent,
     loadMarks: marks.loadMarks,
     watchMarks: marks.watchMarks,
     reset,

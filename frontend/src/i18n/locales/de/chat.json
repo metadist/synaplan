@@ -88,6 +88,7 @@
         "position": "Frage {current} von {total}",
         "next": "Weiter",
         "leftToAi": "Der KI überlassen",
+        "byMessage": "Mit einer Nachricht beantwortet",
         "failed": "Deine Antworten konnten nicht gesendet werden. Versuche es erneut.",
         "gone": "Diese Frage ist nicht mehr offen."
       },
