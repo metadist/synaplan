@@ -490,25 +490,9 @@ final class ApiKeyScope
      */
     private static function prefixScopes(string $path, string $method): array
     {
-        if (self::matchesPrefix($path, '/v1/audio/transcriptions')) {
-            return [self::AUDIO_TRANSCRIBE, self::DESKTOP_MESSAGES];
-        }
-
-        if (self::matchesPrefix($path, '/v1/free')) {
-            return [self::FREEAPI];
-        }
-
-        // Both scopes: a list of only `freeapi` would lock desktop keys out.
-        if (\in_array($path, self::FREEAPI_GATEWAY_PATHS, true)) {
-            return [self::API, self::FREEAPI, self::DESKTOP_MESSAGES];
-        }
-
-        if (\in_array($path, self::API_GATEWAY_PATHS, true)) {
-            return [self::API, self::DESKTOP_MESSAGES];
-        }
-
-        if ('/v1' === $path || str_starts_with($path, '/v1/')) {
-            return [self::DESKTOP_MESSAGES];
+        $gateway = self::gatewayScopes($path);
+        if (null !== $gateway) {
+            return $gateway;
         }
 
         if ('/mcp' === $path || str_starts_with($path, '/mcp')) {
@@ -610,6 +594,38 @@ final class ApiKeyScope
 
         if ('GET' === strtoupper($method) && 1 === preg_match('#^/api/v1/media/video/jobs/[a-f0-9]{32}$#', $path)) {
             return [self::PLATFORM_CHAT];
+        }
+
+        return null;
+    }
+
+    /**
+     * The `/v1` gateway: OpenAI and Anthropic compatible routes, the Demo
+     * gateway and the desktop routes. Null for any other path.
+     *
+     * @return list<string>|null
+     */
+    private static function gatewayScopes(string $path): ?array
+    {
+        if (self::matchesPrefix($path, '/v1/audio/transcriptions')) {
+            return [self::AUDIO_TRANSCRIBE, self::DESKTOP_MESSAGES];
+        }
+
+        if (self::matchesPrefix($path, '/v1/free')) {
+            return [self::FREEAPI];
+        }
+
+        // Both scopes: a list of only `freeapi` would lock desktop keys out.
+        if (\in_array($path, self::FREEAPI_GATEWAY_PATHS, true)) {
+            return [self::API, self::FREEAPI, self::DESKTOP_MESSAGES];
+        }
+
+        if (\in_array($path, self::API_GATEWAY_PATHS, true)) {
+            return [self::API, self::DESKTOP_MESSAGES];
+        }
+
+        if ('/v1' === $path || str_starts_with($path, '/v1/')) {
+            return [self::DESKTOP_MESSAGES];
         }
 
         return null;
