@@ -38,7 +38,8 @@ to them.
 | Loop first | plan | — | Owner, 2026-12-09: lane B before PJ53; PJ76–PJ79 are new. See "2026-12-09 — The loop comes first" below. |
 | No "Answer now" on the loop | plan | — | Owner, 2026-12-09: §0 #171. PJ8 is three pull requests (run API, card, "Keep going"); J-PJ-4 is the circling wrap-up since #170. |
 | "Keep going" (PJ8 part 3) | merged | #3609 | Owner, 2026-12-09: §0 #172. One fresh start in the run, then the button; `POST /api/v1/runs` with `continueFrom`. See "2026-12-09 — An ended answer can keep going" below. |
-| PJ9 | in review | — | The chat asks you: `ask_user`, `POST /api/v1/runs/{id}/answer`, the question card. §0 #31: no deadline (owner, 2026-12-09). See "2026-12-09 — PJ9" below. |
+| PJ9 | in review | #3622 | The chat asks you: `ask_user`, `POST /api/v1/runs/{id}/answer`, the question card. §0 #31: no deadline (owner, 2026-12-09). See "2026-12-09 — PJ9" below. |
+| PJ81, PJ82 | plan | — | Owner, 2026-12-10: a project chat always knows its project (§0 #173), then the project brief (§0 #174), right after PJ9 and before PJ76. See "2026-12-10" below. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
@@ -2397,6 +2398,30 @@ Owner, 2026-12-09: §0 #31 is "wait until answered", not 24 hours.
     question stays open above it until it is answered or left to the AI.
     Steering a run with a new message is a later step.
   - A waiting run has no Stop in the composer; "You decide" ends the wait.
-  - The model asks in text unless it sees a reason for the card; the tool's
-    description is the only nudge, the loop prompt is unchanged.
+  - Closed on 2026-12-10: the model asked in text unless told to use the
+    card. Rule 3 of `tools:chat_loop` now sends every question back
+    through `ask_user`; see "2026-12-10" below.
 
+## 2026-12-10 — After the owner's first walk of PJ9
+
+- **No bubble before the first word (§0 #175).** While a run works or
+  waits, the chat shows its steps and no bubble under them; an approval
+  keeps the bubble, its card stands in it. In the pull request of PJ9.
+- **The card without being told.** The owner: nobody writes "use
+  ask_user". Rule 3 of `tools:chat_loop` and the tool's description now
+  say that a question back goes through the card and never into the text.
+  Walked: "Empfiehl mir einen Laptop." brings the card with four
+  questions; "explain what an induction hob is" is answered at once; a hob
+  search whose budget and width the memory already held asked nothing.
+- **A project chat did not know its project.** "What is this project?" in
+  a project without instructions got "I have no information": the name
+  travels only inside the instructions block. Two new steps, placed by the
+  owner right after PJ9: PJ81 (name, files, latest chats in every project
+  turn, as marked data; §0 #173) and PJ82 (the brief the AI keeps; §0
+  #174, storage and write rule still to ask).
+- **Seen on the walk, no change.** A model of a provider that is not on
+  the loop yet (Gemini) still gets the research card with "Answer now":
+  that is the classic path until PJ76. A dev server that was running
+  while the branch was checked out served the old frontend and showed
+  "Waiting for you" without the card: the API carried the questions, the
+  served `runCard.ts` was the old one.
