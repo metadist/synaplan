@@ -7,6 +7,7 @@ namespace App\Tests\AI\Provider;
 use App\AI\Exception\ProviderException;
 use App\AI\Provider\HuggingFaceProvider;
 use App\AI\StructuredOutput\StructuredOutputSchema;
+use App\Model\ModelCatalog;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -146,6 +147,45 @@ class HuggingFaceProviderTest extends TestCase
     {
         $this->expectExceptionMessageContains('HUGGINGFACE_API_KEY');
         $this->makeProvider(apiKey: null)->compareImages('a.png', 'b.png');
+    }
+
+    /**
+     * The fallback is spelled out in the provider, so the retirement registry
+     * cannot see it. It has to be a model the catalog still offers for image
+     * analysis, or the request goes to a model without a price row.
+     */
+    public function testExplainImageWithoutAModelUsesALiveCatalogVisionRow(): void
+    {
+        $uploadDir = sys_get_temp_dir().'/hf-vision-'.bin2hex(random_bytes(4));
+        mkdir($uploadDir);
+        file_put_contents($uploadDir.'/pixel.png', "\x89PNG\r\n\x1a\n");
+
+        $captured = [];
+        $client = new MockHttpClient(function (string $method, string $url, array $opts) use (&$captured): MockResponse {
+            $captured = json_decode($opts['body'], true);
+
+            return new MockResponse(
+                json_encode(['choices' => [['message' => ['content' => 'a pixel']]]]),
+                ['response_headers' => ['content-type' => 'application/json']],
+            );
+        });
+
+        try {
+            $provider = new HuggingFaceProvider($client, new NullLogger(), self::API_KEY, $uploadDir);
+            $provider->explainImage('pixel.png');
+        } finally {
+            unlink($uploadDir.'/pixel.png');
+            rmdir($uploadDir);
+        }
+
+        $liveVisionIds = [];
+        foreach (ModelCatalog::all() as $row) {
+            if ('HuggingFace' === $row['service'] && 'pic2text' === $row['tag'] && 1 === $row['active']) {
+                $liveVisionIds[] = $row['providerId'];
+            }
+        }
+
+        $this->assertContains($captured['model'] ?? null, $liveVisionIds);
     }
 
     public function testCreateVariationsAlwaysThrows(): void
