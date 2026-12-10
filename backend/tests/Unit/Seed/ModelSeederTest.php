@@ -487,6 +487,57 @@ final class ModelSeederTest extends TestCase
         $this->assertSame(1, $result->preserved);
     }
 
+    /**
+     * The first release that added models under another id wrote no mark.
+     * Such a row is marked on the next run and kept, with its id and whatever
+     * an administrator set on it; the model is not added a second time.
+     */
+    public function testAModelAddedBeforeMarksExistedIsMarkedAndKept(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $existing = $this->seedExistingFromCatalog([$target['id'] => $this->handAddedModel($target['id'])]);
+        $existing[] = $this->stampFingerprint(array_merge($target, ['id' => 4711]));
+        $statements = [];
+        $connection = $this->createMock(Connection::class);
+        $connection->method('fetchAllAssociative')->willReturn(array_map([$this, 'toDbRow'], $existing));
+        $connection->expects($this->once())->method('executeStatement')
+            ->willReturnCallback(static function (string $sql, array $params = []) use (&$statements): int {
+                $statements[] = [$sql, $params];
+
+                return 1;
+            });
+
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame(0, $result->inserted);
+        $this->assertSame(count(ModelCatalog::all()), $result->skipped);
+        $this->assertStringContainsString('JSON_SET', $statements[0][0]);
+        $this->assertSame(['path' => '$.'.ModelCatalog::ORIGIN_KEY, 'entry' => $target['id'], 'id' => 4711], $statements[0][1]);
+    }
+
+    /**
+     * A row at the catalog's id that is the catalog's wins over a marked copy
+     * elsewhere, as it does for every key lookup.
+     */
+    public function testTheRowAtTheCatalogsIdWinsOverAMarkedCopy(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $existing = $this->seedExistingFromCatalog([$target['id'] => $this->stampFingerprint(array_merge($target, ['priceIn' => 999.99]))]);
+        $existing[] = $this->seededUnder(4711, $target);
+        $writes = [];
+        $connection = $this->buildConnection(
+            existing: $existing,
+            expectedWrites: 1,
+            onWrite: static function (array $params) use (&$writes): void {
+                $writes[] = $params;
+            },
+        );
+
+        (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame($target['id'], $writes[0][0], 'the catalog change goes to the row keys resolve to');
+    }
+
     public function testAModelAddedUnderAnotherIdIsMarkedWithItsCatalogEntry(): void
     {
         $target = ModelCatalog::all()[0];

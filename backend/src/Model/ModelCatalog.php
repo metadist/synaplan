@@ -1179,7 +1179,9 @@ class ModelCatalog
      *   1. The row at the catalog's id has no mark, and it is the same model
      *      or carries a fingerprint (only the seeder writes one, so the row
      *      was seeded from this entry and perhaps edited since) → that id.
-     *   2. A row under another id is marked as this entry → its id.
+     *   2. A row under another id is marked as this entry → its id. A row
+     *      added there before marks existed (fingerprint, no mark, the same
+     *      model) counts until the next seed run marks it.
      *   3. The catalog's id is free → that id (the model is not seeded yet
      *      and will land there).
      *   4. Another model holds the id → null.
@@ -1208,15 +1210,57 @@ class ModelCatalog
             return $id;
         }
 
-        $elsewhere = $connection->fetchFirstColumn(
-            'SELECT BID FROM BMODELS WHERE JSON_VALUE(BJSON, :origin) = :entry AND BID <> :id ORDER BY BID LIMIT 1',
-            ['origin' => '$.'.self::ORIGIN_KEY, 'entry' => (string) $id, 'id' => $id],
-        );
-        if ([] !== $elsewhere) {
-            return (int) $elsewhere[0];
+        $elsewhere = self::markedId($connection, $id) ?? self::unmarkedIdElsewhere($connection, $model);
+        if (null !== $elsewhere) {
+            return $elsewhere;
         }
 
         return false === $held ? $id : null;
+    }
+
+    /**
+     * The row under another id that is marked as a catalog entry.
+     */
+    private static function markedId(Connection $connection, int $entry): ?int
+    {
+        $ids = $connection->fetchFirstColumn(
+            'SELECT BID FROM BMODELS WHERE JSON_VALUE(BJSON, :origin) = :entry AND BID <> :id ORDER BY BID LIMIT 1',
+            ['origin' => '$.'.self::ORIGIN_KEY, 'entry' => (string) $entry, 'id' => $entry],
+        );
+
+        return [] === $ids ? null : (int) $ids[0];
+    }
+
+    /**
+     * A row the seeder added under another id before marks existed: it has a
+     * fingerprint, no mark, and it is the same model. The next seed run marks
+     * it ({@see \App\Seed\ModelSeeder}); until then this keeps its key
+     * resolving. Rows that sit on a catalog entry's own id are that entry's.
+     *
+     * @param array<string, mixed> $model a catalog row
+     */
+    private static function unmarkedIdElsewhere(Connection $connection, array $model): ?int
+    {
+        $rows = $connection->fetchAllAssociative(
+            'SELECT BID, BSERVICE FROM BMODELS WHERE BPROVID = :providerId AND BTAG = :tag AND BID <> :id'
+            .' AND JSON_EXISTS(BJSON, :fingerprint) AND NOT JSON_EXISTS(BJSON, :origin) ORDER BY BID',
+            [
+                'providerId' => (string) $model['providerId'],
+                'tag' => (string) $model['tag'],
+                'id' => (int) $model['id'],
+                'fingerprint' => '$.'.self::FINGERPRINT_KEY,
+                'origin' => '$.'.self::ORIGIN_KEY,
+            ],
+        );
+        $service = self::normalizeProvider((string) $model['service']);
+        $catalogIds = array_flip(array_column(self::rows(), 'id'));
+        foreach ($rows as $row) {
+            if (!isset($catalogIds[(int) $row['BID']]) && self::normalizeProvider((string) $row['BSERVICE']) === $service) {
+                return (int) $row['BID'];
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1251,8 +1295,8 @@ class ModelCatalog
 
     /**
      * {@see localId()} for a catalog entry named by the id the catalog gives
-     * it. An id the catalog does not list (a row dropped from the catalog)
-     * can only be the row with that id.
+     * it. For an id the catalog no longer lists, the row marked with it, else
+     * the row with that id.
      */
     public static function localIdOfEntry(Connection $connection, int $catalogId): ?int
     {
@@ -1262,7 +1306,9 @@ class ModelCatalog
             }
         }
 
-        return $catalogId;
+        // The catalog no longer lists the entry, but a row may still be
+        // marked with it.
+        return self::markedId($connection, $catalogId) ?? $catalogId;
     }
 
     /**

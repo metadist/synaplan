@@ -147,6 +147,42 @@ final class CatalogModelIdentityTest extends KernelTestCase
         self::assertSame(1, $this->activeAt($entry), 'the hand-added model on the retired entry\'s id is not retired');
     }
 
+    /**
+     * The state the first release left: the model under another id, with a
+     * fingerprint and no mark.
+     */
+    public function testAModelAddedBeforeMarksExistedKeepsItsKeyAndIsMarkedByTheNextSeed(): void
+    {
+        $this->putAHandAddedModelOnTheCatalogsId();
+        $this->seed();
+        $id = (int) $this->models->findIdByCatalogKey(self::KEY);
+        $this->connection->executeStatement('UPDATE BMODELS SET BJSON = JSON_REMOVE(BJSON, ?) WHERE BID = ?', ['$.'.ModelCatalog::ORIGIN_KEY, $id]);
+        $this->models->reset();
+
+        self::assertSame($id, $this->models->findIdByCatalogKey(self::KEY), 'the key resolves before the next seed');
+
+        $result = $this->seed();
+
+        self::assertSame(0, $result->inserted, 'no second copy');
+        self::assertSame($id, $this->models->findIdByCatalogKey(self::KEY));
+        self::assertSame(
+            (string) $this->catalogRow['id'],
+            (string) $this->connection->fetchOne('SELECT JSON_VALUE(BJSON, ?) FROM BMODELS WHERE BID = ?', ['$.'.ModelCatalog::ORIGIN_KEY, $id]),
+        );
+    }
+
+    public function testAnEntryTheCatalogNoLongerListsIsFoundByItsMark(): void
+    {
+        $this->putAHandAddedModelOnTheCatalogsId();
+        $this->seed();
+        $id = (int) $this->models->findIdByCatalogKey(self::KEY);
+        $gone = 987654;
+        $this->connection->executeStatement('UPDATE BMODELS SET BJSON = JSON_SET(BJSON, ?, ?) WHERE BID = ?', ['$.'.ModelCatalog::ORIGIN_KEY, $gone, $id]);
+
+        self::assertSame($id, ModelCatalog::localIdOfEntry($this->connection, $gone));
+        self::assertSame(987655, ModelCatalog::localIdOfEntry($this->connection, 987655), 'no mark: the row with that id, as before');
+    }
+
     public function testDisableAndEnableReachTheModelAndNotTheHolderOfItsId(): void
     {
         $this->putAHandAddedModelOnTheCatalogsId();

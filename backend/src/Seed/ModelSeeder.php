@@ -170,6 +170,7 @@ final readonly class ModelSeeder implements SeederInterface
             }
         }
 
+        $existing = $this->markRowsAddedBeforeMarks($existing);
         $entries = $this->idsByEntry($existing);
         $notes = [];
         $waiting = [];
@@ -208,12 +209,13 @@ final readonly class ModelSeeder implements SeederInterface
 
     /**
      * The row a catalog entry is reconciled against, and the id it is
-     * written under. The same rule as {@see ModelCatalog::localId()}:
+     * written under. The same rule, in the same order, as
+     * {@see ModelCatalog::localId()}:
      *
-     *   1. A row marked as this entry: an earlier run added it under another
-     *      id because the catalog's id was taken.
-     *   2. The unmarked row at the catalog's id, when it is the same model or
+     *   1. The unmarked row at the catalog's id, when it is the same model or
      *      carries a fingerprint.
+     *   2. A row marked as this entry: an earlier run added it under another
+     *      id because the catalog's id was taken.
      *   3. The catalog's id is free: insert there.
      *   4. Another model holds the id (a row made at runtime, or a row marked
      *      as another entry): insert under the next free id (`'id' => null`).
@@ -229,24 +231,22 @@ final readonly class ModelSeeder implements SeederInterface
         $entry = (int) $catalog['id'];
         $catalog['catalogId'] = $entry;
 
+        $atId = $existing[$entry] ?? null;
+        if (null !== $atId && ModelCatalog::holdsEntry($catalog, $atId)) {
+            return [$catalog, $atId];
+        }
+
         $marked = $entries[$entry] ?? null;
         if (null !== $marked) {
             return [array_merge($catalog, ['id' => $marked]), $existing[$marked]];
         }
 
-        $atId = $existing[$entry] ?? null;
-        if (null === $atId) {
-            return [$catalog, null];
-        }
-
-        return ModelCatalog::holdsEntry($catalog, $atId)
-            ? [$catalog, $atId]
-            : [array_merge($catalog, ['id' => null]), null];
+        return null === $atId ? [$catalog, null] : [array_merge($catalog, ['id' => null]), null];
     }
 
     /**
-     * Where each marked catalog entry sits: entry => BID. The row at the
-     * entry's own id wins over a copy elsewhere, then the lowest id.
+     * Where each marked catalog entry sits under another id: entry => the
+     * lowest such BID.
      *
      * @param array<int, array<string, mixed>> $existing indexed by BID
      *
@@ -257,13 +257,59 @@ final readonly class ModelSeeder implements SeederInterface
         $ids = [];
         foreach ($existing as $id => $row) {
             $entry = ModelCatalog::origin($row);
-            if (null === $entry || ($ids[$entry] ?? null) === $entry) {
-                continue;
+            if (null !== $entry && $entry !== $id) {
+                $ids[$entry] = min($ids[$entry] ?? $id, $id);
             }
-            $ids[$entry] = $id === $entry ? $id : min($ids[$entry] ?? $id, $id);
         }
 
         return $ids;
+    }
+
+    /**
+     * Marks the rows an earlier release added under another id without a
+     * mark: fingerprint, no mark, the same model as a catalog entry whose own
+     * id holds another model, and not on any catalog entry's id. Without the
+     * mark the entry would be added a second time. Returns the rows as they
+     * are after the marks.
+     *
+     * @param array<int, array<string, mixed>> $existing indexed by BID
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function markRowsAddedBeforeMarks(array $existing): array
+    {
+        $catalog = [];
+        foreach (ModelCatalog::all() as $row) {
+            $catalog[(int) $row['id']] = $row;
+        }
+
+        $unmarked = [];
+        foreach ($existing as $id => $row) {
+            if (!isset($catalog[$id]) && null === ModelCatalog::origin($row) && is_string($row['json'][ModelCatalog::FINGERPRINT_KEY] ?? null)) {
+                $identity = ModelCatalog::identity($row);
+                $unmarked[$identity] = min($unmarked[$identity] ?? $id, $id);
+            }
+        }
+        if ([] === $unmarked) {
+            return $existing;
+        }
+
+        $marked = $this->idsByEntry($existing);
+        foreach ($catalog as $entry => $row) {
+            $id = $unmarked[ModelCatalog::identity($row)] ?? null;
+            $atId = $existing[$entry] ?? null;
+            if (null === $id || isset($marked[$entry]) || null === $atId || ModelCatalog::holdsEntry($row, $atId)) {
+                continue;
+            }
+
+            $this->connection->executeStatement(
+                'UPDATE BMODELS SET BJSON = JSON_SET(BJSON, :path, :entry) WHERE BID = :id',
+                ['path' => '$.'.ModelCatalog::ORIGIN_KEY, 'entry' => $entry, 'id' => $id],
+            );
+            $existing[$id]['json'][ModelCatalog::ORIGIN_KEY] = $entry;
+        }
+
+        return $existing;
     }
 
     /**
