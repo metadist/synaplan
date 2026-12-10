@@ -17,6 +17,9 @@ namespace App\AI\Messages;
  */
 final class MessagesEventEmitter
 {
+    /** Event name and `type` of an activity event. Not an Anthropic event. */
+    public const ACTIVITY_EVENT = 'synaplan_activity';
+
     private bool $messageStarted = false;
     private int $nextBlockIndex = 0;
     /** @var array<int, int> upstream index → client index for the current turn */
@@ -37,9 +40,11 @@ final class MessagesEventEmitter
 
     /**
      * @param EmitFn $emit
+     * @param bool   $activity the client asked for `synaplan_activity` events
      */
     public function __construct(
         private readonly mixed $emit,
+        private readonly bool $activity = false,
     ) {
     }
 
@@ -127,6 +132,36 @@ final class MessagesEventEmitter
         }
 
         $this->emitEvent('ping', ['type' => 'ping']);
+    }
+
+    /**
+     * Tell a client that asked for it that Synaplan starts or has ended a
+     * tool call of its own. The event stands between two content blocks,
+     * carries no block index, and is no part of the message.
+     *
+     * Nothing is written for a client that did not ask: its stream stays the
+     * one an Anthropic client expects. Nothing is written before the message
+     * opened or after it closed either.
+     *
+     * @param string      $tool   the name a client is told ({@see Tools\GatewayToolActivity})
+     * @param string      $phase  `start` or `end`
+     * @param string|null $detail on `start`: what the call is about
+     * @param bool|null   $ok     on `end`: true only when the tool ran and returned a result
+     */
+    public function emitActivity(string $tool, string $phase, ?string $detail = null, ?bool $ok = null): void
+    {
+        if (!$this->activity || !$this->messageStarted || $this->closed) {
+            return;
+        }
+
+        $data = ['type' => self::ACTIVITY_EVENT, 'tool' => $tool, 'phase' => $phase];
+        if (null !== $detail && '' !== $detail) {
+            $data['detail'] = $detail;
+        }
+        if (null !== $ok) {
+            $data['ok'] = $ok;
+        }
+        $this->emitEvent(self::ACTIVITY_EVENT, $data);
     }
 
     /**

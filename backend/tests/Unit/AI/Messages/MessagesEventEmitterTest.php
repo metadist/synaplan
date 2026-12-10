@@ -291,6 +291,117 @@ final class MessagesEventEmitterTest extends TestCase
         $this->assertSame(['message_start', 'content_block_start', 'message_stop'], $types);
     }
 
+    public function testActivityIsNotWrittenForAClientThatDidNotAsk(): void
+    {
+        $events = [];
+        $emitter = new MessagesEventEmitter(static function (array $chunk) use (&$events): void {
+            $events[] = $chunk;
+        });
+
+        $emitter->relay('message_start', ['type' => 'message_start', 'message' => ['id' => 'm1']], isFinalTurn: false);
+        $emitter->emitActivity('web_search', 'start', detail: 'current Node LTS');
+        $emitter->emitActivity('web_search', 'end', ok: true);
+
+        $this->assertSame(['message_start'], array_column($events, 'event'));
+    }
+
+    public function testActivityEventsSayWhatStartedAndHowItEnded(): void
+    {
+        $events = [];
+        $emitter = new MessagesEventEmitter(static function (array $chunk) use (&$events): void {
+            $events[] = $chunk;
+        }, activity: true);
+
+        $emitter->relay('message_start', ['type' => 'message_start', 'message' => ['id' => 'm1']], isFinalTurn: false);
+        $emitter->emitActivity('web_search', 'start', detail: 'current Node LTS');
+        $emitter->emitActivity('web_search', 'end', ok: false);
+        $emitter->emitActivity('tool', 'start');
+        $emitter->emitActivity('tool', 'start', detail: '');
+        $emitter->emitActivity('tool', 'end', ok: true);
+
+        $this->assertSame([
+            ['event' => 'synaplan_activity', 'data' => ['type' => 'synaplan_activity', 'tool' => 'web_search', 'phase' => 'start', 'detail' => 'current Node LTS']],
+            ['event' => 'synaplan_activity', 'data' => ['type' => 'synaplan_activity', 'tool' => 'web_search', 'phase' => 'end', 'ok' => false]],
+            ['event' => 'synaplan_activity', 'data' => ['type' => 'synaplan_activity', 'tool' => 'tool', 'phase' => 'start']],
+            ['event' => 'synaplan_activity', 'data' => ['type' => 'synaplan_activity', 'tool' => 'tool', 'phase' => 'start']],
+            ['event' => 'synaplan_activity', 'data' => ['type' => 'synaplan_activity', 'tool' => 'tool', 'phase' => 'end', 'ok' => true]],
+        ], \array_slice($events, 1));
+    }
+
+    public function testActivityIsNotWrittenBeforeTheMessageOpensOrAfterItClosed(): void
+    {
+        $events = [];
+        $emitter = new MessagesEventEmitter(static function (array $chunk) use (&$events): void {
+            $events[] = $chunk;
+        }, activity: true);
+
+        $emitter->emitActivity('web_search', 'start', detail: 'too early');
+        $this->assertSame([], $events);
+
+        $emitter->relay('message_start', ['type' => 'message_start', 'message' => ['id' => 'm1']], isFinalTurn: true);
+        $emitter->relay('message_delta', ['type' => 'message_delta', 'delta' => ['stop_reason' => 'end_turn']], isFinalTurn: true);
+        $emitter->relay('message_stop', ['type' => 'message_stop'], isFinalTurn: true);
+        $emitter->emitActivity('web_search', 'end', ok: true);
+
+        $this->assertSame(['message_start', 'message_delta', 'message_stop'], array_column($events, 'event'));
+    }
+
+    public function testActivityLeavesTheBlocksAndTheirNumbersAlone(): void
+    {
+        $plain = $this->twoTurnsWithAToolRound(activity: false);
+        $told = $this->twoTurnsWithAToolRound(activity: true);
+
+        $this->assertNotContains('synaplan_activity', array_column($plain, 'event'));
+        $this->assertSame(2, \count(array_filter($told, static fn (array $e): bool => 'synaplan_activity' === $e['event'])));
+        $this->assertSame(
+            $plain,
+            array_values(array_filter($told, static fn (array $e): bool => 'synaplan_activity' !== $e['event'])),
+        );
+        foreach ($told as $event) {
+            if ('synaplan_activity' === $event['event']) {
+                $this->assertArrayNotHasKey('index', $event['data']);
+            }
+        }
+    }
+
+    /**
+     * A first turn with a line of text and a hidden tool call, the call, then
+     * the answer. The activity calls are made either way.
+     *
+     * @return list<array{event: string, data: array<string, mixed>}>
+     */
+    private function twoTurnsWithAToolRound(bool $activity): array
+    {
+        $events = [];
+        $emitter = new MessagesEventEmitter(static function (array $chunk) use (&$events): void {
+            $events[] = $chunk;
+        }, $activity);
+        $hidden = ['web_search'];
+
+        $emitter->relay('message_start', ['type' => 'message_start', 'message' => ['id' => 'm1']], isFinalTurn: false, suppressToolNames: $hidden);
+        $emitter->relay('content_block_start', ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']], isFinalTurn: false, suppressToolNames: $hidden);
+        $emitter->relay('content_block_delta', ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'Let me look.']], isFinalTurn: false, suppressToolNames: $hidden);
+        $emitter->relay('content_block_stop', ['type' => 'content_block_stop', 'index' => 0], isFinalTurn: false, suppressToolNames: $hidden);
+        $emitter->relay('content_block_start', ['type' => 'content_block_start', 'index' => 1, 'content_block' => ['type' => 'tool_use', 'id' => 't1', 'name' => 'web_search', 'input' => []]], isFinalTurn: false, suppressToolNames: $hidden);
+        $emitter->relay('content_block_stop', ['type' => 'content_block_stop', 'index' => 1], isFinalTurn: false, suppressToolNames: $hidden);
+        $emitter->relay('message_delta', ['type' => 'message_delta', 'delta' => ['stop_reason' => 'tool_use']], isFinalTurn: false, suppressToolNames: $hidden);
+        $emitter->relay('message_stop', ['type' => 'message_stop'], isFinalTurn: false, suppressToolNames: $hidden);
+
+        $emitter->emitActivity('web_search', 'start', detail: 'current Node LTS');
+        $emitter->emitPing();
+        $emitter->emitActivity('web_search', 'end', ok: true);
+
+        $emitter->resetTurnMapping();
+        $emitter->relay('message_start', ['type' => 'message_start', 'message' => ['id' => 'm2']], isFinalTurn: true);
+        $emitter->relay('content_block_start', ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']], isFinalTurn: true);
+        $emitter->relay('content_block_delta', ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'Node.js 24.']], isFinalTurn: true);
+        $emitter->relay('content_block_stop', ['type' => 'content_block_stop', 'index' => 0], isFinalTurn: true);
+        $emitter->relay('message_delta', ['type' => 'message_delta', 'delta' => ['stop_reason' => 'end_turn']], isFinalTurn: true);
+        $emitter->relay('message_stop', ['type' => 'message_stop'], isFinalTurn: true);
+
+        return $events;
+    }
+
     public function testEmitPing(): void
     {
         $events = [];
