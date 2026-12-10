@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Service\Desktop\DesktopGeneratedMediaService;
 use App\Service\Exception\NoModelAvailableException;
 use App\Service\Exception\RateLimitExceededException;
+use App\Service\Iam\Policy\ModelNotAllowedException;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -57,6 +58,7 @@ final class DesktopMediaController extends AbstractController
     #[OA\Response(response: 400, description: 'Invalid prompt, type, or model')]
     #[OA\Response(response: 401, description: 'Authentication required')]
     #[OA\Response(response: 422, description: 'Model not available')]
+    #[OA\Response(response: 403, description: 'The group allow-list does not contain the model')]
     #[OA\Response(response: 429, description: 'Rate limit exceeded')]
     public function generate(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
@@ -75,6 +77,8 @@ final class DesktopMediaController extends AbstractController
 
         try {
             return new JsonResponse($this->media->generate($user, $prompt, $type, $model));
+        } catch (ModelNotAllowedException $e) {
+            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
         } catch (\InvalidArgumentException $e) {
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         } catch (RateLimitExceededException $e) {
@@ -122,6 +126,7 @@ final class DesktopMediaController extends AbstractController
     #[OA\Response(response: 400, description: 'Invalid text, model, or language, or the text has nothing to speak')]
     #[OA\Response(response: 401, description: 'Authentication required')]
     #[OA\Response(response: 422, description: 'Model not available')]
+    #[OA\Response(response: 403, description: 'The group allow-list does not contain the model')]
     #[OA\Response(response: 429, description: 'Rate limit exceeded')]
     public function speech(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
@@ -148,6 +153,8 @@ final class DesktopMediaController extends AbstractController
 
         try {
             return new JsonResponse($this->media->speak($user, $text, $model, $language));
+        } catch (ModelNotAllowedException $e) {
+            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
         } catch (\InvalidArgumentException $e) {
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         } catch (RateLimitExceededException $e) {

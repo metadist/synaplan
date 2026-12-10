@@ -20,8 +20,8 @@ D3, D4, D6, D7, D8 are open.
 
 | Step | Class | State |
 | ---- | ----- | ----- |
-| PA1 | backend-only, migration | in review — branch `fix/least-privilege-api-keys` |
-| PA2 | backend-only | not started |
+| PA1 | backend-only, migration | merged (#3642), legacy-key route log (#3652) |
+| PA2 | backend-only | in review — branch `fix/api-model-policy` |
 | PA3 | backend-only | not started |
 | PA4 | backend-only | not started |
 | PA5 | backend-only | not started |

@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Repository\ModelRepository;
 use App\Service\Exception\NoModelAvailableException;
 use App\Service\Exception\RateLimitExceededException;
+use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\Media\MediaGenerationServiceInterface;
 use App\Service\Media\TtsTextSanitizer;
 use App\Service\RateLimitService;
@@ -19,10 +20,13 @@ use Doctrine\ORM\EntityManagerInterface;
 /**
  * Desktop machine API for generated media. Resolves a catalog key to a BID so
  * the project's IMAGE / VIDEO / SPEAK binding is what actually runs — never
- * a silent account default.
+ * a silent account default. The model must be active, made for that media
+ * and in the caller's group allow-list.
  */
 final readonly class DesktopGeneratedMediaService
 {
+    private const SPEECH_TAG = 'text2sound';
+
     public function __construct(
         private MediaGenerationServiceInterface $media,
         private AiFacade $aiFacade,
@@ -30,6 +34,7 @@ final readonly class DesktopGeneratedMediaService
         private EntityManagerInterface $em,
         private string $uploadDir,
         private ModelRepository $models,
+        private ModelAllowListGuard $allowList,
     ) {
     }
 
@@ -63,9 +68,10 @@ final readonly class DesktopGeneratedMediaService
 
         $modelId = $this->requireModelId($catalogKey);
         $model = $this->em->getRepository(Model::class)->find($modelId);
-        if (!$model instanceof Model) {
-            throw new NoModelAvailableException('Model not found: '.$modelId);
+        if (!$model instanceof Model || 1 !== $model->getActive() || self::SPEECH_TAG !== strtolower($model->getTag())) {
+            throw new NoModelAvailableException(sprintf('The model %s is not available for speech.', trim($catalogKey)));
         }
+        $this->allowList->assertAllowed((int) $user->getId(), $model, trim($catalogKey), 'TEXT2SOUND');
 
         $ttsLanguage = is_string($language) && '' !== trim($language)
             ? trim($language)

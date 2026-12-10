@@ -12,8 +12,10 @@ use App\Service\Exception\NoModelAvailableException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\File\UserUploadPathBuilder;
 use App\Service\Media\MediaGenerationService;
+use App\Service\Media\MediaModelGate;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
+use App\Tests\Support\OpenAiGatewayDoubles;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -23,6 +25,8 @@ use Psr\Log\NullLogger;
 
 class MediaGenerationServiceTest extends TestCase
 {
+    use OpenAiGatewayDoubles;
+
     private AiFacade&MockObject $aiFacade;
     private ModelConfigService&MockObject $modelConfigService;
     private RateLimitService&MockObject $rateLimitService;
@@ -52,6 +56,7 @@ class MediaGenerationServiceTest extends TestCase
             new NullLogger(),
             $this->cache,
             new \Symfony\Component\HttpClient\MockHttpClient(),
+            new MediaModelGate($this->openAllowList()),
             $this->uploadDir,
         );
     }
@@ -92,6 +97,8 @@ class MediaGenerationServiceTest extends TestCase
         $model->method('getProviderId')->willReturn($providerId);
         $model->method('getName')->willReturn($name);
         $model->method('getJson')->willReturn(['params' => ['model' => $providerId]]);
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn(str_starts_with($providerId, 'veo-') ? 'text2vid' : 'text2pic');
 
         return $model;
     }
@@ -173,6 +180,8 @@ class MediaGenerationServiceTest extends TestCase
 
         $model = $this->createMock(Model::class);
         $model->method('getService')->willReturn('Google');
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('text2vid');
         $model->method('getProviderId')->willReturn('veo-3.1');
         $model->method('getName')->willReturn('Veo 3.1 Standard');
         $model->method('getJson')->willReturn([
@@ -262,6 +271,8 @@ class MediaGenerationServiceTest extends TestCase
         // service must fall back to the model's `default_resolution` (1080p).
         $model = $this->createMock(Model::class);
         $model->method('getService')->willReturn('Google');
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('text2vid');
         $model->method('getProviderId')->willReturn('veo-3.1-lite-generate-preview');
         $model->method('getName')->willReturn('Veo 3.1 Lite');
         $model->method('getJson')->willReturn([
@@ -757,6 +768,8 @@ class MediaGenerationServiceTest extends TestCase
         $this->allowRateLimit();
         $model = $this->createMock(Model::class);
         $model->method('getService')->willReturn('Google');
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('text2vid');
         $model->method('getProviderId')->willReturn('veo-3.1');
         $model->method('getName')->willReturn('Veo 3.1 Standard');
         $model->method('getJson')->willReturn([

@@ -9,12 +9,12 @@ use App\Entity\Model;
 use App\Entity\User;
 use App\Repository\ModelRepository;
 use App\Service\Api\OpenAiGatewayException;
-use App\Service\Api\OpenAiGatewayModels;
 use App\Service\Api\OpenAiImageGenerationRequest;
 use App\Service\Api\OpenAiImageGenerationService;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\RecordedUsage;
+use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -22,6 +22,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class OpenAiImageGenerationServiceTest extends TestCase
 {
+    use OpenAiGatewayDoubles;
+
     /** @var list<array{0: string, 1: array<string, mixed>}> */
     private array $recorded = [];
     private int $limitChecks = 0;
@@ -54,7 +56,7 @@ final class OpenAiImageGenerationServiceTest extends TestCase
 
         return new OpenAiImageGenerationService(
             $facade,
-            new OpenAiGatewayModels($models, $this->createStub(ModelConfigService::class)),
+            $this->gatewayModels($models, $this->createStub(ModelConfigService::class)),
             $rateLimit,
             $http ?? new MockHttpClient(static fn () => throw new \LogicException('no HTTP expected')),
             new NullLogger(),

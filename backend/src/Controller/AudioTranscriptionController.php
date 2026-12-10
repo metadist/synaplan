@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\ApiKey;
 use App\Entity\User;
 use App\Service\Exception\RateLimitExceededException;
+use App\Service\Iam\Policy\ModelNotAllowedException;
 use App\Service\Stt\Exception\SttModelNotFoundException;
 use App\Service\Stt\Exception\SttSessionClosedException;
 use App\Service\Stt\Exception\SttSessionNotFoundException;
@@ -50,7 +51,7 @@ class AudioTranscriptionController extends AbstractController
         security: [['Bearer' => []]],
         tags: ['Audio Transcription']
     )]
-    #[OA\Response(response: 200, description: 'SOUND2TEXT models')]
+    #[OA\Response(response: 200, description: 'Active SOUND2TEXT models the group allow-list accepts')]
     public function listModels(#[CurrentUser] ?User $user): JsonResponse
     {
         if (!$user) {
@@ -59,7 +60,7 @@ class AudioTranscriptionController extends AbstractController
 
         return new JsonResponse([
             'object' => 'list',
-            'data' => $this->sttModelResolver->listModels(),
+            'data' => $this->sttModelResolver->listModels((int) $user->getId()),
         ]);
     }
 
@@ -587,6 +588,7 @@ class AudioTranscriptionController extends AbstractController
         return match (true) {
             $e instanceof RateLimitExceededException => $this->openAiError($e->getMessage(), 'rate_limit_error', 'rate_limit_exceeded', 429),
             $e instanceof SttSessionNotFoundException, $e instanceof SttModelNotFoundException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'not_found', 404),
+            $e instanceof ModelNotAllowedException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'model_not_allowed', 403),
             $e instanceof SttSessionClosedException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'session_closed', 409),
             $e instanceof \InvalidArgumentException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'invalid_request', 400),
             default => $this->logAndFail($e),

@@ -61,6 +61,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
         private LoggerInterface $logger,
         private CacheItemPoolInterface $cache,
         private HttpClientInterface $http,
+        private MediaModelGate $modelGate,
         private string $uploadDir = '/var/www/backend/var/uploads',
     ) {
     }
@@ -478,18 +479,11 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
             'video' => 'TEXT2VID',
             default => 'TEXT2PIC',
         };
-        if (null === $modelId) {
-            $modelId = $this->modelConfigService->getDefaultModel($capability, $user->getId());
-        }
-
-        if (null === $modelId) {
-            throw new NoModelAvailableException('No model available for '.$type.' generation');
-        }
-
-        $model = $this->em->getRepository(Model::class)->find($modelId);
-        if (null === $model) {
-            throw new NoModelAvailableException('Model not found: '.$modelId);
-        }
+        $namedByUserId = null !== $modelId ? $user->getId() : null;
+        $modelId ??= $this->modelConfigService->getDefaultModel($capability, $user->getId())
+            ?? throw new NoModelAvailableException('No model available for '.$type.' generation');
+        $model = $this->em->getRepository(Model::class)->find($modelId)
+            ?? throw new NoModelAvailableException('Model not found: '.$modelId);
 
         // An id the provider shut down follows the retirement record (its
         // catalog successor) instead of failing at the provider.
@@ -502,6 +496,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
             $model = $replacement;
             $modelId = $replacementId;
         }
+        $this->modelGate->assertUsable($model, $type, $namedByUserId);
 
         return [
             'provider' => strtolower($model->getService()),

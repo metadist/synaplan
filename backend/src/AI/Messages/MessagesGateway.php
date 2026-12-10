@@ -23,6 +23,7 @@ use App\Service\Agent\AgentConfig;
 use App\Service\Agent\AgentRuntimeResolver;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Desktop\DesktopAgentConfig;
+use App\Service\Iam\Policy\ModelNotAllowedException;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
@@ -205,20 +206,12 @@ final class MessagesGateway
             $filledOmittedModel = false;
         }
         if (null === $resolved) {
-            $suggestions = $this->modelResolver->listResolvableAnthropicModelIds();
-            $hint = [] === $suggestions
-                ? 'No active Anthropic models are configured.'
-                : 'Resolvable Anthropic models: '.implode(', ', array_slice($suggestions, 0, 20));
+            return $this->err(404, 'not_found_error', $this->modelResolver->notFoundMessage($modelString, $user->getId()));
+        }
+        if (!$filledOmittedModel && $this->modelResolver->isOutsideAllowList($user->getId(), $resolved)) {
+            $refusal = new ModelNotAllowedException($resolved['requested']);
 
-            return $this->err(
-                404,
-                'not_found_error',
-                sprintf(
-                    'The model `%s` does not exist or is not available on this Synaplan instance. %s',
-                    $modelString ?? '(none)',
-                    $hint,
-                ),
-            );
+            return $this->err(403, 'permission_error', $refusal->getMessage());
         }
 
         $requestBody = $decoded;
