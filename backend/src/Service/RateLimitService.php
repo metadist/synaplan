@@ -4,6 +4,7 @@ namespace App\Service;
 
 use App\DTO\CostResult;
 use App\Entity\User;
+use App\Model\ProviderReportedCost;
 use App\Repository\ConfigRepository;
 use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
@@ -399,7 +400,7 @@ final class RateLimitService implements ResetInterface
         } elseif ('per_token' !== $pricingMode && !empty($mediaUsage)) {
             $costResult = $this->costCalculationService->calculateMediaUsageCost($modelId, $pricingMode, $mediaUsage, $timestamp);
         } else {
-            $costResult = $this->costCalculationService->calculateCost(
+            $costResult = ProviderReportedCost::settle($this->costCalculationService->calculateCost(
                 $promptTokens,
                 $completionTokens,
                 $cachedTokens,
@@ -407,7 +408,7 @@ final class RateLimitService implements ResetInterface
                 $modelId,
                 $timestamp,
                 $cacheCreation1hTokens,
-            );
+            ), \is_array($usage) ? $usage : []);
         }
 
         $storedMetadata = self::storableMetadata($metadata);

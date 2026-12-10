@@ -40,7 +40,7 @@ Checks Passed is green and Copilot has reviewed its head; the owner merges.
 | OR0 | done | — | The six calls are below |
 | OR1 | in review | [#3632](https://github.com/metadist/synaplan/pull/3632) | Key check `GET /api/v1/key`; routing policy on every request. Copilot's two findings fixed: the zero-retention copy now names the account's "ZDR only" setting, and no vision before the rows |
 | OR2 | in review | [#3643](https://github.com/metadist/synaplan/pull/3643) | Rows 464–466: GLM 5.4 (chat), DeepSeek V4.1 Flash (chat), GLM 5.4 (Vision). Rank 16, vision on, a saved key serves chat. Walked in the browser with the real key on 2026-12-10: chat and a picture answered by `z-ai/glm-5.4` |
-| OR3 | not started | — | Waits for OR0 and §0 #3, #5. J-OR-1 … J-OR-4 |
+| OR3 | in review | branch `feat/openrouter-charged-cost` | Billing half: `usage.cost` is the raw cost of the usage row for chat, streamed chat and image reading; the catalog price is the fallback, marked `cost_source: catalog`. Walked with the real key on 2026-12-10: an image call was billed $0.003345 where the row's price gave $0.006410. The "Answered by" line stays with ML6 |
 | OR4 | not started | — | Schema spike; bindings only on a pass |
 | OR5 | not started | — | Docs |
 | TX0 | done | — | The four calls are below |
@@ -288,6 +288,9 @@ listed models, not 370 of 475.
 | OR2 | Strong model binds `SUMMARIZE` | The fast model binds it | As for TensorX: `SUMMARIZE` is the routing summary model, a small task |
 | OR2 | List price on the row | The highest price of any zero-retention host for the model (`GET /api/v1/endpoints/zdr`, 2026-12-10); the cache-read price is the input price | A row is billed at its own price until OR3 reads `usage.cost`; a cheaper host may answer, a dearer one must not. GLM 5.4: $1.40 / $4.40 on 7 hosts; DeepSeek V4.1 Flash: up to $0.58 / $2.40 on 31 hosts |
 | OR2 | Rows only | Also: the shared stream loop skips an empty text delta | OpenRouter sends `content: ""` beside every reasoning delta; each one closed the reasoning block, so an answer showed one "Thinking" box per token |
+| OR3 | `BMETADATA.cost_source = catalog` (00 #5) | `BPRICE_SNAPSHOT.cost_source`, `provider` or `catalog`, with `catalog_cost` beside a reported amount | The snapshot is where a row records how it was priced; the metadata holds the caller's fields |
+| OR3 | `parseUsage()` keeps `cost` (01 §2) | `ChargedCostTap` reads `usage.cost` from the response bytes | The OpenAI PHP client drops `cost` before `toArray()`, in plain and streamed answers. The tap keeps the client and the shared stream loop as they are |
+| OR3 | One step with the "Answered by" line | Billing only | The reply already names the model and the provider; the line is ML6's |
 | ML1 | `ListedModel.priceKnown` | Not a field | A model without a price is never listed, so every listed price is known |
 | ML1 | `isUsable()` includes the administrator's tick | Provider and key only | `MODELLIBRARY.SOURCES` arrives with ML3, which checks the tick |
 | ML1 | One flat value object | `ListedModel` with `ListedCapabilities`, `ListedPrices`, `ListedFacts` and `hosts` | Constructors stay at ten parameters at most (size ratchet). `hosts` carries OpenRouter's zero-retention endpoints, so the price range of the allowed hosts needs no call per model |

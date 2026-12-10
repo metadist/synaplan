@@ -99,6 +99,35 @@ final class RateLimitServiceUsageRecordedTest extends TestCase
         self::assertSame(110, $seen[0]->tokens);
     }
 
+    /**
+     * A provider that reports what it charged (`provider_cost` in the usage)
+     * is billed at that amount; the catalog estimate is the fallback.
+     */
+    public function testTheAmountTheProviderChargedIsTheCostOfTheRow(): void
+    {
+        $dispatcher = new EventDispatcher();
+        $seen = [];
+        $dispatcher->addListener(UsageRecorded::class, static function (UsageRecorded $event) use (&$seen): void {
+            $seen[] = $event->cost;
+        });
+        $inserts = 0;
+        $service = $this->service($dispatcher, $inserts);
+        $metadata = static fn (?float $cost): array => [
+            'provider' => 'openrouter',
+            'model' => 'z-ai/glm-5.4',
+            'model_id' => 464,
+            'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 10, 'total_tokens' => 110, 'provider_cost' => $cost],
+        ];
+
+        $charged = $service->recordUsage($this->user(), 'MESSAGES', $metadata(0.0031));
+        $missing = $service->recordUsage($this->user(), 'MESSAGES', $metadata(null));
+
+        self::assertSame('0.003100', $charged->rawCost);
+        self::assertSame('0.004200', $missing->rawCost, 'never free by mistake: the catalog price');
+        self::assertEqualsWithDelta(0.0031, $seen[0], 1e-9);
+        self::assertEqualsWithDelta(0.0042, $seen[1], 1e-9);
+    }
+
     public function testThrowingListenerIsSwallowed(): void
     {
         $dispatcher = new EventDispatcher();
