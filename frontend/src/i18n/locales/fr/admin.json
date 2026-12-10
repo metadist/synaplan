@@ -1124,7 +1124,7 @@
     },
     "openrouter": {
       "title": "Clé API OpenRouter",
-      "message": "Créez une clé API chez OpenRouter, puis collez-la ici. Une seule clé donne accès aux modèles de nombreux laboratoires. OpenRouter choisit l'hébergeur de chaque requête ; Synaplan ne demande que des hébergeurs qui, selon OpenRouter, ne conservent aucune donnée des invites. Les hébergeurs qui conservent les invites pour la détection des abus (« Safety Retention ») restent autorisés, sauf si les paramètres de confidentialité de votre compte OpenRouter indiquent « ZDR only ». Les hébergeurs peuvent être hors de l'UE."
+      "message": "Créez une clé API chez OpenRouter, puis collez-la ici. Une seule clé donne accès aux modèles de nombreux laboratoires. OpenRouter choisit l'hébergeur de chaque requête ; Synaplan ne demande que des hébergeurs qui, selon OpenRouter, ne conservent aucune donnée des invites. Les hébergeurs qui conservent les invites pour la détection des abus (« Safety Retention ») restent autorisés, sauf si les paramètres de confidentialité de votre compte OpenRouter indiquent « ZDR only ». Les hébergeurs peuvent être hors de l'UE. Cela ajoute GLM 5.4 pour le chat et les images et DeepSeek V4.1 Flash pour les réponses rapides."
     },
     "huggingface": {
       "title": "Jeton API HuggingFace",

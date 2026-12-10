@@ -1120,7 +1120,7 @@
     },
     "openrouter": {
       "title": "Clave API de OpenRouter",
-      "message": "Crea una clave API en OpenRouter y pégala aquí. Una sola clave llega a modelos de muchos laboratorios. OpenRouter elige el host de cada solicitud; Synaplan solo pide hosts que, según OpenRouter, no guardan los datos de los prompts. Los hosts que guardan prompts para controles de abuso («Safety Retention») siguen permitidos salvo que la configuración de privacidad de tu cuenta de OpenRouter indique «ZDR only». Los hosts pueden estar fuera de la UE."
+      "message": "Crea una clave API en OpenRouter y pégala aquí. Una sola clave llega a modelos de muchos laboratorios. OpenRouter elige el host de cada solicitud; Synaplan solo pide hosts que, según OpenRouter, no guardan los datos de los prompts. Los hosts que guardan prompts para controles de abuso («Safety Retention») siguen permitidos salvo que la configuración de privacidad de tu cuenta de OpenRouter indique «ZDR only». Los hosts pueden estar fuera de la UE. Así se añaden GLM 5.4 para el chat y las imágenes y DeepSeek V4.1 Flash para respuestas rápidas."
     },
     "huggingface": {
       "title": "Token API de HuggingFace",

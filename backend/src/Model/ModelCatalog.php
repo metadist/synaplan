@@ -7871,5 +7871,84 @@ class ModelCatalog
                 'meta' => ['supports_images' => true, 'host' => 'api.tensorx.ai', 'jurisdiction' => 'EU'],
             ],
         ],
+        // ==================== OPENROUTER ====================
+        // OpenRouter picks the host per request among those it lists as
+        // keeping no prompt data (OpenRouterProvider::routingPolicy()), so no
+        // row names a jurisdiction. A row's price is the highest any such
+        // host listed on 2026-12-10 (GET /api/v1/endpoints/zdr, USD per
+        // million): a cheaper host may answer, a dearer one never does while
+        // the list holds. Cache prices differ per host, so the cache-read
+        // price is the input price: without one, cached input would bill at
+        // the default half rate. Every other OpenRouter model reaches people
+        // through the model library.
+        [
+            'id' => 464,
+            'service' => 'OpenRouter',
+            'name' => 'GLM 5.4',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'z-ai/glm-5.4',
+            'priceIn' => 1.40,
+            'inUnit' => 'per1M',
+            'priceOut' => 4.40,
+            'outUnit' => 'per1M',
+            'quality' => 9,
+            'rating' => 1,
+            'json' => [
+                'description' => 'GLM 5.4 via OpenRouter — agents, code and long documents. Tools, reasoning and images. 1M context. OpenRouter picks a host that keeps no prompt data; hosts may be outside the EU. Up to $1.40 / $4.40 per million tokens.',
+                'max_tokens' => 64000,
+                'params' => ['model' => 'z-ai/glm-5.4'],
+                'features' => ['vision', 'reasoning', 'tool_use', 'code', 'multilingual'],
+                'cache_read_price_per_1M' => 1.40,
+                'meta' => ['context_window' => '1048576', 'max_output' => '64000', 'host' => 'openrouter.ai'],
+            ],
+        ],
+        [
+            'id' => 465,
+            'service' => 'OpenRouter',
+            'name' => 'DeepSeek V4.1 Flash',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'deepseek/deepseek-v4.1-flash',
+            'priceIn' => 0.58,
+            'inUnit' => 'per1M',
+            'priceOut' => 2.40,
+            'outUnit' => 'per1M',
+            'quality' => 7,
+            'rating' => 1,
+            'json' => [
+                'description' => 'DeepSeek V4.1 Flash via OpenRouter — the fast, low-cost model for everyday chat, served by many hosts. Tools, reasoning and images. 1M context. OpenRouter picks a host that keeps no prompt data; hosts may be outside the EU. Up to $0.58 / $2.40 per million tokens.',
+                'max_tokens' => 64000,
+                'params' => ['model' => 'deepseek/deepseek-v4.1-flash'],
+                'features' => ['vision', 'reasoning', 'tool_use', 'multilingual'],
+                'cache_read_price_per_1M' => 0.58,
+                'meta' => ['context_window' => '1048576', 'max_output' => '64000', 'host' => 'openrouter.ai'],
+            ],
+        ],
+        [
+            'id' => 466,
+            'service' => 'OpenRouter',
+            'name' => 'GLM 5.4 (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'z-ai/glm-5.4',
+            'priceIn' => 1.40,
+            'inUnit' => 'per1M',
+            'priceOut' => 4.40,
+            'outUnit' => 'per1M',
+            'quality' => 9,
+            'rating' => 1,
+            'json' => [
+                'description' => 'GLM 5.4 via OpenRouter — image understanding. OpenRouter picks a host that keeps no prompt data; hosts may be outside the EU.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                'params' => ['model' => 'z-ai/glm-5.4'],
+                'features' => ['vision', 'ocr', 'multilingual'],
+                'cache_read_price_per_1M' => 1.40,
+                'meta' => ['supports_images' => true, 'host' => 'openrouter.ai'],
+            ],
+        ],
     ];
 }
