@@ -7760,9 +7760,10 @@ class ModelCatalog
         // row names a jurisdiction. A row's price is the highest any such
         // host listed on 2026-12-10 (GET /api/v1/endpoints/zdr, USD per
         // million): a cheaper host may answer, a dearer one never does while
-        // the list holds. Cache prices differ per host and are left out, so
-        // cached input bills as input. Every other OpenRouter model reaches
-        // people through the model library.
+        // the list holds. Cache prices differ per host, so the cache-read
+        // price is the input price: without one, cached input would bill at
+        // the default half rate. Every other OpenRouter model reaches people
+        // through the model library.
         [
             'id' => 464,
             'service' => 'OpenRouter',
@@ -7782,6 +7783,7 @@ class ModelCatalog
                 'max_tokens' => 64000,
                 'params' => ['model' => 'z-ai/glm-5.4'],
                 'features' => ['vision', 'reasoning', 'tool_use', 'code', 'multilingual'],
+                'cache_read_price_per_1M' => 1.40,
                 'meta' => ['context_window' => '1048576', 'max_output' => '64000', 'host' => 'openrouter.ai'],
             ],
         ],
@@ -7804,6 +7806,7 @@ class ModelCatalog
                 'max_tokens' => 64000,
                 'params' => ['model' => 'deepseek/deepseek-v4.1-flash'],
                 'features' => ['vision', 'reasoning', 'tool_use', 'multilingual'],
+                'cache_read_price_per_1M' => 0.58,
                 'meta' => ['context_window' => '1048576', 'max_output' => '64000', 'host' => 'openrouter.ai'],
             ],
         ],
@@ -7826,6 +7829,7 @@ class ModelCatalog
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'z-ai/glm-5.4'],
                 'features' => ['vision', 'ocr', 'multilingual'],
+                'cache_read_price_per_1M' => 1.40,
                 'meta' => ['supports_images' => true, 'host' => 'openrouter.ai'],
             ],
         ],

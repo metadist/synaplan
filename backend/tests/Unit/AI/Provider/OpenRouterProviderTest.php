@@ -90,7 +90,7 @@ final class OpenRouterProviderTest extends TestCase
             self::assertLessThanOrEqual(OpenRouterProvider::MAX_PRICE_COMPLETION, $row['priceOut']);
             self::assertContains('vision', $row['json']['features']);
             self::assertArrayNotHasKey('jurisdiction', $row['json']['meta'], 'the host varies per request');
-            self::assertArrayNotHasKey('cache_read_price_per_1M', $row['json'], 'cache prices differ per host');
+            self::assertSame($row['priceIn'], $row['json']['cache_read_price_per_1M'], 'cache prices differ per host: cached input bills as input, not at the default half rate');
         }
     }
 
