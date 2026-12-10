@@ -9,6 +9,13 @@
 #   error (400) - Runtime errors that don't require immediate action
 #
 # Set LOG_LEVEL env var to control verbosity (default: info in prod, debug in dev)
+#
+# The legacy_api_key channel has its own handler at notice, whatever LOG_LEVEL
+# says: one line per request of a legacy API key, to learn which routes each
+# one needs (LegacyApiKeyUsageSubscriber).
+monolog:
+    channels: ['legacy_api_key']
+
 when@prod:
     monolog:
         handlers:
@@ -19,7 +26,14 @@ when@prod:
                 level: '%env(default:log_level_default:LOG_LEVEL)%'
                 formatter: app.monolog_formatter
                 process_psr_3_messages: false
-                channels: ['!event', '!security']
+                channels: ['!event', '!security', '!legacy_api_key']
+            legacy_api_key:
+                type: stream
+                path: php://stderr
+                level: notice
+                formatter: app.monolog_formatter
+                process_psr_3_messages: false
+                channels: ['legacy_api_key']
             # Security channel at higher level (less noise)
             security:
                 type: stream
@@ -45,6 +59,14 @@ when@dev:
                 level: '%env(default:log_level_dev:LOG_LEVEL)%'
                 formatter: app.monolog_formatter
                 process_psr_3_messages: false
+                channels: ['!legacy_api_key']
+            legacy_api_key:
+                type: stream
+                path: php://stderr
+                level: notice
+                formatter: app.monolog_formatter
+                process_psr_3_messages: false
+                channels: ['legacy_api_key']
             # Same redacted ring as prod, so the feed can be exercised in dev.
             event_ring:
                 type: service
