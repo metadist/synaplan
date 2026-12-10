@@ -442,8 +442,8 @@ LLMTR_API_KEY=your_key_here
 
 OpenAI-compatible chat at `https://llmtr.com/v1`. The catalog rows are the
 models LLMTR hosts in Turkey: Gemma 4 (tools, images as base64), Qwen 3.8 27B
-(tools and JSON schema, text only), Trendyol Asure 12B (Turkish chat and
-images, no tools) and Muse Glimmer 30B (tools, images, reasoning stays on).
+(tools and JSON schema, text only) and Muse Glimmer 30B (tools, images,
+reasoning stays on).
 The same key also reaches global providers; those are not seeded. Create a
 key at [llmtr.com](https://llmtr.com/). Docs: [llmtr.com/docs/en](https://llmtr.com/docs/en/).
 

@@ -1112,7 +1112,7 @@
     },
     "llmtr": {
       "title": "LLMTR API anahtarı",
-      "message": "LLMTR'de bir API anahtarı oluşturun ve buraya yapıştırın. Bu, Türkiye'de barındırılan modelleri açar (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Bu modellerin istemleri Türkiye'de işlenir."
+      "message": "LLMTR'de bir API anahtarı oluşturun ve buraya yapıştırın. Bu, Türkiye'de barındırılan modelleri açar (Gemma 4, Qwen 3.8 27B, Muse Glimmer). Bu modellerin istemleri Türkiye'de işlenir."
     },
     "tensorx": {
       "title": "TensorX API anahtarı",

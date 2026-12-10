@@ -1116,7 +1116,7 @@
     },
     "llmtr": {
       "title": "LLMTR-API-Schlüssel",
-      "message": "Erstelle einen API-Schlüssel bei LLMTR und füge ihn hier ein. Damit stehen in der Türkei gehostete Modelle bereit (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Prompts für diese Modelle werden in der Türkei verarbeitet."
+      "message": "Erstelle einen API-Schlüssel bei LLMTR und füge ihn hier ein. Damit stehen in der Türkei gehostete Modelle bereit (Gemma 4, Qwen 3.8 27B, Muse Glimmer). Prompts für diese Modelle werden in der Türkei verarbeitet."
     },
     "tensorx": {
       "title": "TensorX-API-Schlüssel",

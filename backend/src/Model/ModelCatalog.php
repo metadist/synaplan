@@ -774,6 +774,27 @@ class ModelCatalog
             'successor' => 'google:gemini-4-carbon:pic2text',
             'reason' => 'Deprecated by Google; from 2026-12-15 requests route to gemini-4-carbon. Migrate to Gemini 4 Carbon.',
         ],
+
+        // --- 2026-12-10 (LLMTR shut down Trendyol Asure 12B on 2026-11-30) ---
+        // LLMTR's model page states the retirement date, that requests answer
+        // 410 model_retired and are not routed to another model, and that
+        // there is no direct successor; it points to the active catalog:
+        // https://llmtr.com/docs/en/gateway/llmtr-trendyol/
+        // The id is gone from GET https://llmtr.com/v1/models, and
+        // GET /v1/models/llmtr/trendyol-asure-12b answers 404. All read on
+        // 2026-12-10. The 410 is LLMTR's statement; it was not measured.
+        // Gemma 4 (BID 441) is the closest catalog row on the same key: hosted
+        // in Turkey, reads images, and at $2 / $5 the lowest LLMTR chat price
+        // in the catalog (Asure was $0.10 / $0.50). Muse Glimmer 30B costs the
+        // same, but its reasoning stays on. Without a successor a stored
+        // binding falls to the capability default, which can cost more still
+        // or run outside Turkey.
+        444 => [
+            'providerId' => 'llmtr/trendyol-asure-12b',
+            'retiredOn' => '2026-11-30',
+            'successor' => 'llmtr:llmtr/gemma-4:chat',
+            'reason' => 'Shut down by LLMTR on 2026-11-30 (https://llmtr.com/docs/en/gateway/llmtr-trendyol/, read 2026-12-10; the id left GET /v1/models). LLMTR names no direct successor; migrate to Gemma 4, the closest LLMTR model hosted in Turkey.',
+        ],
     ];
 
     /**
@@ -7678,7 +7699,8 @@ class ModelCatalog
         // First-party rows under llmtr/, hosted in Turkey. Prices from
         // GET https://llmtr.com/v1/models on 2026-11-21 (USD per token → per1M).
         // The same key also lists global providers (moonshot/, zai/, …); those
-        // are not seeded here. Trendyol Asure does not accept tools.
+        // are not seeded here. Trendyol Asure did not accept tools; LLMTR shut
+        // it down on 2026-11-30. See ModelCatalog::RETIREMENTS[444].
         // https://llmtr.com/docs/en/gateway/llmtr-gemma/
         [
             'id' => 441,
@@ -7754,8 +7776,10 @@ class ModelCatalog
             'service' => 'LLMTR',
             'name' => 'Trendyol Asure 12B',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: LLMTR shut the model down. See
+            // ModelCatalog::RETIREMENTS[444].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'llmtr/trendyol-asure-12b',
             'priceIn' => 0.10,
             'inUnit' => 'per1M',

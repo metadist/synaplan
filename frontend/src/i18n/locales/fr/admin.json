@@ -1116,7 +1116,7 @@
     },
     "llmtr": {
       "title": "Clé API LLMTR",
-      "message": "Créez une clé API chez LLMTR, puis collez-la ici. Cela active des modèles hébergés en Turquie (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Les invites de ces modèles sont traitées en Turquie."
+      "message": "Créez une clé API chez LLMTR, puis collez-la ici. Cela active des modèles hébergés en Turquie (Gemma 4, Qwen 3.8 27B, Muse Glimmer). Les invites de ces modèles sont traitées en Turquie."
     },
     "tensorx": {
       "title": "Clé API TensorX",
