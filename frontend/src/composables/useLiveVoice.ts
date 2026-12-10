@@ -146,6 +146,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     if (id !== null) void endLiveVoiceSession(id, 'provider_error').catch(() => undefined)
     redialing.value = true
     apply({ type: 'start' })
+    holdScreen()
     dials.later(() => void begin())
     return true
   }
@@ -248,6 +249,11 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     if (context && context.state !== 'closed') context.close().catch(() => undefined)
   }
 
+  function holdScreen(): void {
+    releaseScreen?.()
+    releaseScreen = keepScreenAwake()
+  }
+
   function teardown() {
     clearTimeout(connectTimer)
     shownArtifacts.stop()
@@ -334,8 +340,7 @@ export function useLiveVoice(onBudget: (budget: LiveVoiceCostBudget) => void) {
     })
     let openedSessionId: number | null = null
     apply({ type: 'start' })
-    releaseScreen?.()
-    releaseScreen = keepScreenAwake()
+    holdScreen()
     armConnectTimer(run, () => openedSessionId)
     try {
       await micPromise

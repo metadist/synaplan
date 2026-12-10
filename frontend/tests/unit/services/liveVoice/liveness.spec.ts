@@ -1,4 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const keepAwake = vi.hoisted(() => vi.fn(() => Promise.resolve()))
+const allowSleep = vi.hoisted(() => vi.fn(() => Promise.resolve()))
+
+vi.mock('@capacitor-community/keep-awake', () => ({
+  KeepAwake: {
+    keepAwake,
+    allowSleep,
+  },
+}))
 import type { LiveVoiceSocketHandlers } from '@/services/liveVoice/audio'
 import { whileCurrent } from '@/services/liveVoice/handlers'
 import { carriesSignal, guardMic, LIVE_MIC_CONSTRAINTS } from '@/services/liveVoice/micGuard'
@@ -317,6 +327,34 @@ describe('live voice screen lock', () => {
   it('changes nothing in a browser without the lock', () => {
     vi.stubGlobal('navigator', {})
     expect(() => keepScreenAwake()()).not.toThrow()
+  })
+
+  it('turns the phone auto-lock off in the app and allows sleep when the call ends', async () => {
+    keepAwake.mockClear()
+    allowSleep.mockClear()
+    vi.stubGlobal('navigator', {
+      userAgent: 'Synaplan Mobile V1.0',
+      wakeLock: {
+        request: () => Promise.resolve({ released: false, release: () => Promise.resolve() }),
+      },
+    })
+
+    const release = keepScreenAwake()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(keepAwake).toHaveBeenCalledOnce()
+
+    release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(allowSleep).toHaveBeenCalledOnce()
+  })
+
+  it('stays quiet when the installed app has no keep-awake plugin yet', async () => {
+    keepAwake.mockRejectedValueOnce(new Error('not implemented'))
+    vi.stubGlobal('navigator', { userAgent: 'Synaplan Mobile V1.0' })
+
+    const release = keepScreenAwake()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(() => release()).not.toThrow()
   })
 })
 
