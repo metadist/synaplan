@@ -26,7 +26,7 @@ final class StreamTurnState
     /**
      * The questions a run of this chat waited on when this message came in: the message answers them.
      *
-     * @var list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool}>|null
+     * @var list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}>|null
      */
     public ?array $answeredQuestions = null;
 

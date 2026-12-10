@@ -2440,6 +2440,19 @@ Owner, 2026-12-09: §0 #31 is "wait until answered", not 24 hours.
   card and was answered without a second round of questions; a waiting
   answer aged by two hours stayed `processing` after `app:chat:reap-stuck`.
   The card can linger for about a second after the message is sent.
+- **A question that takes several answers** (§0 #178). `ask_user` has a
+  `multiple` flag per question; the card shows tick boxes, the answer
+  carries `options` (indexes, validated against that question, de-duplicated,
+  sorted) and an own text beside them. Walked with Claude Sonnet 5: "Ich
+  suche ein neues Smartphone." asked four questions, one of them with
+  several answers; Kamera, Akkulaufzeit and a typed "wasserdicht" reached
+  the model as one answer and the step list shows them joined by "; ".
+  The owner's own example (five things for a study, "I do not know what to
+  get first") was first answered directly; after rule 3 named "which of
+  several things matter most to them" it asked through the card. On that
+  walk the interim sentence stood twice, in the steps and in a bubble,
+  whenever the model's thoughts came before its words: `answerParts` only
+  looked at the first part. It now looks behind the thinking parts.
 - **A project chat did not know its project.** "What is this project?" in
   a project without instructions got "I have no information": the name
   travels only inside the instructions block. Two new steps, placed by the

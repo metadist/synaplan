@@ -48,7 +48,9 @@ export function useChatRunView(): {
 
   function answerParts(message: Message): Part[] {
     if (message.role !== 'assistant') return message.parts
-    const first = message.parts[0]
+    // The thoughts of the model stand before its first words.
+    const at = message.parts.findIndex((part) => part.type !== 'thinking')
+    const first = message.parts[at]
     const card = runs.forMessage(message.id, message.backendMessageId)
     if (card === null || first === undefined || first.type !== 'text') return message.parts
     const said = card.trail.filter((step) => step.kind === 'said')
@@ -64,8 +66,8 @@ export function useChatRunView(): {
       rest === first.content
         ? message.parts
         : rest === ''
-          ? message.parts.slice(1)
-          : [{ ...first, content: rest }, ...message.parts.slice(1)]
+          ? message.parts.filter((_, index) => index !== at)
+          : message.parts.map((part, index) => (index === at ? { ...first, content: rest } : part))
     shown.set(message.parts, { content: first.content, said: key, parts })
     return parts
   }

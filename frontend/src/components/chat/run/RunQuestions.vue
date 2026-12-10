@@ -10,6 +10,7 @@
       :options="current.options"
       :recommended="current.recommended"
       :allow-text="current.allowText"
+      :multiple="current.multiple"
       :heading="
         questions.length > 1
           ? $t('chat.run.question.position', { current: index + 1, total: questions.length })
@@ -17,7 +18,7 @@
       "
       :submit-label="last ? undefined : $t('chat.run.question.next')"
       :busy="sending"
-      @answer="take({ id: current.id, option: $event.option, text: $event.text, skipped: false })"
+      @answer="take({ id: current.id, ...$event, skipped: false })"
     />
   </div>
 </template>

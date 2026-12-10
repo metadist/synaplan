@@ -25,7 +25,7 @@ final class ChatRunQuestions
     /** The turn option that carries the questions a chat message answers. */
     public const TURN_OPTION = 'answered_questions';
 
-    public const INVALID = 'ask_user needs questions: 1 to 4 items of {id, text, options (0 to 5 short strings), recommended (index of the option you would pick), allow_text}. A question without options must allow text.';
+    public const INVALID = 'ask_user needs questions: 1 to 4 items of {id, text, options (0 to 5 short strings), recommended (index of the option you would pick), multiple (true when several options may be ticked), allow_text}. A question without options must allow text.';
     public const ASKED = 'You already asked the person in this step. Wait for the answers.';
 
     /** @return array<string, mixed> */
@@ -46,6 +46,7 @@ final class ChatRunQuestions
                             'text' => ['type' => 'string', 'description' => 'The question, one sentence, in the language of the person.'],
                             'options' => ['type' => 'array', 'maxItems' => self::MAX_OPTIONS, 'items' => ['type' => 'string'], 'description' => 'Short answers to pick from. Leave empty for a question only free text answers.'],
                             'recommended' => ['type' => 'integer', 'description' => 'Index of the option you would pick, starting at 0, and only with a reason from the chat or from what you found. Leave it out where only the person can know the answer: their budget, a size, a place, a date, their taste.'],
+                            'multiple' => ['type' => 'boolean', 'description' => 'True when the person may tick several options: which of these matter to you, which to include, what to rank first. False, the default, when exactly one option fits: a budget range, one size, yes or no.'],
                             'allow_text' => ['type' => 'boolean', 'description' => 'Whether the person may type an answer of their own. Default true.'],
                         ],
                         'required' => ['id', 'text'],
@@ -61,7 +62,7 @@ final class ChatRunQuestions
      *
      * @param array<string, mixed> $args
      *
-     * @return list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool}>|null
+     * @return list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}>|null
      */
     public static function parse(array $args): ?array
     {
@@ -89,13 +90,16 @@ final class ChatRunQuestions
                 $id .= '-'.($i + 1);
             }
             $recommended = $question['recommended'] ?? null;
+            // Several answers need at least two options to tick.
+            $multiple = true === ($question['multiple'] ?? false) && \count($options) > 1;
             $out[$id] = [
                 'id' => $id,
                 'text' => mb_substr(trim($question['text']), 0, self::MAX_QUESTION_CHARS),
                 'options' => $options,
-                'recommended' => \is_int($recommended) && isset($options[$recommended]) ? $recommended : null,
+                'recommended' => !$multiple && \is_int($recommended) && isset($options[$recommended]) ? $recommended : null,
                 // A question nobody can pick an answer for must take typed text.
                 'allowText' => [] === $options || false !== ($question['allow_text'] ?? true),
+                'multiple' => $multiple,
             ];
         }
 
@@ -107,9 +111,9 @@ final class ChatRunQuestions
      * null when they do not fit the questions. A question without an entry
      * counts as left to the run.
      *
-     * @param list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool}> $questions
+     * @param list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}> $questions
      *
-     * @return list<array{id: string, option: ?int, text: ?string, skipped: bool}>|null
+     * @return list<array{id: string, option: ?int, text: ?string, skipped: bool, options?: list<int>}>|null
      */
     public static function accept(array $questions, mixed $raw): ?array
     {
@@ -131,6 +135,12 @@ final class ChatRunQuestions
             $option = $answer['option'] ?? null;
             if (true === ($answer['skipped'] ?? false)) {
                 $out[] = ['id' => $question['id'], 'option' => null, 'text' => null, 'skipped' => true];
+            } elseif ($question['multiple'] ?? false) {
+                $several = self::several($question, $answer['options'] ?? null, $text);
+                if (null === $several) {
+                    return null;
+                }
+                $out[] = $several;
             } elseif ('' !== $text && $question['allowText']) {
                 // What the person typed wins over the option that was still ticked.
                 $out[] = ['id' => $question['id'], 'option' => null, 'text' => mb_substr($text, 0, self::MAX_ANSWER_CHARS), 'skipped' => false];
@@ -145,10 +155,64 @@ final class ChatRunQuestions
     }
 
     /**
+     * The answer to a question that takes several: every ticked option once,
+     * in the question's order, and what the person typed besides where the
+     * question takes text. Null when nothing is ticked or typed, or an index
+     * names no option.
+     *
+     * @param array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool} $question
+     *
+     * @return array{id: string, option: ?int, text: ?string, skipped: bool, options?: list<int>}|null
+     */
+    private static function several(array $question, mixed $picked, string $text): ?array
+    {
+        $ticked = [];
+        foreach (\is_array($picked) ? $picked : [] as $index) {
+            if (!\is_int($index) || !isset($question['options'][$index])) {
+                return null;
+            }
+            $ticked[$index] = $index;
+        }
+        ksort($ticked);
+        $typed = '' !== $text && $question['allowText'] ? mb_substr($text, 0, self::MAX_ANSWER_CHARS) : null;
+        if ([] === $ticked && null === $typed) {
+            return null;
+        }
+
+        return ['id' => $question['id'], 'option' => null, 'text' => $typed, 'skipped' => false, 'options' => array_values($ticked)];
+    }
+
+    /**
+     * What one answer says, as the step list and the model read it; null when it was left to the run.
+     *
+     * @param array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool} $question
+     * @param array{id: string, option: ?int, text: ?string, skipped: bool, options?: list<int>}|null                     $answer
+     */
+    private static function said(array $question, ?array $answer): ?string
+    {
+        if (null === $answer || $answer['skipped']) {
+            return null;
+        }
+        $parts = [];
+        foreach ($answer['options'] ?? [] as $index) {
+            if (isset($question['options'][$index])) {
+                $parts[] = $question['options'][$index];
+            }
+        }
+        if (null !== $answer['text']) {
+            $parts[] = $answer['text'];
+        } elseif (null !== $answer['option'] && isset($question['options'][$answer['option']])) {
+            $parts[] = $question['options'][$answer['option']];
+        }
+
+        return [] === $parts ? null : implode('; ', $parts);
+    }
+
+    /**
      * Each question with what the person answered; null where they left it to the run.
      *
-     * @param list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool}> $questions
-     * @param list<array{id: string, option: ?int, text: ?string, skipped: bool}>                              $answers
+     * @param list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}> $questions
+     * @param list<array{id: string, option: ?int, text: ?string, skipped: bool, options?: list<int>}>                          $answers
      *
      * @return list<array{id: string, question: string, answer: ?string}>
      */
@@ -160,7 +224,7 @@ final class ChatRunQuestions
             $out[] = [
                 'id' => $question['id'],
                 'question' => $question['text'],
-                'answer' => null === $answer || $answer['skipped'] ? null : ($answer['text'] ?? $question['options'][(int) $answer['option']] ?? null),
+                'answer' => self::said($question, $answer),
             ];
         }
 
@@ -170,8 +234,8 @@ final class ChatRunQuestions
     /**
      * What the model reads as the result of its call.
      *
-     * @param list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool}> $questions
-     * @param list<array{id: string, option: ?int, text: ?string, skipped: bool}>                              $answers
+     * @param list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}> $questions
+     * @param list<array{id: string, option: ?int, text: ?string, skipped: bool, options?: list<int>}>                          $answers
      */
     public static function result(array $questions, array $answers): string
     {

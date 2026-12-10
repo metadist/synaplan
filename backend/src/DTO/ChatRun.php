@@ -36,6 +36,7 @@ use OpenApi\Attributes as OA;
                     new OA\Property(property: 'options', type: 'array', items: new OA\Items(type: 'string'), example: ['up to 500', '500 – 1,000', 'above 1,000']),
                     new OA\Property(property: 'recommended', type: 'integer', nullable: true, example: 1, description: 'Index of the option the run would pick'),
                     new OA\Property(property: 'allowText', type: 'boolean', example: true, description: 'Whether a typed answer is taken'),
+                    new OA\Property(property: 'multiple', type: 'boolean', example: false, description: 'Whether several options may be ticked; absent on a question asked before this field existed'),
                 ],
                 type: 'object'
             )

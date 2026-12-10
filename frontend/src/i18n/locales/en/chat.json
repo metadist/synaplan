@@ -810,6 +810,7 @@
     "askSkip": "Skip",
     "askOwnAnswer": "Something else…",
     "askOwnPlaceholder": "Type your answer…",
+    "askSeveral": "You can pick more than one.",
     "askNeedAnswer": "Choose an option or type an answer.",
     "researchContinues": "You can close this window. Research continues, and the report appears in this chat. The next step runs when the report is ready.",
     "askFailed": "The run could not continue. Send a new message.",

@@ -810,6 +810,7 @@
     "askSkip": "Ignorer",
     "askOwnAnswer": "Autre chose…",
     "askOwnPlaceholder": "Saisissez votre réponse…",
+    "askSeveral": "Vous pouvez en choisir plusieurs.",
     "askNeedAnswer": "Choisissez une option ou écrivez une réponse.",
     "researchContinues": "Vous pouvez fermer cette fenêtre. La recherche continue, et le rapport apparaît dans ce chat. L’étape suivante démarre quand le rapport est prêt.",
     "askFailed": "L'exécution n'a pas pu continuer. Envoyez un nouveau message.",

@@ -808,6 +808,7 @@
     "askSkip": "Überspringen",
     "askOwnAnswer": "Etwas anderes …",
     "askOwnPlaceholder": "Antwort eingeben…",
+    "askSeveral": "Du kannst mehrere auswählen.",
     "askNeedAnswer": "Wähle eine Option oder schreibe eine Antwort.",
     "researchContinues": "Du kannst dieses Fenster schließen. Die Recherche läuft weiter, und der Bericht erscheint in diesem Chat. Der nächste Schritt startet, wenn der Bericht fertig ist.",
     "askFailed": "Der Lauf konnte nicht weitergehen. Sende eine neue Nachricht.",

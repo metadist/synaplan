@@ -31,6 +31,8 @@ export interface RunQuestion {
   /** Index of the option the run would pick. */
   recommended: number | null
   allowText: boolean
+  /** Several options may be ticked. */
+  multiple?: boolean
 }
 
 export interface RunCardState {
@@ -127,7 +129,7 @@ export function questionsFrom(items: unknown): RunQuestion[] | null {
   const questions: RunQuestion[] = []
   for (const item of items) {
     if (typeof item !== 'object' || item === null) continue
-    const { id, text, options, recommended, allowText } = item as Record<string, unknown>
+    const { id, text, options, recommended, allowText, multiple } = item as Record<string, unknown>
     if (typeof id !== 'string' || typeof text !== 'string') continue
     const choices = Array.isArray(options)
       ? options.filter((option): option is string => typeof option === 'string')
@@ -139,6 +141,7 @@ export function questionsFrom(items: unknown): RunQuestion[] | null {
       recommended:
         typeof recommended === 'number' && choices[recommended] !== undefined ? recommended : null,
       allowText: allowText !== false || choices.length === 0,
+      multiple: multiple === true && choices.length > 1,
     })
   }
   return questions.length > 0 ? questions : null

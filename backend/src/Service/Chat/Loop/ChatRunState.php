@@ -93,8 +93,8 @@ final class ChatRunState implements RunState
 
     /**
      * @var list<array{id: string, name: string, args: array<string, mixed>, approval?: int, decision?: string,
-     *     questions?: list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool}>,
-     *     answers?: list<array{id: string, option: ?int, text: ?string, skipped: bool}>}>
+     *     questions?: list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}>,
+     *     answers?: list<array{id: string, option: ?int, text: ?string, skipped: bool, options?: list<int>}>}>
      */
     public array $pending = [];
 

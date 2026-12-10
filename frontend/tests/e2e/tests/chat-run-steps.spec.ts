@@ -29,6 +29,7 @@ interface FakeRun {
     options: string[]
     recommended: number | null
     allowText: boolean
+    multiple?: boolean
   }[]
   answered?: unknown
 }
@@ -243,6 +244,14 @@ test.describe('@ci Chat run steps', () => {
           recommended: 1,
           allowText: true,
         },
+        {
+          id: 'needs',
+          text: 'What matters most?',
+          options: ['Timer', 'Bridge zone', 'Boost'],
+          recommended: null,
+          allowText: true,
+          multiple: true,
+        },
         { id: 'width', text: 'How wide is it?', options: [], recommended: null, allowText: true },
       ],
     }
@@ -251,7 +260,7 @@ test.describe('@ci Chat run steps', () => {
 
     const card = page.getByTestId('run-questions')
     await expect(card).toBeVisible({ timeout: TIMEOUTS.LONG })
-    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 1 of 2')
+    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 1 of 3')
     await expect(card).toContainText('What is your budget?')
     await expect(card).toContainText('Recommended')
 
@@ -267,11 +276,21 @@ test.describe('@ci Chat run steps', () => {
     await expect(card.getByTestId('input-ask-user-option-1')).toBeChecked()
     await expect(card.getByTestId('input-ask-user')).toHaveCount(0)
     await page.keyboard.press('Enter')
-    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 2 of 2')
+    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 2 of 3')
+
+    // A question that takes several answers: tick two, untick one, tick another.
+    await expect(card.getByTestId('text-ask-user-several')).toBeVisible()
+    await card.getByText('Boost').click()
+    await card.getByText('Timer').click()
+    await card.getByText('Bridge zone').click()
+    await card.getByText('Bridge zone').click()
+    await expect(card.getByTestId('input-ask-user-option-1')).not.toBeChecked()
+    await card.getByTestId('btn-ask-user-submit').click()
+    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 3 of 3')
 
     // What was answered so far survives a reload.
     await page.reload()
-    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 2 of 2', {
+    await expect(card.getByTestId('text-ask-user-heading')).toHaveText('Question 3 of 3', {
       timeout: TIMEOUTS.LONG,
     })
 
@@ -283,6 +302,7 @@ test.describe('@ci Chat run steps', () => {
     expect(run.answered).toEqual({
       answers: [
         { id: 'budget', option: 1, text: null, skipped: false },
+        { id: 'needs', option: null, text: null, options: [0, 2], skipped: false },
         { id: 'width', option: null, text: '78 cm', skipped: false },
       ],
     })

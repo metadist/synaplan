@@ -183,7 +183,7 @@ final class ChatRunController extends AbstractController
     }
 
     #[Route('/{id}/answer', name: 'chat_run_answer', requirements: ['id' => self::ID], methods: ['POST'])]
-    #[OA\Post(path: '/api/v1/runs/{id}/answer', summary: 'Answer the questions a chat run asked', description: 'The run waits until its person answers; there is no deadline. One entry per question: the index of one of its options, a typed text where the question takes one, or skipped to leave it to the run. A question without an entry counts as skipped. Only the person who started the run may answer, once; the run then goes on.', security: [['Bearer' => []]], tags: ['Chat'])]
+    #[OA\Post(path: '/api/v1/runs/{id}/answer', summary: 'Answer the questions a chat run asked', description: 'The run waits until its person answers; there is no deadline. One entry per question: the index of one of its options, the indexes of several where the question takes several, a typed text where the question takes one, or skipped to leave it to the run. A question without an entry counts as skipped. Only the person who started the run may answer, once; the run then goes on.', security: [['Bearer' => []]], tags: ['Chat'])]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'), example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P')]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(
         required: ['answers'],
@@ -192,7 +192,8 @@ final class ChatRunController extends AbstractController
             properties: [
                 new OA\Property(property: 'id', type: 'string', example: 'budget', description: 'The id of the question'),
                 new OA\Property(property: 'option', type: 'integer', nullable: true, example: 1, description: 'Index of the chosen option'),
-                new OA\Property(property: 'text', type: 'string', nullable: true, example: '78 cm', description: 'A typed answer; it wins over option'),
+                new OA\Property(property: 'options', type: 'array', items: new OA\Items(type: 'integer'), example: [0, 2], description: 'Indexes of the ticked options, for a question that takes several'),
+                new OA\Property(property: 'text', type: 'string', nullable: true, example: '78 cm', description: 'A typed answer; it wins over option, and stands beside options'),
                 new OA\Property(property: 'skipped', type: 'boolean', example: false, description: 'Leave this question to the run'),
             ],
             type: 'object'

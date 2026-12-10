@@ -132,6 +132,45 @@ describe('AskUserCard', () => {
     wrapper.unmount()
   })
 
+  it('lets several options be ticked and sends them in the order of the question', async () => {
+    const wrapper = mountCard({
+      multiple: true,
+      options: ['Desk', 'Chair', 'Lamp'],
+      recommended: null,
+    })
+
+    expect(wrapper.get('[data-testid="text-ask-user-several"]').text()).toBe(
+      'You can pick more than one.'
+    )
+    expect(wrapper.find('[role="group"]').exists()).toBe(true)
+    expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(4)
+
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('answer')).toBeUndefined()
+    expect(wrapper.get('[role="alert"]').text()).not.toBe('')
+
+    await wrapper.get('[data-testid="input-ask-user-option-2"]').trigger('change')
+    await wrapper.get('[data-testid="input-ask-user-option-0"]').trigger('change')
+    await wrapper.get('[data-testid="input-ask-user-option-1"]').trigger('change')
+    await wrapper.get('[data-testid="input-ask-user-option-1"]').trigger('change')
+    await wrapper.get('form').trigger('submit')
+
+    expect(wrapper.emitted('answer')).toEqual([[{ option: null, text: null, options: [0, 2] }]])
+  })
+
+  it('sends an own answer beside the ticked options', async () => {
+    const wrapper = mountCard({ multiple: true, options: ['Desk', 'Chair'], recommended: null })
+
+    await wrapper.get('[data-testid="input-ask-user-option-1"]').trigger('change')
+    await wrapper.get(OWN).trigger('change')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('answer')).toBeUndefined()
+
+    await wrapper.get(TEXT).setValue(' a rug ')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('answer')).toEqual([[{ option: null, text: 'a rug', options: [1] }]])
+  })
+
   it('shows a reader the question without a way to answer', () => {
     const wrapper = mountCard({ readonly: true })
 

@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useChatRunView } from '@/composables/useChatRunView'
 import { emptyRunCard, type RunStatus } from '@/services/chat/run/runCard'
 import { useChatRunsStore } from '@/stores/chatRuns'
-import type { Message } from '@/stores/history'
+import type { Message, Part } from '@/stores/history'
 
 const api = vi.hoisted(() => ({
   fetchChatRuns: vi.fn(),
@@ -82,6 +82,21 @@ describe('the answer the chat shows for a run', () => {
     expect(answerParts(answer('I will look that up.'))).toEqual([
       { type: 'code', content: 'echo 1' },
     ])
+  })
+})
+
+describe('an answer whose thoughts stand before its words', () => {
+  it('takes the interim sentence off behind the thoughts, and shows no bubble while the run waits', () => {
+    run('waiting_for_you').trail = [{ kind: 'said', seq: 2, text: 'I need two things from you.' }]
+    const view = useChatRunView()
+    const thought: Part = { type: 'thinking', content: 'They did not name a budget.' }
+    const message = {
+      ...answer(''),
+      parts: [thought, { type: 'text', content: 'I need two things from you.' }],
+    } as Message
+
+    expect(view.answerParts(message)).toEqual([thought])
+    expect(view.stepsOnly(message)).toBe(true)
   })
 })
 

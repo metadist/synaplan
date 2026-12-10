@@ -31,7 +31,7 @@ final readonly class ChatRunMessageAnswer
     }
 
     /**
-     * @return list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool}>|null the questions the message answers, or null when no run of the caller asked
+     * @return list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}>|null the questions the message answers, or null when no run of the caller asked
      */
     public function take(int $chatId, int $callerId): ?array
     {
@@ -50,7 +50,7 @@ final readonly class ChatRunMessageAnswer
     }
 
     /**
-     * @return list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool}>|null
+     * @return list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}>|null
      */
     private function close(string $runId, int $chatId): ?array
     {

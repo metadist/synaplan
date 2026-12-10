@@ -824,6 +824,7 @@
     "askSkip": "Omitir",
     "askOwnAnswer": "Otra cosa…",
     "askOwnPlaceholder": "Escribe tu respuesta…",
+    "askSeveral": "Puedes elegir más de una.",
     "askNeedAnswer": "Elige una opción o escribe una respuesta.",
     "researchContinues": "Puedes cerrar esta ventana. La investigación sigue, y el informe aparece en este chat. El siguiente paso empieza cuando el informe está listo.",
     "askFailed": "La ejecución no pudo continuar. Envía un mensaje nuevo.",

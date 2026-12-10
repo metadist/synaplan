@@ -272,6 +272,55 @@ final class ChatRunAskTest extends ChatLoopCase
         self::assertTrue($parsed[1]['allowText']);
     }
 
+    public function testAQuestionCanTakeSeveralAnswers(): void
+    {
+        $several = ['questions' => [
+            ['id' => 'first', 'text' => 'Which matter most?', 'options' => ['Desk', 'Chair', 'Lamp'], 'multiple' => true, 'recommended' => 0],
+            ['id' => 'one', 'text' => 'Only one option?', 'options' => ['Yes'], 'multiple' => true],
+        ]];
+        $model = $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls(ChatRunQuestions::NAME, $several),
+            ScriptedChatRunModel::says('Start with the chair.'),
+        ));
+        $state = $this->open('I want a desk, a chair and a lamp.');
+        $this->drain();
+
+        $asked = ChatRunAsking::open($this->stored($state->runId));
+        self::assertNotNull($asked);
+        self::assertTrue($asked[0]['multiple'] ?? false);
+        self::assertNull($asked[0]['recommended'], 'Nothing is recommended where several may be ticked.');
+        self::assertFalse($asked[1]['multiple'] ?? true, 'One option is nothing to tick several of.');
+
+        $this->asking()->answer($state->runId, self::USER_ID, [
+            ['id' => 'first', 'options' => [2, 0, 2], 'text' => ' a rug '],
+            ['id' => 'one', 'option' => 0],
+        ]);
+        $this->forward();
+        $this->drain();
+
+        $content = $model->calls[1]['messages'][3]['content'];
+        self::assertStringContainsString('first (Which matter most?): Desk; Lamp; a rug', $content, 'Each ticked option once, in the order of the question, then what was typed.');
+        self::assertStringContainsString('one (Only one option?): Yes', $content);
+    }
+
+    public function testSeveralAnswersMustNameOptionsOfTheQuestion(): void
+    {
+        $questions = ChatRunQuestions::parse(['questions' => [
+            ['id' => 'first', 'text' => 'Which matter most?', 'options' => ['Desk', 'Chair'], 'multiple' => true, 'allow_text' => false],
+        ]]);
+        self::assertNotNull($questions);
+
+        self::assertNull(ChatRunQuestions::accept($questions, [['id' => 'first', 'options' => []]]), 'Nothing ticked is no answer.');
+        self::assertNull(ChatRunQuestions::accept($questions, [['id' => 'first', 'options' => [0, 5]]]), 'An index outside the options is refused.');
+        self::assertNull(ChatRunQuestions::accept($questions, [['id' => 'first', 'options' => ['0']]]), 'An index is a number.');
+        self::assertNull(ChatRunQuestions::accept($questions, [['id' => 'first', 'options' => [], 'text' => 'a rug']]), 'Typed text counts only where the question takes it.');
+        self::assertNull(ChatRunQuestions::accept($questions, [['id' => 'first', 'option' => 1]]), 'A single option is not the shape of several.');
+        $accepted = ChatRunQuestions::accept($questions, [['id' => 'first', 'options' => [1, 0]]]);
+        self::assertNotNull($accepted);
+        self::assertSame([0, 1], $accepted[0]['options'] ?? null);
+        self::assertSame('Desk; Chair', ChatRunQuestions::pairs($questions, $accepted)[0]['answer']);
+    }
+
     public function testAChatMessageAnswersTheQuestionsAndEndsTheRunWithoutAWord(): void
     {
         $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO)));

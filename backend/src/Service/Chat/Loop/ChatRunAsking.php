@@ -25,7 +25,7 @@ final readonly class ChatRunAsking
     /**
      * The questions a run waits on, or null when it asks nothing right now.
      *
-     * @return list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool}>|null
+     * @return list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}>|null
      */
     public static function open(?ChatRunState $state): ?array
     {

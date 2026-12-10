@@ -6,10 +6,13 @@
       </p>
       <p :id="`${name}-question`" class="text-sm font-medium txt-primary">{{ question }}</p>
       <p v-if="readonly" class="text-sm txt-secondary">{{ $t('taskPlan.askReadOnly') }}</p>
+      <p v-else-if="multiple" class="text-xs txt-secondary" data-testid="text-ask-user-several">
+        {{ $t('taskPlan.askSeveral') }}
+      </p>
     </div>
     <div
       v-if="options.length > 0"
-      role="radiogroup"
+      :role="multiple ? 'group' : 'radiogroup'"
       :aria-labelledby="`${name}-question`"
       class="flex flex-col gap-1.5"
     >
@@ -19,15 +22,19 @@
         :class="[ROW, readonly ? 'opacity-60' : 'cursor-pointer hover-surface']"
       >
         <input
-          v-model="choice"
-          type="radio"
+          :type="multiple ? 'checkbox' : 'radio'"
           class="sr-only"
           :name="name"
           :value="index"
+          :checked="picked.includes(index)"
           :disabled="readonly"
           :data-testid="`input-ask-user-option-${index}`"
+          @change="pick(index)"
         />
-        <span :class="LETTER" aria-hidden="true">{{ LETTERS[index] }}</span>
+        <span :class="multiple ? BOX : LETTER" aria-hidden="true">
+          <CheckIcon v-if="multiple" class="h-4 w-4 opacity-0 group-has-[:checked]:opacity-100" />
+          <template v-else>{{ LETTERS[index] }}</template>
+        </span>
         <span class="flex-1 min-w-0 break-words">{{ option }}</span>
         <span
           v-if="index === recommended"
@@ -42,15 +49,19 @@
         :class="[ROW, readonly ? 'opacity-60' : 'cursor-pointer hover-surface']"
       >
         <input
-          v-model="choice"
-          type="radio"
+          :type="multiple ? 'checkbox' : 'radio'"
           class="sr-only"
           :name="name"
           :value="OWN"
+          :checked="picked.includes(OWN)"
           :disabled="readonly"
           data-testid="input-ask-user-option-own"
+          @change="pick(OWN)"
         />
-        <span :class="LETTER" aria-hidden="true">{{ LETTERS[options.length] }}</span>
+        <span :class="multiple ? BOX : LETTER" aria-hidden="true">
+          <CheckIcon v-if="multiple" class="h-4 w-4 opacity-0 group-has-[:checked]:opacity-100" />
+          <template v-else>{{ LETTERS[options.length] }}</template>
+        </span>
         <span class="flex-1 min-w-0">{{ $t('taskPlan.askOwnAnswer') }}</span>
       </label>
     </div>
@@ -94,12 +105,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { CheckIcon } from '@heroicons/vue/24/outline'
 
 /**
  * One question to the person. The options are rows to pick from, lettered
  * A to E; where an answer of their own is allowed, the last row is
  * "Something else", and only picking it opens the field to type in. A
  * question without options is the field alone. Enter sends.
+ *
+ * A question that takes several answers shows the rows as boxes to tick,
+ * and what is typed under "Something else" stands beside the ticked ones.
  */
 const props = defineProps<{
   /** Names the radio group; unique on the page. */
@@ -109,6 +124,8 @@ const props = defineProps<{
   /** Index of the option the AI would pick, if it named one. */
   recommended?: number | null
   allowText: boolean
+  /** Several options may be ticked. */
+  multiple?: boolean
   /** Shown to someone who may read the question but not answer it. */
   readonly?: boolean
   /** A line above the question, such as "Question 1 of 2". */
@@ -120,7 +137,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  answer: [payload: { option: number | null; text: string | null }]
+  answer: [payload: { option: number | null; text: string | null; options?: number[] }]
   skip: []
 }>()
 
@@ -137,22 +154,29 @@ const LETTER =
   'dark:border-dark-border/20 text-xs font-medium txt-secondary group-has-[:checked]:border-transparent ' +
   'group-has-[:checked]:bg-[var(--brand)] group-has-[:checked]:text-[var(--on-brand)]'
 
+/** The tick box of a question that takes several answers. */
+const BOX =
+  'flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md border border-light-border/30 ' +
+  'dark:border-dark-border/20 group-has-[:checked]:border-transparent ' +
+  'group-has-[:checked]:bg-[var(--brand)] group-has-[:checked]:text-[var(--on-brand)]'
+
 const { t } = useI18n()
-const choice = ref<number | null>(null)
+/** The picked rows: one at most, or any number where several are taken. */
+const picked = ref<number[]>([])
 const text = ref('')
 const error = ref('')
 const field = ref<HTMLTextAreaElement | null>(null)
 const form = ref<HTMLFormElement | null>(null)
 
 const typing = computed(
-  () => props.allowText && (props.options.length === 0 || choice.value === OWN)
+  () => props.allowText && (props.options.length === 0 || picked.value.includes(OWN))
 )
 
 // The next question starts empty, with the keyboard on its first answer.
 watch(
   () => props.name,
   async () => {
-    choice.value = null
+    picked.value = []
     text.value = ''
     error.value = ''
     await nextTick()
@@ -161,24 +185,29 @@ watch(
 )
 
 // Picking "Something else" puts the cursor into its field.
-watch(choice, async (picked) => {
+async function pick(index: number): Promise<void> {
   error.value = ''
-  if (picked !== OWN) return
+  const had = picked.value.includes(index)
+  if (!props.multiple) picked.value = [index]
+  else picked.value = had ? picked.value.filter((row) => row !== index) : [...picked.value, index]
+  if (index !== OWN || had) return
   await nextTick()
   field.value?.focus()
-})
+}
 
 function submit(): void {
   if (props.readonly || props.busy) return
   const typed = typing.value ? text.value.trim() : ''
-  if (typing.value ? typed === '' : choice.value === null) {
+  const ticked = picked.value.filter((row) => row !== OWN).sort((a, b) => a - b)
+  if (typing.value ? typed === '' : ticked.length === 0) {
     error.value = t('taskPlan.askNeedAnswer')
     return
   }
   error.value = ''
-  emit(
-    'answer',
-    typing.value ? { option: null, text: typed } : { option: choice.value, text: null }
-  )
+  if (props.multiple) {
+    emit('answer', { option: null, text: typing.value ? typed : null, options: ticked })
+    return
+  }
+  emit('answer', typing.value ? { option: null, text: typed } : { option: ticked[0], text: null })
 }
 </script>

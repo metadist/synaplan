@@ -63,10 +63,12 @@ export async function continueChatRun(id: string): Promise<ChatRunView> {
   })
 }
 
-/** One answer to a question of a run: an option, a typed text, or left to the run. */
+/** One answer to a question of a run: an option, several where it takes several, a typed text, or left to the run. */
 export interface ChatRunAnswer {
   id: string
   option: number | null
+  /** The ticked options of a question that takes several. */
+  options?: number[]
   text: string | null
   skipped: boolean
 }
