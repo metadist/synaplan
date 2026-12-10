@@ -510,7 +510,7 @@ final class McpControllerTest extends WebTestCase
             $apiKey->setKey(self::API_KEY);
             $apiKey->setStatus('active');
             $apiKey->setName('MCP Endpoint Test');
-            $apiKey->setScopes([]);
+            $apiKey->setScopes(['*']);
             $this->em->persist($apiKey);
             $this->em->flush();
         }
@@ -540,7 +540,7 @@ final class McpControllerTest extends WebTestCase
             $apiKey->setKey(self::ADMIN_API_KEY);
             $apiKey->setStatus('active');
             $apiKey->setName('MCP Admin Endpoint Test');
-            $apiKey->setScopes([]);
+            $apiKey->setScopes(['*']);
             $this->em->persist($apiKey);
             $this->em->flush();
         }

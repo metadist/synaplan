@@ -12,18 +12,17 @@ namespace App\Security;
  * blocker this class closes. It is a *security fix*, so it must not break the
  * integrations that already rely on unscoped keys.
  *
- * Grandfather rule (do NOT narrow existing keys):
- *   - an EMPTY scope list means full access (legacy);
- *   - a list that only contains the legacy webhook scopes
- *     (`webhooks:email` / `webhooks:whatsapp` / `webhooks:*`) means full access;
- *   - an explicit `*` means full access.
+ * `*` and {@see LEGACY} reach every path. Every other list is *restricted*
+ * and reaches exactly the paths {@see requiredScopesForPath()} maps to it;
+ * an empty list reaches nothing but the self-service paths. Migration
+ * Version20261210120000 marked the keys that used to be full access (an
+ * empty list, or only webhook scopes) as {@see LEGACY}, so they keep working.
  *
- * A key is *restricted* only when it opts into a non-empty, non-legacy list
- * without `*`. Two integrations mint exactly such restricted keys: desktop
- * pairing ({@see pairingScopes()}) and the Outlook add-in connect flow
- * ({@see addinScopes()}), so a stolen laptop or mailbox is a revoke, not an
- * account takeover. Both vocabularies are mapped in
- * {@see requiredScopesForPath()}.
+ * A manual key gets {@see API} unless its owner picks more
+ * ({@see ApiKeyScopeVocabulary}). Desktop pairing ({@see pairingScopes()})
+ * and the Outlook add-in connect flow ({@see addinScopes()}) mint their own
+ * narrow lists, so a stolen laptop or mailbox is a revoke, not an account
+ * takeover. No key, not even `*`, manages keys ({@see isSessionOnly()}).
  *
  * This class is pure logic (no I/O), so it is unit-testable in isolation and is
  * the single source of truth shared by the entity and the enforcement
@@ -33,6 +32,40 @@ final class ApiKeyScope
 {
     /** Explicit full access. */
     public const WILDCARD = '*';
+
+    /**
+     * A key from before scopes were enforced. It reaches every path, as it
+     * always did, but no tool or hub grant that needs `*` or its own scope.
+     * Only the migration sets it; no form or API can choose it.
+     */
+    public const LEGACY = 'legacy';
+
+    /**
+     * The model gateway and nothing else: the OpenAI and Anthropic compatible
+     * routes in {@see API_GATEWAY_PATHS}. The default for a manual key.
+     */
+    public const API = 'api';
+
+    /** @var list<string> */
+    public const API_GATEWAY_PATHS = [
+        '/v1/chat/completions',
+        '/v1/models',
+        '/v1/embeddings',
+        '/v1/images/generations',
+        '/v1/messages',
+        '/v1/messages/count_tokens',
+    ];
+
+    /** Inbound webhooks: `webhooks:*` reaches every `/api/v1/webhooks` route. */
+    public const WEBHOOKS_ALL = 'webhooks:*';
+    public const WEBHOOKS_EMAIL = 'webhooks:email';
+    public const WEBHOOKS_WHATSAPP = 'webhooks:whatsapp';
+
+    /**
+     * The WordPress plugin key. It maps to no path: the plugin's `/api.php`
+     * calls look the key up themselves.
+     */
+    public const WIDGETS = 'widgets';
 
     /** `/v1/messages`, `/v1/models`, `/v1/messages/count_tokens`. */
     public const DESKTOP_MESSAGES = 'desktop:messages';
@@ -116,8 +149,8 @@ final class ApiKeyScope
 
     /**
      * Tool grant for `code_execution` / `code_run`. Not a path scope: `/v1/*`
-     * stays gated by {@see DESKTOP_MESSAGES}. Empty-scope and webhook-only
-     * keys do not receive it; only an explicit `compute:run` or `*` does.
+     * stays gated by {@see DESKTOP_MESSAGES} or {@see API}. Only an explicit
+     * `compute:run` or `*` grants it.
      */
     public const COMPUTE_RUN = 'compute:run';
 
@@ -129,8 +162,8 @@ final class ApiKeyScope
     /**
      * The hub: the services a person shared, relayed through `/api/v1/hub`
      * and the MCP server. Read reaches the tools a service declares
-     * read-only; write implies read. Like {@see COMPUTE_RUN}, legacy empty
-     * and webhook-only keys do not inherit them ({@see grantsTool()}).
+     * read-only; write implies read. Like {@see COMPUTE_RUN}, only an explicit
+     * grant or `*` reaches them ({@see grantsTool()}).
      */
     public const HUB_READ = 'hub:read';
     public const HUB_WRITE = 'hub:write';
@@ -167,15 +200,7 @@ final class ApiKeyScope
      *
      * @var list<string>
      */
-    private const SESSION_ONLY_PREFIXES = ['/api/v1/cloud/watches/from-message', '/api/v1/oauth/consent', '/api/v1/hub/sharing'];
-
-    /**
-     * Legacy webhook scopes. A key whose list contains ONLY these keeps full
-     * access until the later CORE-3 migration narrows them explicitly.
-     *
-     * @var list<string>
-     */
-    public const LEGACY_WEBHOOK_SCOPES = ['webhooks:email', 'webhooks:whatsapp', 'webhooks:*'];
+    private const SESSION_ONLY_PREFIXES = ['/api/v1/apikeys', '/api/v1/cloud/watches/from-message', '/api/v1/oauth/consent', '/api/v1/hub/sharing'];
 
     private function __construct()
     {
@@ -273,7 +298,10 @@ final class ApiKeyScope
      * turn into a watch, allowing a cloud to act for them (OAuth consent; a
      * key that could consent would turn itself into a grant that outlives
      * it), and choosing what the hub shares (a key could widen its own
-     * reach). Every API key is refused, including a legacy or `*` key.
+     * reach), and managing API keys (a leaked key could mint, re-enable or
+     * widen keys and outlive its own revocation). Every API key is refused,
+     * including a `*` key; a key may still revoke itself
+     * ({@see isSelfRevoke()}).
      * Every method is refused: `$method` is part of the call shape and is
      * not a filter.
      */
@@ -331,8 +359,7 @@ final class ApiKeyScope
     }
 
     /**
-     * A key is restricted iff its scope list is non-empty, is not a
-     * legacy-webhook-only list, and does not contain `*`.
+     * A key is restricted unless its scope list contains `*` or {@see LEGACY}.
      *
      * @param list<string>|array<int|string, mixed> $scopes
      */
@@ -340,19 +367,15 @@ final class ApiKeyScope
     {
         $normalized = self::normalize($scopes);
 
-        if ([] === $normalized) {
-            return false; // legacy empty = full access
-        }
+        return !\in_array(self::WILDCARD, $normalized, true) && !\in_array(self::LEGACY, $normalized, true);
+    }
 
-        if (\in_array(self::WILDCARD, $normalized, true)) {
-            return false; // explicit full access
-        }
-
-        // A list that adds nothing beyond the legacy webhook scopes stays full
-        // access (CORE-3 grandfather). Any other opt-in scope restricts the key.
-        $beyondLegacy = array_diff($normalized, self::LEGACY_WEBHOOK_SCOPES);
-
-        return [] !== $beyondLegacy;
+    /**
+     * @param list<string>|array<int|string, mixed> $scopes
+     */
+    public static function isLegacy(array $scopes): bool
+    {
+        return \in_array(self::LEGACY, self::normalize($scopes), true);
     }
 
     /**
@@ -364,7 +387,8 @@ final class ApiKeyScope
      * Prefix map (v1):
      *   /v1/free/                → freeapi
      *   /v1/chat/completions, /v1/embeddings, /v1/images/generations,
-     *   /v1/models               → freeapi OR desktop:messages
+     *   /v1/models               → api OR freeapi OR desktop:messages
+     *   /v1/messages, /v1/messages/count_tokens → api OR desktop:messages
      *   /v1/                     → desktop:messages
      *   /mcp                     → desktop:mcp OR hub:read OR hub:write
      *   /api/v1/hub              → hub:read OR hub:write (not /sharing: session only)
@@ -387,6 +411,10 @@ final class ApiKeyScope
      *   /api/v1/admin/audit      → iam:read
      *   /api/v1/admin/users/{id}/resources → iam:read
      *   /api/v1/agents           → agents:*
+     *   /api/v1/webhooks/email   → webhooks:email OR webhooks:*
+     *   /api/v1/webhooks/whatsapp→ webhooks:whatsapp OR webhooks:*
+     *   /api/v1/webhooks         → webhooks:*
+     *   /api/v1/apikeys          → no key (session only, except self-revoke)
      *   POST /api/v1/summary/generate, POST /api/v1/media/generate,
      *   POST /v1/chat/completions → also chat (exact routes, PLATFORM_ROUTES)
      *   POST /api/v1/platform-links/identities/adopt → chat, files or rag
@@ -462,21 +490,9 @@ final class ApiKeyScope
      */
     private static function prefixScopes(string $path, string $method): array
     {
-        if (self::matchesPrefix($path, '/v1/audio/transcriptions')) {
-            return [self::AUDIO_TRANSCRIBE, self::DESKTOP_MESSAGES];
-        }
-
-        if (self::matchesPrefix($path, '/v1/free')) {
-            return [self::FREEAPI];
-        }
-
-        // Both scopes: a list of only `freeapi` would lock desktop keys out.
-        if (\in_array($path, self::FREEAPI_GATEWAY_PATHS, true)) {
-            return [self::FREEAPI, self::DESKTOP_MESSAGES];
-        }
-
-        if ('/v1' === $path || str_starts_with($path, '/v1/')) {
-            return [self::DESKTOP_MESSAGES];
+        $gateway = self::gatewayScopes($path);
+        if (null !== $gateway) {
+            return $gateway;
         }
 
         if ('/mcp' === $path || str_starts_with($path, '/mcp')) {
@@ -550,6 +566,11 @@ final class ApiKeyScope
             return [self::AGENTS_ALL];
         }
 
+        $webhook = self::webhookScopes($path);
+        if (null !== $webhook) {
+            return $webhook;
+        }
+
         // The sidecar key may save a transcript. Listing notes and the
         // operator snippet stay on a signed-in session, not this key.
         if ('POST' === strtoupper($method) && '/api/v1/opendesk/meeting-notes' === $path) {
@@ -578,6 +599,54 @@ final class ApiKeyScope
         return null;
     }
 
+    /**
+     * The `/v1` gateway: OpenAI and Anthropic compatible routes, the Demo
+     * gateway and the desktop routes. Null for any other path.
+     *
+     * @return list<string>|null
+     */
+    private static function gatewayScopes(string $path): ?array
+    {
+        if (self::matchesPrefix($path, '/v1/audio/transcriptions')) {
+            return [self::AUDIO_TRANSCRIBE, self::DESKTOP_MESSAGES];
+        }
+
+        if (self::matchesPrefix($path, '/v1/free')) {
+            return [self::FREEAPI];
+        }
+
+        // Both scopes: a list of only `freeapi` would lock desktop keys out.
+        if (\in_array($path, self::FREEAPI_GATEWAY_PATHS, true)) {
+            return [self::API, self::FREEAPI, self::DESKTOP_MESSAGES];
+        }
+
+        if (\in_array($path, self::API_GATEWAY_PATHS, true)) {
+            return [self::API, self::DESKTOP_MESSAGES];
+        }
+
+        if ('/v1' === $path || str_starts_with($path, '/v1/')) {
+            return [self::DESKTOP_MESSAGES];
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    private static function webhookScopes(string $path): ?array
+    {
+        if (self::matchesPrefix($path, '/api/v1/webhooks/email')) {
+            return [self::WEBHOOKS_EMAIL];
+        }
+
+        if (self::matchesPrefix($path, '/api/v1/webhooks/whatsapp')) {
+            return [self::WEBHOOKS_WHATSAPP];
+        }
+
+        return self::matchesPrefix($path, '/api/v1/webhooks') ? [self::WEBHOOKS_ALL] : null;
+    }
+
     /** `$prefix` itself, or anything below `$prefix/` — never `$prefix<other-chars>`. */
     private static function isPlatformFiles(string $method, string $path): bool
     {
@@ -596,8 +665,7 @@ final class ApiKeyScope
     }
 
     /**
-     * Whether $scopes grant a tool (not a path). Unlike {@see allows()},
-     * legacy empty and webhook-only lists do not inherit new tools.
+     * Whether $scopes grant a tool (not a path): the scope itself or `*`.
      *
      * @param list<string>|array<int|string, mixed> $scopes
      */
@@ -679,6 +747,10 @@ final class ApiKeyScope
         }
 
         if (self::HUB_READ === $required && \in_array(self::HUB_WRITE, $scopes, true)) {
+            return true;
+        }
+
+        if (str_starts_with($required, 'webhooks:') && \in_array(self::WEBHOOKS_ALL, $scopes, true)) {
             return true;
         }
 

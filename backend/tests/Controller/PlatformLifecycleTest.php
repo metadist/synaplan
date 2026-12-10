@@ -137,7 +137,7 @@ final class PlatformLifecycleTest extends WebTestCase
         $key->setKey($secret);
         $key->setName('admin');
         $key->setStatus('active');
-        $key->setScopes([]);
+        $key->setScopes(['*']);
         $this->em->persist($key);
         $this->em->flush();
 
@@ -206,7 +206,7 @@ final class PlatformLifecycleTest extends WebTestCase
         $key->setKey($secret);
         $key->setName('admin');
         $key->setStatus('active');
-        $key->setScopes([]);
+        $key->setScopes(['*']);
         $this->em->persist($key);
         $this->em->flush();
 

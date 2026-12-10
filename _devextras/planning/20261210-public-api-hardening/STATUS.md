@@ -1,13 +1,28 @@
 # Public API hardening — status
 
-Plan: [`00_master_plan.md`](./00_master_plan.md). Not started. No code.
-§0 decisions D1–D9 are open.
+Plan: [`00_master_plan.md`](./00_master_plan.md).
+
+Decided 2026-12-10 by the owner:
+
+- D1: new `api` scope for the gateway routes, the default for a manual key.
+- D2: first "narrow now"; revised the same day after the production check
+  (about 40 active `["webhooks:*"]` keys, many used daily by Nextcloud,
+  shops, SIS and MCP clients). Keys with no scopes or only webhook scopes
+  become `["legacy"]`: the old reach, a Legacy badge on the key list, no key
+  management. New keys cannot be legacy. Narrowing them is a later step,
+  after logging which routes they use.
+- D5: server tools off on `/v1/chat/completions`; opt-in per request
+  (`synaplan_tools`) or the admin switch.
+- D9: `/v1/models` lists every kind, filtered by the allow-list, deduplicated,
+  with `synaplan:kind`.
+
+D3, D4, D6, D7, D8 are open.
 
 | Step | Class | State |
 | ---- | ----- | ----- |
-| PA1 | backend-only | not started — needs D1, D2 |
-| PA2 | backend-only | not started — needs D9 |
-| PA3 | backend-only | not started — needs D5 |
+| PA1 | backend-only, migration | in review — branch `fix/least-privilege-api-keys` |
+| PA2 | backend-only | not started |
+| PA3 | backend-only | not started |
 | PA4 | backend-only | not started |
 | PA5 | backend-only | not started |
 | PA6 | backend-only | not started — needs D7 |
@@ -28,3 +43,11 @@ API key creation, scopes and authentication, and the key management page.
 Nothing was called against a running stack; every finding is from the
 code and the docs, with file and line. F13 (WordPress key scopes) is a
 suspicion to verify first.
+
+2026-12-10: PA1. F13 resolved: WordPress keys are looked up by
+`/api.php` itself (`WordPressIntegrationService::getUserByApiKey`), not by
+scope; the issuer now mints `["widgets"]` and the migration drops the `api`
+string from existing WordPress keys, because `api` now names the gateway.
+Open: the Nextcloud and ownCloud apps live in another repository; the
+provisioning route now answers 400 without scopes. Their documented request
+sends `chat`, `files`, `rag`, `cloud:watch`.

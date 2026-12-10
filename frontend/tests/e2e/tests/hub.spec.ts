@@ -197,6 +197,8 @@ test.describe('@ci Hub', () => {
 
     const name = `E2E hub ${Date.now()}`
     await page.getByTestId('input-key-name').fill(name)
+    // API access is preselected; clear it so the key carries the hub grant alone.
+    await page.getByTestId('checkbox-scope-api').uncheck()
     await page.getByTestId('select-scope-hub').selectOption('write')
 
     const created = page.waitForResponse(

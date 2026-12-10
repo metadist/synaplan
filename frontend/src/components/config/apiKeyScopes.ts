@@ -3,6 +3,10 @@
 export type HubGrant = 'none' | 'read' | 'write'
 
 export interface ScopeChoices {
+  /** The model gateway: chat completions, models, embeddings, images, messages. */
+  api: boolean
+  /** Everything the account can do (`*`), except managing keys. */
+  fullAccess: boolean
   iamRead: boolean
   iamManage: boolean
   computeRun: boolean
@@ -11,16 +15,33 @@ export interface ScopeChoices {
   hub: HubGrant
 }
 
+/** The form's starting point: API access, nothing else. */
+export function defaultScopeChoices(): ScopeChoices {
+  return {
+    api: true,
+    fullAccess: false,
+    iamRead: false,
+    iamManage: false,
+    computeRun: false,
+    mcpServer: false,
+    hub: 'none',
+  }
+}
+
+/** Nothing ticked. A key needs at least one scope, so this cannot be created. */
 export function noScopeChoices(): ScopeChoices {
-  return { iamRead: false, iamManage: false, computeRun: false, mcpServer: false, hub: 'none' }
+  return { ...defaultScopeChoices(), api: false }
 }
 
 /**
- * Scopes for a new key. Nothing chosen keeps the legacy full access
- * (`webhooks:*`), which never includes the hub: the hub is always chosen.
+ * Scopes for a new key. Full access is `*` alone; otherwise each ticked area
+ * adds its scopes. An empty list means nothing was chosen: the form refuses
+ * it, as the server does.
  */
 export function scopesFor(choices: ScopeChoices, computeEnabled: boolean): string[] {
+  if (choices.fullAccess) return ['*']
   const scopes: string[] = []
+  if (choices.api) scopes.push('api')
   if (choices.iamRead) scopes.push('iam:read')
   if (choices.iamManage) scopes.push('iam:manage')
   if (choices.computeRun && computeEnabled) {
@@ -28,5 +49,5 @@ export function scopesFor(choices: ScopeChoices, computeEnabled: boolean): strin
   }
   if (choices.mcpServer) scopes.push('desktop:mcp')
   if (choices.hub !== 'none') scopes.push(`hub:${choices.hub}`)
-  return scopes.length === 0 ? ['webhooks:*'] : scopes
+  return scopes
 }

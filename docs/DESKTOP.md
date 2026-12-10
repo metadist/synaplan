@@ -98,8 +98,7 @@ the install's provider budget.
 
 ## API keys and scopes
 
-Historically any `sk_*` key had **full** account access. Desktop pairing does
-**not**: it mints a *restricted* key limited to exactly four scopes.
+Desktop pairing mints a key limited to exactly four scopes.
 
 | Scope | Grants |
 | ----- | ------ |
@@ -133,33 +132,13 @@ since before enforcement existed). The map covers its surface too:
 Two self-service allowances apply to **every** valid key regardless of scopes:
 `GET /api/v1/auth/me` (identity introspection, needed for ping/health checks)
 and `DELETE /api/v1/apikeys/{ownId}` (a key may always revoke *itself* — a
-leaked key can only destroy itself, never the owner's other keys).
+leaked key can only destroy itself, never the owner's other keys). Every other
+`/api/v1/apikeys` call is refused to every key, `*` included.
 
-**Existing keys are unaffected.** See
-[scoped vs. legacy keys](#scoped-vs-legacy-keys-grandfathering) below.
-
-### Scoped vs. legacy keys (grandfathering)
-
-Adding scopes is a **security fix**, and it deliberately does not narrow any key
-you already created. A key is treated as **full access** (exactly as before)
-when its scope list is:
-
-- **empty** — every key created before scopes existed, and every key created in
-  the UI without picking scopes; or
-- **only legacy webhook scopes** (`webhooks:email`, `webhooks:whatsapp`,
-  `webhooks:*`); or
-- an explicit **`*`**.
-
-Full access in the first two cases does **not** include the [hub](HUB.md): a
-key reaches it only with `hub:read`, `hub:write` or `*`.
-
-A key is **restricted** only when it opts into a non-empty, non-legacy scope
-list without `*` — which today happens via desktop pairing and the Outlook
-add-in connect flow. So nothing that worked yesterday stops working: your
-existing OpenAI-/Anthropic-compatible keys, webhook keys, and integrations keep
-full access; freshly paired desktop keys are limited to the four `desktop:*`
-scopes, and add-in keys to the four add-in area scopes, above. The logic is one
-pure class, `App\Security\ApiKeyScope::isRestricted()`.
+Manual keys, `api`, webhook scopes and `legacy` (keys from before scopes,
+which keep their old access) are described in
+[key scopes](OPENAI_COMPATIBLE_API.md#key-scopes). The logic is one pure
+class, `App\Security\ApiKeyScope`.
 
 ## Pairing
 

@@ -63,7 +63,7 @@ describe('APIKeysConfiguration — one-time key dialog', () => {
         name: 'Claude',
         key: SECRET,
         key_prefix: 'sk_live_…',
-        scopes: ['webhooks:*'],
+        scopes: ['api'],
         created: 1_700_000_000,
         status: 'active',
         last_used: null,
@@ -201,5 +201,45 @@ describe('APIKeysConfiguration — one-time key dialog', () => {
     expect(page.find('[data-testid="section-keys-table"]').exists()).toBe(true)
     expect(page.find('[data-testid="btn-activate"]').exists()).toBe(false)
     expect(page.find('[data-testid="btn-delete"]').exists()).toBe(true)
+  })
+
+  it('marks keys from before scopes as legacy and says what to do', async () => {
+    const key = (id: number, name: string, scopes: string[]) => ({
+      id,
+      name,
+      key_prefix: 'sk_abcde...',
+      status: 'active',
+      scopes,
+      created: 1_700_000_000,
+      last_used: 0,
+    })
+    listApiKeys.mockResolvedValue({
+      api_keys: [key(4, 'Nextcloud', ['legacy']), key(5, 'Scripts', ['api'])],
+    })
+    const page = await mountPage()
+
+    const rows = page.findAll('[data-testid="item-api-key"]')
+    expect(rows[0].find('[data-testid="badge-legacy-key"]').exists()).toBe(true)
+    expect(rows[1].find('[data-testid="badge-legacy-key"]').exists()).toBe(false)
+    expect(page.find('[data-testid="text-legacy-hint"]').exists()).toBe(true)
+  })
+
+  it('shows no legacy hint without a legacy key', async () => {
+    listApiKeys.mockResolvedValue({
+      api_keys: [
+        {
+          id: 5,
+          name: 'Scripts',
+          key_prefix: 'sk_abcde...',
+          status: 'active',
+          scopes: ['api'],
+          created: 1_700_000_000,
+          last_used: 0,
+        },
+      ],
+    })
+    const page = await mountPage()
+
+    expect(page.find('[data-testid="text-legacy-hint"]').exists()).toBe(false)
   })
 })

@@ -174,7 +174,7 @@ final class ShareControllerTest extends WebTestCase
         $owner->setUserLevel('PRO');
         $this->em->flush();
         $chat = $this->createChat((int) $owner->getId(), 'Key chat');
-        $key = $this->createApiKey($owner, []);
+        $key = $this->createApiKey($owner, [ApiKeyScope::LEGACY]);
 
         $this->client->request(
             'GET',

@@ -62,6 +62,16 @@ The procedure for retiring a model is in [Model Catalog & Pricing Maintenance](P
   An empty result is the normal case. Otherwise give one of the two accounts another address, then upgrade. If the upgrade has already stopped there, change the address in the database and start the container again. The migrations continue where they stopped.
 - **An edit to a model row is kept, with these exceptions.** A catalog entry that pins its price (`pricePinned`) replaces a price-only edit. A retired model is switched off even when an operator had switched it on. And a release can overwrite a row on purpose in a migration, as `Version20260904120000` did for BIDs 251 and 252.
 - **A stored setting keeps its value**, including a default from an older release, unless a release changes it on purpose. That is a migration, or a guarded step in a seeder when the new value needs a catalog row that only `app:seed` inserts. `DefaultModelConfigSeeder::repointGlobalNanoBananaImageDefaults()` moved the global image default that way.
+- **API keys from before are marked `legacy`** (`Version20261210120000`). A key with no scopes, or with only webhook scopes, used to reach the whole account. It keeps that access as the scope `legacy` and shows as **Legacy** on the key list. Two things change for every key, legacy included: no API key can create, change or delete keys any more (a key can still revoke itself), and a new key made without choosing scopes reaches only the model gateway (`api`). A script that managed keys with an API key gets `403 insufficient_scope` and must do it while signed in. These keys become `legacy`:
+
+  ```sql
+  SELECT k.BID, k.BOWNERID, u.BUSERLEVEL, k.BSTATUS, k.BNAME, k.BSCOPES, FROM_UNIXTIME(k.BLASTUSED) AS last_used
+    FROM BAPIKEYS k LEFT JOIN BUSER u ON u.BID = k.BOWNERID
+   WHERE k.BSCOPES IS NULL
+      OR REPLACE(k.BSCOPES, ' ', '') REGEXP '^\\[("webhooks:(email|whatsapp|\\*)",?)*\\]$';
+  ```
+
+  See [key scopes](OPENAI_COMPATIBLE_API.md#key-scopes).
 - **Your own changes.** A fork that changes the schema, or a table edited by hand, is outside this promise.
 
 ---

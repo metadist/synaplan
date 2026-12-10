@@ -8,6 +8,7 @@ use App\Entity\ApiKey;
 use App\Entity\CustomTool;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
+use App\Security\ApiKeyScope;
 use App\Service\Hub\HubSharing;
 use App\Service\Tool\ToolsConfig;
 use App\Tests\Trait\AuthenticatedTestTrait;
@@ -53,7 +54,7 @@ final class HubControllerTest extends WebTestCase
         $this->noteId = $this->customTool('hub_post_note', 'Post note', 'write', ['type' => 'object', 'properties' => ['text' => ['type' => 'string']]]);
         $this->key(self::KEY_READ, ['hub:read']);
         $this->key(self::KEY_WRITE, ['hub:write']);
-        $this->key(self::KEY_LEGACY, []);
+        $this->key(self::KEY_LEGACY, [ApiKeyScope::LEGACY]);
         $this->key(self::KEY_MIXED, ['hub:read', 'iam:read']);
     }
 

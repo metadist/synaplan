@@ -15,7 +15,6 @@
         "src/Controller/AdminController.php::AdminController::getRegistrationAnalytics": 98,
         "src/Controller/AdminController.php::AdminController::getUsers": 98,
         "src/Controller/AdminProviderKeysController.php::AdminProviderKeysController::save": 73,
-        "src/Controller/ApiKeyController.php::ApiKeyController::update": 60,
         "src/Controller/AppleAuthController.php::AppleAuthController::callback": 58,
         "src/Controller/AppleAuthController.php::AppleAuthController::findOrCreateUser": 72,
         "src/Controller/AuthController.php::AuthController::login": 96,
