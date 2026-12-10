@@ -1523,18 +1523,32 @@ the first thing a person notices.
   run, events and tool results are gone when the incognito chat ends, and
   after a set time if the tab just closes; the run API answers 404 for it
   to everyone but the session that started it; no memory tool and no tool
-  that writes for the person is offered; a reload within the session finds
-  the run again.
+  that writes for the person is offered.
 - **Do:** take `incognito` out of the gate; mark the run as incognito and
   give it the same lifetime as the turn; drop the writing tools from its
   tool list; delete the run with the chat.
-- **Decided (owner, 2026-12-10):** the run, its events and its tool
-  results may be stored while the person is in the incognito chat, and are
-  deleted from the database when they leave it. A tab that just closes
-  never says so, which is why the timed clean-up of the tests is part of
-  this step.
-- **Stop and ask:** before keeping anything of an incognito turn after the
-  person left; before choosing how long a run of a closed tab may lie.
+- **Decided (owner, 2026-12-10):** the chat may be stored while the
+  person is in it. Leaving deletes the whole chat from the database: its
+  messages, the run, its events and its tool results. The page tells the
+  server that the chat was left; the timed clean-up is the fallback only.
+  After leaving, the person is on a new chat that is not incognito.
+- **Leaving is:** opening another chat or page of the app, turning
+  incognito off, signing out, and the tab closing (`pagehide`, sent with
+  `sendBeacon` or a `keepalive` request, because nothing else survives a
+  closing tab).
+- **Tests first, for leaving:** each way of leaving deletes the chat and
+  every row that belongs to it, and a second call changes nothing; only
+  the person who started the chat can end it (another account, a guest
+  and an anonymous call get 404), and the call can end incognito chats
+  only; a run that still works is stopped before its rows go, and no
+  worker writes a row for it afterwards; the fallback deletes a chat whose
+  page never said goodbye; after leaving, the app shows a new chat that is
+  not incognito and the old address answers 404.
+- **Stop and ask:** a reload fires `pagehide` like a closing tab, and the
+  page cannot tell the two apart. Either a reload ends the incognito chat
+  too, or the server waits a short while after the signal and keeps the
+  chat when the same tab comes back. Ask the owner which, and how long
+  the fallback waits, before building.
 - **Exit:** the tests; walked in the browser: steps, Stop, the question
   card, a reload, then closing the chat and looking for traces as an admin.
 
