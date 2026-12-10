@@ -16,7 +16,15 @@ use App\AI\Catalog\ProviderKeyPresentation;
 use App\AI\Catalog\ProviderKeySpec;
 use App\AI\Catalog\ProviderKeyValidation;
 use App\AI\Catalog\ProviderPricing;
+use App\AI\Credential\ProviderKeyStore;
+use App\AI\Provider\OpenRouter\ChargedCostTap;
+use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputDialect;
+use App\AI\StructuredOutput\StructuredOutputTranslator;
+use App\AI\Vision\VisionReply;
+use App\Model\ProviderReportedCost;
+use Psr\Log\LoggerInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * OpenRouter — one OpenAI-compatible key in front of many labs and hosts, at
@@ -40,8 +48,9 @@ use App\AI\StructuredOutput\StructuredOutputDialect;
  *     price for this request".
  *   - `usage.cost` is the charged amount in US dollars and equals
  *     `GET /api/v1/generation`'s `total_cost`. The client drops it from
- *     `toArray()`, so a call costs tokens times the row's price until the
- *     settled cost is read (a later step).
+ *     `toArray()`, so {@see ChargedCostTap} reads it off the wire and every
+ *     answer's usage carries it as `provider_cost`. The usage row is billed
+ *     at that amount; the catalog price is the estimate when it is missing.
  *   - Reasoning streams as `delta.reasoning`; a stream ends with a second
  *     chunk that repeats `finish_reason` and carries the usage.
  *
@@ -66,6 +75,27 @@ class OpenRouterProvider extends AbstractChatCompletionsCloudProvider
      */
     public const MAX_PRICE_PROMPT = 5.0;
     public const MAX_PRICE_COMPLETION = 15.0;
+
+    /**
+     * What OpenRouter charged for the call that just ended, in US dollars.
+     * Every answer's usage carries it as `provider_cost`. The key is always
+     * set: null says OpenRouter named no amount, so the usage row is billed
+     * at the catalog price and says so.
+     */
+    private readonly ?ChargedCostTap $chargedCost;
+
+    public function __construct(
+        LoggerInterface $logger,
+        ?string $apiKey = null,
+        string $uploadDir = '/var/www/backend/var/uploads',
+        ?ProviderKeyStore $keyStore = null,
+        StructuredOutputTranslator $structuredOutputTranslator = new StructuredOutputTranslator(new StructuredOutputCapability()),
+        ?HttpClientInterface $httpClient = null,
+    ) {
+        $this->chargedCost = null === $httpClient ? null : new ChargedCostTap($httpClient);
+
+        parent::__construct($logger, $apiKey, $uploadDir, $keyStore, $structuredOutputTranslator, $this->chargedCost);
+    }
 
     public static function descriptor(): ProviderDescriptor
     {
@@ -150,6 +180,38 @@ class OpenRouterProvider extends AbstractChatCompletionsCloudProvider
     public function getDefaultModels(): array
     {
         return ['chat' => self::DEFAULT_CHAT_MODEL, 'vision' => self::DEFAULT_CHAT_MODEL];
+    }
+
+    /**
+     * @return array{content: string, usage: array{prompt_tokens: int, completion_tokens: int, total_tokens: int, cached_tokens: int, cache_creation_tokens: int, provider_cost: float|null}, response_id?: ?string, tool_calls?: list<array<string, mixed>>, finish_reason?: string}
+     */
+    public function chat(array $messages, array $options = []): array
+    {
+        $this->chargedCost?->take();
+        $result = parent::chat($messages, $options);
+        $result['usage'][ProviderReportedCost::USAGE_KEY] = $this->chargedCost?->take();
+
+        return $result;
+    }
+
+    /**
+     * @return array{usage: array{prompt_tokens: int, completion_tokens: int, total_tokens: int, cached_tokens: int, cache_creation_tokens: int, provider_cost: float|null}, response_id?: ?string, tool_calls?: list<array<string, mixed>>, finish_reason?: string}
+     */
+    public function chatStream(array $messages, callable $callback, array $options = []): array
+    {
+        $this->chargedCost?->take();
+        $result = parent::chatStream($messages, $callback, $options);
+        $result['usage'][ProviderReportedCost::USAGE_KEY] = $this->chargedCost?->take();
+
+        return $result;
+    }
+
+    public function explainImageMetered(string $imageUrl, string $prompt = '', array $options = []): VisionReply
+    {
+        $this->chargedCost?->take();
+        $reply = parent::explainImageMetered($imageUrl, $prompt, $options);
+
+        return new VisionReply($reply->content, [...$reply->usage, ProviderReportedCost::USAGE_KEY => $this->chargedCost?->take()]);
     }
 
     protected function baseUri(): string

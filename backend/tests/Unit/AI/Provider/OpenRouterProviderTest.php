@@ -155,7 +155,7 @@ final class OpenRouterProviderTest extends TestCase
             .$delta(['role' => 'assistant', 'content' => '', 'reasoning' => ' user'])
             .$delta(['role' => 'assistant', 'content' => 'O'])
             .$delta(['role' => 'assistant', 'content' => '0'])
-            .'data: '.json_encode(['id' => 'gen-1', 'object' => 'chat.completion.chunk', 'created' => 1, 'model' => 'z-ai/glm-5.4', 'choices' => [['index' => 0, 'delta' => ['content' => ''], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 2, 'completion_tokens' => 4, 'total_tokens' => 6]], \JSON_THROW_ON_ERROR)."\n\n"
+            .'data: '.json_encode(['id' => 'gen-1', 'object' => 'chat.completion.chunk', 'created' => 1, 'model' => 'z-ai/glm-5.4', 'choices' => [['index' => 0, 'delta' => ['content' => ''], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 2, 'completion_tokens' => 4, 'total_tokens' => 6, 'cost' => 0.0000204]], \JSON_THROW_ON_ERROR)."\n\n"
             ."data: [DONE]\n\n";
         $http = new MockHttpClient(static fn (): MockResponse => new MockResponse([$body], ['response_headers' => ['content-type' => 'text/event-stream']]));
         $provider = new OpenRouterProvider(new NullLogger(), 'sk-or-test-key', httpClient: $http);
@@ -173,6 +173,97 @@ final class OpenRouterProviderTest extends TestCase
             ['type' => 'finish', 'finish_reason' => 'stop'],
         ], $received);
         self::assertSame(6, $result['usage']['total_tokens']);
+        self::assertSame(0.0000204, $result['usage']['provider_cost'], 'what OpenRouter charged, read from the last chunk');
+    }
+
+    /**
+     * The OpenAI client keeps only the token counts of `usage`; the charged
+     * amount is read from the bytes of the answer.
+     */
+    public function testAPlainAnswerCarriesWhatOpenRouterCharged(): void
+    {
+        $provider = self::providerAnswering(self::completion('OPENROUTER OK', ['prompt_tokens' => 20, 'completion_tokens' => 177, 'total_tokens' => 197, 'cost' => 0.0008068]));
+
+        $result = $provider->chat([['role' => 'user', 'content' => 'Hi']], ['model' => 'z-ai/glm-5.4']);
+
+        self::assertSame('OPENROUTER OK', $result['content']);
+        self::assertSame(197, $result['usage']['total_tokens']);
+        self::assertSame(0.0008068, $result['usage']['provider_cost']);
+    }
+
+    public function testAnAnswerThatNamesNoAmountSaysSoInsteadOfKeepingTheOneBefore(): void
+    {
+        $bodies = [
+            self::completion('one', ['prompt_tokens' => 1, 'completion_tokens' => 1, 'total_tokens' => 2, 'cost' => 0.5]),
+            self::completion('two', ['prompt_tokens' => 1, 'completion_tokens' => 1, 'total_tokens' => 2]),
+        ];
+        $http = new MockHttpClient(static function () use (&$bodies): MockResponse {
+            return new MockResponse((string) array_shift($bodies), ['response_headers' => ['content-type' => 'application/json']]);
+        });
+        $provider = new OpenRouterProvider(new NullLogger(), 'sk-or-test-key', httpClient: $http);
+        $messages = [['role' => 'user', 'content' => 'Hi']];
+
+        $costs = [];
+        foreach (['one', 'two'] as $ignored) {
+            $usage = $provider->chat($messages, ['model' => 'z-ai/glm-5.4'])['usage'];
+            self::assertArrayHasKey('provider_cost', $usage, 'the key says this provider reports a cost');
+            $costs[] = $usage['provider_cost'];
+        }
+
+        self::assertSame([0.5, null], $costs);
+    }
+
+    public function testAnImageAnswerCarriesWhatOpenRouterCharged(): void
+    {
+        $provider = self::providerAnswering(self::completion('A skyline.', ['prompt_tokens' => 2714, 'completion_tokens' => 162, 'total_tokens' => 2876, 'cost' => 0.0045124]));
+
+        $reply = $provider->explainImageMetered('data:image/png;base64,iVBORw0KGgo=', 'What is this?', ['model' => 'z-ai/glm-5.4']);
+
+        self::assertSame('A skyline.', $reply->content);
+        self::assertSame(2714, $reply->usage['prompt_tokens']);
+        self::assertSame(0.0045124, $reply->usage['provider_cost']);
+    }
+
+    /**
+     * The network goes quiet while a model thinks. The client reports that as
+     * a chunk without content, and asking such a chunk whether it is the last
+     * one throws: the answer must still arrive, with its amount.
+     */
+    public function testAQuietMomentOnTheWireDoesNotBreakTheAnswer(): void
+    {
+        $answer = self::completion('OPENROUTER OK', ['prompt_tokens' => 20, 'completion_tokens' => 177, 'total_tokens' => 197, 'cost' => 0.0008068]);
+        $http = new MockHttpClient(static fn (): MockResponse => new MockResponse(
+            [substr($answer, 0, 40), '', substr($answer, 40)],
+            ['response_headers' => ['content-type' => 'application/json']],
+        ));
+        $provider = new OpenRouterProvider(new NullLogger(), 'sk-or-test-key', httpClient: $http);
+
+        $result = $provider->chat([['role' => 'user', 'content' => 'Hi']], ['model' => 'z-ai/glm-5.4']);
+
+        self::assertSame('OPENROUTER OK', $result['content']);
+        self::assertSame(0.0008068, $result['usage']['provider_cost']);
+    }
+
+    /**
+     * @param array<string, int|float> $usage
+     */
+    private static function completion(string $content, array $usage): string
+    {
+        return json_encode([
+            'id' => 'gen-1',
+            'object' => 'chat.completion',
+            'created' => 1,
+            'model' => 'z-ai/glm-5.4',
+            'choices' => [['index' => 0, 'message' => ['role' => 'assistant', 'content' => $content], 'finish_reason' => 'stop']],
+            'usage' => $usage,
+        ], \JSON_THROW_ON_ERROR);
+    }
+
+    private static function providerAnswering(string $body): OpenRouterProvider
+    {
+        $http = new MockHttpClient(static fn (): MockResponse => new MockResponse($body, ['response_headers' => ['content-type' => 'application/json']]));
+
+        return new OpenRouterProvider(new NullLogger(), 'sk-or-test-key', httpClient: $http);
     }
 
     public function testDiscoveryFindsTheClass(): void

@@ -493,9 +493,12 @@ GLM 5.4 (Vision). **Use as default** binds GLM 5.4 to chat and image reading
 and DeepSeek V4.1 Flash to the routing summary model (`SUMMARIZE`); sorting,
 planning, tools and analysis stay with the provider that has them. A row's
 price is the highest any zero-retention host listed for the model when the row
-was written, so usage is billed at that price even when a cheaper host
-answers. Cached input is billed as input. Every other OpenRouter model is
-added from the model library. Create a key at
+was written. It is the estimate before a call. After the call, usage is billed
+at what OpenRouter charged (`usage.cost` of the answer, in US dollars), plus
+the instance's markup: less when a cheaper host answered. When an answer names
+no amount, the call is billed at the row's price, with cached input as input,
+and the usage row's price snapshot says `cost_source: catalog`. Every other
+OpenRouter model is added from the model library. Create a key at
 [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys).
 
 ### HuggingFace

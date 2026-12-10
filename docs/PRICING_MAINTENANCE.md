@@ -407,6 +407,34 @@ Per-provider blocks in `ModelCatalog.php`. Status:
 | **xAI Grok Imagine + voice** | ✅ verified 2026-09-24 (chat rows are synced; grok-4.7 cache + long-context corrected) | https://docs.x.ai/docs/models · https://docs.x.ai/developers/pricing |
 | Piper / Triton | n/a — free/local | — |
 
+### OpenRouter (billed at the charged amount since 2026-12-10)
+
+OpenRouter picks the host per request, and hosts differ in price, so no list
+price is the price of a call. Each answer names what OpenRouter charged in US
+dollars (`usage.cost`). `OpenRouter\ChargedCostTap` reads it off the wire,
+because the OpenAI PHP client keeps only the token counts, and the provider
+returns it as `provider_cost` in the call's usage. `ProviderReportedCost::settle()`
+makes it the raw cost of the usage row (`BUSELOG.BCOST`), in
+`RateLimitService::recordUsage()` and in the meter's preview; the markup
+applies on top as for every provider.
+
+- `BPRICE_SNAPSHOT.cost_source` is `provider` for such a row, and
+  `catalog_cost` keeps what the row's price would have been.
+- An answer that names no amount, or zero for a call that spent tokens, is
+  billed at the row's price and marked `cost_source: catalog`. A call is never
+  stored as free by mistake.
+- A call made with the user's own key stays at zero, as for every provider.
+- The catalog price (`priceIn` / `priceOut`) is the estimate before the call
+  and the fallback. Keep it at the highest price any zero-retention host lists
+  (`GET https://openrouter.ai/api/v1/endpoints/zdr`), so the fallback never
+  bills below what the call cost. The LiteLLM sync skips these rows
+  (`ProviderPricing::none()`): LiteLLM prices the upstream lab, not the host.
+- The Anthropic-compatible Messages gateway reports tokens only, so a call
+  through it is billed at the row's price.
+
+To check a row: `SELECT BCOST, BPRICE_SNAPSHOT FROM BUSELOG WHERE BPROVIDER = 'openrouter' ORDER BY BID DESC LIMIT 5;`
+and compare `BCOST` with the generation's cost on the OpenRouter activity page.
+
 ### xAI / Grok (verified 2026-09-24; Grok 4.6 rows added 2026-08-20; Grok 4.7 rows added 2026-09-23)
 
 OpenAI-compatible chat/vision at `https://api.x.ai/v1`, plus the Grok Imagine media endpoints and the voice endpoints (`/v1/tts`, `/v1/stt` — note: NOT OpenAI's `/v1/audio/*`). Catalog stores **USD per 1M tokens** for the token rows; cache-read rates live in `json.cache_read_price_per_1M`.

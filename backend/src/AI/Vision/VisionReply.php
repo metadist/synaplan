@@ -15,7 +15,7 @@ namespace App\AI\Vision;
 final readonly class VisionReply
 {
     /**
-     * @param array<string, int> $usage
+     * @param array<string, int|float|null> $usage token counts, and `provider_cost` in US dollars from a provider that reports what it charged
      */
     public function __construct(
         public string $content,
