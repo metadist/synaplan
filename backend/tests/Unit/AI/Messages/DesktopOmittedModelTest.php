@@ -95,7 +95,7 @@ final class DesktopOmittedModelTest extends TestCase
         $resolver = $this->createMock(MessagesModelResolver::class);
         $resolver->expects(self::once())->method('resolve')->with(null)->willReturn(null);
         $resolver->expects(self::never())->method('resolveSelected');
-        $resolver->method('listResolvableAnthropicModelIds')->willReturn([]);
+        $resolver->expects(self::once())->method('notFoundMessage')->with(null)->willReturn('The model `(none)` does not exist.');
 
         $result = $this->gateway($resolver, $fallback)->prepare($this->requestWithoutModel(), $this->user());
 

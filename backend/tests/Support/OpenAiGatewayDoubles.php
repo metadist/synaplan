@@ -20,7 +20,7 @@ trait OpenAiGatewayDoubles
 {
     private function openAllowList(): ModelAllowListGuard
     {
-        return new ModelAllowListGuard($this->openPolicy());
+        return new ModelAllowListGuard($this->openPolicy(), $this->createStub(ModelConfigService::class));
     }
 
     private function openPolicy(): GroupPolicyService
@@ -39,6 +39,6 @@ trait OpenAiGatewayDoubles
 
     private function modelList(ModelRepository $models, OpenAiToolCallingGate $gate): OpenAiModelList
     {
-        return new OpenAiModelList($models, $this->openPolicy(), $gate);
+        return new OpenAiModelList($models, $this->openAllowList(), $gate);
     }
 }

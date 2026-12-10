@@ -33,6 +33,8 @@ use Psr\Log\LoggerInterface;
 final readonly class MessagesModelResolver
 {
     private const CHAT_TAG = 'chat';
+    private const MAX_SUGGESTIONS = 20;
+    private const DEFAULT_CAPABILITY = 'CHAT';
 
     public function __construct(
         private ModelRepository $modelRepository,
@@ -99,13 +101,15 @@ final readonly class MessagesModelResolver
     }
 
     /**
-     * Whether the caller's group allow-list leaves out a model the request named.
+     * Whether the caller's group allow-list leaves out a model the request
+     * named. The caller's configured CHAT default is never left out: an admin
+     * may lock a default outside the list.
      *
      * @param ResolvedModel $resolved
      */
     public function isOutsideAllowList(int $userId, array $resolved): bool
     {
-        return !$this->allowList->isAllowed($userId, $resolved['model_id']);
+        return !$this->allowList->isAllowed($userId, $resolved['model_id'], self::DEFAULT_CAPABILITY);
     }
 
     /**
@@ -159,30 +163,46 @@ final readonly class MessagesModelResolver
     }
 
     /**
-     * Active Anthropic-service model ids for 404 error messages.
+     * Active Anthropic chat model ids this caller's allow-list accepts, for
+     * 404 messages. A model the caller may not use is never suggested.
      *
      * @return list<string>
      */
-    public function listResolvableAnthropicModelIds(): array
+    public function listResolvableAnthropicModelIds(int $userId): array
     {
-        $models = $this->modelRepository->createQueryBuilder('m')
-            ->where('m.active = 1')
-            ->andWhere('LOWER(m.service) = :svc')
-            ->setParameter('svc', 'anthropic')
-            ->orderBy('m.providerId', 'ASC')
-            ->getQuery()
-            ->getResult();
+        $anthropic = array_values(array_filter(
+            $this->modelRepository->findActiveByTag(self::CHAT_TAG),
+            static fn (Model $model): bool => 'anthropic' === strtolower($model->getService()),
+        ));
 
         $ids = [];
-        /** @var list<Model> $models */
-        foreach ($models as $model) {
+        foreach ($this->allowList->filterAllowed($userId, $anthropic) as $model) {
             $id = $model->getProviderId() ?: $model->getName();
             if ('' !== $id) {
                 $ids[] = $id;
             }
         }
+        sort($ids);
 
         return array_values(array_unique($ids));
+    }
+
+    /**
+     * The 404 text for a model that did not resolve, with the ids this
+     * caller could use instead.
+     */
+    public function notFoundMessage(?string $requested, int $userId): string
+    {
+        $suggestions = $this->listResolvableAnthropicModelIds($userId);
+        $hint = [] === $suggestions
+            ? 'No active Anthropic models are configured.'
+            : 'Resolvable Anthropic models: '.implode(', ', array_slice($suggestions, 0, self::MAX_SUGGESTIONS));
+
+        return sprintf(
+            'The model `%s` does not exist or is not available on this Synaplan instance. %s',
+            $requested ?? '(none)',
+            $hint,
+        );
     }
 
     private function findActiveModel(string $idOrName): ?Model

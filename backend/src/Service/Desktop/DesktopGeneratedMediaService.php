@@ -71,7 +71,7 @@ final readonly class DesktopGeneratedMediaService
         if (!$model instanceof Model || 1 !== $model->getActive() || self::SPEECH_TAG !== strtolower($model->getTag())) {
             throw new NoModelAvailableException(sprintf('The model %s is not available for speech.', trim($catalogKey)));
         }
-        $this->allowList->assertAllowed((int) $user->getId(), $model, trim($catalogKey));
+        $this->allowList->assertAllowed((int) $user->getId(), $model, trim($catalogKey), 'TEXT2SOUND');
 
         $ttsLanguage = is_string($language) && '' !== trim($language)
             ? trim($language)

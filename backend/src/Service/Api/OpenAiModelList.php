@@ -6,7 +6,7 @@ namespace App\Service\Api;
 
 use App\Entity\Model;
 use App\Repository\ModelRepository;
-use App\Service\Iam\Policy\GroupPolicyService;
+use App\Service\Iam\Policy\ModelAllowListGuard;
 
 /**
  * The rows of `GET /v1/models`: every active model an API route can run,
@@ -34,7 +34,7 @@ final readonly class OpenAiModelList
 
     public function __construct(
         private ModelRepository $models,
-        private GroupPolicyService $policy,
+        private ModelAllowListGuard $allowList,
         private OpenAiToolCallingGate $toolCallingGate,
     ) {
     }
@@ -51,18 +51,10 @@ final readonly class OpenAiModelList
             }
         }
 
-        $rows = array_map(static fn (Model $model): array => [
-            'id' => (int) $model->getId(),
-            'service' => $model->getService(),
-            'providerId' => $model->getProviderId(),
-            'tag' => $model->getTag(),
-        ], $candidates);
-        $allowed = array_flip(array_column($this->policy->filterModelsByAllowList($userId, $rows), 'id'));
-
         $data = [];
-        foreach ($candidates as $model) {
+        foreach ($this->allowList->filterAllowed($userId, $candidates) as $model) {
             $id = $model->getProviderId() ?: $model->getName();
-            if ('' === $id || isset($data[$id]) || !isset($allowed[(int) $model->getId()])) {
+            if ('' === $id || isset($data[$id])) {
                 continue;
             }
             $data[$id] = $this->toRow($model, $id);

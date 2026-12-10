@@ -120,6 +120,9 @@ different model. A model your group's allowed-models list leaves out answers
 `403` `model_not_allowed`. The same two rules hold on `/v1/embeddings`,
 `/v1/images/generations`, `/v1/audio/transcriptions`, `/v1/messages`
 (`403` `permission_error` there), and the desktop media and speech routes.
+Your configured default model is never refused, even when an admin locked
+it outside the allowed-models list: naming it runs the same model as leaving
+`model` out.
 
 Use `GET /v1/models` to see available model IDs. Models that pass the dual
 tool-calling gate (provider implements tool calling **and** the catalog row

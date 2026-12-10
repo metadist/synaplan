@@ -47,7 +47,8 @@ or `*`. See [key scopes](./OPENAI_COMPATIBLE_API.md#key-scopes).
 
 `model` must name an active chat model. An unknown name, or an embedding or
 image model, answers `404` `not_found_error`. A model your group's
-allowed-models list leaves out answers `403` `permission_error`.
+allowed-models list leaves out answers `403` `permission_error`. The `404`
+message suggests only Anthropic chat models your list allows.
 
 ## Feature flags (`BCONFIG` group `MESSAGES_GATEWAY`)
 

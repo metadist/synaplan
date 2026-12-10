@@ -35,7 +35,12 @@ final readonly class MediaModelGate
             throw new NoModelAvailableException(sprintf('The model %s is not available for %s generation.', $model->getName(), $type));
         }
         if (null !== $namedByUserId) {
-            $this->allowList->assertAllowed($namedByUserId, $model, $model->getProviderId() ?: $model->getName());
+            $capability = match ($type) {
+                'pic2pic' => 'PIC2PIC',
+                'video' => 'TEXT2VID',
+                default => 'TEXT2PIC',
+            };
+            $this->allowList->assertAllowed($namedByUserId, $model, $model->getProviderId() ?: $model->getName(), $capability);
         }
     }
 }

@@ -10,6 +10,7 @@ use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\Iam\Policy\ModelNotAllowedException;
 use App\Service\Media\MediaModelGate;
+use App\Service\ModelConfigService;
 use PHPUnit\Framework\TestCase;
 
 final class MediaModelGateTest extends TestCase
@@ -61,7 +62,7 @@ final class MediaModelGateTest extends TestCase
         $policy = $this->createStub(GroupPolicyService::class);
         $policy->method('isModelAllowed')->willReturn($allowed);
 
-        return new MediaModelGate(new ModelAllowListGuard($policy));
+        return new MediaModelGate(new ModelAllowListGuard($policy, $this->createStub(ModelConfigService::class)));
     }
 
     private function model(string $tag, int $active = 1): Model

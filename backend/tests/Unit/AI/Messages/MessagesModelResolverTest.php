@@ -7,7 +7,10 @@ namespace App\Tests\Unit\AI\Messages;
 use App\AI\Messages\MessagesModelResolver;
 use App\Entity\Model;
 use App\Repository\ModelRepository;
+use App\Service\Iam\Policy\GroupPolicyService;
+use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
+use App\Service\ModelConfigService;
 use App\Tests\Support\CatalogKeyModels;
 use App\Tests\Support\OpenAiGatewayDoubles;
 use Doctrine\ORM\Query;
@@ -173,6 +176,47 @@ final class MessagesModelResolverTest extends TestCase
         $this->expectLookupSequence([null, null, null, null]);
 
         $this->assertNull($this->resolver->resolve('totally-unknown-model-xyz'));
+    }
+
+    public function testSuggestionsAreTheAnthropicChatModelsTheAllowListAccepts(): void
+    {
+        $sonnet = $this->makeModel(1, 'Anthropic', 'claude-sonnet-4-6', 'Claude Sonnet 4.6');
+        $opus = $this->makeModel(2, 'Anthropic', 'claude-opus-4-1', 'Claude Opus 4.1');
+        $gpt = $this->makeModel(3, 'OpenAI', 'gpt-test', 'GPT Test');
+        $models = $this->createStub(ModelRepository::class);
+        $models->method('findActiveByTag')->willReturnMap([['chat', [$sonnet, $opus, $gpt]]]);
+        $policy = $this->createStub(GroupPolicyService::class);
+        $policy->method('filterModelsByAllowList')->willReturnCallback(
+            static fn (?int $userId, array $rows): array => array_values(array_filter($rows, static fn (array $row): bool => 2 !== $row['id'])),
+        );
+        $resolver = new MessagesModelResolver(
+            $models,
+            $this->config,
+            $this->createStub(LoggerInterface::class),
+            new ModelAllowListGuard($policy, $this->createStub(ModelConfigService::class)),
+        );
+
+        self::assertSame(['claude-sonnet-4-6'], $resolver->listResolvableAnthropicModelIds(7));
+        self::assertStringNotContainsString('claude-opus-4-1', $resolver->notFoundMessage('claude-x', 7));
+        self::assertStringContainsString('`claude-x`', $resolver->notFoundMessage('claude-x', 7));
+    }
+
+    public function testTheLockedChatDefaultIsNotOutsideTheAllowList(): void
+    {
+        $policy = $this->createStub(GroupPolicyService::class);
+        $policy->method('isModelAllowed')->willReturn(false);
+        $config = $this->createStub(ModelConfigService::class);
+        $config->method('getConfiguredDefaultModel')->willReturnMap([['CHAT', 7, 42]]);
+        $resolver = new MessagesModelResolver(
+            $this->modelRepository,
+            $this->config,
+            $this->createStub(LoggerInterface::class),
+            new ModelAllowListGuard($policy, $config),
+        );
+        $resolved = $resolver->resolveSelected($this->makeModel(42, 'Anthropic', 'claude-sonnet-4-6', 'Claude Sonnet 4.6'));
+
+        self::assertFalse($resolver->isOutsideAllowList(7, $resolved));
+        self::assertTrue($resolver->isOutsideAllowList(8, $resolved));
     }
 
     private function makeModel(int $id, string $service, string $providerId, string $name): Model&MockObject

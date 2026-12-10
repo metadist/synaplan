@@ -9,6 +9,8 @@ use App\Repository\ModelRepository;
 use App\Service\Api\OpenAiModelList;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\Iam\Policy\GroupPolicyService;
+use App\Service\Iam\Policy\ModelAllowListGuard;
+use App\Service\ModelConfigService;
 use PHPUnit\Framework\TestCase;
 
 final class OpenAiModelListTest extends TestCase
@@ -69,7 +71,9 @@ final class OpenAiModelListTest extends TestCase
                 : array_values(array_filter($rows, static fn (array $row): bool => in_array($row['id'], $allowedIds, true))),
         );
 
-        return new OpenAiModelList($models, $policy, $this->createStub(OpenAiToolCallingGate::class));
+        $allowList = new ModelAllowListGuard($policy, $this->createStub(ModelConfigService::class));
+
+        return new OpenAiModelList($models, $allowList, $this->createStub(OpenAiToolCallingGate::class));
     }
 
     private function model(int $id, string $providerId, string $tag): Model

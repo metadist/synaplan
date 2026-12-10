@@ -206,13 +206,12 @@ final class MessagesGateway
             $filledOmittedModel = false;
         }
         if (null === $resolved) {
-            $suggestions = $this->modelResolver->listResolvableAnthropicModelIds();
-            $hint = [] === $suggestions ? 'No active Anthropic models are configured.' : 'Resolvable Anthropic models: '.implode(', ', array_slice($suggestions, 0, 20));
-
-            return $this->err(404, 'not_found_error', sprintf('The model `%s` does not exist or is not available on this Synaplan instance. %s', $modelString ?? '(none)', $hint));
+            return $this->err(404, 'not_found_error', $this->modelResolver->notFoundMessage($modelString, $user->getId()));
         }
         if (!$filledOmittedModel && $this->modelResolver->isOutsideAllowList($user->getId(), $resolved)) {
-            return $this->err(403, 'permission_error', (new ModelNotAllowedException($resolved['requested']))->getMessage());
+            $refusal = new ModelNotAllowedException($resolved['requested']);
+
+            return $this->err(403, 'permission_error', $refusal->getMessage());
         }
 
         $requestBody = $decoded;

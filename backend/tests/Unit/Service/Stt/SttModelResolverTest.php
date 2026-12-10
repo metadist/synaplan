@@ -52,7 +52,7 @@ final class SttModelResolverTest extends TestCase
         $policy = $this->createStub(GroupPolicyService::class);
         $policy->method('isModelAllowed')->willReturn(false);
         $this->models->method('findActiveByTagAndIdentity')->willReturn($this->sttModel(330, 'whisper', 'Whisper'));
-        $resolver = new SttModelResolver($this->models, $this->config, new ModelAllowListGuard($policy));
+        $resolver = new SttModelResolver($this->models, $this->config, new ModelAllowListGuard($policy, $this->config));
 
         $this->expectException(ModelNotAllowedException::class);
 

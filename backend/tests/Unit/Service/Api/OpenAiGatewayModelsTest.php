@@ -73,12 +73,27 @@ final class OpenAiGatewayModelsTest extends TestCase
         self::assertSame($model, $this->service($models, $config, false)->resolve('chat', 'CHAT', null, 7));
     }
 
+    public function testNamingTheLockedDefaultOutsideTheAllowListRunsIt(): void
+    {
+        $model = $this->createStub(Model::class);
+        $model->method('getId')->willReturn(5);
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('chat');
+        $model->method('getProviderId')->willReturn('gpt-locked');
+        $models = $this->createStub(ModelRepository::class);
+        $models->method('find')->willReturn($model);
+        $config = $this->createStub(ModelConfigService::class);
+        $config->method('getConfiguredDefaultModel')->willReturn(5);
+
+        self::assertSame($model, $this->service($models, $config, false)->resolve('chat', 'CHAT', 'gpt-locked', 7));
+    }
+
     private function service(ModelRepository $models, ?ModelConfigService $config = null, bool $allowed = true): OpenAiGatewayModels
     {
         $policy = $this->createStub(GroupPolicyService::class);
         $policy->method('isModelAllowed')->willReturn($allowed);
 
-        return new OpenAiGatewayModels($models, $config ?? $this->createStub(ModelConfigService::class), new ModelAllowListGuard($policy));
+        return new OpenAiGatewayModels($models, $config ?? $this->createStub(ModelConfigService::class), new ModelAllowListGuard($policy, $this->createStub(ModelConfigService::class)));
     }
 
     private function model(int $id, string $tag): Model

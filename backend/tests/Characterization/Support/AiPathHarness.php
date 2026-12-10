@@ -1877,7 +1877,7 @@ final class AiPathHarness
         return new OpenAICompatibleController(
             $facade,
             new OpenAiGatewayModels($modelRepo, $modelConfig, $this->openAllowList()),
-            new OpenAiModelList($modelRepo, $policy, $gate),
+            new OpenAiModelList($modelRepo, new ModelAllowListGuard($policy, $modelConfig), $gate),
             $limits,
             $gwConfig,
             $bus,
@@ -2009,7 +2009,7 @@ final class AiPathHarness
         $policy = $this->createStub(GroupPolicyService::class);
         $policy->method('isModelAllowed')->willReturn(true);
 
-        return new ModelAllowListGuard($policy);
+        return new ModelAllowListGuard($policy, $this->createStub(ModelConfigService::class));
     }
 
     /**

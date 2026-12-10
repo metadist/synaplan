@@ -39,7 +39,7 @@ final readonly class SttModelResolver
         if (null !== $modelString && '' !== trim($modelString)) {
             $model = $this->modelRepository->findActiveByTagAndIdentity(self::TAG, trim($modelString));
             if (null !== $model) {
-                $this->allowList->assertAllowed($userId, $model, trim($modelString));
+                $this->allowList->assertAllowed($userId, $model, trim($modelString), 'SOUND2TEXT');
 
                 return $this->toResolved($model);
             }
@@ -86,10 +86,7 @@ final readonly class SttModelResolver
     public function listModels(int $userId): array
     {
         $data = [];
-        foreach ($this->modelRepository->findActiveByTag(self::TAG) as $model) {
-            if (!$this->allowList->isAllowed($userId, (int) $model->getId())) {
-                continue;
-            }
+        foreach ($this->allowList->filterAllowed($userId, $this->modelRepository->findActiveByTag(self::TAG)) as $model) {
             $data[] = [
                 'id' => $model->getProviderId() ?: $model->getName(),
                 'object' => 'model',

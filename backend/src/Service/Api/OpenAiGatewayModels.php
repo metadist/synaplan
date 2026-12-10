@@ -42,7 +42,8 @@ final readonly class OpenAiGatewayModels
      * A named model must be active, carry `$tag` and pass the group
      * allow-list; there is no fallback to the default for a name that does
      * not resolve. A configured default of one of `$identityCapabilities`
-     * wins on identity, because BPROVID is not unique across rows.
+     * wins on identity, because BPROVID is not unique across rows, and is
+     * never refused by the allow-list.
      *
      * @param string       $tag                  BMODELS.BTAG, e.g. `vectorize`
      * @param string       $capability           DEFAULTMODEL capability, e.g. `VECTORIZE`
@@ -52,9 +53,10 @@ final readonly class OpenAiGatewayModels
      */
     public function resolve(string $tag, string $capability, ?string $requested, int $userId, array $identityCapabilities = []): Model
     {
+        $configured = null;
         if (null !== $requested) {
-            $model = $this->configuredDefault($tag, $requested, $userId, [] === $identityCapabilities ? [$capability] : $identityCapabilities)
-                ?? $this->models->findActiveByTagAndIdentity($tag, $requested);
+            $configured = $this->configuredDefault($tag, $requested, $userId, [] === $identityCapabilities ? [$capability] : $identityCapabilities);
+            $model = $configured ?? $this->models->findActiveByTagAndIdentity($tag, $requested);
         } else {
             $defaultId = $this->modelConfig->getDefaultModel($capability, $userId);
             $model = null !== $defaultId ? $this->models->find($defaultId) : null;
@@ -69,7 +71,9 @@ final readonly class OpenAiGatewayModels
             throw OpenAiGatewayException::modelNotFound($requested, $tag);
         }
 
-        if (null !== $requested) {
+        // The caller's configured default already passed the allow-list, or
+        // an admin locked it; naming it must not answer 403.
+        if (null !== $requested && $model !== $configured) {
             try {
                 $this->allowList->assertAllowed($userId, $model, $requested);
             } catch (ModelNotAllowedException $e) {
