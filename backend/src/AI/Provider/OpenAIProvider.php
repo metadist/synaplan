@@ -156,7 +156,7 @@ class OpenAIProvider implements ChatProviderInterface, ToolCallingChatProviderIn
 
     public function getDefaultModels(): array
     {
-        return [];
+        return ['vision' => OpenAIVision::DEFAULT_MODEL];
     }
 
     public function getStatus(): array

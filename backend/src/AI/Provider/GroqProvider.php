@@ -52,9 +52,9 @@ class GroqProvider implements ChatProviderInterface, ToolCallingChatProviderInte
     private const BASE_URL = 'https://api.groq.com/openai/v1';
 
     /**
-     * Fallback vision model when the caller passed none. Qwen 3.6 27B replaced
-     * the retired Llama 4 Scout (shut down 2026-07-17); normal flows resolve the
-     * model from the catalog and never hit this constant.
+     * Vision model when the caller passed none, as on the vision fallback
+     * chain. getDefaultModels() reports it, so the usage row is priced from
+     * its pic2text catalog row.
      */
     private const DEFAULT_VISION_MODEL = 'qwen/qwen3.6-27b';
 
@@ -203,7 +203,7 @@ class GroqProvider implements ChatProviderInterface, ToolCallingChatProviderInte
 
     public function getDefaultModels(): array
     {
-        return [];
+        return ['vision' => self::DEFAULT_VISION_MODEL];
     }
 
     public function getStatus(): array

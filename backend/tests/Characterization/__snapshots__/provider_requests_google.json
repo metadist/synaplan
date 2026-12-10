@@ -745,7 +745,9 @@
                 "speech_to_text",
                 "text_to_speech"
             ],
-            "default_models": [],
+            "default_models": {
+                "vision": "gemini-3.8-flash"
+            },
             "description": "Gemini models with multimodal capabilities including video",
             "display_name": "Google AI",
             "name": "google",
@@ -787,7 +789,9 @@
                 "speech_to_text",
                 "text_to_speech"
             ],
-            "default_models": [],
+            "default_models": {
+                "vision": "gemini-3.8-flash"
+            },
             "description": "Gemini models with multimodal capabilities including video",
             "display_name": "Google AI",
             "name": "google",

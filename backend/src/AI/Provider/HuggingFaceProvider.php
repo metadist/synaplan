@@ -53,10 +53,11 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
     private const FAL_PROVIDER = 'fal-ai';
 
     /**
-     * Default vision model used when {@see extractTextFromImage()} or
-     * {@see compareImages()} are called without an explicit model. Both
-     * methods are part of {@see VisionProviderInterface} and have no
-     * options parameter, so a reasonable HF-routed default is required.
+     * Default vision model used when {@see explainImage()} gets no model (the
+     * vision fallback chain), and by {@see extractTextFromImage()} and
+     * {@see compareImages()}, which have no options parameter.
+     * getDefaultModels() reports it, so the usage row is priced from its
+     * pic2text catalog row.
      *
      * This is the catalog's HuggingFace image-analysis row, partner pin
      * included, so the fallback is a model the catalog still offers.
@@ -181,7 +182,7 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
 
     public function getDefaultModels(): array
     {
-        return [];
+        return ['vision' => self::DEFAULT_VISION_MODEL];
     }
 
     public function getStatus(): array

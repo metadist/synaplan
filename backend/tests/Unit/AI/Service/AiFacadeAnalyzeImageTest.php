@@ -122,6 +122,7 @@ class AiFacadeAnalyzeImageTest extends TestCase
             ->willThrowException(new ProviderException('boom', 'groq'));
 
         $openai = $this->mockVisionProvider('openai');
+        $openai->method('getDefaultModels')->willReturn(['vision' => 'gpt-6-luna']);
         $openai->expects($this->once())
             ->method('explainImage')
             ->with(
@@ -147,6 +148,8 @@ class AiFacadeAnalyzeImageTest extends TestCase
 
         $this->assertSame('a cat (via openai)', $result['content']);
         $this->assertSame('openai', $result['provider']);
+        // The row is billed for the model that answered: OpenAI's own vision default.
+        $this->assertSame('gpt-6-luna', $result['model']);
     }
 
     public function testAnalyzeImageFallsThroughWhenPic2TextModelRowIsMissing(): void
