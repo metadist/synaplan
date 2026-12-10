@@ -1389,7 +1389,8 @@ spike comes before each connector.
 ## Lane B, 2026-12-09 — the loop for everyone
 
 Owner, 2026-12-09 (§0 #164–#170). Order: PJ8 → PJ9 → PJ81 → PJ82 → PJ76 →
-PJ77 → PJ78 → PJ80 → PJ10 → PJ79. PJ79 takes the place of PJ11.
+PJ77 → PJ83 → PJ84 → PJ78 → PJ80 → PJ10 → PJ79. PJ79 takes the place of
+PJ11. PJ83 and PJ84 are the owner's word of 2026-12-10 (§0 #180).
 `LOOP.ENABLED` stays 0 until PJ79. Every step follows G0 of `06` §6. PJ81 and
 PJ82 are not loop steps: the owner put them right after PJ9 on 2026-12-10
 (§0 #173, #174), because a project chat that does not know its project is
@@ -1499,8 +1500,8 @@ the first thing a person notices.
   attachments and a file without text each run on the loop and answer
   from the file; the file is stored, joined to the project and marked
   `project_full` exactly as on the classic path (the tests of G26 pass
-  for both paths); a file ID of another chat or account never resolves; an
-  incognito turn stays off the loop; a turn with ten files starts with
+  for both paths); a file ID of another chat or account never resolves; a
+  turn with ten files starts with
   their list, not their text.
 - **Do:** the gate lets files through; the run's first prompt names the
   attached files by ID and says what each is; short files come with their
@@ -1508,6 +1509,74 @@ the first thing a person notices.
   `analyze_image` or as an image part when the model sees pictures.
 - **Stop and ask:** a file kind can only be read inside the HTTP request.
 - **Exit:** the tests; walked in the browser with each file kind.
+
+### PJ83 — an incognito turn runs on the loop 🔒
+
+- **Goal:** §0 #180. An incognito chat shows steps, asks through the card
+  and can be stopped and kept going like any other, and still leaves
+  nothing behind.
+- **Reads:** `ChatLoopGate::EXCLUDING_OPTIONS`, how the classic path keeps
+  an incognito turn out of the history, memories and files, `ChatRunStore`,
+  `ChatRunDelivery`, `StuckChatReaper`, the run API of PJ8.
+- **Tests first:** an incognito turn runs on the loop; nothing of it is in
+  the chat history, the memories, the files or the search afterwards; its
+  run, events and tool results are gone when the incognito chat ends, and
+  after a set time if the tab just closes; the run API answers 404 for it
+  to everyone but the session that started it; no memory tool and no tool
+  that writes for the person is offered.
+- **Do:** take `incognito` out of the gate; mark the run as incognito and
+  give it the same lifetime as the turn; drop the writing tools from its
+  tool list; delete the run with the chat.
+- **Decided (owner, 2026-12-10):** the chat may be stored while the
+  person is in it. Leaving deletes the whole chat from the database: its
+  messages, the run, its events and its tool results. The page tells the
+  server that the chat was left; the timed clean-up is the fallback only.
+  After leaving, the person is on a new chat that is not incognito.
+- **Leaving is:** opening another chat or page of the app, turning
+  incognito off, signing out, and the tab closing (`pagehide`, sent with
+  `sendBeacon` or a `keepalive` request, because nothing else survives a
+  closing tab).
+- **Tests first, for leaving:** each way of leaving deletes the chat and
+  every row that belongs to it, and a second call changes nothing; only
+  the person who started the chat can end it (another account, a guest
+  and an anonymous call get 404), and the call can end incognito chats
+  only; a run that still works is stopped before its rows go, and no
+  worker writes a row for it afterwards; the fallback deletes a chat whose
+  page never said goodbye; after leaving, the app shows a new chat that is
+  not incognito and the old address answers 404.
+- **A reload keeps the chat (owner, 2026-12-10, §0 #182):** a reload
+  fires `pagehide` like a closing tab, and the page cannot tell the two
+  apart. The server waits about a minute after the signal and deletes the
+  chat only if the same tab did not come back. Test both: the tab comes
+  back within the wait and the chat stays; it does not and the chat is
+  gone. A second tab or another account cannot call a chat back.
+- **Stop and ask:** how long the fallback waits for a tab that sent no
+  signal at all.
+- **Exit:** the tests; walked in the browser: steps, Stop, the question
+  card, a reload, then closing the chat and looking for traces as an admin.
+
+### PJ84 — a guest's turn runs on the loop 🔒
+
+- **Goal:** §0 #180. A guest gets the same chat as a member, inside the
+  guest limits.
+- **Reads:** `ChatLoopGate::EXCLUDING_OPTIONS` (`is_guest_mode`), the guest
+  session and its limits, `ChatRunStartBudget`, `RouteAccessProbe` tests of
+  the run routes, the rate limits of the guest chat.
+- **Tests first:** a guest turn runs on the loop; every run route answers
+  only the guest session that started the run (another guest, a member and
+  an anonymous call get 404); a run counts against the guest's message and
+  cost limits and ends with a plain sentence when they are used up; a
+  guest cannot start more runs at once than a member; no tool that needs an
+  account (memories, files of an account, connected apps) is offered; when
+  the guest signs up, their chat keeps its answers.
+- **Do:** take `is_guest_mode` out of the gate; let the run routes
+  authorize by guest session; tie the budget to the guest limits.
+- **Decided (owner, 2026-12-10):** a guest's run may cost more per
+  message than a guest's answer does today. The guest's message and cost
+  limits still end it.
+- **Stop and ask:** if the run routes need a new way to sign a guest in.
+- **Exit:** the tests; walked signed out in the browser: steps, Stop, the
+  question card, a reload, the limit reached.
 
 ### PJ78 — `read_document` hands out the server's counts
 
@@ -1550,13 +1619,17 @@ the first thing a person notices.
 ### PJ79 — the loop is on, for good
 
 - **Goal:** §0 #168. Takes the place of PJ11.
-- **Needs:** PJ8, PJ9, PJ10, PJ76–PJ78, PJ80; G2–G7 green on the corpus of PJ1;
+- **Needs:** PJ8, PJ9, PJ10, PJ76–PJ78, PJ80, PJ83, PJ84; G2–G7 green on the corpus of PJ1;
   finding 5 walked on the loop (the two-table question and the law firm's
   mail of the G33 walk).
 - **Do:** a migration `UPDATE` sets `LOOP.ENABLED` to 1 (ask first); one
   release later a second pull request removes the flag, its variable, the
   setting and the classic web chat path behind it, with its
-  characterization snapshots re-recorded and read line by line.
+  characterization snapshots re-recorded and read line by line. That pull
+  request also removes the admins stage of §0 #181: the value `admins`,
+  `ChatLoopAudience` and `ChatLoopConfig::allows()`. Until then production
+  runs `LOOP_ENABLED=admins`.
 - **Stop and ask:** before the migration; before the removal.
 - **Exit:** every journey of lane B walked on production as an admin; no
-  reader of `LOOP.ENABLED` left in `backend/src`.
+  reader of `LOOP.ENABLED` and no `admins` value of the loop left in
+  `backend/src`.

@@ -35,6 +35,49 @@ final class ChatRunPiecesTest extends TestCase
         yield 'env pins on over the row' => ['1', '0', true];
         yield 'env pins off over the row' => ['0', '1', false];
         yield 'env garbage follows the row' => ['maybe', '1', true];
+        yield 'row says admins: on for someone' => ['', 'admins', true];
+        yield 'env says admins over the row' => ['admins', '0', true];
+        yield 'env pins off over admins' => ['0', 'admins', false];
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, ?bool, bool}>
+     */
+    public static function people(): iterable
+    {
+        yield 'off: not even an admin' => ['', '0', true, false];
+        yield 'on: a member' => ['', '1', false, true];
+        yield 'on: nobody is looked up' => ['1', null, null, true];
+        yield 'admins by the row: an admin' => ['', 'admins', true, true];
+        yield 'admins by the row: a member' => ['', 'admins', false, false];
+        yield 'admins by the variable: a member' => ['admins', '1', false, false];
+        yield 'admins by the variable, any casing: an admin' => [' Admins ', '0', true, true];
+        yield 'admins: an account that is gone' => ['admins', null, null, false];
+        yield 'a row that names nothing is off' => ['', 'everyone', true, false];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('people')]
+    public function testWhileTheSwitchSaysAdminsOnlyAdminsGetTheLoop(string $env, ?string $row, ?bool $admin, bool $allowed): void
+    {
+        $config = $this->createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturn($row);
+        $users = $this->createStub(\App\Repository\UserRepository::class);
+        if (null !== $admin) {
+            $user = $this->createStub(\App\Entity\User::class);
+            $user->method('isAdmin')->willReturn($admin);
+            $users->method('find')->willReturn($user);
+        }
+
+        self::assertSame($allowed, (new ChatLoopConfig($config, $env, $users))->allows(7));
+    }
+
+    public function testAdminsOnlyNeedsAnAccountToLookUp(): void
+    {
+        $config = $this->createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturn('admins');
+
+        self::assertFalse((new ChatLoopConfig($config, ''))->allows(7));
+        self::assertFalse((new ChatLoopConfig($config, '', $this->createStub(\App\Repository\UserRepository::class)))->allows(null));
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('switches')]

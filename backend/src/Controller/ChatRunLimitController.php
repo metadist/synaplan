@@ -50,7 +50,7 @@ final class ChatRunLimitController extends AbstractController
             return $this->json(['error' => 'Authentication required'], Response::HTTP_UNAUTHORIZED);
         }
 
-        return $this->json(['enabled' => $this->loop->isEnabled(), ...$this->limit->summary($user)]);
+        return $this->json(['enabled' => $this->loop->allows($user->getId()), ...$this->limit->summary($user)]);
     }
 
     #[Route('', name: 'chat_run_limit_save', methods: ['PUT'])]

@@ -1,9 +1,8 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-09. Section 0 is the current state and wins over
-everything below it. The next step is PJ8 (the run card): the owner put
-the loop before the switch-on of projects (section 0, "Update
-2026-12-09").**
+**Last updated 2026-12-10. Section 0 is the current state and wins over
+everything below it; inside it, "Update 2026-12-10" wins. PJ8 and PJ9 are
+merged. The next step is PJ81 (a project chat knows its project).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -35,6 +34,96 @@ This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
 
+### Update 2026-12-10 — where the track stands, read this first
+
+Written for an agent without the chat. It wins over the rest of section 0
+where they differ.
+
+**Done since 2026-12-09 (all merged to `main`)**
+
+- **PJ8, the run on the page** (#3580, #3586, #3592, #3593, #3596,
+  #3609): a run is read and stopped by its id; its steps stand above the
+  answer ("Worked 44 s", open to see thoughts, searches, pages); Stop is
+  in the composer only and adds no words; "Keep going" continues in the
+  same answer; a reload finds the run again.
+- **PJ9, the chat asks you** (#3622): the tool `ask_user` suspends the run
+  (`waiting_for_you`) and the page shows a question card. One question at
+  a time with "1 of 4" and arrows top right; rows A–C plus "Something
+  else…" which opens a text field; a question may take several answers
+  (tick boxes); going forward without an answer leaves it to the AI; at
+  least one question needs an answer. A plain message sent while the card
+  is open answers it ("Answered with a message"). No "You decide" button.
+  "Recommended" only with a reason from the chat, files or research.
+  `StuckChatReaper` leaves an answer alone while its run works or waits.
+- **The loop can be on for admins only** (this pull request, §0 #181):
+  `LOOP_ENABLED=admins` or the row `LOOP.ENABLED=admins`, like
+  `PROJECTS_ENABLED=admins` since 2026-12-08. `ChatLoopConfig::allows()`
+  is asked at the gate, the start, every unit and the limit setting.
+
+**What the owner decided on 2026-12-10** (`00_master_plan.md` §0)
+
+- #173–#175: a project chat always gets its project's name, files, groups
+  and latest chat titles (PJ81); the AI keeps a short project brief (PJ82).
+- #178, #179: several answers per question; arrows on the card.
+- #180: the loop is for every turn a person writes: with files (PJ77),
+  incognito (PJ83), as a guest (PJ84). Leaving an incognito chat deletes
+  the whole chat; the page says when; a timer is the fallback. A guest's
+  run may cost more than today.
+- #181: admins test on production first; the stage is removed at the end.
+- #182: a reload keeps the incognito chat (the server waits about a
+  minute for the same tab).
+
+**Next, in this order**
+
+PJ81 → PJ82 → PJ76 → PJ77 → PJ83 → PJ84 → PJ78 → PJ80 → PJ10 → PJ79, then
+PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
+
+1. **PJ81** — no schema, no question to the owner. Today the project's
+   name reaches the prompt only together with instructions; with an empty
+   instructions field the model answers "I have no information about this
+   project". Names of files, groups and chats are people's text: mark them
+   as data, cap their number and length, never let one act as an
+   instruction.
+2. **PJ82** — ask the owner first: where the brief is stored (schema) and
+   who may change it in a shared project.
+3. **PJ76** — until it is built the loop takes Anthropic and Groq models
+   only; every other provider runs the classic path and shows the old
+   research card.
+
+**What to watch**
+
+- **Production is not switched yet.** Nothing in the code sets `admins`.
+  The owner sets `PROJECTS_ENABLED=admins` and `LOOP_ENABLED=admins` on
+  the nodes (backend and worker both read them). Do not roll out
+  unasked.
+- **The admins stage must go.** PJ79 removes `admins`, `ChatLoopAudience`
+  and `ChatLoopConfig::allows()`; the switch-on of projects removes
+  `ProjectsAudience` and `ProjectsAccess`. Nothing may stay admins-only.
+- **What stays off the loop today** (`ChatLoopGate::EXCLUDING_OPTIONS`):
+  incognito, guest, widget, "Again", "Continue", an agent, a saved task,
+  a turn with files, the document topic, a chat the sender does not own.
+  PJ77, PJ83 and PJ84 take the first ones in; the widget, agents and
+  saved tasks stay out (#180).
+- **A prompt change needs a worker restart**, and the page keeps serving
+  old code until the frontend container restarts. The owner once saw
+  "Waiting for you" without a card for exactly that reason.
+- **Models ask in prose unless told plainly.** Rule 3 of
+  `PromptCatalog::chatLoopPrompt()` had to be sharpened three times. Walk
+  a prompt change with a real model, and only Claude Sonnet 5 was walked;
+  other models are untested.
+- **Open on the card:** without "You decide" a question ends only by an
+  answer or a new message. The hint "Answered with a message" sits in the
+  folded step list, not open in the chat.
+- **Stop-and-asks ahead:** PJ82 (storage, who writes), PJ83 (how long the
+  fallback waits for a tab that sent no signal), PJ79 (the migration and
+  the removal).
+- **Flaky locally, green alone:** `contrast.spec.ts:58`,
+  `chat.spec.ts:101`, `projects.spec.ts:286`. They do not touch the loop.
+- **The owner's rules for this track:** best practices, usability,
+  `AGENTS.md` and above all security; every change is walked in the
+  browser before its pull request; when unsure, ask first, short and
+  simple; chat in German, everything else in English.
+
 ### Update 2026-12-09 — the loop comes first
 
 The owner's word of 2026-12-09 (§0 #164–#169). It wins over "Next, in this
@@ -44,7 +133,7 @@ order" below where they differ.
   Nothing is built for it there.
 - **Order now:** PJ8 → PJ9 → PJ81 (a project chat knows its project) →
   PJ82 (the project brief; owner, 2026-12-10, §0 #173, #174) → PJ76 (every provider) → PJ77 (messages with
-  files) → PJ78 (the server's counts in `read_document`) → PJ80 (no cost limit of
+  files) → PJ83 (incognito turns) → PJ84 (guests; owner, 2026-12-10, §0 #180) → PJ78 (the server's counts in `read_document`) → PJ80 (no cost limit of
   its own) → PJ10 → PJ79
   (on for good, flag removed). Briefs: `04_sprints.md`, "Lane B,
   2026-12-09". Then PJ53.

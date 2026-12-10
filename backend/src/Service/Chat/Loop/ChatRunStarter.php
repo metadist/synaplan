@@ -38,7 +38,7 @@ final readonly class ChatRunStarter
      */
     public function start(ChatRunRequest $request): RunStart
     {
-        if (!$this->config->isEnabled()) {
+        if (!$this->config->allows($request->userId)) {
             throw new ChatLoopOff();
         }
         $row = null;

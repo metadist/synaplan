@@ -52,9 +52,13 @@ Five rules:
 Lane B is the chat that works as long as it needs (PJ8–PJ11 and
 PJ76–PJ79, gates G2–G7; PJ7c stays parked). Since 2026-12-09 it comes
 first: PJ53 waits for it, because the loop is what closes finding 5 of the
-G33 walk (§0 #164). Order: PJ8 → PJ9 → PJ81 → PJ82 → PJ76 → PJ77 → PJ78 →
-PJ80 → PJ10 → PJ79, which takes the place of PJ11. PJ81 and PJ82 give a
+G33 walk (§0 #164). Order: PJ8 → PJ9 → PJ81 → PJ82 → PJ76 → PJ77 → PJ83 → PJ84 →
+PJ78 → PJ80 → PJ10 → PJ79, which takes the place of PJ11. PJ81 and PJ82 give a
 project chat its project (§0 #173, #174; owner, 2026-12-10). Findings 7 and 8 are built beside it.
+
+Until the plan is through, production runs both switches at `admins`
+(`PROJECTS_ENABLED=admins`, `LOOP_ENABLED=admins`; §0 #181): admins test
+there, members see nothing new. The stage is removed with the switches.
 
 ## 3. What this page changes
 
