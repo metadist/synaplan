@@ -57,8 +57,11 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
      * {@see compareImages()} are called without an explicit model. Both
      * methods are part of {@see VisionProviderInterface} and have no
      * options parameter, so a reasonable HF-routed default is required.
+     *
+     * This is the catalog's HuggingFace image-analysis row, partner pin
+     * included, so the fallback is a model the catalog still offers.
      */
-    private const DEFAULT_VISION_MODEL = 'moonshotai/Kimi-K2.7-Code';
+    private const DEFAULT_VISION_MODEL = 'moonshotai/Kimi-K2.6:deepinfra';
     private const DEFAULT_VISION_MAX_TOKENS = 1000;
 
     private const TIMEOUT_CHAT_SECONDS = 120;

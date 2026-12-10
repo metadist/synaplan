@@ -264,8 +264,8 @@ class ModelCatalog
         128 => [
             'providerId' => 'Qwen/Qwen2.5-Coder-32B-Instruct',
             'retiredOn' => '2026-07-28',
-            'successor' => 'huggingface:moonshotai/kimi-k2.7-code-deepinfra:chat',
-            'reason' => 'Dropped from the HuggingFace inference catalog.',
+            'successor' => 'huggingface:moonshotai/kimi-k2.6-deepinfra:chat',
+            'reason' => 'Dropped from the HuggingFace inference catalog. Its first successor Kimi K2.7 Code was itself retired on 2026-12-10; migrate to Kimi K2.6.',
         ],
         126 => [
             'providerId' => 'stabilityai/stable-diffusion-xl-base-1.0',
@@ -794,6 +794,41 @@ class ModelCatalog
             'retiredOn' => '2026-11-30',
             'successor' => 'llmtr:llmtr/gemma-4:chat',
             'reason' => 'Shut down by LLMTR on 2026-11-30 (https://llmtr.com/docs/en/gateway/llmtr-trendyol/, read 2026-12-10; the id left GET /v1/models). LLMTR names no direct successor; migrate to Gemma 4, the closest LLMTR model hosted in Turkey.',
+        ],
+
+        // --- 2026-12-10 (Kimi K2.5 and K2.7 Code left the DeepInfra route) ---
+        // Both models are pinned to DeepInfra on the HuggingFace router, which
+        // rejects every request to them; each `reason` names the provider
+        // sources and the day they were read. Kimi K2.6 (BIDs 202/203) takes
+        // over both: same router, key and pin, vision, reasoning, tools and
+        // the 262K context. It is not an equal swap: K2.6 costs $0.75 / $3.50
+        // against $0.45 / $2.25 for K2.5 ($0.74 / $3.50 for K2.7 Code), and
+        // its output limit is 16,384 tokens against 32,768 for K2.7 Code. It
+        // is still the cheapest live Kimi row. Kimi K3 costs $2.85 / $14.25,
+        // so stored bindings do not move there on their own.
+        200 => [
+            'providerId' => 'moonshotai/Kimi-K2.5:deepinfra',
+            'retiredOn' => '2026-12-10',
+            'successor' => 'huggingface:moonshotai/kimi-k2.6-deepinfra:chat',
+            'reason' => 'A request to the DeepInfra pin with a valid key answers HTTP 400 model_not_supported, and the HuggingFace router no longer lists DeepInfra as a partner for the model (https://router.huggingface.co/v1/models, read 2026-12-10). DeepInfra marks Kimi-K2.5 deprecated since 2026-09-07 and names Kimi-K2.6 as the replacement (https://api.deepinfra.com/models/moonshotai/Kimi-K2.5, read 2026-12-10). Migrate to Kimi K2.6, which costs $0.75 / $3.50 per 1M tokens against $0.45 / $2.25.',
+        ],
+        201 => [
+            'providerId' => 'moonshotai/Kimi-K2.5:deepinfra',
+            'retiredOn' => '2026-12-10',
+            'successor' => 'huggingface:moonshotai/kimi-k2.6-deepinfra:pic2text',
+            'reason' => 'A request to the DeepInfra pin with a valid key answers HTTP 400 model_not_supported, and the HuggingFace router no longer lists DeepInfra as a partner for the model (https://router.huggingface.co/v1/models, read 2026-12-10). DeepInfra marks Kimi-K2.5 deprecated since 2026-09-07 and names Kimi-K2.6 as the replacement (https://api.deepinfra.com/models/moonshotai/Kimi-K2.5, read 2026-12-10). Migrate to Kimi K2.6, which costs $0.75 / $3.50 per 1M tokens against $0.45 / $2.25.',
+        ],
+        242 => [
+            'providerId' => 'moonshotai/Kimi-K2.7-Code:deepinfra',
+            'retiredOn' => '2026-12-10',
+            'successor' => 'huggingface:moonshotai/kimi-k2.6-deepinfra:chat',
+            'reason' => 'A request to the DeepInfra pin with a valid key answers HTTP 400 model_not_supported, and the HuggingFace router no longer lists DeepInfra as a partner for the model (https://router.huggingface.co/v1/models, read 2026-12-10). DeepInfra marks Kimi-K2.7-Code deprecated since 2026-09-29 and names Kimi-K3 as the replacement (https://api.deepinfra.com/models/moonshotai/Kimi-K2.7-Code, read 2026-12-10). Migrate to Kimi K2.6, priced like K2.7 Code with half its output limit (16,384 tokens); Kimi K3 costs about four times as much.',
+        ],
+        243 => [
+            'providerId' => 'moonshotai/Kimi-K2.7-Code:deepinfra',
+            'retiredOn' => '2026-12-10',
+            'successor' => 'huggingface:moonshotai/kimi-k2.6-deepinfra:pic2text',
+            'reason' => 'A request to the DeepInfra pin with a valid key answers HTTP 400 model_not_supported, and the HuggingFace router no longer lists DeepInfra as a partner for the model (https://router.huggingface.co/v1/models, read 2026-12-10). DeepInfra marks Kimi-K2.7-Code deprecated since 2026-09-29 and names Kimi-K3 as the replacement (https://api.deepinfra.com/models/moonshotai/Kimi-K2.7-Code, read 2026-12-10). Migrate to Kimi K2.6, priced like K2.7 Code; Kimi K3 costs about four times as much.',
         ],
     ];
 
@@ -4584,8 +4619,9 @@ class ModelCatalog
             'service' => 'HuggingFace',
             'name' => 'Kimi K2.5',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: the HuggingFace router rejects the DeepInfra pin. See ModelCatalog::RETIREMENTS[200].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'moonshotai/Kimi-K2.5:deepinfra',
             'priceIn' => 0.45,
             'inUnit' => 'per1M',
@@ -4611,8 +4647,9 @@ class ModelCatalog
             'service' => 'HuggingFace',
             'name' => 'Kimi K2.5 (Vision)',
             'tag' => 'pic2text',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: the HuggingFace router rejects the DeepInfra pin. See ModelCatalog::RETIREMENTS[201].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'moonshotai/Kimi-K2.5:deepinfra',
             'priceIn' => 0.45,
             'inUnit' => 'per1M',
@@ -4678,8 +4715,9 @@ class ModelCatalog
             'service' => 'HuggingFace',
             'name' => 'Kimi K2.7 Code',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: the HuggingFace router rejects the DeepInfra pin. See ModelCatalog::RETIREMENTS[242].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'moonshotai/Kimi-K2.7-Code:deepinfra',
             'priceIn' => 0.74,
             'inUnit' => 'per1M',
@@ -4700,8 +4738,9 @@ class ModelCatalog
             'service' => 'HuggingFace',
             'name' => 'Kimi K2.7 Code (Vision)',
             'tag' => 'pic2text',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: the HuggingFace router rejects the DeepInfra pin. See ModelCatalog::RETIREMENTS[243].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'moonshotai/Kimi-K2.7-Code:deepinfra',
             'priceIn' => 0.74,
             'inUnit' => 'per1M',

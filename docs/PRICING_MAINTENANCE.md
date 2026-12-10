@@ -111,6 +111,8 @@ Provider billing-mechanics cheat-sheet (verified 2026-07-13):
 
 Catalog now set to DeepInfra rates. Note K2.7 was previously $0.95/$4.00 (ABOVE DeepInfra) → we had been overcharging customers; K2.5/K2.6 were below → we had been losing money.
 
+K2.5 and K2.7 Code are retired since 2026-12-10; see [Kimi K2.5 and K2.7 Code retired](#kimi-k25-and-k27-code-retired-2026-12-10).
+
 ### Kimi K3 (BIDs 328/329) — snapshot 2026-08-20
 
 Same DeepInfra pin. HF partners serving K3 on 08-20: DeepInfra, Together, Fireworks, Featherless, Baseten.
@@ -129,6 +131,29 @@ Same HF router, different pin. `inferenceProviderMapping` on `moonshotai/Kimi-K3
 | **Together (PINNED)** | $2.00 / $10.00 | cache-read $0.20; only live HF partner |
 | Moonshot first-party | $2.00 / $10.00 | `kimi-k3.1-pro`; highspeed is $4.00 / $20.00 and is not offered |
 | DeepInfra (own API, not on HF router) | $1.90 / $9.50 shown beside $2.00 / $10.00 | do not pin until the HF mapping lists it |
+
+### Kimi K2.5 and K2.7 Code retired (2026-12-10)
+
+The `:deepinfra` pin of both models answers every request with HTTP 400 `model_not_supported` ("The requested model … is not supported by provider 'deepinfra'"), checked with a one-token request per model on 2026-12-10; the same key got HTTP 200 from the K2.6 pin in the same run, so the key is not the cause. DeepInfra's model API (`https://api.deepinfra.com/models/moonshotai/<model>`, read 2026-12-10) marks Kimi-K2.5 `deprecated` since 2026-09-07 with `replaced_by` Kimi-K2.6, and Kimi-K2.7-Code `deprecated` since 2026-09-29 with `replaced_by` Kimi-K3. Retired via the registry, no migration:
+
+| BIDs | `providerId` | Successor |
+| ---- | ------------ | --------- |
+| 200 / 201 | `moonshotai/Kimi-K2.5:deepinfra` | Kimi K2.6 (202 / 203) |
+| 242 / 243 | `moonshotai/Kimi-K2.7-Code:deepinfra` | Kimi K2.6 (202 / 203) |
+
+Kimi K2.6 takes over both: same router, key and pin, vision, reasoning, tools and the 262K context. It is not an equal swap. K2.6 costs $0.75 / $3.50, the price of K2.7 Code ($0.74 / $3.50), so a K2.5 binding ($0.45 / $2.25) pays 67% more for input and 56% more for output. Its output limit on DeepInfra is 16,384 tokens against 32,768 for K2.7 Code, and it does not force thinking. It is still the cheapest live Kimi row: DeepInfra names Kimi K3 for K2.7 Code, but K3 costs $2.85 / $14.25, and a stored binding moves to its successor without the user choosing it. BID 128 (`Qwen/Qwen2.5-Coder-32B-Instruct`) retired to K2.7 Code in July and now points at K2.6 as well. `HuggingFaceProvider`'s fallback vision model was the unpinned `moonshotai/Kimi-K2.7-Code`; it is now the catalog's K2.6 vision row.
+
+Other HF partners still served both models that day (`https://router.huggingface.co/v1/models`, per 1M in / out):
+
+| Model | Partner | Price | Notes |
+| ----- | ------- | ----- | ----- |
+| K2.5 | Amazon Bedrock | $0.60 / $3.00 | only partner left, no cache-read rate |
+| K2.7 Code | CoreWeave | $0.60 / $3.00 | cache-read $0.12, int4 |
+| K2.7 Code | Inceptron | $0.63 / $3.50 | cache-read $0.15, int4 |
+
+The rows were not re-pinned: a new pin is a price change with its own migration, for a model its partners are dropping. Kimi K2.6 `:deepinfra` was missing from the router's partner list on 2026-12-09 and back on 2026-12-10 at $0.75 / $3.50, cache-read $0.15.
+
+**Nothing flags a dead partner pin.** HuggingFace publishes no per-key model list, so `app:models:check-availability` reports the provider as unchecked and the health probe cannot confirm a row. The health monitor is left with the traffic: a row with fewer than `MODELHEALTH.MIN_SAMPLE_SIZE` (default `5`) recent calls stays `unknown`, and the router's `model_not_supported` answer is not a wording `FailureClassifier` reads as a retired model, so a busy row is not taken offline on it either. The HuggingFace chat and vision defaults and six retirement entries (BIDs 125, 128, 200, 201, 242, 243) now rest on the one `moonshotai/Kimi-K2.6:deepinfra` pin. When you touch a Kimi row, send one request to each pinned id, or compare the pins with the router's partner list.
 
 ## Discontinuation detection — `app:models:check-availability`
 
@@ -370,7 +395,7 @@ Per-provider blocks in `ModelCatalog.php`. Status:
 
 | Provider | Status | Source |
 | -------- | ------ | ------ |
-| Kimi/HuggingFace | ✅ done — pinned DeepInfra (see above) | deepinfra.com |
+| Kimi/HuggingFace | ✅ done — pinned DeepInfra (see above); K2.5 and K2.7 Code retired 2026-12-10 | deepinfra.com |
 | **TheHive** | ✅ verified 2026-07-13 | https://thehive.ai/pricing |
 | Higgsfield | ⚠️ NOT publicly verifiable — see below | dashboard only |
 | **Mistral** | ✅ verified 2026-09-24 (cached-input rates added) | https://mistral.ai/pricing/api/ · https://docs.mistral.ai/inference/pricing |

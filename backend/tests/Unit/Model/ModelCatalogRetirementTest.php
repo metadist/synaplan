@@ -185,6 +185,39 @@ final class ModelCatalogRetirementTest extends TestCase
     }
 
     /**
+     * DeepInfra stopped serving Kimi K2.5 and K2.7 Code through the
+     * HuggingFace router, so both pins answer HTTP 400. Each row names Kimi
+     * K2.6 as its successor, chat to chat and vision to vision, and K2.6
+     * stays live. BID 128 retired to K2.7 Code once and must not end on a
+     * retired row.
+     */
+    public function testTheKimiK25AndK27CodeRowsRetireToKimiK26(): void
+    {
+        $chat = 'huggingface:moonshotai/kimi-k2.6-deepinfra:chat';
+        $vision = 'huggingface:moonshotai/kimi-k2.6-deepinfra:pic2text';
+
+        foreach ([
+            200 => ['moonshotai/Kimi-K2.5:deepinfra', $chat, 202],
+            201 => ['moonshotai/Kimi-K2.5:deepinfra', $vision, 203],
+            242 => ['moonshotai/Kimi-K2.7-Code:deepinfra', $chat, 202],
+            243 => ['moonshotai/Kimi-K2.7-Code:deepinfra', $vision, 203],
+        ] as $bid => [$providerId, $successor, $successorBid]) {
+            $record = ModelCatalog::retirement($bid);
+            self::assertNotNull($record, 'BID '.$bid);
+            self::assertSame($providerId, $record['providerId']);
+            self::assertSame($successor, $record['successor']);
+            self::assertSame($successorBid, ModelCatalog::successorBid($bid), 'BID '.$bid);
+        }
+
+        self::assertSame(202, ModelCatalog::successorBid(128), 'BID 128 must follow the live Kimi row.');
+        self::assertFalse(ModelCatalog::isRetired(202));
+        self::assertFalse(ModelCatalog::isRetired(203));
+        self::assertTrue(ModelCatalog::isFullyRetired('moonshotai/Kimi-K2.5:deepinfra'));
+        self::assertTrue(ModelCatalog::isFullyRetired('moonshotai/Kimi-K2.7-Code:deepinfra'));
+        self::assertFalse(ModelCatalog::isFullyRetired('moonshotai/Kimi-K2.6:deepinfra'));
+    }
+
+    /**
      * A retirement whose row is still active is worse than no retirement: the
      * registry claims the model is dead while the seeder keeps shipping it as
      * usable. The catalog derives the flags from the registry, so this asserts
