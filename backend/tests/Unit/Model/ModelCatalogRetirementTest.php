@@ -132,7 +132,7 @@ final class ModelCatalogRetirementTest extends TestCase
         self::assertFalse(ModelCatalog::isRetired(359));
         self::assertSame(
             359,
-            \App\Seed\DefaultModelConfigSeeder::getRecommendedDefaults()['TEXT2VID'],
+            ModelCatalog::findBidByKey(\App\Seed\DefaultModelConfigSeeder::recommendedDefaultKeys()['TEXT2VID']),
         );
     }
 

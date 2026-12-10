@@ -3,17 +3,80 @@
 namespace App\Repository;
 
 use App\Entity\Model;
+use App\Model\ModelCatalog;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * @extends ServiceEntityRepository<Model>
  */
-class ModelRepository extends ServiceEntityRepository
+class ModelRepository extends ServiceEntityRepository implements ResetInterface
 {
+    /** @var array<string, int> catalog key => id, for the current request */
+    private array $idsByCatalogKey = [];
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Model::class);
+    }
+
+    /**
+     * The id of this install's row for a catalog key (`service:providerId:tag`,
+     * or `service:providerId` when that names one model).
+     *
+     * The key is the model's identity; the id differs between installs. The
+     * catalog names an id, and the model sits there unless a model made at
+     * runtime held that id first ({@see ModelCatalog::localId()}). Every
+     * service that turns a key into a row goes through here, never through
+     * the catalog's own number.
+     *
+     * Null when the key does not name exactly one catalog model, or when this
+     * install has no row for it and another model holds its id.
+     */
+    public function findIdByCatalogKey(string $key): ?int
+    {
+        $key = strtolower(trim($key));
+        if (isset($this->idsByCatalogKey[$key])) {
+            return $this->idsByCatalogKey[$key];
+        }
+
+        $id = ModelCatalog::localIdByKey($this->getEntityManager()->getConnection(), $key);
+        if (null !== $id) {
+            $this->idsByCatalogKey[$key] = $id;
+        }
+
+        return $id;
+    }
+
+    /**
+     * {@see findIdByCatalogKey()} for a map of keys, all or nothing: null when
+     * one key does not resolve, because a set of bindings that is only half
+     * there is worse than none.
+     *
+     * @template TKey of array-key
+     *
+     * @param array<TKey, string> $keys
+     *
+     * @return array<TKey, int>|null
+     */
+    public function findIdsByCatalogKeys(array $keys): ?array
+    {
+        $ids = [];
+        foreach ($keys as $name => $key) {
+            $id = $this->findIdByCatalogKey($key);
+            if (null === $id) {
+                return null;
+            }
+            $ids[$name] = $id;
+        }
+
+        return $ids;
+    }
+
+    public function reset(): void
+    {
+        $this->idsByCatalogKey = [];
     }
 
     /**

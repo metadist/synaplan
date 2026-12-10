@@ -15,6 +15,7 @@ use App\Entity\Model;
 use App\Model\ModelCatalog;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
+use App\Tests\Support\CatalogKeyModels;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -251,6 +252,7 @@ final class ModelAvailabilityCheckerTest extends TestCase
             new NullLogger(),
             new ProviderKeyCatalog(ProviderCatalog::builtIn()),
             ProviderCatalog::builtIn(),
+            CatalogKeyModels::seeded($this->createStub(ModelRepository::class)),
         );
     }
 

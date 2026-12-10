@@ -24,6 +24,14 @@ final readonly class SeedResult
          * `$skipped`, which means "row already in sync, nothing to do".
          */
         public int $preserved = 0,
+        /**
+         * Sentences for the operator about something the run did that the
+         * counters do not show, such as a catalog model added under another
+         * id than the catalog names.
+         *
+         * @var list<string>
+         */
+        public array $notes = [],
     ) {
     }
 

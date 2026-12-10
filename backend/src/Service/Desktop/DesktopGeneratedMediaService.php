@@ -8,7 +8,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Entity\Model;
 use App\Entity\User;
-use App\Model\ModelCatalog;
+use App\Repository\ModelRepository;
 use App\Service\Exception\NoModelAvailableException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\Media\MediaGenerationServiceInterface;
@@ -29,6 +29,7 @@ final readonly class DesktopGeneratedMediaService
         private RateLimitService $rateLimitService,
         private EntityManagerInterface $em,
         private string $uploadDir,
+        private ModelRepository $models,
     ) {
     }
 
@@ -104,7 +105,7 @@ final readonly class DesktopGeneratedMediaService
             return null;
         }
 
-        return ModelCatalog::findBidByKey($key);
+        return $this->models->findIdByCatalogKey($key);
     }
 
     private function requireModelId(string $catalogKey): int

@@ -20,6 +20,7 @@ use App\Service\Research\Run\ResearchConfig;
 use App\Service\Research\Run\ResearchOutcome;
 use App\Service\Research\Run\ResearchStatus;
 use App\Service\Research\Run\Stage\ResearchLeadTurn;
+use App\Tests\Support\CatalogKeyModels;
 use App\Tests\Unit\Service\Research\Run\Lead\LeadEngineCases;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -283,7 +284,7 @@ final class ResearchLeadTest extends TestCase
 
     private function command(?Model $model): ResearchLeadConformanceCommand
     {
-        return new ResearchLeadConformanceCommand(new LeadConformance(new ScriptedLead()), $this->catalog($model));
+        return new ResearchLeadConformanceCommand(new LeadConformance(new ScriptedLead()), $this->catalog($model), CatalogKeyModels::seeded($this->createStub(ModelRepository::class)));
     }
 
     private function catalog(?Model $model): ModelLeadCatalog

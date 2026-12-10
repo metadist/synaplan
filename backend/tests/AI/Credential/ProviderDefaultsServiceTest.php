@@ -18,6 +18,8 @@ use App\AI\Credential\ProviderKeyCatalog;
 use App\Entity\Config;
 use App\Model\ModelCatalog;
 use App\Repository\ConfigRepository;
+use App\Repository\ModelRepository;
+use App\Tests\Support\CatalogKeyModels;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -46,7 +48,7 @@ final class ProviderDefaultsServiceTest extends TestCase
         );
 
         $this->cache = new ArrayAdapter();
-        $this->service = new ProviderDefaultsService($this->configRepository, $this->cache, new NullLogger(), new ProviderKeyCatalog(ProviderCatalog::builtIn()), ProviderCatalog::builtIn());
+        $this->service = new ProviderDefaultsService($this->configRepository, $this->cache, new NullLogger(), new ProviderKeyCatalog(ProviderCatalog::builtIn()), ProviderCatalog::builtIn(), CatalogKeyModels::seeded($this->createStub(ModelRepository::class)));
     }
 
     /**
@@ -300,7 +302,7 @@ final class ProviderDefaultsServiceTest extends TestCase
     public function testTwoProvidersWithTheSameRankBothStayInThePreferenceOrder(): void
     {
         $catalog = new ProviderCatalog([TiedBravoProvider::class, TiedAlphaProvider::class, RankedFirstProvider::class]);
-        $service = new ProviderDefaultsService($this->configRepository, $this->cache, new NullLogger(), new ProviderKeyCatalog($catalog), $catalog);
+        $service = new ProviderDefaultsService($this->configRepository, $this->cache, new NullLogger(), new ProviderKeyCatalog($catalog), $catalog, CatalogKeyModels::seeded($this->createStub(ModelRepository::class)));
 
         self::assertSame(['first', 'alpha', 'bravo'], $service->preferenceOrder(), 'rank first, then the name breaks the tie; nobody is dropped');
     }

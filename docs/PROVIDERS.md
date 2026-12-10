@@ -44,7 +44,10 @@ you generated before. It writes:
 And it prints, to paste:
 
 - **One model row** for `ModelCatalog::MODELS`
-  (`backend/src/Model/ModelCatalog.php`) with the next free id. The
+  (`backend/src/Model/ModelCatalog.php`) with the next free id. That id
+  is only where the row goes on an install where it is free: a model is
+  found by its key (`service:providerId:tag`), so code never relies on the
+  number (`ModelRepository::findIdByCatalogKey()`). The
   lowercase of `service` is the provider name (`'Acme'` → `acme`); the
   `providerId` is the model id the API expects. Edit price, context window,
   `features` and `jurisdiction` from the provider's model page, then

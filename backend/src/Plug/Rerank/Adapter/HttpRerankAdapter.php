@@ -134,7 +134,7 @@ final readonly class HttpRerankAdapter implements RerankProviderInterface
     public function resolveModel(?string $modelKey): ?Model
     {
         if (null !== $modelKey && '' !== trim($modelKey)) {
-            $bid = RerankCatalog::bidByKey($modelKey);
+            $bid = $this->models->findIdByCatalogKey($modelKey);
             if (null !== $bid) {
                 return $this->models->find($bid);
             }

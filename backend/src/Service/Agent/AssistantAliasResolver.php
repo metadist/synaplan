@@ -8,7 +8,6 @@ use App\Entity\Agent;
 use App\Entity\AgentVersion;
 use App\Entity\Model;
 use App\Entity\User;
-use App\Model\ModelCatalog;
 use App\Repository\AgentRepository;
 use App\Repository\ModelRepository;
 use App\Service\Iam\Permission;
@@ -229,7 +228,7 @@ final readonly class AssistantAliasResolver
         if (!is_string($chatKey) || '' === $chatKey) {
             return null;
         }
-        $bid = ModelCatalog::findBidByKey($chatKey);
+        $bid = $this->models->findIdByCatalogKey($chatKey);
         if (null === $bid) {
             return null;
         }

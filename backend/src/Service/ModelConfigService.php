@@ -544,7 +544,7 @@ final readonly class ModelConfigService
 
         $ids = [];
         foreach (ModelCatalog::IMAGE_FALLBACK_KEYS as $key) {
-            $bid = ModelCatalog::findBidByKey($key);
+            $bid = $this->modelRepository->findIdByCatalogKey($key);
             if (null !== $bid) {
                 $ids[] = $bid;
             }
@@ -1202,11 +1202,7 @@ final readonly class ModelConfigService
             ];
         }
 
-        try {
-            $recommended = DefaultModelConfigSeeder::getRecommendedDefaults();
-        } catch (\RuntimeException) {
-            $recommended = [];
-        }
+        $recommended = $this->modelRepository->findIdsByCatalogKeys(DefaultModelConfigSeeder::recommendedDefaultKeys()) ?? [];
 
         $written = 0;
         $defaults = [];

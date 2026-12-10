@@ -12,6 +12,7 @@ use App\Entity\Prompt;
 use App\Repository\ModelRepository;
 use App\Repository\PromptRepository;
 use App\Service\Prompt\PromptService;
+use App\Tests\Support\CatalogKeyModels;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -34,7 +35,7 @@ final class PromptBundleSectionMetaTest extends TestCase
     {
         $this->prompts = $this->createMock(PromptRepository::class);
         $this->promptService = $this->createMock(PromptService::class);
-        $this->models = $this->createMock(ModelRepository::class);
+        $this->models = CatalogKeyModels::seeded($this->createMock(ModelRepository::class));
         $this->section = new PromptBundleSection($this->prompts, $this->promptService, $this->models);
     }
 

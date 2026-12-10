@@ -12,7 +12,6 @@ use App\Entity\User;
 use App\Entity\VoiceSession;
 use App\Exception\VoiceLiveBusyException;
 use App\Exception\VoiceLiveRejectedException;
-use App\Model\ModelCatalog;
 use App\Module\Sidecar\LiveVoiceModule;
 use App\Repository\ConfigRepository;
 use App\Repository\MessageRepository;
@@ -640,7 +639,7 @@ final readonly class VoiceLiveSessionService
         foreach ([(int) $user->getId(), 0] as $ownerId) {
             $raw = trim((string) $this->config->getValue($ownerId, 'DEFAULTMODEL', 'VOICE_LIVE'));
             // The AI Models page stores the BID; older seeds stored a catalog key.
-            $bid = ctype_digit($raw) ? (int) $raw : ('' !== $raw ? ModelCatalog::findBidByKey($raw) : null);
+            $bid = ctype_digit($raw) ? (int) $raw : ('' !== $raw ? $this->models->findIdByCatalogKey($raw) : null);
             foreach ($models as $model) {
                 if (null !== $bid && $model->getId() === $bid) {
                     return $model;
