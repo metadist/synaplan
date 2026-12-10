@@ -431,6 +431,13 @@ export default {
             href: '/admin/plugins/synascriber',
             class: 'txt-primary text-sm underline',
             text: t('settings_open'),
+            // A plain click stays in the app; a modified click keeps the link.
+            onclick: (event) => {
+              if (typeof ctx.navigate !== 'function' || event.button !== 0) return
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              ctx.navigate('/admin/plugins/synascriber')
+            },
           }),
         ])
       )

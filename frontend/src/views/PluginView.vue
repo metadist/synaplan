@@ -30,17 +30,19 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useConfigStore } from '@/stores/config'
 import { useAuthStore } from '@/stores/auth'
 import MainLayout from '@/components/MainLayout.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { authedFetch } from '@/services/api/authedFetch'
+import { importPluginEntry } from '@/services/pluginEntry'
 import { createLoadGate, pluginTranslator, readPluginLocale } from '@/services/pluginLocale'
 import { pluginLabel } from '@/utils/pluginLabel'
 
 const route = useRoute()
+const router = useRouter()
 const { t, locale } = useI18n()
 const configStore = useConfigStore()
 const authStore = useAuthStore()
@@ -94,7 +96,7 @@ async function loadPlugin() {
   const entryUrl = `${pluginBaseUrl}/index.js?v=${Date.now()}`
 
   try {
-    const module = await import(/* @vite-ignore */ entryUrl)
+    const module = await importPluginEntry(entryUrl)
     if (!loadGate.isCurrent(generation) || !pluginContainer.value) return
 
     if (module.default && typeof module.default.mount === 'function') {
@@ -119,6 +121,10 @@ async function loadPlugin() {
         t: pluginTranslator(local, english),
         request: (path: string, init?: RequestInit) =>
           authedFetch(`${configStore.apiBaseUrl}${path}`, init ?? {}),
+        // An in-app move, so the nav remembers where the plugin sent the person.
+        navigate: (path: string) => {
+          if (path.startsWith('/') && !path.startsWith('//')) void router.push(path)
+        },
       })
     } else {
       throw new Error('Plugin does not export a default object with a mount() function')
