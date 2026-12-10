@@ -44,7 +44,7 @@ order" below where they differ.
   Nothing is built for it there.
 - **Order now:** PJ8 → PJ9 → PJ81 (a project chat knows its project) →
   PJ82 (the project brief; owner, 2026-12-10, §0 #173, #174) → PJ76 (every provider) → PJ77 (messages with
-  files) → PJ78 (the server's counts in `read_document`) → PJ80 (no cost limit of
+  files) → PJ83 (incognito turns) → PJ84 (guests; owner, 2026-12-10, §0 #180) → PJ78 (the server's counts in `read_document`) → PJ80 (no cost limit of
   its own) → PJ10 → PJ79
   (on for good, flag removed). Briefs: `04_sprints.md`, "Lane B,
   2026-12-09". Then PJ53.
