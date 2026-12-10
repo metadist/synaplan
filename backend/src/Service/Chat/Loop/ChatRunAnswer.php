@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\AI\Tool\TextToolProtocol;
 use App\Service\Tool\Execution\ToolLimits;
 
 /**
@@ -157,6 +158,15 @@ final readonly class ChatRunAnswer
 
     private function toolCalls(ChatRunState $state, ChatRunReply $reply, bool $announce = true): string
     {
+        if (self::rejectedAgain($state, $reply)) {
+            // The rule was said once: no third try, the run answers with what it has.
+            if ('' !== trim($reply->content)) {
+                $state->messages[] = ['role' => 'assistant', 'content' => $reply->content];
+            }
+            ChatRunWrapUp::begin($state, ChatRunEnd::Circling, $this->events);
+
+            return ChatRunStep::UNIT;
+        }
         $state->nudges = 0;
         $wire = [];
         foreach ($reply->toolCalls as $call) {
@@ -176,6 +186,7 @@ final readonly class ChatRunAnswer
                 $i >= $this->maxToolsPerStep => ToolLimits::SKIPPED_RESULT,
                 ChatLoopTools::UPDATE_PLAN === $call['name'] => $this->plan($state, $call['args'], $announce),
                 ChatLoopTools::FINISH === $call['name'] => 'finish is offered only when every plan item is done. Keep working.',
+                TextToolProtocol::REJECTED === $call['name'] => TextToolProtocol::rule($call['args']),
                 default => null,
             };
             if (null === $answer) {
@@ -189,6 +200,21 @@ final readonly class ChatRunAnswer
         }
 
         return ChatRunStep::UNIT;
+    }
+
+    /** A reply whose tool call could not be read, after one such reply was answered with the rule. */
+    private static function rejectedAgain(ChatRunState $state, ChatRunReply $reply): bool
+    {
+        if (!\in_array(TextToolProtocol::REJECTED, array_column($reply->toolCalls, 'name'), true)) {
+            return false;
+        }
+        foreach ($state->messages as $message) {
+            if ('tool' === ($message['role'] ?? null) && TextToolProtocol::REJECTED === ($message['name'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

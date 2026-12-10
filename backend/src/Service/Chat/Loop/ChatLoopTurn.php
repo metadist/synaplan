@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\AI\Tool\TextToolProtocol;
 use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Chat;
 use App\Entity\Message;
@@ -58,7 +59,7 @@ final readonly class ChatLoopTurn
     {
         $system = $messages[0] ?? null;
         if (!$this->gate->forTurn($turn->message, $options, $turn->classification)
-            || null === $model->provider || !$this->loopModels->sendsTools($model->provider, $model->modelName)
+            || null === $model->provider
             || 'system' !== ($system['role'] ?? null) || !\is_string($system['content'] ?? null)) {
             return null;
         }
@@ -79,6 +80,9 @@ final readonly class ChatLoopTurn
         $messages[0]['content'] = rtrim($system['content'])."\n\n".ChatLoopPrompt::rules();
         $aiOptions['tools'] = [...$this->tools->declarations($scope), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()];
         $aiOptions['tool_choice'] = 'auto';
+        if (!$this->loopModels->sendsTools($model->provider, $model->modelName)) {
+            $aiOptions[TextToolProtocol::OPTION] = true;
+        }
         // The run sends the whole transcript; a stored provider response would skip it.
         unset($aiOptions['previous_response_id']);
 

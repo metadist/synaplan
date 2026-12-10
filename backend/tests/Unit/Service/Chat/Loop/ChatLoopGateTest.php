@@ -84,9 +84,9 @@ final class ChatLoopGateTest extends TestCase
         self::assertFalse($this->gate('0')->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
     }
 
-    public function testAModelOfAProviderWithoutToolsKeepsTodaysPath(): void
+    public function testAModelOfAProviderWithoutToolsRunsOnTheLoop(): void
     {
-        self::assertFalse($this->gate('1', 'ollama')->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
+        self::assertTrue($this->gate('1', 'ollama')->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
     }
 
     public function testAModelOfAnyProviderThatCallsToolsRunsOnTheLoop(): void
@@ -96,14 +96,14 @@ final class ChatLoopGateTest extends TestCase
         }
     }
 
-    public function testAModelWithoutTheToolFlagKeepsTodaysPath(): void
+    public function testAModelWithoutTheToolFlagRunsOnTheLoop(): void
     {
-        self::assertFalse($this->gate('1', 'scaleway', null, [])->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
+        self::assertTrue($this->gate('1', 'scaleway', null, [])->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
     }
 
-    public function testAModelItsProviderRefusesToolsForKeepsTodaysPath(): void
+    public function testAModelItsProviderRefusesToolsForRunsOnTheLoop(): void
     {
-        self::assertFalse($this->gate('1', 'refuses')->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
+        self::assertTrue($this->gate('1', 'refuses')->forTurn($this->message(), [ChatLoopGate::OPTION => true], []));
     }
 
     public function testAProviderThatIsNotAvailableKeepsTodaysPath(): void
@@ -174,7 +174,7 @@ final class ChatLoopGateTest extends TestCase
 
         $start = new ChatRunStartBudget(new SwitchedChatRunBudget(), $this->createStub(RateLimitService::class), new ChatRunLoopLimits());
 
-        return new ChatLoopGate(new ChatLoopConfig($this->createStub(ConfigRepository::class), $env), $models, new ChatLoopModels(new ToolCallingCapability(), $registry), $rows, $start);
+        return new ChatLoopGate(new ChatLoopConfig($this->createStub(ConfigRepository::class), $env), $models, new ChatLoopModels(new ToolCallingCapability(), $registry, $rows), $rows, $start);
     }
 
     private function message(): Message
