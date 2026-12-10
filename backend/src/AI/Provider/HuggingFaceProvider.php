@@ -98,6 +98,20 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
     private const KIMI_FORCED_THINKING_MODELS = ['Kimi-K2.7', 'Kimi-K3'];
 
     /**
+     * Billing tier sent with every chat request.
+     *
+     * Without it, the router may serve an open-weight model from a partner's
+     * priority endpoint: Kimi K2.6 on DeepInfra then bills 1.5x the catalog
+     * price. The catalog prices the standard tier, so every request asks for
+     * it. The partners tried on 2026-12-10 accept the field; see
+     * docs/PRICING_MAINTENANCE.md, "Billing tier".
+     *
+     * @see https://deepinfra.com/blog/priority-service-tier
+     * @see https://openrouter.ai/docs/guides/features/service-tiers
+     */
+    private const SERVICE_TIER = 'default';
+
+    /**
      * Optional chat parameters that are forwarded as-is to the OpenAI-compatible
      * /chat/completions endpoint when present in $options.
      *
@@ -691,6 +705,7 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
             'model' => $model,
             'messages' => $messages,
             'stream' => $stream,
+            'service_tier' => self::SERVICE_TIER,
         ];
 
         if ($stream) {
