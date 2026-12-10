@@ -23,7 +23,7 @@ Checks Passed is green and Copilot has reviewed its head; the owner merges.
 
 | Step | State | PR | Notes |
 | ---- | ----- | -- | ----- |
-| ML0 | in review | [#3630](https://github.com/metadist/synaplan/pull/3630) | Runtime rows from 1,000,000 (migration), catalog ids 10,000–99,999, legacy band up to 460; the seeder warns when a catalog id is held by another model. Green, Copilot without comments |
+| ML0 | merged 2026-12-10 | [#3630](https://github.com/metadist/synaplan/pull/3630) | Redone on the owner's review: no id ranges. A catalog model is found by its key; `ModelSeeder` adds it under a free id when another model holds the catalog's id. The follow-up (mark on moved rows, write order, shared lock, retirements) is a second pull request |
 | ML1 | in review | [#3633](https://github.com/metadist/synaplan/pull/3633) | `App\AI\Library`: the port, three readers and the test source, the listing cache; parser tests on trimmed W1–W3 reads. Live read below |
 | ML2 | not started | — | Waits for §0 #11–#13 |
 | ML3 | not started | — | Waits for ML2 and §0 #14–#16 |
@@ -277,8 +277,8 @@ listed models, not 370 of 475.
 
 | Step | Plan | Done | Why |
 | ---- | ---- | ---- | --- |
-| ML0 | Legacy catalog ids up to 459 | Up to 460 | `google/gemini-nano-banana-3` ([#3621](https://github.com/metadist/synaplan/pull/3621)) took 460 after the plan was written |
-| ML0 | Status-page line for a collision | Deferred | `app:model:seed` and `app:seed` print the warning; the status page waits for ML2 |
+| ML0 | Id ranges and an auto-increment floor (05 §2, first version) | A model is its key, not its id; no migration | The owner rejected ranges on #3630: an id must not matter when a model is added. 05 §2 and 00 #26 are rewritten |
+| ML0 | Status-page line for a collision | Not needed | A collision no longer loses a model; `app:model:seed` and `app:seed` print a note when a model was added under another id |
 | TX1, OR1 | Ranks 30 and 31 | 15 and 16, set in TX2 and OR2 | `ProviderCatalogParityTest` requires preference ranks 1..n without gaps |
 | TX1, OR1 | Provider class only | `servesChat: false`, `defaults: null`, no vision | Without catalog rows, saving a key would end the Synaplan Demo and offer "Use as default", and `AiVisionExecutor`'s fallback to every keyed vision provider would send pictures to a model with no price. TX2 and OR2 turn them on with the rows |
 | TX1, OR1 | Help strings in TX2 and OR2 | In TX1 and OR1 | The key card shows from the first step |
