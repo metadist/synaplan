@@ -1986,22 +1986,61 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         working-directory: frontend
         run: |
-          sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
           # GitHub-hosted images ship packages.microsoft.com. When that mirror
           # returns 403 / "no longer signed", apt update fails and Playwright
           # never installs the Ubuntu Chromium deps we actually need.
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo sed -i '/packages\.microsoft\.com/d' /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/apt-mirrors.txt 2>/dev/null || true
-          npx playwright install --with-deps ${{ matrix.browser }}
+          # The first try skips Azure's mirror, which is sporadically very
+          # slow; on an Azure runner it then reads archive.ubuntu.com directly.
+          # That archive fails in its own ways: its index names a .deb the
+          # server answers 404 for while a security update is published, or
+          # it does not answer at all for half an hour. A failed try is
+          # therefore repeated with the mirror list this step started with
+          # (printed here; on Azure it has Azure's mirror first) and with an
+          # empty index. apt keeps the newest index it has seen, so without
+          # that the next try asks every mirror for the same missing .deb.
+          tee "$RUNNER_TEMP/apt-mirrors.start.txt" < /etc/apt/apt-mirrors.txt
+          sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
+          # apt-get update exits 0 when an index download times out or is
+          # refused, and the install then runs on stale lists. Make that an
+          # error, so the try ends there.
+          echo 'APT::Update::Error-Mode "any";' | sudo tee /etc/apt/apt.conf.d/90ci-update-errors >/dev/null
+          n=0
+          until npx playwright install --with-deps ${{ matrix.browser }}; do
+            n=$((n+1))
+            echo "::warning::Playwright install attempt $n of 3 failed. apt state at that moment:"
+            ls -l /etc/apt/sources.list.d/ || true
+            cat /etc/apt/apt-mirrors.txt || true
+            apt-cache policy || true
+            [ "$n" -ge 3 ] && exit 1
+            sleep $((n*20))
+            sudo cp "$RUNNER_TEMP/apt-mirrors.start.txt" /etc/apt/apt-mirrors.txt
+            sudo rm -rf /var/lib/apt/lists/*
+          done
 
+      # Same apt handling as "Install Playwright browsers" above.
       - name: Install Playwright system dependencies
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         working-directory: frontend
         run: |
-          sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo sed -i '/packages\.microsoft\.com/d' /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/apt-mirrors.txt 2>/dev/null || true
-          npx playwright install-deps ${{ matrix.browser }}
+          tee "$RUNNER_TEMP/apt-mirrors.start.txt" < /etc/apt/apt-mirrors.txt
+          sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
+          echo 'APT::Update::Error-Mode "any";' | sudo tee /etc/apt/apt.conf.d/90ci-update-errors >/dev/null
+          n=0
+          until npx playwright install-deps ${{ matrix.browser }}; do
+            n=$((n+1))
+            echo "::warning::Playwright install attempt $n of 3 failed. apt state at that moment:"
+            ls -l /etc/apt/sources.list.d/ || true
+            cat /etc/apt/apt-mirrors.txt || true
+            apt-cache policy || true
+            [ "$n" -ge 3 ] && exit 1
+            sleep $((n*20))
+            sudo cp "$RUNNER_TEMP/apt-mirrors.start.txt" /etc/apt/apt-mirrors.txt
+            sudo rm -rf /var/lib/apt/lists/*
+          done
 
       - name: Wait for test services
         run: |
@@ -2257,14 +2296,28 @@ jobs:
         if: steps.baselines.outputs.exists == 'true'
         run: bash scripts/ci-public-dns.sh
 
+      # Same apt handling as "Install Playwright browsers" in the e2e job.
       - name: Install Playwright browsers
         if: steps.baselines.outputs.exists == 'true'
         working-directory: frontend
         run: |
-          sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo sed -i '/packages\.microsoft\.com/d' /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/apt-mirrors.txt 2>/dev/null || true
-          npx playwright install --with-deps chromium
+          tee "$RUNNER_TEMP/apt-mirrors.start.txt" < /etc/apt/apt-mirrors.txt
+          sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
+          echo 'APT::Update::Error-Mode "any";' | sudo tee /etc/apt/apt.conf.d/90ci-update-errors >/dev/null
+          n=0
+          until npx playwright install --with-deps chromium; do
+            n=$((n+1))
+            echo "::warning::Playwright install attempt $n of 3 failed. apt state at that moment:"
+            ls -l /etc/apt/sources.list.d/ || true
+            cat /etc/apt/apt-mirrors.txt || true
+            apt-cache policy || true
+            [ "$n" -ge 3 ] && exit 1
+            sleep $((n*20))
+            sudo cp "$RUNNER_TEMP/apt-mirrors.start.txt" /etc/apt/apt-mirrors.txt
+            sudo rm -rf /var/lib/apt/lists/*
+          done
 
       - name: Run visual snapshot tests
         if: steps.baselines.outputs.exists == 'true'
