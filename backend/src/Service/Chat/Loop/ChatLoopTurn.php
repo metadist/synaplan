@@ -146,8 +146,8 @@ final readonly class ChatLoopTurn
 
     /**
      * The chat's system prompt as every unit starts from it: the project's
-     * instructions are left out, because a unit adds them only while the
-     * chat is still in the project.
+     * instructions and overview are left out, because a unit adds them only
+     * while the chat is still in the project, as they are then.
      *
      * @param array<string, mixed> $options
      */
@@ -159,6 +159,11 @@ final readonly class ChatLoopTurn
         $instructions = $options['project_instructions'] ?? null;
         if (\is_string($instructions) && '' !== trim($instructions)) {
             $system = str_replace(ChatPromptBlocks::projectInstructions(\is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $instructions), '', $system);
+        }
+
+        $overview = $options['project_overview'] ?? null;
+        if (\is_string($overview) && '' !== $overview) {
+            $system = str_replace($overview, '', $system);
         }
 
         return $system;

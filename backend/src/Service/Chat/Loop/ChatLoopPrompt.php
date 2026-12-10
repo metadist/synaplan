@@ -9,8 +9,8 @@ use App\Service\Prompt\ChatPromptBlocks;
 
 /**
  * Builds the system message of one unit: the chat's own prompt as the turn
- * had it, the loop rules of `tools:chat_loop`, and the project instructions
- * as they are now.
+ * had it, the loop rules of `tools:chat_loop`, and the project's
+ * instructions and overview as they are now.
  */
 final class ChatLoopPrompt
 {
@@ -36,6 +36,9 @@ final class ChatLoopPrompt
         $project = $scope->project;
         if (null !== $project && null !== $project->instructions) {
             $text .= ChatPromptBlocks::projectInstructions($project->name, $project->instructions);
+        }
+        if (null !== $project) {
+            $text .= $project->overview;
         }
         if (null !== $state->notes) {
             $text .= "\n\n".self::NOTES_HEAD."\n".$state->notes->render();

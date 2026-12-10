@@ -20,6 +20,7 @@ final readonly class ProjectChatScope
         private ProjectsConfig $config,
         private ProjectRepository $projects,
         private ProjectsAccess $access,
+        private ProjectOverview $overview,
     ) {
     }
 
@@ -34,6 +35,7 @@ final readonly class ProjectChatScope
             $project->getGroupKey(),
             $project->getName(),
             $this->cut($project->getInstructions()),
+            $this->overview->block($project, $chat),
         );
     }
 

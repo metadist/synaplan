@@ -142,7 +142,8 @@ final readonly class ChatSystemPromptAssembler
 
     /**
      * The sections every channel starts with, in this order: the assistant
-     * or topic prompt, platform hints, the project's instructions, how the
+     * or topic prompt, platform hints, the project's instructions and what
+     * the project holds, how the
      * person's memory changes and the conversation summary.
      *
      * The summary condenses the older turns of a long thread, so the topic
@@ -163,6 +164,11 @@ final readonly class ChatSystemPromptAssembler
         $projectInstructions = $options['project_instructions'] ?? null;
         if (is_string($projectInstructions) && '' !== trim($projectInstructions)) {
             $prompt .= ChatPromptBlocks::projectInstructions(is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $projectInstructions);
+        }
+
+        $projectOverview = $options['project_overview'] ?? null;
+        if (is_string($projectOverview)) {
+            $prompt .= $projectOverview;
         }
 
         $prompt .= ChatPromptBlocks::answeredQuestions($this->askedBefore($options));

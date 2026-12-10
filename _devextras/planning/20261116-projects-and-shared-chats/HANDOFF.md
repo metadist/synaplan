@@ -2,7 +2,8 @@
 
 **Last updated 2026-12-10. Section 0 is the current state and wins over
 everything below it; inside it, "Update 2026-12-10" wins. PJ8 and PJ9 are
-merged. The next step is PJ81 (a project chat knows its project).**
+merged, PJ81 (a project chat knows its project) is in review. The next step
+is PJ82 (the project brief): ask the owner first.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -78,12 +79,11 @@ where they differ.
 PJ81 → PJ82 → PJ76 → PJ77 → PJ83 → PJ84 → PJ78 → PJ80 → PJ10 → PJ79, then
 PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
 
-1. **PJ81** — no schema, no question to the owner. Today the project's
-   name reaches the prompt only together with instructions; with an empty
-   instructions field the model answers "I have no information about this
-   project". Names of files, groups and chats are people's text: mark them
-   as data, cap their number and length, never let one act as an
-   instruction.
+1. **PJ81** — in review. Every project turn carries `<project_facts>`
+   (`ProjectOverview`, `ProjectOverviewBlock`): name, description, file
+   count, groups, newest file names, latest other chat titles, as marked
+   data with fixed caps. `STATUS.md`, "2026-12-10 — PJ81". When projects
+   get members (PJ20), the block must read as the member, not the owner.
 2. **PJ82** — ask the owner first: where the brief is stored (schema) and
    who may change it in a shared project.
 3. **PJ76** — until it is built the loop takes Anthropic and Groq models

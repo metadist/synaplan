@@ -6,7 +6,8 @@ namespace App\Service\Project;
 
 /**
  * What a chat in a project adds to a turn: the knowledge folder, pinned on
- * the server, and the instructions block of the system prompt.
+ * the server, the instructions block of the system prompt, and the block
+ * that says what the project is and holds ({@see ProjectOverviewBlock}).
  */
 final readonly class ProjectTurnContext
 {
@@ -17,6 +18,7 @@ final readonly class ProjectTurnContext
         public string $groupKey,
         public string $name,
         public ?string $instructions,
+        public string $overview = '',
     ) {
     }
 }

@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Service\Knowledge\KnowledgeContextFormatter;
+use App\Service\Project\ProjectOverviewBlock;
 
 /**
  * Plain text blocks of the chat system prompt that depend only on the
@@ -204,7 +205,8 @@ final class ChatPromptBlocks
      */
     public static function projectInstructions(string $projectName, string $instructions): string
     {
-        $label = '' === trim($projectName) ? 'this project' : 'the project "'.trim($projectName).'"';
+        $name = ProjectOverviewBlock::name($projectName);
+        $label = '' === $name ? 'this project' : 'the project "'.$name.'"';
 
         return "\n\nInstructions from the owner of {$label}. Follow them in every answer in this chat:\n".trim($instructions)."\n";
     }

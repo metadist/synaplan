@@ -1406,7 +1406,7 @@ the first thing a person notices.
   `Service/Chat/Loop/ChatLoopTurn.php` (it replaces the instructions block
   by text), the project files list of `03` §20.5.
 - **Tests first:** a project chat without instructions carries the name,
-  the file count, the groups and the newest file names, and the titles of
+  the description (owner, 2026-12-10), the file count, the groups and the newest file names, and the titles of
   the latest chats, on the loop and on the classic path; a project with
   instructions carries both blocks; a chat outside a project carries
   neither; a name, a file name and a chat title that read like an order
