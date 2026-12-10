@@ -928,6 +928,34 @@
         "mcp": "MCP",
         "copy": "Copy {label}"
       },
+      "models": {
+        "title": "Model IDs",
+        "intro": "Put one of these IDs in the model field of a request made with your API key. Some clients do not load the list from /v1/models and ask you to type the ID. The tags under an ID say what to tick there.",
+        "loading": "Loading model IDs…",
+        "loadError": "The model IDs could not be loaded. Reload the page to try again.",
+        "empty": "No model is available to your account.",
+        "search": "Search ID, name or provider",
+        "kindFilter": "Kind",
+        "allKinds": "All kinds",
+        "count": "{shown} of {total} IDs",
+        "noMatch": "No model ID matches your search.",
+        "copy": "Copy {id}",
+        "context": "{tokens} tokens context",
+        "kinds": {
+          "chat": "Chat",
+          "embedding": "Embedding",
+          "image": "Image",
+          "video": "Video",
+          "speech": "Speech",
+          "transcription": "Transcription",
+          "assistant": "Assistant"
+        },
+        "flags": {
+          "reasoning": "Reasoning",
+          "vision": "Image input",
+          "tools": "Tool calls"
+        }
+      },
       "docsTitle": "API documentation",
       "docsDesc": "Explore all available endpoints, request formats, and authentication methods.",
       "createKey": "Create API key",

@@ -684,6 +684,34 @@
         "mcp": "MCP",
         "copy": "Copiar {label}"
       },
+      "models": {
+        "title": "ID de modelos",
+        "intro": "Pon uno de estos ID en el campo model de una solicitud hecha con tu clave de API. Algunos clientes no cargan la lista desde /v1/models y te piden que escribas el ID. Las etiquetas bajo cada ID indican qué marcar allí.",
+        "loading": "Cargando ID de modelos…",
+        "loadError": "No se pudieron cargar los ID de modelos. Recarga la página para volver a intentarlo.",
+        "empty": "No hay ningún modelo disponible para tu cuenta.",
+        "search": "Buscar ID, nombre o proveedor",
+        "kindFilter": "Tipo",
+        "allKinds": "Todos los tipos",
+        "count": "{shown} de {total} ID",
+        "noMatch": "Ningún ID de modelo coincide con tu búsqueda.",
+        "copy": "Copiar {id}",
+        "context": "Contexto de {tokens} tokens",
+        "kinds": {
+          "chat": "Chat",
+          "embedding": "Embedding",
+          "image": "Imagen",
+          "video": "Vídeo",
+          "speech": "Voz",
+          "transcription": "Transcripción",
+          "assistant": "Asistente"
+        },
+        "flags": {
+          "reasoning": "Razonamiento",
+          "vision": "Entrada de imágenes",
+          "tools": "Llamadas a herramientas"
+        }
+      },
       "docsTitle": "Documentación de la API",
       "docsDesc": "Explora todos los endpoints disponibles, formatos de solicitud y métodos de autenticación.",
       "createKey": "Crear Clave API",

@@ -927,6 +927,34 @@
         "mcp": "MCP",
         "copy": "{label} kopieren"
       },
+      "models": {
+        "title": "Modell-IDs",
+        "intro": "Trag eine dieser IDs im Feld model einer Anfrage mit deinem API-Schlüssel ein. Manche Clients laden die Liste nicht von /v1/models und verlangen, dass du die ID eintippst. Die Markierungen unter einer ID sagen, was du dort ankreuzen sollst.",
+        "loading": "Modell-IDs werden geladen…",
+        "loadError": "Die Modell-IDs konnten nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.",
+        "empty": "Für dein Konto ist kein Modell verfügbar.",
+        "search": "ID, Name oder Anbieter suchen",
+        "kindFilter": "Art",
+        "allKinds": "Alle Arten",
+        "count": "{shown} von {total} IDs",
+        "noMatch": "Keine Modell-ID passt zu deiner Suche.",
+        "copy": "{id} kopieren",
+        "context": "{tokens} Tokens Kontext",
+        "kinds": {
+          "chat": "Chat",
+          "embedding": "Embedding",
+          "image": "Bild",
+          "video": "Video",
+          "speech": "Sprachausgabe",
+          "transcription": "Transkription",
+          "assistant": "Assistent"
+        },
+        "flags": {
+          "reasoning": "Reasoning",
+          "vision": "Bildeingabe",
+          "tools": "Tool-Aufrufe"
+        }
+      },
       "docsTitle": "API-Dokumentation",
       "docsDesc": "Alle verfügbaren Endpunkte, Anfrageformate und Authentifizierungsmethoden ansehen.",
       "createKey": "API-Schlüssel erstellen",
