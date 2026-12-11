@@ -32,6 +32,10 @@ final class OpenAiChatRequestRulesTest extends TestCase
         yield 'max_tokens as text' => [['max_tokens' => 'abc'], 'max_tokens'];
         yield 'max_tokens fractional' => [['max_tokens' => 10.5], 'max_tokens'];
         yield 'max_completion_tokens negative' => [['max_completion_tokens' => -1], 'max_completion_tokens'];
+        yield 'max_tokens bad beside a valid max_completion_tokens' => [['max_completion_tokens' => 100, 'max_tokens' => 'abc'], 'max_tokens'];
+        yield 'model as a number' => [['model' => 5], 'model'];
+        yield 'incognito as a string' => [['incognito' => 'true'], 'incognito'];
+        yield 'reasoning_effort as a number' => [['reasoning_effort' => 1], 'reasoning_effort'];
         yield 'stream as the string false' => [['stream' => 'false'], 'stream'];
         yield 'stream as 1' => [['stream' => 1], 'stream'];
         yield 'n above 1' => [['n' => 2], 'n'];

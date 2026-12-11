@@ -109,11 +109,8 @@ final readonly class OpenAiChatCompletionRequest
             $parallelToolCalls = (bool) $rawParallel;
         }
 
+        // Types were checked by OpenAiChatRequestRules::acceptedFields().
         $model = $body['model'] ?? null;
-        if (null !== $model && !is_string($model)) {
-            $model = is_scalar($model) ? (string) $model : null;
-        }
-
         $reasoningEffort = $body['reasoning_effort'] ?? null;
         $reasoningEffort = is_string($reasoningEffort) && '' !== trim($reasoningEffort) ? trim($reasoningEffort) : null;
 

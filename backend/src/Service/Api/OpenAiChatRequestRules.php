@@ -68,8 +68,10 @@ final class OpenAiChatRequestRules
         }
 
         // max_completion_tokens is the current name; it wins when both are sent.
-        $maxTokens = RequestFields::integer($body, 'max_completion_tokens', 1, self::MAX_OUTPUT_TOKENS)
-            ?? RequestFields::integer($body, 'max_tokens', 1, self::MAX_OUTPUT_TOKENS);
+        // Both are read first, so a bad value in either one is refused.
+        $maxCompletionTokens = RequestFields::integer($body, 'max_completion_tokens', 1, self::MAX_OUTPUT_TOKENS);
+        $legacyMaxTokens = RequestFields::integer($body, 'max_tokens', 1, self::MAX_OUTPUT_TOKENS);
+        $maxTokens = $maxCompletionTokens ?? $legacyMaxTokens;
 
         return [
             'temperature' => RequestFields::number($body, 'temperature', 0, 2),
@@ -83,13 +85,17 @@ final class OpenAiChatRequestRules
     }
 
     /**
-     * Fields OpenAI defines that Synaplan accepts but does not pass on yet.
-     * Their values are still checked, so a typo fails loudly.
+     * Type checks of the remaining known fields: `model`, `reasoning_effort`
+     * and `incognito`, which Synaplan reads, and the fields OpenAI defines that
+     * Synaplan accepts but does not pass on yet. A typo fails loudly.
      *
      * @param array<string, mixed> $body
      */
     public static function acceptedFields(array $body): void
     {
+        RequestFields::string($body, 'model', 256);
+        RequestFields::string($body, 'reasoning_effort', 32);
+        RequestFields::boolean($body, 'incognito');
         if (1 < (RequestFields::integer($body, 'n', 1, 1_000) ?? 1)) {
             throw new InvalidRequestField('n', 'n must be 1: Synaplan returns one choice per request.');
         }

@@ -19,6 +19,12 @@ final class MessagesRequestRules
 
     private const MIN_THINKING_BUDGET = 1024;
 
+    /**
+     * With interleaved thinking the budget covers every thinking block of a
+     * turn, so Anthropic lets it exceed `max_tokens`.
+     */
+    private const INTERLEAVED_THINKING_BETA = 'interleaved-thinking-';
+
     private function __construct()
     {
     }
@@ -27,8 +33,9 @@ final class MessagesRequestRules
      * Null when the body may go on, otherwise the sentence for a 400.
      *
      * @param array<string, mixed> $body
+     * @param string|null          $anthropicBeta the request's `anthropic-beta` header
      */
-    public static function refusal(array $body): ?string
+    public static function refusal(array $body, ?string $anthropicBeta = null): ?string
     {
         if (!\is_array($body['messages'] ?? null) || [] === $body['messages']) {
             return 'messages is required and must be a non-empty array.';
@@ -43,7 +50,7 @@ final class MessagesRequestRules
             RequestFields::number($body, 'top_p', 0, 1);
             RequestFields::integer($body, 'top_k', 0, 100_000);
             RequestFields::boolean($body, 'stream');
-            self::thinking($body['thinking'] ?? null, $maxTokens);
+            self::thinking($body['thinking'] ?? null, $maxTokens, self::interleaved($anthropicBeta));
         } catch (InvalidRequestField $e) {
             return $e->getMessage();
         }
@@ -51,7 +58,7 @@ final class MessagesRequestRules
         return null;
     }
 
-    private static function thinking(mixed $thinking, int $maxTokens): void
+    private static function thinking(mixed $thinking, int $maxTokens, bool $interleaved): void
     {
         if (null === $thinking) {
             return;
@@ -59,15 +66,23 @@ final class MessagesRequestRules
         if (!\is_array($thinking)) {
             throw new InvalidRequestField('thinking', 'thinking must be an object.');
         }
-        if (!\array_key_exists('budget_tokens', $thinking) || null === $thinking['budget_tokens']) {
-            return;
-        }
         $budget = RequestFields::nested(
             'thinking',
-            static fn (): ?int => RequestFields::integer($thinking, 'budget_tokens', self::MIN_THINKING_BUDGET, max(self::MIN_THINKING_BUDGET, $maxTokens - 1)),
+            static fn (): ?int => RequestFields::integer($thinking, 'budget_tokens', self::MIN_THINKING_BUDGET, self::MAX_OUTPUT_TOKENS),
         );
-        if ($budget >= $maxTokens) {
-            throw new InvalidRequestField('thinking.budget_tokens', sprintf('thinking.budget_tokens must be at least %d and less than max_tokens.', self::MIN_THINKING_BUDGET));
+        if (null !== $budget && !$interleaved && $budget >= $maxTokens) {
+            throw new InvalidRequestField('thinking.budget_tokens', 'thinking.budget_tokens must be less than max_tokens.');
         }
+    }
+
+    private static function interleaved(?string $anthropicBeta): bool
+    {
+        foreach (explode(',', strtolower((string) $anthropicBeta)) as $beta) {
+            if (str_starts_with(trim($beta), self::INTERLEAVED_THINKING_BETA)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

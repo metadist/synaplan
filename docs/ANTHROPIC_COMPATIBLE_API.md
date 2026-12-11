@@ -266,7 +266,8 @@ Synaplan checks a request before it reaches a provider, with Anthropic's own
 rules: `max_tokens` is a whole number of at least 1, `temperature` and
 `top_p` lie between 0 and 1, `top_k` is 0 or more, `stream` is a JSON
 boolean, and `thinking.budget_tokens` is at least 1024 and below
-`max_tokens`. A value outside these rules answers `400`
+`max_tokens` (with an `interleaved-thinking-…` beta it may exceed
+`max_tokens`, as on Anthropic). A value outside these rules answers `400`
 `invalid_request_error` naming the field. Keys Synaplan does not know pass
 through unchanged. A body over 50 MB answers `413` `request_too_large`.
 

@@ -178,7 +178,7 @@ final class MessagesGateway
         if (!\is_array($decoded)) {
             return $this->err(400, 'invalid_request_error', 'Invalid JSON body.');
         }
-        $invalid = MessagesRequestRules::refusal($decoded);
+        $invalid = MessagesRequestRules::refusal($decoded, $request->headers->get('anthropic-beta'));
         if (null !== $invalid) {
             return $this->err(400, 'invalid_request_error', $invalid);
         }
