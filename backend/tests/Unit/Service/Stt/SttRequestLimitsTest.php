@@ -98,4 +98,24 @@ final class SttRequestLimitsTest extends TestCase
         $this->expectException(SttUploadTooLargeException::class);
         SttRequestLimits::checkEncodedBodySize(SttRequestLimits::MAX_ENCODED_BODY_BYTES + 1);
     }
+
+    public function testTheResponseFormatsSynaplanProducesPass(): void
+    {
+        foreach ([null, '', 'json', 'text', 'verbose_json', 'TEXT'] as $format) {
+            SttRequestLimits::checkResponseFormat($format);
+        }
+        $this->addToAssertionCount(1);
+    }
+
+    public function testSubtitleFormatsAreRefusedUpFront(): void
+    {
+        foreach (['srt', 'vtt', 'xml', ['json']] as $format) {
+            try {
+                SttRequestLimits::checkResponseFormat($format);
+                self::fail('accepted '.json_encode($format));
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringContainsString('response_format', $e->getMessage());
+            }
+        }
+    }
 }
