@@ -7,6 +7,7 @@ namespace App\Service\Billing\Reload;
 use App\Service\Billing\StripeApi;
 use Psr\Log\LoggerInterface;
 use Stripe\Customer;
+use Stripe\Exception\ApiConnectionException;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Exception\CardException;
 use Stripe\Invoice;
@@ -20,8 +21,9 @@ use Stripe\Subscription;
  * It sends what {@see ReloadCharger} built and adds nothing of its own to
  * an invoice. Its one decision is how to read Stripe's answer to a charge:
  * a declined card and a payment the bank wants confirmed are answers, and
- * every other error means Stripe could not be asked
- * ({@see ReloadGatewayUnavailable}).
+ * every other error means the call did not do what it was asked to
+ * ({@see ReloadGatewayUnavailable}, which also says whether Stripe answered
+ * at all).
  *
  * The secret key is applied through {@see StripeApi}, which also puts the
  * install's HTTP client under the SDK.
@@ -178,11 +180,16 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
         }
     }
 
-    /** Logs Stripe's error without any parameter of the call and returns what the caller throws. */
+    /**
+     * Logs Stripe's error without any parameter of the call and returns
+     * what the caller throws. A connection that failed left no answer;
+     * every other error is one Stripe answered with.
+     */
     private function unavailable(string $what, ApiErrorException $e): ReloadGatewayUnavailable
     {
         $this->logger->error('Stripe reload: '.$what, ['stripe_error' => $e->getMessage(), 'stripe_code' => $e->getStripeCode()]);
+        $kind = $e instanceof ApiConnectionException ? ReloadGatewayUnavailable::NO_ANSWER : ReloadGatewayUnavailable::REFUSED;
 
-        return new ReloadGatewayUnavailable($what, 0, $e);
+        return new ReloadGatewayUnavailable($what, $kind, $e);
     }
 }

@@ -5,15 +5,25 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\Entity\User;
+use App\Repository\BillingReloadRepository;
+use App\Repository\UserRepository;
+use App\Service\Billing\Reload\ReloadAdmission;
+use App\Service\Billing\Reload\ReloadChargeGateway;
+use App\Service\Billing\Reload\ReloadCharger;
+use App\Service\Billing\Reload\ReloadCredit;
+use App\Service\Billing\Reload\ReloadLimits;
 use App\Tests\Integration\Stripe\Mock\StripeSignatureHelper;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 /**
  * What the reload tests share: an account with the payment details a test
- * needs, the rows of BBILLING_RELOADS as they are stored, and a signed
- * Stripe event posted to the webhook.
+ * needs, the rows of BBILLING_RELOADS as they are stored, a signed Stripe
+ * event posted to the webhook, and the charging code on a clock of the
+ * test's own.
  *
  * Every account made here is removed again by {@see forgetReloadAccounts()},
  * with its reload rows. Nothing in here calls Stripe: the events are signed
@@ -45,6 +55,30 @@ trait ReloadScene
         $this->reloadAccounts[] = (int) $user->getId();
 
         return $user;
+    }
+
+    /**
+     * The code that charges a reload, with the services of the container
+     * and two things of the test's own: the payment provider and the clock.
+     * A test that needs two attempts within one second, or an hour apart,
+     * sets the clock itself.
+     */
+    private function reloadCharger(ReloadChargeGateway $gateway, ClockInterface $clock): ReloadCharger
+    {
+        $container = static::getContainer();
+        $reloads = $container->get(BillingReloadRepository::class);
+
+        return new ReloadCharger(
+            $container->get(ReloadAdmission::class),
+            $reloads,
+            $container->get(UserRepository::class),
+            $gateway,
+            new ReloadCredit($reloads, $clock, new NullLogger()),
+            $container->get(ReloadLimits::class),
+            $clock,
+            new NullLogger(),
+            false,
+        );
     }
 
     /** Removes the accounts of this test and their reloads. */

@@ -51,6 +51,9 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     /** The name of the call that fails as if the provider did not answer, or null. */
     public ?string $unavailableAt = null;
 
+    /** The name of the call the provider answers with an error of its own, or null. */
+    public ?string $refusedAt = null;
+
     /**
      * Every call in the order it was made.
      *
@@ -67,6 +70,9 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     /** @var array<string, string> how the card of a customer behaves, where a test said so */
     private array $cards = [];
 
+    /** @var array<string, string> the saved method of a customer, where a test replaced it */
+    private array $methods = [];
+
     public function createCustomer(array $params, string $idempotencyKey): string
     {
         $this->called('createCustomer', $params, $idempotencyKey);
@@ -78,7 +84,7 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     {
         $this->called('savedMethod', ['customer' => $customerId, 'subscription' => $subscriptionId], null);
 
-        return self::NO_METHOD === $this->cardOf($customerId) ? null : self::METHOD_ID;
+        return self::NO_METHOD === $this->cardOf($customerId) ? null : ($this->methods[$customerId] ?? self::METHOD_ID);
     }
 
     /** Remembers a draft invoice under an id made of the reload, the account and the customer in its parameters. */
@@ -160,10 +166,17 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         }
     }
 
-    /** From now on the card of $customerId behaves as $card, one of the CARD_ constants or NO_METHOD. */
-    public function useCard(string $customerId, string $card): void
+    /**
+     * From now on the card of $customerId behaves as $card, one of the
+     * CARD_ constants or NO_METHOD. With $methodId the person saved another
+     * payment method, which has an id of its own.
+     */
+    public function useCard(string $customerId, string $card, ?string $methodId = null): void
     {
         $this->cards[$customerId] = $card;
+        if (null !== $methodId) {
+            $this->methods[$customerId] = $methodId;
+        }
     }
 
     /** The person pays an open invoice on its page, with whatever method they enter there. */
@@ -209,6 +222,9 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         if ($call === $this->unavailableAt) {
             throw new ReloadGatewayUnavailable('The fake provider was told not to answer '.$call.'.');
         }
+        if ($call === $this->refusedAt) {
+            throw new ReloadGatewayUnavailable('The fake provider was told to answer '.$call.' with an error.', ReloadGatewayUnavailable::REFUSED);
+        }
     }
 
     /** How the card of a customer behaves: what a test said, else what the id says. */
@@ -241,7 +257,7 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
             return ReloadPayment::needsThePerson();
         }
         if ($this->invoices[$invoiceId]['rebuilt']) {
-            throw new ReloadGatewayUnavailable('The fake provider does not know the amount of an invoice another process created.');
+            throw new ReloadGatewayUnavailable('The fake provider does not know the amount of an invoice another process created.', ReloadGatewayUnavailable::REFUSED);
         }
         $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_PAID;
 
@@ -257,13 +273,13 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     private function known(string $invoiceId): void
     {
         if (self::DELETED === ($this->invoices[$invoiceId]['status'] ?? null)) {
-            throw new ReloadGatewayUnavailable('No such invoice at the fake provider: the draft was deleted.');
+            throw new ReloadGatewayUnavailable('No such invoice at the fake provider: the draft was deleted.', ReloadGatewayUnavailable::REFUSED);
         }
         if (isset($this->invoices[$invoiceId])) {
             return;
         }
         if (1 !== preg_match('/^in_fake_(\d+)_(\d+)_(.*)$/', $invoiceId, $parts)) {
-            throw new ReloadGatewayUnavailable('No such invoice at the fake provider.');
+            throw new ReloadGatewayUnavailable('No such invoice at the fake provider.', ReloadGatewayUnavailable::REFUSED);
         }
         $this->invoices[$invoiceId] = [
             'status' => ReloadInvoice::STATUS_OPEN,
@@ -282,7 +298,7 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         $this->known($invoiceId);
         $now = $this->invoices[$invoiceId]['status'];
         if ($status !== $now) {
-            throw new ReloadGatewayUnavailable(sprintf('The fake provider refuses the call: %s, and this invoice is %s.', $rule, $now));
+            throw new ReloadGatewayUnavailable(sprintf('The fake provider refuses the call: %s, and this invoice is %s.', $rule, $now), ReloadGatewayUnavailable::REFUSED);
         }
     }
 

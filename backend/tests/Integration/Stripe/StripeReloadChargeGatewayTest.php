@@ -11,6 +11,8 @@ use App\Tests\Integration\Stripe\Mock\StripeMockHttpClient;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Stripe\ApiRequestor;
+use Stripe\Exception\ApiConnectionException;
+use Stripe\HttpClient\ClientInterface;
 use Stripe\HttpClient\CurlClient;
 
 /**
@@ -56,7 +58,7 @@ final class StripeReloadChargeGatewayTest extends TestCase
         ], 'reload-42-7-invoice');
         $gateway->addItem(['customer' => 'cus_test_new', 'invoice' => 'in_test_gw', 'amount' => 1000, 'currency' => 'eur', 'tax_behavior' => 'exclusive', 'description' => 'Synaplan usage reload'], 'reload-42-7-item');
         $open = $gateway->finalize('in_test_gw', 'reload-42-7-finalize');
-        $payment = $gateway->pay('in_test_gw', ['payment_method' => 'pm_test_card', 'off_session' => false], 'reload-42-7-pay-pending-1');
+        $payment = $gateway->pay('in_test_gw', ['payment_method' => 'pm_test_card', 'off_session' => false], 'reload-42-7-pay-pm_test_card-pending-1');
 
         self::assertSame('in_test_gw', $draft->id);
         self::assertNull($draft->hostedUrl);
@@ -68,7 +70,7 @@ final class StripeReloadChargeGatewayTest extends TestCase
 
         $calls = $this->stripe->captured();
         self::assertSame(
-            ['reload-42-7-customer', 'reload-42-7-invoice', 'reload-42-7-item', 'reload-42-7-finalize', 'reload-42-7-pay-pending-1'],
+            ['reload-42-7-customer', 'reload-42-7-invoice', 'reload-42-7-item', 'reload-42-7-finalize', 'reload-42-7-pay-pm_test_card-pending-1'],
             array_map(self::idempotencyKeyOf(...), $calls),
         );
         // The SDK sends a boolean as the text Stripe's form encoding wants.
@@ -113,7 +115,7 @@ final class StripeReloadChargeGatewayTest extends TestCase
     {
         $this->stripe->expect('POST', '/v1/invoices/in_test_gw/pay', ['error' => ['type' => 'card_error', 'code' => 'card_declined', 'decline_code' => 'insufficient_funds', 'message' => 'Your card was declined.']], 402);
 
-        $payment = $this->gateway()->pay('in_test_gw', ['payment_method' => 'pm_test_card', 'off_session' => false], 'reload-42-7-pay-pending-1');
+        $payment = $this->gateway()->pay('in_test_gw', ['payment_method' => 'pm_test_card', 'off_session' => false], 'reload-42-7-pay-pm_test_card-pending-1');
 
         self::assertSame(ReloadPayment::DECLINED, $payment->kind);
         self::assertSame('card_declined', $payment->errorCode, 'the bank\'s own reason is not stored');
@@ -141,21 +143,32 @@ final class StripeReloadChargeGatewayTest extends TestCase
         self::assertSame(ReloadPayment::PROCESSING, $payment->kind);
     }
 
-    public function testAnyOtherErrorMeansStripeWasNotAsked(): void
+    public function testAnyOtherErrorMeansTheCallWasNotCarriedOutAndThatStripeAnswered(): void
     {
         $this->stripe
             ->expect('POST', '/v1/invoices/in_test_gw/pay', ['error' => ['type' => 'api_error', 'message' => 'Something went wrong.']], 500)
             ->expect('POST', '/v1/invoices', ['error' => ['type' => 'invalid_request_error', 'code' => 'resource_missing', 'message' => 'No such customer']], 400);
         $gateway = $this->gateway();
 
-        try {
-            $gateway->pay('in_test_gw', ['off_session' => false], 'k1');
-            self::fail('a failed charge call is not an answer');
-        } catch (ReloadGatewayUnavailable) {
-        }
+        $charge = $this->failure(fn () => $gateway->pay('in_test_gw', ['off_session' => false], 'k1'));
+        $invoice = $this->failure(fn () => $gateway->createInvoice(['customer' => 'cus_test_gone'], 'k2'));
 
-        $this->expectException(ReloadGatewayUnavailable::class);
-        $gateway->createInvoice(['customer' => 'cus_test_gone'], 'k2');
+        self::assertSame(ReloadGatewayUnavailable::REFUSED, $charge?->kind, 'a failed charge call is not an answer about the card, and Stripe keeps it under the key');
+        self::assertSame(ReloadGatewayUnavailable::REFUSED, $invoice?->kind);
+    }
+
+    public function testAConnectionThatFailsLeavesNoAnswer(): void
+    {
+        ApiRequestor::setHttpClient(new class implements ClientInterface {
+            public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1', $maxNetworkRetries = null): never
+            {
+                throw new ApiConnectionException('Could not connect to Stripe.');
+            }
+        });
+
+        $charge = $this->failure(fn () => $this->gateway()->pay('in_test_gw', ['off_session' => false], 'k1'));
+
+        self::assertSame(ReloadGatewayUnavailable::NO_ANSWER, $charge?->kind, 'whether the charge went through is not known');
     }
 
     public function testADraftIsDeletedAndAnOpenInvoiceIsVoidedWhenItIsTakenBack(): void
@@ -175,6 +188,18 @@ final class StripeReloadChargeGatewayTest extends TestCase
         self::assertSame(1, $this->stripe->countCalls('DELETE', '/v1/invoices/in_test_draft'));
         self::assertSame(1, $this->stripe->countCalls('POST', '/v1/invoices/in_test_open/void'));
         self::assertSame(5, \count($this->stripe->captured()), 'a paid invoice is left alone');
+    }
+
+    /** What a call to the gateway failed with, or null when it did not fail. */
+    private function failure(\Closure $call): ?ReloadGatewayUnavailable
+    {
+        try {
+            $call();
+        } catch (ReloadGatewayUnavailable $failure) {
+            return $failure;
+        }
+
+        return null;
     }
 
     private function gateway(): StripeReloadChargeGateway

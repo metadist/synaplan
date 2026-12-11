@@ -23,6 +23,12 @@ use Doctrine\Persistence\ManagerRegistry;
  * one open reload per account, one row per invoice. The state names in the
  * statements are the values of {@see ReloadStatus}.
  *
+ * While a reload is open, every write moves BUPDATED forward and never
+ * back, by at least one second. The code that charges reads it as the
+ * count of what happened to the reload: it is part of the idempotency key
+ * of a charge, and a reload is given up only while it stands where it was
+ * read. A paid row holds the second it was paid.
+ *
  * Read by {@see \App\Service\Billing\CostBudgetCalculator} on every budget
  * check and by {@see \App\Service\Billing\CreditLedger} when a month closes.
  *
@@ -249,17 +255,36 @@ class BillingReloadRepository extends ServiceEntityRepository
      * Records that the charge of an open reload was refused, with the
      * reason. The reload keeps its slot and its invoice, which can still be
      * paid. Called with the answer to a charge this install just made, so it
-     * also moves a reload that was waiting for the person. False when the
-     * row is paid or void.
+     * also moves a reload that was waiting for the person. BUPDATED moves
+     * forward every time, also when the reload had failed before: it is
+     * part of the key of the next charge, and a new attempt needs a new
+     * key. False when the row is paid or void.
      */
     public function markFailed(int $id, string $errorCode, int $at): bool
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
             "UPDATE BBILLING_RELOADS
-                SET BSTATUS = 'failed', BERROR_CODE = :code, BUPDATED = :at
+                SET BSTATUS = 'failed', BERROR_CODE = :code, BUPDATED = GREATEST(:at, BUPDATED + 1)
               WHERE BID = :id AND BSTATUS IN ('pending', 'failed', 'action_required')"
         );
         $statement->bindValue('code', mb_substr($errorCode, 0, self::ERROR_CODE_LENGTH));
+        $statement->bindValue('at', $at, ParameterType::INTEGER);
+        $statement->bindValue('id', $id, ParameterType::INTEGER);
+
+        return 1 === $statement->executeStatement();
+    }
+
+    /**
+     * Records that an attempt to charge an open reload is over without
+     * moving its state: the provider answered the charge with an error of
+     * its own. Only BUPDATED moves forward, so the next attempt is sent
+     * under a new key. False when the row is closed.
+     */
+    public function noteAttempt(int $id, int $at): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BBILLING_RELOADS SET BUPDATED = GREATEST(:at, BUPDATED + 1) WHERE BID = :id AND BOPEN = 1'
+        );
         $statement->bindValue('at', $at, ParameterType::INTEGER);
         $statement->bindValue('id', $id, ParameterType::INTEGER);
 
@@ -277,7 +302,7 @@ class BillingReloadRepository extends ServiceEntityRepository
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
             "UPDATE BBILLING_RELOADS
-                SET BSTATUS = 'failed', BERROR_CODE = :code, BUPDATED = :at
+                SET BSTATUS = 'failed', BERROR_CODE = :code, BUPDATED = GREATEST(:at, BUPDATED + 1)
               WHERE BID = :id AND BSTATUS = 'pending'"
         );
         $statement->bindValue('code', mb_substr($errorCode, 0, self::ERROR_CODE_LENGTH));
@@ -290,13 +315,14 @@ class BillingReloadRepository extends ServiceEntityRepository
     /**
      * Records that an open reload waits for the person: they pay the
      * invoice on its page, with a confirmation their bank asks for or with
-     * a payment method they enter there. False when the row is paid or void.
+     * a payment method they enter there. BUPDATED moves forward every time,
+     * as in {@see markFailed()}. False when the row is paid or void.
      */
     public function markActionRequired(int $id, ?string $hostedUrl, int $at): bool
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
             "UPDATE BBILLING_RELOADS
-                SET BSTATUS = 'action_required', BHOSTED_URL = COALESCE(:url, BHOSTED_URL), BERROR_CODE = NULL, BUPDATED = :at
+                SET BSTATUS = 'action_required', BHOSTED_URL = COALESCE(:url, BHOSTED_URL), BERROR_CODE = NULL, BUPDATED = GREATEST(:at, BUPDATED + 1)
               WHERE BID = :id AND BSTATUS IN ('pending', 'failed', 'action_required')"
         );
         $statement->bindValue('url', $hostedUrl);

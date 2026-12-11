@@ -215,15 +215,20 @@ final readonly class ReloadCharger
             return $this->outcome($reloadId, $amount);
         }
 
-        // A new attempt gets a new key; two clicks on the same attempt share one.
-        $key = sprintf('%s-pay-%s-%d', $this->keyOf($user, $reloadId), $attempt->getStatus()->value, $attempt->getUpdated());
+        $key = $this->chargeKey($user, $attempt, $method);
         try {
             // The person is present: their bank may ask them to confirm.
             $payment = $this->gateway->pay($invoice->id, ['payment_method' => $method, 'off_session' => false], $key);
         } catch (ReloadGatewayUnavailable $e) {
-            // Whether the charge went through is not known. The reload stays
-            // open with its invoice; Stripe's event or a retry settles it.
-            $this->logger->error('Reload charge: Stripe did not answer', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'invoice_id' => $invoice->id, 'error' => $e->getMessage()]);
+            // Without an answer it is not known whether the charge went
+            // through. The reload stays as it is, so a retry repeats this
+            // request under the same key, and Stripe's event or that retry
+            // settles it. An error Stripe answered with is kept under the
+            // key: that attempt is over, and the next one needs a new key.
+            if (ReloadGatewayUnavailable::REFUSED === $e->kind) {
+                $this->reloads->noteAttempt($reloadId, $this->time());
+            }
+            $this->logger->error('Reload charge: Stripe did not carry it out', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'invoice_id' => $invoice->id, 'answered' => ReloadGatewayUnavailable::REFUSED === $e->kind, 'error' => $e->getMessage()]);
 
             throw ReloadRefused::gatewayUnavailable();
         }
@@ -358,6 +363,23 @@ final readonly class ReloadCharger
             }
         }
         $this->reloads->markVoid($reloadId, $this->time());
+    }
+
+    /**
+     * The idempotency key of one attempt to charge a reload: the payment
+     * method, the state of the row, and the second of its last write.
+     *
+     * Every answer to a charge moves that second forward
+     * ({@see BillingReloadRepository::markFailed()} and its siblings), so
+     * an attempt after a known answer has a new key. Until the answer is
+     * stored the row stands still, so two clicks on one attempt share the
+     * key and Stripe charges once. The payment method is in it because
+     * Stripe refuses a key that comes back with other parameters, and the
+     * person may have replaced their card after an answer that was lost.
+     */
+    private function chargeKey(User $user, BillingReload $attempt, string $method): string
+    {
+        return sprintf('%s-pay-%s-%s-%d', $this->keyOf($user, (int) $attempt->getId()), $method, $attempt->getStatus()->value, $attempt->getUpdated());
     }
 
     /** The start of every idempotency key of one reload. */
