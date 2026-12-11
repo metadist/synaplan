@@ -182,6 +182,12 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_VOID;
     }
 
+    /** How many charges took money: the paid answers, one per idempotency key. */
+    public function payments(): int
+    {
+        return \count(array_filter($this->charges, static fn (ReloadPayment $charge): bool => ReloadPayment::PAID === $charge->kind));
+    }
+
     /**
      * The calls of one kind, in order.
      *

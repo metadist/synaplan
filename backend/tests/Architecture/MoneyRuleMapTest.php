@@ -10,6 +10,8 @@ use App\Tests\Integration\Billing\CreditLedgerTest;
 use App\Tests\Integration\Billing\OneOpenReloadTest;
 use App\Tests\Integration\Billing\ReloadByHandTest;
 use App\Tests\Integration\Billing\ReloadChoiceWriteTest;
+use App\Tests\Integration\Billing\ReloadRaceTest;
+use App\Tests\Integration\Billing\ReloadRowGuardsTest;
 use App\Tests\Integration\Billing\ReloadTaxTest;
 use App\Tests\Integration\Stripe\GetPlansMissingPriceTest;
 use App\Tests\Integration\Stripe\ReloadInvoiceWebhookTest;
@@ -86,7 +88,14 @@ final class MoneyRuleMapTest extends TestCase
             LegacyPriceSlotTest::class,
         ],
         'M2' => [ReloadControllerTest::class, ReloadSettingsTest::class, ReloadChoiceWriteTest::class],
-        'M3' => [OneOpenReloadTest::class, LedgerWritesOnAClusterTest::class, ReloadInvoiceWebhookTest::class, ReloadByHandTest::class],
+        'M3' => [
+            OneOpenReloadTest::class,
+            LedgerWritesOnAClusterTest::class,
+            ReloadInvoiceWebhookTest::class,
+            ReloadByHandTest::class,
+            ReloadRaceTest::class,
+            ReloadRowGuardsTest::class,
+        ],
         'M4' => [ReloadByHandTest::class, ReloadInvoiceWebhookTest::class, StripeReloadChargeGatewayTest::class],
         'M5' => [CreditLedgerTest::class, OneOpenReloadTest::class, ReloadTaxTest::class, ReloadInvoiceTest::class, ReloadInvoiceWebhookTest::class],
         'M6' => [CreditLedgerTest::class, UnlimitedBudgetTest::class],

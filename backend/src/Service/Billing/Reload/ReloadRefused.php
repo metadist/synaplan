@@ -22,6 +22,7 @@ final class ReloadRefused extends \RuntimeException
     public const AMOUNT_CHANGED = 'RELOAD_AMOUNT_CHANGED';
     public const ALREADY_OPEN = 'RELOAD_ALREADY_OPEN';
     public const NOTHING_OPEN = 'NO_OPEN_RELOAD';
+    public const ENDED = 'RELOAD_ENDED';
     public const GATEWAY_UNAVAILABLE = 'RELOAD_GATEWAY_UNAVAILABLE';
 
     public function __construct(
@@ -60,6 +61,11 @@ final class ReloadRefused extends \RuntimeException
     public static function nothingOpen(): self
     {
         return new self('There is no open reload to retry.', self::NOTHING_OPEN, Response::HTTP_CONFLICT);
+    }
+
+    public static function endedMeanwhile(): self
+    {
+        return new self('This reload was ended while it was being made. Nothing was charged.', self::ENDED, Response::HTTP_CONFLICT);
     }
 
     public static function gatewayUnavailable(): self

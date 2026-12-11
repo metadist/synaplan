@@ -179,12 +179,12 @@ final class ReloadController extends AbstractController
     #[OA\Response(response: 403, description: 'Called with an API key, or from inside the mobile app (NATIVE_CHANNEL_REQUIRES_IAP)')]
     #[OA\Response(
         response: 409,
-        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account. RELOAD_PLAN_UNLIMITED: the plan has no usage limit. RELOAD_AMOUNT_CHANGED: another amount applies now. RELOAD_ALREADY_OPEN: a reload is in flight; finish or retry it',
+        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account. RELOAD_PLAN_UNLIMITED: the plan has no usage limit. RELOAD_AMOUNT_CHANGED: another amount applies now. RELOAD_ALREADY_OPEN: a reload is in flight; finish or retry it. RELOAD_ENDED: another request ended this reload while it was being made; nothing was charged',
         content: new OA\JsonContent(
             required: ['error', 'code'],
             properties: [
                 new OA\Property(property: 'error', type: 'string', example: 'A reload is already open. Finish or retry that one first.'),
-                new OA\Property(property: 'code', type: 'string', enum: ['PAYER_NOT_STRIPE', 'RELOAD_PLAN_UNLIMITED', 'RELOAD_AMOUNT_CHANGED', 'RELOAD_ALREADY_OPEN'], example: 'RELOAD_ALREADY_OPEN'),
+                new OA\Property(property: 'code', type: 'string', enum: ['PAYER_NOT_STRIPE', 'RELOAD_PLAN_UNLIMITED', 'RELOAD_AMOUNT_CHANGED', 'RELOAD_ALREADY_OPEN', 'RELOAD_ENDED'], example: 'RELOAD_ALREADY_OPEN'),
             ],
             type: 'object'
         )
@@ -210,7 +210,7 @@ final class ReloadController extends AbstractController
     #[OA\Post(
         path: '/api/v1/subscription/reload/retry',
         summary: 'Charge the open reload once more',
-        description: 'Pays the invoice of the open reload with the payment method that is saved now, once. A reload whose invoice was paid in the meantime is credited; one whose invoice was voided is given up (state none). Nothing is retried without this call. An API key cannot call it.',
+        description: 'Pays the invoice of the open reload with the payment method that is saved now, once. A reload whose invoice was paid in the meantime is credited; one whose invoice was voided is given up (state none). A reload that another request is still making is left alone and reported as pending. Nothing is retried without this call. An API key cannot call it.',
         security: [['Bearer' => []]],
         tags: ['Subscription']
     )]

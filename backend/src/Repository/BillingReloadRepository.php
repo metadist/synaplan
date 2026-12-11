@@ -167,16 +167,43 @@ class BillingReloadRepository extends ServiceEntityRepository
     }
 
     /**
+     * The reload $id, when it is open and holds this invoice: the one
+     * reading a charge is made on. One statement asks the database for all
+     * three, so the answer is not put together from an older reading. Null
+     * when the row is closed, holds no invoice yet, or holds another one.
+     */
+    public function openHolding(int $id, string $stripeInvoiceId): ?BillingReload
+    {
+        $reload = $this->createQueryBuilder('r')
+            ->where('r.id = :id')
+            ->andWhere('r.open = true')
+            ->andWhere('r.stripeInvoiceId = :invoice')
+            ->setParameter('id', $id)
+            ->setParameter('invoice', $stripeInvoiceId)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getOneOrNullResult();
+
+        return $reload instanceof BillingReload ? $reload : null;
+    }
+
+    /**
      * Stores the invoice of an open reload, and the page where the person
      * can pay it once the invoice has one. A reload takes one invoice and
      * keeps it: false when the row is no longer open or already holds
-     * another invoice.
+     * another invoice. The caller must then take the invoice back, because
+     * nothing may be paid for a reload that is closed.
+     *
+     * BUPDATED always moves forward here, also twice within one second. So
+     * a row that matches is a row that changed, and the count of changed
+     * rows says whether the reload took the invoice.
      */
     public function attachInvoice(int $id, string $stripeInvoiceId, ?string $hostedUrl, int $at): bool
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
             'UPDATE BBILLING_RELOADS
-                SET BSTRIPE_INVOICE_ID = :invoice, BHOSTED_URL = COALESCE(:url, BHOSTED_URL), BUPDATED = :at
+                SET BSTRIPE_INVOICE_ID = :invoice, BHOSTED_URL = COALESCE(:url, BHOSTED_URL), BUPDATED = GREATEST(:at, BUPDATED + 1)
               WHERE BID = :id AND BOPEN = 1 AND (BSTRIPE_INVOICE_ID IS NULL OR BSTRIPE_INVOICE_ID = :same)'
         );
         $statement->bindValue('invoice', $stripeInvoiceId);
@@ -292,6 +319,27 @@ class BillingReloadRepository extends ServiceEntityRepository
               WHERE BID = :id AND BSTATUS IN ('pending', 'failed', 'action_required')"
         );
         $statement->bindValue('at', $at, ParameterType::INTEGER);
+        $statement->bindValue('id', $id, ParameterType::INTEGER);
+
+        return 1 === $statement->executeStatement();
+    }
+
+    /**
+     * Gives an open reload up on a reading of it: only while the row is
+     * still as it was read, with BUPDATED at $seenUpdated. Every step of a
+     * request that works on a reload moves BUPDATED, so a reload somebody
+     * went on with in the meantime is left alone. False when the row moved
+     * or is closed.
+     */
+    public function markVoidUnlessMoved(int $id, int $seenUpdated, int $at): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            "UPDATE BBILLING_RELOADS
+                SET BSTATUS = 'void', BOPEN = NULL, BUPDATED = :at
+              WHERE BID = :id AND BOPEN = 1 AND BUPDATED = :seen"
+        );
+        $statement->bindValue('at', $at, ParameterType::INTEGER);
+        $statement->bindValue('seen', $seenUpdated, ParameterType::INTEGER);
         $statement->bindValue('id', $id, ParameterType::INTEGER);
 
         return 1 === $statement->executeStatement();

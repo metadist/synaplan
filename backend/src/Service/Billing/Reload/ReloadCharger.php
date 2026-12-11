@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service\Billing\Reload;
 
+use App\Entity\BillingReload;
 use App\Entity\User;
+use App\Model\ReloadStatus;
 use App\Model\ReloadTrigger;
 use App\Repository\BillingReloadRepository;
 use App\Repository\UserRepository;
@@ -37,6 +39,18 @@ use Psr\Log\LoggerInterface;
  * the step. So a request that reaches Stripe twice makes one invoice, one
  * line and one charge.
  *
+ * Only a reload that is open and holds the invoice is charged, because a
+ * payment for a closed reload is never credited. Two requests can work on
+ * one reload: a second tab, or the dialog opened again. So the row is asked
+ * at every step. A reload that no longer takes its invoice gets the invoice
+ * taken back ({@see invoiceFor()}). The charge reads the row once more
+ * before it is sent ({@see charge()}). And a retry leaves a reload alone
+ * that another request is still making ({@see isBeingMade()}), and gives a
+ * reload up only as it read it, and only after its invoice was taken back.
+ * A row is never locked across a call to Stripe: what closes the time
+ * between the reading and the charge is that order, and that Stripe pays
+ * one invoice once.
+ *
  * Nothing in this class runs without a person: it is called by
  * {@see \App\Controller\ReloadController} only, on routes an API key cannot
  * reach. The amounts and the tax behaviour come from the operator's
@@ -48,6 +62,15 @@ final readonly class ReloadCharger
 
     /** The key of the account's Stripe customer in BPAYMENTDETAILS. */
     private const CUSTOMER_KEY = 'stripe_customer_id';
+
+    /**
+     * How long a reload without a finalized invoice counts as being made by
+     * a request that still runs. A request writes the row before and after
+     * its calls to Stripe, at most four in a row, and each of them ends
+     * within the time-out of the HTTP client. Five minutes is longer than
+     * those four can take.
+     */
+    private const MAKING_SECONDS = 300;
 
     public function __construct(
         private ReloadAdmission $admission,
@@ -87,6 +110,9 @@ final readonly class ReloadCharger
 
             throw ReloadRefused::gatewayUnavailable();
         }
+        if (null === $invoice) {
+            throw ReloadRefused::endedMeanwhile();
+        }
 
         return $this->charge($user, $reloadId, $invoice, $method, $amount);
     }
@@ -94,7 +120,10 @@ final readonly class ReloadCharger
     /**
      * Charges the open reload of $user once more, with the payment method
      * that is saved now. A reload whose invoice was paid in the meantime is
-     * credited. One whose invoice nobody can pay any more is given up.
+     * credited. One that another request is still making is left alone and
+     * reported as pending. One whose invoice nobody can pay any more is
+     * given up, as it was read here: when it moved in the meantime, it
+     * stays.
      *
      * @throws ReloadRefused when the account may not reload, has no open reload, or Stripe did not answer
      */
@@ -107,10 +136,13 @@ final readonly class ReloadCharger
         }
         $reloadId = (int) $open->getId();
         $amount = (int) round((float) $open->getAmount());
+        if ($this->isBeingMade($open)) {
+            return $this->outcome($reloadId, $amount);
+        }
         $invoiceId = $open->getStripeInvoiceId();
         if (null === $invoiceId) {
-            // The reload never got as far as an invoice: there is nothing to pay.
-            $this->reloads->markVoid($reloadId, $this->time());
+            // Nobody is making it any more and it never got an invoice: there is nothing to pay.
+            $this->reloads->markVoidUnlessMoved($reloadId, $open->getUpdated(), $this->time());
 
             return $this->outcome($reloadId, $amount);
         }
@@ -124,8 +156,9 @@ final readonly class ReloadCharger
             }
             if (!$invoice->isOpen()) {
                 // A draft, or an invoice that was voided: nobody can pay it.
+                // It is taken back first, and only then is the reload given up.
                 $this->gateway->discard($invoiceId);
-                $this->reloads->markVoid($reloadId, $this->time());
+                $this->reloads->markVoidUnlessMoved($reloadId, $open->getUpdated(), $this->time());
 
                 return $this->outcome($reloadId, $amount);
             }
@@ -137,6 +170,26 @@ final readonly class ReloadCharger
         }
 
         return $this->charge($user, $reloadId, $invoice, $method, $amount);
+    }
+
+    /**
+     * Whether another request is still making this reload: it is pending,
+     * its invoice is not finalized yet, and its row was written within
+     * {@see MAKING_SECONDS}. The row has no column that says a request is
+     * alive, so its age is what tells a reload in the making from one a
+     * request left behind.
+     *
+     * The answer can be wrong for a request that hangs longer than that.
+     * Then the reload is given up here, and the request finds at its next
+     * step that the row takes no invoice, takes the invoice back, and
+     * charges nothing. So a wrong answer ends a reload without a charge. It
+     * never leads to a charge without credit, and never to two charges.
+     */
+    private function isBeingMade(BillingReload $reload): bool
+    {
+        return ReloadStatus::Pending === $reload->getStatus()
+            && null === $reload->getHostedUrl()
+            && $this->time() - $reload->getUpdated() < self::MAKING_SECONDS;
     }
 
     /**
@@ -153,9 +206,17 @@ final readonly class ReloadCharger
             return $this->outcome($reloadId, $amount);
         }
 
+        // Only a reload that is open and holds this invoice is charged. The
+        // row is read for that by one statement, directly before the charge.
+        $attempt = $this->reloads->openHolding($reloadId, $invoice->id);
+        if (null === $attempt) {
+            $this->logger->warning('Reload: not charged, the reload is no longer open with this invoice', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'invoice_id' => $invoice->id]);
+
+            return $this->outcome($reloadId, $amount);
+        }
+
         // A new attempt gets a new key; two clicks on the same attempt share one.
-        $attempt = $this->reloads->byId($reloadId);
-        $key = sprintf('%s-pay-%s-%d', $this->keyOf($user, $reloadId), $attempt?->getStatus()->value, (int) $attempt?->getUpdated());
+        $key = sprintf('%s-pay-%s-%d', $this->keyOf($user, $reloadId), $attempt->getStatus()->value, $attempt->getUpdated());
         try {
             // The person is present: their bank may ask them to confirm.
             $payment = $this->gateway->pay($invoice->id, ['payment_method' => $method, 'off_session' => false], $key);
@@ -217,8 +278,12 @@ final readonly class ReloadCharger
      * Step 3: the finalized invoice of a reload. The row learns the invoice
      * as soon as Stripe has made it, so a failure after that can still take
      * the invoice back.
+     *
+     * Null when the reload was ended while its invoice was made: the row
+     * no longer takes the invoice. The invoice is taken back then, as a
+     * draft or finalized, and nothing is charged.
      */
-    private function invoiceFor(User $user, string $customerId, int $reloadId, int $amount): ReloadInvoice
+    private function invoiceFor(User $user, string $customerId, int $reloadId, int $amount): ?ReloadInvoice
     {
         $key = $this->keyOf($user, $reloadId);
         $draft = $this->gateway->createInvoice([
@@ -232,7 +297,11 @@ final readonly class ReloadCharger
             'pending_invoice_items_behavior' => 'exclude',
             'metadata' => ['type' => ReloadInvoice::TYPE, 'user_id' => (string) $user->getId(), 'reload_id' => (string) $reloadId],
         ], $key.'-invoice');
-        $this->reloads->attachInvoice($reloadId, $draft->id, null, $this->time());
+        if (!$this->reloads->attachInvoice($reloadId, $draft->id, null, $this->time())) {
+            $this->takeBack($user, $reloadId, $draft->id);
+
+            return null;
+        }
 
         $this->gateway->addItem([
             'customer' => $customerId,
@@ -244,9 +313,29 @@ final readonly class ReloadCharger
         ], $key.'-item');
 
         $invoice = $this->gateway->finalize($draft->id, $key.'-finalize');
-        $this->reloads->attachInvoice($reloadId, $invoice->id, $invoice->hostedUrl, $this->time());
+        if (!$this->reloads->attachInvoice($reloadId, $invoice->id, $invoice->hostedUrl, $this->time())) {
+            $this->takeBack($user, $reloadId, $invoice->id);
+
+            return null;
+        }
 
         return $invoice;
+    }
+
+    /**
+     * Takes back the invoice of a reload that was ended while the invoice
+     * was made, so that nobody can pay for a reload that is closed. When
+     * Stripe does not take it back, a person has to: the log says so.
+     */
+    private function takeBack(User $user, int $reloadId, string $invoiceId): void
+    {
+        $context = ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'invoice_id' => $invoiceId];
+        try {
+            $this->gateway->discard($invoiceId);
+            $this->logger->warning('Reload: ended while its invoice was made; the invoice was taken back and nothing was charged', $context);
+        } catch (ReloadGatewayUnavailable $e) {
+            $this->logger->critical('Reload: the invoice of a reload that was ended could not be taken back; void it at Stripe by hand', [...$context, 'error' => $e->getMessage()]);
+        }
     }
 
     /**
