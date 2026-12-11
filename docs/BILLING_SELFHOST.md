@@ -172,6 +172,31 @@ The feature lists of the plans are part of the application (`PlanCatalogue`)
 and cannot be changed from the admin UI. The plan list offers a plan when its
 row is active and its price slot is filled.
 
+## Reload invoices
+
+A reload is one Stripe invoice that the app creates and charges itself
+(`docs/CONFIGURATION.md`, "Reload by hand"). What an operator should know
+about it in the Dashboard:
+
+- **What counts as paid.** The budget is credited when Stripe reports the
+  invoice as `paid`, whoever paid it. That includes an invoice you mark as
+  paid by hand in the Dashboard: do that only when the money arrived another
+  way. The credit is the invoice total excluding tax, at most the amount of
+  the reload.
+- **No discount.** The invoice does not inherit a coupon of the customer.
+  The person pays the amount the dialog shows.
+- **A refund or a dispute does not take the credit back.** When you refund a
+  reload invoice, or a customer wins a dispute over one, the credit stays on
+  the account. Take it back yourself with
+  `php bin/console app:billing:usage-adjust --user=ID --eur=X --reason=TEXT --operator=NAME`
+  (a positive amount lowers what is left of the budget).
+- **Voiding an open reload invoice** in the Dashboard ends that reload
+  without credit, and the person can start a new one.
+- **Stripe Tax.** With `STRIPE_AUTOMATIC_TAX=true`, a customer without an
+  address cannot be invoiced. The reload ends without a charge and the
+  dialog sends the person to the customer portal to enter a billing address.
+  Allow customers to update their billing address in the portal settings.
+
 ## Upgrading to the seats
 
 The release that brings the seats EDU, CORE, and PRO changes what a level code

@@ -1200,6 +1200,39 @@ and the code `PAYER_NOT_STRIPE`, and a plan without a limit with
 `RELOAD_PLAN_UNLIMITED`. A reload by hand has no setting of its own and
 does not count against `RELOAD_MAX_PER_PERIOD`.
 
+Only a level that `RELOAD_DEFAULT_EUR` names has a reload amount from the start.
+An account on any other level (Legacy Pro, Team, Business) reloads after it
+stored an amount with `PUT /api/v1/subscription/reload`; until then
+`reload/now` answers `409` with `RELOAD_AMOUNT_NOT_SET`, and no customer and
+no invoice is created at Stripe.
+
+The invoice of a reload is created without the customer's discount: a
+coupon on the customer does not lower it, so the person pays the amount on
+the button. An invoice counts as paid when Stripe reports its status as
+`paid`, whoever paid it: the charge of the click, the person on the page of
+the invoice, the customer's balance at Stripe, or an operator who marks it
+as paid in the Dashboard. The credit is the invoice total excluding tax, and
+never more than the amount of the reload. A paid invoice that carries
+nothing to credit (a total of 0, or another currency) ends its reload
+without credit and logs a critical line.
+
+With `STRIPE_AUTOMATIC_TAX=true` Stripe needs to know where the customer
+is. An account that never went through the checkout has no address at
+Stripe. Its reload ends, the invoice is taken back, and the route answers
+`409` with `RELOAD_TAX_LOCATION_MISSING`; the dialog asks for a billing
+address and opens the customer portal. The portal has to allow customers to
+change their billing address (Stripe Dashboard, customer portal settings).
+
+A click that asks about a reload names it: `reload/retry` takes `reload_id`
+and `amount_eur`. A reload that was paid in the meantime answers `paid`
+with its credit and charges nothing. An open reload is charged the amount
+it was started with, and a click that confirms another amount is refused
+with `RELOAD_AMOUNT_CHANGED`.
+
+A refund or a lost dispute of a reload invoice does not take the credit
+back: the app does not act on those events. Correct the budget of that
+account by hand with the command below.
+
 **Adjusting one account.** Support moves what an account is charged in its
 running billing month with
 `php bin/console app:billing:usage-adjust --user=ID --eur=X --reason=TEXT --operator=NAME`.
