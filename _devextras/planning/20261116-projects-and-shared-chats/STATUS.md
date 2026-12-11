@@ -103,7 +103,7 @@ Walked on the test stack (Claude Sonnet 5, admin):
 | `share_link` | card every time, no "Always allow"; link downloads without sign-in |
 | Reject with a note | the run took the note and answered |
 | `send_to_platform` | card, approved, queued for the cloud; the copy did not arrive on the test stack (below) |
-| `save_to_notion` under the owner's test page | saved without a card (create-pages on Auto) |
+| `save_to_notion` under the owner's test page | saved without a card (create-pages on Auto); the owner saw the page with date and time in Notion |
 | Share dialog, Files and AI-created | create 1 and 7 days, copy, open (200), cancel keeps it, revoke (404), dark, 375 px |
 
 Not verified on the test stack: the platform copy arriving. The test

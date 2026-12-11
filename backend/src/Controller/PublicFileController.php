@@ -27,7 +27,7 @@ final class PublicFileController extends AbstractController
     ) {
     }
 
-    #[Route('/api/v1/public/files/{token}', name: 'api_public_file', methods: ['GET', 'HEAD'], requirements: ['token' => '[0-9a-f]{64}'])]
+    #[Route('/api/v1/public/files/{token}', name: 'api_public_file', methods: ['GET'], requirements: ['token' => '[0-9a-f]{64}'])]
     #[OA\Get(
         path: '/api/v1/public/files/{token}',
         summary: 'Download a file through its public link',
