@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Billing;
 
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Service\Auth\SignupAnomalyAlert;
 use App\Service\Iam\LevelGrantService;
 use App\Service\Iam\LevelGrantSource;
@@ -32,10 +33,7 @@ use Stripe\Subscription;
  */
 final readonly class StripeEntitlement
 {
-    public const LEVEL_FREE = 'NEW';
-
-    /** Paid tiers, lowest first. */
-    public const PAID_LEVELS = ['PRO', 'TEAM', 'BUSINESS'];
+    public const LEVEL_FREE = AccountLevel::FREE;
 
     public function __construct(
         private SignupAnomalyAlert $anomalyAlert,
@@ -164,8 +162,9 @@ final readonly class StripeEntitlement
             }
             $firstItem = $subscription->items->data[0] ?? null;
             $level = $this->levelForPrice($firstItem instanceof StripeObject ? ($firstItem->price->id ?? null) : null);
-            $rank = array_search($level, self::PAID_LEVELS, true);
-            if (false !== $rank && $rank > $bestRank) {
+            // A price this install does not sell maps to the free level and never wins.
+            $rank = AccountLevel::isPaid($level) ? AccountLevel::rank($level) : -1;
+            if ($rank > $bestRank) {
                 $bestRank = $rank;
                 $best = [$subscription, $invoice];
             }
@@ -248,7 +247,7 @@ final readonly class StripeEntitlement
         ]);
         $user->setPaymentDetails($details);
 
-        if (!$settled || !in_array($level, self::PAID_LEVELS, true)) {
+        if (!$settled || !AccountLevel::isPaid($level)) {
             $this->logger->info('Stripe entitlement withheld: payment not settled', [
                 'user_id' => $user->getId(),
                 'subscription_id' => $subscription->id ?? null,

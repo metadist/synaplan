@@ -2,7 +2,9 @@
 
 namespace App\Controller;
 
+use App\DTO\CostBudgetStatus;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\SubscriptionRepository;
 use App\Repository\UserRepository;
 use App\Service\Billing\BillingService;
@@ -16,6 +18,7 @@ use App\Service\Http\ClientAddress;
 use App\Service\Iap\IapPricingService;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
+use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
@@ -269,7 +272,7 @@ class SubscriptionController extends AbstractController
         content: new OA\JsonContent(
             required: ['planId'],
             properties: [
-                new OA\Property(property: 'planId', type: 'string', enum: ['PRO', 'TEAM', 'BUSINESS']),
+                new OA\Property(property: 'planId', type: 'string', enum: AccountLevel::SELLABLE),
             ]
         )
     )]
@@ -451,36 +454,20 @@ class SubscriptionController extends AbstractController
 
     /**
      * Current cost-budget status for the signed-in user (markup-aware), so the
-     * UI can show remaining budget and decide whether to offer a top-up.
+     * UI can show remaining budget and decide whether to offer a top-up or a
+     * reload.
      */
     #[Route('/budget', name: 'subscription_budget', methods: ['GET'])]
     #[OA\Get(
         path: '/api/v1/subscription/budget',
-        summary: 'Get the signed-in user\'s current cost-budget status (incl. markup + top-ups)',
+        summary: 'Get the signed-in user\'s current cost-budget status (incl. markup, top-ups and reload credit)',
         security: [['Bearer' => []]],
         tags: ['Subscription'],
     )]
     #[OA\Response(
         response: 200,
-        description: 'Budget status',
-        content: new OA\JsonContent(
-            properties: [
-                new OA\Property(property: 'allowed', type: 'boolean'),
-                new OA\Property(property: 'used_cost', type: 'string', example: '0.00'),
-                new OA\Property(property: 'raw_cost', type: 'string', example: '0.00'),
-                new OA\Property(property: 'markup_percent', type: 'number', format: 'float', example: 10.0),
-                new OA\Property(property: 'base_budget', type: 'string', example: '10.00'),
-                new OA\Property(property: 'topups', type: 'string', example: '0.00'),
-                new OA\Property(property: 'budget', type: 'string', example: '10.00'),
-                new OA\Property(property: 'remaining', type: 'string', example: '10.00'),
-                new OA\Property(property: 'percent', type: 'number', format: 'float', example: 0.0),
-                new OA\Property(property: 'period_start', type: 'integer', format: 'int64'),
-                new OA\Property(property: 'period_end', type: 'integer', format: 'int64'),
-                new OA\Property(property: 'gate_enabled', type: 'boolean'),
-                new OA\Property(property: 'topup_step_eur', type: 'integer', example: 100),
-                new OA\Property(property: 'billing_enabled', type: 'boolean'),
-            ],
-        ),
+        description: 'Budget status, with the reload credit and the reload of the account',
+        content: new OA\JsonContent(ref: new Model(type: CostBudgetStatus::class)),
     )]
     #[OA\Response(response: 401, description: 'Authentication required')]
     public function budget(#[CurrentUser] ?User $user): JsonResponse
@@ -527,6 +514,7 @@ class SubscriptionController extends AbstractController
         ),
     )]
     #[OA\Response(response: 400, description: 'A step count other than 1')]
+    #[OA\Response(response: 409, description: 'The plan includes no budget, so it has no limit to top up (code TOPUP_PLAN_UNLIMITED)')]
     #[OA\Response(response: 429, description: 'Rate limit exceeded')]
     #[OA\Response(response: 503, description: 'Stripe not configured')]
     public function createTopupSession(
@@ -546,6 +534,7 @@ class SubscriptionController extends AbstractController
 
         try {
             $topups->assertSingleStep($steps);
+            $topups->assertPlanHasABudget($user);
             \App\Service\Billing\StripeApi::activate($this->stripeSecretKey);
 
             return $this->json($topups->start($user, $this->getOrCreateStripeCustomer($user)));

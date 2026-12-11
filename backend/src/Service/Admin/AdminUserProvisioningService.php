@@ -8,6 +8,7 @@ use App\Entity\ApiKey;
 use App\Entity\ExternalIdentity;
 use App\Entity\PlatformInstance;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\ApiKeyRepository;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
@@ -33,9 +34,6 @@ use Psr\Log\LoggerInterface;
  */
 final class AdminUserProvisioningService
 {
-    /** Levels an integration may assign. ADMIN and ANONYMOUS are deliberately excluded. */
-    private const ASSIGNABLE_LEVELS = ['NEW', 'PRO', 'TEAM', 'BUSINESS'];
-
     public const PROVIDER_ID = 'external';
 
     public function __construct(
@@ -110,8 +108,9 @@ final class AdminUserProvisioningService
         if ('' === $email || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new \InvalidArgumentException('A valid email is required');
         }
-        if (!in_array($level, self::ASSIGNABLE_LEVELS, true)) {
-            throw new \InvalidArgumentException('level must be one of: '.implode(', ', self::ASSIGNABLE_LEVELS));
+        // An integration never assigns ADMIN or ANONYMOUS.
+        if (!in_array($level, AccountLevel::ASSIGNABLE, true)) {
+            throw new \InvalidArgumentException('level must be one of: '.implode(', ', AccountLevel::ASSIGNABLE));
         }
         if (null !== $plainPassword && strlen($plainPassword) < 8) {
             throw new \InvalidArgumentException('password must be at least 8 characters');
