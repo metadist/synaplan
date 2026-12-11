@@ -45,7 +45,6 @@
         "src/Controller/MessageController.php::MessageController::getExtractedMemories": 71,
         "src/Controller/MessageController.php::MessageController::sendMessage": 252,
         "src/Controller/MessageController.php::MessageController::uploadFileForChat": 225,
-        "src/Controller/MessagesApiController.php::MessagesApiController::countTokens": 71,
         "src/Controller/MessagesApiController.php::MessagesApiController::streamResponse": 182,
         "src/Controller/MessagesGatewayController.php::MessagesGatewayController::putFlags": 52,
         "src/Controller/MessagesGatewayController.php::MessagesGatewayController::status": 65,

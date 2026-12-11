@@ -55,6 +55,7 @@ final readonly class SttSessionService
      */
     public function create(User $user, int $apiKeyId, array $options = []): SttSession
     {
+        SttRequestLimits::checkOptions($options);
         $clientId = $this->normalizeClientId($options['client_id'] ?? null);
         $reuse = (bool) ($options['reuse'] ?? false);
 
@@ -330,6 +331,8 @@ final readonly class SttSessionService
         if (!is_file($audioPath)) {
             throw new \InvalidArgumentException('Audio file is missing');
         }
+        SttRequestLimits::checkOptions($options);
+        SttRequestLimits::checkUploadSize((int) filesize($audioPath));
 
         $this->assertRateLimit($user);
         $resolved = $this->modelResolver->resolve(

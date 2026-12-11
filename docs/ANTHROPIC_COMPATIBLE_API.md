@@ -32,7 +32,7 @@ claude
 | Method | Path | Notes |
 | ------ | ---- | ----- |
 | `POST` | `/v1/messages` | Inference (streaming SSE when `stream: true`) |
-| `POST` | `/v1/messages/count_tokens` | Optional; proxied for Anthropic models, 404 otherwise (Claude Code estimates locally) |
+| `POST` | `/v1/messages/count_tokens` | Optional; proxied for Anthropic models, 404 otherwise (Claude Code estimates locally). It counts the request as sent: tools and context Synaplan adds to a real turn are not in the count. Free of budget, limited to 120 counts a minute per person (429 `rate_limit_error` with `Retry-After`). The model allow-list applies (403). |
 | `GET`  | `/v1/models` | Existing OpenAI-shaped list; Claude Code model discovery can use it |
 
 ## Auth

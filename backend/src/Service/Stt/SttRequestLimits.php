@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Stt;
+
+use App\Service\Stt\Exception\SttUploadTooLargeException;
+
+/**
+ * App limits on what a transcription request may carry, checked before any
+ * audio is stored or a model runs. The upload cap matches OpenAI's 25 MB; the
+ * language is a plain code because it is handed to the speech engine as a
+ * command-line value.
+ */
+final class SttRequestLimits
+{
+    public const MAX_UPLOAD_BYTES = 26_214_400;
+    public const MAX_PROMPT_CHARS = 4_000;
+    private const LANGUAGE_PATTERN = '/^(auto|[a-z]{2,3}(-[a-z0-9]{2,8})?)\z/i';
+
+    private function __construct()
+    {
+    }
+
+    /**
+     * @param array<string, mixed> $options request options with optional `language` and `prompt`
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function checkOptions(array $options): void
+    {
+        $language = $options['language'] ?? null;
+        $prompt = $options['prompt'] ?? null;
+        self::checkLanguage(\is_string($language) && '' !== trim($language) ? trim($language) : null);
+        self::checkPrompt(\is_string($prompt) ? $prompt : null);
+    }
+
+    /**
+     * @throws SttUploadTooLargeException
+     */
+    public static function checkUploadSize(int $bytes): void
+    {
+        if ($bytes > self::MAX_UPLOAD_BYTES) {
+            throw new SttUploadTooLargeException(sprintf('Audio file is too large (%d bytes, max %d). Split it or use a transcription session.', $bytes, self::MAX_UPLOAD_BYTES));
+        }
+    }
+
+    /**
+     * @throws \InvalidArgumentException
+     */
+    public static function checkLanguage(?string $language): void
+    {
+        if (null !== $language && 1 !== preg_match(self::LANGUAGE_PATTERN, $language)) {
+            throw new \InvalidArgumentException('language must be a language code such as "en", "de" or "pt-BR", or "auto".');
+        }
+    }
+
+    /**
+     * @throws \InvalidArgumentException
+     */
+    public static function checkPrompt(?string $prompt): void
+    {
+        if (null !== $prompt && mb_strlen($prompt) > self::MAX_PROMPT_CHARS) {
+            throw new \InvalidArgumentException(sprintf('prompt is too long (max %d characters).', self::MAX_PROMPT_CHARS));
+        }
+    }
+}

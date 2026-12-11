@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\AI\Messages;
+
+use App\AI\Credential\UserProviderKeyResolver;
+use App\AI\Messages\MessagesModelResolver;
+use App\AI\Messages\MessagesTokenCount;
+use App\Entity\User;
+use App\Service\Billing\PremiumFeatureGate;
+use App\Service\MessagesGateway\MessagesGatewayConfig;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
+
+/**
+ * Counting tokens is free upstream, so it must not pay for what a real turn
+ * pays for, and it must not let a client reach a model it may not use.
+ */
+final class MessagesTokenCountTest extends TestCase
+{
+    private const ANTHROPIC = [
+        'provider' => 'anthropic',
+        'providerModelId' => 'claude-sonnet-upstream',
+        'displayModel' => 'Claude Sonnet',
+        'model_id' => 7,
+        'requested' => 'claude-sonnet',
+        'aliased_from' => null,
+    ];
+
+    public function testAnAllowedAnthropicModelGetsTheClientBodyWithTheUpstreamModel(): void
+    {
+        $result = $this->counter()->prepare($this->request([
+            'model' => 'claude-sonnet',
+            'max_tokens' => 1024,
+            'stream' => true,
+            'system' => 'Be brief.',
+            'messages' => [['role' => 'user', 'content' => 'Hi']],
+        ]), $this->user());
+
+        self::assertTrue($result['ok']);
+        self::assertSame('sk-ant-test-fake', $result['api_key']);
+        self::assertSame([
+            'model' => 'claude-sonnet-upstream',
+            'system' => 'Be brief.',
+            'messages' => [['role' => 'user', 'content' => 'Hi']],
+        ], $result['body'], 'stream and max_tokens are not count_tokens fields; nothing is injected.');
+    }
+
+    public function testAnUnknownModelIsA404(): void
+    {
+        $result = $this->counter(resolved: null)->prepare($this->request(['model' => 'nope', 'messages' => [['role' => 'user', 'content' => 'Hi']]]), $this->user());
+
+        self::assertFalse($result['ok']);
+        self::assertSame(404, $result['status']);
+        self::assertSame('not_found_error', $result['error_type']);
+    }
+
+    public function testAModelOutsideTheAllowListIsA403(): void
+    {
+        $result = $this->counter(outsideAllowList: true)->prepare($this->request(['model' => 'claude-sonnet', 'messages' => [['role' => 'user', 'content' => 'Hi']]]), $this->user());
+
+        self::assertFalse($result['ok']);
+        self::assertSame(403, $result['status']);
+        self::assertSame('permission_error', $result['error_type']);
+    }
+
+    public function testAnotherProviderIsA404SoTheClientEstimatesLocally(): void
+    {
+        $result = $this->counter(resolved: ['provider' => 'openai'] + self::ANTHROPIC)->prepare($this->request(['model' => 'gpt', 'messages' => [['role' => 'user', 'content' => 'Hi']]]), $this->user());
+
+        self::assertFalse($result['ok']);
+        self::assertSame(404, $result['status']);
+    }
+
+    public function testNoKeyIsA403(): void
+    {
+        $result = $this->counter(key: null)->prepare($this->request(['model' => 'claude-sonnet', 'messages' => [['role' => 'user', 'content' => 'Hi']]]), $this->user());
+
+        self::assertFalse($result['ok']);
+        self::assertSame(403, $result['status']);
+    }
+
+    public function testAnOwnKeyBelowTheProPlanIsA403(): void
+    {
+        $result = $this->counter(source: 'user', premium: false)->prepare($this->request(['model' => 'claude-sonnet', 'messages' => [['role' => 'user', 'content' => 'Hi']]]), $this->user());
+
+        self::assertFalse($result['ok']);
+        self::assertSame(403, $result['status']);
+    }
+
+    public function testAMissingMessagesArrayOrBadJsonIsA400(): void
+    {
+        $counter = $this->counter();
+
+        self::assertSame(400, $counter->prepare($this->request(['model' => 'claude-sonnet', 'messages' => []]), $this->user())['status'] ?? null);
+        self::assertSame(400, $counter->prepare(Request::create('/v1/messages/count_tokens', 'POST', content: '{nope'), $this->user())['status'] ?? null);
+    }
+
+    public function testATurnedOffGatewayIsA403(): void
+    {
+        $result = $this->counter(enabled: false)->prepare($this->request(['model' => 'claude-sonnet', 'messages' => [['role' => 'user', 'content' => 'Hi']]]), $this->user());
+
+        self::assertFalse($result['ok']);
+        self::assertSame(403, $result['status']);
+    }
+
+    public function testCountsPastThePerPersonLimitAre429WithRetryAfter(): void
+    {
+        $counter = $this->counter(limit: 2);
+        $request = fn (): Request => $this->request(['model' => 'claude-sonnet', 'messages' => [['role' => 'user', 'content' => 'Hi']]]);
+
+        [$first, $second, $refused] = array_map(fn (): array => $counter->prepare($request(), $this->user()), [1, 2, 3]);
+
+        self::assertTrue($first['ok']);
+        self::assertTrue($second['ok']);
+        self::assertFalse($refused['ok']);
+        self::assertSame(429, $refused['status']);
+        self::assertSame('rate_limit_error', $refused['error_type']);
+        self::assertGreaterThanOrEqual(1, (int) $refused['headers']['Retry-After']);
+        self::assertTrue($counter->prepare($request(), $this->user(id: 43))['ok'], 'Another person has their own limit.');
+    }
+
+    /**
+     * @param array<string, mixed>|null $resolved
+     */
+    private function counter(
+        ?array $resolved = self::ANTHROPIC,
+        bool $outsideAllowList = false,
+        ?string $key = 'sk-ant-test-fake',
+        string $source = 'operator',
+        bool $premium = true,
+        bool $enabled = true,
+        int $limit = 120,
+    ): MessagesTokenCount {
+        $config = $this->createStub(MessagesGatewayConfig::class);
+        $config->method('isEnabled')->willReturn($enabled);
+        $config->method('allowOperatorKey')->willReturn(true);
+
+        $models = $this->createStub(MessagesModelResolver::class);
+        $models->method('resolve')->willReturn($resolved);
+        $models->method('isOutsideAllowList')->willReturn($outsideAllowList);
+        $models->method('notFoundMessage')->willReturn('Unknown model.');
+
+        $keys = $this->createStub(UserProviderKeyResolver::class);
+        $keys->method('isLocalHost')->willReturn(false);
+        $keys->method('resolve')->willReturn(null === $key ? null : ['key' => $key, 'source' => $source]);
+
+        $gate = $this->createStub(PremiumFeatureGate::class);
+        $gate->method('isUnlockedFor')->willReturn($premium);
+
+        $limiter = new RateLimiterFactory(
+            ['id' => 'messages_count_tokens', 'policy' => 'sliding_window', 'limit' => $limit, 'interval' => '1 minute'],
+            new InMemoryStorage(),
+        );
+
+        return new MessagesTokenCount($config, $models, $keys, $gate, $limiter);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    private function request(array $body): Request
+    {
+        return Request::create('/v1/messages/count_tokens', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode($body, \JSON_THROW_ON_ERROR));
+    }
+
+    private function user(int $id = 42): User
+    {
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn($id);
+
+        return $user;
+    }
+}

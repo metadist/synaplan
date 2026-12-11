@@ -7,10 +7,12 @@ namespace App\Tests\Unit\Controller;
 use App\Controller\AudioTranscriptionController;
 use App\Entity\ApiKey;
 use App\Entity\User;
+use App\Service\Api\ApiInFlightSlots;
 use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\Stt\Exception\SttSessionNotFoundException;
 use App\Service\Stt\SttModelResolver;
+use App\Service\Stt\SttRequestLimits;
 use App\Service\Stt\SttSession;
 use App\Service\Stt\SttSessionService;
 use App\Service\Stt\SttSseWriter;
@@ -20,6 +22,8 @@ use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 final class AudioTranscriptionControllerTest extends TestCase
 {
@@ -37,6 +41,7 @@ final class AudioTranscriptionControllerTest extends TestCase
             $this->resolver,
             new SttSseWriter(),
             new NullLogger(),
+            new ApiInFlightSlots(new LockFactory(new InMemoryStore()), new NullLogger()),
         );
         $this->user = $this->createMock(User::class);
         $this->user->method('getId')->willReturn(42);
@@ -137,6 +142,71 @@ final class AudioTranscriptionControllerTest extends TestCase
         $response = $this->controller->transcribe($request, $this->user);
         $this->assertInstanceOf(JsonResponse::class, $response);
         $this->assertSame(400, $response->getStatusCode());
+    }
+
+    public function testOneShotRefusesAnOversizeBodyBeforeTranscribing(): void
+    {
+        $this->service->expects($this->never())->method('transcribeFile');
+        $request = Request::create('/v1/audio/transcriptions', 'POST', [], [], [], [
+            'CONTENT_TYPE' => 'application/octet-stream',
+            'HTTP_CONTENT_LENGTH' => (string) (SttRequestLimits::MAX_UPLOAD_BYTES + 1),
+        ], 'x');
+        $request->attributes->set('api_key', $this->apiKey(1));
+
+        $response = $this->controller->transcribe($request, $this->user);
+        $data = json_decode((string) $response->getContent(), true);
+
+        $this->assertSame(413, $response->getStatusCode());
+        $this->assertSame('file_too_large', $data['error']['code']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>}>
+     */
+    public static function badOptions(): iterable
+    {
+        yield 'shell-like language' => [['language' => 'en;rm -rf']];
+        yield 'language name, not code' => [['language' => 'English']];
+        yield 'prompt over the cap' => [['prompt' => str_repeat('a', SttRequestLimits::MAX_PROMPT_CHARS + 1)]];
+    }
+
+    /**
+     * @param array<string, string> $query
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('badOptions')]
+    public function testOneShotRefusesBadOptionsBeforeStoringAudio(array $query): void
+    {
+        $this->service->expects($this->never())->method('transcribeFile');
+        $request = Request::create('/v1/audio/transcriptions?'.http_build_query($query), 'POST', [], [], [], ['CONTENT_TYPE' => 'application/octet-stream'], 'RIFF');
+        $request->attributes->set('api_key', $this->apiKey(1));
+
+        $response = $this->controller->transcribe($request, $this->user);
+        $data = json_decode((string) $response->getContent(), true);
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame('invalid_request', $data['error']['code']);
+    }
+
+    public function testAThirdOpenStreamOnOneKeyIsRefused(): void
+    {
+        $this->service->method('getOwned')->willReturn($this->session('stt_sess_abc', '321', 1));
+        $request = Request::create('/v1/audio/transcriptions/sessions/stt_sess_abc/stream?timeout=0');
+        $request->attributes->set('api_key', $this->apiKey(1));
+
+        $first = $this->controller->streamSession($request, 'stt_sess_abc', $this->user);
+        $second = $this->controller->streamSession($request, 'stt_sess_abc', $this->user);
+        $this->assertInstanceOf(StreamedResponse::class, $first);
+        $this->assertInstanceOf(StreamedResponse::class, $second);
+
+        $third = $this->controller->streamSession($request, 'stt_sess_abc', $this->user);
+        $data = json_decode((string) $third->getContent(), true);
+        $this->assertSame(429, $third->getStatusCode());
+        $this->assertSame('too_many_streams', $data['error']['code']);
+        $this->assertSame('5', $third->headers->get('Retry-After'));
+
+        $otherKey = Request::create('/v1/audio/transcriptions/sessions/stt_sess_abc/stream?timeout=0');
+        $otherKey->attributes->set('api_key', $this->apiKey(2));
+        $this->assertInstanceOf(StreamedResponse::class, $this->controller->streamSession($otherKey, 'stt_sess_abc', $this->user), 'Another key has its own streams.');
     }
 
     public function testOneShotReturnsOpenAiText(): void

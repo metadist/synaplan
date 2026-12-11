@@ -9,6 +9,7 @@ use App\AI\Messages\GatewayAutoResearch;
 use App\AI\Messages\GatewayEffortRating;
 use App\AI\Messages\GatewayResearchReply;
 use App\AI\Messages\MessagesGateway;
+use App\AI\Messages\MessagesTokenCount;
 use App\AI\Messages\MessagesUsage;
 use App\AI\Messages\Tools\GatewayToolCatalog;
 use App\AI\Messages\Tools\WebFetchPolicy;
@@ -43,6 +44,7 @@ final class MessagesApiController extends AbstractController
         private readonly HttpClientInterface $httpClient,
         private readonly LoggerInterface $logger,
         private readonly GatewayAutoResearch $autoResearch,
+        private readonly MessagesTokenCount $tokenCount,
     ) {
     }
 
@@ -228,76 +230,47 @@ final class MessagesApiController extends AbstractController
         tags: ['Anthropic Compatible']
     )]
     #[OA\Response(response: 200, description: 'Token count')]
+    #[OA\Response(response: 400, description: 'Invalid JSON or no messages')]
+    #[OA\Response(response: 403, description: 'Gateway off, model outside the allow-list, or no provider key')]
     #[OA\Response(response: 404, description: 'Not available for this model/provider')]
+    #[OA\Response(response: 429, description: 'Too many token counts; see Retry-After')]
+    #[OA\Response(response: 502, description: 'The model provider could not be reached')]
     public function countTokens(Request $request, #[CurrentUser] ?User $user): Response
     {
         if (!$user) {
             return $this->anthropicError('Authentication required', 'authentication_error', 401);
         }
 
-        if (!$this->config->isEnabled($user->getId())) {
-            return $this->anthropicError('Messages gateway is disabled on this Synaplan instance.', 'permission_error', 403);
-        }
-
-        $prepared = $this->gateway->prepare(
-            // Reuse prepare's validation/resolve by forcing stream=false and
-            // injecting a synthetic max_tokens if missing (count_tokens doesn't require it).
-            $this->normalizeCountTokensRequest($request),
-            $user,
-        );
-
-        // prepare requires max_tokens; count_tokens clients may omit it — handled above.
-        // For count_tokens we only need model resolution + credentials; rate-limit still applies.
+        $prepared = $this->tokenCount->prepare($request, $user);
         if (false === $prepared['ok']) {
-            // Soften "max_tokens required" — shouldn't happen after normalize.
-            return $this->anthropicError(
-                $prepared['message'],
-                $prepared['error_type'],
-                $prepared['status'],
-                $prepared['headers'] ?? [],
-            );
+            return $this->anthropicError($prepared['message'], $prepared['error_type'], $prepared['status'], $prepared['headers']);
         }
 
-        if ('anthropic' !== $prepared['resolved']['provider']) {
-            return $this->anthropicError(
-                'count_tokens is only available for Anthropic models. Claude Code will estimate locally.',
-                'not_found_error',
-                404,
-            );
+        $headers = [
+            'x-api-key' => $prepared['api_key'],
+            'content-type' => 'application/json',
+            'anthropic-version' => $request->headers->get('anthropic-version') ?: '2023-06-01',
+        ];
+        $beta = $request->headers->get('anthropic-beta');
+        if (null !== $beta && '' !== $beta) {
+            $headers['anthropic-beta'] = $beta;
         }
 
         try {
-            $upstream = rtrim($this->config->upstreamUrl(), '/').'/v1/messages/count_tokens';
-            $headers = [
-                'x-api-key' => $prepared['translator_context']['api_key'],
-                'content-type' => 'application/json',
-                'anthropic-version' => $request->headers->get('anthropic-version') ?: '2023-06-01',
-            ];
-            $beta = $request->headers->get('anthropic-beta');
-            if (null !== $beta && '' !== $beta) {
-                $headers['anthropic-beta'] = $beta;
-            }
-
-            $body = $prepared['request_body'];
-            unset($body['stream'], $body['max_tokens']);
-
-            $response = $this->httpClient->request('POST', $upstream, [
+            $response = $this->httpClient->request('POST', rtrim($this->config->upstreamUrl(), '/').'/v1/messages/count_tokens', [
                 'headers' => $headers,
-                'json' => $body,
+                'json' => $prepared['body'],
                 'timeout' => 60,
             ]);
 
-            $status = $response->getStatusCode();
-            $content = $response->getContent(false);
-
-            return new Response($content, $status, ['Content-Type' => 'application/json']);
+            return new Response($response->getContent(false), $response->getStatusCode(), ['Content-Type' => 'application/json']);
         } catch (\Throwable $e) {
             $this->logger->error('MessagesGateway: count_tokens failed', [
                 'error' => $e->getMessage(),
                 'user_id' => $user->getId(),
             ]);
 
-            return $this->anthropicError('Token counting failed: '.$e->getMessage(), 'api_error', 502);
+            return $this->anthropicError('Token counting failed: the model provider could not be reached.', 'api_error', 502);
         }
     }
 
@@ -485,29 +458,6 @@ final class MessagesApiController extends AbstractController
         });
 
         return $response;
-    }
-
-    private function normalizeCountTokensRequest(Request $request): Request
-    {
-        $raw = $request->getContent();
-        $decoded = json_decode($raw, true);
-        if (!\is_array($decoded)) {
-            return $request;
-        }
-        if (!isset($decoded['max_tokens'])) {
-            $decoded['max_tokens'] = 1;
-        }
-        $decoded['stream'] = false;
-
-        return Request::create(
-            $request->getRequestUri(),
-            'POST',
-            [],
-            $request->cookies->all(),
-            [],
-            $request->server->all(),
-            json_encode($decoded, \JSON_THROW_ON_ERROR),
-        );
     }
 
     /**
