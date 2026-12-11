@@ -12,7 +12,7 @@ use App\Service\Prompt\TurnContextBlock;
 /**
  * The files of the current message as a loop turn starts with them
  * (§0 #166): each by file_id, name and kind. A short file comes with its
- * text. A long one, and every file of a message with many, is read with
+ * text, a picture never does: it is looked at. A long one, and every file of a message with many, is read with
  * `read_document`, so a turn with ten files starts with their list and not
  * with their text.
  *
@@ -51,6 +51,7 @@ final class ChatLoopAttachments
         $inline = \count($files) <= self::INLINE_FILES;
         $lines = [];
         $texts = [];
+        $pictures = 0;
         foreach (\array_slice($files, 0, self::LISTED) as $file) {
             $id = (int) $file->getId();
             $kind = ConversationFile::categoryForPath($file->getFilePath());
@@ -58,10 +59,13 @@ final class ChatLoopAttachments
             $length = mb_strlen($text);
             $line = '- file_id '.$id.' · "'.self::name($file).'" · '.(ConversationFile::CATEGORY_IMAGE === $kind ? 'picture' : $kind);
             if (ConversationFile::CATEGORY_IMAGE === $kind) {
-                $line .= $picturesShown ? ' · you see it with this message' : ' · look at it with analyze_image';
+                ++$pictures;
+                // The text read from a picture at upload is not the picture: a model that has it stops looking.
+                $lines[] = $line.($picturesShown ? ' · you see it with this message' : ' · look at it with analyze_image');
+                continue;
             }
             if (0 === $length) {
-                $line .= ConversationFile::CATEGORY_IMAGE === $kind ? '' : ' · no readable text';
+                $line .= ' · no readable text';
             } elseif ($inline && $length <= self::INLINE_CHARS) {
                 $line .= ' · '.$length.' characters, its text is below';
                 $texts[] = '<file_text file_id="'.$id.'">'."\n".self::data($text)."\n".'</file_text>';
@@ -69,6 +73,9 @@ final class ChatLoopAttachments
                 $line .= ' · '.$length.' characters, read it with read_document';
             }
             $lines[] = $line;
+        }
+        if (!$picturesShown && $pictures > 1) {
+            $lines[] = 'To compare pictures, pass their file_ids to analyze_image together.';
         }
         $more = \count($files) - \count($lines);
         if ($more > 0) {

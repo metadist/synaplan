@@ -58,6 +58,24 @@ final class ChatLoopAttachmentsTest extends TestCase
 
         self::assertStringContainsString('- file_id 8 · "kitchen.jpg" · picture · you see it with this message', (string) ChatLoopAttachments::block($message, true));
         self::assertStringContainsString('- file_id 8 · "kitchen.jpg" · picture · look at it with analyze_image', (string) ChatLoopAttachments::block($message, false));
+        self::assertStringNotContainsString('To compare pictures', (string) ChatLoopAttachments::block($message, false));
+    }
+
+    public function testTheTextReadFromAPictureAtUploadStaysOut(): void
+    {
+        $block = (string) ChatLoopAttachments::block($this->message($this->file(8, 'door.png', 'Old door 80 cm')), false);
+
+        self::assertStringContainsString('- file_id 8 · "door.png" · picture · look at it with analyze_image', $block);
+        self::assertStringNotContainsString('Old door', $block, 'a model that has the text stops looking at the picture');
+        self::assertStringNotContainsString('read_document', $block);
+    }
+
+    public function testSeveralPicturesComeWithTheHintToLookAtThemTogether(): void
+    {
+        $message = $this->message($this->file(8, 'before.jpg', ''), $this->file(9, 'after.png', ''), $this->file(10, 'note.txt', 'text'));
+
+        self::assertStringContainsString('To compare pictures, pass their file_ids to analyze_image together.', (string) ChatLoopAttachments::block($message, false));
+        self::assertStringNotContainsString('To compare pictures', (string) ChatLoopAttachments::block($message, true));
     }
 
     public function testAFileWithoutTextSaysSo(): void

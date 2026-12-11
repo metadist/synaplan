@@ -102,7 +102,10 @@ PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
 4. **PJ77** — in review on `feat/loop-messages-with-files`: a message
    with files runs on the loop. `ChatLoopAttachments` lists the files by
    ID in the run's first prompt; `ChatLoopGate::classified()` makes the
-   turn a chat turn. `STATUS.md`, "2026-12-11 — PJ77". Next: PJ83.
+   turn a chat turn. On the loop the set vision model looks at every
+   picture through `analyze_image` (up to three in one call) and the
+   chosen model answers (§0 #184). `STATUS.md`, "2026-12-11 — PJ77".
+   Next: PJ83.
 
 **What to watch**
 

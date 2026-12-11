@@ -21,6 +21,7 @@ use App\Service\Chat\Loop\ChatRunLoopLimits;
 use App\Service\Chat\Loop\ChatRunStartBudget;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
+use App\Service\Vision\VisionModelResolver;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -63,6 +64,20 @@ final class ChatLoopGateTest extends TestCase
     public function testATurnWithAFileRunsOnTheLoop(): void
     {
         self::assertTrue($this->gate()->forTurn($this->message()->setFile(1), [ChatLoopGate::OPTION => true], []));
+    }
+
+    public function testOnTheLoopTheVisionModelLooksAtPicturesThroughATool(): void
+    {
+        $set = $this->createStub(VisionModelResolver::class);
+        $set->method('isAvailable')->willReturn(true);
+        $none = $this->createStub(VisionModelResolver::class);
+        $none->method('isAvailable')->willReturn(false);
+        $on = [ChatLoopGate::OPTION => true];
+
+        self::assertTrue($this->gate(vision: $set)->picturesByTool($this->message(), $on, []));
+        self::assertFalse($this->gate(vision: $none)->picturesByTool($this->message(), $on, []), 'without a vision model the chosen model gets the picture as before');
+        self::assertFalse($this->gate(vision: $set)->picturesByTool($this->message(), [], []), 'off the loop nothing changes');
+        self::assertFalse($this->gate()->picturesByTool($this->message(), $on, []));
     }
 
     public function testALoopTurnWithFilesIsAChatTurn(): void
@@ -176,7 +191,7 @@ final class ChatLoopGateTest extends TestCase
     /**
      * @param list<string> $features the features of the chat model's row
      */
-    private function gate(string $env = '1', ?string $provider = 'anthropic', ?ModelConfigService $models = null, array $features = ['tool_use']): ChatLoopGate
+    private function gate(string $env = '1', ?string $provider = 'anthropic', ?ModelConfigService $models = null, array $features = ['tool_use'], ?VisionModelResolver $vision = null): ChatLoopGate
     {
         if (null === $models) {
             $models = $this->createStub(ModelConfigService::class);
@@ -205,7 +220,7 @@ final class ChatLoopGateTest extends TestCase
 
         $start = new ChatRunStartBudget(new SwitchedChatRunBudget(), $this->createStub(RateLimitService::class), new ChatRunLoopLimits());
 
-        return new ChatLoopGate(new ChatLoopConfig($this->createStub(ConfigRepository::class), $env), $models, new ChatLoopModels(new ToolCallingCapability(), $registry, $rows), $rows, $start);
+        return new ChatLoopGate(new ChatLoopConfig($this->createStub(ConfigRepository::class), $env), $models, new ChatLoopModels(new ToolCallingCapability(), $registry, $rows), $rows, $start, $vision);
     }
 
     private function message(): Message

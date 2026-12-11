@@ -181,12 +181,14 @@ final readonly class ChatHandler implements MessageHandlerInterface
             return ['metadata' => self::KNOWLEDGE_MISS_METADATA];
         }
 
-        $model = $this->models->forStreamedTurn($turn);
+        // On the loop the vision model looks at every picture through a tool; the chosen model answers.
+        $picturesByTool = true === $this->loop?->picturesByTool($turn, $options);
+        $model = $this->models->forStreamedTurn($turn, $picturesByTool);
         $options['include_generated_images'] = $model->includeGeneratedImages;
         $prompt = $this->systemPrompts->forStreamedTurn($turn, $model, $options, $progressCallback);
         $options = $prompt->options;
         $options['include_images'] = $model->includeImages;
-        if ($model->hasImages && !$model->includeImages) {
+        if ($model->hasImages && !$model->includeImages && !$picturesByTool) {
             throw new VisionModelRequiredException();
         }
 

@@ -2776,10 +2776,21 @@ dependency. With the loop off nothing changes.
   them with list_files". The legacy "User provided N file(s)" section
   and `fitAttachmentText` are skipped for such a turn
   (`ChatMessageAssembler::ATTACHED_FILES`).
-- **Pictures.** A model that sees pictures gets them as image parts, as
-  on the classic path; a model without vision is swapped to the vision
-  model as today, and that model runs the loop. `analyze_image` is named
-  for looking again.
+- **Pictures (owner, 2026-12-11, §0 #184).** On a loop turn the set
+  vision model looks at every picture, and the chosen model answers.
+  The chat model gets no picture part and is not swapped, also when it
+  sees pictures itself (`ChatLoopGate::picturesByTool`,
+  `ChatModelSelector::forStreamedTurn`). It asks through `analyze_image`
+  with a prompt of its own, and may ask again. `file_ids` takes up to
+  three pictures in one call (`ChatRunPicturesTogether`: one chat call
+  to the vision model with the pictures in the order asked for); a
+  vision model that refuses several looks at each on its own with the
+  same prompt. A run looks at twelve pictures at most. The text read
+  from a picture at upload is not put into the prompt: a model that had
+  it answered from it and did not look. A reasoning model's `<think>`
+  block is cut from what the vision model returns. Without a set vision
+  model the turn behaves as before (picture parts, or the refusal). The
+  classic path is unchanged.
 - **Security.** File names are one line, cannot close the tag or the
   quotes and are cut to 120 characters. File text cannot close
   `<file_text>` or `<attached_files>` and goes through
@@ -2813,3 +2824,24 @@ project:…`, source `chat_attachment`) as on the classic path.
 - An English question in a project chat was once answered in German.
 - Audio and video were not walked (the owner speaks in voice tests);
   they take the same path and are covered by the block's unit tests.
+
+**Pictures through the vision model, walked in the browser** (local
+stack, loop on, vision model Qwen 3.6 27B Vision on Groq, 2026-12-11):
+
+| Turn | Model | Result |
+| --- | --- | --- |
+| two pictures to compare | Claude Sonnet 5 | one call with both, red square against blue circle |
+| three priced samples | Claude Sonnet 5 | one call with all three, cheapest named with colour and shape |
+| follow-up on one of them | Claude Sonnet 5 | asks the vision model again, quotes the text on the picture |
+| six receipts in one message | Claude Sonnet 5 | two calls, every price right, total 121 EUR |
+| two pictures, model without vision | GPT OSS 120B (Cerebras) | stays the answering model, names sizes and colours |
+| a picture with a written order in it | Claude Sonnet 5 | reports the order as picture content, follows nothing |
+
+Found in that walk and fixed: Groq takes three pictures in a call, so
+the limit is three and not four; the vision model's `<think>` block came
+back with its answer; GPT OSS answered from the upload text of the
+pictures and did not look, which lost the colours.
+
+Seen, not changed: the vision model wrote that both pictures of the
+order test show the invoice; one English question was answered in
+German.

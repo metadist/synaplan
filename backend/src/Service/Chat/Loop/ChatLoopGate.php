@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Repository\ModelRepository;
 use App\Service\Message\Routing\RoutingHandoffResolver;
 use App\Service\ModelConfigService;
+use App\Service\Vision\VisionModelResolver;
 
 /**
  * Whether one streamed web chat turn runs on the loop.
@@ -45,6 +46,7 @@ final readonly class ChatLoopGate
         private ChatLoopModels $loopModels,
         private ModelRepository $modelRows,
         private ChatRunStartBudget $budget,
+        private ?VisionModelResolver $vision = null,
     ) {
         $this->decided = new \WeakMap();
     }
@@ -92,6 +94,17 @@ final readonly class ChatLoopGate
     public function rates(?Model $model): ?ChatRunRates
     {
         return $this->budget->rates($model);
+    }
+
+    /**
+     * A loop turn's pictures go to the vision model through a tool when one is set.
+     *
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $classification
+     */
+    public function picturesByTool(Message $message, array $options, array $classification): bool
+    {
+        return $this->forTurn($message, $options, $classification) && true === $this->vision?->isAvailable($message->getUserId());
     }
 
     /**
