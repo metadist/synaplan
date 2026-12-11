@@ -10,11 +10,14 @@ use App\Service\Stt\Exception\SttUploadTooLargeException;
  * App limits on what a transcription request may carry, checked before any
  * audio is stored or a model runs. The upload cap matches OpenAI's 25 MB; the
  * language is a plain code because it is handed to the speech engine as a
- * command-line value.
+ * command-line value. Engines know only the base language (`pt`, not `pt-BR`),
+ * so {@see self::normalizeLanguage()} hands them that.
  */
 final class SttRequestLimits
 {
     public const MAX_UPLOAD_BYTES = 26_214_400;
+    /** A base64 body carries 4 bytes per 3 audio bytes, plus room for the JSON or form around it. */
+    public const MAX_ENCODED_BODY_BYTES = 34_952_534 + 65_536;
     public const MAX_PROMPT_CHARS = 4_000;
     private const LANGUAGE_PATTERN = '/^(auto|[a-z]{2,3}(-[a-z0-9]{2,8})?)\z/i';
 
@@ -43,6 +46,35 @@ final class SttRequestLimits
         if ($bytes > self::MAX_UPLOAD_BYTES) {
             throw new SttUploadTooLargeException(sprintf('Audio file is too large (%d bytes, max %d). Split it or use a transcription session.', $bytes, self::MAX_UPLOAD_BYTES));
         }
+    }
+
+    /**
+     * The announced size of a request body that may carry the audio base64-encoded.
+     *
+     * @throws SttUploadTooLargeException
+     */
+    public static function checkEncodedBodySize(int $bytes): void
+    {
+        if ($bytes > self::MAX_ENCODED_BODY_BYTES) {
+            throw new SttUploadTooLargeException(sprintf('Request body is too large (%d bytes). Audio may be at most %d bytes; split it or use a transcription session.', $bytes, self::MAX_UPLOAD_BYTES));
+        }
+    }
+
+    /**
+     * The base language an engine understands, lower-case; null means detect.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function normalizeLanguage(mixed $language): ?string
+    {
+        if (!\is_string($language) || '' === trim($language)) {
+            return null;
+        }
+        $language = trim($language);
+        self::checkLanguage($language);
+        $base = strtolower(explode('-', $language)[0]);
+
+        return 'auto' === $base ? null : $base;
     }
 
     /**

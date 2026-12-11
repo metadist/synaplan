@@ -79,7 +79,7 @@ final readonly class SttSessionService
         $sampleRate = (int) ($options['sample_rate'] ?? self::DEFAULT_SAMPLE_RATE);
         $channels = (int) ($options['channels'] ?? 1);
         $commitAfter = (int) ($options['commit_after_bytes'] ?? self::DEFAULT_COMMIT_AFTER_BYTES);
-        $language = $this->optionalString($options['language'] ?? null);
+        $language = SttRequestLimits::normalizeLanguage($options['language'] ?? null);
         $prompt = $this->optionalString($options['prompt'] ?? null);
 
         $now = time();
@@ -345,7 +345,7 @@ final readonly class SttSessionService
             'model' => $resolved['providerModelId'],
             'model_id' => $resolved['model_id'],
         ];
-        $language = $this->optionalString($options['language'] ?? null);
+        $language = SttRequestLimits::normalizeLanguage($options['language'] ?? null);
         $prompt = $this->optionalString($options['prompt'] ?? null);
         if (null !== $language) {
             $transcribeOptions['language'] = $language;

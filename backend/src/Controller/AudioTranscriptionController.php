@@ -508,6 +508,9 @@ class AudioTranscriptionController extends AbstractController
     {
         $file = $request->files->get('file') ?? $request->files->get('audio');
         if ($file instanceof UploadedFile) {
+            if (\in_array($file->getError(), [\UPLOAD_ERR_INI_SIZE, \UPLOAD_ERR_FORM_SIZE], true)) {
+                throw new SttUploadTooLargeException('Audio file is larger than this server accepts. Split it or use a transcription session.');
+            }
             if (!$file->isValid()) {
                 throw new \InvalidArgumentException('Uploaded audio file is invalid');
             }
@@ -519,8 +522,15 @@ class AudioTranscriptionController extends AbstractController
             return $target;
         }
 
-        // Refuse an announced oversize body before reading it into memory.
-        SttRequestLimits::checkUploadSize((int) $request->headers->get('Content-Length', '0'));
+        // Refuse an announced oversize body before reading it into memory. A
+        // JSON or form body may carry the audio base64-encoded, a third larger.
+        $announced = (int) $request->headers->get('Content-Length', '0');
+        $contentType = strtolower((string) $request->headers->get('Content-Type', ''));
+        if (str_contains($contentType, 'application/json') || str_contains($contentType, 'multipart/form-data')) {
+            SttRequestLimits::checkEncodedBodySize($announced);
+        } else {
+            SttRequestLimits::checkUploadSize($announced);
+        }
         $bytes = $this->readRawOrBase64($request);
         if ('' === $bytes) {
             throw new \InvalidArgumentException('file is required');

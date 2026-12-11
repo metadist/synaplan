@@ -250,14 +250,15 @@ user's **SOUND2TEXT** catalogue (local whisper.cpp, Groq Whisper, OpenAI
 |-------|------|----------|-------------|
 | `file` | file | Yes* | Audio to transcribe (`wav`, `webm`, `ogg`, `mp3`, `m4a`, `flac`, or raw PCM). |
 | `model` | string | No | STT model id (see `GET /v1/audio/models`). |
-| `language` | string | No | Language code hint (`en`, `de`, `pt-BR`) or `auto`. Anything else is a 400. |
+| `language` | string | No | Language code hint (`en`, `de`, `pt-BR`) or `auto`. The engine gets the base language (`pt-BR` → `pt`); `auto` detects. Anything else is a 400. |
 | `prompt` | string | No | Optional spelling / vocabulary hint, at most 4000 characters. |
 | `client_id` | string | No | Caller-chosen client tag (see sessions below). |
 | `response_format` | string | No | `json` (default), `text`, or `verbose_json`. |
 | `stream` | boolean | No | If `true`, returns SSE (`transcript` then `done`). |
 
 \* An upload is at most 25 MB, as at OpenAI. A larger one is refused with
-413 `file_too_large` before it is stored or transcribed; send a longer
+413 `file_too_large` before it is stored or transcribed (a base64 body may be
+a third larger for the encoding); send a longer
 recording through a session instead. `language` and `prompt` follow the same
 rules on `POST /v1/audio/transcriptions/sessions`.
 

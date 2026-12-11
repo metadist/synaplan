@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Unit\AI\Messages;
 
 use App\AI\Credential\UserProviderKeyResolver;
+use App\AI\Messages\DesktopOmittedModel;
 use App\AI\Messages\MessagesModelResolver;
 use App\AI\Messages\MessagesTokenCount;
+use App\Entity\ApiKey;
+use App\Entity\Model;
 use App\Entity\User;
+use App\Repository\ModelRepository;
+use App\Security\ApiKeyScope;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
+use App\Service\ModelConfigService;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
@@ -123,6 +129,25 @@ final class MessagesTokenCountTest extends TestCase
         self::assertTrue($counter->prepare($request(), $this->user(id: 43))['ok'], 'Another person has their own limit.');
     }
 
+    public function testAPairedDesktopThatOmitsTheModelCountsAgainstTheAccountChatModel(): void
+    {
+        $model = $this->createStub(Model::class);
+        $model->method('getActive')->willReturn(1);
+        $modelConfig = $this->createStub(ModelConfigService::class);
+        $modelConfig->method('getDefaultModel')->willReturn(7);
+        $repository = $this->createStub(ModelRepository::class);
+        $repository->method('find')->willReturn($model);
+
+        $request = $this->request(['messages' => [['role' => 'user', 'content' => 'Hi']]]);
+        $request->attributes->set('api_key', (new ApiKey())->setScopes(ApiKeyScope::pairingScopes()));
+
+        $result = $this->counter(resolved: null, outsideAllowList: true, omitted: new DesktopOmittedModel($modelConfig, $repository))
+            ->prepare($request, $this->user());
+
+        self::assertTrue($result['ok'], 'The account model is the one the desktop would chat with; the allow-list does not apply to it.');
+        self::assertSame('claude-sonnet-upstream', $result['body']['model']);
+    }
+
     /**
      * @param array<string, mixed>|null $resolved
      */
@@ -134,6 +159,7 @@ final class MessagesTokenCountTest extends TestCase
         bool $premium = true,
         bool $enabled = true,
         int $limit = 120,
+        ?DesktopOmittedModel $omitted = null,
     ): MessagesTokenCount {
         $config = $this->createStub(MessagesGatewayConfig::class);
         $config->method('isEnabled')->willReturn($enabled);
@@ -141,6 +167,7 @@ final class MessagesTokenCountTest extends TestCase
 
         $models = $this->createStub(MessagesModelResolver::class);
         $models->method('resolve')->willReturn($resolved);
+        $models->method('resolveSelected')->willReturn(self::ANTHROPIC);
         $models->method('isOutsideAllowList')->willReturn($outsideAllowList);
         $models->method('notFoundMessage')->willReturn('Unknown model.');
 
@@ -156,7 +183,7 @@ final class MessagesTokenCountTest extends TestCase
             new InMemoryStorage(),
         );
 
-        return new MessagesTokenCount($config, $models, $keys, $gate, $limiter);
+        return new MessagesTokenCount($config, $models, $keys, $gate, $limiter, null, $omitted);
     }
 
     /**

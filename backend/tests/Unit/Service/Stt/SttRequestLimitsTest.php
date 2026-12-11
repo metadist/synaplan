@@ -65,4 +65,37 @@ final class SttRequestLimitsTest extends TestCase
         $this->expectException(SttUploadTooLargeException::class);
         SttRequestLimits::checkUploadSize(25 * 1024 * 1024 + 1);
     }
+
+    /**
+     * @return iterable<string, array{mixed, ?string}>
+     */
+    public static function languagesForTheEngine(): iterable
+    {
+        yield 'region tag dropped' => ['pt-BR', 'pt'];
+        yield 'upper case lowered' => ['EN', 'en'];
+        yield 'script tag dropped' => ['zh-Hans', 'zh'];
+        yield 'three letters kept' => ['yue', 'yue'];
+        yield 'auto means detect' => ['auto', null];
+        yield 'blank means detect' => ['  ', null];
+        yield 'missing means detect' => [null, null];
+    }
+
+    #[DataProvider('languagesForTheEngine')]
+    public function testTheEngineGetsTheBaseLanguage(mixed $given, ?string $expected): void
+    {
+        self::assertSame($expected, SttRequestLimits::normalizeLanguage($given));
+    }
+
+    public function testNormalizingStillRefusesANonCode(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        SttRequestLimits::normalizeLanguage('en --threads 64');
+    }
+
+    public function testAnEncodedBodyMayCarryAFull25MegabyteFile(): void
+    {
+        SttRequestLimits::checkEncodedBodySize((int) ceil(SttRequestLimits::MAX_UPLOAD_BYTES * 4 / 3) + 1024);
+        $this->expectException(SttUploadTooLargeException::class);
+        SttRequestLimits::checkEncodedBodySize(SttRequestLimits::MAX_ENCODED_BODY_BYTES + 1);
+    }
 }

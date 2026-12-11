@@ -6,6 +6,7 @@ namespace App\AI\Messages;
 
 use App\AI\Credential\TurnCredentialResolver;
 use App\AI\Credential\UserProviderKeyResolver;
+use App\Entity\Model;
 use App\Entity\User;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Desktop\DesktopAgentConfig;
@@ -36,6 +37,7 @@ final readonly class MessagesTokenCount
         #[Autowire(service: 'limiter.messages_count_tokens')]
         private RateLimiterFactoryInterface $limiter,
         private ?DesktopAgentConfig $desktopAgentConfig = null,
+        private ?DesktopOmittedModel $desktopOmittedModel = null,
     ) {
     }
 
@@ -70,11 +72,16 @@ final readonly class MessagesTokenCount
         }
 
         $requested = \is_string($decoded['model'] ?? null) ? $decoded['model'] : null;
-        $resolved = $this->modelResolver->resolve($requested);
+        // Same rule as a real turn: a paired desktop that omits the model
+        // counts against the account chat model it would chat with.
+        $selected = null !== $this->desktopOmittedModel && $this->desktopOmittedModel->applies($request, $requested)
+            ? $this->desktopOmittedModel->selectedModel($user)
+            : null;
+        $resolved = $selected instanceof Model ? $this->modelResolver->resolveSelected($selected) : $this->modelResolver->resolve($requested);
         if (null === $resolved) {
             return self::refuse(404, 'not_found_error', $this->modelResolver->notFoundMessage($requested, $userId));
         }
-        if ($this->modelResolver->isOutsideAllowList($userId, $resolved)) {
+        if (!$selected instanceof Model && $this->modelResolver->isOutsideAllowList($userId, $resolved)) {
             return self::refuse(403, 'permission_error', (new ModelNotAllowedException($resolved['requested']))->getMessage());
         }
         if ('anthropic' !== $resolved['provider']) {
@@ -83,6 +90,10 @@ final readonly class MessagesTokenCount
 
         $credential = (new TurnCredentialResolver($this->keyResolver))
             ->forGateway($resolved['provider'], $userId, $this->config->allowOperatorKey($userId));
+        if (!$credential->present && ApiSessionClient::DESKTOP === ApiSessionClient::fromRequest($request)) {
+            // Not 401: the desktop app reads every 401 as "this computer was disconnected".
+            return self::refuse(403, 'permission_error', 'This computer is still paired, but app chat has no provider key. Ask an admin to allow the instance key under Coding clients, or save your own provider key. Nothing was sent.');
+        }
         if (!$credential->present) {
             return self::refuse(403, 'permission_error', 'No API key available for provider `anthropic`. Save your own key under Manage → Your AI accounts, or ask an admin to allow the server key under Manage → Developer & devices → Coding clients. Nothing was sent.');
         }

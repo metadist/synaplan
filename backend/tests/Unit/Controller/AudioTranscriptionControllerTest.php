@@ -187,6 +187,23 @@ final class AudioTranscriptionControllerTest extends TestCase
         $this->assertSame('invalid_request', $data['error']['code']);
     }
 
+    public function testABase64BodyIsNotRefusedForTheEncodingOverhead(): void
+    {
+        $this->service->expects($this->once())->method('transcribeFile')->willReturn([
+            'id' => 'transcribe_abc', 'text' => 'hello', 'language' => 'en', 'duration' => 1.0,
+            'model' => 'whisper', 'provider' => 'whisper', 'model_id' => 330, 'client_id' => null,
+            'api_key_id' => 1, 'user_id' => 42, 'segments' => [],
+        ]);
+        // 26 MB announced: a 20 MB recording, base64-encoded, inside JSON.
+        $request = Request::create('/v1/audio/transcriptions', 'POST', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_CONTENT_LENGTH' => (string) (SttRequestLimits::MAX_UPLOAD_BYTES + 1),
+        ], json_encode(['audio_base64' => base64_encode('RIFF....WAVE')], \JSON_THROW_ON_ERROR));
+        $request->attributes->set('api_key', $this->apiKey(1));
+
+        $this->assertSame(200, $this->controller->transcribe($request, $this->user)->getStatusCode());
+    }
+
     public function testAThirdOpenStreamOnOneKeyIsRefused(): void
     {
         $this->service->method('getOwned')->willReturn($this->session('stt_sess_abc', '321', 1));

@@ -263,6 +263,12 @@ final class SttSessionServiceTest extends TestCase
         self::assertNull($again->language, 'The refused request left no session behind.');
     }
 
+    public function testASessionKeepsTheBaseLanguageTheEngineUnderstands(): void
+    {
+        self::assertSame('pt', $this->service->create($this->user, 1, ['client_id' => '123', 'language' => 'pt-BR'])->language);
+        self::assertNull($this->service->create($this->user, 1, ['client_id' => '124', 'language' => 'auto'])->language, 'auto leaves the language to detection.');
+    }
+
     private function removeDir(string $dir): void
     {
         if (!is_dir($dir)) {
