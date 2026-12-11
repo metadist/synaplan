@@ -168,7 +168,8 @@ class OpenAICompatibleController extends AbstractController
             ]
         )
     )]
-    #[OA\Response(response: 400, description: 'Invalid request or tools not supported on this model')]
+    #[OA\Response(response: 400, description: 'Invalid request: a field with a value it does not accept (error.param names it), or tools not supported on this model')]
+    #[OA\Response(response: 413, description: 'The request body is larger than 50 MB')]
     #[OA\Response(response: 401, description: 'Authentication required')]
     #[OA\Response(response: 403, description: 'The group allow-list does not contain the named model (model_not_allowed)')]
     #[OA\Response(response: 404, description: 'No active chat model has that id (model_not_found); a named model never falls back to the default')]
@@ -179,16 +180,11 @@ class OpenAICompatibleController extends AbstractController
             return $this->openAiError('Authentication required', 'invalid_request_error', 'invalid_api_key', 401);
         }
 
-        $body = json_decode($request->getContent(), true);
-        if (!is_array($body)) {
-            return $this->openAiError('Invalid JSON body', 'invalid_request_error', 'invalid_json', 400);
-        }
-
         try {
-            $parsed = OpenAiChatCompletionRequest::fromBody($body);
+            $parsed = OpenAiChatCompletionRequest::fromJson($request->getContent());
             OpenAiGatewayAdmission::admit($this->rateLimitService, $request, $user, 'MESSAGES');
         } catch (OpenAiChatCompletionRequestException $e) {
-            return $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode, 400);
+            return $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode, 'request_too_large' === $e->errorCode ? 413 : 400, $e->param);
         } catch (OpenAiGatewayException $e) {
             return $e->toResponse();
         }
@@ -310,7 +306,7 @@ class OpenAICompatibleController extends AbstractController
             $options['temperature'] = $parsed->temperature;
         }
         if (null !== $parsed->maxTokens) {
-            $options['max_tokens'] = $parsed->maxTokens;
+            $options['max_tokens'] = $parsed->maxTokensWithin($resolvedModel['entity']->getMaxOutputTokens());
         }
 
         $this->logger->info('OpenAI-compatible chat request', [
@@ -716,13 +712,13 @@ class OpenAICompatibleController extends AbstractController
         flush();
     }
 
-    private function openAiError(string $message, string $type, string $code, int $httpStatus): JsonResponse
+    private function openAiError(string $message, string $type, string $code, int $httpStatus, ?string $param = null): JsonResponse
     {
         return new JsonResponse([
             'error' => [
                 'message' => $message,
                 'type' => $type,
-                'param' => null,
+                'param' => $param,
                 'code' => $code,
             ],
         ], $httpStatus);

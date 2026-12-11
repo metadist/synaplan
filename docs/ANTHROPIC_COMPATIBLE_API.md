@@ -89,7 +89,7 @@ Env fallback for local smoke tests: `MESSAGES_GATEWAY_UPSTREAM_URL` (DB value wi
 
 Per-request overrides:
 
-- `X-Synaplan-Context: on|off` — force context injection on/off for one request
+- `X-Synaplan-Context: off` — skip context injection for one request. `on` is accepted but changes nothing: a client can narrow what the operator switched on, never widen it.
 - `X-Synaplan-Memories: off` — keep the account's memories out of this request, also where context injection is on. The knowledge search stays, which `X-Synaplan-Context: off` would drop. Only `off` means something: a client can decline memories, never ask for ones the operator did not switch on. Meant for clients that work on local files, such as Synaplan Desktop.
 - `X-Synaplan-Debug: 1` — response header `x-synaplan-context-hash` (SHA-256 of the injected block)
 
@@ -261,6 +261,21 @@ Images inside `tool_result` blocks (screenshot tools) count and are rewritten th
 Applied handling is reported in the `x-synaplan-vision` response header: `synaplan` or `passthrough`, with an `; omitted=<n>` suffix when the cap dropped images. A text-only answer to a screenshot can therefore be traced to policy rather than to the model.
 
 ## Errors
+
+Synaplan checks a request before it reaches a provider, with Anthropic's own
+rules: `max_tokens` is a whole number of at least 1, `temperature` and
+`top_p` lie between 0 and 1, `top_k` is 0 or more, `stream` is a JSON
+boolean, and `thinking.budget_tokens` is at least 1024 and below
+`max_tokens`. A value outside these rules answers `400`
+`invalid_request_error` naming the field. Keys Synaplan does not know pass
+through unchanged. A body over 50 MB answers `413` `request_too_large`.
+
+`anthropic-beta` is passed on, except for betas billed above list price
+(`context-1m-…`, `extended-cache-ttl-…`) when the request runs on the key
+the instance configured: the operator pays for those requests and the budget
+counts list prices. On your own provider key every beta passes. The
+`x-fixture` header only selects a recorded transcript on the dev
+smoke-test upstream; outside the dev and test environments it is dropped.
 
 Provider rejections keep their status instead of collapsing into `500`: an unreadable image stays `400` and a provider rate limit `429`, so clients can tell a retryable failure from a request that can never succeed. These relay the provider's error body.
 

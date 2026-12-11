@@ -96,16 +96,28 @@ Creates a chat completion. Supports both streaming and non-streaming modes.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `messages` | array | Yes | Array of message objects (`role` + `content`). Assistant `tool_calls` and `role: tool` turns are kept intact. |
+| `messages` | array | Yes | Up to 2048 message objects. `role` is `system`, `developer`, `user`, `assistant`, or `tool`; `content` is a string or an array of typed parts (an assistant turn may leave it `null`). Assistant `tool_calls` and `role: tool` turns are kept intact. |
 | `model` | string | No | Model ID (e.g., `gpt-4o`, `llama3.1:8b`). Falls back to user default. |
-| `temperature` | number | No | Sampling temperature (0-2). Default varies by model. |
-| `max_tokens` | integer | No | Maximum tokens to generate. |
-| `stream` | boolean | No | If `true`, returns SSE stream. Default `false`. |
+| `temperature` | number | No | Sampling temperature, 0–2. Default varies by model. |
+| `top_p` | number | No | Nucleus sampling, 0–1. |
+| `max_completion_tokens` | integer | No | Maximum tokens to generate, at least 1. Wins over `max_tokens` when both are sent. Lowered to the model's own output ceiling. |
+| `max_tokens` | integer | No | Older name of `max_completion_tokens`. |
+| `stream` | boolean | No | `true` returns an SSE stream. Default `false`. Must be a JSON boolean: the string `"false"` is refused. |
 | `tools` | array | No | OpenAI function declarations. Requires a model that advertises `synaplan:tool_use`. |
 | `tool_choice` | string or object | No | `auto`, `none`, `required`, or `{type:"function",function:{name}}`. |
 | `synaplan_tools` | array | No | Synaplan tools this call may use: `web_search`, `mcp`, `code_execution`. Absent means none. See [Server tools](#server-tools-opt-in). |
 | `parallel_tool_calls` | boolean | No | Forwarded to the upstream provider when supported. |
 | `stream_options.include_usage` | boolean | No | When streaming, emit a trailing usage chunk before `[DONE]`. |
+
+**Request checks:** a field from the table above, or one of `n`, `stop`,
+`seed`, `presence_penalty`, `frequency_penalty`, `response_format`, `user`,
+`logprobs`, `top_logprobs`, `logit_bias`, with a value of the wrong type or
+out of range answers `400` `invalid_request_error`, with `param` naming the
+field (`invalid_messages` for a message, `invalid_value` otherwise). Numbers
+are never cast: `"0.7"` is not a temperature. `n` must be 1. The fields in
+that second list are checked but not yet passed to the provider. A key this
+API does not know is ignored, so clients that send another vendor's
+extensions keep working. A body over 50 MB answers `413` `request_too_large`.
 
 **Model Resolution:**
 
@@ -253,7 +265,7 @@ user's **SOUND2TEXT** catalogue (local whisper.cpp, Groq Whisper, OpenAI
 | `language` | string | No | Language code hint (`en`, `de`, `pt-BR`) or `auto`. The engine gets the base language (`pt-BR` → `pt`); `auto` detects. Anything else is a 400. |
 | `prompt` | string | No | Optional spelling / vocabulary hint, at most 4000 characters. |
 | `client_id` | string | No | Caller-chosen client tag (see sessions below). |
-| `response_format` | string | No | `json` (default), `text`, or `verbose_json`. |
+| `response_format` | string | No | `json` (default), `text`, or `verbose_json`. Anything else, such as `srt` or `vtt`, answers `400` before the audio is transcribed. |
 | `stream` | boolean | No | If `true`, returns SSE (`transcript` then `done`). |
 
 \* An upload is at most 25 MB, as at OpenAI. A larger one is refused with
@@ -512,11 +524,12 @@ Errors follow the OpenAI error format:
 
 | HTTP Status | Meaning |
 |-------------|---------|
-| 400 | Bad request (invalid JSON, missing messages or audio) |
+| 400 | Bad request: invalid JSON, missing messages or audio, or a field with a value it does not accept (`param` names it) |
 | 401 | Authentication required or invalid API key |
 | 403 | The key's scopes do not reach the route, or the model is not in the group's allowed-models list (`model_not_allowed`) |
 | 404 | Model or session not found (`model_not_found` for an unknown model or one of another kind) |
 | 409 | Transcription session is closed |
+| 413 | The request body or audio upload is too large (`request_too_large` on chat completions) |
 | 429 | Rate limit reached (`rate_limit_exceeded`), too many requests of the account running at once (`too_many_concurrent_requests`), or the account's monthly budget is used up (`insufficient_quota`) |
 | 500 | Synaplan itself failed (`internal_error`). The message carries a request id and nothing else |
 | 502 | The model provider failed (`upstream_error`, with only the status class such as `HTTP 5xx`), or refused the provider key the instance configured for the model (`upstream_authentication_error`). Your Synaplan key is fine in both cases |
