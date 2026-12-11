@@ -179,7 +179,10 @@
       "revoked": "Erledigt. Diese Aktion fragt dich wieder vorher.",
       "revokeFailed": "Das hat nicht geklappt. Die Aktion ist weiter immer erlaubt.",
       "tool": {
-        "save_to_folder": "Dateien in deinem verbundenen Ordner speichern"
+        "save_to_folder": "Dateien in deinem verbundenen Ordner speichern",
+        "calendar_event": "Einträge in deinen verbundenen Kalender eintragen",
+        "email_me": "Mails für dich senden, an jede Adresse",
+        "send_to_platform": "Dateien an deine verknüpfte Cloud senden"
       }
     },
     "privacyNotice": "Alle Daten werden sicher gespeichert und nur für Abrechnungszwecke gemäß deutschem Recht (DSGVO) verwendet.",

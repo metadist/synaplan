@@ -13,6 +13,7 @@ use App\Repository\ChatFileRepository;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunFolders;
 use App\Service\Chat\Loop\ChatRunScope;
+use App\Service\Chat\Loop\ChatRunSendGate;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\RegistryChatRunToolbox;
@@ -290,9 +291,11 @@ final class ChatRunFoldersTest extends TestCase
             $catalog,
             $delivery ?? $this->createStub(RequestedFolderDelivery::class),
             $channels,
-            $registry,
-            $invoker ?? $this->createStub(ToolInvoker::class),
-            new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-12-11 09:00:00')),
+            new ChatRunSendGate(
+                $registry,
+                $invoker ?? $this->createStub(ToolInvoker::class),
+                new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-12-11 09:00:00')),
+            ),
         );
     }
 

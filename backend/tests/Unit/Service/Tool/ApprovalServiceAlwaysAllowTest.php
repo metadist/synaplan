@@ -33,6 +33,8 @@ final class ApprovalServiceAlwaysAllowTest extends TestCase
         yield 'a chat run, the client names another key' => [$run, 'custom:order', 'write', 'assistant-9', [ApprovalService::CHAT_RUN_KEY, 'custom:order']];
         yield 'a chat run, a tool that deletes' => [$run, 'custom:wipe', 'delete', null, null];
         yield 'a chat run, an MCP tool' => [$run, 'mcp:3:create_issue', 'write', null, null];
+        yield 'a chat run, a public link, which asks every time' => [$run, 'skill:share_link', 'write', null, null];
+        yield 'a chat run, a mail, which one choice allows to anyone' => [$run, 'skill:email_me', 'write', null, [ApprovalService::CHAT_RUN_KEY, 'skill:email_me']];
         yield 'not a chat run, no key' => ['ext:inv_1', 'custom:order', 'write', null, null];
         yield 'not a chat run, its own key' => ['ext:inv_1', 'custom:order', 'write', 'assistant-9', ['assistant-9', 'custom:order']];
     }

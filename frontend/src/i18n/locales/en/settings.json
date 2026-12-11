@@ -376,7 +376,10 @@
       "revoked": "Done. This action asks you first again.",
       "revokeFailed": "That did not work. The action is still always allowed.",
       "tool": {
-        "save_to_folder": "Save files to your connected folder"
+        "save_to_folder": "Save files to your connected folder",
+        "calendar_event": "Add entries to your connected calendar",
+        "email_me": "Send mails for you, to any address",
+        "send_to_platform": "Send files to your linked cloud"
       }
     },
     "privacyNotice": "All data is stored securely and used only for invoicing purposes according to German law (DSGVO).",

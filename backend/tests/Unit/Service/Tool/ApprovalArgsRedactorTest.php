@@ -39,4 +39,16 @@ final class ApprovalArgsRedactorTest extends TestCase
         $this->assertSame('Please reset the password for user 42 and send the token by mail.', $redacted['body']);
         $this->assertSame(3, $redacted['count']);
     }
+
+    public function testThePreviewShowsAListSuchAsTheRecipients(): void
+    {
+        $preview = (new ApprovalArgsRedactor())->preview('Send mail', [
+            'to' => ['anna@example.com', 'ben@example.org'],
+            'subject' => 'Offer',
+            'nested' => [['a' => 1]],
+            'header' => ['Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig'],
+        ]);
+
+        $this->assertSame('Send mail — to: anna@example.com, ben@example.org, subject: Offer, header: '.ApprovalArgsRedactor::MASK, $preview);
+    }
 }

@@ -406,6 +406,29 @@
       "done": "« {file} » a été ajouté à « {page} » dans Notion. Le fichier reste aussi ici.",
       "open": "Ouvrir dans Notion",
       "failed": "Le fichier n’a pas été ajouté à Notion. Rien n’a été modifié. Réessayez."
+    },
+    "share": {
+      "action": "Partager par lien",
+      "title": "Partager « {name} »",
+      "hint": "Toute personne disposant du lien peut télécharger ce fichier sans se connecter, jusqu’à ce que le lien expire ou que vous le révoquiez.",
+      "loading": "Chargement…",
+      "loadFailed": "Le lien n’a pas pu être chargé. Fermez et réessayez.",
+      "activeLabel": "Lien public",
+      "copy": "Copier le lien",
+      "copied": "Lien copié",
+      "copyFailed": "Le lien n’a pas pu être copié. Sélectionnez-le et copiez-le vous-même.",
+      "validUntil": "Valable jusqu’au {date}.",
+      "noEnd": "Valable jusqu’à ce que vous le révoquiez.",
+      "revoke": "Révoquer le lien",
+      "revokeTitle": "Révoquer le lien ?",
+      "revokeMessage": "Plus personne ne pourra ouvrir le lien vers « {name} ». Vous pouvez en créer un nouveau à tout moment.",
+      "revoked": "Lien révoqué",
+      "revokeFailed": "Le lien n’a pas pu être révoqué. Réessayez.",
+      "validFor": "Le lien est valable",
+      "days": "{count} jour | {count} jours",
+      "create": "Créer le lien",
+      "created": "Lien créé",
+      "createFailed": "Le lien n’a pas pu être créé. Réessayez."
     }
   },
   "vectorStorage": {
