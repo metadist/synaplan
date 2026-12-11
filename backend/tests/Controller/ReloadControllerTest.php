@@ -1,0 +1,285 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Entity\User;
+use App\Repository\ConfigRepository;
+use App\Service\Billing\BillingSetting;
+use App\Tests\Trait\AuthenticatedTestTrait;
+use Doctrine\DBAL\Connection;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * `GET` and `PUT /api/v1/subscription/reload`: a person reads and changes
+ * their own reload, and nobody else's. The routes take no id, so there is
+ * no other account to reach; what is checked here is the sign-in, the
+ * documented body, and every refusal with its code.
+ */
+final class ReloadControllerTest extends WebTestCase
+{
+    use AuthenticatedTestTrait;
+
+    private const URL = '/api/v1/subscription/reload';
+
+    private const STRIPE = ['source' => 'stripe', 'stripe_subscription_id' => 'sub_test_reload', 'status' => 'active'];
+
+    private KernelBrowser $client;
+
+    /** @var list<int> accounts whose reload rows are removed after the test */
+    private array $accounts = [];
+
+    protected function setUp(): void
+    {
+        self::ensureKernelShutdown();
+        $this->client = static::createClient();
+    }
+
+    protected function tearDown(): void
+    {
+        $connection = static::getContainer()->get(Connection::class);
+        foreach ($this->accounts as $id) {
+            $connection->executeStatement('DELETE FROM BBILLING_RELOADS WHERE BUSERID = ?', [$id]);
+        }
+        static::getContainer()->get(ConfigRepository::class)->deleteValue(0, BillingSetting::GROUP, BillingSetting::RELOAD_MIN_EUR->value);
+        parent::tearDown();
+    }
+
+    public function testWithoutASignInNothingIsReadOrChanged(): void
+    {
+        $this->client->request('GET', self::URL);
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+
+        $this->put(['amount_eur' => 30, 'auto' => true]);
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testAPersonWhoChoseNothingSeesTheDefaultsOfTheirPlan(): void
+    {
+        $this->signIn('reload-get@synaplan.internal', []);
+
+        $this->client->request('GET', self::URL);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame(
+            [
+                'amount_eur' => 50,
+                'auto' => false,
+                'consent_at' => null,
+                'consent_source' => null,
+                'state' => 'none',
+                'last_error_code' => null,
+                'hosted_invoice_url' => null,
+                'payment_method' => null,
+                'reloads_this_period' => 0,
+                'cap' => 3,
+                'auto_available' => false,
+                'payer' => 'none',
+                'limits' => ['min_eur' => 10, 'max_eur' => 500, 'trigger_eur' => 1],
+            ],
+            $this->json(),
+        );
+    }
+
+    public function testAChosenAmountIsStoredForThatPersonOnly(): void
+    {
+        $other = $this->account('reload-other@synaplan.internal', []);
+        $this->signIn('reload-put@synaplan.internal', []);
+
+        $this->put(['amount_eur' => 30]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $saved = $this->json();
+        $this->client->request('GET', self::URL);
+        $readBack = $this->json();
+
+        self::assertSame(30, $saved['amount_eur'] ?? null);
+        self::assertSame(30, $readBack['amount_eur'] ?? null, 'the next request reads it back');
+        self::assertArrayNotHasKey('reload', $this->paymentDetailsOf($other));
+    }
+
+    public function testEveryRefusedAmountHasItsCode(): void
+    {
+        $this->signIn('reload-amounts@synaplan.internal', []);
+
+        foreach ([[9, 'RELOAD_AMOUNT_TOO_LOW'], [10.5, 'RELOAD_AMOUNT_INVALID'], [501, 'RELOAD_AMOUNT_INVALID'], ['30', 'RELOAD_AMOUNT_INVALID']] as [$amount, $code]) {
+            $this->put(['amount_eur' => $amount]);
+
+            self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode(), json_encode($amount).' is refused');
+            self::assertSame($code, $this->json()['code'] ?? null);
+            self::assertNotSame('', $this->json()['error'] ?? '');
+        }
+
+        foreach ([10, 500] as $amount) {
+            $this->put(['amount_eur' => $amount]);
+            self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+            self::assertSame($amount, $this->json()['amount_eur'] ?? null);
+        }
+    }
+
+    public function testABodyThatIsNoSettingsObjectIsABadRequest(): void
+    {
+        $this->signIn('reload-body@synaplan.internal', []);
+
+        foreach (['{broken', '"text"', '[30]', '{"auto":"yes"}', '{"auto":1}'] as $body) {
+            $this->client->request('PUT', self::URL, server: ['CONTENT_TYPE' => 'application/json'], content: $body);
+
+            self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode(), $body);
+        }
+    }
+
+    public function testAnAccountWithNoPayerStoresAnAmountAndCannotSwitchAutoOn(): void
+    {
+        $this->signIn('reload-nopayer@synaplan.internal', []);
+
+        $this->put(['amount_eur' => 20, 'auto' => true]);
+
+        self::assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
+        self::assertSame('RELOAD_NEEDS_SAVED_CARD', $this->json()['code'] ?? null);
+
+        $this->put(['amount_eur' => 20]);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame(20, $this->json()['amount_eur'] ?? null);
+        self::assertFalse($this->json()['auto'] ?? null);
+    }
+
+    public function testAStripeSubscriberSwitchesAutoOnWithConsentAndOffAgain(): void
+    {
+        $this->signIn('reload-auto@synaplan.internal', ['subscription' => self::STRIPE]);
+
+        $this->put(['auto' => true]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $on = $this->json();
+        self::assertTrue($on['auto'] ?? null);
+        self::assertSame('plan_page', $on['consent_source'] ?? null);
+        self::assertEqualsWithDelta(time(), $on['consent_at'] ?? 0, 60);
+        self::assertSame('stripe', $on['payer'] ?? null);
+
+        $this->put(['auto' => false]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $off = $this->json();
+        self::assertFalse($off['auto'] ?? null);
+        self::assertNull($off['consent_at']);
+        self::assertNull($off['consent_source']);
+    }
+
+    public function testAnAppStoreSubscriberHasNoReloadSettings(): void
+    {
+        $this->signIn('reload-store@synaplan.internal', ['subscription' => ['source' => 'apple', 'status' => 'active']]);
+
+        $this->put(['amount_eur' => 30]);
+
+        self::assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
+        self::assertSame('PAYER_NOT_STRIPE', $this->json()['code'] ?? null);
+
+        $this->client->request('GET', self::URL);
+        self::assertSame('other', $this->json()['payer'] ?? null);
+        self::assertFalse($this->json()['auto'] ?? null);
+    }
+
+    public function testAnOpenReloadIsShownWithItsStateAndItsError(): void
+    {
+        $user = $this->signIn('reload-open@synaplan.internal', ['subscription' => self::STRIPE]);
+        static::getContainer()->get(Connection::class)->executeStatement(
+            "INSERT INTO BBILLING_RELOADS (BUSERID, BAMOUNT, BSTATUS, BTRIGGER, BOPEN, BHOSTED_URL, BERROR_CODE, BCREATED, BUPDATED)
+             VALUES (?, '10.00', 'failed', 'auto', 1, 'https://invoice.example.test/i/in_test_open', 'card_declined', ?, ?)",
+            [(int) $user->getId(), time(), time()],
+        );
+
+        $this->client->request('GET', self::URL);
+
+        $body = $this->json();
+        self::assertSame('failed', $body['state'] ?? null);
+        self::assertSame('card_declined', $body['last_error_code'] ?? null);
+        self::assertSame('https://invoice.example.test/i/in_test_open', $body['hosted_invoice_url'] ?? null);
+        self::assertSame(1, $body['reloads_this_period'] ?? null);
+    }
+
+    public function testAStoredLimitOfTheInstallDecidesWhatIsAccepted(): void
+    {
+        $this->signIn('reload-limits@synaplan.internal', []);
+        static::getContainer()->get(ConfigRepository::class)->setValue(0, BillingSetting::GROUP, BillingSetting::RELOAD_MIN_EUR->value, '5');
+
+        $this->put(['amount_eur' => 5]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame(5, $this->json()['amount_eur'] ?? null);
+        self::assertSame(5, $this->json()['limits']['min_eur'] ?? null);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    private function put(array $body): void
+    {
+        $this->client->request(
+            'PUT',
+            self::URL,
+            server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode((object) $body, \JSON_THROW_ON_ERROR),
+        );
+    }
+
+    /**
+     * A PRO account with these payment details, signed in on the client.
+     *
+     * @param array<string, mixed> $paymentDetails
+     */
+    private function signIn(string $email, array $paymentDetails): User
+    {
+        $user = $this->account($email, $paymentDetails);
+        $this->authenticateClient($this->client, $user);
+
+        return $user;
+    }
+
+    /**
+     * @param array<string, mixed> $paymentDetails
+     */
+    private function account(string $email, array $paymentDetails): User
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $user = $em->getRepository(User::class)->findOneBy(['mail' => $email]);
+        if (!$user instanceof User) {
+            $user = (new User())
+                ->setMail($email)
+                ->setType('WEB')
+                ->setProviderId('reload-'.uniqid())
+                ->setUserLevel('PRO');
+            $user->setCreated(date('YmdHis'));
+            $user->setEmailVerified(true);
+            $em->persist($user);
+        }
+        $user->setPaymentDetails($paymentDetails);
+        $em->flush();
+        $this->accounts[] = (int) $user->getId();
+
+        return $user;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function paymentDetailsOf(User $user): array
+    {
+        $stored = static::getContainer()->get(Connection::class)->fetchOne('SELECT BPAYMENTDETAILS FROM BUSER WHERE BID = ?', [(int) $user->getId()]);
+        $decoded = json_decode((string) $stored, true);
+
+        return \is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function json(): array
+    {
+        $decoded = json_decode((string) $this->client->getResponse()->getContent(), true);
+
+        return \is_array($decoded) ? $decoded : [];
+    }
+}

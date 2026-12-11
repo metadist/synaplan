@@ -297,7 +297,8 @@ class SubscriptionControllerEndpointTest extends WebTestCase
         foreach ([
             'allowed', 'used_cost', 'raw_cost', 'markup_percent', 'base_budget',
             'topups', 'budget', 'remaining', 'percent', 'period_start',
-            'period_end', 'gate_enabled', 'topup_step_eur', 'billing_enabled',
+            'period_end', 'included_budget', 'credit_balance', 'reload',
+            'gate_enabled', 'topup_step_eur', 'billing_enabled',
         ] as $key) {
             $this->assertArrayHasKey($key, $body, "budget response must expose '$key'");
         }
@@ -312,6 +313,12 @@ class SubscriptionControllerEndpointTest extends WebTestCase
         // never has to worry about float rounding.
         $this->assertIsString($body['budget']);
         $this->assertIsString($body['remaining']);
+        $this->assertIsString($body['included_budget']);
+        $this->assertIsString($body['credit_balance']);
+        // The reload is an object on a plan with a budget and null on one without.
+        if (null !== $body['reload']) {
+            $this->assertSame(['amount_eur', 'auto', 'state'], array_keys($body['reload']));
+        }
     }
 
     public function testCheckoutIsBlockedForNativeClient(): void

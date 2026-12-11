@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Billing;
+
+use App\Entity\User;
+use App\Repository\UseLogRepository;
+use App\Service\Billing\UsageAdjustment;
+use App\Service\RateLimitService;
+use Doctrine\DBAL\Connection;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * The adjustment on the real BUSELOG table, read back by the real budget:
+ * one row of action ADJUSTMENT moves what the account is charged by the
+ * euros given, at whatever markup this install runs with, and a negative
+ * amount takes it back.
+ */
+final class UsageAdjustmentRowTest extends KernelTestCase
+{
+    private const MAIL = 'usage-adjust-row@synaplan.internal';
+
+    private Connection $connection;
+    private User $user;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $this->connection = static::getContainer()->get(Connection::class);
+        $this->user = $this->account();
+        $this->cleanUp();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->cleanUp();
+        parent::tearDown();
+    }
+
+    public function testOneRowMovesTheChargedCostAndANegativeOneTakesItBack(): void
+    {
+        $rateLimits = static::getContainer()->get(RateLimitService::class);
+        $adjustment = static::getContainer()->get(UsageAdjustment::class);
+        $userId = (int) $this->user->getId();
+        $before = $rateLimits->checkCostBudget($this->user)['used_cost'];
+
+        $stored = $adjustment->adjust($userId, 2.00, 'test walk', 'phpunit');
+        $raised = $rateLimits->checkCostBudget($this->user)['used_cost'];
+
+        self::assertSame(number_format((float) $before + 2.00, 2, '.', ''), $raised);
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT BACTION, BCOST, BSTATUS, BTOKENS, BMETADATA FROM BUSELOG WHERE BUSERID = ? AND BACTION = ?',
+            [$userId, UseLogRepository::ADJUSTMENT_ACTION],
+        );
+        self::assertCount(1, $rows);
+        self::assertSame($stored, (string) $rows[0]['BCOST']);
+        self::assertSame('success', $rows[0]['BSTATUS']);
+        self::assertSame(0, (int) $rows[0]['BTOKENS']);
+        $metadata = json_decode((string) $rows[0]['BMETADATA'], true);
+        self::assertSame('test walk', $metadata['reason'] ?? null);
+        self::assertSame('phpunit', $metadata['operator'] ?? null);
+
+        $adjustment->adjust($userId, -2.00, 'goodwill', 'phpunit');
+
+        self::assertSame($before, $rateLimits->checkCostBudget($this->user)['used_cost']);
+    }
+
+    private function account(): User
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $user = $em->getRepository(User::class)->findOneBy(['mail' => self::MAIL]);
+        if ($user instanceof User) {
+            return $user;
+        }
+
+        $user = (new User())
+            ->setMail(self::MAIL)
+            ->setType('WEB')
+            ->setProviderId('usage-adjust-'.uniqid())
+            ->setUserLevel('PRO');
+        $user->setCreated(date('YmdHis'));
+        $user->setEmailVerified(true);
+        $em->persist($user);
+        $em->flush();
+
+        return $user;
+    }
+
+    private function cleanUp(): void
+    {
+        $this->connection->executeStatement(
+            'DELETE FROM BUSELOG WHERE BUSERID = ? AND BACTION = ?',
+            [(int) $this->user->getId(), UseLogRepository::ADJUSTMENT_ACTION],
+        );
+    }
+}

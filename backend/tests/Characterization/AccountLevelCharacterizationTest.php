@@ -18,7 +18,6 @@ use App\Repository\GroupConfigRepository;
 use App\Repository\ModelRepository;
 use App\Repository\SignupCodeRepository;
 use App\Repository\SubscriptionRepository;
-use App\Repository\TopupRepository;
 use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Seed\BundledPluginSeeder;
@@ -29,6 +28,7 @@ use App\Service\Auth\SignupAdmission;
 use App\Service\Auth\SignupAnomalyAlert;
 use App\Service\Auth\SignupBlockedException;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\Billing\PremiumFeatureGate;
@@ -262,8 +262,7 @@ final class AccountLevelCharacterizationTest extends TestCase
                 new NullLogger(),
                 $this->createStub(PlanLimitEnforcement::class),
                 $this->createStub(CostCalculationService::class),
-                $this->createStub(SubscriptionRepository::class),
-                $this->createStub(TopupRepository::class),
+                $this->createStub(CostBudgetCalculator::class),
                 $resolver,
             );
 

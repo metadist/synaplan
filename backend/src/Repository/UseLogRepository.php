@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\UseLog;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -11,6 +12,9 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class UseLogRepository extends ServiceEntityRepository
 {
+    /** The BACTION of a row that support wrote to move an account's cost. It is no call. */
+    public const ADJUSTMENT_ACTION = 'ADJUSTMENT';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, UseLog::class);
@@ -255,6 +259,29 @@ class UseLogRepository extends ServiceEntityRepository
         $total = (int) $conn->fetchOne("SELECT COUNT(*) FROM BUSELOG WHERE {$where}", $params);
 
         return ['rows' => $rows, 'total' => $total];
+    }
+
+    /**
+     * Adds one row of action ADJUSTMENT that moves the account's cost by
+     * $rawCost and counts no call and no tokens. Written by
+     * {@see \App\Service\Billing\UsageAdjustment} alone.
+     *
+     * @param string               $rawCost  euros before the markup, six decimals; negative lowers the cost
+     * @param array<string, mixed> $metadata who adjusted, and why
+     */
+    public function addAdjustment(int $userId, int $at, string $rawCost, array $metadata): void
+    {
+        // Every column without a default in the table is named, as recordUsage() does.
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            "INSERT INTO BUSELOG (BUSERID, BUNIXTIMES, BACTION, BPROVIDER, BMODEL, BTOKENS, BCOST, BLATENCY, BSTATUS, BERROR, BMETADATA)
+             VALUES (:user, :at, :action, '', '', 0, :cost, 0, 'success', '', :metadata)"
+        );
+        $statement->bindValue('user', $userId, ParameterType::INTEGER);
+        $statement->bindValue('at', $at, ParameterType::INTEGER);
+        $statement->bindValue('action', self::ADJUSTMENT_ACTION);
+        $statement->bindValue('cost', $rawCost);
+        $statement->bindValue('metadata', json_encode($metadata, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE));
+        $statement->executeStatement();
     }
 
     /**

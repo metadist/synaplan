@@ -7,9 +7,8 @@ namespace App\Tests\Unit\Service\Usage;
 use App\DTO\CostResult;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
-use App\Repository\SubscriptionRepository;
-use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
@@ -122,8 +121,7 @@ final class DemoCallStatisticsTest extends TestCase
             new NullLogger(),
             new PlanLimitEnforcement($this->createStub(BillingService::class), $this->createStub(ConfigRepository::class)),
             $costs,
-            $this->createStub(SubscriptionRepository::class),
-            $this->createStub(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
         );
 
         $limits->recordUsage($user, 'EMBEDDINGS', ['provider' => 'ollama', 'model' => 'bge-m3', 'source' => 'OPENAI_API']);

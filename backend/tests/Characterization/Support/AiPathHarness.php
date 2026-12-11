@@ -143,6 +143,7 @@ use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionResolver;
 use App\Service\Widget\WidgetSessionService;
 use App\Service\Widget\WidgetVisitorIdentity;
+use App\Tests\Support\CostBudgetDoubles;
 use App\Tests\Support\MediaGenerationHandlerFactory;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Connection;
@@ -182,6 +183,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final class AiPathHarness
 {
+    use CostBudgetDoubles;
+
     public const SECRET = 'test-provider-key-secret';
     private const USER_ID = 7;
     private const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==';
@@ -1424,8 +1427,7 @@ final class AiPathHarness
             $logger,
             new PlanLimitEnforcement($billing, $this->createStub(ConfigRepository::class)),
             $costs,
-            $subscriptions,
-            $topups,
+            $this->costBudgetCalculator($subscriptions, $topups),
         );
     }
 

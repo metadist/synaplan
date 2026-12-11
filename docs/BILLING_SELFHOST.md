@@ -141,6 +141,11 @@ and stored in `BSUBSCRIPTIONS`. Note that the amount actually charged comes from
 the Stripe price you created, not from that table — the table drives the
 displayed price and the entitlements. Keep the two in sync.
 
+A monthly cost budget of 0 means the plan has no budget limit. That holds
+whatever the account bought on top: a top-up or a reload credit never turns
+a plan without a limit into a limited one. Earlier releases limited such an
+account to its top-up for the month the top-up was bought in.
+
 Plan names and feature lists are currently part of the application (`PLAN_CATALOGUE`
 in `SubscriptionController`) and cannot be renamed from the admin UI.
 
