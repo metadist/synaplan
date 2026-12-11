@@ -4,6 +4,7 @@ namespace App\AI\Provider\OpenAI;
 
 use App\AI\Exception\ProviderException;
 use App\AI\Exception\ProviderFailureFactory;
+use App\AI\Provider\ChatSamplingFields;
 use App\AI\Provider\PromptCacheKey;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
@@ -250,6 +251,8 @@ final class OpenAIChat
                 $requestOptions['reasoning'] = $reasoningConfig;
             }
         }
+
+        $requestOptions += ChatSamplingFields::openAiResponses($options);
 
         if (isset($options['previous_response_id'])) {
             $requestOptions['previous_response_id'] = $options['previous_response_id'];

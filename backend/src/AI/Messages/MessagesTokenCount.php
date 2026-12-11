@@ -24,7 +24,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * part of it. A per-person limiter keeps a client in a loop from hammering
  * the provider through it.
  *
- * @phpstan-type CountReady array{ok: true, api_key: string, body: array<string, mixed>}
+ * @phpstan-type CountReady array{ok: true, api_key: string, anthropic_beta: ?string, body: array<string, mixed>}
  * @phpstan-type CountRefused array{ok: false, status: int, error_type: string, message: string, headers: array<string, string>}
  */
 final readonly class MessagesTokenCount
@@ -105,7 +105,12 @@ final readonly class MessagesTokenCount
         unset($body['stream'], $body['max_tokens']);
         $body['model'] = $resolved['providerModelId'];
 
-        return ['ok' => true, 'api_key' => $credential->key, 'body' => $body];
+        return [
+            'ok' => true,
+            'api_key' => $credential->key,
+            'anthropic_beta' => AnthropicBetaHeader::forKey($request->headers->get('anthropic-beta'), $credential->keySource),
+            'body' => $body,
+        ];
     }
 
     /**

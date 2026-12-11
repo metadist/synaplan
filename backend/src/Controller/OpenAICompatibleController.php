@@ -18,11 +18,11 @@ use App\Service\Api\GatewayErrorMapper;
 use App\Service\Api\OpenAiChatCompletionRequest;
 use App\Service\Api\OpenAiChatCompletionRequestException;
 use App\Service\Api\OpenAiChatCompletionResponder;
+use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiGatewayAdmission;
 use App\Service\Api\OpenAiGatewayException;
 use App\Service\Api\OpenAiGatewayModels;
 use App\Service\Api\OpenAiModelList;
-use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
@@ -57,7 +57,7 @@ class OpenAICompatibleController extends AbstractController
         private MessagesGatewayConfig $messagesGatewayConfig,
         private MessageBusInterface $messageBus,
         private LoggerInterface $logger,
-        private OpenAiToolCallingGate $toolCallingGate,
+        private OpenAiChatProviderOptions $providerOptions,
         private OpenAiGatewayToolLoop $toolLoop,
         private ?AssistantAliasResolver $assistantAliases = null,
         private ?AgentRuntimeResolver $agentRuntimeResolver = null,
@@ -118,6 +118,12 @@ class OpenAICompatibleController extends AbstractController
                 ),
                 new OA\Property(property: 'tool_choice', description: 'auto | none | required | {type:function,function:{name}}'),
                 new OA\Property(property: 'parallel_tool_calls', type: 'boolean', example: true),
+                new OA\Property(property: 'response_format', type: 'object', example: ['type' => 'json_object'], description: 'text (default), json_object, or json_schema with json_schema: {name, schema, strict}. Translated to the provider\'s own schema mode; 400 unsupported_parameter when the model cannot honour it.'),
+                new OA\Property(property: 'stop', description: 'A string or up to 4 strings that end the answer. Sent where the provider documents it.', example: ['END']),
+                new OA\Property(property: 'seed', type: 'integer', example: 42, description: 'Best-effort repeatable sampling. Sent where the provider documents it.'),
+                new OA\Property(property: 'presence_penalty', type: 'number', minimum: -2, maximum: 2, example: 0),
+                new OA\Property(property: 'frequency_penalty', type: 'number', minimum: -2, maximum: 2, example: 0),
+                new OA\Property(property: 'user', type: 'string', maxLength: 256, example: 'customer-1234', description: 'Your end-user id. The provider receives only a keyed hash of it.'),
                 new OA\Property(
                     property: 'stream_options',
                     properties: [
@@ -168,7 +174,8 @@ class OpenAICompatibleController extends AbstractController
             ]
         )
     )]
-    #[OA\Response(response: 400, description: 'Invalid request or tools not supported on this model')]
+    #[OA\Response(response: 400, description: 'Invalid request: a field with a value it does not accept (error.param names it), tools not supported on this model, response_format the model cannot honour (unsupported_parameter), or an image link the provider cannot fetch (invalid_image_url)')]
+    #[OA\Response(response: 413, description: 'The request body is larger than 50 MB')]
     #[OA\Response(response: 401, description: 'Authentication required')]
     #[OA\Response(response: 403, description: 'The group allow-list does not contain the named model (model_not_allowed)')]
     #[OA\Response(response: 404, description: 'No active chat model has that id (model_not_found); a named model never falls back to the default')]
@@ -179,16 +186,11 @@ class OpenAICompatibleController extends AbstractController
             return $this->openAiError('Authentication required', 'invalid_request_error', 'invalid_api_key', 401);
         }
 
-        $body = json_decode($request->getContent(), true);
-        if (!is_array($body)) {
-            return $this->openAiError('Invalid JSON body', 'invalid_request_error', 'invalid_json', 400);
-        }
-
         try {
-            $parsed = OpenAiChatCompletionRequest::fromBody($body);
+            $parsed = OpenAiChatCompletionRequest::fromJson($request->getContent());
             OpenAiGatewayAdmission::admit($this->rateLimitService, $request, $user, 'MESSAGES');
         } catch (OpenAiChatCompletionRequestException $e) {
-            return $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode, 400);
+            return $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode, 'request_too_large' === $e->errorCode ? 413 : 400, $e->param);
         } catch (OpenAiGatewayException $e) {
             return $e->toResponse();
         }
@@ -285,7 +287,7 @@ class OpenAICompatibleController extends AbstractController
             return $resolvedModel->toResponse();
         }
 
-        $gateAllows = $this->toolCallingGate->allows($resolvedModel['entity']);
+        $gateAllows = $this->providerOptions->toolsAllowed($resolvedModel['entity']);
         if ($parsed->requestsTools() && !$gateAllows) {
             return $this->openAiError(
                 sprintf('The model `%s` does not support tools.', $resolvedModel['displayModel']),
@@ -295,22 +297,17 @@ class OpenAICompatibleController extends AbstractController
             );
         }
 
-        $options = array_merge([
-            'model' => $resolvedModel['providerModelId'],
-            'provider' => $resolvedModel['provider'],
-            'include_usage' => $parsed->includeUsage,
-        ], $parsed->providerToolOptions());
+        $serverTools = $gateAllows && 'none' !== $parsed->toolChoice && [] !== $parsed->flags->serverTools;
+        try {
+            $options = $this->providerOptions->build($parsed, $resolvedModel, $messages, (int) $user->getId(), $serverTools);
+        } catch (OpenAiChatCompletionRequestException $e) {
+            return $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode, 400, $e->param);
+        }
         if (null !== $optionsProfile) {
             $options['runtime_profile'] = $optionsProfile;
         }
-        if ($gateAllows && 'none' !== $parsed->toolChoice && [] !== $parsed->flags->serverTools) {
+        if ($serverTools) {
             $options = array_merge($options, ['server_tool_loop' => true, OpenAiGatewayToolLoop::DEMO_HOURLY_CAP_WAIVED => $demoHourlyCapWaived, OpenAiGatewayToolLoop::SERVER_TOOLS => $parsed->flags->serverTools]);
-        }
-        if (null !== $parsed->temperature) {
-            $options['temperature'] = $parsed->temperature;
-        }
-        if (null !== $parsed->maxTokens) {
-            $options['max_tokens'] = $parsed->maxTokens;
         }
 
         $this->logger->info('OpenAI-compatible chat request', [
@@ -716,13 +713,13 @@ class OpenAICompatibleController extends AbstractController
         flush();
     }
 
-    private function openAiError(string $message, string $type, string $code, int $httpStatus): JsonResponse
+    private function openAiError(string $message, string $type, string $code, int $httpStatus, ?string $param = null): JsonResponse
     {
         return new JsonResponse([
             'error' => [
                 'message' => $message,
                 'type' => $type,
-                'param' => null,
+                'param' => $param,
                 'code' => $code,
             ],
         ], $httpStatus);

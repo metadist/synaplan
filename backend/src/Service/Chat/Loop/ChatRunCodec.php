@@ -15,6 +15,8 @@ use App\Service\Run\RunStateCodec;
 final readonly class ChatRunCodec implements RunStateCodec
 {
     private const KIND = 'chat';
+    /** Files of one run the state keeps track of; a run that makes more forgets the later ones. */
+    private const MAX_FILES = 200;
     private const VERSION = 1;
 
     public static function encode(ChatRunState $state, int $expectedSeq, int $checkpointSeq, int $now, ?int $expiresAt): string
@@ -37,6 +39,8 @@ final readonly class ChatRunCodec implements RunStateCodec
             'reads' => (object) $state->reads,
             'opened' => $state->opened,
             'analyzed' => $state->analyzed,
+            'made' => $state->made,
+            'changed' => (object) $state->changed,
             'head' => $state->head,
             'window' => $state->window,
             'notes' => $state->notes?->encode(),
@@ -138,6 +142,8 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->reads = self::reads($data['reads'] ?? []);
         $state->opened = self::opened($data['opened'] ?? []);
         $state->analyzed = self::analyzed($data['analyzed'] ?? []);
+        $state->made = self::fileIds($data['made'] ?? []);
+        $state->changed = self::changed($data['changed'] ?? []);
         $head = $data['head'] ?? 0;
         $state->head = \is_int($head) ? min(max(0, $head), \count($state->messages)) : 0;
         $state->window = self::positiveInt($data['window'] ?? null) ? (int) $data['window'] : null;
@@ -261,6 +267,38 @@ final readonly class ChatRunCodec implements RunStateCodec
         }
 
         return \array_slice($out, 0, ChatRunFileTools::MAX_PICTURES);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function fileIds(mixed $raw): array
+    {
+        $out = [];
+        foreach (\is_array($raw) ? $raw : [] as $id) {
+            if (\is_int($id) && $id > 0 && !\in_array($id, $out, true)) {
+                $out[] = $id;
+            }
+        }
+
+        return \array_slice($out, 0, self::MAX_FILES);
+    }
+
+    /**
+     * @return array<int, array{to: int, step: int}>
+     */
+    private static function changed(mixed $raw): array
+    {
+        $out = [];
+        foreach (\is_array($raw) ? $raw : [] as $from => $copy) {
+            $to = \is_array($copy) ? ($copy['to'] ?? null) : null;
+            $step = \is_array($copy) ? ($copy['step'] ?? null) : null;
+            if (is_numeric($from) && (int) $from > 0 && \is_int($to) && $to > 0 && \is_int($step) && \count($out) < self::MAX_FILES) {
+                $out[(int) $from] = ['to' => $to, 'step' => $step];
+            }
+        }
+
+        return $out;
     }
 
     private static function positiveInt(mixed $value): bool
