@@ -28,6 +28,7 @@ use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
+use App\Service\Tool\Loop\SpendGuard;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -44,7 +45,7 @@ final class GatewayToolLoopTest extends TestCase
                 $this->createMock(AnalyzeImageTool::class),
             ),
             $this->createConfiguredMock(MessagesGatewayConfig::class, ['mcpMaxIterations' => 8]),
-            $this->createMock(RateLimitService::class),
+            $this->createConfiguredMock(RateLimitService::class, ['checkCostBudget' => ['allowed' => true]]),
             new NullLogger(),
         );
         $snapshot = ['tools' => [['name' => 'mcp__1__rag_search', 'description' => 'search', 'input_schema' => ['type' => 'object']]], 'dispatch' => []];
@@ -77,6 +78,8 @@ final class GatewayToolLoopTest extends TestCase
         ]);
 
         $rateLimits = $this->createMock(RateLimitService::class);
+
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'limit' => 100]);
         $rateLimits->expects($this->once())->method('recordUsage')->with(
             $user,
@@ -191,6 +194,141 @@ final class GatewayToolLoopTest extends TestCase
         $this->assertSame('done', $result['body']['content'][0]['text']);
     }
 
+    public function testABudgetUsedUpAfterTheFirstRoundStopsTheLoopBeforeTheNextPaidCall(): void
+    {
+        $user = $this->createMock(User::class);
+        $user->method('getId')->willReturn(5);
+
+        $server = new McpServerConfig();
+        $server->setUserId(5)->setName('local')->setUrl('https://example.test/mcp')->setEnabled(true);
+        $ref = new \ReflectionProperty(McpServerConfig::class, 'id');
+        $ref->setValue($server, 1);
+
+        $servers = $this->createMock(McpServerConfigRepository::class);
+        $servers->method('findByIdAndUser')->willReturnMap([[1, 5, $server]]);
+
+        $client = $this->createMock(McpClient::class);
+        $client->expects($this->once())->method('callTool')->with($server, 'rag_search', ['query' => 'test'])->willReturn([
+            'content' => [['type' => 'text', 'text' => 'rag-hit']],
+            'isError' => false,
+        ]);
+
+        $rateLimits = $this->createMock(RateLimitService::class);
+
+        $rateLimits->method('checkLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'limit' => 100]);
+        $rateLimits->expects($this->once())->method('checkCostBudget')->with($user)->willReturn(['allowed' => false]);
+        $rateLimits->expects($this->once())->method('recordUsage')->with(
+            $user,
+            'TOOLS',
+            self::callback(static fn (mixed $meta): bool => is_array($meta)),
+        );
+
+        $config = $this->createMock(MessagesGatewayConfig::class);
+        $config->method('mcpMaxIterations')->willReturn(8);
+        $config->method('webSearchMaxRounds')->willReturn(2);
+
+        $loop = new GatewayToolLoop(
+            new McpToolCatalogAdapter($this->createMock(\App\Service\Mcp\McpToolRegistry::class)),
+            new GatewayOwnedDeps(
+                $client,
+                $servers,
+                new NativeToolRegistry($this->createMock(WebSearchTool::class), $this->createMock(WebFetchTool::class)),
+                $this->createMock(AnalyzeImageTool::class),
+            ),
+            $config,
+            $rateLimits,
+            new NullLogger(),
+        );
+
+        $snapshot = [
+            'tools' => [[
+                'name' => 'mcp__1__rag_search',
+                'description' => 'search',
+                'input_schema' => ['type' => 'object'],
+            ]],
+            'dispatch' => [
+                'mcp__1__rag_search' => [
+                    'kind' => GatewayToolCatalog::KIND_MCP,
+                    'serverId' => 1,
+                    'tool' => 'rag_search',
+                    'annotations' => ['readOnlyHint' => true],
+                ],
+            ],
+            'web_search' => GatewayToolCatalog::WEB_SEARCH_NONE,
+        ];
+
+        $calls = 0;
+        $translator = $this->createMock(MessagesTranslatorInterface::class);
+        $translator->method('complete')->willReturnCallback(
+            function (array $body) use (&$calls): array {
+                ++$calls;
+                if (1 === $calls) {
+                    $this->assertNotEmpty($body['tools']);
+                    $this->assertSame('mcp__1__rag_search', $body['tools'][0]['name']);
+
+                    return [
+                        'status' => 200,
+                        'headers' => [],
+                        'body' => [
+                            'id' => 'msg_1',
+                            'type' => 'message',
+                            'role' => 'assistant',
+                            'content' => [[
+                                'type' => 'tool_use',
+                                'id' => 'toolu_1',
+                                'name' => 'mcp__1__rag_search',
+                                'input' => ['query' => 'test'],
+                            ]],
+                            'stop_reason' => 'tool_use',
+                            'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
+                        ],
+                        'usage' => new MessagesUsage(10, 5, 0, 0, 'tool_use'),
+                    ];
+                }
+
+                $this->assertCount(3, $body['messages']); // original + assistant + tool_result
+                $last = $body['messages'][2];
+                $this->assertSame('user', $last['role']);
+                $this->assertSame('tool_result', $last['content'][0]['type']);
+                $this->assertSame('rag-hit', $last['content'][0]['content']);
+
+                return [
+                    'status' => 200,
+                    'headers' => [],
+                    'body' => [
+                        'id' => 'msg_2',
+                        'type' => 'message',
+                        'role' => 'assistant',
+                        'content' => [['type' => 'text', 'text' => 'done']],
+                        'stop_reason' => 'end_turn',
+                        'usage' => ['input_tokens' => 20, 'output_tokens' => 3],
+                    ],
+                    'usage' => new MessagesUsage(20, 3, 0, 0, 'end_turn'),
+                ];
+            }
+        );
+
+        $result = $loop->runComplete(
+            [
+                'model' => 'claude-sonnet-4-6',
+                'max_tokens' => 64,
+                'messages' => [['role' => 'user', 'content' => 'hi']],
+            ],
+            ['api_key' => 'k', 'upstream_url' => 'http://example.test'],
+            $translator,
+            $user,
+            $snapshot,
+        );
+
+        $this->assertSame(1, $calls, 'No model round may be paid after the budget ran out.');
+        $this->assertSame(1, $result['iterations']);
+        $this->assertSame(200, $result['status']);
+        $this->assertSame(10, $result['usage']->inputTokens, 'The round already taken is still charged.');
+        $this->assertIsArray($result['body']);
+        $this->assertSame('end_turn', $result['body']['stop_reason']);
+        $this->assertSame([['type' => 'text', 'text' => SpendGuard::BUDGET_NOTE]], $result['body']['content'], 'Synaplan\'s own tool call must not reach the client.');
+    }
+
     public function testWebSearchIsExecutedAndReplacesTheAnthropicServerToolDeclaration(): void
     {
         $user = $this->createMock(User::class);
@@ -208,6 +346,8 @@ final class GatewayToolLoopTest extends TestCase
             ]);
 
         $rateLimits = $this->createMock(RateLimitService::class);
+
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
         $rateLimits->expects($this->once())->method('recordUsage')->with(
             self::anything(),
@@ -331,6 +471,7 @@ final class GatewayToolLoopTest extends TestCase
             $this->createConfiguredMock(MessagesGatewayConfig::class, ['mcpMaxIterations' => 8, 'webSearchMaxRounds' => 2]),
             $this->createConfiguredMock(RateLimitService::class, [
                 'checkLimit' => ['allowed' => true],
+                'checkCostBudget' => ['allowed' => true],
             ]),
             new NullLogger(),
         );
@@ -386,6 +527,7 @@ final class GatewayToolLoopTest extends TestCase
             $this->createConfiguredMock(MessagesGatewayConfig::class, ['mcpMaxIterations' => 8, 'webSearchMaxRounds' => 2]),
             $this->createConfiguredMock(RateLimitService::class, [
                 'checkLimit' => ['allowed' => true],
+                'checkCostBudget' => ['allowed' => true],
             ]),
             new NullLogger(),
         );
@@ -446,6 +588,8 @@ final class GatewayToolLoopTest extends TestCase
             ->willReturn(['status' => 200, 'summary' => 'Ticket #12 created', 'fields' => [], 'truncated' => false]);
 
         $rateLimits = $this->createMock(RateLimitService::class);
+
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'limit' => 100]);
 
         $loop = new GatewayToolLoop(
@@ -561,6 +705,8 @@ final class GatewayToolLoopTest extends TestCase
             ->willReturn(['status' => 502, 'summary' => 'Helpdesk unavailable', 'fields' => [], 'truncated' => false]);
 
         $rateLimits = $this->createMock(RateLimitService::class);
+
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'limit' => 100]);
 
         $loop = new GatewayToolLoop(
@@ -673,6 +819,8 @@ final class GatewayToolLoopTest extends TestCase
             ]);
 
         $rateLimits = $this->createMock(RateLimitService::class);
+
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
         $rateLimits->method('recordUsage');
 
@@ -786,6 +934,8 @@ final class GatewayToolLoopTest extends TestCase
             ]);
 
         $rateLimits = $this->createMock(RateLimitService::class);
+
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
         $rateLimits->method('recordUsage');
 
@@ -897,6 +1047,8 @@ final class GatewayToolLoopTest extends TestCase
             ]);
 
         $rateLimits = $this->createMock(RateLimitService::class);
+
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
         $rateLimits->method('recordUsage');
 
@@ -1690,6 +1842,67 @@ final class GatewayToolLoopTest extends TestCase
         self::assertNotContains('write_file', $serverTools);
     }
 
+    public function testAStreamTellsThePersonWhyItStoppedWhenTheBudgetRanOutBetweenRounds(): void
+    {
+        $user = $this->createMock(User::class);
+        $user->method('getId')->willReturn(5);
+
+        $fetch = $this->createMock(WebFetchTool::class);
+        $fetch->expects($this->once())->method('execute')->willReturn([
+            'text' => "Title: Node.js\nURL: https://nodejs.org/en\n\nNode.js 24 is the current LTS.",
+            'isError' => false,
+            'url' => 'https://nodejs.org/en',
+        ]);
+
+        $loop = $this->webSearchLoop($this->createMock(WebSearchTool::class), webFetch: $fetch, budgetLeft: false);
+        $calls = 0;
+        $translator = $this->createMock(MessagesTranslatorInterface::class);
+        $translator->method('stream')->willReturnCallback(
+            function (array $body, array $context, callable $emit) use (&$calls): MessagesUsage {
+                ++$calls;
+                $this->emitStreamToolTurn($emit, [
+                    ['id' => 'toolu_fetch', 'name' => 'web_fetch', 'input' => ['url' => 'https://nodejs.org/en']],
+                ]);
+
+                return new MessagesUsage(8, 4, 0, 0, 'tool_use');
+            }
+        );
+
+        $events = [];
+        $usage = $loop->runStream(
+            [
+                'model' => 'groq:openai/gpt-oss-120b:chat',
+                'max_tokens' => 256,
+                'messages' => [['role' => 'user', 'content' => 'What is the current Node LTS?']],
+                'stream' => true,
+            ],
+            ['api_key' => 'k', 'upstream_url' => 'http://example.test'],
+            $translator,
+            $user,
+            $this->webFetchSnapshot(),
+            static function (string|array $chunk) use (&$events): void {
+                if (\is_array($chunk)) {
+                    $events[] = $chunk;
+                }
+            },
+        );
+
+        self::assertSame(1, $calls, 'No model round may be paid after the budget ran out.');
+        self::assertSame(8, $usage->inputTokens, 'The round already taken is still charged.');
+        $text = '';
+        $types = [];
+        foreach ($events as $event) {
+            $types[] = $event['data']['type'] ?? null;
+            $delta = $event['data']['delta']['text'] ?? null;
+            if (\is_string($delta)) {
+                $text .= $delta;
+            }
+            self::assertNotSame('web_fetch', $event['data']['content_block']['name'] ?? null, 'Synaplan\'s own tool call must not reach the client.');
+        }
+        self::assertStringContainsString(SpendGuard::BUDGET_NOTE, $text);
+        self::assertSame('message_stop', end($types), 'The stream must close cleanly.');
+    }
+
     public function testStreamPageLimitHoldsAcrossToolRounds(): void
     {
         $user = $this->createMock(User::class);
@@ -1894,9 +2107,10 @@ final class GatewayToolLoopTest extends TestCase
         self::assertSame([], ServerToolReplay::unpairedUseIds($result['body']['content']));
     }
 
-    private function webSearchLoop(WebSearchTool $webSearch, int $maxRounds = 2, ?WebFetchTool $webFetch = null, int $webFetchMax = 3, ?KnowledgeSearchTool $knowledge = null): GatewayToolLoop
+    private function webSearchLoop(WebSearchTool $webSearch, int $maxRounds = 2, ?WebFetchTool $webFetch = null, int $webFetchMax = 3, ?KnowledgeSearchTool $knowledge = null, bool $budgetLeft = true): GatewayToolLoop
     {
         $rateLimits = $this->createMock(RateLimitService::class);
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => $budgetLeft]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
         $rateLimits->method('recordUsage');
 

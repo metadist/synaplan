@@ -84,6 +84,7 @@ final class GatewayToolCapTest extends TestCase
     private function loop(): GatewayToolLoop
     {
         $rateLimits = $this->createMock(RateLimitService::class);
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'limit' => 100]);
         $config = $this->createMock(MessagesGatewayConfig::class);
         $config->method('mcpMaxIterations')->willReturn(8);
