@@ -1089,6 +1089,42 @@ and [AI plugs](ADMIN.md#ai-plugs-s1s5).
 
 ---
 
+## Seats and billing (`BILLING`)
+
+An installation that sells plans is configured from the environment, like
+everything else: a partner who installs with the Helm chart sets every value
+below in the values file and never opens an admin page. **Where a variable
+and a stored setting disagree, the variable wins.** Setup, step by step, is
+in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
+[PAYMENTS_CHANNELS.md](PAYMENTS_CHANNELS.md).
+
+| Variable | Default | What it sets |
+|----------|---------|--------------|
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLISHABLE_KEY` | *empty* | Stripe billing. Billing is on once the secret key and `STRIPE_PRICE_PRO` hold real values. Pass them from a Secret, never as plain text in a values file |
+| `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM`, `STRIPE_PRICE_BUSINESS` | *empty* | The Stripe price id of each plan. A paid subscription is mapped to its plan by this id |
+| `STRIPE_PAYMENT_METHODS` | see `backend/.env.example` | Payment methods offered in Checkout, comma-separated |
+| `STRIPE_AUTOMATIC_TAX` | `false` | Stripe Tax calculates VAT in Checkout |
+| `COST_BUDGET_GATE_ENABLED` | `false` | With billing on: a new chat turn is refused once the plan's usage budget is used up |
+| `BILLING_PAY_FIRST` | *unset* | A person without an account pays first and gets the account afterwards. Unset: the stored setting `BILLING.PAY_FIRST` decides, and that is off by default |
+| `IAP_PRODUCT_PRO`, `IAP_PRODUCT_TEAM`, `IAP_PRODUCT_BUSINESS` | *empty* | App-store product ids. Empty keeps in-app purchase off |
+| `IAP_STORE_PRICE_PRO`, `IAP_STORE_PRICE_TEAM`, `IAP_STORE_PRICE_BUSINESS`, `IAP_PRICE_MARKUP_PERCENT` | see `backend/.env.example` | The price the mobile app shows before the store answers |
+| `CONFIG_BILLING_MARKUP_PERCENT` | `10` | Percent added to the provider cost when a usage budget is read. Stored as `BILLING.MARKUP_PERCENT`. Between 0 and 1000; text that is not a number gives the default |
+| `CONFIG_BILLING_PAY_FIRST` | `false` | The same switch as `BILLING_PAY_FIRST`, under the name every billing setting has. `BILLING_PAY_FIRST` wins when both are set |
+
+**How a billing setting is read.** Every setting stored in the `BILLING`
+group has a variable named `CONFIG_BILLING_<SETTING>`. The order is: the
+variable, then the stored setting, then the default in the table. An empty
+variable does not count. A value that cannot be read (a word where a number
+belongs, broken JSON) is skipped with a warning in the log and the next
+source applies, so a typo never switches something on by accident. The
+Helm chart passes every variable of this table through its `env:` list.
+
+What a plan costs, what it includes and whether it is offered are rows of
+the plan table, edited under **Admin → Subscriptions**
+([BILLING_SELFHOST.md](BILLING_SELFHOST.md#adjusting-plans)).
+
+---
+
 ## Feature flags (`FEATURE_*`)
 
 Every feature from the September 2026 waves — people & sharing, agents,
