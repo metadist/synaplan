@@ -375,6 +375,7 @@ final class OpenAICompatibleProvider implements ChatProviderInterface, ToolCalli
         if (isset($options['temperature'])) {
             $request['temperature'] = $options['temperature'];
         }
+        $request += ChatSamplingFields::chatCompletions($options);
 
         if (isset($options['reasoning_effort']) && is_string($options['reasoning_effort']) && '' !== $options['reasoning_effort']) {
             $request['reasoning_effort'] = $options['reasoning_effort'];

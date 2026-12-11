@@ -40,6 +40,24 @@ final class CapabilityReportRendererTest extends TestCase
         $this->assertStringContainsString('For plans and pricing, link the pricing page.', $admin);
     }
 
+    public function testWhatThePersonSetsUpThemselvesIsNotSentToAnAdministrator(): void
+    {
+        $folder = new CapabilityFact('save_to_folder', 'Save to a folder', CapabilityState::NeedsSetup, 'no folder connected', null, 'Settings → Connections', null, selfService: true);
+        $pdf = new CapabilityFact('pdf_export', 'PDF export', CapabilityState::NeedsSetup, 'office engine not configured', null, null, null);
+        $renderer = new CapabilityReportRenderer();
+
+        $both = $renderer->render(new CapabilityReport([$pdf, $folder], '4.2.1', false, false));
+        $this->assertStringContainsString('PDF export (office engine not configured) — ask your administrator · Save to a folder (no folder connected) — the person can set this up themselves', $both);
+
+        $alone = $renderer->render(new CapabilityReport([$folder], '4.2.1', false, false));
+        $this->assertStringNotContainsString('ask your administrator', $alone);
+        $this->assertStringContainsString('NEEDS SETUP: Save to a folder (no folder connected) — the person can set this up themselves', $alone);
+
+        $admin = $renderer->render(new CapabilityReport([$folder], '4.2.1', false, true));
+        $this->assertStringContainsString('Save to a folder (no folder connected) (Settings → Connections)', $admin);
+        $this->assertStringNotContainsString('not an administrator', $admin);
+    }
+
     public function testOversizedReportTruncatesAtTheBudget(): void
     {
         $facts = [];

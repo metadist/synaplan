@@ -17,6 +17,8 @@ final readonly class CapabilityFact
         public ?string $alternative,
         public ?string $adminHint,
         public ?string $docsSlug,
+        /** Needs setup, and the person sets it up themselves: no administrator is involved. */
+        public bool $selfService = false,
     ) {
     }
 }

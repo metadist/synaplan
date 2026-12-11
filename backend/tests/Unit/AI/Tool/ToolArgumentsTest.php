@@ -65,6 +65,35 @@ final class ToolArgumentsTest extends TestCase
         self::assertIsString(ToolArguments::problem($args, self::SCHEMA));
     }
 
+    public function testANearValueIsFittedToItsDeclaredType(): void
+    {
+        $schema = ['type' => 'object', 'properties' => [
+            'id' => ['type' => 'integer'],
+            'ids' => ['type' => 'array', 'items' => ['type' => 'integer']],
+            'ratio' => ['type' => 'number'],
+            'exact' => ['type' => 'boolean'],
+            'query' => ['type' => 'string'],
+            'tags' => ['type' => 'array', 'items' => ['type' => 'string']],
+        ]];
+
+        $fitted = ToolArguments::fitted(['id' => ' 112 ', 'ids' => '7', 'ratio' => '0.5', 'exact' => 'TRUE', 'query' => '12', 'tags' => ['3']], $schema);
+
+        self::assertSame(['id' => 112, 'ids' => [7], 'ratio' => 0.5, 'exact' => true, 'query' => '12', 'tags' => ['3']], $fitted);
+        self::assertNull(ToolArguments::problem($fitted, $schema));
+    }
+
+    public function testAValueThatIsNotNearStaysAndIsNamed(): void
+    {
+        $schema = ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'ids' => ['type' => 'array', 'items' => ['type' => 'integer']], 'mode' => ['type' => 'string', 'enum' => ['fast', 'deep']]]];
+
+        self::assertSame(['id' => 'twelve'], ToolArguments::fitted(['id' => 'twelve'], $schema));
+        self::assertSame('the argument "id" must be of type integer', ToolArguments::problem(['id' => 'twelve'], $schema));
+        self::assertSame('the argument "ids" must be of type array', ToolArguments::problem(['ids' => ['a']], $schema));
+        self::assertSame('the argument "mode" must be one of: fast, deep', ToolArguments::problem(['mode' => 'slow'], $schema));
+        self::assertStringContainsString('holds a placeholder', (string) ToolArguments::problem(['ids' => ['${create_document.file_id}']], $schema));
+        self::assertStringContainsString('holds a placeholder', (string) ToolArguments::problem(['id' => '{{file_id}}'], $schema));
+    }
+
     public function testAnOpenSchemaTakesOtherNames(): void
     {
         self::assertNull(ToolArguments::problem(['anything' => 1], ['type' => 'object']));

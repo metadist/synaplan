@@ -353,7 +353,7 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
                 'model' => $model,
                 'max_tokens' => $options['max_tokens'] ?? self::DEFAULT_MAX_TOKENS,
                 'messages' => $conversationMessages,
-            ];
+            ] + ChatSamplingFields::anthropic($options);
 
             if ($systemMessage) {
                 $requestBody['system'] = $systemMessage;
@@ -534,7 +534,7 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
                 'max_tokens' => $options['max_tokens'] ?? self::DEFAULT_MAX_TOKENS,
                 'messages' => $conversationMessages,
                 'stream' => true,
-            ];
+            ] + ChatSamplingFields::anthropic($options);
 
             if ($systemMessage) {
                 $requestBody['system'] = $systemMessage;

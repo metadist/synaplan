@@ -32,6 +32,8 @@ final class ChatRunCodecTest extends TestCase
         $state->replyMessageId = 31;
         $state->opened = ['notion-search', 'custom_order'];
         $state->analyzed = [4711, 4712];
+        $state->made = [91, 92];
+        $state->changed = [91 => ['to' => 92, 'step' => 3]];
         $state->said = "Let me look.\n\nFound it.";
         $state->note = "---\n\nNot backed.";
         $state->waitForApproval();
@@ -51,6 +53,8 @@ final class ChatRunCodecTest extends TestCase
         self::assertSame(31, $read->replyMessageId);
         self::assertSame(['notion-search', 'custom_order'], $read->opened);
         self::assertSame([4711, 4712], $read->analyzed);
+        self::assertSame([91, 92], $read->made);
+        self::assertSame([91 => ['to' => 92, 'step' => 3]], $read->changed);
         self::assertSame("Let me look.\n\nFound it.", $read->said);
         self::assertSame("---\n\nNot backed.", $read->note);
         self::assertSame([4, 3, 200, 9_999], [$read->expectedSeq(), $read->checkpointSeq(), $read->updatedAt(), $read->expiresAt()]);

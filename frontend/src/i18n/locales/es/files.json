@@ -488,6 +488,29 @@
       "done": "«{file}» se añadió a «{page}» en Notion. El archivo sigue aquí.",
       "open": "Abrir en Notion",
       "failed": "El archivo no se añadió a Notion. No se cambió nada. Inténtalo de nuevo."
+    },
+    "share": {
+      "action": "Compartir por enlace",
+      "title": "Compartir «{name}»",
+      "hint": "Cualquiera con el enlace puede descargar este archivo sin iniciar sesión, hasta que el enlace caduque o lo revoques.",
+      "loading": "Cargando…",
+      "loadFailed": "No se pudo cargar el enlace. Cierra y vuelve a intentarlo.",
+      "activeLabel": "Enlace público",
+      "copy": "Copiar enlace",
+      "copied": "Enlace copiado",
+      "copyFailed": "No se pudo copiar el enlace. Selecciónalo y cópialo tú.",
+      "validUntil": "Válido hasta {date}.",
+      "noEnd": "Válido hasta que lo revoques.",
+      "revoke": "Revocar enlace",
+      "revokeTitle": "¿Revocar el enlace?",
+      "revokeMessage": "Después nadie podrá abrir el enlace a «{name}». Puedes crear uno nuevo cuando quieras.",
+      "revoked": "Enlace revocado",
+      "revokeFailed": "No se pudo revocar el enlace. Inténtalo de nuevo.",
+      "validFor": "El enlace vale durante",
+      "days": "{count} día | {count} días",
+      "create": "Crear enlace",
+      "created": "Enlace creado",
+      "createFailed": "No se pudo crear el enlace. Inténtalo de nuevo."
     }
   },
   "vectorStorage": {

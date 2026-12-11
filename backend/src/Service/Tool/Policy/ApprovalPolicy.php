@@ -7,6 +7,7 @@ namespace App\Service\Tool\Policy;
 use App\Service\Compute\ComputeConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Tool\SideEffect;
+use App\Service\Tool\Source\ChatRunSendToolSource;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
@@ -130,7 +131,7 @@ final readonly class ApprovalPolicy
 
     private function isAlwaysAllowed(int $actorId, ?string $assistantKey, ToolDescriptor $tool): bool
     {
-        if (null === $assistantKey || '' === $assistantKey) {
+        if (null === $assistantKey || '' === $assistantKey || ChatRunSendToolSource::asksEveryTime($tool->name)) {
             return false;
         }
         $allowed = $this->toolsConfig->alwaysAllowTools($actorId, $assistantKey);

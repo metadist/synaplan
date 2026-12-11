@@ -33,7 +33,7 @@ the money goes to you, we are not involved in the payment and take no cut.
 |------|----------------------------|
 | Rate limits (`RateLimitService`) | `unlimited` for every user, unless `PLAN_LIMITS_WITHOUT_BILLING` is on (the default of a new installation) |
 | Storage quota (`StorageQuotaService`) | effectively unbounded, with the same exception |
-| Cost-budget gate | never enforced, even with `COST_BUDGET_GATE_ENABLED=true` |
+| Cost-budget gate | never enforced. The switch is **Admin → Configuration → Authentication → `COST_BUDGET_GATE_ENABLED`** (a saved value replaces the environment variable). It still does nothing until Stripe billing is set up. |
 | Embedding-model switch, BYO provider keys, historical email import | open to every user level |
 | Subscription routes, Stripe checkout, upgrade CTAs | hidden |
 

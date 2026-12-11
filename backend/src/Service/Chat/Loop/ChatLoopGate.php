@@ -30,7 +30,7 @@ final readonly class ChatLoopGate
 
     private const EXCLUDING_OPTIONS = ['incognito', 'is_guest_mode', 'is_widget_mode', 'is_again', 'is_continuation', 'agentId', 'saved_task_id'];
 
-    /** Its reply is a machine-readable file envelope, not a chat answer. */
+    /** Classic, its reply is a machine-readable file envelope. On the loop the run makes the file with a tool. */
     private const DOCUMENT_TOPIC = 'officemaker';
 
     private const FILE_INTENT = 'file_analysis';
@@ -63,7 +63,9 @@ final readonly class ChatLoopGate
     /**
      * A loop turn with files is a chat turn (§0 #166): the run gets the
      * files by ID and reads them itself, so the file analysis handler does
-     * not answer it.
+     * not answer it. A loop turn that asks for a document is one too
+     * (§0 #186): the run makes, changes, converts and joins files with its
+     * tools, so it reads the chat prompt and not the file envelope's.
      *
      * @param array<string, mixed> $options
      * @param array<string, mixed> $classification
@@ -72,7 +74,8 @@ final readonly class ChatLoopGate
      */
     public function classified(Message $message, array $options, array $classification): array
     {
-        if (self::FILE_INTENT !== ($classification['intent'] ?? null) || !$this->forTurn($message, $options, $classification)) {
+        $rerouted = self::FILE_INTENT === ($classification['intent'] ?? null) || self::DOCUMENT_TOPIC === ($classification['topic'] ?? null);
+        if (!$rerouted || !$this->forTurn($message, $options, $classification)) {
             return $classification;
         }
 
@@ -115,7 +118,7 @@ final readonly class ChatLoopGate
     {
         if (true !== ($options[self::OPTION] ?? false) || 'IN' !== $message->getDirection()
             || $message->getChat()?->getUserId() !== $message->getUserId()
-            || self::DOCUMENT_TOPIC === ($classification['topic'] ?? null) || RoutingHandoffResolver::isDeferred($classification)) {
+            || RoutingHandoffResolver::isDeferred($classification)) {
             return false;
         }
         foreach (self::EXCLUDING_OPTIONS as $option) {

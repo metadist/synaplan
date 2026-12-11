@@ -85,7 +85,7 @@ async function mountView(): Promise<VueWrapper> {
         FilesIntegrationsBanner: true,
         StorageQuotaWidget: { template: '<div />', methods: { refresh: () => undefined } },
         FileContentModal: true,
-        ShareModal: true,
+        FileShareDialog: true,
         ShareDialog: true,
         FolderMoveMenu: true,
         AiCreatedShortcut: true,

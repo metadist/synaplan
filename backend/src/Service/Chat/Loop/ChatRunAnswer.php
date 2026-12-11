@@ -19,6 +19,9 @@ final readonly class ChatRunAnswer
     /** Model calls that may fail in a row before the run ends. */
     public const MAX_MODEL_FAILURES = 2;
 
+    /** Replies in a row whose tool call could not be read, before the run answers with what it has. */
+    public const MAX_REJECTED = 2;
+
     public const JSON_REQUEST = 'Reply with only a JSON object {"result": "<the complete final answer>", "outcome": "done" or "partial"} and nothing else.';
 
     public function __construct(
@@ -202,19 +205,29 @@ final readonly class ChatRunAnswer
         return ChatRunStep::UNIT;
     }
 
-    /** A reply whose tool call could not be read, after one such reply was answered with the rule. */
+    /**
+     * A reply with no call that can run, after the rule was already said
+     * {@see self::MAX_REJECTED} times in a row. A call that ran in between
+     * starts the count again: a long run may slip more than once.
+     */
     private static function rejectedAgain(ChatRunState $state, ChatRunReply $reply): bool
     {
-        if (!\in_array(TextToolProtocol::REJECTED, array_column($reply->toolCalls, 'name'), true)) {
+        $names = array_column($reply->toolCalls, 'name');
+        if (!\in_array(TextToolProtocol::REJECTED, $names, true) || [] !== array_diff($names, [TextToolProtocol::REJECTED])) {
             return false;
         }
-        foreach ($state->messages as $message) {
-            if ('tool' === ($message['role'] ?? null) && TextToolProtocol::REJECTED === ($message['name'] ?? null)) {
-                return true;
+        $inARow = 0;
+        for ($i = \count($state->messages) - 1; $i >= 0; --$i) {
+            if ('tool' !== ($state->messages[$i]['role'] ?? null)) {
+                continue;
             }
+            if (TextToolProtocol::REJECTED !== ($state->messages[$i]['name'] ?? null)) {
+                break;
+            }
+            ++$inARow;
         }
 
-        return false;
+        return $inARow >= self::MAX_REJECTED;
     }
 
     /**
