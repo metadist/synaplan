@@ -11,6 +11,7 @@ use App\Service\Admin\SystemConfig\SystemConfigTab;
 use App\Service\Auth\RegistrationConfig;
 use App\Service\Auth\SignupPauseSwitch;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Chat\GuestChatConfig;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
@@ -79,6 +80,12 @@ final readonly class AuthTab implements SystemConfigTab
                 description: 'Apply the plan limits although billing (Stripe) is not set up. On: each account gets the limits of its plan, so a Free-plan account cannot spend your provider keys beyond them. A new installation starts with this on and gives the Free plan (level New) no usage at all; to let a person use AI, change their level under Users to Pro, Team or Business. Off: every signed-in account uses AI without limits, paid by your provider keys. With billing set up the limits always apply.',
                 default: 'false',
                 row: new DatabaseRow(PlanLimitEnforcement::CONFIG_GROUP, PlanLimitEnforcement::KEY_WITHOUT_BILLING),
+            ),
+            'COST_BUDGET_GATE_ENABLED' => new FieldDefinition(
+                type: 'boolean',
+                description: 'Stop chat, media and live voice once an account has used its monthly cost budget. Takes effect only when Stripe billing is set up. A saved value here replaces the COST_BUDGET_GATE_ENABLED environment variable. Takes effect immediately, no restart.',
+                default: 'true',
+                row: new DatabaseRow(PremiumFeatureGate::CONFIG_GROUP, PremiumFeatureGate::CONFIG_KEY),
             ),
             'SIGNUP_PAUSED' => new FieldDefinition(
                 type: 'boolean',

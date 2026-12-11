@@ -95,6 +95,7 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
         'FEATURE_AGENTS_ROUTABLE_ENABLED' => 'Changes which assistant the chat router may pick; no route of its own.',
         'FEATURE_SEARCH_AI_ENABLED' => 'Also needs a tools model, which the test stack does not bind; SearchInterpretControllerTest covers off.',
         'PLAN_LIMITS_WITHOUT_BILLING' => 'Billing is configured in the test stack, so plan limits apply either way.',
+        'COST_BUDGET_GATE_ENABLED' => 'Stops a turn only after the monthly cost budget is spent; the test stack has none spent.',
         'MEDIA_ASYNC_JOBS_ENABLED' => 'Decides whether chat media runs detached; the reply is the same.',
         'MULTITASK_ROUTING_ENABLED' => 'Chooses the turn dispatcher inside a chat turn.',
         'CONVERSATION_SUMMARY_ENABLED' => 'Background summary refresh only.',

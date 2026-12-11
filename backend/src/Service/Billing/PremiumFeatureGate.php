@@ -6,6 +6,7 @@ namespace App\Service\Billing;
 
 use App\Entity\User;
 use App\Exception\ApiKeyPlanRequiredException;
+use App\Repository\ConfigRepository;
 use App\Security\AccountAccess;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
@@ -32,11 +33,16 @@ final readonly class PremiumFeatureGate
     /** Plan tiers that own the paid feature set once billing is configured. */
     public const PAID_LEVELS = ['PRO', 'TEAM', 'BUSINESS', 'ADMIN'];
 
+    public const CONFIG_GROUP = 'SYSTEM_FLAGS';
+
+    public const CONFIG_KEY = 'COST_BUDGET_GATE_ENABLED';
+
     public function __construct(
         private BillingService $billingService,
         #[Autowire(env: 'default::bool:COST_BUDGET_GATE_ENABLED')]
         private bool $costBudgetGateEnabled = false,
         private ?RequestStack $requestStack = null,
+        private ?ConfigRepository $configRepository = null,
     ) {
     }
 
@@ -94,9 +100,23 @@ final readonly class PremiumFeatureGate
     /**
      * The cost budget is denominated in the plan a user pays for, so enforcing
      * it without billing would charge an install against a budget nobody sold.
+     *
+     * A saved admin row wins over the environment variable, so the switch can
+     * be changed in Configuration without a restart. With no row, the
+     * environment variable still decides.
      */
     public function isCostBudgetEnforced(): bool
     {
-        return $this->costBudgetGateEnabled && $this->billingService->isEnabled();
+        return $this->costBudgetGateOn() && $this->billingService->isEnabled();
+    }
+
+    private function costBudgetGateOn(): bool
+    {
+        $stored = $this->configRepository?->getValue(0, self::CONFIG_GROUP, self::CONFIG_KEY);
+        if (null === $stored || '' === trim($stored)) {
+            return $this->costBudgetGateEnabled;
+        }
+
+        return filter_var($stored, \FILTER_VALIDATE_BOOL);
     }
 }
