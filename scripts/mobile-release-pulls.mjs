@@ -1,4 +1,4 @@
-// Reads what maintainers decided on the pull requests of a release.
+// Reads what was decided on the pull requests of a release.
 //
 // A release aggregates every pull request merged since the previous one, and
 // the mobile route is computed from that range. Two decisions live on the pull

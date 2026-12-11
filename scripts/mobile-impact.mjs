@@ -330,7 +330,7 @@ Options:
   --files <path>         Explicit newline or git name-status file list
   --file <status:path>   Explicit changed file; may be repeated
   --label <label>        Existing label; may be repeated
-  --ota-approved <path>  Approval-required path a maintainer approved; may be repeated
+  --ota-approved <path>  Approval-required path approved for the air; may be repeated
   --ota-approved-all     Approve every approval-required path (one labeled pull request)
   --release-pull-requests
                          Read the labels of every pull request merged between
@@ -403,7 +403,7 @@ export const runCli = (arguments_) => {
     })
     labels.push(...resolved.labels)
     approvedPaths.push(...resolved.approvedPaths)
-    // Names the pull requests a maintainer has to label for the path to ship
+    // Names the pull requests that still need the label for the path to ship
     // over the air; the manifest itself only records the outcome.
     for (const { path, blockers } of resolved.unapproved) {
       process.stderr.write(`Not approved for over-the-air delivery: ${path} (${blockers.join('; ')})\n`)

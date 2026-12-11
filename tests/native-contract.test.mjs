@@ -7,7 +7,7 @@
 // `frontend/native-contract.json` is the list of that surface. This test keeps
 // the list equal to what the code uses, so a new plugin or bridge cannot enter
 // the web layer without an edit to that file. The mobile impact policy holds an
-// edit to that file back until a maintainer has approved it: the approval says
+// edit to that file back until its pull request is labeled: the approval says
 // the new call was checked to degrade on the binaries that are installed. The
 // app repository reads the same list to tell what its binary still lacks.
 
@@ -136,7 +136,7 @@ test('the contract is sorted and free of duplicates', () => {
   assert.equal(contract.schemaVersion, 1)
 })
 
-test('a change to the contract waits for a maintainer', () => {
+test('a change to the contract waits for a decision', () => {
   const change = [{ path: CONTRACT_PATH, status: 'M' }]
   const pending = classifyFiles(change, loadPolicy())
   assert.equal(pending.classification, 'store-required')

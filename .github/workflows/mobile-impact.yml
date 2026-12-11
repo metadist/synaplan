@@ -87,13 +87,26 @@ jobs:
             args+=(--ota-approved-all)
           fi
           node scripts/mobile-impact.mjs "${args[@]}"
-          jq -r --arg label "$approval_label" \
+          store_label="$(jq -r '.labels["store-required"]' .github/mobile-impact-policy.json)"
+          jq -r --arg label "$approval_label" --arg store "$store_label" \
             '"### Mobile impact: `\(.classification)`\n\n\(.reasons[0].reason)\n\nChanged files: \(.files | length)",
              ([.files[] | select(.approval == "required") | "- `\(.path)`"] |
                if length > 0
-               then "\nA maintainer decides whether these paths may ship over the air. Without the `\($label)` label on this pull request the release goes through a store review:\n\n" + join("\n")
+               then "\nThese paths need a decision on this pull request (AGENTS.md, \"Mobile delivery\"): `\($label)` if the change may ship over the air, `\($store)` if it needs a store review. Without a label the release goes through a store review:\n\n" + join("\n")
                else empty end)' \
             mobile-impact/manifest.json >> "$GITHUB_STEP_SUMMARY"
+          # A guarded path without a decision fails this check. The release
+          # would treat it as store-required anyway; the red check is there so
+          # that a forgotten label is seen on the pull request and not found
+          # when the release is published.
+          if jq -e '[.files[] | select(.approval == "required")] | length > 0' mobile-impact/manifest.json > /dev/null &&
+            ! jq -e --arg label "$store_label" 'index($label) != null' <<< "$LABELS_JSON" > /dev/null; then
+            jq -r '.files[] | select(.approval == "required") | .path' mobile-impact/manifest.json |
+              while IFS= read -r path; do
+                echo "::error file=${path}::This path needs a mobile delivery decision. Add the ${approval_label} label if the change may ship over the air, or ${store_label} if it needs a store review (AGENTS.md, \"Mobile delivery\")."
+              done
+            exit 1
+          fi
 
       - name: Upload impact manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

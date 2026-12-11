@@ -33,7 +33,7 @@
   },
   "otaApprovalRequired": {
     "reason": "The change touches purchase, paywall, or sign-in transport code, or the native surface the web layer calls (frontend/native-contract.json). What such a change does decides whether it may ship over the air, and a file name cannot tell: it ships through a store review unless every pull request that changed the file carries the mobile-ota-approved label.",
-    "approvedReason": "Purchase, paywall, sign-in transport, or native-surface code changed, and every pull request that changed it carries the mobile-ota-approved label: a maintainer confirmed that the change keeps the reviewed purchase and sign-in behavior and degrades on a binary that lacks a new native call.",
+    "approvedReason": "Purchase, paywall, sign-in transport, or native-surface code changed, and every pull request that changed it carries the mobile-ota-approved label: its author checked, and its reviewer accepted, that the change keeps the reviewed purchase and sign-in behavior and degrades on a binary that lacks a new native call.",
     "patterns": [
       "frontend/native-contract.json",
       "frontend/src/**/*Iap*",

@@ -297,10 +297,36 @@ import or `window.Synaplan*` bridge goes into
 `frontend/native-contract.json` (`tests/native-contract.test.mjs` keeps the
 list equal to the code). Guard every native call so that a binary without
 it degrades instead of breaking; the native half ships from the app
-repository. That file and the purchase, paywall, and sign-in transport
-paths (`otaApprovalRequired` in the policy) stay `store-required` until a
-maintainer puts the `mobile-ota-approved` label on every pull request that
-changed them. Do not set that label yourself.
+repository.
+
+### Mobile delivery
+
+Some paths need a decision, because what the change does matters and a
+file name cannot tell: purchase and paywall code, sign-in transport, and
+`frontend/native-contract.json` (`otaApprovalRequired` in the policy). The
+`Mobile Impact` check is red on a pull request that changes one of them
+without a label. List them before the pull request is opened:
+
+`node scripts/mobile-impact.mjs --base origin/main --head HEAD --output /tmp/mobile-impact.json`
+
+A file with `"approval": "required"` in that output needs the decision.
+Read your own diff of those files, then set exactly one label with
+`gh pr edit --add-label`, and give the reason under a "Mobile delivery"
+heading in the pull request body.
+
+- `mobile-impact:store-required` when the change does any of these: adds
+  or changes a price, plan, unlock, entitlement check, or restore flow;
+  shows a checkout, an external payment link, or pricing in the native
+  app; changes how a token is obtained, stored, or sent; adds a native
+  call that throws or leaves a dead control on a binary without it.
+- `mobile-ota-approved` when it does none of these, such as copy, layout,
+  a refactor without a change in behavior, or a guarded native call.
+
+When you cannot tell, set `mobile-impact:store-required`. Set that label
+also on a pull request outside those paths when the change alters what
+the app is for. The reviewer who merges checks the label like the code.
+The release reads the labels from every merged pull request: one
+undecided pull request sends the whole release through a store review.
 
 ## Docs
 
