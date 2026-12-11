@@ -76,6 +76,18 @@ final class ApprovalPolicyTest extends TestCase
         $this->assertSame(PolicyOutcome::Approve, $policy->decide($write, 1, PolicyContext::Interactive));
     }
 
+    public function testAPublicLinkAsksEvenWhenItWasAlwaysAllowed(): void
+    {
+        $config = $this->createMock(ToolsConfig::class);
+        $config->method('defaultOutcome')->willReturn(PolicyOutcome::Approve);
+        $config->method('alwaysAllowTools')->willReturn(['skill:share_link', 'skill:email_me']);
+        $policy = new ApprovalPolicy($config, new NullGroupPolicyProvider(), $this->assistant());
+        $link = new ToolDescriptor('skill:share_link', 'Public link', '', [], SideEffect::Write, ToolSource::Skill, 1);
+        $mail = new ToolDescriptor('skill:email_me', 'Mail', '', [], SideEffect::Write, ToolSource::Skill, 1);
+        $this->assertSame(PolicyOutcome::Approve, $policy->decide($link, 1, PolicyContext::Interactive, null, false, 'chat_run'));
+        $this->assertSame(PolicyOutcome::Auto, $policy->decide($mail, 1, PolicyContext::Interactive, null, false, 'chat_run'));
+    }
+
     public function testNodeOverrideBlockBeatsAllowUnattended(): void
     {
         $policy = $this->policy();

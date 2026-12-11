@@ -331,7 +331,7 @@ class AudioTranscriptionController extends AbstractController
         tags: ['Audio Transcription']
     )]
     #[OA\Response(response: 200, description: 'Transcription')]
-    #[OA\Response(response: 400, description: 'No audio, bad language code, or prompt over 4000 characters')]
+    #[OA\Response(response: 400, description: 'No audio, bad language code, prompt over 4000 characters, or a response_format other than json, text or verbose_json')]
     #[OA\Response(response: 413, description: 'Audio over 25 MB (`file_too_large`)')]
     public function transcribe(Request $request, #[CurrentUser] ?User $user): Response
     {
@@ -343,6 +343,7 @@ class AudioTranscriptionController extends AbstractController
         try {
             $options = $this->oneShotOptions($request);
             SttRequestLimits::checkOptions($options);
+            SttRequestLimits::checkResponseFormat($this->requestValue($request, 'response_format'));
             $tempFile = $this->persistUploadedAudio($request);
             $result = $this->sttSessionService->transcribeFile(
                 $user,

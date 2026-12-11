@@ -488,6 +488,29 @@
       "done": "“{file}”, Notion’daki “{page}” sayfasına eklendi. Dosya burada da duruyor.",
       "open": "Notion’da aç",
       "failed": "Dosya Notion’a eklenmedi. Hiçbir şey değişmedi. Tekrar dene."
+    },
+    "share": {
+      "action": "Bağlantıyla paylaş",
+      "title": "\"{name}\" paylaş",
+      "hint": "Bağlantıya sahip olan herkes, bağlantının süresi dolana veya sen iptal edene kadar bu dosyayı oturum açmadan indirebilir.",
+      "loading": "Yükleniyor…",
+      "loadFailed": "Bağlantı yüklenemedi. Kapatıp tekrar dene.",
+      "activeLabel": "Herkese açık bağlantı",
+      "copy": "Bağlantıyı kopyala",
+      "copied": "Bağlantı kopyalandı",
+      "copyFailed": "Bağlantı kopyalanamadı. Seçip kendin kopyala.",
+      "validUntil": "{date} tarihine kadar geçerli.",
+      "noEnd": "Sen iptal edene kadar geçerli.",
+      "revoke": "Bağlantıyı iptal et",
+      "revokeTitle": "Bağlantı iptal edilsin mi?",
+      "revokeMessage": "Bundan sonra kimse \"{name}\" bağlantısını açamaz. İstediğin zaman yenisini oluşturabilirsin.",
+      "revoked": "Bağlantı iptal edildi",
+      "revokeFailed": "Bağlantı iptal edilemedi. Tekrar dene.",
+      "validFor": "Bağlantı geçerlilik süresi",
+      "days": "{count} gün | {count} gün",
+      "create": "Bağlantı oluştur",
+      "created": "Bağlantı oluşturuldu",
+      "createFailed": "Bağlantı oluşturulamadı. Tekrar dene."
     }
   },
   "vectorStorage": {

@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service;
 
 use App\Entity\User;
 use App\Exception\ApiKeyPlanRequiredException;
+use App\Repository\ConfigRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Billing\StripePriceMap;
@@ -72,6 +73,19 @@ final class PremiumFeatureGateTest extends TestCase
         self::assertFalse($this->gate(billingEnabled: false, gateFlag: true)->isCostBudgetEnforced());
     }
 
+    public function testSavedConfigReplacesTheEnvironmentFlag(): void
+    {
+        self::assertTrue($this->gate(billingEnabled: true, gateFlag: false, consultConfig: true, stored: 'true')->isCostBudgetEnforced());
+        self::assertFalse($this->gate(billingEnabled: true, gateFlag: true, consultConfig: true, stored: 'false')->isCostBudgetEnforced());
+        self::assertFalse($this->gate(billingEnabled: false, gateFlag: false, consultConfig: true, stored: 'true')->isCostBudgetEnforced());
+    }
+
+    public function testMissingConfigRowKeepsTheEnvironmentFlag(): void
+    {
+        self::assertTrue($this->gate(billingEnabled: true, gateFlag: true, consultConfig: true, stored: null)->isCostBudgetEnforced());
+        self::assertFalse($this->gate(billingEnabled: true, gateFlag: false, consultConfig: true, stored: '')->isCostBudgetEnforced());
+    }
+
     public function testAnAdministratorsSessionDoesNotEndSomeoneElsesAccount(): void
     {
         $target = $this->user('PRO');
@@ -115,13 +129,25 @@ final class PremiumFeatureGateTest extends TestCase
         self::assertFalse($gate->isPaidLevel('new'));
     }
 
-    private function gate(bool $billingEnabled, bool $gateFlag = false): PremiumFeatureGate
-    {
+    private function gate(
+        bool $billingEnabled,
+        bool $gateFlag = false,
+        bool $consultConfig = false,
+        ?string $stored = null,
+    ): PremiumFeatureGate {
+        $config = null;
+        if ($consultConfig) {
+            $config = $this->createStub(ConfigRepository::class);
+            $config->method('getValue')->willReturn($stored);
+        }
+
         return new PremiumFeatureGate(
             $billingEnabled
                 ? new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro']))
                 : new BillingService('', new StripePriceMap([])),
             $gateFlag,
+            null,
+            $config,
         );
     }
 

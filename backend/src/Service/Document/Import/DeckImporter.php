@@ -36,11 +36,12 @@ final class DeckImporter
             if (false === $xml) {
                 break;
             }
-            $title = $this->firstText($xml);
             $bullets = $this->allTexts($xml);
-            if ([] !== $bullets && $bullets[0] === $title) {
-                array_shift($bullets);
+            // Our own decks number every slide after the first in a last text box.
+            if ($i > 1 && \count($bullets) > 1 && (string) $i === $bullets[\count($bullets) - 1]) {
+                array_pop($bullets);
             }
+            $title = (string) array_shift($bullets);
             $slides[] = [
                 'title' => $title,
                 'bullets' => $bullets,
@@ -56,24 +57,19 @@ final class DeckImporter
         ];
     }
 
-    private function firstText(string $xml): string
-    {
-        if (preg_match('/<a:t[^>]*>([^<]+)<\/a:t>/', $xml, $m)) {
-            return html_entity_decode($m[1], ENT_QUOTES | ENT_XML1);
-        }
-
-        return '';
-    }
-
     /**
      * @return list<string>
      */
     private function allTexts(string $xml): array
     {
-        preg_match_all('/<a:t[^>]*>([^<]+)<\/a:t>/', $xml, $matches);
+        // A run holds its text plainly or, in a deck this app wrote, as CDATA.
+        preg_match_all('/<a:t[^>]*>(?:<!\[CDATA\[(.*?)\]\]>|([^<]+))<\/a:t>/s', $xml, $matches, PREG_SET_ORDER);
         $out = [];
-        foreach ($matches[1] as $text) {
-            $out[] = html_entity_decode($text, ENT_QUOTES | ENT_XML1);
+        foreach ($matches as $match) {
+            $text = '' !== $match[1] ? $match[1] : html_entity_decode($match[2] ?? '', ENT_QUOTES | ENT_XML1);
+            if ('' !== trim($text)) {
+                $out[] = $text;
+            }
         }
 
         return $out;

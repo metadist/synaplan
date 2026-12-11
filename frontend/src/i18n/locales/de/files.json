@@ -447,6 +447,29 @@
       "done": "„{file}“ wurde zu „{page}“ in Notion hinzugefügt. Die Datei bleibt auch hier.",
       "open": "In Notion öffnen",
       "failed": "Die Datei wurde nicht zu Notion hinzugefügt. Es wurde nichts geändert. Versuch es noch einmal."
+    },
+    "share": {
+      "action": "Per Link teilen",
+      "title": "„{name}“ teilen",
+      "hint": "Wer den Link hat, kann die Datei ohne Anmeldung herunterladen, bis der Link abläuft oder du ihn widerrufst.",
+      "loading": "Wird geladen …",
+      "loadFailed": "Der Link konnte nicht geladen werden. Schließe den Dialog und versuche es erneut.",
+      "activeLabel": "Öffentlicher Link",
+      "copy": "Link kopieren",
+      "copied": "Link kopiert",
+      "copyFailed": "Der Link konnte nicht kopiert werden. Markiere ihn und kopiere ihn selbst.",
+      "validUntil": "Gültig bis {date}.",
+      "noEnd": "Gültig, bis du ihn widerrufst.",
+      "revoke": "Link widerrufen",
+      "revokeTitle": "Link widerrufen?",
+      "revokeMessage": "Danach kann niemand mehr den Link zu „{name}“ öffnen. Einen neuen kannst du jederzeit erstellen.",
+      "revoked": "Link widerrufen",
+      "revokeFailed": "Der Link konnte nicht widerrufen werden. Versuche es erneut.",
+      "validFor": "Link gilt für",
+      "days": "{count} Tag | {count} Tage",
+      "create": "Link erstellen",
+      "created": "Link erstellt",
+      "createFailed": "Der Link konnte nicht erstellt werden. Versuche es erneut."
     }
   },
   "vectorStorage": {

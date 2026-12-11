@@ -1694,6 +1694,12 @@ services:
             $uploadDir: '%kernel.project_dir%/var/uploads'
             $officeCombineMaxFiles: '%env(int:OFFICE_COMBINE_MAX_FILES)%'
 
+    App\Service\File\FilePublicLinks:
+        arguments:
+            # The address people open: the worker's APP_URL is internal.
+            $frontendUrl: '%env(FRONTEND_URL)%'
+            $appUrl: '%env(APP_URL)%'
+
     App\Service\File\FileStorageService:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'

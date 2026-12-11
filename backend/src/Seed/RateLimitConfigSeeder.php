@@ -40,6 +40,9 @@ final readonly class RateLimitConfigSeeder implements SeederInterface
         // System flags
         ['ownerId' => 0, 'group' => 'SYSTEM_FLAGS', 'setting' => 'SMART_RATE_LIMITING_ENABLED', 'value' => '1'],
         ['ownerId' => 0, 'group' => 'SYSTEM_FLAGS', 'setting' => 'RATE_LIMITING_DEBUG_MODE',    'value' => '0'],
+        // Missing on existing installs, so the next seed stores it. An operator
+        // who already saved the admin switch keeps their value (insert-if-missing).
+        ['ownerId' => 0, 'group' => 'SYSTEM_FLAGS', 'setting' => 'COST_BUDGET_GATE_ENABLED', 'value' => 'true'],
 
         // ANONYMOUS (no phone verification — lifetime totals, very restricted)
         ['ownerId' => 0, 'group' => 'RATELIMITS_ANONYMOUS', 'setting' => 'MESSAGES_TOTAL',      'value' => '10'],

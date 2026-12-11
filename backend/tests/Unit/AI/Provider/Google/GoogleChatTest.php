@@ -49,6 +49,29 @@ final class GoogleChatTest extends TestCase
         self::assertSame(['thinkingBudget' => 512], $this->requests()[0]['body']['generationConfig']['thinkingConfig']);
     }
 
+    public function testStopAndSeedReachTheGenerationConfigButPenaltiesDoNot(): void
+    {
+        $chat = $this->chat([self::json(['candidates' => [['content' => ['parts' => [['text' => 'Ok.']]], 'finishReason' => 'STOP']]])]);
+
+        $chat->chat([['role' => 'user', 'content' => 'Hi']], ['model' => 'gemini-2.5-flash', 'stop' => ['END'], 'seed' => 7, 'presence_penalty' => 0.5, 'frequency_penalty' => 0.5]);
+
+        $config = $this->requests()[0]['body']['generationConfig'];
+        self::assertSame([['END'], 7], [$config['stopSequences'], $config['seed']]);
+        self::assertArrayNotHasKey('presencePenalty', $config);
+        self::assertArrayNotHasKey('frequencyPenalty', $config);
+    }
+
+    public function testArgonKeepsStopSequencesButDropsTheSeed(): void
+    {
+        $chat = $this->chat([self::json(['candidates' => [['content' => ['parts' => [['text' => 'Ok.']]], 'finishReason' => 'STOP']]])]);
+
+        $chat->chat([['role' => 'user', 'content' => 'Hi']], ['model' => 'gemini-4-argon', 'stop' => ['END'], 'seed' => 7]);
+
+        $config = $this->requests()[0]['body']['generationConfig'];
+        self::assertSame(['END'], $config['stopSequences']);
+        self::assertArrayNotHasKey('seed', $config);
+    }
+
     public function testArgonDropsSamplingAndBillsThinkingTokens(): void
     {
         $chat = $this->chat([self::json([

@@ -391,6 +391,23 @@
       "cancelButton": "Annuler",
       "deleting": "Suppression…"
     },
+    "alwaysAllowed": {
+      "title": "Toujours autorisé",
+      "description": "Ces actions s’exécutent sans vous demander, car vous avez choisi « Toujours autoriser ». Retirez-en une et elle redemandera la prochaine fois.",
+      "empty": "Rien n’est toujours autorisé. Chaque action qui envoie ou enregistre quelque chose vous demande d’abord.",
+      "inChats": "Dans vos chats",
+      "inAgent": "Agent {name}",
+      "askAgain": "Redemander",
+      "askAgainFor": "Redemander avant : {action}",
+      "revoked": "C’est fait. Cette action vous redemande d’abord.",
+      "revokeFailed": "Cela n’a pas fonctionné. L’action reste toujours autorisée.",
+      "tool": {
+        "save_to_folder": "Enregistrer des fichiers dans votre dossier connecté",
+        "calendar_event": "Ajouter des entrées à votre agenda connecté",
+        "email_me": "Envoyer des e-mails pour vous, à n’importe quelle adresse",
+        "send_to_platform": "Envoyer des fichiers vers votre cloud lié"
+      }
+    },
     "privacyNotice": "Toutes les données sont stockées de façon sécurisée et utilisées uniquement à des fins de facturation conformément au droit allemand (DSGVO).",
     "loading": "Chargement du profil.",
     "loadFailed": "Le profil n'a pas pu être chargé. Rien n'a été modifié.",

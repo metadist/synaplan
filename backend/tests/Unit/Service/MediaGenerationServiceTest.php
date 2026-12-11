@@ -568,6 +568,15 @@ class MediaGenerationServiceTest extends TestCase
         $this->service->generate($this->createUser(), 'a lighthouse', 'image', 29);
     }
 
+    public function testAPromptOverTheCapIsRefusedBeforeAnyProviderCall(): void
+    {
+        $this->aiFacade->expects(self::never())->method('generateImage');
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('longer than 32000');
+
+        $this->service->generate($this->createUser(), str_repeat('a', MediaGenerationService::MAX_PROMPT_CHARS + 1), 'image');
+    }
+
     public function testEmptyPromptThrowsInvalidArgument(): void
     {
         $this->expectException(\InvalidArgumentException::class);

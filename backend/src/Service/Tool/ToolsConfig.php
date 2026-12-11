@@ -167,6 +167,48 @@ final readonly class ToolsConfig
         );
     }
 
+    /**
+     * What this person allowed for good, by the key it was allowed under.
+     * Their own row only: a default never counts as their choice.
+     *
+     * @return array<string, list<string>>
+     */
+    public function alwaysAllowed(int $userId): array
+    {
+        $decoded = json_decode($this->configRepository->getValue($userId, self::CONFIG_GROUP, self::KEY_USER_OVERRIDES) ?? '{}', true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+        $allowed = [];
+        foreach ($decoded as $key => $list) {
+            $tools = is_array($list) ? array_values(array_filter($list, static fn ($item): bool => is_string($item) && '' !== $item)) : [];
+            if (is_string($key) && '' !== $key && [] !== $tools) {
+                $allowed[$key] = $tools;
+            }
+        }
+
+        return $allowed;
+    }
+
+    /** Takes one "always allow" back: the tool asks again from its next call on. */
+    public function removeAlwaysAllow(int $userId, string $assistantKey, string $toolName): void
+    {
+        $allowed = $this->alwaysAllowed($userId);
+        if (!in_array($toolName, $allowed[$assistantKey] ?? [], true)) {
+            return;
+        }
+        $allowed[$assistantKey] = array_values(array_filter($allowed[$assistantKey], static fn (string $tool): bool => $tool !== $toolName));
+        if ([] === $allowed[$assistantKey]) {
+            unset($allowed[$assistantKey]);
+        }
+        $this->configRepository->setValue(
+            $userId,
+            self::CONFIG_GROUP,
+            self::KEY_USER_OVERRIDES,
+            json_encode((object) $allowed, \JSON_THROW_ON_ERROR),
+        );
+    }
+
     public function setNotifyMode(int $userId, string $mode): void
     {
         $value = self::NOTIFY_DIGEST === $mode ? self::NOTIFY_DIGEST : self::NOTIFY_INSTANT;
