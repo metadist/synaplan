@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Migration;
 
+use App\Seed\RateLimitConfigSeeder;
 use App\Seed\SubscriptionPlanSeeder;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
@@ -27,6 +28,12 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class LegacyProRenameMigrationTest extends KernelTestCase
 {
     private const CUSTOM_HOURLY_LIMIT = '777';
+
+    /** The limit of Pro that no code reads. Neither the migration nor the seeder copies it. */
+    private const UNREAD_LIMIT = 'FILE_UPLOADS_MONTHLY';
+
+    /** The limit groups that start from the limits of Pro. */
+    private const NEW_GROUPS = ['RATELIMITS_LPRO', 'RATELIMITS_EDU', 'RATELIMITS_CORE'];
 
     private Connection $connection;
 
@@ -129,21 +136,55 @@ final class LegacyProRenameMigrationTest extends KernelTestCase
         self::assertCount(6, $plans, 'The seeder adds no row to a migrated install');
     }
 
+    /**
+     * Every limit of Pro reaches the three new groups but the one no code
+     * reads: an upload counts against FILE_ANALYSIS, so a FILE_UPLOADS limit
+     * limits nothing and a new group does not start with it.
+     */
     public function testTheProLimitsAreCopiedToTheNewGroupsWhereTheyAreMissing(): void
     {
         $pro = $this->limits('RATELIMITS_PRO');
         self::assertSame(self::CUSTOM_HOURLY_LIMIT, $pro['MESSAGES_HOURLY']);
+        self::assertArrayHasKey(self::UNREAD_LIMIT, $pro, 'The fixture holds the limit that is not copied');
+        $copied = array_diff_key($pro, [self::UNREAD_LIMIT => true]);
 
         $this->runMigration();
 
         self::assertSame($pro, $this->limits('RATELIMITS_PRO'), 'The group of the new PRO keeps its rows');
-        self::assertSame($pro, $this->limits('RATELIMITS_LPRO'));
-        self::assertSame($pro, $this->limits('RATELIMITS_CORE'));
+        self::assertSame($copied, $this->limits('RATELIMITS_LPRO'));
+        self::assertSame($copied, $this->limits('RATELIMITS_CORE'));
         self::assertSame(
-            array_replace($pro, ['MESSAGES_HOURLY' => '5']),
+            array_replace($copied, ['MESSAGES_HOURLY' => '5']),
             $this->limits('RATELIMITS_EDU'),
             'A value that is already stored for a new group is kept',
         );
+    }
+
+    /**
+     * The seeder runs after the migration at every start. It copies the
+     * defaults of PRO to a group it finds empty, and it leaves the same
+     * limit out.
+     */
+    public function testNeitherTheMigrationNorTheSeederWritesTheLimitNoCodeReads(): void
+    {
+        $seeder = self::getContainer()->get(RateLimitConfigSeeder::class);
+
+        $this->runMigration();
+        $seeder->seed();
+
+        foreach (self::NEW_GROUPS as $group) {
+            self::assertArrayNotHasKey(self::UNREAD_LIMIT, $this->limits($group), $group.' after the migration and the seeder');
+        }
+
+        // The seeder alone, as on an install that starts with this release.
+        $this->connection->executeStatement("DELETE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP IN ('RATELIMITS_LPRO', 'RATELIMITS_EDU', 'RATELIMITS_CORE')");
+        $seeder->seed();
+
+        foreach (self::NEW_GROUPS as $group) {
+            $limits = $this->limits($group);
+            self::assertArrayNotHasKey(self::UNREAD_LIMIT, $limits, $group.' from the seeder alone');
+            self::assertSame('5000', $limits['MESSAGES_MONTHLY'], $group.' starts from the defaults of PRO');
+        }
     }
 
     public function testHistoryIsNotTouched(): void
@@ -274,6 +315,12 @@ final class LegacyProRenameMigrationTest extends KernelTestCase
             ['value' => self::CUSTOM_HOURLY_LIMIT],
         );
         $this->connection->insert('BCONFIG', ['BOWNERID' => 0, 'BGROUP' => 'RATELIMITS_EDU', 'BSETTING' => 'MESSAGES_HOURLY', 'BVALUE' => '5']);
+        // Pro holds the upload limit that no code reads, as every install of before does.
+        $this->connection->executeStatement(
+            "INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE) VALUES (0, 'RATELIMITS_PRO', :setting, '200')
+             ON DUPLICATE KEY UPDATE BVALUE = BVALUE",
+            ['setting' => self::UNREAD_LIMIT],
+        );
     }
 
     private function insertPlan(string $name, string $level, string $price, string $yearly, string $budget, string $budgetYearly, int $active): void

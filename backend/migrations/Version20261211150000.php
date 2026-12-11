@@ -49,6 +49,15 @@ final class Version20261211150000 extends AbstractMigration
      */
     private const GROUPS_FROM_PRO = ['RATELIMITS_LPRO', 'RATELIMITS_EDU', 'RATELIMITS_CORE'];
 
+    /**
+     * The one limit of Pro that is not copied. No code reads it: an upload
+     * counts against FILE_ANALYSIS. A new group does not start with a limit
+     * that limits nothing. The same setting as
+     * {@see \App\Seed\RateLimitConfigSeeder::NOT_COPIED}, written out here
+     * so a later change of the seeder cannot change what this migration did.
+     */
+    private const NOT_COPIED = 'FILE_UPLOADS_MONTHLY';
+
     public function getDescription(): string
     {
         return 'Rename the Pro plan to Legacy Pro (LPRO) and add the plan rows of EDU, CORE and PRO';
@@ -84,8 +93,9 @@ final class Version20261211150000 extends AbstractMigration
         foreach (self::GROUPS_FROM_PRO as $group) {
             $this->addSql(
                 "INSERT IGNORE INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE)
-                 SELECT 0, :group, BSETTING, BVALUE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = 'RATELIMITS_PRO'",
-                ['group' => $group],
+                 SELECT 0, :group, BSETTING, BVALUE FROM BCONFIG
+                 WHERE BOWNERID = 0 AND BGROUP = 'RATELIMITS_PRO' AND BSETTING <> :not_copied",
+                ['group' => $group, 'not_copied' => self::NOT_COPIED],
             );
         }
     }
