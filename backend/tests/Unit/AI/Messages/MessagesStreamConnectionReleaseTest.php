@@ -59,6 +59,7 @@ final class MessagesStreamConnectionReleaseTest extends TestCase
         $user = $this->user();
         $toolWrites = 0;
         $rateLimits = $this->createStub(RateLimitService::class);
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'limit' => 100]);
         $rateLimits->method('recordUsage')->willReturnCallback(function (User $user, string $action) use (&$toolWrites): RecordedUsage {
             if ('TOOLS' === $action) {
@@ -117,6 +118,8 @@ final class MessagesStreamConnectionReleaseTest extends TestCase
         );
 
         $rateLimits = $this->createStub(RateLimitService::class);
+
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('recordUsage')->willReturn(new RecordedUsage('0', '0', 0, 0, 0));
 
         $this->gateway($translator, $this->toolLoop($rateLimits), $rateLimits, $this->pipeline($this->connection(2)))
@@ -139,6 +142,8 @@ final class MessagesStreamConnectionReleaseTest extends TestCase
         ]);
 
         $rateLimits = $this->createStub(RateLimitService::class);
+
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('recordUsage')->willReturn(new RecordedUsage('0', '0', 0, 0, 0));
 
         $this->gateway($translator, $this->toolLoop($rateLimits), $rateLimits, $this->pipeline($this->connection(0)))
@@ -160,6 +165,8 @@ final class MessagesStreamConnectionReleaseTest extends TestCase
         );
 
         $rateLimits = $this->createStub(RateLimitService::class);
+
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('recordUsage')->willReturn(new RecordedUsage('0', '0', 0, 0, 0));
 
         $this->gateway($translator, $this->toolLoop($rateLimits), $rateLimits, $this->pipeline($this->connection(0, inTransaction: true)))

@@ -16,7 +16,9 @@ use App\Service\RateLimitService;
 use App\Service\Tool\Execution\ToolInvoker;
 use App\Service\Tool\Execution\ToolInvokerSlot;
 use App\Service\Tool\Loop\AgentToolLoop;
+use App\Service\Tool\Loop\SpendGuard;
 use App\Service\Tool\Loop\ToolLoopLimits;
+use App\Service\Tool\Loop\ToolLoopStop;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Service\Attribute\Required;
 
@@ -59,7 +61,7 @@ final readonly class GatewayToolLoop
         McpToolCatalogAdapter $catalogAdapter,
         GatewayOwnedDeps $deps,
         private MessagesGatewayConfig $config,
-        RateLimitService $rateLimitService,
+        private RateLimitService $rateLimitService,
         LoggerInterface $logger,
         private AgentToolLoop $loop = new AgentToolLoop(),
     ) {
@@ -178,9 +180,14 @@ final readonly class GatewayToolLoop
             new WebFetchBudget($this->config->webFetchMaxPerTurn($user->getId())),
             MessagesToolTurn::assistantFrom($translatorContext),
         );
-        $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter);
+        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter, new SpendGuard($this->rateLimitService, $user))->stop;
 
-        return $adapter->result();
+        $result = $adapter->result();
+        if (ToolLoopStop::Budget === $stop && $result['status'] < 400 && \is_array($result['body'])) {
+            $result['body'] = self::budgetStopBody($result['body'], array_keys($snapshot['dispatch']));
+        }
+
+        return $result;
     }
 
     /**
@@ -220,8 +227,35 @@ final readonly class GatewayToolLoop
             new WebFetchBudget($this->config->webFetchMaxPerTurn($user->getId())),
             MessagesToolTurn::assistantFrom($translatorContext),
         );
-        $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter);
+        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter, new SpendGuard($this->rateLimitService, $user))->stop;
+        if (ToolLoopStop::Budget === $stop) {
+            $adapter->explain(SpendGuard::BUDGET_NOTE);
+        }
 
         return $adapter->usage();
+    }
+
+    /**
+     * The last turn of a run the budget ended asked for Synaplan's own tools,
+     * which will not run now and which the client cannot run: drop them and
+     * say why, so the client gets a finished answer.
+     *
+     * @param array<string, mixed> $body
+     * @param list<string>         $owned dispatch names of Synaplan's tools
+     *
+     * @return array<string, mixed>
+     */
+    private static function budgetStopBody(array $body, array $owned): array
+    {
+        $content = \is_array($body['content'] ?? null) ? $body['content'] : [];
+        $content = array_values(array_filter(
+            $content,
+            static fn (mixed $block): bool => !\is_array($block) || 'tool_use' !== ($block['type'] ?? null) || !\in_array($block['name'] ?? null, $owned, true),
+        ));
+        $content[] = ['type' => 'text', 'text' => SpendGuard::BUDGET_NOTE];
+        $body['content'] = $content;
+        $body['stop_reason'] = 'end_turn';
+
+        return $body;
     }
 }

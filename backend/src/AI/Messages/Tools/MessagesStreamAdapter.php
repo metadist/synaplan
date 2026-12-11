@@ -119,6 +119,14 @@ final class MessagesStreamAdapter implements ToolLoopAdapter
     }
 
     /**
+     * Tell the person why the run ended, before the stream closes.
+     */
+    public function explain(string $text): void
+    {
+        $this->emitter->emitAssistantText($text);
+    }
+
+    /**
      * The usage of the run. A run a limit ended closes the stream here.
      */
     public function usage(): MessagesUsage

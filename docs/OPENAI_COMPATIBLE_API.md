@@ -508,7 +508,7 @@ Errors follow the OpenAI error format:
 | 403 | The key's scopes do not reach the route, or the model is not in the group's allowed-models list (`model_not_allowed`) |
 | 404 | Model or session not found (`model_not_found` for an unknown model or one of another kind) |
 | 409 | Transcription session is closed |
-| 429 | Rate limit reached (`rate_limit_exceeded`), or the account's monthly budget is used up (`insufficient_quota`) |
+| 429 | Rate limit reached (`rate_limit_exceeded`), too many requests of the account running at once (`too_many_concurrent_requests`), or the account's monthly budget is used up (`insufficient_quota`) |
 | 500 | Server error |
 
 Every route that spends money checks both before it calls a provider:
@@ -523,6 +523,21 @@ limit frees a slot again. A lifetime limit never frees one, so it has no
 `Retry-After`. Wait that long before you retry. An `insufficient_quota`
 answer does not clear by waiting a few seconds: the budget renews with the
 next billing period or a top-up.
+
+At most 4 paid requests of one account run at the same time: chat,
+`/v1/messages`, embeddings, images, transcription (one-shot and session
+commits), `/v1/audio/speech`, and `/v1/media/generate`. The fifth gets 429
+`too_many_concurrent_requests` with `Retry-After: 1` (on `/v1/messages`
+as an Anthropic `rate_limit_error`). A slot frees as soon as a request
+ends, so retry after a second. The model list, token counting, and
+session audio uploads take no slot.
+
+A tool loop checks the budget again before every further round. When the
+budget runs out between rounds, the loop stops: you get the answer so far
+with a closing note that the budget is used up, `finish_reason: "stop"`
+(`stop_reason: "end_turn"` on `/v1/messages`), and no tool call of
+Synaplan's own. The round already taken is still charged. When the client
+closes the connection, no further round starts.
 
 ## Compatibility Notes
 

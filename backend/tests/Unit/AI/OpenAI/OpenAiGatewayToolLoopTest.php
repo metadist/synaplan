@@ -19,6 +19,7 @@ use App\Service\Mcp\McpToolRegistry;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
 use App\Service\Tool\Execution\ToolLimits;
+use App\Service\Tool\Loop\SpendGuard;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -70,6 +71,7 @@ final class OpenAiGatewayToolLoopTest extends TestCase
         ]);
         $rate = $this->createMock(RateLimitService::class);
         $rate->expects(self::never())->method('checkLimit');
+        $rate->method('checkCostBudget')->willReturn(['allowed' => true]);
 
         $loop = $this->loop($search, mcpEnabled: false, rateLimits: $rate);
         $result = $loop->complete(
@@ -96,6 +98,7 @@ final class OpenAiGatewayToolLoopTest extends TestCase
         ))->declaration());
         $search->expects(self::never())->method('execute');
         $rate = $this->createMock(RateLimitService::class);
+        $rate->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rate->expects(self::once())
             ->method('checkLimit')
             ->with(self::isInstanceOf(User::class), 'MESSAGES')
@@ -555,6 +558,54 @@ final class OpenAiGatewayToolLoopTest extends TestCase
         self::assertSame('stop', $result['finish_reason'] ?? 'stop');
     }
 
+    public function testABudgetUsedUpAfterTheFirstRoundStopsTheLoopBeforeTheNextPaidCall(): void
+    {
+        $calls = 0;
+        $facade = $this->facade($calls);
+        $rate = $this->createMock(RateLimitService::class);
+        $rate->method('checkLimit')->willReturn(['allowed' => true]);
+        $rate->expects(self::once())->method('checkCostBudget')->willReturn(['allowed' => false]);
+
+        $result = $this->loop($this->searchReturning('Berlin is 18C'), mcpEnabled: false, facade: $facade, rateLimits: $rate)->complete(
+            $this->user(),
+            [['role' => 'user', 'content' => 'TOOLTEST:web_search:{"query":"berlin weather"}']],
+            ['model' => 'test-model', 'provider' => 'test', ...self::OPT_IN],
+        );
+
+        self::assertSame(['[web_search:x]', SpendGuard::BUDGET_NOTE], $result['loop_notes']);
+        self::assertSame(1, $calls, 'No model round may be paid after the budget ran out.');
+        self::assertArrayNotHasKey('tool_calls', $result, 'A server tool call must not reach the client as its own.');
+        self::assertSame('stop', $result['finish_reason']);
+        self::assertStringEndsWith(SpendGuard::BUDGET_NOTE, $result['content']);
+    }
+
+    public function testAStreamEndsWithStopWhenTheBudgetRunsOutBetweenRounds(): void
+    {
+        $calls = 0;
+        $facade = $this->facade($calls);
+        $rate = $this->createMock(RateLimitService::class);
+        $rate->method('checkLimit')->willReturn(['allowed' => true]);
+        $rate->method('checkCostBudget')->willReturn(['allowed' => false]);
+        $emitted = [];
+
+        $meta = $this->loop($this->searchReturning('x'), mcpEnabled: false, facade: $facade, rateLimits: $rate)->stream(
+            $this->user(),
+            [['role' => 'user', 'content' => 'TOOLTEST:web_search:{"query":"q"}']],
+            static function ($chunk) use (&$emitted): void {
+                $emitted[] = $chunk;
+            },
+            ['model' => 'test-model', 'provider' => 'test', ...self::OPT_IN],
+        );
+
+        self::assertSame(1, $calls, 'No model round may be paid after the budget ran out.');
+        self::assertSame(['type' => 'finish', 'finish_reason' => 'stop'], end($emitted));
+        self::assertContains(SpendGuard::BUDGET_NOTE, $emitted, 'The person must read why the answer stopped.');
+        self::assertContains(SpendGuard::BUDGET_NOTE, $meta['loop_notes']);
+        foreach ($emitted as $chunk) {
+            self::assertFalse(is_array($chunk) && 'tool_call_delta' === ($chunk['type'] ?? null), 'No server tool call may be streamed.');
+        }
+    }
+
     private function loop(
         WebSearchTool $search,
         bool $mcpEnabled,
@@ -588,11 +639,12 @@ final class OpenAiGatewayToolLoopTest extends TestCase
         );
     }
 
-    private function facade(): AiFacade
+    private function facade(int &$calls = 0): AiFacade
     {
         $provider = new TestProvider();
         $facade = $this->createMock(AiFacade::class);
-        $shape = static function (array $messages, array $options) use ($provider): array {
+        $shape = static function (array $messages, array $options) use ($provider, &$calls): array {
+            ++$calls;
             $result = $provider->chat($messages, $options);
             $out = [
                 'content' => $result['content'],
@@ -663,6 +715,7 @@ final class OpenAiGatewayToolLoopTest extends TestCase
     {
         $rate = $this->createMock(RateLimitService::class);
         $rate->method('checkLimit')->willReturn(['allowed' => true]);
+        $rate->method('checkCostBudget')->willReturn(['allowed' => true]);
 
         return $rate;
     }

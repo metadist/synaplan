@@ -314,6 +314,7 @@ final class GatewayActivityStreamTest extends TestCase
     public function testACallThatBreaksIsClosedBeforeTheTurnFails(): void
     {
         $rateLimits = $this->createStub(RateLimitService::class);
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willThrowException(new \RuntimeException('the limit store is down'));
         $loop = new GatewayToolLoop(
             new McpToolCatalogAdapter($this->createStub(McpToolRegistry::class)),
@@ -445,6 +446,7 @@ final class GatewayActivityStreamTest extends TestCase
         ?ToolExecutionGate $gate = null,
     ): GatewayToolLoop {
         $rateLimits = $this->createStub(RateLimitService::class);
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => $allowed, 'remaining' => 10, 'limit' => 100]);
 
         return new GatewayToolLoop(

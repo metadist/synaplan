@@ -114,6 +114,7 @@ final class MessagesGatewayActivityTest extends TestCase
     private function gateway(AnthropicPassthroughTranslator $translator): MessagesGateway
     {
         $rateLimits = $this->createStub(RateLimitService::class);
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'limit' => 100]);
         $rateLimits->method('recordUsage')->willReturn(new RecordedUsage('0', '0', 0, 0, 0));
 

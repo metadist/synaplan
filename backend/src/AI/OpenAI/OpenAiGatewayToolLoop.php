@@ -31,6 +31,7 @@ use App\Service\Tool\Execution\ToolLimits;
 use App\Service\Tool\Execution\ToolOutcomeKind;
 use App\Service\Tool\Execution\ToolUsageRecorder;
 use App\Service\Tool\Loop\AgentToolLoop;
+use App\Service\Tool\Loop\SpendGuard;
 use App\Service\Tool\Loop\ToolLoopLimits;
 use App\Service\Tool\Loop\ToolLoopStop;
 use App\Service\Tool\Policy\PolicyContext;
@@ -141,7 +142,10 @@ final readonly class OpenAiGatewayToolLoop
             $assistant,
             $demoHourlyCapWaived,
         );
-        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter)->stop;
+        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter, new SpendGuard($this->rateLimitService, $user))->stop;
+        if (ToolLoopStop::Budget === $stop) {
+            $notes[] = SpendGuard::BUDGET_NOTE;
+        }
 
         // Every exit reports the usage and the facade charge of all rounds,
         // not only of the last one.
@@ -150,6 +154,13 @@ final readonly class OpenAiGatewayToolLoop
             $last['tool_calls'] = $adapter->clientCalls();
             $last['content'] = '';
             $last['finish_reason'] = 'tool_calls';
+        } elseif (ToolLoopStop::Budget === $stop) {
+            // The last round asked for Synaplan's own tools, which will not
+            // run now and which the client cannot run: answer with why.
+            unset($last['tool_calls']);
+            $last['finish_reason'] = 'stop';
+            $content = \is_string($last['content'] ?? null) ? $last['content'] : '';
+            $last['content'] = trim($content."\n\n".SpendGuard::BUDGET_NOTE);
         }
 
         return $last;
@@ -208,13 +219,19 @@ final readonly class OpenAiGatewayToolLoop
             $assistant,
             $demoHourlyCapWaived,
         );
-        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter)->stop;
+        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter, new SpendGuard($this->rateLimitService, $user))->stop;
+        if (ToolLoopStop::Budget === $stop) {
+            $notes[] = SpendGuard::BUDGET_NOTE;
+        }
 
         $finish = $adapter->finishReason();
         if (ToolLoopStop::ClientTools === $stop) {
             $this->emitClientToolDeltas($adapter->clientCalls(), $callback);
             $finish = 'tool_calls';
         } elseif ($stop->isLimit()) {
+            if (ToolLoopStop::Budget === $stop) {
+                $callback(SpendGuard::BUDGET_NOTE);
+            }
             $finish = 'stop';
         }
         $callback(['type' => 'finish', 'finish_reason' => '' !== $finish ? $finish : 'stop']);

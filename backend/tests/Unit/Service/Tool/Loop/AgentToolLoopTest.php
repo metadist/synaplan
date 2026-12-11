@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Tool\Loop;
 
 use App\Service\Tool\Execution\ToolLimits;
 use App\Service\Tool\Loop\AgentToolLoop;
+use App\Service\Tool\Loop\ToolLoopGuard;
 use App\Service\Tool\Loop\ToolLoopLimits;
 use App\Service\Tool\Loop\ToolLoopStop;
 use App\Service\Tool\Loop\ToolLoopTurn;
@@ -51,6 +52,39 @@ final class AgentToolLoopTest extends TestCase
         self::assertSame(ToolLoopStop::Iterations, $run->stop);
         self::assertSame(0, $run->iterations);
         self::assertSame([], $adapter->turns);
+    }
+
+    public function testTheGuardIsAskedBeforeEveryRoundButTheFirstAndEndsTheRunWithItsReason(): void
+    {
+        $adapter = new ScriptedToolLoopAdapter(static fn (): ToolLoopTurn => ToolLoopTurn::run([['id' => 'c']]));
+        $guard = new class implements ToolLoopGuard {
+            /** @var list<int> */
+            public array $asked = [];
+
+            public function stopBefore(int $iteration): ?ToolLoopStop
+            {
+                $this->asked[] = $iteration;
+
+                return 2 === $iteration ? ToolLoopStop::Budget : null;
+            }
+        };
+
+        $run = (new AgentToolLoop(new MockClock()))->run(new ToolLoopLimits(10, null), $adapter, $guard);
+
+        self::assertSame(ToolLoopStop::Budget, $run->stop);
+        self::assertSame(2, $run->iterations);
+        self::assertSame([1, 2], $guard->asked);
+        self::assertSame([0, 1], $adapter->turns, 'No round may start once the guard said stop.');
+        self::assertCount(2, $adapter->executed, 'The tools of the rounds already taken still ran.');
+    }
+
+    public function testAGuardStopIsALimitTheAdapterCannotReport(): void
+    {
+        self::assertTrue(ToolLoopStop::Budget->isLimit());
+        self::assertTrue(ToolLoopStop::Disconnected->isLimit());
+
+        $this->expectException(\InvalidArgumentException::class);
+        ToolLoopTurn::stop(ToolLoopStop::Disconnected);
     }
 
     public function testStopsBeforeTheNextTurnOnceTheDeadlinePassed(): void
