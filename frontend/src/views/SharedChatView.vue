@@ -327,6 +327,13 @@
               </div>
             </div>
           </div>
+
+          <SharedAnswerPending
+            v-if="answering"
+            :brand="config.branding.name"
+            :stalled="answerStalled"
+            @check-again="checkAgain"
+          />
         </div>
 
         <!-- Footer CTA -->
@@ -390,6 +397,8 @@ import MessageCode from '../components/MessageCode.vue'
 import MessageJson from '../components/MessageJson.vue'
 import MessageText from '../components/MessageText.vue'
 import KnowledgeSources from '@/components/chat/KnowledgeSources.vue'
+import SharedAnswerPending from '@/components/chat/SharedAnswerPending.vue'
+import { useSharedAnswerPoll } from '@/composables/useSharedAnswerPoll'
 import BrandAttribution from '../components/BrandAttribution.vue'
 import { GetSharedChatRagChunkResponseSchema } from '@/generated/api-schemas'
 import type { RagSourceRef } from '@/stores/history'
@@ -450,6 +459,7 @@ interface Chat {
 
 const chat = ref<Chat | null>(null)
 const messages = ref<Message[]>([])
+const answering = ref(false)
 
 function storedPath(path: string | null | undefined): string {
   return (path ?? '')
@@ -643,6 +653,30 @@ watch([chat, messages, pageTitle, pageDescription, currentLang], () => {
   }
 })
 
+/** Loads the chat into the page; true while its answer is still being written. */
+async function readSharedChat(signal?: AbortSignal): Promise<boolean> {
+  const data = await httpClient(`/api/v1/chats/shared/${token.value}`, {
+    skipAuth: true,
+    schema: GetSharedChatResponseSchema,
+    signal,
+  })
+
+  if (!data.success) {
+    throw new Error('Chat not found or not shared')
+  }
+
+  chat.value = data.chat
+  messages.value = data.messages || []
+  answering.value = data.answering === true
+  return answering.value
+}
+
+const {
+  follow: followAnswer,
+  checkAgain,
+  stalled: answerStalled,
+} = useSharedAnswerPoll(readSharedChat)
+
 onMounted(async () => {
   // Initialize language from URL
   initLanguage()
@@ -654,17 +688,7 @@ onMounted(async () => {
   }
 
   try {
-    const data = await httpClient(`/api/v1/chats/shared/${token.value}`, {
-      skipAuth: true,
-      schema: GetSharedChatResponseSchema,
-    })
-
-    if (!data.success) {
-      throw new Error('Chat not found or not shared')
-    }
-
-    chat.value = data.chat
-    messages.value = data.messages || []
+    followAnswer(await readSharedChat())
   } catch (err) {
     console.error('Failed to load shared chat:', err)
     error.value = true

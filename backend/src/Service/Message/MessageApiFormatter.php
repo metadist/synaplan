@@ -10,6 +10,7 @@ use App\Repository\MessageRepository;
 use App\Repository\SearchResultRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\Chat\Stream\StreamMessageMeta;
+use App\Service\Chat\StuckChatReaper;
 use App\Service\File\DataUrlFixer;
 use App\Service\Project\File\ProjectChatFullNotice;
 
@@ -50,7 +51,10 @@ final readonly class MessageApiFormatter
 
     /**
      * The rows of a publicly shared chat. Its reader is not told about the
-     * owner's project, so no row says that the project is full.
+     * owner's project, so no row says that the project is full. An answer
+     * that is still being written is left out: until its turn ends, its row
+     * holds nothing, or only what the AI said before it started working.
+     * {@see self::isAnswering()} tells the reader to come back for it.
      *
      * @param list<Message> $messages oldest first
      *
@@ -58,10 +62,40 @@ final readonly class MessageApiFormatter
      */
     public function formatManyForPublicShare(array $messages): array
     {
+        $finished = array_values(array_filter(
+            $messages,
+            static fn (Message $message): bool => 'OUT' !== $message->getDirection() || !self::isUnfinished($message),
+        ));
+
         return array_map(
             static fn (array $row): array => ['projectFull' => false] + $row,
-            $this->formatMany($messages),
+            $this->formatMany($finished),
         );
+    }
+
+    /**
+     * Whether a turn the reader can see is still running: a question or an
+     * answer that is not finished yet. Rows the reader does not see (another
+     * version, an edited-away question, an inactive branch) do not count. A
+     * turn left behind is settled after 30 minutes ({@see StuckChatReaper});
+     * a chat run that asked its person a question stays open until they reply.
+     *
+     * @param list<Message> $messages
+     */
+    public static function isAnswering(array $messages): bool
+    {
+        foreach (self::visible($messages) as $message) {
+            if (self::isUnfinished($message)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function isUnfinished(Message $message): bool
+    {
+        return \in_array($message->getStatus(), StuckChatReaper::MESSAGE_STATUSES, true);
     }
 
     /**

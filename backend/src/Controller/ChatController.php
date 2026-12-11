@@ -880,6 +880,7 @@ class ChatController extends AbstractController
                     required: ['success', 'chat', 'messages'],
                     properties: [
                         new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'answering', type: 'boolean', description: 'True while a turn of this chat is still running. An unfinished answer is not in messages; ask again to get it.', example: false),
                         new OA\Property(
                             property: 'chat',
                             required: ['title', 'createdAt'],
@@ -975,12 +976,7 @@ class ChatController extends AbstractController
             ['unixTimestamp' => 'ASC']
         );
 
-        // Issue #1175: serialize shared messages through the canonical
-        // MessageApiFormatter (same as the authenticated history endpoint)
-        // so user-uploaded file attachments (the File entity M2M relation,
-        // exposed as `files[]`) are visible to viewers — the previous inline
-        // serializer only emitted the legacy single `file` field, so uploads
-        // silently disappeared in the shared view.
+        // The canonical formatter, as in the owner's history, so uploads (`files[]`) show (#1175).
         $messageData = $this->messageApiFormatter->formatManyForPublicShare($messages);
 
         return $this->json([
@@ -990,6 +986,7 @@ class ChatController extends AbstractController
                 'createdAt' => $chat->getCreatedAt()->format('c'),
             ],
             'messages' => $messageData,
+            'answering' => MessageApiFormatter::isAnswering($messages),
         ]);
     }
 

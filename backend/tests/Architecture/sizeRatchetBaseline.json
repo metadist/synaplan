@@ -27,7 +27,7 @@
         "src/Controller/AdminController.php": 1000,
         "src/Controller/AgentController.php": 921,
         "src/Controller/AuthController.php": 1246,
-        "src/Controller/ChatController.php": 1178,
+        "src/Controller/ChatController.php": 1174,
         "src/Controller/FeedbackController.php": 837,
         "src/Controller/FileController.php": 1887,
         "src/Controller/InboundEmailHandlerController.php": 824,
