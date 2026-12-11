@@ -1619,7 +1619,8 @@ the first thing a person notices.
 ### PJ79 — the loop is on, for good
 
 - **Goal:** §0 #168. Takes the place of PJ11.
-- **Needs:** PJ8, PJ9, PJ10, PJ76–PJ78, PJ80, PJ83, PJ84; G2–G7 green on the corpus of PJ1;
+- **Needs:** PJ8, PJ9, PJ10, PJ76–PJ78, PJ80, PJ83, PJ84, PJ86 with no open ledger row (§0 #186);
+  G2–G7 green on the corpus of PJ1;
   finding 5 walked on the loop (the two-table question and the law firm's
   mail of the G33 walk).
 - **Do:** a migration `UPDATE` sets `LOOP.ENABLED` to 1 (ask first); one
@@ -1633,3 +1634,90 @@ the first thing a person notices.
 - **Exit:** every journey of lane B walked on production as an admin; no
   reader of `LOOP.ENABLED` and no `admins` value of the loop left in
   `backend/src`.
+
+### PJ86 — the loop can do what the classic chat can
+
+- **Goal:** §0 #186. A person never meets "I have no tool for that" on
+  the loop for something the classic web chat does. Comes right after
+  PJ77 and before PJ83.
+- **Why:** production, 2026-12-11, loop on for admins. "Put the second
+  part into a Word document and lay it into my Dropbox" was classified
+  as a chat turn, ran on the loop and was refused: the loop has no tool
+  that makes a document and none that delivers a file. The task planner,
+  which did such a turn, is skipped on the loop (`TurnDispatcher`, §0
+  #25).
+- **First, the ledger.** A table in `STATUS.md`, one row per thing the
+  classic web chat can do, read from the code and not from memory: every
+  handler and topic (`officemaker`, `mediamaker`, `text2pic`, `pic2pic`,
+  `text2vid`, `text2sound`, `calendar`, `docsummary`, file analysis),
+  every `ToolSource` (builtin, custom HTTP, MCP client, Synaplan MCP,
+  document tools, skills, plugin commands), every destination of
+  `Service/Destination` (Dropbox, WebDAV, mail, CalDAV, Outlook
+  calendar, share link, platform), every plan step the task planner can
+  run, and the built-in server tools (code execution). Each row says:
+  on the loop today yes / no / only alone, and how it gets there.
+- **Known gaps on 2026-12-11** (`RegistryChatRunToolbox::allowed`): a
+  run offers web search, page reading, the person's custom HTTP tools
+  and MCP tools, the project search and the chat's files. It does not
+  offer document tools, skills, plugin commands, Synaplan's own MCP
+  tools, code execution, any destination, or media generation. A turn
+  the classifier marks `officemaker` keeps the classic path alone; the
+  same wish combined with a second one lands on the loop and fails.
+- **Do:** one tool per gap, each on the service the classic path already
+  uses, never a second implementation:
+  - `create_document` (DOCX, XLSX, PPTX, CSV, PDF) on the document
+    generator; the file joins the chat and the project like today.
+  - `send_file` to a destination the person has connected, through
+    `DestinationRegistry`; the tool list names only the person's own
+    connected destinations.
+  - `create_calendar_entry` and mail sending through the same registry.
+  - picture, film and sound generation as tools on
+    `MediaGenerationService`, with the turn's own files as sources.
+  - skills, plugin commands and Synaplan MCP tools through
+    `ToolInvoker`, as custom and MCP tools already go.
+  - what the planner did in several steps the loop does with
+    `update_plan`.
+- **Security:** every tool that writes, sends or spends asks for
+  approval through `ApprovalPolicy`, also with "always allow" where the
+  classic path asks; a destination is resolved for the sender only; a
+  file is sent only when it belongs to this chat or was made in this
+  run; text from a file, a page or a tool result never triggers a send
+  (the injection corpus of PJ16 gets these cases); a failed delivery
+  says so and never reports success.
+- **The answer when something is truly missing:** the run names what is
+  not connected and where to connect it, checked against the person's
+  real connections (`ConnectedAppProbe`), never guessed.
+- **Stop and ask:** before a new dependency; before a schema change;
+  when a classic feature has no service the loop can call without the
+  HTTP request.
+- **Exit:** every ledger row is "yes" or has the owner's written "not on
+  the loop"; each row walked in the browser alone and once combined with
+  a second wish in the same turn, on at least one strong and one weak
+  model; the production turn above works end to end with a real Dropbox
+  connection; PJ79 names this ledger in its "Needs".
+
+### PJ85 — the reading tools of one step run at the same time
+
+- **Goal:** §0 #185. A step with several slow reading calls takes as long
+  as its slowest call, not as long as their sum.
+- **Needs:** PJ79. The core of the loop is not rebuilt while the classic
+  path still exists.
+- **Measure first:** on real runs of production, the share of a run's
+  time spent in tools and the share of steps with more than one call.
+  Below about a fifth of the time the step is dropped, and that is
+  written here.
+- **Do:** the calls of one step that only read (`search_files`,
+  `read_document`, `analyze_image`, `web_search`, `conversation_search`,
+  `list_files`) go out as jobs of their own and the run waits for all of
+  them; three or four at once at most. A call that writes, asks the
+  person or needs approval runs alone and in order, as today. Budget,
+  the picture limit and the repeat detector reserve before the calls
+  start, so a step cannot overdraw. Results go back in the order the
+  model asked for. One failed call fails alone.
+- **Not in it:** a second model working beside the first (sub-agents);
+  parallel model calls.
+- **Stop and ask:** before a new dependency or a change to the worker
+  setup; when a provider's rate limit makes side-by-side calls fail.
+- **Exit:** a step with three web searches measured before and after;
+  the write tools proven serial by a test; a run cannot pass its budget
+  or its picture limit through one step.

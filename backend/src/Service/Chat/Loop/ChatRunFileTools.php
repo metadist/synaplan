@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 use App\AI\Messages\Tools\AnalyzeImageTool;
+use App\AI\Stream\VisibleAnswer;
 use App\Entity\File;
 use App\Repository\ChatFileRepository;
 use App\Service\File\ConversationFile;
@@ -14,7 +15,7 @@ use App\Service\File\ConversationFileCatalog;
  * Files of the chat by ID, for the whole chat (03 §3, §0 #28): `list_files`
  * lists every file of the chat and its project's sources, `read_document`
  * reads one's text, `analyze_image` has the vision model look at one
- * picture.
+ * picture, or at up to three together.
  *
  * A file ID resolves only when the file is in this chat or in the project
  * the chat is in now, and belongs to the person. Image data never goes into
@@ -28,12 +29,13 @@ final readonly class ChatRunFileTools
     public const NAMES = [self::LIST_FILES, self::READ_DOCUMENT, self::ANALYZE_IMAGE];
 
     /** Pictures the vision model may look at in one run; each call also counts against the run's cost limit. */
-    public const MAX_PICTURES = 6;
+    public const MAX_PICTURES = 12;
 
     public const NOT_IN_CHAT = 'There is no file with this file_id in this chat. Use list_files to find it.';
     public const NO_TEXT = 'This file has no readable text. For a picture, use analyze_image.';
     public const NOT_A_PICTURE = 'This file is not a picture. Use read_document for its text.';
     public const PICTURES_USED = 'The pictures for this answer are used up. Work with what you already know about them.';
+    public const TOO_MANY = 'Pass at most three pictures in one call. Ask about the rest in another call.';
     public const MISSING = 'The file is no longer stored, so it cannot be looked at.';
 
     private const PAGE = 20;
@@ -47,6 +49,7 @@ final readonly class ChatRunFileTools
         private ChatFileRepository $files,
         private ConversationFileCatalog $catalog,
         private AnalyzeImageTool $vision,
+        private ?ChatRunPicturesTogether $together = null,
     ) {
     }
 
@@ -63,10 +66,11 @@ final readonly class ChatRunFileTools
             ], ['file_id']),
         ];
         if ($this->vision->isAvailable((int) $scope->user->getId())) {
-            $out[] = ChatLoopTools::fn(self::ANALYZE_IMAGE, 'Have the vision model look at one picture of this chat by its file_id: describe it or read its text.', [
-                'file_id' => ['type' => 'integer', 'description' => 'file_id of a picture from list_files.'],
-                'prompt' => ['type' => 'string', 'description' => 'What to look for. Omit for a full description.'],
-            ], ['file_id']);
+            $out[] = ChatLoopTools::fn(self::ANALYZE_IMAGE, 'Have the vision model look at pictures of this chat: describe them, read their text, or answer a question about them. Pass file_id for one picture, or file_ids to have it look at up to three pictures together and compare them. Ask again with a sharper prompt when the answer is not enough.', [
+                'file_id' => ['type' => 'integer', 'description' => 'file_id of one picture.'],
+                'file_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => ChatRunPicturesTogether::MAX, 'description' => 'file_ids of two or three pictures to look at together.'],
+                'prompt' => ['type' => 'string', 'description' => 'What to look for, in full: the vision model knows nothing of this chat. Omit for a full description.'],
+            ], []);
         }
 
         return $out;
@@ -125,30 +129,105 @@ final readonly class ChatRunFileTools
     /** @param array<string, mixed> $args */
     private function look(ChatRunScope $scope, ChatRunState $state, array $args): ChatToolResult
     {
-        $file = $this->resolve($scope, $args);
-        if (null === $file) {
+        $ids = self::pictureIds($args);
+        if ([] === $ids) {
             return ChatToolResult::failed(self::NOT_IN_CHAT);
         }
-        $relative = $this->catalog->normalizeRelativePath($file->getFilePath());
-        if (ConversationFile::CATEGORY_IMAGE !== ConversationFile::categoryForPath($relative)) {
-            return ChatToolResult::failed(self::NOT_A_PICTURE);
+        if (\count($ids) > ChatRunPicturesTogether::MAX) {
+            return ChatToolResult::failed(self::TOO_MANY);
         }
-        $id = (int) $file->getId();
-        if (!\in_array($id, $state->analyzed, true) && \count($state->analyzed) >= self::MAX_PICTURES) {
+        [$userId, $chatId, $groupKey] = $this->where($scope);
+        $pictures = [];
+        foreach ($ids as $id) {
+            $file = $this->files->findInChat($userId, $chatId, $groupKey, $id);
+            if (null === $file) {
+                return ChatToolResult::failed(self::NOT_IN_CHAT);
+            }
+            $relative = $this->catalog->normalizeRelativePath($file->getFilePath());
+            if (ConversationFile::CATEGORY_IMAGE !== ConversationFile::categoryForPath($relative)) {
+                return ChatToolResult::failed(self::NOT_A_PICTURE);
+            }
+            $pictures[$id] = [$file, $relative];
+        }
+        $seen = array_values(array_unique([...$state->analyzed, ...$ids]));
+        if (\count($seen) > self::MAX_PICTURES) {
             return ChatToolResult::failed(self::PICTURES_USED);
         }
-        if (null === $this->catalog->absolutePath($file)) {
-            return ChatToolResult::failed(self::MISSING);
+        foreach ($pictures as [$file]) {
+            if (null === $this->catalog->absolutePath($file)) {
+                return ChatToolResult::failed(self::MISSING);
+            }
         }
-        if (!\in_array($id, $state->analyzed, true)) {
-            $state->analyzed[] = $id;
-        }
-        $result = $this->vision->analyseStored($relative, $args['prompt'] ?? null, $state->userId, $state->locale);
+        $state->analyzed = $seen;
+
+        return 1 === \count($pictures)
+            ? $this->lookAtOne($state, $ids[0], ...$pictures[$ids[0]], prompt: $args['prompt'] ?? null)
+            : $this->lookAtSeveral($state, $pictures, $args['prompt'] ?? null);
+    }
+
+    private function lookAtOne(ChatRunState $state, int $id, File $file, string $relative, mixed $prompt): ChatToolResult
+    {
+        $result = $this->vision->analyseStored($relative, $prompt, $state->userId, $state->locale);
         $state->costMicro += FacadeChatRunModel::micro($result['chargedCost'] ?? null);
 
         return $result['isError']
             ? ChatToolResult::failed($result['text'])
-            : ChatToolResult::text('Picture: '.$this->name($file)."\nfile_id: {$id}\n\n".$result['text']);
+            : ChatToolResult::text('Picture: '.$this->name($file)."\nfile_id: {$id}\n\n".self::seen($result['text']));
+    }
+
+    /**
+     * Several pictures in one call when the vision model takes them, so it
+     * can compare them; otherwise each on its own with the same question.
+     *
+     * @param array<int, array{File, string}> $pictures
+     */
+    private function lookAtSeveral(ChatRunState $state, array $pictures, mixed $prompt): ChatToolResult
+    {
+        $names = [];
+        foreach ($pictures as $id => [$file]) {
+            $names[] = '- Picture '.(\count($names) + 1).': '.$this->name($file).' · file_id '.$id;
+        }
+        $together = $this->together?->look($state, array_map(static fn (array $picture): string => $picture[1], $pictures), $prompt);
+        if (null !== $together) {
+            $state->costMicro += $together['costMicro'];
+            if ('' !== $together['text']) {
+                return ChatToolResult::text("The vision model looked at these pictures together:\n".implode("\n", $names)."\n\n".$together['text']);
+            }
+        }
+
+        $parts = [];
+        $failed = 0;
+        foreach ($pictures as $id => [$file, $relative]) {
+            $result = $this->vision->analyseStored($relative, $prompt, $state->userId, $state->locale);
+            $state->costMicro += FacadeChatRunModel::micro($result['chargedCost'] ?? null);
+            $failed += $result['isError'] ? 1 : 0;
+            $parts[] = 'Picture: '.$this->name($file)."\nfile_id: {$id}\n\n".($result['isError'] ? 'Not looked at: '.$result['text'] : self::seen($result['text']));
+        }
+        $text = "The vision model looked at each picture on its own, so compare them from these descriptions:\n\n".implode("\n\n", $parts);
+
+        return $failed === \count($pictures) ? ChatToolResult::failed($text) : ChatToolResult::text($text);
+    }
+
+    /**
+     * The pictures asked for: `file_ids`, or the one `file_id`.
+     *
+     * @param array<string, mixed> $args
+     *
+     * @return list<int>
+     */
+    private static function pictureIds(array $args): array
+    {
+        $raw = \is_array($args['file_ids'] ?? null) && [] !== $args['file_ids'] ? $args['file_ids'] : [$args['file_id'] ?? null];
+        $ids = [];
+        foreach ($raw as $value) {
+            $id = self::int($value);
+            if (null === $id || $id < 1) {
+                return [];
+            }
+            $ids[$id] = $id;
+        }
+
+        return array_values($ids);
     }
 
     /** The extracted text, or for a plain text file without one, its first megabyte from disk. */
@@ -217,5 +296,13 @@ final readonly class ChatRunFileTools
         $name = trim($file->getFileName());
 
         return '' !== $name ? $name : basename($file->getFilePath());
+    }
+
+    /** What the vision model saw, without a reasoning model's scratchpad. */
+    private static function seen(string $text): string
+    {
+        $seen = VisibleAnswer::withoutReasoning($text);
+
+        return '' !== $seen ? $seen : trim($text);
     }
 }

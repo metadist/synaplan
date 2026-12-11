@@ -213,7 +213,7 @@ final readonly class TranscriptCompactor
         $out = [];
         foreach ($messages as $message) {
             $role = (string) ($message['role'] ?? '');
-            $content = \is_string($message['content'] ?? null) ? trim($message['content']) : '';
+            $content = trim(self::text($message['content'] ?? null));
             if ('tool' === $role) {
                 $out[] = '[result of '.(string) ($message['name'] ?? 'tool').'] '.self::cap($content, self::RESULT_CHARS);
                 continue;
@@ -301,6 +301,22 @@ final readonly class TranscriptCompactor
         }
 
         return \is_int($raw) && $raw > 0 ? $raw : null;
+    }
+
+    /** A message's text: the string, or the text parts of a turn with pictures. */
+    private static function text(mixed $content): string
+    {
+        if (!\is_array($content)) {
+            return \is_string($content) ? $content : '';
+        }
+        $text = [];
+        foreach ($content as $part) {
+            if (\is_array($part) && \is_string($part['text'] ?? null)) {
+                $text[] = $part['text'];
+            }
+        }
+
+        return implode("\n", $text);
     }
 
     private static function cap(string $text, int $max): string

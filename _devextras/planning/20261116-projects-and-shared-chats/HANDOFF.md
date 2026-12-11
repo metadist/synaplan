@@ -79,7 +79,7 @@ where they differ.
 
 **Next, in this order**
 
-PJ81 → PJ82 → PJ76 → PJ77 → PJ83 → PJ84 → PJ78 → PJ80 → PJ10 → PJ79, then
+PJ81 → PJ82 → PJ76 → PJ77 → PJ86 (the loop can do what the classic chat can: documents, destinations, media, skills; §0 #186) → PJ83 → PJ84 → PJ78 → PJ80 → PJ10 → PJ79 → PJ85 (tools of one step side by side, §0 #185), then
 PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
 
 1. **PJ81** — merged (#3653). Every project turn carries `<project_facts>`
@@ -91,14 +91,21 @@ PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
    (§0 #183): own table `BPROJECTBRIEFS`, nobody reads or edits it in the
    app. `STATUS.md`, "2026-12-10 — PJ82". For PJ20: the brief learns from
    shared chats only. For the board (Phase C): the board is the truth.
-3. **PJ76** — three parts. Parts 1 and 2 merged (#3659): every model
+3. **PJ76** — merged (#3659, #3672). Every model
    that calls tools runs on the loop (`ChatLoopModels`; streamed calls
-   are folded by `StreamedToolCalls` in `AiFacade::chatStream`). Part 3,
-   in review on `feat/loop-text-protocol`: the text protocol
+   are folded by `StreamedToolCalls` in `AiFacade::chatStream`). The
+   rest runs through the text protocol
    (`TextToolProtocol`, `StreamedToolCalls::open()`), so every chat model
    of an available provider runs on the loop. Perplexity, Ollama
    and Triton are covered by tests only (no key or server on the dev
    stack). The measured tables are in `STATUS.md`, "2026-12-10 — PJ76".
+4. **PJ77** — in review on `feat/loop-messages-with-files`: a message
+   with files runs on the loop. `ChatLoopAttachments` lists the files by
+   ID in the run's first prompt; `ChatLoopGate::classified()` makes the
+   turn a chat turn. On the loop the set vision model looks at every
+   picture through `analyze_image` (up to three in one call) and the
+   chosen model answers (§0 #184). `STATUS.md`, "2026-12-11 — PJ77".
+   Next: PJ86, which starts with the ledger of the classic path.
 
 **What to watch**
 
@@ -111,8 +118,8 @@ PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
   `ProjectsAudience` and `ProjectsAccess`. Nothing may stay admins-only.
 - **What stays off the loop today** (`ChatLoopGate::EXCLUDING_OPTIONS`):
   incognito, guest, widget, "Again", "Continue", an agent, a saved task,
-  a turn with files, the document topic, a chat the sender does not own.
-  PJ77, PJ83 and PJ84 take the first ones in; the widget, agents and
+  the document topic, a chat the sender does not own.
+  PJ83 and PJ84 take the first ones in; the widget, agents and
   saved tasks stay out (#180).
 - **A prompt change needs a worker restart**, and the page keeps serving
   old code until the frontend container restarts. The owner once saw

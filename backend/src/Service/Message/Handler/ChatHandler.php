@@ -181,12 +181,14 @@ final readonly class ChatHandler implements MessageHandlerInterface
             return ['metadata' => self::KNOWLEDGE_MISS_METADATA];
         }
 
-        $model = $this->models->forStreamedTurn($turn);
+        // On the loop the vision model looks at every picture through a tool; the chosen model answers.
+        $picturesByTool = true === $this->loop?->picturesByTool($turn, $options);
+        $model = $this->models->forStreamedTurn($turn, $picturesByTool);
         $options['include_generated_images'] = $model->includeGeneratedImages;
         $prompt = $this->systemPrompts->forStreamedTurn($turn, $model, $options, $progressCallback);
         $options = $prompt->options;
         $options['include_images'] = $model->includeImages;
-        if ($model->hasImages && !$model->includeImages) {
+        if ($model->hasImages && !$model->includeImages && !$picturesByTool) {
             throw new VisionModelRequiredException();
         }
 
@@ -199,6 +201,8 @@ final readonly class ChatHandler implements MessageHandlerInterface
             return RoutingDirective::reclassify()->toHandlerResult();
         }
 
+        // On the loop the files go by ID: the run reads them, so no text is fitted here.
+        $options[ChatMessageAssembler::ATTACHED_FILES] = $this->loop?->attachedFiles($turn, $model, $options);
         [$messages, $options] = $this->messages->forStreamedTurn($turn, $model, $prompt, $options);
         $aiOptions = $this->requestOptions->forStreamedTurn($turn, $model, $options, $routingTools);
         // On the loop the same call declares the tools; a tool call hands the turn to a run.

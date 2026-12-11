@@ -169,12 +169,12 @@ final class ChatRunCodecTest extends TestCase
     public function testForgedPicturesAreDroppedAndCapped(): void
     {
         $stored = json_encode(['kind' => 'chat', 'runId' => self::RUN_ID, 'userId' => 7, 'chatId' => 11, 'status' => 'running', 'messages' => [], 'basePrompt' => '', 'locale' => 'en',
-            'analyzed' => ['4', -1, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8]], \JSON_THROW_ON_ERROR);
+            'analyzed' => ['4', -1, 0, 1, 1, ...range(2, 20)]], \JSON_THROW_ON_ERROR);
 
         $read = (new ChatRunCodec())->decode($stored);
 
         self::assertInstanceOf(ChatRunState::class, $read);
-        self::assertSame([1, 2, 3, 4, 5, 6], $read->analyzed);
+        self::assertSame(range(1, ChatRunFileTools::MAX_PICTURES), $read->analyzed);
         self::assertCount(ChatRunFileTools::MAX_PICTURES, $read->analyzed);
     }
 

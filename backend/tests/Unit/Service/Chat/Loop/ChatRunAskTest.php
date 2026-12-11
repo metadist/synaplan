@@ -437,4 +437,12 @@ final class ChatRunAskTest extends ChatLoopCase
         self::assertStringContainsString(ChatRunQuestions::NAME, $rules);
         self::assertStringContainsString('never into the text of your answer', $rules);
     }
+
+    public function testTheLoopRulesAskForIndependentCallsInOneReply(): void
+    {
+        $rules = ChatLoopPrompt::rules();
+
+        self::assertStringContainsString("do not need each other's results, make them in the same reply", $rules);
+        self::assertStringContainsString('only when it needs the result of an earlier one', $rules);
+    }
 }

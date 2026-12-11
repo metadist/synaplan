@@ -10,13 +10,14 @@ use App\Entity\User;
 use App\Repository\ModelRepository;
 use App\Service\Message\Routing\RoutingHandoffResolver;
 use App\Service\ModelConfigService;
+use App\Service\Vision\VisionModelResolver;
 
 /**
  * Whether one streamed web chat turn runs on the loop.
  *
  * Only a plain turn of a signed-in person in their own chat, whose chat
  * model calls tools ({@see ChatLoopModels}), does. Incognito, guests, the widget,
- * agents, saved tasks, "Again", "Continue", turns with files, document
+ * agents, saved tasks, "Again", "Continue", document
  * replies and a deferred routing decision keep today's path, as does every
  * turn while the loop is off. The answer does not change within a turn: the
  * auto-research gate, the search, the task planner and the chat handler all
@@ -32,6 +33,10 @@ final readonly class ChatLoopGate
     /** Its reply is a machine-readable file envelope, not a chat answer. */
     private const DOCUMENT_TOPIC = 'officemaker';
 
+    private const FILE_INTENT = 'file_analysis';
+
+    private const CHAT_TOPIC = 'general';
+
     /** @var \WeakMap<Message, bool> forgotten with the message, so a worker never reuses an answer */
     private \WeakMap $decided;
 
@@ -41,6 +46,7 @@ final readonly class ChatLoopGate
         private ChatLoopModels $loopModels,
         private ModelRepository $modelRows,
         private ChatRunStartBudget $budget,
+        private ?VisionModelResolver $vision = null,
     ) {
         $this->decided = new \WeakMap();
     }
@@ -52,6 +58,25 @@ final readonly class ChatLoopGate
     public function forTurn(Message $message, array $options, array $classification): bool
     {
         return $this->decided[$message] ??= $this->decide($message, $options, $classification);
+    }
+
+    /**
+     * A loop turn with files is a chat turn (§0 #166): the run gets the
+     * files by ID and reads them itself, so the file analysis handler does
+     * not answer it.
+     *
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $classification
+     *
+     * @return array<string, mixed>
+     */
+    public function classified(Message $message, array $options, array $classification): array
+    {
+        if (self::FILE_INTENT !== ($classification['intent'] ?? null) || !$this->forTurn($message, $options, $classification)) {
+            return $classification;
+        }
+
+        return ['topic' => self::CHAT_TOPIC, 'intent' => 'chat'] + $classification;
     }
 
     /**
@@ -72,12 +97,23 @@ final readonly class ChatLoopGate
     }
 
     /**
+     * A loop turn's pictures go to the vision model through a tool when one is set.
+     *
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $classification
+     */
+    public function picturesByTool(Message $message, array $options, array $classification): bool
+    {
+        return $this->forTurn($message, $options, $classification) && true === $this->vision?->isAvailable($message->getUserId());
+    }
+
+    /**
      * @param array<string, mixed> $options
      * @param array<string, mixed> $classification
      */
     private function decide(Message $message, array $options, array $classification): bool
     {
-        if (true !== ($options[self::OPTION] ?? false) || $message->hasFiles() || 'IN' !== $message->getDirection()
+        if (true !== ($options[self::OPTION] ?? false) || 'IN' !== $message->getDirection()
             || $message->getChat()?->getUserId() !== $message->getUserId()
             || self::DOCUMENT_TOPIC === ($classification['topic'] ?? null) || RoutingHandoffResolver::isDeferred($classification)) {
             return false;

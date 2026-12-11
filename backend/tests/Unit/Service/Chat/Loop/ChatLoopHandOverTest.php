@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Chat;
+use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\Run;
@@ -81,6 +82,21 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $this->model(new ScriptedChatRunModel());
 
         self::assertNull($this->turn('0')->prepare($this->chatTurn(), $this->choice(), $this->messages(), ['previous_response_id' => 'resp_1'], $this->options()));
+    }
+
+    public function testALoopTurnNamesItsFilesByIdAndATurnOffTheLoopDoesNot(): void
+    {
+        $file = (new File())->setFileName('offer.txt')->setFilePath('7/offer.txt')->setFileText('Delivery in week 12');
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 41);
+        $turn = $this->chatTurn();
+        $turn->message->addFile($file);
+
+        $block = $this->turn()->attachedFiles($turn, $this->choice(), [ChatLoopGate::OPTION => true]);
+
+        self::assertStringContainsString('- file_id 41 · "offer.txt" · document', (string) $block);
+        self::assertStringContainsString('Delivery in week 12', (string) $block);
+        self::assertNull($this->turn('0')->attachedFiles($turn, $this->choice(), [ChatLoopGate::OPTION => true]));
+        self::assertNull($this->turn()->attachedFiles($this->chatTurn(), $this->choice(), [ChatLoopGate::OPTION => true]));
     }
 
     public function testTheFirstCallCarriesTheToolsAndTheLoopRules(): void

@@ -90,6 +90,31 @@ final readonly class ChatLoopTurn
     }
 
     /**
+     * Whether the vision model looks at this turn's pictures through
+     * `analyze_image` (owner, 2026-12-11): on every loop turn, when a vision
+     * model is set. The chosen model answers and gets no picture itself.
+     *
+     * @param array<string, mixed> $options
+     */
+    public function picturesByTool(ChatTurn $turn, array $options): bool
+    {
+        return $this->gate->picturesByTool($turn->message, $options, $turn->classification);
+    }
+
+    /**
+     * The files of a loop turn's message as its first prompt names them, or
+     * null when the turn keeps today's path or has no files.
+     *
+     * @param array<string, mixed> $options
+     */
+    public function attachedFiles(ChatTurn $turn, ChatModelChoice $model, array $options): ?string
+    {
+        return $turn->message->hasFiles() && $this->gate->forTurn($turn->message, $options, $turn->classification)
+            ? ChatLoopAttachments::block($turn->message, $model->includeImages)
+            : null;
+    }
+
+    /**
      * Hands a first answer with tool calls to a new run and follows it.
      *
      * @return array<string, mixed> the metadata that marks the turn as handed over
