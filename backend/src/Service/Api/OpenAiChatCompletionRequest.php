@@ -130,6 +130,7 @@ final readonly class OpenAiChatCompletionRequest
                 topP: $sampling['topP'],
                 topK: $sampling['topK'],
                 serverTools: self::serverTools($body),
+                passThrough: OpenAiChatPassThrough::fromBody($body),
             ),
         );
     }

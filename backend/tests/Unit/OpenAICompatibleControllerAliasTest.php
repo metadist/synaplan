@@ -10,6 +10,7 @@ use App\Controller\OpenAICompatibleController;
 use App\Entity\User;
 use App\Repository\ModelRepository;
 use App\Service\Agent\AssistantAliasResolver;
+use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
@@ -49,7 +50,7 @@ final class OpenAICompatibleControllerAliasTest extends TestCase
             $this->createMock(MessagesGatewayConfig::class),
             $this->createMock(MessageBusInterface::class),
             $this->createMock(LoggerInterface::class),
-            $this->createMock(OpenAiToolCallingGate::class),
+            new OpenAiChatProviderOptions($this->createMock(OpenAiToolCallingGate::class), 'test-secret'),
             $this->createMock(OpenAiGatewayToolLoop::class),
             $aliases,
         );

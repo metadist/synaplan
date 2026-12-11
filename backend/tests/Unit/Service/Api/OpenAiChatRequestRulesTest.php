@@ -44,6 +44,12 @@ final class OpenAiChatRequestRulesTest extends TestCase
         yield 'stop with five entries' => [['stop' => ['a', 'b', 'c', 'd', 'e']], 'stop'];
         yield 'stop with a number' => [['stop' => [1]], 'stop'];
         yield 'response_format unknown type' => [['response_format' => ['type' => 'xml']], 'response_format'];
+        yield 'json_schema without its spec' => [['response_format' => ['type' => 'json_schema']], 'response_format.json_schema'];
+        yield 'json_schema without a name' => [['response_format' => ['type' => 'json_schema', 'json_schema' => ['schema' => ['type' => 'object']]]], 'response_format.json_schema.name'];
+        yield 'json_schema name with spaces' => [['response_format' => ['type' => 'json_schema', 'json_schema' => ['name' => 'my schema']]], 'response_format.json_schema.name'];
+        yield 'json_schema name with a trailing newline' => [['response_format' => ['type' => 'json_schema', 'json_schema' => ['name' => "weather\n"]]], 'response_format.json_schema.name'];
+        yield 'json_schema schema as a list' => [['response_format' => ['type' => 'json_schema', 'json_schema' => ['name' => 'w', 'schema' => ['object']]]], 'response_format.json_schema.schema'];
+        yield 'json_schema strict as a string' => [['response_format' => ['type' => 'json_schema', 'json_schema' => ['name' => 'w', 'strict' => 'yes']]], 'response_format.json_schema.strict'];
         yield 'user too long' => [['user' => str_repeat('u', 257)], 'user'];
         yield 'stream_options not an object' => [['stream_options' => 'yes'], 'stream_options'];
         yield 'include_usage as a string' => [['stream_options' => ['include_usage' => 'true']], 'stream_options.include_usage'];
@@ -99,6 +105,7 @@ final class OpenAiChatRequestRulesTest extends TestCase
         ]);
 
         self::assertSame(0.0, $parsed->temperature);
+        self::assertSame([['END'], 42, ['type' => 'json_object']], [$parsed->flags->passThrough->stop, $parsed->flags->passThrough->seed, $parsed->flags->passThrough->responseFormat]);
         self::assertNull($parsed->maxTokens);
         self::assertFalse($parsed->stream);
         self::assertSame(1.0, $parsed->flags->topP);

@@ -86,8 +86,10 @@ final class OpenAiChatRequestRules
 
     /**
      * Type checks of the remaining known fields: `model`, `reasoning_effort`
-     * and `incognito`, which Synaplan reads, and the fields OpenAI defines that
-     * Synaplan accepts but does not pass on yet. A typo fails loudly.
+     * and `incognito`, which Synaplan reads; `stop`, `seed`, the penalties,
+     * `response_format` and `user`, which {@see OpenAiChatPassThrough} hands
+     * on; and the fields OpenAI defines that Synaplan accepts but does not use.
+     * A typo fails loudly.
      *
      * @param array<string, mixed> $body
      */
@@ -146,6 +148,24 @@ final class OpenAiChatRequestRules
         }
         if (!\is_array($format) || !\in_array($format['type'] ?? null, self::RESPONSE_FORMATS, true)) {
             throw new InvalidRequestField('response_format', sprintf('response_format.type must be one of %s.', implode(', ', self::RESPONSE_FORMATS)));
+        }
+        if ('json_schema' !== $format['type']) {
+            return;
+        }
+        $spec = $format['json_schema'] ?? null;
+        if (!\is_array($spec) || array_is_list($spec)) {
+            throw new InvalidRequestField('response_format.json_schema', 'response_format.json_schema must be an object.');
+        }
+        $name = $spec['name'] ?? null;
+        if (!\is_string($name) || 1 !== preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $name)) {
+            throw new InvalidRequestField('response_format.json_schema.name', 'response_format.json_schema.name must be 1 to 64 letters, digits, underscores or dashes.');
+        }
+        $schema = $spec['schema'] ?? null;
+        if (null !== $schema && (!\is_array($schema) || (array_is_list($schema) && [] !== $schema))) {
+            throw new InvalidRequestField('response_format.json_schema.schema', 'response_format.json_schema.schema must be a JSON Schema object.');
+        }
+        if (null !== ($spec['strict'] ?? null) && !\is_bool($spec['strict'])) {
+            throw new InvalidRequestField('response_format.json_schema.strict', 'response_format.json_schema.strict must be a boolean.');
         }
     }
 }
