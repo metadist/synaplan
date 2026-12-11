@@ -518,7 +518,27 @@ Errors follow the OpenAI error format:
 | 404 | Model or session not found (`model_not_found` for an unknown model or one of another kind) |
 | 409 | Transcription session is closed |
 | 429 | Rate limit reached (`rate_limit_exceeded`), too many requests of the account running at once (`too_many_concurrent_requests`), or the account's monthly budget is used up (`insufficient_quota`) |
-| 500 | Server error |
+| 500 | Synaplan itself failed (`internal_error`). The message carries a request id and nothing else |
+| 502 | The model provider failed (`upstream_error`, with only the status class such as `HTTP 5xx`), or refused the provider key the instance configured for the model (`upstream_authentication_error`). Your Synaplan key is fine in both cases |
+
+Every response carries an `X-Request-Id` header. A `5xx` message ends with
+the same id (`Request id: …`); quote it when you report a failure, and the
+operator finds the full cause in the logs under that id. The body never
+holds an exception text, a database message, or a provider key.
+
+A provider that refuses the request itself keeps its status: an unreadable
+image or an input that is too long stays `400`/`413`/`422` with
+`upstream_error` and the provider's reason, with key-like tokens removed and
+cut at 300 characters. A provider rate limit stays `429`
+`rate_limit_exceeded`. A provider answering `401` or `403` is always `502`
+`upstream_authentication_error`, never `401`: clients drop a stored key on
+`401`, and the key at fault is the instance's, not yours.
+
+Auth failures on `/v1/*` use this envelope too (`invalid_api_key`,
+`API_PLAN_REQUIRED` with type `permission_error`, `platform_disconnected`).
+`/api/*` keeps the Synaplan shape `{"error": …, "code": …, "message": …}`.
+Research errors on `/v1/research` keep `code`, `field` and `message` and add
+`type` and `param`, so OpenAI clients read them as well.
 
 Every route that spends money checks both before it calls a provider:
 chat, embeddings, images, `/v1/messages`, transcription (one-shot and

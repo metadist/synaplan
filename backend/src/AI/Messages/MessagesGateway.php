@@ -22,6 +22,7 @@ use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
 use App\Service\Agent\AgentConfig;
 use App\Service\Agent\AgentRuntimeResolver;
+use App\Service\Api\GatewayErrorMapper;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Desktop\DesktopAgentConfig;
 use App\Service\Iam\Policy\ModelNotAllowedException;
@@ -470,8 +471,9 @@ final class MessagesGateway
                 'error' => $e->getMessage(),
                 'user_id' => $user->getId(),
             ]);
+            $error = GatewayErrorMapper::fromThrowable($e);
 
-            return $this->err(502, 'api_error', 'Upstream request failed: '.$e->getMessage());
+            return $this->err($error->status, $error->anthropicType(), $error->message);
         }
 
         $status = $result['status'];

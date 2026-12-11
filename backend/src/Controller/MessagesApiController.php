@@ -14,6 +14,7 @@ use App\AI\Messages\MessagesUsage;
 use App\AI\Messages\Tools\GatewayToolCatalog;
 use App\AI\Messages\Tools\WebFetchPolicy;
 use App\Entity\User;
+use App\Service\Api\GatewayErrorMapper;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use OpenApi\Attributes as OA;
@@ -38,6 +39,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 #[OA\Tag(name: 'Anthropic Compatible', description: 'Anthropic Messages API-compatible gateway for Claude Code')]
 final class MessagesApiController extends AbstractController
 {
+    use ReadsRequestId;
+
     public function __construct(
         private readonly MessagesGateway $gateway,
         private readonly MessagesGatewayConfig $config,
@@ -263,7 +266,12 @@ final class MessagesApiController extends AbstractController
                 'timeout' => 60,
             ]);
 
-            return new Response($response->getContent(false), $response->getStatusCode(), ['Content-Type' => 'application/json']);
+            $status = $response->getStatusCode();
+            if (401 === $status || 403 === $status) {
+                return $this->anthropicError(GatewayErrorMapper::UPSTREAM_AUTH_MESSAGE, 'api_error', 502);
+            }
+
+            return new Response($response->getContent(false), $status, ['Content-Type' => 'application/json']);
         } catch (\Throwable $e) {
             $this->logger->error('MessagesGateway: count_tokens failed', [
                 'error' => $e->getMessage(),
@@ -292,7 +300,8 @@ final class MessagesApiController extends AbstractController
             $response->headers->set('x-synaplan-context-hash', (string) $prepared['context_hash']);
         }
 
-        $response->setCallback(function () use ($prepared, $user): void {
+        $requestId = $this->currentRequestId();
+        $response->setCallback(function () use ($prepared, $user, $requestId): void {
             while (ob_get_level()) {
                 ob_end_clean();
             }
@@ -443,13 +452,8 @@ final class MessagesApiController extends AbstractController
                 if (connection_aborted()) {
                     return;
                 }
-                echo $this->sseEvent('error', [
-                    'type' => 'error',
-                    'error' => [
-                        'type' => 'api_error',
-                        'message' => $e->getMessage(),
-                    ],
-                ]);
+                $error = GatewayErrorMapper::fromThrowable($e, $requestId);
+                echo $this->sseEvent('error', ['type' => 'error', 'error' => ['type' => $error->anthropicType(), 'message' => $error->message]]);
                 if (ob_get_level()) {
                     ob_flush();
                 }

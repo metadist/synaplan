@@ -200,6 +200,25 @@ class ApiKeyAuthenticator extends AbstractAuthenticator
             ], $status);
         }
 
+        // OpenAI clients read {error: {message, type, code}}. The /api routes
+        // keep the Synaplan shape the web app and the integrations parse.
+        if (str_starts_with($request->getPathInfo(), '/v1/')) {
+            return new JsonResponse(['error' => [
+                'message' => match (true) {
+                    $planDenied => ApiKeyPlanRequiredException::MESSAGE,
+                    $paused => PlatformDisconnectedException::MESSAGE,
+                    default => $exception->getMessage(),
+                },
+                'type' => Response::HTTP_FORBIDDEN === $status ? 'permission_error' : 'invalid_request_error',
+                'param' => null,
+                'code' => match (true) {
+                    $planDenied => ApiKeyPlanRequiredException::CODE,
+                    $paused => PlatformDisconnectedException::CODE,
+                    default => 'invalid_api_key',
+                },
+            ]], $status);
+        }
+
         if ($planDenied) {
             return new JsonResponse(ApiKeyPlanRequiredException::responseBody(), $status);
         }

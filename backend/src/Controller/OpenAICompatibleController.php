@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\AI\Exception\ProviderException;
 use App\AI\Messages\ClaudeCodeTurnText;
 use App\AI\OpenAI\OpenAiGatewayToolLoop;
 use App\AI\Service\AiFacade;
@@ -15,6 +14,7 @@ use App\Entity\User;
 use App\Message\SummarizeApiSessionCommand;
 use App\Service\Agent\AgentRuntimeResolver;
 use App\Service\Agent\AssistantAliasResolver;
+use App\Service\Api\GatewayErrorMapper;
 use App\Service\Api\OpenAiChatCompletionRequest;
 use App\Service\Api\OpenAiChatCompletionRequestException;
 use App\Service\Api\OpenAiChatCompletionResponder;
@@ -37,7 +37,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
-use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 
 /**
  * OpenAI-compatible API endpoints.
@@ -48,6 +47,8 @@ use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 #[OA\Tag(name: 'OpenAI Compatible', description: 'Drop-in compatible endpoints for OpenAI SDKs')]
 class OpenAICompatibleController extends AbstractController
 {
+    use ReadsRequestId;
+
     public function __construct(
         private AiFacade $aiFacade,
         private OpenAiGatewayModels $gatewayModels,
@@ -362,78 +363,16 @@ class OpenAICompatibleController extends AbstractController
 
             return new JsonResponse($payload);
         } catch (\Throwable $e) {
-            ['status' => $status, 'type' => $type, 'code' => $code] = $this->describeFailure($e);
+            $error = GatewayErrorMapper::fromThrowable($e, $this->currentRequestId());
 
             $this->logger->error('OpenAI-compatible chat failed', [
                 'error' => $e->getMessage(),
                 'user_id' => $user->getId(),
-                'status' => $status,
+                'status' => $error->status,
             ]);
 
-            return $this->openAiError($e->getMessage(), $type, $code, $status);
+            return new JsonResponse($error->openAiBody(), $error->status, $error->headers);
         }
-    }
-
-    /**
-     * Turn a failed completion into an OpenAI-shaped error.
-     *
-     * A provider rejecting the request (unreadable image, bad key, rate limit)
-     * is not an internal error: answering 500 hides the cause and invites
-     * clients to retry a request that can never succeed. Relay the upstream
-     * status and the error type OpenAI clients branch on.
-     *
-     * Upstream 4xx about tools become 400 tools_not_supported, never a 500.
-     *
-     * @return array{status: int, type: string, code: string}
-     */
-    private function describeFailure(\Throwable $e): array
-    {
-        $status = 500;
-        for ($current = $e; null !== $current; $current = $current->getPrevious()) {
-            if ($current instanceof ProviderException && null !== $current->getUpstreamStatus()) {
-                $status = $current->getUpstreamStatus();
-                break;
-            }
-
-            if ($current instanceof HttpExceptionInterface) {
-                $status = $current->getResponse()->getStatusCode();
-                break;
-            }
-        }
-
-        if ($status < 500 && self::isToolsUpstreamError($e->getMessage())) {
-            return [
-                'status' => 400, 'type' => 'invalid_request_error', 'code' => 'tools_not_supported',
-            ];
-        }
-
-        return match (true) {
-            Response::HTTP_UNAUTHORIZED === $status, Response::HTTP_FORBIDDEN === $status => [
-                'status' => $status, 'type' => 'authentication_error', 'code' => 'invalid_api_key',
-            ],
-            Response::HTTP_TOO_MANY_REQUESTS === $status => [
-                'status' => $status, 'type' => 'rate_limit_error', 'code' => 'rate_limit_exceeded',
-            ],
-            $status < 500 => [
-                'status' => $status, 'type' => 'invalid_request_error', 'code' => 'upstream_error',
-            ],
-            default => [
-                'status' => $status, 'type' => 'server_error', 'code' => 'internal_error',
-            ],
-        };
-    }
-
-    private static function isToolsUpstreamError(string $message): bool
-    {
-        $haystack = strtolower($message);
-        foreach (['tool_choice', 'tool_calls', 'function calling', 'function_call'] as $needle) {
-            if (str_contains($haystack, $needle)) {
-                return true;
-            }
-        }
-
-        return str_contains($haystack, 'tool')
-            && (str_contains($haystack, 'support') || str_contains($haystack, 'not enabled'));
     }
 
     /**
@@ -447,8 +386,10 @@ class OpenAICompatibleController extends AbstractController
         $response->headers->set('Cache-Control', 'no-cache');
         $response->headers->set('X-Accel-Buffering', 'no');
         $response->headers->set('Connection', 'keep-alive');
+        // Read now: the request stack is empty once the callback runs.
+        $requestId = $this->currentRequestId();
 
-        $response->setCallback(function () use ($user, $messages, $options, $completionId, $created, $displayModel, $dbModelId, $incognito) {
+        $response->setCallback(function () use ($user, $messages, $options, $completionId, $created, $displayModel, $dbModelId, $incognito, $requestId) {
             // Real HTTP (FrankenPHP / php-fpm) must drop leftover output
             // buffers or SSE never reaches the client. PHPUnit captures via
             // its own buffer and PHP_SAPI is cli — leave those alone, and
@@ -569,16 +510,9 @@ class OpenAICompatibleController extends AbstractController
 
                 $this->dispatchSessionSummary($user, $messages, $displayModel, $responseText, $clientGone, $incognito);
             } catch (\Throwable $e) {
-                ['status' => $status, 'type' => $type, 'code' => $code] = $this->describeFailure($e);
+                $error = GatewayErrorMapper::fromThrowable($e, $requestId);
                 if (!connection_aborted()) {
-                    $errorPayload = [
-                        'error' => [
-                            'message' => $e->getMessage(),
-                            'type' => $type,
-                            'code' => $code,
-                        ],
-                    ];
-                    echo 'data: '.json_encode($errorPayload, JSON_INVALID_UTF8_SUBSTITUTE)."\n\n";
+                    echo 'data: '.json_encode($error->openAiBody(), JSON_INVALID_UTF8_SUBSTITUTE)."\n\n";
                     echo "data: [DONE]\n\n";
                     $this->flushSse($flushToClient);
                 }
@@ -586,7 +520,7 @@ class OpenAICompatibleController extends AbstractController
                 $this->logger->error('OpenAI-compatible stream failed', [
                     'error' => $e->getMessage(),
                     'user_id' => $user->getId(),
-                    'status' => $status,
+                    'status' => $error->status,
                 ]);
             }
         });

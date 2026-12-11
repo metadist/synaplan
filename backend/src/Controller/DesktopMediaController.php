@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\AI\Exception\ProviderException;
 use App\Entity\User;
+use App\Service\Api\GatewayErrorMapper;
 use App\Service\Desktop\DesktopGeneratedMediaService;
 use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\NoModelAvailableException;
@@ -86,21 +87,8 @@ final class DesktopMediaController extends AbstractController
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS, $e instanceof RateLimitExceededException ? $e->headers() : []);
         } catch (NoModelAvailableException $e) {
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
-        } catch (ProviderException $e) {
-            $this->logger->error('Desktop media generation provider error', [
-                'user_id' => $user->getId(),
-                'type' => $type,
-                'error' => $e->getMessage(),
-            ] + $e->logContext());
-
-            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_INTERNAL_SERVER_ERROR);
         } catch (\RuntimeException $e) {
-            $this->logger->error('Desktop media generation failed', [
-                'user_id' => $user->getId(),
-                'error' => $e->getMessage(),
-            ]);
-
-            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->failure($e, $request, $user, 'Desktop media generation', ['type' => $type]);
         }
     }
 
@@ -162,21 +150,26 @@ final class DesktopMediaController extends AbstractController
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS, $e instanceof RateLimitExceededException ? $e->headers() : []);
         } catch (NoModelAvailableException $e) {
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
-        } catch (ProviderException $e) {
-            $this->logger->error('Desktop speech generation provider error', [
-                'user_id' => $user->getId(),
-                'error' => $e->getMessage(),
-            ]);
-
-            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_INTERNAL_SERVER_ERROR);
         } catch (\RuntimeException $e) {
-            $this->logger->error('Desktop speech generation failed', [
-                'user_id' => $user->getId(),
-                'error' => $e->getMessage(),
-            ]);
-
-            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->failure($e, $request, $user, 'Desktop speech generation');
         }
+    }
+
+    /**
+     * A provider or internal failure. The full message goes to the log; the
+     * client gets a fixed text and the request id, never provider or SQL text.
+     *
+     * @param array<string, mixed> $context
+     */
+    private function failure(\RuntimeException $e, Request $request, User $user, string $what, array $context = []): JsonResponse
+    {
+        $this->logger->error($what.' failed', [
+            'user_id' => $user->getId(),
+            'error' => $e->getMessage(),
+        ] + $context + ($e instanceof ProviderException ? $e->logContext() : []));
+        $error = GatewayErrorMapper::fromThrowable($e, GatewayErrorMapper::requestId($request));
+
+        return new JsonResponse(['error' => $error->message], $error->status);
     }
 
     private function authRequired(): JsonResponse
