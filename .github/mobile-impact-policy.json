@@ -14,7 +14,7 @@
     "otaApproval": "mobile-ota-approved"
   },
   "storeRequired": {
-    "reason": "The change affects a native binary, in-app purchases or payments, authentication transport, a native seam, forced-update logic, or the update mechanism itself, so it must ship through a store review.",
+    "reason": "The change affects a native binary, forced-update logic, or the update mechanism itself. Installed binaries cannot pick that up from a web bundle, so it must ship as a new binary through a store review.",
     "patterns": [
       "android/**",
       "ios/**",
@@ -24,7 +24,18 @@
       "pnpm-lock.yaml",
       "yarn.lock",
       "**/*MobileVersion*",
-      "frontend/src/**/auth/**",
+      "frontend/src/services/otaUpdates.ts",
+      "frontend/**/sw.js",
+      "frontend/**/*ServiceWorker*",
+      "frontend/**/*serviceWorker*",
+      "frontend/public/site.webmanifest"
+    ]
+  },
+  "otaApprovalRequired": {
+    "reason": "The change touches purchase, paywall, or sign-in transport code, or the native surface the web layer calls (frontend/native-contract.json). What such a change does decides whether it may ship over the air, and a file name cannot tell: it ships through a store review unless every pull request that changed the file carries the mobile-ota-approved label.",
+    "approvedReason": "Purchase, paywall, sign-in transport, or native-surface code changed, and every pull request that changed it carries the mobile-ota-approved label: a maintainer confirmed that the change keeps the reviewed purchase and sign-in behavior and degrades on a binary that lacks a new native call.",
+    "patterns": [
+      "frontend/native-contract.json",
       "frontend/src/**/*Iap*",
       "frontend/src/**/*IAP*",
       "frontend/src/**/iap*",
@@ -39,25 +50,13 @@
       "frontend/src/**/stripe*",
       "frontend/src/**/*Paywall*",
       "frontend/src/**/paywall*",
-      "frontend/src/**/*RuntimeConfig*",
       "frontend/src/**/*Biometric*",
-      "frontend/src/**/*Native*",
-      "frontend/src/stores/auth.ts",
-      "frontend/src/stores/config.ts",
-      "frontend/src/composables/useAuth.ts",
+      "frontend/src/**/*OAuth*",
       "frontend/src/composables/useSocialAuth.ts",
-      "frontend/src/composables/useBiometricLock.ts",
       "frontend/src/utils/pendingAuthRedirect.ts",
-      "frontend/src/services/authService.ts",
       "frontend/src/services/biometricLock.ts",
-      "frontend/src/services/native*.ts",
-      "frontend/src/services/otaUpdates.ts",
-      "frontend/src/services/api/authApi.ts",
-      "frontend/src/services/api/native*.ts",
-      "frontend/**/sw.js",
-      "frontend/**/*ServiceWorker*",
-      "frontend/**/*serviceWorker*",
-      "frontend/public/site.webmanifest"
+      "frontend/src/services/api/nativeAuth.ts",
+      "frontend/src/services/api/nativeAppleAuth.ts"
     ]
   },
   "otaCandidate": {

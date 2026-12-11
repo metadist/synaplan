@@ -292,6 +292,16 @@ app-signing, store-account, or OTA-hosting details in this public repo.
 Classify a new path in the same PR (`.github/mobile-impact-policy.json`);
 an unlisted path fails closed as `store-required`.
 
+A web-layer change ships to the apps over the air. A new native plugin
+import or `window.Synaplan*` bridge goes into
+`frontend/native-contract.json` (`tests/native-contract.test.mjs` keeps the
+list equal to the code). Guard every native call so that a binary without
+it degrades instead of breaking; the native half ships from the app
+repository. That file and the purchase, paywall, and sign-in transport
+paths (`otaApprovalRequired` in the policy) stay `store-required` until a
+maintainer puts the `mobile-ota-approved` label on every pull request that
+changed them. Do not set that label yourself.
+
 ## Docs
 
 - `docs/README.md` — full documentation index and 5-track learning path

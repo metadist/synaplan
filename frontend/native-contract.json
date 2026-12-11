@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "plugins": [
+    "@aparajita/capacitor-biometric-auth",
+    "@aparajita/capacitor-secure-storage",
+    "@capacitor-community/apple-sign-in",
+    "@capacitor-community/keep-awake",
+    "@capacitor/app",
+    "@capacitor/browser",
+    "@capacitor/core",
+    "@capacitor/filesystem",
+    "@capacitor/network",
+    "@capacitor/share",
+    "@capacitor/status-bar",
+    "@capgo/capacitor-updater"
+  ],
+  "bridges": [
+    "SynaplanAppInfo",
+    "SynaplanCamera",
+    "SynaplanChatKeyboard",
+    "SynaplanHaptics",
+    "SynaplanLiveVoice",
+    "SynaplanServer",
+    "SynaplanShortcuts"
+  ]
+}
