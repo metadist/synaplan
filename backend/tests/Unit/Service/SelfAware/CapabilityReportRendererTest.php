@@ -26,7 +26,7 @@ final class CapabilityReportRendererTest extends TestCase
         $this->assertStringContainsString('NEEDS SETUP:', $first);
         $this->assertStringContainsString('NOT AVAILABLE:', $first);
         $this->assertStringContainsString('ask your administrator', $first);
-        $this->assertStringNotContainsString('pricing page', $first);
+        $this->assertStringNotContainsString('/subscription', $first);
         $this->assertDoesNotMatchRegularExpression('/\d\s*[€$£]|[€$£]\s*\d/', $first);
     }
 
@@ -37,7 +37,8 @@ final class CapabilityReportRendererTest extends TestCase
 
         $this->assertStringContainsString('office engine (OFFICE_CONVERT_URL)', $admin);
         $this->assertStringNotContainsString('ask your administrator', $admin);
-        $this->assertStringContainsString('For plans and pricing, link the pricing page.', $admin);
+        $this->assertStringContainsString('For plans and pricing, link the plan page: /subscription.', $admin);
+        $this->assertStringNotContainsString('pricing page', $admin);
     }
 
     public function testWhatThePersonSetsUpThemselvesIsNotSentToAnAdministrator(): void

@@ -19,6 +19,7 @@ use App\Repository\ConfigRepository;
 use App\Repository\McpServerConfigRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
@@ -72,7 +73,7 @@ final class MessagesGatewayControllerFlagsTest extends TestCase
             $this->createStub(ProviderKeyStore::class),
             $this->configRepository,
             $this->createStub(RateLimitService::class),
-            new PremiumFeatureGate(new BillingService('', '')),
+            new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             $this->webSearchTool,
             $this->analyzeImageTool,
             $this->createStub(GatewayToolCatalog::class),

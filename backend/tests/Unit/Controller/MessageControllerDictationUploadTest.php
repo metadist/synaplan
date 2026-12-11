@@ -12,6 +12,7 @@ use App\Repository\SearchResultRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\File\DataUrlFixer;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
@@ -75,7 +76,7 @@ final class MessageControllerDictationUploadTest extends TestCase
                 ),
                 $this->createStub(ProviderDiagnosticsAccess::class),
             ),
-            new PremiumFeatureGate(new BillingService('', '')),
+            new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             new NullLogger(),
         );
         $this->controller->setContainer(new Container());

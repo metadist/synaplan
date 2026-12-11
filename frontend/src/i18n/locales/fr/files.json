@@ -571,6 +571,9 @@
   "storage": {
     "title": "Quota de stockage",
     "plan": "Formule",
+    "plans": {
+      "NEW": "Gratuite"
+    },
     "remaining": "Restant",
     "used": "Utilisé",
     "limitReached": "Limite de stockage atteinte ! Veuillez supprimer des fichiers ou passer à une formule supérieure.",

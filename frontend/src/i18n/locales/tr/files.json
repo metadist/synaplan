@@ -74,6 +74,9 @@
   "storage": {
     "title": "Depolama Kotası",
     "plan": "Plan",
+    "plans": {
+      "NEW": "Ücretsiz"
+    },
     "remaining": "Kalan",
     "used": "Kullanılan",
     "limitReached": "Depolama limitine ulaşıldı! Lütfen bazı dosyaları silin veya planınızı yükseltin.",

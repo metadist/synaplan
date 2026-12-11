@@ -2,20 +2,25 @@
 
 namespace App\Controller;
 
+use App\DTO\CostBudgetStatus;
+use App\DTO\SubscriptionPlanView;
 use App\Entity\User;
-use App\Repository\SubscriptionRepository;
+use App\Model\AccountLevel;
 use App\Repository\UserRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PayFirst\PayFirstException;
+use App\Service\Billing\PlanAvailability;
+use App\Service\Billing\PlanCatalogue;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripeCustomerProfile;
 use App\Service\Billing\StripeEntitlement;
 use App\Service\Billing\UsageTopup;
 use App\Service\Billing\UsageTopupRejected;
 use App\Service\Client\ClientContextResolver;
 use App\Service\Http\ClientAddress;
-use App\Service\Iap\IapPricingService;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
+use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
@@ -47,60 +52,10 @@ class SubscriptionController extends AbstractController
     /** The one top-up a person can buy: €100 of usage for this period. */
     public const TOPUP_STEP_EUR = UsageTopup::AMOUNT_EUR;
 
-    /**
-     * Reference plan catalogue. Display name and price act as FALLBACKS for
-     * installations whose BSUBSCRIPTIONS rows don't exist yet (the seeder
-     * inserts them on `app:seed`); once a row exists, the operator-configured
-     * DB values win. Feature bullets stay code-owned.
-     *
-     * The usage multipliers mirror the cost budgets configured on the
-     * reference deployment (Free EUR 1 / Pro EUR 15 / Team EUR 40 /
-     * Business EUR 80 per month). Never advertise absolute message, image,
-     * video, or storage quantities here — plans are budget-based, so any
-     * fixed count would be a false claim. Keep these bullets in sync with
-     * the localized paywall copy (`SubscriptionPaywallModal.vue` +
-     * `subscription.features.*` in the frontend i18n files).
-     *
-     * @var array<string, array{name: string, price: float, features: list<string>}>
-     */
-    private const PLAN_CATALOGUE = [
-        'PRO' => [
-            'name' => 'Pro',
-            'price' => 19.95,
-            'features' => [
-                '15× more usage than the free plan',
-                'Advanced AI Models',
-                'Priority Support',
-                'API Access',
-            ],
-        ],
-        'TEAM' => [
-            'name' => 'Team',
-            'price' => 49.95,
-            'features' => [
-                'Everything in Pro',
-                '40× more usage than the free plan',
-                'Team Collaboration',
-                'Custom Prompts',
-            ],
-        ],
-        'BUSINESS' => [
-            'name' => 'Business',
-            'price' => 99.95,
-            'features' => [
-                'Everything in Team',
-                '80× more usage than the free plan',
-                'White-label Widgets',
-                'Dedicated Support',
-                'SLA Guarantee',
-            ],
-        ],
-    ];
-
     public function __construct(
         private EntityManagerInterface $em,
         private UserRepository $userRepository,
-        private SubscriptionRepository $subscriptionRepository,
+        private PlanCatalogue $planCatalogue,
         private LoggerInterface $logger,
         private CacheItemPoolInterface $cache,
         private string $stripeSecretKey,
@@ -109,7 +64,7 @@ class SubscriptionController extends AbstractController
         private string $frontendUrl,
         private string $stripePaymentMethods,
         private BillingService $billingService,
-        private IapPricingService $iapPricingService,
+        private PlanAvailability $plans,
         private RateLimitService $rateLimitService,
         private ClientContextResolver $clientContextResolver,
         private PremiumFeatureGate $premiumFeatureGate,
@@ -154,52 +109,15 @@ class SubscriptionController extends AbstractController
     )]
     #[OA\Response(
         response: 200,
-        description: 'List of subscription plans',
+        description: 'The plans that can be bought on this install, lowest first. A plan without a price '
+            .'on any channel, a plan an operator deactivated, and Legacy Pro are not listed.',
         content: new OA\JsonContent(
             required: ['plans', 'stripeConfigured', 'iapConfigured'],
             properties: [
                 new OA\Property(
                     property: 'plans',
                     type: 'array',
-                    items: new OA\Items(
-                        required: ['id', 'name', 'price', 'appPrice', 'currency', 'interval', 'features'],
-                        properties: [
-                            new OA\Property(property: 'id', type: 'string', example: 'PRO'),
-                            new OA\Property(property: 'name', type: 'string', example: 'Pro'),
-                            new OA\Property(property: 'stripePriceId', type: 'string', nullable: true),
-                            new OA\Property(
-                                property: 'iapProductId',
-                                type: 'string',
-                                nullable: true,
-                                description: 'Native in-app purchase product ID the app buys for this tier (Epic 5.5).',
-                            ),
-                            new OA\Property(
-                                property: 'price',
-                                type: 'number',
-                                example: 19.95,
-                                description: 'Operator-configured display price from BSUBSCRIPTIONS '
-                                    .'(reference default when the plan row does not exist yet).',
-                            ),
-                            new OA\Property(
-                                property: 'appPrice',
-                                type: 'number',
-                                example: 24.99,
-                                description: 'Price when bought in the mobile app: the configured store '
-                                    .'catalogue price (IAP_STORE_PRICE_*), or web price plus '
-                                    .'IAP_PRICE_MARKUP_PERCENT snapped to the nearest x.99 point when no '
-                                    .'fixed store price is set. The native app shows this as its '
-                                    .'fallback; the store\'s own localized price wins once loaded. '
-                                    .'The web NEVER shows this.',
-                            ),
-                            new OA\Property(property: 'currency', type: 'string', example: 'EUR'),
-                            new OA\Property(property: 'interval', type: 'string', example: 'month'),
-                            new OA\Property(
-                                property: 'features',
-                                type: 'array',
-                                items: new OA\Items(type: 'string')
-                            ),
-                        ]
-                    )
+                    items: new OA\Items(ref: new Model(type: SubscriptionPlanView::class))
                 ),
                 new OA\Property(property: 'stripeConfigured', type: 'boolean'),
                 new OA\Property(
@@ -212,46 +130,7 @@ class SubscriptionController extends AbstractController
     )]
     public function getPlans(): JsonResponse
     {
-        $stripePriceIds = $this->entitlement->prices();
-
-        $plans = [];
-        foreach (self::PLAN_CATALOGUE as $tier => $defaults) {
-            // Operator-configured display price/name from BSUBSCRIPTIONS wins;
-            // the code catalogue is only the fallback for installs whose plan
-            // rows don't exist yet (seeded on `app:seed`). A row deactivated by
-            // the operator hides the plan from the public catalogue entirely.
-            $subscription = $this->subscriptionRepository->findByLevelAnyState($tier);
-            if (null !== $subscription && !$subscription->isActive()) {
-                continue;
-            }
-
-            $price = null !== $subscription ? (float) $subscription->getPriceMonthly() : $defaults['price'];
-
-            $plans[] = [
-                'id' => $tier,
-                'name' => null !== $subscription ? $subscription->getName() : $defaults['name'],
-                'stripePriceId' => $this->billingService->isEnabled() ? $stripePriceIds[$tier] : null,
-                // MOBILE-APP SEAM (Epic 5.5): the store product the app buys for this tier.
-                'iapProductId' => $this->iapPricingService->productIdForTier($tier),
-                'price' => $price,
-                // MOBILE-APP SEAM: in-app price = ASC/Play catalogue price
-                // (or markup snap as fallback). Shown ONLY by the native app
-                // (store price wins once its catalogue is loaded); the web
-                // always shows `price`.
-                'appPrice' => $this->iapPricingService->appPriceForTier($tier, $price),
-                'currency' => null !== $subscription ? $subscription->getCurrency() : 'EUR',
-                'interval' => 'month',
-                'features' => $defaults['features'],
-            ];
-        }
-
-        return $this->json([
-            'plans' => $plans,
-            'stripeConfigured' => $this->billingService->isEnabled(),
-            // MOBILE-APP SEAM (Epic 5.5): lets the app decide whether native IAP
-            // is actually set up for this server before offering a purchase.
-            'iapConfigured' => $this->iapPricingService->isConfigured(),
-        ]);
+        return $this->json($this->planCatalogue->response());
     }
 
     /**
@@ -269,7 +148,7 @@ class SubscriptionController extends AbstractController
         content: new OA\JsonContent(
             required: ['planId'],
             properties: [
-                new OA\Property(property: 'planId', type: 'string', enum: ['PRO', 'TEAM', 'BUSINESS']),
+                new OA\Property(property: 'planId', type: 'string', enum: AccountLevel::SELLABLE),
             ]
         )
     )]
@@ -341,7 +220,7 @@ class SubscriptionController extends AbstractController
         $data = json_decode($request->getContent(), true);
         $planId = $data['planId'] ?? null;
 
-        $priceId = is_string($planId) ? ($this->entitlement->prices()[$planId] ?? null) : null;
+        $priceId = is_string($planId) ? $this->plans->checkoutPrice($planId) : null;
 
         if (!$priceId) {
             return $this->json(['error' => 'Invalid plan'], Response::HTTP_BAD_REQUEST);
@@ -451,36 +330,20 @@ class SubscriptionController extends AbstractController
 
     /**
      * Current cost-budget status for the signed-in user (markup-aware), so the
-     * UI can show remaining budget and decide whether to offer a top-up.
+     * UI can show remaining budget and decide whether to offer a top-up or a
+     * reload.
      */
     #[Route('/budget', name: 'subscription_budget', methods: ['GET'])]
     #[OA\Get(
         path: '/api/v1/subscription/budget',
-        summary: 'Get the signed-in user\'s current cost-budget status (incl. markup + top-ups)',
+        summary: 'Get the signed-in user\'s current cost-budget status (incl. markup, top-ups and reload credit)',
         security: [['Bearer' => []]],
         tags: ['Subscription'],
     )]
     #[OA\Response(
         response: 200,
-        description: 'Budget status',
-        content: new OA\JsonContent(
-            properties: [
-                new OA\Property(property: 'allowed', type: 'boolean'),
-                new OA\Property(property: 'used_cost', type: 'string', example: '0.00'),
-                new OA\Property(property: 'raw_cost', type: 'string', example: '0.00'),
-                new OA\Property(property: 'markup_percent', type: 'number', format: 'float', example: 10.0),
-                new OA\Property(property: 'base_budget', type: 'string', example: '10.00'),
-                new OA\Property(property: 'topups', type: 'string', example: '0.00'),
-                new OA\Property(property: 'budget', type: 'string', example: '10.00'),
-                new OA\Property(property: 'remaining', type: 'string', example: '10.00'),
-                new OA\Property(property: 'percent', type: 'number', format: 'float', example: 0.0),
-                new OA\Property(property: 'period_start', type: 'integer', format: 'int64'),
-                new OA\Property(property: 'period_end', type: 'integer', format: 'int64'),
-                new OA\Property(property: 'gate_enabled', type: 'boolean'),
-                new OA\Property(property: 'topup_step_eur', type: 'integer', example: 100),
-                new OA\Property(property: 'billing_enabled', type: 'boolean'),
-            ],
-        ),
+        description: 'Budget status, with the reload credit and the reload of the account',
+        content: new OA\JsonContent(ref: new Model(type: CostBudgetStatus::class)),
     )]
     #[OA\Response(response: 401, description: 'Authentication required')]
     public function budget(#[CurrentUser] ?User $user): JsonResponse
@@ -527,6 +390,7 @@ class SubscriptionController extends AbstractController
         ),
     )]
     #[OA\Response(response: 400, description: 'A step count other than 1')]
+    #[OA\Response(response: 409, description: 'The plan includes no budget, so it has no limit to top up (code TOPUP_PLAN_UNLIMITED)')]
     #[OA\Response(response: 429, description: 'Rate limit exceeded')]
     #[OA\Response(response: 503, description: 'Stripe not configured')]
     public function createTopupSession(
@@ -546,6 +410,7 @@ class SubscriptionController extends AbstractController
 
         try {
             $topups->assertSingleStep($steps);
+            $topups->assertPlanHasABudget($user);
             \App\Service\Billing\StripeApi::activate($this->stripeSecretKey);
 
             return $this->json($topups->start($user, $this->getOrCreateStripeCustomer($user)));
@@ -827,7 +692,7 @@ class SubscriptionController extends AbstractController
             // SEPA mandate is active while its first debit is still processing
             // (and may bounce), and this endpoint is callable by the account
             // holder — it must not hand out a tier the webhook withheld.
-            $settled = $this->entitlement->highestSettled($subscriptions->data);
+            $settled = $this->entitlement->highestSettled($subscriptions->data, $user);
             if (null === $settled) {
                 $pending = $subscriptions->data[0];
                 $this->entitlement->apply($user, $pending, null);
@@ -1096,7 +961,7 @@ class SubscriptionController extends AbstractController
         // data the profile already has. Checkout's billing_address_collection
         // + customer_update will normalise and overwrite these during the
         // first paid checkout, so anything we send here is a best-effort seed.
-        $customer = \Stripe\Customer::create($this->buildStripeCustomerPayload($user));
+        $customer = \Stripe\Customer::create(StripeCustomerProfile::of($user));
 
         // Save customer ID to paymentDetails JSON
         $user->setStripeCustomerId($customer->id);
@@ -1108,67 +973,5 @@ class SubscriptionController extends AbstractController
         ]);
 
         return $customer->id;
-    }
-
-    /**
-     * Build a Stripe Customer create-payload from the user profile.
-     *
-     * Populates `email`, `name`, and (only when the profile's country looks
-     * like a 2-letter ISO 3166-1 alpha-2 code) an `address`. The regex is
-     * intentionally loose — it catches structurally-plausible codes and lets
-     * Stripe be the authoritative validator. Obviously-wrong free-text
-     * country names ("Germany", "DEU") are skipped so they don't 400 the
-     * Customer.create call. Anything we send here is a best-effort seed;
-     * Checkout's required billing_address_collection overwrites it with the
-     * normalised, user-confirmed address on the first paid checkout.
-     *
-     * @return array{
-     *   email: string,
-     *   name?: string,
-     *   address?: array<string, string>,
-     *   metadata: array{user_id: string},
-     * }
-     */
-    private function buildStripeCustomerPayload(User $user): array
-    {
-        $payload = [
-            'email' => $user->getMail(),
-            'metadata' => [
-                'user_id' => (string) $user->getId(),
-            ],
-        ];
-
-        $details = $user->getUserDetails();
-
-        $firstName = trim((string) ($details['firstName'] ?? $details['first_name'] ?? ''));
-        $lastName = trim((string) ($details['lastName'] ?? $details['last_name'] ?? ''));
-        $companyName = trim((string) ($details['companyName'] ?? ''));
-
-        $personalName = trim($firstName.' '.$lastName);
-        if ('' !== $personalName) {
-            $payload['name'] = $personalName;
-        } elseif ('' !== $companyName) {
-            $payload['name'] = $companyName;
-        }
-
-        $country = trim((string) ($details['country'] ?? ''));
-        if (1 === preg_match('/^[A-Za-z]{2}$/', $country)) {
-            $address = ['country' => strtoupper($country)];
-            $street = trim((string) ($details['street'] ?? ''));
-            $zip = trim((string) ($details['zipCode'] ?? ''));
-            $city = trim((string) ($details['city'] ?? ''));
-            if ('' !== $street) {
-                $address['line1'] = $street;
-            }
-            if ('' !== $zip) {
-                $address['postal_code'] = $zip;
-            }
-            if ('' !== $city) {
-                $address['city'] = $city;
-            }
-            $payload['address'] = $address;
-        }
-
-        return $payload;
     }
 }

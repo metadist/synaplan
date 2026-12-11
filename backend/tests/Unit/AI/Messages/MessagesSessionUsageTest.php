@@ -31,6 +31,7 @@ use App\Repository\UserRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
 use App\Service\Usage\AiPipelineMeter;
@@ -39,6 +40,7 @@ use App\Service\Usage\LegacyUsageWriter;
 use App\Service\Usage\TurnUsageLedger;
 use App\Service\Usage\TurnUsageTotal;
 use App\Service\Vision\VisionModelResolver;
+use App\Tests\Support\CostBudgetDoubles;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -61,6 +63,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class MessagesSessionUsageTest extends TestCase
 {
+    use CostBudgetDoubles;
+
     private const SESSION = 'claude-session-same';
     private const USER_ID = 7;
     private const MODEL_ID = 42;
@@ -386,10 +390,9 @@ final class MessagesSessionUsageTest extends TestCase
             $configRepo,
             $em,
             new NullLogger(),
-            new PlanLimitEnforcement(new BillingService('', ''), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('', new StripePriceMap([])), $this->createStub(ConfigRepository::class)),
             $costs,
-            $subscriptions,
-            $topups,
+            $this->costBudgetCalculator($subscriptions, $topups),
         );
 
         $mismatchLogger = new class(function (array $context): void {
@@ -516,7 +519,7 @@ final class MessagesSessionUsageTest extends TestCase
             $this->createStub(VisionModelResolver::class),
             $keys,
             $limits,
-            new PremiumFeatureGate(new BillingService('', '')),
+            new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             $passthrough,
             $catalog,
             $loop,

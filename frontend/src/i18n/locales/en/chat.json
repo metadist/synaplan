@@ -723,8 +723,8 @@
     "visitor": "Visitor",
     "response": "Response",
     "noSentimentMessages": "No messages in this category",
-    "teamRequired": "Team plan required",
-    "teamRequiredDescription": "AI-powered conversation summaries and insights are available for Team and Business plans. Upgrade to unlock this feature.",
+    "teamRequired": "A paid plan is required",
+    "teamRequiredDescription": "AI-powered conversation summaries and insights are part of a paid plan. Upgrade your plan to unlock this feature.",
     "upgrade": "Upgrade plan",
     "modelNotConfigured": "No AI model configured. Please select a model under Settings → AI Prompts → Summary Prompt.",
     "generateError": "Failed to generate analysis",
@@ -1136,8 +1136,8 @@
       "action": "Try summarizer"
     },
     "upgradePro": {
-      "title": "Unlock more with Pro",
-      "description": "Get higher message limits, priority access to premium models, and advanced features like custom prompts and API access.",
+      "title": "Unlock more with a paid plan",
+      "description": "Get more usage every month and features such as API keys, external sources for your widgets, and chat summaries.",
       "action": "View plans"
     },
     "fileMention": {

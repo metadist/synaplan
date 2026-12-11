@@ -19,6 +19,7 @@ use App\Service\Agent\AgentConfig;
 use App\Service\Agent\AgentRuntimeResolver;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
 use App\Service\Vision\VisionModelResolver;
@@ -199,7 +200,7 @@ final class MessagesGatewayMemoriesHeaderTest extends TestCase
             $this->createStub(VisionModelResolver::class),
             $keyResolver,
             $rateLimitService,
-            new PremiumFeatureGate(new BillingService('', '')),
+            new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             $passthrough,
             $toolCatalog,
             $this->createStub(GatewayToolLoop::class),

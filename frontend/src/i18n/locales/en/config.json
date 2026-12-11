@@ -253,8 +253,8 @@
       },
       "premium": {
         "title": "Premium feature",
-        "body": "Switching the embedding model is available on PRO and higher plans. Your current level: {level}.",
-        "upgradeCta": "Upgrade to PRO",
+        "body": "Switching the embedding model is part of a paid plan. Your current level: {level}.",
+        "upgradeCta": "Upgrade your plan",
         "badge": "Premium",
         "lockTooltip": "Embedding-model switching requires a paid plan."
       },

@@ -5,8 +5,7 @@ import type { AdmissionPlan } from '@/components/auth/RegisterAdmissionStep.vue'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { useConfigStore } from '@/stores/config'
-
-const PAID_PLANS = ['PRO', 'TEAM', 'BUSINESS']
+import { isSellableLevel } from '@/utils/accountLevels'
 
 /**
  * The plan-or-invitation step shown before the register form when this
@@ -26,7 +25,7 @@ export function useRegisterAdmission() {
   const initialPlan = computed(() => {
     if (isNativeApp()) return null
     const plan = String(route.query.plan || '').toUpperCase()
-    return PAID_PLANS.includes(plan) ? plan : null
+    return isSellableLevel(plan) ? plan : null
   })
   const admissionChoiceLabel = computed(() => {
     const choice = admissionChoice.value
@@ -47,7 +46,7 @@ export function useRegisterAdmission() {
       const response = await subscriptionApi.getPlans()
       if (!response.stripeConfigured) return
       admissionPlans.value = response.plans
-        .filter((plan) => PAID_PLANS.includes(plan.id))
+        .filter((plan) => isSellableLevel(plan.id))
         .map((plan) => ({
           id: plan.id,
           name: plan.name,

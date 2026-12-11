@@ -284,7 +284,9 @@
         "matched": "Coincidencias",
         "criteria": "Criterios IMAP"
       }
-    }
+    },
+    "proOnly": "Plan de pago",
+    "filterHistoricalHelp": "Procesa los correos de un periodo concreto, incluidos los ya recibidos. Forma parte de un plan de pago."
   },
   "mcpServers": {
     "title": "Servidores MCP",

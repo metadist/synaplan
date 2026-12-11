@@ -200,7 +200,7 @@ final class ApiKeyScope
      *
      * @var list<string>
      */
-    private const SESSION_ONLY_PREFIXES = ['/api/v1/apikeys', '/api/v1/cloud/watches/from-message', '/api/v1/oauth/consent', '/api/v1/hub/sharing'];
+    private const SESSION_ONLY_PREFIXES = ['/api/v1/apikeys', '/api/v1/cloud/watches/from-message', '/api/v1/oauth/consent', '/api/v1/hub/sharing', '/api/v1/subscription/reload'];
 
     private function __construct()
     {
@@ -299,8 +299,10 @@ final class ApiKeyScope
      * key that could consent would turn itself into a grant that outlives
      * it), and choosing what the hub shares (a key could widen its own
      * reach), and managing API keys (a leaked key could mint, re-enable or
-     * widen keys and outlive its own revocation). Every API key is refused,
-     * including a `*` key; a key may still revoke itself
+     * widen keys and outlive its own revocation), and the reload settings
+     * (switching the automatic reload on is the person's consent to
+     * charges; one a key gave would outlive the key). Every API key is
+     * refused, including a `*` key; a key may still revoke itself
      * ({@see isSelfRevoke()}).
      * Every method is refused: `$method` is part of the call shape and is
      * not a filter.
@@ -415,6 +417,7 @@ final class ApiKeyScope
      *   /api/v1/webhooks/whatsapp→ webhooks:whatsapp OR webhooks:*
      *   /api/v1/webhooks         → webhooks:*
      *   /api/v1/apikeys          → no key (session only, except self-revoke)
+     *   /api/v1/subscription/reload → no key (session only)
      *   POST /api/v1/summary/generate, POST /api/v1/media/generate,
      *   POST /v1/chat/completions → also chat (exact routes, PLATFORM_ROUTES)
      *   POST /api/v1/platform-links/identities/adopt → chat, files or rag

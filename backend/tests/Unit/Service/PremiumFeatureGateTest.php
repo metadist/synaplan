@@ -9,6 +9,7 @@ use App\Exception\ApiKeyPlanRequiredException;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -60,7 +61,7 @@ final class PremiumFeatureGateTest extends TestCase
 
     public function testPlaceholderStripeConfigCountsAsNoBilling(): void
     {
-        $gate = new PremiumFeatureGate(new BillingService('sk_test_your_key_here', 'price_xxx'));
+        $gate = new PremiumFeatureGate(new BillingService('sk_test_your_key_here', new StripePriceMap(['PRO' => 'price_xxx'])));
 
         self::assertTrue($gate->isUnlockedFor($this->user('NEW')));
     }
@@ -97,7 +98,7 @@ final class PremiumFeatureGateTest extends TestCase
         $stack = new RequestStack();
         $stack->push($request);
 
-        $gate = new PremiumFeatureGate(new BillingService('sk_live_test', 'price_1RealPro'), false, $stack);
+        $gate = new PremiumFeatureGate(new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro'])), false, $stack);
 
         $gate->assertApiKeysAllowed($target);
         self::assertSame(1, $target->getMailboxGeneration());
@@ -114,7 +115,7 @@ final class PremiumFeatureGateTest extends TestCase
         $request->attributes->set('access_token_mbg', 0);
         $stack = new RequestStack();
         $stack->push($request);
-        $gate = new PremiumFeatureGate(new BillingService('sk_live_test', 'price_1RealPro'), false, $stack);
+        $gate = new PremiumFeatureGate(new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro'])), false, $stack);
 
         $this->expectException(ApiKeyPlanRequiredException::class);
         $gate->assertApiKeysAllowed($owner);
@@ -142,8 +143,8 @@ final class PremiumFeatureGateTest extends TestCase
 
         return new PremiumFeatureGate(
             $billingEnabled
-                ? new BillingService('sk_live_test', 'price_1RealPro')
-                : new BillingService('', ''),
+                ? new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro']))
+                : new BillingService('', new StripePriceMap([])),
             $gateFlag,
             null,
             $config,

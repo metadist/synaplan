@@ -228,6 +228,11 @@ self-hosted install shows its own prices in onboarding and on the subscription p
 Inside the native app the **store's localized price wins** (it is what the user is
 actually charged); the server price is the fallback and the web's only source.
 
+The same answer carries `includedBudget`: the usage a plan includes each billing month,
+read from the cost budget of its row (0 is "no limit", null is "no row yet"). The cards of
+the seats EDU, CORE and PRO show it as their included usage, so an operator who changes
+a budget changes the card with it. No amount is written into a locale file.
+
 Creating the actual store products, sandbox testers, the real prices and the validation
 credentials is account-bound and is tracked in `synaplan-apps/docs/LAUNCH_CHECKLIST.md`.
 

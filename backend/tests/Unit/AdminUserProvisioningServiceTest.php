@@ -14,6 +14,7 @@ use App\Repository\UserRepository;
 use App\Service\Admin\AdminUserProvisioningService;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Iam\UserLifecycleService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
@@ -207,7 +208,7 @@ final class AdminUserProvisioningServiceTest extends TestCase
             $this->userLifecycle,
             new NullLogger(),
             $this->createStub(ExternalIdentityRepository::class),
-            new PremiumFeatureGate(new BillingService('sk_test_suite', 'price_1TestSuitePro')),
+            new PremiumFeatureGate(new BillingService('sk_test_suite', new StripePriceMap(['PRO' => 'price_1TestSuitePro']))),
         );
 
         $this->expectException(ApiKeyPlanRequiredException::class);
@@ -217,7 +218,7 @@ final class AdminUserProvisioningServiceTest extends TestCase
 
     private static function openGate(): PremiumFeatureGate
     {
-        return new PremiumFeatureGate(new BillingService('', ''));
+        return new PremiumFeatureGate(new BillingService('', new StripePriceMap([])));
     }
 
     private function userWithId(int $id): User

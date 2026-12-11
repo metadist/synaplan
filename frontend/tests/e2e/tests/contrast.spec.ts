@@ -10,6 +10,10 @@ const THEMES = [
   { mode: 'oled', dark: true, oled: true },
 ] as const
 
+// The badges of the seats and of Legacy Pro. Their colours are the
+// `--plan-<level>-*` tokens, which no page of D12 shows for every level.
+const SEAT_BADGES = ['edu', 'core', 'lpro']
+
 // The six pages of decision D12 (UX polish plan). `loaded` renders only once
 // the page's data is in, so the audit never measures a loading state; the
 // widget page lists one widget, so its status chips are on screen.
@@ -41,6 +45,38 @@ test.describe('@ci Contrast', () => {
       { approx: false, samples: ['On plain white'] },
     ])
   })
+
+  for (const theme of THEMES) {
+    test(`the badges of the seats and of Legacy Pro meet AA in ${theme.mode}`, async ({ page }) => {
+      await page.addInitScript((mode) => localStorage.setItem('theme', mode), theme.mode)
+      await page.goto('/')
+      await expect(page.locator(selectors.chat.textInput)).toBeVisible({
+        timeout: TIMEOUTS.STANDARD,
+      })
+
+      // Only the badges stay on the page, once on the card colour and once on
+      // the page colour, so every failure the audit reports is one of theirs.
+      await page.evaluate((badges) => {
+        document.body.innerHTML = ['var(--bg-card)', 'var(--bg-app)']
+          .map((surface) => {
+            const row = badges
+              .map((badge) => `<span class="badge-level badge-${badge}">${badge}</span>`)
+              .join(' ')
+            return `<div style="background:${surface};padding:16px">${row}</div>`
+          })
+          .join('')
+      }, SEAT_BADGES)
+
+      const report = await auditContrast(page)
+      const classes = report.theme.split(' ')
+      expect(classes.includes('dark'), 'dark class').toBe(theme.dark)
+      expect(classes.includes('theme-oled'), 'OLED class').toBe(theme.oled)
+      expect(report.checked, 'every badge on both surfaces').toBe(SEAT_BADGES.length * 2)
+      expect(report.failures.map(describeFailure), `Badge below WCAG AA in ${theme.mode}`).toEqual(
+        []
+      )
+    })
+  }
 
   test.describe('the six D12 pages', () => {
     let widgetId: string | null = null

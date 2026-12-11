@@ -1,7 +1,7 @@
 <template>
   <div :class="[compact ? '' : 'surface-card p-4 lg:p-6', 'min-w-0 overflow-hidden']">
-    <!-- Upgrade Required Notice (for non-Team and non-Admin users) -->
-    <div v-if="!isTeam && !isAdmin" class="text-center py-8">
+    <!-- Upgrade notice: the summary belongs to every paid level -->
+    <div v-if="!isPro" class="text-center py-8" data-testid="summary-paywall">
       <div
         class="w-16 h-16 rounded-full bg-gradient-to-br from-purple-500/20 to-pink-500/20 flex items-center justify-center mx-auto mb-4"
       >
@@ -21,7 +21,7 @@
       </button>
     </div>
 
-    <!-- Main Content (for Team+ users and Admins) -->
+    <!-- Main content -->
     <template v-else>
       <!-- Header with saved summaries toggle -->
       <div class="flex items-center justify-between gap-2 mb-4 min-w-0">
@@ -614,7 +614,7 @@ const router = useRouter()
 const { t } = useI18n()
 const { formatDate, formatDateTime } = useDateFormat()
 const { error, success } = useNotification()
-const { isTeam, isAdmin } = useAuth()
+const { isPro } = useAuth()
 
 // No purchase path on a custom server in the native app (store IAP only).
 const purchaseAllowed = isPurchaseAllowed()

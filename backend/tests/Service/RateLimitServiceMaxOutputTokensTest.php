@@ -6,10 +6,10 @@ namespace App\Tests\Service;
 
 use App\Entity\User;
 use App\Repository\ConfigRepository;
-use App\Repository\SubscriptionRepository;
-use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -55,8 +55,8 @@ final class RateLimitServiceMaxOutputTokensTest extends TestCase
         );
 
         $billing = $billingEnabled
-            ? new BillingService('sk_test_valid_key', 'price_1RealProId')
-            : new BillingService('', '');
+            ? new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId']))
+            : new BillingService('', new StripePriceMap([]));
 
         return new RateLimitService(
             $config,
@@ -64,8 +64,7 @@ final class RateLimitServiceMaxOutputTokensTest extends TestCase
             new NullLogger(),
             new PlanLimitEnforcement($billing, $this->createStub(ConfigRepository::class)),
             $this->createMock(CostCalculationService::class),
-            $this->createMock(SubscriptionRepository::class),
-            $this->createMock(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
         );
     }
 

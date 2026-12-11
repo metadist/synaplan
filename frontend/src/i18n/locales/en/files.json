@@ -571,6 +571,9 @@
   "storage": {
     "title": "Storage quota",
     "plan": "Plan",
+    "plans": {
+      "NEW": "Free"
+    },
     "remaining": "Remaining",
     "used": "Used",
     "limitReached": "Storage limit reached! Please delete some files or upgrade your plan.",

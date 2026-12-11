@@ -9,7 +9,7 @@
         <h3 class="type-card txt-primary">{{ $t('storage.title') }}</h3>
         <p class="text-xs txt-secondary mt-0.5">
           {{ $t('storage.plan') }}:
-          <span class="font-medium txt-brand">{{
+          <span class="font-medium txt-brand" data-testid="storage-plan-name">{{
             isUnlimited ? $t('storage.unlimited') : planName
           }}</span>
         </p>
@@ -57,10 +57,18 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * How much of the storage quota an account has used, and the plan the quota
+ * comes from. The plan is named as a level is named everywhere; only the
+ * free level has a word of its own here, "Free", where the level list says
+ * "New".
+ */
 import { ref, computed, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import { getStorageStats } from '@/services/filesService'
 
+import { useLevelName } from '@/composables/useLevelName'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { isPurchaseAllowed } from '@/services/api/nativeServer'
@@ -71,6 +79,8 @@ defineEmits<{
 
 const config = useConfigStore()
 const authStore = useAuthStore()
+const { t, te } = useI18n()
+const { levelName } = useLevelName()
 
 // No purchase path on a custom server in the native app (store IAP only).
 const purchaseAllowed = isPurchaseAllowed()
@@ -92,19 +102,10 @@ const percentage = computed(() => {
   return Math.min(100, stats.value.storage.percentage)
 })
 
-const planLabels = {
-  NEW: 'Free',
-  PRO: 'Pro',
-  TEAM: 'Team',
-  BUSINESS: 'Business',
-} as const
-
 const planName = computed(() => {
-  const level =
-    (stats.value?.rate_limit_level as keyof typeof planLabels | undefined) ??
-    (stats.value?.user_level as keyof typeof planLabels | undefined) ??
-    'NEW'
-  return planLabels[level] ?? level
+  const level = stats.value?.rate_limit_level ?? stats.value?.user_level ?? 'NEW'
+  const key = `storage.plans.${level}`
+  return te(key) ? t(key) : levelName(level)
 })
 
 const storageIcon = computed(() => {
