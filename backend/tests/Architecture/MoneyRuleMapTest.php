@@ -15,6 +15,7 @@ use App\Tests\Migration\LegacyProRenameMigrationTest;
 use App\Tests\Service\Seed\SubscriptionPlanSeederTest;
 use App\Tests\Unit\Repository\LedgerWritesOnAClusterTest;
 use App\Tests\Unit\Service\Billing\BillingSettingsTest;
+use App\Tests\Unit\Service\Billing\LegacyPriceSlotTest;
 use App\Tests\Unit\Service\Billing\MarkupDefaultTest;
 use App\Tests\Unit\Service\Billing\MarkupFromEnvTest;
 use App\Tests\Unit\Service\Billing\PayFirst\PayFirstEnvOrderTest;
@@ -42,7 +43,8 @@ use PHPUnit\Framework\TestCase;
  * The rules, in short:
  * - M1: a level comes from what was paid for. Every Stripe price id and
  *   every store product maps to exactly one level, and the price and the
- *   product of the Pro plan of before the seats map to Legacy Pro.
+ *   product of the Pro plan of before the seats map to Legacy Pro, also
+ *   while that price still sits in the PRO slot.
  * - M2: an automatic charge needs a saved payment method and the person's
  *   own consent.
  * - M3: one reload in flight per account, credited once, one invoice id.
@@ -75,6 +77,7 @@ final class MoneyRuleMapTest extends TestCase
             LegacyProRenameMigrationTest::class,
             PlanAvailabilityTest::class,
             SeatMatrixTest::class,
+            LegacyPriceSlotTest::class,
         ],
         'M2' => [ReloadControllerTest::class, ReloadSettingsTest::class, ReloadChoiceWriteTest::class],
         'M3' => [OneOpenReloadTest::class, LedgerWritesOnAClusterTest::class],

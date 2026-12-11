@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Stripe;
 
+use App\Entity\User;
 use App\Service\Billing\StripePriceMap;
+use App\Service\Iam\LevelGrantService;
+use App\Service\Iam\LevelGrantSource;
 use App\Service\Iap\IapPricingService;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -25,6 +28,23 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class GetPlansMissingPriceTest extends WebTestCase
 {
+    /** The account a test stored, removed again in tearDown(). */
+    private ?int $subscriberId = null;
+
+    protected function tearDown(): void
+    {
+        if (null !== $this->subscriberId) {
+            self::ensureKernelShutdown();
+            $connection = static::createClient()->getContainer()->get('doctrine')->getManager()->getConnection();
+            $connection->executeStatement('DELETE FROM BUSER_LEVEL_GRANTS WHERE BUSERID = ?', [$this->subscriberId]);
+            $connection->executeStatement('DELETE FROM BUSER WHERE BID = ?', [$this->subscriberId]);
+            $this->subscriberId = null;
+        }
+
+        self::ensureKernelShutdown();
+        parent::tearDown();
+    }
+
     public function testASeatWithoutAPriceIsLeftOutAndTheListIsServed(): void
     {
         $plans = $this->plansWith(['EDU' => 'price_test_edu', 'PRO' => 'price_test_pro']);
@@ -57,6 +77,27 @@ final class GetPlansMissingPriceTest extends WebTestCase
         self::assertSame([], $plans['plans']);
     }
 
+    /**
+     * An install that updated and left its variables as they were: the
+     * price of the Pro plan of before is still in the PRO slot, the LPRO
+     * slot is empty, and an account still pays for Legacy Pro. The price
+     * in the PRO slot may be the old one, so PRO is left out. The list is
+     * served, and the other plans are in it.
+     */
+    public function testWhileTheOldProPriceHasNoSlotOfItsOwnTheListIsServedWithoutPro(): void
+    {
+        self::ensureKernelShutdown();
+        $client = static::createClient();
+        $client->getContainer()->set(StripePriceMap::class, new StripePriceMap(['EDU' => 'price_test_edu', 'PRO' => 'price_test_old_pro', 'TEAM' => 'price_test_team']));
+        $client->getContainer()->set(IapPricingService::class, new IapPricingService());
+        $this->givenAnAccountThatPaysForLegacyPro($client);
+
+        $plans = $this->get($client);
+
+        self::assertSame(['EDU', 'TEAM'], array_column($plans['plans'], 'id'));
+        self::assertTrue($plans['stripeConfigured'], 'Billing stays on: limits and budgets keep applying');
+    }
+
     public function testEverySlotFilledListsEveryPlanThatIsSoldAndNeverLegacyPro(): void
     {
         self::ensureKernelShutdown();
@@ -85,6 +126,24 @@ final class GetPlansMissingPriceTest extends WebTestCase
         $client->getContainer()->set(IapPricingService::class, new IapPricingService());
 
         return $this->get($client);
+    }
+
+    /** Stores an account whose Stripe subscription pays for the Pro plan of before the seats. */
+    private function givenAnAccountThatPaysForLegacyPro(KernelBrowser $client): void
+    {
+        $em = $client->getContainer()->get('doctrine')->getManager();
+        $user = new User();
+        $user->setMail('plans-legacy-'.bin2hex(random_bytes(6)).'@test.synaplan.com');
+        $user->setPw(password_hash('Test1234!', PASSWORD_BCRYPT));
+        $user->setUserLevel('NEW');
+        $user->setProviderId('local');
+        $user->setCreated(date('YmdHis'));
+        $em->persist($user);
+        $em->flush();
+        $this->subscriberId = (int) $user->getId();
+
+        $client->getContainer()->get(LevelGrantService::class)->replace($user, LevelGrantSource::STRIPE, 'LPRO', 'sub_test_legacy_plans', null);
+        $em->flush();
     }
 
     /**

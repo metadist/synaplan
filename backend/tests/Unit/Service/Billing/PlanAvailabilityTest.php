@@ -7,7 +7,9 @@ namespace App\Tests\Unit\Service\Billing;
 use App\Entity\Subscription;
 use App\Model\AccountLevel;
 use App\Repository\SubscriptionRepository;
+use App\Repository\UserLevelGrantRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\StripePriceMap;
 use PHPUnit\Framework\TestCase;
@@ -16,6 +18,10 @@ use PHPUnit\Framework\TestCase;
  * Which plans a checkout may buy. The answer of {@see PlanAvailability}
  * is the one every way in asks: the plan list, the checkout of a signed-in
  * account, the register page and pay-first.
+ *
+ * Money rule M1 is held here from the selling side: Legacy Pro is never
+ * for sale, and PRO is not for sale while its slot may still hold the
+ * price of the Pro plan of before.
  */
 final class PlanAvailabilityTest extends TestCase
 {
@@ -75,7 +81,8 @@ final class PlanAvailabilityTest extends TestCase
 
     public function testNothingIsForSaleWhileBillingIsOff(): void
     {
-        $plans = new PlanAvailability(new BillingService('', new StripePriceMap(self::EVERY_SLOT)), $this->rows([]), new StripePriceMap(self::EVERY_SLOT));
+        $map = new StripePriceMap(self::EVERY_SLOT);
+        $plans = new PlanAvailability(new BillingService('', $map), $this->rows([]), $map, $this->legacySlot($map, false));
 
         self::assertFalse($plans->isPurchasable('EDU'));
         self::assertFalse($plans->isPurchasable('TEAM'));
@@ -109,14 +116,64 @@ final class PlanAvailabilityTest extends TestCase
     }
 
     /**
+     * An install that updated and left its variables as they were has the
+     * price of the Pro plan of before in the PRO slot and nothing in the
+     * LPRO slot. While an account still pays for Legacy Pro through Stripe,
+     * a checkout of PRO would sell the new seat at the old price, and the
+     * payment could not be told from a renewal of the old plan. So PRO is
+     * not sold until the old price has its own slot. The other plans are.
+     */
+    public function testProIsNotForSaleWhileTheOldProPriceHasNoSlotOfItsOwn(): void
+    {
+        $unchanged = array_diff_key(self::EVERY_SLOT, ['LPRO' => true]);
+
+        $plans = $this->plans($unchanged, legacyProIsPaidFor: true);
+
+        self::assertFalse($plans->isPurchasable('PRO'));
+        self::assertNull($plans->checkoutPrice('PRO'));
+        foreach (['EDU', 'CORE', 'TEAM', 'BUSINESS'] as $other) {
+            self::assertTrue($plans->isPurchasable($other), $other.' is not affected');
+        }
+        self::assertFalse(
+            $this->plans(['LPRO' => 'price_lpro_monthly'] + $unchanged, legacyProIsPaidFor: true)->isPurchasable('PRO'),
+            'The placeholder of an env template leaves the slot empty',
+        );
+    }
+
+    public function testProIsForSaleAgainOnceTheOldPriceHasItsSlot(): void
+    {
+        $plans = $this->plans(self::EVERY_SLOT, legacyProIsPaidFor: true);
+
+        self::assertSame('price_test_pro', $plans->checkoutPrice('PRO'));
+    }
+
+    public function testProIsForSaleWithAnEmptyLegacySlotWhenNobodyPaysForLegacyPro(): void
+    {
+        $neverSoldPro = array_diff_key(self::EVERY_SLOT, ['LPRO' => true]);
+
+        $plans = $this->plans($neverSoldPro, legacyProIsPaidFor: false);
+
+        self::assertSame('price_test_pro', $plans->checkoutPrice('PRO'));
+    }
+
+    /**
      * @param array<string, string>       $slots
      * @param array<string, Subscription> $rows  level to its plan row; a level without one has no row
      */
-    private function plans(array $slots, array $rows = []): PlanAvailability
+    private function plans(array $slots, array $rows = [], bool $legacyProIsPaidFor = false): PlanAvailability
     {
         $map = new StripePriceMap($slots);
 
-        return new PlanAvailability(new BillingService('sk_test_valid_key', $map), $this->rows($rows), $map);
+        return new PlanAvailability(new BillingService('sk_test_valid_key', $map), $this->rows($rows), $map, $this->legacySlot($map, $legacyProIsPaidFor));
+    }
+
+    /** The slot of Legacy Pro, on an install where an account pays for Legacy Pro through Stripe or where none does. */
+    private function legacySlot(StripePriceMap $map, bool $legacyProIsPaidFor): LegacyPriceSlot
+    {
+        $grants = $this->createStub(UserLevelGrantRepository::class);
+        $grants->method('anyHolds')->willReturn($legacyProIsPaidFor);
+
+        return new LegacyPriceSlot($map, $grants);
     }
 
     /**

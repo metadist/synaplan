@@ -1104,7 +1104,7 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `STRIPE_PRICE_EDU` | *empty* | The Stripe price id of the EDU seat. Empty: EDU is not sold |
 | `STRIPE_PRICE_CORE` | *empty* | The Stripe price id of the CORE seat. Empty: CORE is not sold |
 | `STRIPE_PRICE_PRO` | *empty* | The Stripe price id of the PRO seat. Empty: PRO is not sold |
-| `STRIPE_PRICE_LPRO` | *empty* | The Stripe price id the Pro plan was sold at before the seats. A payment on it gives Legacy Pro, which is never offered again. Empty on an install that never sold Pro |
+| `STRIPE_PRICE_LPRO` | *empty* | The Stripe price id the Pro plan was sold at before the seats. A payment on it gives Legacy Pro, which is never offered again. Empty on an install that never sold Pro. While it is empty and an account still pays for that plan through Stripe, PRO is not sold |
 | `STRIPE_PRICE_TEAM` | *empty* | The Stripe price id of Team. Empty: Team is not sold |
 | `STRIPE_PRICE_BUSINESS` | *empty* | The Stripe price id of Business. Empty: Business is not sold |
 | `STRIPE_PAYMENT_METHODS` | see `backend/.env.example` | Payment methods offered in Checkout, comma-separated |
@@ -1147,6 +1147,16 @@ the level, its grant and the plan in its subscription record stay, the
 record says the payment settled, and a warning is logged. So when you put a
 new price id into a slot, the subscribers on the old id keep their level at
 their next renewal.
+
+The slot of Legacy Pro has a guard of its own. An install that sold the Pro
+plan before the seats and did not move that price to `STRIPE_PRICE_LPRO`
+still has it in `STRIPE_PRICE_PRO`, where it would mean the PRO seat. While
+`STRIPE_PRICE_LPRO` is empty and at least one account holds Legacy Pro from
+a Stripe subscription, PRO is not sold (no plan list entry, no checkout),
+the billing module reports itself unhealthy and names `STRIPE_PRICE_LPRO`,
+and a payment on the price in the PRO slot keeps Legacy Pro for an account
+that holds it. EDU, CORE, Team and Business are not affected. The guard ends
+when the slot is filled.
 
 **Reload credit.** A reload is credit a person buys on top of the budget
 their plan includes. The credit is the amount excluding tax, and it does not

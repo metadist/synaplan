@@ -18,6 +18,10 @@ use App\Repository\SubscriptionRepository;
  * Pro), its price slot holds a price, no price id sits in two slots, and
  * an operator has not deactivated its row in BSUBSCRIPTIONS. A level
  * without a row is for sale.
+ *
+ * PRO has one more condition. While accounts still pay for the Pro plan of
+ * before and its price has no slot of its own, the price in the PRO slot
+ * may be that old one, so PRO is not sold ({@see LegacyPriceSlot}).
  */
 final readonly class PlanAvailability
 {
@@ -25,6 +29,7 @@ final readonly class PlanAvailability
         private BillingService $billing,
         private SubscriptionRepository $subscriptions,
         private StripePriceMap $prices,
+        private LegacyPriceSlot $legacySlot,
     ) {
     }
 
@@ -48,6 +53,10 @@ final readonly class PlanAvailability
         }
         $price = $this->prices->priceOf($plan);
         if (null === $price) {
+            return null;
+        }
+        // The price in the PRO slot may still be the one of the Pro plan of before: PRO is not sold until that has a slot.
+        if ($this->legacySlot->blocksSaleOf($plan)) {
             return null;
         }
 

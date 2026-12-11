@@ -7,7 +7,9 @@ namespace App\Tests\Integration\Stripe;
 use App\Entity\User;
 use App\Module\Commerce\StripeBillingModule;
 use App\Repository\SubscriptionRepository;
+use App\Repository\UserLevelGrantRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\StripePriceMap;
 use App\Service\Iam\LevelGrantService;
@@ -34,6 +36,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  * sits in the LPRO slot and gives Legacy Pro on all three. A price in no
  * slot gives no level to an account that has none, and takes none from an
  * account whose Stripe grant holds one. A price in two slots sells nothing.
+ * On an install that left the old Pro price in the PRO slot, a Legacy Pro
+ * subscriber still keeps Legacy Pro on all three.
  *
  * Stripe itself is never called: the SDK's HTTP client is
  * {@see StripeMockHttpClient}.
@@ -53,6 +57,9 @@ final class StripeEntitlementPriceMapTest extends WebTestCase
         'TEAM' => 'price_1TestSuiteTeam',
         'BUSINESS' => 'price_1TestSuiteBusiness',
     ];
+
+    /** The price the Pro plan was sold at before the seats, on an install that left it in the PRO slot. */
+    private const OLD_PRO_PRICE = 'price_test_old_pro';
 
     /** A price id that sits in no slot: the old id of a price an operator replaced. */
     private const PRICE_IN_NO_SLOT = 'price_test_not_in_a_slot';
@@ -245,6 +252,72 @@ final class StripeEntitlementPriceMapTest extends WebTestCase
         self::assertSame([], $this->client->getContainer()->get(LevelGrantService::class)->views($this->reloaded()));
     }
 
+    /**
+     * An install that updated and left its variables as they were: the
+     * price of the Pro plan of before is still in the PRO slot and the LPRO
+     * slot is empty. The renewal of a Legacy Pro subscriber arrives on
+     * that price. Level, grant and the plan of the record stay Legacy Pro.
+     */
+    public function testARenewalOnTheOldPriceLeftInTheProSlotKeepsLegacyPro(): void
+    {
+        $this->givenTheVariablesWereLeftAsTheyWere();
+        $subscriptionId = $this->givenALegacyProSubscriber();
+        $invoiceId = 'in_'.bin2hex(random_bytes(4));
+        $this->stripeMock->expect('GET', 'subscriptions/'.$subscriptionId, $this->subscription($subscriptionId, self::OLD_PRO_PRICE, $invoiceId));
+
+        $this->postWebhook('invoice.payment_succeeded', $this->invoice($invoiceId, $subscriptionId));
+
+        self::assertResponseIsSuccessful();
+        $this->assertLevel('LPRO');
+        $this->assertStripeGrant('LPRO', $subscriptionId);
+        self::assertTrue($this->record()['settled']);
+    }
+
+    public function testASubscriptionUpdateOnTheOldPriceLeftInTheProSlotKeepsLegacyPro(): void
+    {
+        $this->givenTheVariablesWereLeftAsTheyWere();
+        $subscriptionId = $this->givenALegacyProSubscriber();
+        $invoiceId = 'in_'.bin2hex(random_bytes(4));
+        $this->stripeMock->expect('GET', 'invoices/'.$invoiceId, $this->invoice($invoiceId, $subscriptionId));
+
+        $this->postWebhook('customer.subscription.updated', $this->subscription($subscriptionId, self::OLD_PRO_PRICE, $invoiceId));
+
+        self::assertResponseIsSuccessful();
+        $this->assertLevel('LPRO');
+        $this->assertStripeGrant('LPRO', $subscriptionId);
+        self::assertTrue($this->record()['settled']);
+    }
+
+    public function testASyncOnTheOldPriceLeftInTheProSlotKeepsLegacyPro(): void
+    {
+        $this->givenTheVariablesWereLeftAsTheyWere();
+        $subscriptionId = $this->givenALegacyProSubscriber();
+        $this->expectSubscriptionList([$this->subscription($subscriptionId, self::OLD_PRO_PRICE, 'in_old_pro_1')]);
+        $this->stripeMock->expect('GET', 'invoices/in_old_pro_1', $this->invoice('in_old_pro_1', $subscriptionId));
+
+        $body = $this->sync();
+
+        self::assertSame('LPRO', $body['level']);
+        self::assertSame('active', $body['status']);
+        $this->assertLevel('LPRO');
+        $this->assertStripeGrant('LPRO', $subscriptionId);
+        self::assertTrue($this->record()['settled']);
+    }
+
+    /** Outside that one case the slots decide: an account without a Stripe grant of Legacy Pro gets what the slot says. */
+    public function testWithTheVariablesLeftAsTheyWereAnAccountWithoutLegacyProIsMappedByTheSlots(): void
+    {
+        $this->givenTheVariablesWereLeftAsTheyWere();
+        $subscriptionId = 'sub_test_'.bin2hex(random_bytes(4));
+        $invoiceId = 'in_'.bin2hex(random_bytes(4));
+        $this->stripeMock->expect('GET', 'invoices/'.$invoiceId, $this->invoice($invoiceId, $subscriptionId));
+
+        $this->postWebhook('customer.subscription.updated', $this->subscription($subscriptionId, self::OLD_PRO_PRICE, $invoiceId));
+
+        self::assertResponseIsSuccessful();
+        $this->assertLevel('PRO');
+    }
+
     public function testCoreOutranksEduWhenBothAreSettled(): void
     {
         $edu = 'sub_test_edu_'.bin2hex(random_bytes(4));
@@ -300,14 +373,37 @@ final class StripeEntitlementPriceMapTest extends WebTestCase
         self::assertSame('EDU', $map->levelOf('price_test_edu'), 'A price that sits in one slot keeps its level');
 
         self::assertTrue($billing->isEnabled(), 'Limits and budgets keep applying while the slots are wrong');
-        $status = (new StripeBillingModule($billing, $map, 'sk_test_valid_key', 'whsec_test'))->status();
+        $legacySlot = new LegacyPriceSlot($map, $this->createStub(UserLevelGrantRepository::class));
+        $status = (new StripeBillingModule($billing, $map, $legacySlot, 'sk_test_valid_key', 'whsec_test'))->status();
         self::assertFalse($status->healthy);
         self::assertSame('Stripe price id used twice: STRIPE_PRICE_PRO, STRIPE_PRICE_LPRO', $status->message);
 
-        $plans = new PlanAvailability($billing, $this->createStub(SubscriptionRepository::class), $map);
+        $plans = new PlanAvailability($billing, $this->createStub(SubscriptionRepository::class), $map, $legacySlot);
         self::assertFalse($plans->isPurchasable('EDU'));
         self::assertFalse($plans->isPurchasable('PRO'));
         self::assertNull($plans->checkoutPrice('EDU'));
+    }
+
+    /**
+     * The price slots of an install that updated without touching its
+     * variables: no slot for EDU, CORE or Legacy Pro, and the price of the
+     * Pro plan of before where it always was. Storing the account in
+     * setUp() already asked for the map, so the kernel is booted again and
+     * the map is replaced before anything asks for it.
+     */
+    private function givenTheVariablesWereLeftAsTheyWere(): void
+    {
+        self::ensureKernelShutdown();
+        $this->client = static::createClient();
+        $this->client->getContainer()->set(StripePriceMap::class, new StripePriceMap([
+            'PRO' => self::OLD_PRO_PRICE,
+            'TEAM' => self::PRICES['TEAM'],
+            'BUSINESS' => self::PRICES['BUSINESS'],
+        ]));
+        $this->em = $this->client->getContainer()->get('doctrine')->getManager();
+        $user = $this->em->find(User::class, $this->user->getId());
+        self::assertNotNull($user);
+        $this->user = $user;
     }
 
     /** An account that paid for Pro before the seats: level, grant and record all read LPRO. */

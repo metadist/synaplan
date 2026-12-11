@@ -6,7 +6,9 @@ namespace App\Tests\Unit\Service\Billing\PayFirst;
 
 use App\Entity\Subscription;
 use App\Repository\SubscriptionRepository;
+use App\Repository\UserLevelGrantRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\PayFirst\PayFirstCheckout;
 use App\Service\Billing\PayFirst\PayFirstException;
 use App\Service\Billing\PlanAvailability;
@@ -125,10 +127,11 @@ final class PayFirstCheckoutTest extends TestCase
         $billing->method('isEnabled')->willReturn(true);
         $catalogue = $this->createStub(SubscriptionRepository::class);
         $catalogue->method('findByLevelAnyState')->willReturnCallback(static fn (string $level): ?Subscription => 'PRO' === $level ? $proRow : null);
+        $prices = new StripePriceMap(['PRO' => 'price_test_pro', 'TEAM' => $team, 'BUSINESS' => 'price_test_business']);
 
         return new PayFirstCheckout(
             $this->gateway,
-            new PlanAvailability($billing, $catalogue, new StripePriceMap(['PRO' => 'price_test_pro', 'TEAM' => $team, 'BUSINESS' => 'price_test_business'])),
+            new PlanAvailability($billing, $catalogue, $prices, new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class))),
             new RateLimiterFactory(['id' => 'checkout_start_ip', 'policy' => 'sliding_window', 'limit' => $perIp, 'interval' => '1 hour'], new InMemoryStorage()),
             new RateLimiterFactory(['id' => 'checkout_start_email', 'policy' => 'sliding_window', 'limit' => $perEmail, 'interval' => '1 day'], new InMemoryStorage()),
             new NullLogger(),

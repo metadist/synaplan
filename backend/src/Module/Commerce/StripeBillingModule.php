@@ -10,6 +10,7 @@ use App\Module\Contract\FeatureModuleInterface;
 use App\Module\Contract\MobileClass;
 use App\Module\Contract\ModuleStatus;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\StripePriceMap;
 
 /**
@@ -22,7 +23,9 @@ use App\Service\Billing\StripePriceMap;
  * their values. It is healthy only when the webhook secret is set, at
  * least one level that is sold has a price, and no price id sits in two
  * slots: with one id in two slots a payment cannot be mapped back to its
- * level, so nothing is sold until the slots are fixed.
+ * level, so nothing is sold until the slots are fixed. It is not healthy
+ * either while accounts pay for the Pro plan of before and its price has
+ * no slot ({@see LegacyPriceSlot}): then it names `STRIPE_PRICE_LPRO`.
  *
  * Never listed as routes: `subscription_plans` / `subscription_status` /
  * `subscription_budget` (shared with IAP users) and `stripe_webhook` (Stripe
@@ -39,6 +42,7 @@ final class StripeBillingModule implements FeatureModuleInterface
     public function __construct(
         private readonly BillingService $billing,
         private readonly StripePriceMap $prices,
+        private readonly LegacyPriceSlot $legacySlot,
         private readonly string $stripeSecretKey,
         private readonly string $stripeWebhookSecret,
     ) {
@@ -88,6 +92,18 @@ final class StripeBillingModule implements FeatureModuleInterface
                 healthy: false,
                 message: 'Stripe price id used twice: '.implode(', ', $twice),
                 details: ['missing' => $missing, 'priceUsedTwice' => $twice],
+            );
+        }
+
+        if ($this->legacySlot->isMissing()) {
+            $slot = LegacyPriceSlot::envName();
+            $missing[] = $slot;
+
+            return new ModuleStatus(
+                configured: true,
+                healthy: false,
+                message: 'Stripe configured but missing: '.implode(', ', $missing).'. Accounts still pay for the Pro plan of before the seats; its price belongs in '.$slot.'. PRO is not sold until it is set.',
+                details: ['missing' => $missing],
             );
         }
 

@@ -179,8 +179,12 @@ means. If your installation has paying users, read this before you update.
   `STRIPE_PRICE_PRO` into `STRIPE_PRICE_LPRO`. Then create a price for each
   seat you want to sell and put it into `STRIPE_PRICE_EDU`,
   `STRIPE_PRICE_CORE`, and `STRIPE_PRICE_PRO`. A seat without a price is not
-  sold. If you skip this step, your Pro subscribers become the new PRO at
-  their next renewal.
+  sold. If you skip this step, nobody loses a plan, but PRO is not sold.
+  While an account still pays for the Pro plan of before and
+  `STRIPE_PRICE_LPRO` is empty, the billing module reports itself unhealthy
+  and names `STRIPE_PRICE_LPRO`, PRO is left out of the plan list and its
+  checkout is refused, and your Pro subscribers stay Legacy Pro at their
+  renewal. Move the price and restart to end this.
 - **Take the old Pro price out of the customer portal.** The customer portal
   lets a subscriber switch to any price on its list of plans. Open the
   portal settings in the Stripe Dashboard, remove the price of the Pro plan

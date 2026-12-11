@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Billing;
 
 use App\Entity\User;
+use App\Repository\UserLevelGrantRepository;
 use App\Service\Auth\SignupAnomalyAlert;
+use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\StripeEntitlement;
 use App\Service\Billing\StripePriceMap;
+use App\Service\Iam\LevelGrantService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -28,12 +31,7 @@ final class StripeEntitlementTest extends TestCase
     protected function setUp(): void
     {
         $this->alert = $this->createMock(SignupAnomalyAlert::class);
-        $this->entitlement = new StripeEntitlement(
-            $this->alert,
-            new NullLogger(),
-            new StripePriceMap(['PRO' => self::PRICE_PRO, 'TEAM' => self::PRICE_TEAM, 'BUSINESS' => self::PRICE_BUSINESS]),
-            $this->levelGrants(),
-        );
+        $this->entitlement = $this->entitlementWith(['PRO' => self::PRICE_PRO, 'TEAM' => self::PRICE_TEAM, 'BUSINESS' => self::PRICE_BUSINESS]);
     }
 
     public function testLevelForPriceMapsConfiguredPricesAndNothingElse(): void
@@ -48,7 +46,7 @@ final class StripeEntitlementTest extends TestCase
 
     public function testAnEmptyConfiguredPriceNeverMatchesAnEmptyLookup(): void
     {
-        $entitlement = new StripeEntitlement($this->alert, new NullLogger(), new StripePriceMap([]), $this->levelGrants());
+        $entitlement = $this->entitlementWith([]);
 
         $this->assertSame('NEW', $entitlement->levelForPrice(''));
     }
@@ -200,7 +198,7 @@ final class StripeEntitlementTest extends TestCase
     public function testAPriceInNoSlotKeepsTheLevelOfTheStripeGrant(): void
     {
         $logger = $this->createMock(LoggerInterface::class);
-        $entitlement = new StripeEntitlement($this->alert, $logger, new StripePriceMap(['TEAM' => self::PRICE_TEAM]), $this->levelGrants());
+        $entitlement = $this->entitlementWith(['TEAM' => self::PRICE_TEAM], logger: $logger);
         $user = $this->user('NEW');
         $paid = $this->object(['status' => 'paid', 'paid' => true]);
         $this->assertTrue($entitlement->apply($user, $this->subscription(['id' => 'sub_kept', 'price' => self::PRICE_TEAM]), $paid));
@@ -230,11 +228,11 @@ final class StripeEntitlementTest extends TestCase
         $grants = $this->levelGrants();
         $paid = $this->object(['status' => 'paid', 'paid' => true]);
         $user = $this->user('NEW');
-        $rightSlots = new StripeEntitlement($this->alert, new NullLogger(), new StripePriceMap(['PRO' => self::PRICE_PRO]), $grants);
+        $rightSlots = $this->entitlementWith(['PRO' => self::PRICE_PRO], $grants);
         $this->assertTrue($rightSlots->apply($user, $this->subscription(['id' => 'sub_twice', 'price' => self::PRICE_PRO]), $paid));
         $this->assertSame('PRO', $user->getUserLevel());
 
-        $sameIdTwice = new StripeEntitlement($this->alert, new NullLogger(), new StripePriceMap(['PRO' => self::PRICE_PRO, 'TEAM' => self::PRICE_PRO]), $grants);
+        $sameIdTwice = $this->entitlementWith(['PRO' => self::PRICE_PRO, 'TEAM' => self::PRICE_PRO], $grants);
         $this->assertSame('NEW', $sameIdTwice->levelForPrice(self::PRICE_PRO), 'The slots name no level for it');
         $this->assertTrue($sameIdTwice->apply($user, $this->subscription(['id' => 'sub_twice', 'price' => self::PRICE_PRO]), $paid));
 
@@ -263,6 +261,70 @@ final class StripeEntitlementTest extends TestCase
         $this->assertFalse($this->entitlement->apply($byAdministrator, $onUnknownPrice, $paid));
         $this->assertSame('TEAM', $byAdministrator->getUserLevel(), 'The administrator\'s grant stays');
         $this->assertSame('NEW', $byAdministrator->getPaymentDetails()['subscription']['plan']);
+    }
+
+    /**
+     * An install that updated and left its variables as they were: the
+     * price of the Pro plan of before is still in the PRO slot, and the
+     * LPRO slot is empty. The renewal of a subscriber of the old plan
+     * arrives on that price. Read by the slots alone it would make the
+     * account PRO. The account's Stripe grant says Legacy Pro, so it stays
+     * Legacy Pro, and one critical line names the variable to set.
+     */
+    public function testTheOldPriceLeftInTheProSlotKeepsLegacyProForItsSubscriber(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $entitlement = $this->entitlementWith(['PRO' => self::PRICE_PRO], logger: $logger);
+        $subscriber = $this->legacyProSubscriber('sub_old_pro');
+        $paid = $this->object(['status' => 'paid', 'paid' => true]);
+        $renewal = $this->subscription(['id' => 'sub_old_pro', 'price' => self::PRICE_PRO, 'latest_invoice' => $paid]);
+
+        $logger->expects($this->once())->method('critical')->with(
+            $this->stringContains('Legacy Pro'),
+            $this->callback(static fn (array $context): bool => 'STRIPE_PRICE_LPRO' === $context['variable']
+                && !str_contains(json_encode($context, JSON_THROW_ON_ERROR), self::PRICE_PRO)),
+        );
+        $this->assertTrue($entitlement->apply($subscriber, $renewal, $paid));
+
+        $this->assertSame('LPRO', $subscriber->getUserLevel());
+        $this->assertSame('LPRO', $subscriber->getPaymentDetails()['subscription']['plan']);
+        $this->assertTrue($subscriber->getPaymentDetails()['subscription']['settled']);
+        $this->assertSame('sub_old_pro', $entitlement->highestSettled([$renewal], $subscriber)[0]->id ?? null);
+    }
+
+    /**
+     * Only the Stripe grant of Legacy Pro is kept. An account without it
+     * is mapped by the slots as before: a new account gets PRO, and Legacy
+     * Pro an administrator gave does not change what a payment buys.
+     */
+    public function testTheOldPriceLeftInTheProSlotGivesProToAnAccountWithoutAStripeGrantOfLegacyPro(): void
+    {
+        $entitlement = $this->entitlementWith(['PRO' => self::PRICE_PRO]);
+        $paid = $this->object(['status' => 'paid', 'paid' => true]);
+        $onProSlot = $this->subscription(['id' => 'sub_pro', 'price' => self::PRICE_PRO]);
+
+        $new = $this->user('NEW');
+        $this->assertTrue($entitlement->apply($new, $onProSlot, $paid));
+        $this->assertSame('PRO', $new->getUserLevel());
+
+        $byAdministrator = $this->user('LPRO');
+        $this->assertSame('PRO', $entitlement->levelFor($byAdministrator, self::PRICE_PRO));
+        $this->assertTrue($entitlement->apply($byAdministrator, $onProSlot, $paid));
+        $this->assertSame('PRO', $byAdministrator->getPaymentDetails()['subscription']['plan']);
+        $this->assertSame('LPRO', $byAdministrator->getUserLevel(), 'The administrator\'s higher grant stays');
+    }
+
+    /** With the old price in its own slot the slots decide alone: a Legacy Pro subscriber who moves to PRO is PRO. */
+    public function testWithTheLegacySlotFilledAPaymentOnTheProPriceGivesPro(): void
+    {
+        $entitlement = $this->entitlementWith(['PRO' => self::PRICE_PRO, 'LPRO' => 'price_test_legacy']);
+        $subscriber = $this->legacyProSubscriber('sub_moves');
+        $paid = $this->object(['status' => 'paid', 'paid' => true]);
+
+        $this->assertTrue($entitlement->apply($subscriber, $this->subscription(['id' => 'sub_moves', 'price' => self::PRICE_PRO]), $paid));
+
+        $this->assertSame('PRO', $subscriber->getUserLevel());
+        $this->assertSame('PRO', $subscriber->getPaymentDetails()['subscription']['plan']);
     }
 
     public function testProofInvoiceUsesTheLatestInvoiceNotAnOlderPaidOne(): void
@@ -307,6 +369,39 @@ final class StripeEntitlementTest extends TestCase
         $this->assertSame($sub, $this->entitlement->subscriptionOfInvoice($parent));
 
         $this->assertNull($this->entitlement->subscriptionOfInvoice($this->object(['subscription' => null])));
+    }
+
+    /**
+     * The entitlement on an install whose price slots hold these ids.
+     *
+     * @param array<string, string> $slots level to Stripe price id
+     */
+    private function entitlementWith(array $slots, ?LevelGrantService $grants = null, ?LoggerInterface $logger = null): StripeEntitlement
+    {
+        $prices = new StripePriceMap($slots);
+
+        return new StripeEntitlement(
+            $this->alert,
+            $logger ?? new NullLogger(),
+            $prices,
+            $grants ?? $this->levelGrants(),
+            new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class)),
+        );
+    }
+
+    /** An account whose Stripe subscription pays for the Pro plan of before the seats. */
+    private function legacyProSubscriber(string $subscriptionId): User
+    {
+        $user = $this->user('LPRO');
+        $user->setPaymentDetails(['subscription' => [
+            'source' => 'stripe',
+            'status' => 'active',
+            'plan' => 'LPRO',
+            'settled' => true,
+            'stripe_subscription_id' => $subscriptionId,
+        ]]);
+
+        return $user;
     }
 
     private function user(string $level): User

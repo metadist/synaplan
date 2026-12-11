@@ -7,7 +7,9 @@ namespace App\Tests\Unit\Module\Commerce;
 use App\Module\Channel\WhatsappModule;
 use App\Module\Commerce\MobileIapModule;
 use App\Module\Commerce\StripeBillingModule;
+use App\Repository\UserLevelGrantRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\StripePriceMap;
 use App\Service\Iap\AppleReceiptVerifierInterface;
 use App\Service\Iap\GooglePlayVerifierInterface;
@@ -58,6 +60,47 @@ final class CommerceAndChannelModulesTest extends TestCase
     public function testStripeFullyConfiguredIsAvailable(): void
     {
         $module = $this->stripe(secret: 'sk_live_abc', pricePro: 'price_1Real', webhook: 'whsec_real');
+
+        $this->assertSame('available', $module->status()->state());
+        $this->assertSame([], $module->status()->details['missing']);
+    }
+
+    /**
+     * An install that updated and left its variables as they were: the
+     * price of the Pro plan of before is still in the PRO slot, the LPRO
+     * slot is empty, and accounts still pay for Legacy Pro. Every key is
+     * set, so without this check the module would call itself available.
+     */
+    public function testStripeNamesTheLegacySlotWhileItIsEmptyAndLegacyProIsPaidFor(): void
+    {
+        $module = $this->stripe(secret: 'sk_live_abc', pricePro: 'price_1OldPro', webhook: 'whsec_real', legacyProIsPaidFor: true);
+
+        $this->assertTrue($module->isConfigured(), 'Limits and budgets keep applying');
+        $status = $module->status();
+        $this->assertFalse($status->healthy);
+        $this->assertSame('needs_setup', $status->state());
+        $this->assertSame(['STRIPE_PRICE_LPRO'], $status->details['missing']);
+        $this->assertSame(
+            'Stripe configured but missing: STRIPE_PRICE_LPRO. Accounts still pay for the Pro plan of before the seats; its price belongs in STRIPE_PRICE_LPRO. PRO is not sold until it is set.',
+            $status->message,
+        );
+        $this->assertStringNotContainsString('price_1OldPro', json_encode($status->toArray(), JSON_THROW_ON_ERROR));
+
+        $withoutWebhook = $this->stripe(secret: 'sk_live_abc', pricePro: 'price_1OldPro', webhook: '', legacyProIsPaidFor: true)->status();
+        $this->assertSame(['STRIPE_WEBHOOK_SECRET', 'STRIPE_PRICE_LPRO'], $withoutWebhook->details['missing']);
+        $this->assertStringStartsWith('Stripe configured but missing: STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_LPRO.', $withoutWebhook->message);
+    }
+
+    public function testStripeIsAvailableOnceTheLegacySlotIsFilled(): void
+    {
+        $module = $this->stripe(secret: 'sk_live_abc', pricePro: 'price_1NewPro', webhook: 'whsec_real', legacyProIsPaidFor: true, priceLegacyPro: 'price_1OldPro');
+
+        $this->assertSame('available', $module->status()->state());
+    }
+
+    public function testAnEmptyLegacySlotIsNoFaultWhenNobodyPaysForLegacyPro(): void
+    {
+        $module = $this->stripe(secret: 'sk_live_abc', pricePro: 'price_1Real', webhook: 'whsec_real', legacyProIsPaidFor: false);
 
         $this->assertSame('available', $module->status()->state());
         $this->assertSame([], $module->status()->details['missing']);
@@ -138,11 +181,16 @@ final class CommerceAndChannelModulesTest extends TestCase
         $this->assertContains('api_whatsapp_assistant_*', $routes);
     }
 
-    private function stripe(string $secret, string $pricePro, string $webhook): StripeBillingModule
+    /**
+     * @param bool $legacyProIsPaidFor whether an account holds a Stripe grant of Legacy Pro
+     */
+    private function stripe(string $secret, string $pricePro, string $webhook, bool $legacyProIsPaidFor = false, string $priceLegacyPro = ''): StripeBillingModule
     {
-        $prices = new StripePriceMap(['PRO' => $pricePro]);
+        $prices = new StripePriceMap(['PRO' => $pricePro, 'LPRO' => $priceLegacyPro]);
+        $grants = $this->createStub(UserLevelGrantRepository::class);
+        $grants->method('anyHolds')->willReturn($legacyProIsPaidFor);
 
-        return new StripeBillingModule(new BillingService($secret, $prices), $prices, $secret, $webhook);
+        return new StripeBillingModule(new BillingService($secret, $prices), $prices, new LegacyPriceSlot($prices, $grants), $secret, $webhook);
     }
 
     private function apple(bool $configured): AppleReceiptVerifierInterface

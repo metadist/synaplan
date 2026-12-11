@@ -18,6 +18,7 @@ use App\Repository\GroupConfigRepository;
 use App\Repository\ModelRepository;
 use App\Repository\SignupCodeRepository;
 use App\Repository\SubscriptionRepository;
+use App\Repository\UserLevelGrantRepository;
 use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Seed\BundledPluginSeeder;
@@ -29,6 +30,7 @@ use App\Service\Auth\SignupAnomalyAlert;
 use App\Service\Auth\SignupBlockedException;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\CostBudgetCalculator;
+use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\Billing\PremiumFeatureGate;
@@ -235,7 +237,7 @@ final class AccountLevelCharacterizationTest extends TestCase
             $registration,
             $this->createStub(SignupCodeRepository::class),
             $this->createStub(EntityManagerInterface::class),
-            new PlanAvailability($billing, $this->createStub(SubscriptionRepository::class), new StripePriceMap(self::PRICES)),
+            new PlanAvailability($billing, $this->createStub(SubscriptionRepository::class), new StripePriceMap(self::PRICES), $this->legacySlot()),
             $this->levelGrants(),
         );
 
@@ -596,7 +598,14 @@ final class AccountLevelCharacterizationTest extends TestCase
             new NullLogger(),
             new StripePriceMap(self::PRICES),
             $this->levelGrants(),
+            $this->legacySlot(),
         );
+    }
+
+    /** The slot of Legacy Pro on an install where nobody pays for Legacy Pro through Stripe. */
+    private function legacySlot(): LegacyPriceSlot
+    {
+        return new LegacyPriceSlot(new StripePriceMap(self::PRICES), $this->createStub(UserLevelGrantRepository::class));
     }
 
     private function subscription(string $id, string $price, ?StripeObject $latestInvoice = null): StripeObject

@@ -11,12 +11,14 @@ use App\Repository\ConfigRepository;
 use App\Repository\GroupConfigRepository;
 use App\Repository\ModelRepository;
 use App\Repository\SubscriptionRepository;
+use App\Repository\UserLevelGrantRepository;
 use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Seed\RateLimitConfigSeeder;
 use App\Seed\SubscriptionPlanSeeder;
 use App\Service\Admin\AdminPeopleAccountService;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Billing\Reload\ReloadLimits;
@@ -99,7 +101,12 @@ final class SeatMatrixTest extends TestCase
         ]);
         $billing = new BillingService('sk_test_valid_key', $prices);
         $gate = new PremiumFeatureGate($billing);
-        $plans = new PlanAvailability($billing, $this->createStub(SubscriptionRepository::class), $prices);
+        $plans = new PlanAvailability(
+            $billing,
+            $this->createStub(SubscriptionRepository::class),
+            $prices,
+            new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class)),
+        );
         $reload = new ReloadLimits($this->billingSettings(), new NullLogger());
         $limitGroups = $this->seededLimitGroups();
         $budgets = $this->seededBudgets();

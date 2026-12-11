@@ -8,10 +8,12 @@ use App\Entity\Subscription;
 use App\Entity\User;
 use App\Repository\SignupCodeRepository;
 use App\Repository\SubscriptionRepository;
+use App\Repository\UserLevelGrantRepository;
 use App\Service\Auth\RegistrationConfig;
 use App\Service\Auth\SignupAdmission;
 use App\Service\Auth\SignupBlockedException;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\StripePriceMap;
 use Doctrine\ORM\EntityManagerInterface;
@@ -88,12 +90,13 @@ final class SignupAdmissionTest extends TestCase
         $billing = $this->createMock(BillingService::class);
         $billing->method('isEnabled')->willReturn($billingEnabled);
         $subscriptions ??= $this->createMock(SubscriptionRepository::class);
+        $prices = new StripePriceMap(['PRO' => 'price_test_pro', 'TEAM' => 'price_test_team']);
 
         return new SignupAdmission(
             $registration,
             $this->createMock(SignupCodeRepository::class),
             $this->createMock(EntityManagerInterface::class),
-            new PlanAvailability($billing, $subscriptions, new StripePriceMap(['PRO' => 'price_test_pro', 'TEAM' => 'price_test_team'])),
+            new PlanAvailability($billing, $subscriptions, $prices, new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class))),
             $this->levelGrants(),
         );
     }

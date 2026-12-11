@@ -11,7 +11,9 @@ use App\Module\Gate\ModuleGateConfig;
 use App\Module\Http\ModuleGateListener;
 use App\Module\ModuleRegistry;
 use App\Repository\ConfigRepository;
+use App\Repository\UserLevelGrantRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\StripePriceMap;
 use App\Tests\Unit\Module\Fixture\BuildsAllModules;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -116,6 +118,7 @@ final class ModuleGateListenerTest extends TestCase
             $modules[StripeBillingModule::ID] = new StripeBillingModule(
                 new BillingService('sk_live_x', new StripePriceMap(['PRO' => 'price_1Real'])),
                 new StripePriceMap(['PRO' => 'price_1Real']),
+                new LegacyPriceSlot(new StripePriceMap(['PRO' => 'price_1Real']), $this->createStub(UserLevelGrantRepository::class)),
                 'sk_live_x',
                 'whsec_real',
             );
