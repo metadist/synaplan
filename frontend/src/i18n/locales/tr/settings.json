@@ -393,7 +393,9 @@
       "pending": "€{amount} tutarındaki yüklemenin ödemesi hâlâ işleniyor.",
       "checkAgain": "Tekrar kontrol et",
       "error": "Bu işe yaramadı. Lütfen birazdan tekrar dene.",
-      "amountChanged": "Yükleme tutarı değişti. Kontrol edip yeniden onayla."
+      "amountChanged": "Yükleme tutarı değişti. Kontrol edip yeniden onayla.",
+      "addressNeeded": "Vergiyi hesaplamak için bir fatura adresine ihtiyacımız var. Hiçbir ödeme alınmadı. Adresini fatura portalına ekle, sonra yeniden yükle.",
+      "addAddress": "Fatura adresi ekle"
     },
     "verifyPhone": "Telefon Numarasını Doğrula",
     "footerNote": "Sorularınız mı var? Destek ekibimizle iletişime geçin.",

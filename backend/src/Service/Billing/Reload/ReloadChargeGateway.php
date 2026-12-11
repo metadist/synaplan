@@ -41,6 +41,8 @@ interface ReloadChargeGateway
      * Creates a draft invoice.
      *
      * @param array<string, mixed> $params the parameters of Stripe's `Invoice::create`
+     *
+     * @throws ReloadGatewayUnavailable with the kind TAX_LOCATION_MISSING when the provider cannot place the customer for tax
      */
     public function createInvoice(array $params, string $idempotencyKey): ReloadInvoice;
 
@@ -54,6 +56,8 @@ interface ReloadChargeGateway
     /**
      * Finalizes a draft invoice, without letting Stripe collect it by
      * itself. From then on it has a page where the person can pay it.
+     *
+     * @throws ReloadGatewayUnavailable with the kind TAX_LOCATION_MISSING when the provider cannot work out the tax, because it does not know where the customer is
      */
     public function finalize(string $invoiceId, string $idempotencyKey): ReloadInvoice;
 

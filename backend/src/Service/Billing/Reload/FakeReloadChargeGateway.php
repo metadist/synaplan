@@ -57,6 +57,9 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     /** The customer's balance at the provider covers every invoice: finalizing one pays it. */
     public bool $paidAtFinalize = false;
 
+    /** The provider works out tax and does not know where the customer is: no invoice is finalized. */
+    public bool $taxLocationMissing = false;
+
     /**
      * Every call in the order it was made.
      *
@@ -124,12 +127,15 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     /**
      * Opens a draft: from now on it has a page and can be paid. With
      * {@see $paidAtFinalize} there is nothing left to pay, and it is paid
-     * at once.
+     * at once. With {@see $taxLocationMissing} it stays a draft.
      */
     public function finalize(string $invoiceId, string $idempotencyKey): ReloadInvoice
     {
         $this->called('finalize', ['invoice' => $invoiceId], $idempotencyKey);
         $this->mustBe($invoiceId, ReloadInvoice::STATUS_DRAFT, 'only a draft is finalized');
+        if ($this->taxLocationMissing) {
+            throw new ReloadGatewayUnavailable('The fake provider cannot work out the tax: it does not know where the customer is.', ReloadGatewayUnavailable::TAX_LOCATION_MISSING);
+        }
         $this->invoices[$invoiceId]['status'] = $this->paidAtFinalize ? ReloadInvoice::STATUS_PAID : ReloadInvoice::STATUS_OPEN;
         $this->invoices[$invoiceId]['finalized'] = true;
 

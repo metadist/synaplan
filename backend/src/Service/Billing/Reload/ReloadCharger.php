@@ -90,7 +90,7 @@ final readonly class ReloadCharger
      *
      * @param int $confirmedEur the amount the person saw on the button
      *
-     * @throws ReloadRefused when the account may not reload, a reload is already open, or Stripe did not answer
+     * @throws ReloadRefused when the account may not reload, a reload is already open, Stripe needs a billing address for the tax, or Stripe did not answer
      */
     public function now(User $user, int $confirmedEur): ReloadOutcome
     {
@@ -108,8 +108,13 @@ final readonly class ReloadCharger
             // No charge was asked for yet, so the reload can be given up.
             $this->giveUp($user, $reloadId, $e);
 
-            // A draft Stripe knows no more was taken back by another request, which ended the reload.
-            throw ReloadGatewayUnavailable::NO_SUCH_INVOICE === $e->kind ? ReloadRefused::endedMeanwhile() : ReloadRefused::gatewayUnavailable();
+            throw match ($e->kind) {
+                // A draft Stripe knows no more was taken back by another request, which ended the reload.
+                ReloadGatewayUnavailable::NO_SUCH_INVOICE => ReloadRefused::endedMeanwhile(),
+                // Stripe works out the tax and cannot place this customer: the person has to give an address first.
+                ReloadGatewayUnavailable::TAX_LOCATION_MISSING => ReloadRefused::taxLocationMissing(),
+                default => ReloadRefused::gatewayUnavailable(),
+            };
         }
         if (null === $invoice) {
             throw ReloadRefused::endedMeanwhile();
@@ -357,6 +362,9 @@ final readonly class ReloadCharger
             'currency' => ReloadInvoice::CURRENCY,
             // Only the line below belongs on it, whatever else waits for the customer's next invoice.
             'pending_invoice_items_behavior' => 'exclude',
+            // The person pays the amount on the button: Stripe takes an empty value as "no
+            // discount of the customer on this invoice".
+            'discounts' => '',
             'metadata' => ['type' => ReloadInvoice::TYPE, 'user_id' => (string) $user->getId(), 'reload_id' => (string) $reloadId],
         ], $key.'-invoice');
         if (!$this->reloads->attachInvoice($reloadId, $draft->id, null, $this->time())) {
@@ -408,7 +416,7 @@ final readonly class ReloadCharger
      */
     private function giveUp(User $user, int $reloadId, ReloadGatewayUnavailable $cause): void
     {
-        $this->logger->error('Reload: Stripe did not answer before the charge', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'error' => $cause->getMessage()]);
+        $this->logger->error('Reload: given up before the charge, Stripe did not carry out a call', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'kind' => $cause->kind, 'error' => $cause->getMessage()]);
         $invoiceId = $this->reloads->byId($reloadId)?->getStripeInvoiceId();
         if (null !== $invoiceId) {
             try {

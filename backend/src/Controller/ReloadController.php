@@ -179,12 +179,12 @@ final class ReloadController extends AbstractController
     #[OA\Response(response: 403, description: 'Called with an API key, or from inside the mobile app (NATIVE_CHANNEL_REQUIRES_IAP)')]
     #[OA\Response(
         response: 409,
-        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account. RELOAD_PLAN_UNLIMITED: the plan has no usage limit. RELOAD_AMOUNT_CHANGED: another amount applies now. RELOAD_ALREADY_OPEN: a reload is in flight; finish or retry it. RELOAD_ENDED: another request ended this reload while it was being made; nothing was charged',
+        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account. RELOAD_PLAN_UNLIMITED: the plan has no usage limit. RELOAD_AMOUNT_CHANGED: another amount applies now. RELOAD_ALREADY_OPEN: a reload is in flight; finish or retry it. RELOAD_ENDED: another request ended this reload while it was being made; nothing was charged. RELOAD_TAX_LOCATION_MISSING: the payment provider works out the tax and has no billing address of the customer; the reload was ended, nothing was charged, and the person adds an address in the customer portal (POST /api/v1/subscription/portal) before reloading again',
         content: new OA\JsonContent(
             required: ['error', 'code'],
             properties: [
                 new OA\Property(property: 'error', type: 'string', example: 'A reload is already open. Finish or retry that one first.'),
-                new OA\Property(property: 'code', type: 'string', enum: ['PAYER_NOT_STRIPE', 'RELOAD_PLAN_UNLIMITED', 'RELOAD_AMOUNT_CHANGED', 'RELOAD_ALREADY_OPEN', 'RELOAD_ENDED'], example: 'RELOAD_ALREADY_OPEN'),
+                new OA\Property(property: 'code', type: 'string', enum: ['PAYER_NOT_STRIPE', 'RELOAD_PLAN_UNLIMITED', 'RELOAD_AMOUNT_CHANGED', 'RELOAD_ALREADY_OPEN', 'RELOAD_ENDED', 'RELOAD_TAX_LOCATION_MISSING'], example: 'RELOAD_ALREADY_OPEN'),
             ],
             type: 'object'
         )

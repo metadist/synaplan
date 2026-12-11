@@ -54,6 +54,7 @@ final class StripeReloadChargeGatewayTest extends TestCase
             'automatic_tax' => ['enabled' => true],
             'currency' => 'eur',
             'pending_invoice_items_behavior' => 'exclude',
+            'discounts' => '',
             'metadata' => ['type' => 'reload', 'user_id' => '42', 'reload_id' => '7'],
         ], 'reload-42-7-invoice');
         $gateway->addItem(['customer' => 'cus_test_new', 'invoice' => 'in_test_gw', 'amount' => 1000, 'currency' => 'eur', 'tax_behavior' => 'exclusive', 'description' => 'Synaplan usage reload'], 'reload-42-7-item');
@@ -75,6 +76,7 @@ final class StripeReloadChargeGatewayTest extends TestCase
         );
         // The SDK sends a boolean as the text Stripe's form encoding wants.
         self::assertSame('false', $calls[1]['params']['auto_advance'], 'Stripe never collects the invoice by itself');
+        self::assertSame('', $calls[1]['params']['discounts'], 'sent as an empty value, which is how Stripe is told not to apply the customer\'s discount');
         self::assertSame(['auto_advance' => 'false'], $calls[3]['params'], 'and finalizing does not hand it over either');
         self::assertSame(['payment_method' => 'pm_test_card', 'off_session' => 'false'], $calls[4]['params']);
         $this->stripe->assertParamsMatchSdk();
@@ -184,6 +186,46 @@ final class StripeReloadChargeGatewayTest extends TestCase
 
         self::assertSame(ReloadGatewayUnavailable::NO_SUCH_INVOICE, $read?->kind);
         self::assertSame(2, \count($this->stripe->captured()), 'nothing is deleted or voided for an invoice that is gone');
+    }
+
+    public function testACustomerStripeCannotPlaceForTaxIsToldApartByStripesCode(): void
+    {
+        $unplaced = ['error' => ['type' => 'invalid_request_error', 'code' => 'customer_tax_location_invalid', 'message' => 'The customer has no valid location for tax.']];
+        $this->stripe
+            ->expect('POST', '/v1/invoices/in_test_tax/finalize', $unplaced, 400)
+            ->expect('POST', '/v1/invoices', $unplaced, 400)
+            ->expect('POST', '/v1/invoiceitems', $unplaced, 400);
+        $gateway = $this->gateway();
+
+        $finalize = $this->failure(fn () => $gateway->finalize('in_test_tax', 'k1'));
+        $create = $this->failure(fn () => $gateway->createInvoice(['customer' => 'cus_test_unplaced'], 'k2'));
+        $line = $this->failure(fn () => $gateway->addItem(['invoice' => 'in_test_tax', 'amount' => 1000], 'k3'));
+
+        self::assertSame(ReloadGatewayUnavailable::TAX_LOCATION_MISSING, $finalize?->kind);
+        self::assertSame(ReloadGatewayUnavailable::TAX_LOCATION_MISSING, $create?->kind);
+        self::assertSame(ReloadGatewayUnavailable::TAX_LOCATION_MISSING, $line?->kind);
+        self::assertSame(3, \count($this->stripe->captured()), 'the code says it: nothing else is asked');
+    }
+
+    public function testAFinalizeRefusedUnderAnotherCodeIsReadFromTheTaxStatusOfTheInvoice(): void
+    {
+        $refused = ['error' => ['type' => 'invalid_request_error', 'message' => 'This invoice cannot be finalized.']];
+        $this->stripe
+            ->expect('POST', '/v1/invoices/in_test_unplaced/finalize', $refused, 400)
+            ->expect('GET', '/v1/invoices/in_test_unplaced', [...$this->invoice('in_test_unplaced', 'draft'), 'automatic_tax' => ['enabled' => true, 'status' => 'requires_location_inputs']])
+            ->expect('POST', '/v1/invoices/in_test_placed/finalize', $refused, 400)
+            ->expect('GET', '/v1/invoices/in_test_placed', [...$this->invoice('in_test_placed', 'draft'), 'automatic_tax' => ['enabled' => true, 'status' => 'complete']])
+            ->expect('POST', '/v1/invoices/in_test_unread/finalize', $refused, 400)
+            ->expect('GET', '/v1/invoices/in_test_unread', ['error' => ['type' => 'api_error', 'message' => 'Something went wrong.']], 500);
+        $gateway = $this->gateway();
+
+        $unplaced = $this->failure(fn () => $gateway->finalize('in_test_unplaced', 'k1'));
+        $placed = $this->failure(fn () => $gateway->finalize('in_test_placed', 'k2'));
+        $unread = $this->failure(fn () => $gateway->finalize('in_test_unread', 'k3'));
+
+        self::assertSame(ReloadGatewayUnavailable::TAX_LOCATION_MISSING, $unplaced?->kind, 'Stripe says on the invoice that it needs a location');
+        self::assertSame(ReloadGatewayUnavailable::REFUSED, $placed?->kind, 'another reason stays what it was');
+        self::assertSame(ReloadGatewayUnavailable::REFUSED, $unread?->kind, 'and so does one that could not be looked up');
     }
 
     public function testADraftIsDeletedAndAnOpenInvoiceIsVoidedWhenItIsTakenBack(): void

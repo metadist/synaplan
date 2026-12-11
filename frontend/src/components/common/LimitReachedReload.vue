@@ -58,6 +58,18 @@
     >
       {{ error }}
     </p>
+
+    <!-- The provider needs a billing address before it can invoice: the portal takes it. -->
+    <button
+      v-if="needsAddress"
+      type="button"
+      class="btn-secondary w-full px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+      :disabled="busy"
+      data-testid="btn-reload-portal"
+      @click="openPortal"
+    >
+      {{ $t('limitReached.reload.addAddress') }}
+    </button>
   </div>
 </template>
 
@@ -84,6 +96,11 @@
  * payment before they click "I have paid". An answer that is none of the
  * states shown here makes the dialog read the server again before it offers
  * a charge.
+ *
+ * When the payment provider cannot work out the tax because it has no
+ * address of the customer, the reload was ended and nothing was charged.
+ * The dialog says that a billing address is needed and offers the customer
+ * portal, where the person enters one.
  */
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -119,6 +136,14 @@ const openAmount = ref<number | null>(null)
 const hostedUrl = ref<string | null>(null)
 const busy = ref(false)
 const error = ref<string | null>(null)
+/** The provider refused the reload for want of a billing address. */
+const needsAddress = ref(false)
+
+/** The codes of a refusal that has a text of its own. Every other failure gets the general one. */
+const REFUSALS: Record<string, string> = {
+  RELOAD_AMOUNT_CHANGED: 'limitReached.reload.amountChanged',
+  RELOAD_TAX_LOCATION_MISSING: 'limitReached.reload.addressNeeded',
+}
 
 const buttonLabel = computed(() => {
   switch (state.value) {
@@ -154,6 +179,7 @@ async function charge(call: () => Promise<ReloadCharge>): Promise<void> {
   if (busy.value) return
   busy.value = true
   error.value = null
+  needsAddress.value = false
   try {
     const outcome = await call()
     if (outcome.state === 'paid') {
@@ -172,10 +198,9 @@ async function charge(call: () => Promise<ReloadCharge>): Promise<void> {
     openAmount.value = outcome.amount_eur
     hostedUrl.value = outcome.hosted_invoice_url
   } catch (failure) {
-    const amountChanged = failure instanceof ApiError && failure.code === 'RELOAD_AMOUNT_CHANGED'
-    error.value = t(
-      amountChanged ? 'limitReached.reload.amountChanged' : 'limitReached.reload.error'
-    )
+    const code = failure instanceof ApiError ? failure.code : undefined
+    error.value = t((code && REFUSALS[code]) || 'limitReached.reload.error')
+    needsAddress.value = code === 'RELOAD_TAX_LOCATION_MISSING'
     // Show what is stored now: another amount, or a reload that is already open.
     await load()
   } finally {
@@ -186,6 +211,18 @@ async function charge(call: () => Promise<ReloadCharge>): Promise<void> {
 function reload(): Promise<void> {
   const amount = settings.value?.amount_eur
   return amount === undefined ? Promise.resolve() : charge(() => subscriptionApi.reloadNow(amount))
+}
+
+/** Sends the person to the customer portal of the payment provider, where they enter their address. */
+async function openPortal(): Promise<void> {
+  if (busy.value) return
+  busy.value = true
+  try {
+    window.location.href = (await subscriptionApi.createPortalSession()).url
+  } catch {
+    error.value = t('limitReached.reload.error')
+    busy.value = false
+  }
 }
 
 function retry(): Promise<void> {

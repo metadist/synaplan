@@ -33,6 +33,13 @@ final class ReloadGatewayUnavailable extends \RuntimeException
     public const NO_SUCH_INVOICE = 'no_such_invoice';
 
     /**
+     * The provider answered that it cannot work out the tax of the invoice,
+     * because it does not know where the customer is. No invoice can be
+     * finalized for this customer until they have a billing address there.
+     */
+    public const TAX_LOCATION_MISSING = 'tax_location_missing';
+
+    /**
      * @param self::* $kind
      */
     public function __construct(

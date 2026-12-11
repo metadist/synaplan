@@ -235,7 +235,9 @@
       "pending": "Die Zahlung für deine Nachladung von €{amount} wird noch verarbeitet.",
       "checkAgain": "Erneut prüfen",
       "error": "Das hat nicht geklappt. Bitte versuche es gleich noch einmal.",
-      "amountChanged": "Der Nachladebetrag hat sich geändert. Prüfe ihn und bestätige erneut."
+      "amountChanged": "Der Nachladebetrag hat sich geändert. Prüfe ihn und bestätige erneut.",
+      "addressNeeded": "Für die Steuer brauchen wir eine Rechnungsadresse. Es wurde nichts abgebucht. Trage deine Adresse im Rechnungsportal ein und lade danach erneut nach.",
+      "addAddress": "Rechnungsadresse eintragen"
     },
     "verifyPhone": "Telefonnummer Verifizieren",
     "footerNote": "Fragen? Kontaktieren Sie unser Support-Team.",

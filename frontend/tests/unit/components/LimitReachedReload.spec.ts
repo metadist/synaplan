@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   getReload: vi.fn(),
   reloadNow: vi.fn(),
   retryReload: vi.fn(),
+  createPortalSession: vi.fn(),
 }))
 const notify = vi.hoisted(() => ({ success: vi.fn() }))
 const http = vi.hoisted(() => ({
@@ -322,5 +323,54 @@ describe('LimitReachedReload', () => {
     )
     expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('Check again')
     expect(notify.success).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="btn-reload-portal"]').exists()).toBe(false)
+  })
+
+  it('asks for a billing address and offers the portal when the tax cannot be worked out', async () => {
+    api.reloadNow.mockRejectedValue(
+      new http.ApiError('no address', 409, 'RELOAD_TAX_LOCATION_MISSING')
+    )
+    api.createPortalSession.mockResolvedValue({ url: 'https://portal.example.test/session' })
+    const assign = vi.fn()
+    vi.stubGlobal('location', {
+      set href(url: string) {
+        assign(url)
+      },
+    })
+    const wrapper = await mountOffer()
+
+    await wrapper.get('[data-testid="btn-reload"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="reload-error"]').text()).toContain(
+      'We need a billing address to work out the tax. Nothing was charged.'
+    )
+    expect(wrapper.get('[data-testid="btn-reload"]').text()).toBe('Reload €10')
+    expect(wrapper.emitted('reloaded')).toBeUndefined()
+
+    await wrapper.get('[data-testid="btn-reload-portal"]').trigger('click')
+    await flushPromises()
+
+    expect(api.createPortalSession).toHaveBeenCalledTimes(1)
+    expect(assign).toHaveBeenCalledWith('https://portal.example.test/session')
+    vi.unstubAllGlobals()
+  })
+
+  it('says that it did not work when the portal cannot be opened', async () => {
+    api.reloadNow.mockRejectedValue(
+      new http.ApiError('no address', 409, 'RELOAD_TAX_LOCATION_MISSING')
+    )
+    api.createPortalSession.mockRejectedValue(new Error('offline'))
+    const wrapper = await mountOffer()
+    await wrapper.get('[data-testid="btn-reload"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="btn-reload-portal"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="reload-error"]').text()).toBe(
+      'That did not work. Please try again in a moment.'
+    )
+    expect(wrapper.get('[data-testid="btn-reload-portal"]').attributes('disabled')).toBeUndefined()
   })
 })

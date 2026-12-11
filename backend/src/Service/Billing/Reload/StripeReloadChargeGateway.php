@@ -7,6 +7,7 @@ namespace App\Service\Billing\Reload;
 use App\Service\Billing\StripeApi;
 use Psr\Log\LoggerInterface;
 use Stripe\Customer;
+use Stripe\ErrorObject;
 use Stripe\Exception\ApiConnectionException;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Exception\CardException;
@@ -23,7 +24,9 @@ use Stripe\Subscription;
  * a declined card and a payment the bank wants confirmed are answers, and
  * every other error means the call did not do what it was asked to
  * ({@see ReloadGatewayUnavailable}, which also says whether Stripe answered
- * at all).
+ * at all). Two of those errors are told apart by what Stripe reports, never
+ * by what this install knows about the account: an invoice Stripe does not
+ * know, and a customer Stripe cannot place for tax.
  *
  * The secret key is applied through {@see StripeApi}, which also puts the
  * install's HTTP client under the SDK.
@@ -40,7 +43,13 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
     private const DECLINED = 'card_declined';
 
     /** Stripe's code for an object it does not know. */
-    private const MISSING = 'resource_missing';
+    private const MISSING = ErrorObject::CODE_RESOURCE_MISSING;
+
+    /** Stripe's code for a customer whose address does not tell it which tax applies. */
+    private const TAX_LOCATION = ErrorObject::CODE_CUSTOMER_TAX_LOCATION_INVALID;
+
+    /** What Stripe writes into `automatic_tax.status` of an invoice whose customer it cannot place. */
+    private const NEEDS_LOCATION = 'requires_location_inputs';
 
     public function __construct(
         private string $stripeSecretKey,
@@ -95,7 +104,8 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
 
             return ReloadInvoice::fromStripe(Invoice::create($params, ['idempotency_key' => $idempotencyKey]));
         } catch (ApiErrorException $e) {
-            throw $this->unavailable('invoice could not be created', $e);
+            // An object Stripe misses here is the customer, not an invoice.
+            throw $this->unavailable('invoice could not be created', $e, $this->unplacedOrNull($e));
         }
     }
 
@@ -106,7 +116,7 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
             StripeApi::activate($this->stripeSecretKey);
             InvoiceItem::create($params, ['idempotency_key' => $idempotencyKey]);
         } catch (ApiErrorException $e) {
-            throw $this->unavailable('invoice line could not be added', $e, $this->goneOrNull($e));
+            throw $this->unavailable('invoice line could not be added', $e, $this->goneOrNull($e) ?? $this->unplacedOrNull($e));
         }
     }
 
@@ -120,7 +130,7 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
 
             return ReloadInvoice::fromStripe($invoice);
         } catch (ApiErrorException $e) {
-            throw $this->unavailable('invoice could not be finalized', $e, $this->goneOrNull($e));
+            throw $this->unavailable('invoice could not be finalized', $e, $this->goneOrNull($e) ?? $this->unplacedOrNull($e) ?? $this->unplacedByItsInvoice($invoiceId, $e));
         }
     }
 
@@ -191,13 +201,46 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
 
     /**
      * The kind of an error of a call on an invoice: Stripe does not know
-     * the invoice, or nothing this class tells apart.
+     * the invoice, or nothing this method tells apart.
      *
      * @return ReloadGatewayUnavailable::NO_SUCH_INVOICE|null
      */
     private function goneOrNull(ApiErrorException $e): ?string
     {
         return self::MISSING === $e->getStripeCode() ? ReloadGatewayUnavailable::NO_SUCH_INVOICE : null;
+    }
+
+    /**
+     * The kind of an error Stripe answers when it cannot place the
+     * customer for tax, read from its code.
+     *
+     * @return ReloadGatewayUnavailable::TAX_LOCATION_MISSING|null
+     */
+    private function unplacedOrNull(ApiErrorException $e): ?string
+    {
+        return self::TAX_LOCATION === $e->getStripeCode() ? ReloadGatewayUnavailable::TAX_LOCATION_MISSING : null;
+    }
+
+    /**
+     * Whether a finalize Stripe refused under another code failed for the
+     * customer's place all the same. Stripe says so on the invoice, which
+     * is read once for that. When the reading fails too, the refusal keeps
+     * the kind it had.
+     *
+     * @return ReloadGatewayUnavailable::TAX_LOCATION_MISSING|null
+     */
+    private function unplacedByItsInvoice(string $invoiceId, ApiErrorException $refusal): ?string
+    {
+        if ($refusal instanceof ApiConnectionException) {
+            return null;
+        }
+        try {
+            $tax = Invoice::retrieve($invoiceId)->automatic_tax ?? null;
+        } catch (ApiErrorException) {
+            return null;
+        }
+
+        return $tax instanceof StripeObject && self::NEEDS_LOCATION === ($tax->status ?? null) ? ReloadGatewayUnavailable::TAX_LOCATION_MISSING : null;
     }
 
     /**

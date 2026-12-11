@@ -92,6 +92,8 @@ final class ReloadByHandTest extends WebTestCase
                 'automatic_tax' => ['enabled' => false],
                 'currency' => 'eur',
                 'pending_invoice_items_behavior' => 'exclude',
+                // Empty on purpose: no discount of the customer comes off the amount on the button.
+                'discounts' => '',
                 'metadata' => ['type' => 'reload', 'user_id' => (string) $user->getId(), 'reload_id' => (string) $rows[0]['BID']],
             ],
             $invoice[0]['params'],

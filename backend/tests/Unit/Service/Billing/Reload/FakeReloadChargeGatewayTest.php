@@ -47,6 +47,24 @@ final class FakeReloadChargeGatewayTest extends TestCase
         self::assertSame(ReloadInvoice::STATUS_VOID, $gateway->invoice($open->id)->status, 'finalizing did not open it again');
     }
 
+    public function testAnInvoiceOfACustomerWithoutAPlaceForTaxStaysADraft(): void
+    {
+        $gateway = new FakeReloadChargeGateway();
+        $gateway->taxLocationMissing = true;
+        $draft = $this->draft($gateway);
+        $gateway->addItem(['invoice' => $draft->id, 'amount' => 1000], self::KEY.'-item');
+
+        try {
+            $gateway->finalize($draft->id, self::KEY.'-finalize');
+            self::fail('The invoice was finalized.');
+        } catch (ReloadGatewayUnavailable $refusal) {
+            self::assertSame(ReloadGatewayUnavailable::TAX_LOCATION_MISSING, $refusal->kind);
+        }
+
+        self::assertSame(ReloadInvoice::STATUS_DRAFT, $gateway->invoice($draft->id)->status);
+        self::assertTrue($this->refuses(fn () => $gateway->pay($draft->id, [], self::KEY.'-pay')), 'nothing to charge');
+    }
+
     public function testADraftIsNotChargedAndAnOpenInvoiceTakesNoLine(): void
     {
         $gateway = new FakeReloadChargeGateway();

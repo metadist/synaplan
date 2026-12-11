@@ -58,7 +58,9 @@
       "pending": "The payment for your €{amount} reload is still being processed.",
       "checkAgain": "Check again",
       "error": "That did not work. Please try again in a moment.",
-      "amountChanged": "The reload amount has changed. Check it and confirm again."
+      "amountChanged": "The reload amount has changed. Check it and confirm again.",
+      "addressNeeded": "We need a billing address to work out the tax. Nothing was charged. Add your address in the billing portal, then reload again.",
+      "addAddress": "Add billing address"
     },
     "verifyPhone": "Verify phone number",
     "footerNote": "Questions? Contact our support team.",

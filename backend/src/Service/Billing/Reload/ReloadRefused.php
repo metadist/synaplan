@@ -23,6 +23,7 @@ final class ReloadRefused extends \RuntimeException
     public const ALREADY_OPEN = 'RELOAD_ALREADY_OPEN';
     public const NOTHING_OPEN = 'NO_OPEN_RELOAD';
     public const ENDED = 'RELOAD_ENDED';
+    public const TAX_LOCATION_MISSING = 'RELOAD_TAX_LOCATION_MISSING';
     public const GATEWAY_UNAVAILABLE = 'RELOAD_GATEWAY_UNAVAILABLE';
 
     public function __construct(
@@ -71,6 +72,11 @@ final class ReloadRefused extends \RuntimeException
     public static function endedMeanwhile(): self
     {
         return new self('This reload was ended while it was being made. Nothing was charged.', self::ENDED, Response::HTTP_CONFLICT);
+    }
+
+    public static function taxLocationMissing(): self
+    {
+        return new self('The payment provider needs a billing address to work out the tax. Add one in the customer portal and reload again. Nothing was charged.', self::TAX_LOCATION_MISSING, Response::HTTP_CONFLICT);
     }
 
     public static function gatewayUnavailable(): self

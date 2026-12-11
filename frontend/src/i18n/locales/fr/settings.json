@@ -58,7 +58,9 @@
       "pending": "Le paiement de votre recharge de {amount} € est encore en cours de traitement.",
       "checkAgain": "Vérifier à nouveau",
       "error": "Cela n'a pas fonctionné. Veuillez réessayer dans un instant.",
-      "amountChanged": "Le montant de la recharge a changé. Vérifiez-le et confirmez à nouveau."
+      "amountChanged": "Le montant de la recharge a changé. Vérifiez-le et confirmez à nouveau.",
+      "addressNeeded": "Il nous faut une adresse de facturation pour calculer les taxes. Rien n'a été débité. Ajoutez votre adresse dans le portail de facturation, puis rechargez à nouveau.",
+      "addAddress": "Ajouter une adresse de facturation"
     },
     "verifyPhone": "Vérifier le numéro de téléphone",
     "footerNote": "Des questions ? Contactez notre équipe de support.",
