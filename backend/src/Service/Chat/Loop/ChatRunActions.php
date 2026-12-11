@@ -14,6 +14,8 @@ namespace App\Service\Chat\Loop;
  */
 final readonly class ChatRunActions
 {
+    private const MAX_HOPS = 20;
+
     public const NAMES = [ChatRunDocuments::NAME, ChatRunFolders::NAME, ChatRunDocumentEdits::NAME, ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE];
 
     public function __construct(
@@ -43,11 +45,60 @@ final readonly class ChatRunActions
     /** @param array{id: string, name: string, args: array<string, mixed>} $call */
     public function run(ChatRunScope $scope, ChatRunState $state, array $call, ?int $approvalId = null): ChatToolResult
     {
-        return match ($call['name']) {
-            ChatRunDocuments::NAME => $this->documents->run($state, $call['args']),
-            ChatRunDocumentEdits::NAME => $this->edits->run($scope, $state, $call['args']),
-            ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE => $this->pdfs->run($scope, $state, $call['name'], $call['args']),
-            default => $this->folders->run($scope, $state, $call['args'], $approvalId),
+        if (ChatRunDocuments::NAME === $call['name']) {
+            return $this->documents->run($state, $call['args']);
+        }
+        [$args, $notes] = self::onTheChangedCopy($state, $call['args']);
+        $result = match ($call['name']) {
+            ChatRunDocumentEdits::NAME => $this->edits->run($scope, $state, $args),
+            ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE => $this->pdfs->run($scope, $state, $call['name'], $args),
+            default => $this->folders->run($scope, $state, $args, $approvalId),
         };
+
+        return [] === $notes || $result->waits() ? $result : $result->noting(implode("\n", $notes));
+    }
+
+    /**
+     * A model that changes a file and uses it again in the same reply names
+     * the file as it was: it cannot know the copy's ID yet. Such a call works
+     * on the changed copy, and its result says so. In a later reply the model
+     * knew the copy, so the call runs as written and the result only names it.
+     *
+     * @param array<string, mixed> $args
+     *
+     * @return array{array<string, mixed>, list<string>}
+     */
+    private static function onTheChangedCopy(ChatRunState $state, array $args): array
+    {
+        $notes = [];
+        $latest = static function (mixed $raw) use ($state, &$notes): mixed {
+            $id = is_numeric($raw) ? (int) $raw : 0;
+            $copy = $id;
+            $sameReply = true;
+            // An edited copy can be edited again: the last one counts.
+            for ($hops = 0; isset($state->changed[$copy]) && $hops < self::MAX_HOPS; ++$hops) {
+                $sameReply = $sameReply && $state->changed[$copy]['step'] === $state->steps;
+                $copy = $state->changed[$copy]['to'];
+            }
+            if ($copy === $id) {
+                return $raw;
+            }
+            if ($sameReply) {
+                $notes[$id] = sprintf('Note: you changed file_id %d in this same reply, so this call used the changed copy, file_id %d. For the file as it was, call again in your next reply.', $id, $copy);
+
+                return $copy;
+            }
+            $notes[$id] = sprintf('Note: file_id %d is the file before your change in this answer; the changed copy is file_id %d. If the person wants the changed copy, call the tool again with file_id %d.', $id, $copy, $copy);
+
+            return $raw;
+        };
+        if (\array_key_exists('file_id', $args)) {
+            $args['file_id'] = $latest($args['file_id']);
+        }
+        if (\is_array($args['file_ids'] ?? null)) {
+            $args['file_ids'] = array_values(array_unique(array_map($latest, $args['file_ids']), \SORT_REGULAR));
+        }
+
+        return [$args, array_values($notes)];
     }
 }

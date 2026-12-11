@@ -115,7 +115,13 @@ PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
    walk are in `STATUS.md`, "2026-12-11 — PJ86". Part 2 in the same
    pull request: `edit_document` (always a copy, §0 #188),
    `export_pdf`, `combine_pdf`, `officemaker` turns on the loop, and
-   "Always allowed" under Settings → Data & privacy. Next, in this
+   "Always allowed" under Settings → Data & privacy. Same pull
+   request, §0 #189: a document change runs on a model with its own
+   tool calls (`ChatRunEditorModel`), a call of the same reply works
+   on the changed copy (`ChatRunActions::onTheChangedCopy`), a
+   corrected draft is replaced on `replaces_draft`, and a rejected
+   text-protocol call no longer ends a run at the second slip
+   (`ChatRunAnswer::MAX_REJECTED`). Next, in this
    order: part 3 (calendar, mail to self, send a file,
    Notion), part 4 (picture, film, speech as tools), part 5 (code,
    memory, file ingest, plugin commands, mailbox and folder reading),

@@ -62,7 +62,7 @@ final readonly class ChatRunFolders
         $folders = $this->folders((int) $scope->user->getId());
         $where = [] === $folders
             ? 'No folder is connected right now. The person connects Dropbox or a WebDAV folder themselves under Settings → Connections: say that, and do not send them to an administrator.'
-            : 'Connected folders (name in "destination"): '.implode(', ', array_map(self::listed(...), $folders)).'.';
+            : 'Connected folders (name in "destination"): '.implode(', ', array_map(self::listed(...), $folders)).'. Where a file went is in the result of the call: tell the person that path, not the name in quotes.';
 
         return [
             'type' => 'function',
@@ -231,7 +231,7 @@ final readonly class ChatRunFolders
     {
         $label = self::label($folder);
 
-        return $label === $folder->key ? $folder->key : sprintf('%s ("%s")', $folder->key, $label);
+        return $label === $folder->key ? $folder->key : sprintf('%s (the person calls it "%s")', $folder->key, $label);
     }
 
     /** The connection's name as one short line that cannot close a quote. */

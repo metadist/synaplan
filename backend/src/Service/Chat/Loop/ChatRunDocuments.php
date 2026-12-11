@@ -24,9 +24,18 @@ final readonly class ChatRunDocuments
     public const TOO_LONG = 'The content is too long for one document. Split it into several documents. Nothing was created.';
     public const BAD_FORMAT = 'Unknown format. Use one of: docx, xlsx, pptx, csv, txt, md. Nothing was created.';
     public const NOT_STORED = 'The document could not be written. Nothing was created; tell the person so.';
+    public const FOREIGN = 'The content holds blocks that are not part of a document (tags such as <system_…> or <user_…>). Pass only the text the person should read in the file. Nothing was created.';
     public const NO_PDF = 'A PDF copy could not be made here; only the file above exists.';
 
     private const NAME_CHARS = 80;
+    /**
+     * A pair of tags that speaks as the system, the person or the assistant
+     * (`<system_acknowledgement>…</system_acknowledgement>`): text a model
+     * made up around its answer, never a line of a document. A plain
+     * `<system>` in a text about markup is left alone, and so is a tag the
+     * person wrote in this chat themselves.
+     */
+    private const FOREIGN_BLOCK = '/<((?:system|user|assistant|human)[_-][a-z_-]{2,40})>.*?<\/\1>/is';
     private const DEFAULT_NAME = 'document';
 
     public function __construct(
@@ -74,6 +83,9 @@ final readonly class ChatRunDocuments
         if (mb_strlen($content) > self::MAX_CHARS) {
             return ChatToolResult::failed(self::TOO_LONG);
         }
+        if (self::foreign($content, self::asked($state))) {
+            return ChatToolResult::failed(self::FOREIGN);
+        }
         $incoming = $this->reply->incoming($state);
         if (null === $incoming) {
             return ChatToolResult::failed(self::NOT_STORED);
@@ -92,6 +104,9 @@ final readonly class ChatRunDocuments
         }
 
         $this->reply->attach($state, ...$bundle->files());
+        foreach ($bundle->files() as $made) {
+            $state->made[] = (int) $made->getId();
+        }
         $lines = array_map(ChatRunReplyFiles::line(...), $bundle->files());
 
         $text = "Created in this chat:\n".implode("\n", $lines);
@@ -100,6 +115,33 @@ final readonly class ChatRunDocuments
         }
 
         return ChatToolResult::text($text)->named($bundle->source->getFileName(), 'document');
+    }
+
+    /** Whether a text meant for a file holds a block that speaks as the system, the person or the assistant. */
+    public static function foreign(string $text, string $asked = ''): bool
+    {
+        preg_match_all(self::FOREIGN_BLOCK, $text, $blocks);
+        foreach ($blocks[1] as $tag) {
+            // A tag the person typed is theirs to put into a file.
+            if (false === stripos($asked, '<'.$tag.'>')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** What the person wrote in this run: the lines a tool result or the model wrote are not theirs. */
+    public static function asked(ChatRunState $state): string
+    {
+        $asked = [];
+        foreach ($state->messages as $message) {
+            if ('user' === ($message['role'] ?? null) && \is_string($message['content'] ?? null)) {
+                $asked[] = $message['content'];
+            }
+        }
+
+        return implode("\n", $asked);
     }
 
     /** One line of letters, digits, spaces, `-` and `_`; anything else never reaches a path. */

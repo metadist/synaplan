@@ -179,6 +179,63 @@ Seen, not changed: in the injection chat the first message itself
 asked to save the file, and it was saved without a card because
 "Always allow" was on; that is §0 #187 working as decided.
 
+## 2026-12-11 — PJ86: every model changes a document; three findings fixed
+
+Owner, after the second walk: any model must be able to change a file,
+and the three findings of that walk are fixed (§0 #189).
+
+- **Editor model.** `ChatRunEditorModel` picks the run's model, else
+  the tools model, else the default chat model: the first that makes
+  its own tool calls. A text-protocol model (Llama 3.3 70B with its
+  tool flag removed) changed Word, Excel and PowerPoint files; the
+  change ran on Claude Sonnet 5 in about 4 s and is billed to the run.
+- **"I went in circles" (run 78).** Cause: the model wrote
+  `"file_id": "112"` and a second call in the same reply; the strict
+  check rejected the whole reply, and a second rejection anywhere in
+  the run ended it. Now: near values are fitted
+  (`ToolArguments::fitted`), calls before a bad block run, the problem
+  names the call and the broken rule, a placeholder for a result not
+  yet there gets its own message, and only two rejected replies in a
+  row end the run.
+- **Same document twice (runs 57, 58).** It was a draft plus its
+  corrected copy. `edit_document` takes `replaces_draft`; it removes
+  the earlier file only when this run made it.
+- **Foreign block in a document (file 84).** The text came from the
+  model's own `create_document` argument. Content with a paired role
+  tag the person did not type is refused. Limit: a stray sentence
+  without such tags is not caught; the cause is the model.
+- **Found in this walk, fixed.** A model that changed a file and
+  exported or saved it in the same reply named the old file: the PDF
+  held the old text while the answer claimed the new one (run 80), and
+  a note in the result alone did not help (run 86). Such a call now
+  works on the changed copy. The guard also refused a document the
+  person asked for word for word (run 92): a tag the person typed is
+  let through. Two models called the connection's label a folder; the
+  list now says the quoted name is the person's label and the path is
+  in the result.
+
+| Turn | Model | Result |
+| --- | --- | --- |
+| Word, then "strike the first item, PDF, both to Dropbox" | Llama 3.3 70B, text protocol | PDF and saved Word hold the changed text (runs 88, 89) |
+| Excel: swap a name, PDF, save | same | cell B3 changed, PDF and saved file are the copy (run 101) |
+| PowerPoint: make, change the title, PDF | same | title changed in deck and PDF (run 102) |
+| create, then `edit_document`, "one file only" | Claude Sonnet 5 | draft removed, one file (run 94) |
+| create, second version, "keep both" | Claude Sonnet 5 | both kept (run 95) |
+| fifth step, PDF, Word and PDF to Dropbox | Claude Sonnet 5 | all three calls on the right file (run 96) |
+| document with `<system_note>` typed by the person | Claude Sonnet 5 | created at the first call (run 93) |
+| Excel to Dropbox; change, PDF, save; PowerPoint | GPT OSS 120B | all correct (runs 97–99) |
+
+Seen, not changed (model quality):
+
+- Llama asked to replace "Orangensaft" named the first file of the
+  chat, where the word was missing; the editor refused honestly and
+  the model wrote a new file instead (run 90).
+- Llama and GPT OSS saved a file to Dropbox that the turn did not ask
+  to save (allowed by "Always allow"), and Llama once said "both files
+  saved" when only one was (run 102).
+- Sonnet made the draft right at the first call when it could, so
+  `replaces_draft` only ran when the turn named `edit_document`.
+
 ## 2026-12-11 — PJ86 part 1: a run makes a document and saves it to a folder
 
 What changed, on the loop only:

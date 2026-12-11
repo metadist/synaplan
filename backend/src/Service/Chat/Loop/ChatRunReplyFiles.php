@@ -44,6 +44,15 @@ final readonly class ChatRunReplyFiles
         return true;
     }
 
+    /** Takes a file off the messages of this run; the file itself is left to the caller. */
+    public function detach(ChatRunState $state, File $file): void
+    {
+        foreach ([$this->turnMessage($state, $state->replyMessageId, 'OUT'), $this->incoming($state)] as $message) {
+            $message?->removeFile($file);
+        }
+        $this->em->flush();
+    }
+
     public static function line(File $file): string
     {
         return sprintf('- %s · file_id %d', $file->getFileName(), (int) $file->getId());
