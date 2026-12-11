@@ -43,11 +43,14 @@
         {{ copied ? $t('commands.copied') : $t('commands.copy') }}
       </button>
     </div>
-    <!-- No whitespace inside <pre>: it renders as blank lines around the code. -->
+    <!-- No whitespace inside <pre>: it renders as blank lines around the code.
+         `break-word`, not `anywhere`: the app's WebView supports iOS 15.0,
+         and `anywhere` needs 15.4. overflow-x-auto stays as a fallback, so
+         text that still cannot wrap scrolls instead of being clipped. -->
     <!-- eslint-disable vue/no-v-html -- trusted HTML from syntax highlighter -->
     <pre
-      class="p-4 text-sm scroll-thin"
-      :class="wrapsLines ? 'whitespace-pre-wrap wrap-anywhere' : 'overflow-x-auto'"
+      class="p-4 overflow-x-auto text-sm scroll-thin"
+      :class="{ 'whitespace-pre-wrap wrap-break-word': wrapsLines }"
       :data-wrap="wrapsLines"
       data-testid="code-block-body"
     ><code class="hljs font-mono" v-html="highlightedCode"></code></pre>

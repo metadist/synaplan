@@ -187,9 +187,11 @@
               </div>
             </div>
 
-            <!-- Message Content -->
+            <!-- Message Content. 48rem leaves room for 80 monospace characters
+                 in a code block: lines hard-wrapped at 80 fit without a wide
+                 empty strip beside them. -->
             <div
-              class="flex-1 min-w-0 max-w-[60rem] p-4 rounded-lg"
+              class="flex-1 min-w-0 max-w-3xl p-4 rounded-lg"
               :class="
                 message.direction === 'IN'
                   ? 'surface-card'
