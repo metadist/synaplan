@@ -3,8 +3,8 @@
 **Last updated 2026-12-11. Section 0 is the current state and wins over
 everything below it; inside it, "Update 2026-12-11" wins, then "Update
 2026-12-10". Merged since 2026-12-10: PJ81 (#3653), PJ82 (#3657), PJ76
-(#3659, #3672), PJ77 (#3674) and PJ86 parts 1 and 2 (#3685). The next
-step is PJ86 part 3.**
+(#3659, #3672), PJ77 (#3674) and PJ86 parts 1 and 2 (#3685); PJ86 part 3
+is in review. The next step is PJ86 part 4.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -61,6 +61,10 @@ this file where they differ.
   and is taken back under Settings → Data & privacy. The approval card
   shows in a loop chat. The walks are in `STATUS.md`, the three
   sections "2026-12-11 — PJ86".
+- **PJ86 part 3** (§0 #190–#194): a run adds calendar entries, mails
+  (anyone, from the own mailbox), makes public links, copies files to a
+  linked cloud and saves to Notion. Every file has a Share action that
+  revokes its public link. Walks: `STATUS.md`, "PJ86 part 3".
 
 **Why PJ86 exists.** On production (loop and projects on for admins) the
 owner's manager asked for "this part as a Word file in my Dropbox" and
@@ -75,29 +79,14 @@ colleague has created and tested 25 projects.
 
 **Next, in this order**
 
-PJ86 part 3 → part 4 → part 5 → part 6 → PJ83 → PJ84 → PJ78 → PJ80 →
+part 4 → part 5 → part 6 → PJ83 → PJ84 → PJ78 → PJ80 →
 PJ10 → PJ79 → PJ85, then PJ53. One pull request per part unless the
 owner says to put it into an open one.
 
-1. **PJ86 part 3: a run sends.** Ledger rows 10, 11, 12, 14 and the
-   rest of 23.
-   - Calendar entry into a connected calendar (CalDAV, Outlook) on
-     `CalendarEventService` and `RequestedCalendarDelivery::send`.
-   - Mail the result to the person's own address on `M365MailSender`
-     and `InternalEmailService`.
-   - Send a file of the chat to a destination on
-     `FileSendService::send`: mail, platform, share link.
-   - Save to Notion on `NotionGateway`.
-   - The run's prompt or tool descriptions name the connected calendars
-     and mail, as `save_to_folder` names the folders
-     (`PlannerChannelCatalog`).
-   - Approval (§0 #187): the person's own calendar, own address and own
-     Notion ask the first time, with "Always allow", per destination. A
-     public share link asks every time. A mail to another person's
-     address is not decided: ask the owner before building it.
-   - Not verified: which flags gate Notion and the mailbox, and how the
-     planner calls these services. Read `PlannerChannelCatalog`, the
-     planner's delivery steps and `docs/CONNECTIONS.md` first.
+1. **PJ86 part 3** is done (above). Open from it: the platform copy
+   arriving was not seen on the test stack (`STATUS.md`, "PJ86 part
+   3", last paragraph); check it once on a stack where backend and
+   worker share one `APP_URL`.
 2. **Part 4: picture, film, speech as tools** (rows 16–18). Today they
    work only when the whole turn is classified as media. Film takes
    minutes and runs as a media job: decide with the owner whether the

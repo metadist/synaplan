@@ -11,6 +11,7 @@ use App\Repository\UserRepository;
 use App\Service\Email\InternalEmailService;
 use App\Service\Email\MailerConfig;
 use App\Service\Iam\AuditLogWriter;
+use App\Service\Tool\Source\ChatRunSendToolSource;
 
 final readonly class ApprovalService
 {
@@ -289,11 +290,12 @@ final readonly class ApprovalService
 
     /**
      * "Always allow" only ever loosens approve → auto for write-class tools;
-     * destructive calls must be confirmed one by one ({@see ApprovalPolicy}).
+     * destructive calls and a public link must be confirmed one by one
+     * ({@see ApprovalPolicy}, {@see ChatRunSendToolSource::ASKS_EVERY_TIME}).
      */
     private function canAlwaysAllow(Approval $approval): bool
     {
-        return SideEffect::Write->value === $approval->getSideEffect();
+        return SideEffect::Write->value === $approval->getSideEffect() && !ChatRunSendToolSource::asksEveryTime($approval->getTool());
     }
 
     private function requireOwnedPending(int $id, User $actor): Approval

@@ -11,16 +11,8 @@ use App\Service\Connection\PlannerChannelCatalog;
 use App\Service\Destination\RequestedFolderDelivery;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\Multitask\Plan\Capability;
-use App\Service\Tool\Execution\GateRequest;
-use App\Service\Tool\Execution\ToolCaller;
-use App\Service\Tool\Execution\ToolChannel;
-use App\Service\Tool\Execution\ToolInvocation;
-use App\Service\Tool\Execution\ToolInvoker;
-use App\Service\Tool\Execution\ToolOutcomeKind;
-use App\Service\Tool\Policy\PolicyContext;
 use App\Service\Tool\Source\SkillToolSource;
 use App\Service\Tool\ToolDescriptor;
-use App\Service\Tool\ToolRegistry;
 
 /**
  * A run puts files of its chat into a folder the person has connected
@@ -43,16 +35,12 @@ final readonly class ChatRunFolders
     public const MISSING = 'The file is no longer stored, so it cannot be saved.';
     public const NOT_AVAILABLE = 'Saving to a folder is not available for this account. Nothing was saved.';
 
-    private const LABEL_CHARS = 60;
-
     public function __construct(
         private ChatFileRepository $files,
         private ConversationFileCatalog $catalog,
         private RequestedFolderDelivery $delivery,
         private PlannerChannelCatalog $channels,
-        private ToolRegistry $registry,
-        private ToolInvoker $invoker,
-        private ChatRunApprovals $approvals,
+        private ChatRunSendGate $gate,
     ) {
     }
 
@@ -87,12 +75,9 @@ final readonly class ChatRunFolders
     public function run(ChatRunScope $scope, ChatRunState $state, array $args, ?int $approvalId = null): ChatToolResult
     {
         $tool = SkillToolSource::nameFor(Capability::SaveToFolder);
-        if (null !== $approvalId) {
-            $approved = $this->approvals->approvedArgs($approvalId, $state, $tool);
-            if (null === $approved) {
-                return ChatToolResult::text($this->approvals->alreadyRan($approvalId, $state) ? RegistryChatRunToolbox::ALREADY_RAN : ChatRunStep::DECLINED);
-            }
-            $args = $approved;
+        $args = $this->gate->arguments($state, $tool, $args, $approvalId);
+        if ($args instanceof ChatToolResult) {
+            return $args;
         }
 
         $userId = (int) $scope->user->getId();
@@ -104,7 +89,7 @@ final readonly class ChatRunFolders
         if (null === $folder) {
             return ChatToolResult::failed('Name the folder in "destination". Connected: '.implode(', ', array_map(self::listed(...), $folders)).'. Nothing was saved.');
         }
-        $ids = self::ids($args['file_ids'] ?? null);
+        $ids = ChatRunSendGate::ids($args['file_ids'] ?? null);
         if ([] === $ids) {
             return ChatToolResult::failed(self::NO_FILES);
         }
@@ -124,12 +109,15 @@ final readonly class ChatRunFolders
             $send[] = ['path' => $path, 'name' => $file->getFileName()];
         }
 
-        // An approved call is checked again: an approval spares the question, never a block set since.
-        $waits = $this->decide($scope, $state, $tool, [
+        $descriptor = $this->gate->descriptor($userId, $tool);
+        if (!$descriptor instanceof ToolDescriptor) {
+            return ChatToolResult::failed(self::NOT_AVAILABLE);
+        }
+        $waits = $this->gate->decide($scope, $state, $descriptor, [
             'files' => implode(', ', array_column($send, 'name')),
             'destination' => $folder->key,
             'file_ids' => $ids,
-        ], null !== $approvalId);
+        ], null !== $approvalId, self::NOT_AVAILABLE);
         if (null !== $waits) {
             return $waits;
         }
@@ -137,13 +125,7 @@ final readonly class ChatRunFolders
         $began = hrtime(true);
         $result = $this->delivery->send($userId, $send, $folder->connectionId);
         $ok = true === $result['ok'];
-        if (null !== $approvalId) {
-            $this->approvals->executed($approvalId, $ok);
-        }
-        $descriptor = $this->registry->get($userId, $tool);
-        if ($descriptor instanceof ToolDescriptor) {
-            $this->invoker->recordRan($descriptor, $userId, ChatRunApprovals::requestedBy($state->runId), $ok ? ToolOutcomeKind::Done : ToolOutcomeKind::Failed, intdiv(hrtime(true) - $began, 1_000_000), $approvalId);
-        }
+        $this->gate->ran($descriptor, $state, $ok, $began, $approvalId);
 
         $named = match (true) {
             !$ok => ChatToolResult::failed('Not saved: '.$result['message'].'. Tell the person it did not work; do not say it was saved.'),
@@ -152,38 +134,6 @@ final readonly class ChatRunFolders
         };
 
         return $named->named('Save to '.self::label($folder), 'skill');
-    }
-
-    /**
-     * Asks the approval policy before anything is sent.
-     *
-     * @param array<string, mixed> $shown what the approval card shows and what runs once approved
-     *
-     * @return ChatToolResult|null the wait or the refusal, or null when the call may run now
-     */
-    private function decide(ChatRunScope $scope, ChatRunState $state, string $tool, array $shown, bool $approved): ?ChatToolResult
-    {
-        $descriptor = $this->registry->get((int) $scope->user->getId(), $tool);
-        if (!$descriptor instanceof ToolDescriptor) {
-            return ChatToolResult::failed(self::NOT_AVAILABLE);
-        }
-        $requestedBy = ChatRunApprovals::requestedBy($state->runId);
-        $outcome = $this->invoker->invoke($descriptor, new ToolInvocation(
-            $descriptor->name,
-            $shown,
-            new ToolCaller($state->userId, ToolChannel::CHAT, requestId: $requestedBy),
-            decision: new GateRequest($scope->user, PolicyContext::Interactive, $requestedBy, assistantKey: ChatRunApprovals::ASSISTANT_KEY, alreadyApproved: $approved),
-            decideOnly: true,
-            user: $scope->user,
-        ));
-        if (ToolOutcomeKind::NeedsApproval === $outcome->kind && null !== $outcome->approvalId) {
-            return ChatToolResult::waitsFor($outcome->approvalId);
-        }
-        if (ToolOutcomeKind::Done !== $outcome->kind) {
-            return ChatToolResult::failed('' !== $outcome->resultText ? $outcome->resultText : self::NOT_AVAILABLE);
-        }
-
-        return null;
     }
 
     /** @return list<PlannerChannel> */
@@ -212,21 +162,6 @@ final readonly class ChatRunFolders
         return null;
     }
 
-    /**
-     * @return list<int>
-     */
-    private static function ids(mixed $raw): array
-    {
-        $ids = [];
-        foreach (\is_array($raw) ? $raw : [$raw] as $value) {
-            if (\is_int($value) || (\is_string($value) && ctype_digit($value))) {
-                $ids[] = (int) $value;
-            }
-        }
-
-        return array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
-    }
-
     private static function listed(PlannerChannel $folder): string
     {
         $label = self::label($folder);
@@ -237,9 +172,6 @@ final readonly class ChatRunFolders
     /** The connection's name as one short line that cannot close a quote. */
     private static function label(PlannerChannel $folder): string
     {
-        $label = (string) preg_replace('/[\x00-\x1F\x7F"<>`]+/u', ' ', $folder->label);
-        $label = trim((string) preg_replace('/\s+/u', ' ', $label));
-
-        return '' === $label ? $folder->key : mb_substr($label, 0, self::LABEL_CHARS);
+        return ChatRunSendGate::label($folder->label, $folder->key);
     }
 }

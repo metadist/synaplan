@@ -179,7 +179,10 @@
       "revoked": "Hecho. Esta acción vuelve a preguntarte antes.",
       "revokeFailed": "No funcionó. La acción sigue estando siempre permitida.",
       "tool": {
-        "save_to_folder": "Guardar archivos en tu carpeta conectada"
+        "save_to_folder": "Guardar archivos en tu carpeta conectada",
+        "calendar_event": "Añadir entradas a tu calendario conectado",
+        "email_me": "Enviar correos por ti, a cualquier dirección",
+        "send_to_platform": "Enviar archivos a tu nube vinculada"
       }
     },
     "privacyNotice": "Todos los datos se almacenan de forma segura y se usan solo para propósitos de facturación según la ley alemana (RGPD).",

@@ -10,6 +10,7 @@ use App\Service\Chat\Loop\ChatRunDocuments;
 use App\Service\Chat\Loop\ChatRunFolders;
 use App\Service\Chat\Loop\ChatRunPdfs;
 use App\Service\Chat\Loop\ChatRunScope;
+use App\Service\Chat\Loop\ChatRunSends;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatToolResult;
 use PHPUnit\Framework\TestCase;
@@ -39,10 +40,10 @@ final class ChatRunActionsTest extends TestCase
         $state = $this->state();
         $state->steps = 2;
         $state->changed = [113 => ['to' => 114, 'step' => 2]];
-        $folders = $this->createMock(ChatRunFolders::class);
-        $folders->expects(self::once())->method('run')->with(self::anything(), $state, ['file_ids' => [114, 120]], null)->willReturn(ChatToolResult::text('Saved.'));
+        $sends = $this->createMock(ChatRunSends::class);
+        $sends->expects(self::once())->method('run')->with(self::anything(), $state, ChatRunFolders::NAME, ['file_ids' => [114, 120]], null)->willReturn(ChatToolResult::text('Saved.'));
 
-        $result = $this->actions(ChatToolResult::text(''), null, $folders)->run($this->createStub(ChatRunScope::class), $state, ['id' => 'c', 'name' => ChatRunFolders::NAME, 'args' => ['file_ids' => [113, 114, 120]]]);
+        $result = $this->actions(ChatToolResult::text(''), null, $sends)->run($this->createStub(ChatRunScope::class), $state, ['id' => 'c', 'name' => ChatRunFolders::NAME, 'args' => ['file_ids' => [113, 114, 120]]]);
 
         self::assertSame(1, substr_count($result->text, 'Note:'));
     }
@@ -78,18 +79,18 @@ final class ChatRunActionsTest extends TestCase
         self::assertStringContainsString('used the changed copy, file_id 114', $result->text);
     }
 
-    private function actions(ChatToolResult $result, ?ChatRunPdfs $pdfs = null, ?ChatRunFolders $folders = null): ChatRunActions
+    private function actions(ChatToolResult $result, ?ChatRunPdfs $pdfs = null, ?ChatRunSends $sends = null): ChatRunActions
     {
         if (null === $pdfs) {
             $pdfs = $this->createStub(ChatRunPdfs::class);
             $pdfs->method('run')->willReturn($result);
         }
-        if (null === $folders) {
-            $folders = $this->createStub(ChatRunFolders::class);
-            $folders->method('run')->willReturn($result);
+        if (null === $sends) {
+            $sends = $this->createStub(ChatRunSends::class);
+            $sends->method('run')->willReturn($result);
         }
 
-        return new ChatRunActions($this->createStub(ChatRunDocuments::class), $folders, $this->createStub(ChatRunDocumentEdits::class), $pdfs);
+        return new ChatRunActions($this->createStub(ChatRunDocuments::class), $sends, $this->createStub(ChatRunDocumentEdits::class), $pdfs);
     }
 
     private function state(): ChatRunState

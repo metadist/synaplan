@@ -52,6 +52,66 @@ to them.
 
 ---
 
+## 2026-12-11 — PJ86 part 3: a run sends
+
+What changed, on the loop only (ledger rows 10, 11, 12, 14, 23):
+
+- New tools, each its own class, offered through `ChatRunSendToolSource`
+  and run by `ChatRunSends`: `add_to_calendar` (`ChatRunCalendar`),
+  `send_mail` (`ChatRunMail`), `share_link` (`ChatRunShareLink`),
+  `send_to_platform` (`ChatRunPlatform`), `save_to_notion`
+  (`ChatRunNotion`). Each names its connected destinations in its
+  description, as `save_to_folder` does.
+- Approval (§0 #187, #190–#194): calendar, mail, platform and folder ask
+  the first time with "Always allow"; one "Always allow" on mail covers
+  every address. `share_link` asks every time. Notion follows the
+  connection's create-pages rule.
+- Public links: table `BFILELINKS`, `FilePublicLinks`,
+  `FilePublicLinkController` (`/api/v1/files/{id}/public-link`) and
+  `PublicFileController` (`/api/v1/public/files/{token}`, no sign-in,
+  404 once revoked or ended). The link is built on `FRONTEND_URL`, the
+  address people reach.
+- Share action on every file row and AI-created card
+  (`FileShareDialog`): live link, end date, copy, new link, revoke with a
+  confirmation. `ShareModal.vue` is removed.
+
+Found on the walk and fixed, each with a test:
+
+- **The mail card did not show the recipients.** `ApprovalArgsRedactor`
+  skipped arrays, so a person approved a mail without seeing where it
+  went. A list of plain values now shows (`to: a@…, b@…`).
+- **"Send it to my Nextcloud" chose the folder tool** when a WebDAV
+  Nextcloud folder was also connected. A linked cloud is now named with
+  its kind, `host (Nextcloud)`, and the kind alone picks it when it is
+  the only one of that kind.
+- **A cloud linked again showed twice.** The newest link counts.
+- **A run's follower stopped polling after an approval** (`chatRuns`
+  store); the card's own follower now holds the run until it ends.
+- **The public link pointed at the internal backend address**; it uses
+  `FRONTEND_URL`.
+
+Walked on the test stack (Claude Sonnet 5, admin):
+
+| What | Result |
+| --- | --- |
+| .ics file in the chat | made, no card |
+| CalDAV calendar (local test Nextcloud) | card, approved, entry in the calendar |
+| Outlook calendar, "Always allow", second entry | second ran without a card |
+| Folder save to Dropbox | card, saved |
+| Mail to the own address from Microsoft 365 | card, arrived |
+| Mail to another address, "Always allow" | card showed the recipient, arrived (owner confirmed) |
+| `share_link` | card every time, no "Always allow"; link downloads without sign-in |
+| Reject with a note | the run took the note and answered |
+| `send_to_platform` | card, approved, queued for the cloud; the copy did not arrive on the test stack (below) |
+| `save_to_notion` under the owner's test page | saved without a card (create-pages on Auto) |
+| Share dialog, Files and AI-created | create 1 and 7 days, copy, open (200), cancel keeps it, revoke (404), dark, 375 px |
+
+Not verified on the test stack: the platform copy arriving. The test
+Nextcloud asserts itself against `http://backend`, while the backend's
+`APP_URL` is `http://localhost:8800`, so Synaplan refuses its signed
+pull. On a real install both are the same address. The pull path
+predates this part and has its own tests.
+
 ## 2026-12-11 — PJ86: the ledger of the classic path
 
 Read from the code on `main` at `9788864c9`. "Alone" means: it works
@@ -70,11 +130,11 @@ loop run the model has no tool for it. PJ79 waits until every row is
 | 7 | Export a document to PDF | yes, `export_pdf` (part 2) | `DocumentExportService::exportToPdf` | writes |
 | 8 | Combine files into one PDF | yes, `combine_pdf` (part 2) | `DocumentCombineService::combineToPdf` | writes |
 | 9 | Save files to a folder (WebDAV, Dropbox) | yes, `save_to_folder` (part 1); asks the first time, "Always allow" ends the asking (§0 #187) | `RequestedFolderDelivery::send` | sends |
-| 10 | Send a file to a destination: mail, share link, platform | no (button in the UI only) | `FileSendService::send` | sends; a share link is public |
-| 11 | Calendar entry (.ics, CalDAV, Outlook) | no (planner step) | `CalendarEventService`, `RequestedCalendarDelivery::send` | sends |
-| 12 | Mail the result to the person's own address | no (planner step) | `M365MailSender`, `InternalEmailService` | sends |
+| 10 | Send a file to a destination: mail, share link, platform | yes (part 3): `send_mail` with files, `share_link` (asks every time, §0 #192), `send_to_platform` | `ChatRunMail`, `FilePublicLinks`, `ChatRunPlatform` on the platform outbox | sends; a share link is public |
+| 11 | Calendar entry (.ics, CalDAV, Outlook) | yes, `add_to_calendar` (part 3): an .ics file in the chat never asks; a connected calendar asks the first time | `CalendarEventService`, `RequestedCalendarDelivery::send` | sends |
+| 12 | Mail the result to the person's own address | yes, `send_mail` (part 3); other addresses only from the own Microsoft 365 mailbox (§0 #190, #191) | `M365MailSender`, `InternalEmailService` | sends |
 | 13 | Search the mailbox | no (planner step, flag) | `MailboxSearcher`, `GraphMailboxSearcher` | reads |
-| 14 | Save to Notion | no (planner step, flag) | `NotionGateway` | writes outside |
+| 14 | Save to Notion | yes, `save_to_notion` (part 3), under the connection's create-pages rule (§0 #194) | `NotionGateway` | writes outside |
 | 15 | Fetch files from a connected folder or platform link | no (planner step) | `PickupService`, `WebDavClient` | reads |
 | 16 | Picture, picture from a picture | alone | `MediaGenerationService::generate`, `generateFromImages` | writes, spends |
 | 17 | Film | alone | `MediaGenerationService::startVideoGeneration`, media jobs | writes, spends, takes minutes |
@@ -83,7 +143,7 @@ loop run the model has no tool for it. PJ79 waits until every row is
 | 20 | `memory_add`, `file_ingest` | no (source dropped by the toolbox) | `ToolInvoker`, executors exist | writes |
 | 21 | Plugin commands | no | none found; how they run is not determined | per command |
 | 22 | Memories learned after the turn | to verify: `ChatHandler` returns before `pendingMemory->afterTurn` when a run starts, and `Service/Chat/Loop` names no memory | the same job after the run | writes |
-| 23 | The model knows what is connected (folders, calendars, mail) | folders yes (named in `save_to_folder`, part 1); calendars and mail no | `PlannerChannelCatalog` | no |
+| 23 | The model knows what is connected (folders, calendars, mail) | yes: each sending tool names its destinations (folders, calendars, the mailbox, linked clouds with their kind) | `PlannerChannelCatalog` | no |
 | 24 | Research run from chat | no (saved tasks only on the planner) | `ResearchRunService` | spends; §0 #25 keeps the engine off the web chat |
 
 Not rows: HTML pages (the chat never made them), auto research and the

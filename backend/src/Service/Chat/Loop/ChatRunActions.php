@@ -8,19 +8,19 @@ namespace App\Service\Chat\Loop;
  * What a run can make or send, done by the loop itself on the services the
  * classic chat uses: a document in its chat ({@see ChatRunDocuments}), a
  * changed copy of one ({@see ChatRunDocumentEdits}), a PDF from files of the
- * chat ({@see ChatRunPdfs}) and a file into a connected folder
- * ({@see ChatRunFolders}). None of them only reads, so none is answered from
+ * chat ({@see ChatRunPdfs}), and what it sends out of its chat
+ * ({@see ChatRunSends}). None of them only reads, so none is answered from
  * an earlier result.
  */
 final readonly class ChatRunActions
 {
     private const MAX_HOPS = 20;
 
-    public const NAMES = [ChatRunDocuments::NAME, ChatRunFolders::NAME, ChatRunDocumentEdits::NAME, ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE];
+    public const NAMES = [ChatRunDocuments::NAME, ChatRunDocumentEdits::NAME, ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE, ...ChatRunSends::NAMES];
 
     public function __construct(
         private ChatRunDocuments $documents,
-        private ChatRunFolders $folders,
+        private ChatRunSends $sends,
         private ChatRunDocumentEdits $edits,
         private ChatRunPdfs $pdfs,
     ) {
@@ -33,7 +33,7 @@ final readonly class ChatRunActions
             $this->documents->declaration(),
             ...($this->edits->offered($scope) ? [$this->edits->declaration()] : []),
             ...$this->pdfs->declarations(),
-            $this->folders->declaration($scope),
+            ...$this->sends->declarations($scope),
         ];
     }
 
@@ -52,7 +52,7 @@ final readonly class ChatRunActions
         $result = match ($call['name']) {
             ChatRunDocumentEdits::NAME => $this->edits->run($scope, $state, $args),
             ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE => $this->pdfs->run($scope, $state, $call['name'], $args),
-            default => $this->folders->run($scope, $state, $args, $approvalId),
+            default => $this->sends->run($scope, $state, $call['name'], $args, $approvalId),
         };
 
         return [] === $notes || $result->waits() ? $result : $result->noting(implode("\n", $notes));

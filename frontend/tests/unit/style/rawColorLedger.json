@@ -26,7 +26,6 @@
     "src/components/MessageText.vue": 1,
     "src/components/MessageVideo.vue": 1,
     "src/components/MobileNav.vue": 12,
-    "src/components/ShareModal.vue": 2,
     "src/components/SidebarNavFlyout.vue": 2,
     "src/components/StorageQuotaWidget.vue": 8,
     "src/components/admin/AdminAttentionPanel.vue": 4,

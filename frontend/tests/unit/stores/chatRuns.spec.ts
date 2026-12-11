@@ -176,6 +176,27 @@ describe('chat runs store', () => {
     expect(api.fetchChatRunEvents).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps reading while another view of the same run still shows it', async () => {
+    vi.useFakeTimers()
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view()])
+    api.fetchChatRunEvents.mockResolvedValue({ status: 'waiting_for_you', events: [] })
+    const runs = useChatRunsStore()
+    await runs.openChat(7)
+
+    // An approval card gives way to the steps row: the new view mounts first.
+    runs.follow(RUN)
+    await vi.advanceTimersByTimeAsync(0)
+    runs.follow(RUN)
+    runs.unfollow(RUN)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(api.fetchChatRunEvents).toHaveBeenCalledTimes(2)
+
+    runs.unfollow(RUN)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(api.fetchChatRunEvents).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps following after a read that failed', async () => {
     vi.useFakeTimers()
     signIn()

@@ -53,6 +53,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         'api_genid' => 'API Platform placeholder that always answers 404.',
         'api_validation_errors' => 'API Platform placeholder that always answers 404.',
         'shared_chat_page' => 'Public by design: whoever holds the share token reads the shared chat.',
+        'api_public_file' => 'Public by design: whoever holds the 64-character link token downloads that one file (FilePublicLinks).',
         'shared_chat_page_lang' => 'Public by design: whoever holds the share token reads the shared chat.',
         'api_chats_shared' => 'Public by design: whoever holds the share token reads the shared chat.',
         'api_widget_export_formats' => 'Answers the fixed list of export formats and never reads the widget.',

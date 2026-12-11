@@ -179,7 +179,10 @@
       "revoked": "Tamam. Bu işlem artık önce size soruyor.",
       "revokeFailed": "Bu işe yaramadı. İşlem hâlâ her zaman izinli.",
       "tool": {
-        "save_to_folder": "Dosyaları bağlı klasörünüze kaydet"
+        "save_to_folder": "Dosyaları bağlı klasörünüze kaydet",
+        "calendar_event": "Bağlı takvimine kayıt ekle",
+        "email_me": "Senin adına herhangi bir adrese e-posta gönder",
+        "send_to_platform": "Dosyaları bağlı bulutuna gönder"
       }
     },
     "privacyNotice": "Tüm veriler güvenli bir şekilde saklanır ve yalnızca Alman yasalarına (GDPR) uygun olarak fatura amaçları için kullanılır.",
