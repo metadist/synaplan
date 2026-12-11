@@ -128,8 +128,8 @@ final class ReloadRaceTest extends WebTestCase
      * for one that was left behind and gives it up. The first request must
      * then charge nothing.
      */
-    #[DataProvider('stepsAndTheAnswerToAReloadThatWasGivenUp')]
-    public function testAReloadThatWasGivenUpWhileItsInvoiceWasMadeIsNotCharged(string $step, int $status, string $code): void
+    #[DataProvider('stepsOfMakingTheInvoice')]
+    public function testAReloadThatWasGivenUpWhileItsInvoiceWasMadeIsNotCharged(string $step): void
     {
         $user = $this->subscriber('cus_test_race_given_up');
         $second = null;
@@ -141,8 +141,8 @@ final class ReloadRaceTest extends WebTestCase
         $this->post(self::NOW_URL, ['amount_eur' => 10]);
 
         self::assertSame('none', $second['state'] ?? null, 'the second request gave the reload up');
-        self::assertSame($status, $this->client->getResponse()->getStatusCode());
-        self::assertSame($code, $this->json()['code']);
+        self::assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
+        self::assertSame('RELOAD_ENDED', $this->json()['code'], 'the first request says that nothing was charged');
         self::assertSame([], $this->fake->callsOf('pay'), 'no charge for a reload that is closed');
         self::assertSame(0, $this->fake->payments());
         $rows = $this->reloadRows($user);
@@ -157,20 +157,6 @@ final class ReloadRaceTest extends WebTestCase
         self::assertSame('paid', $this->json()['state']);
         self::assertSame(1, $this->fake->payments());
         self::assertSame('10.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
-    }
-
-    /**
-     * The first request learns that its reload is closed when the row takes
-     * no invoice. A draft the second request deleted is refused by the
-     * provider at the next call instead.
-     *
-     * @return iterable<string, array{string, int, string}>
-     */
-    public static function stepsAndTheAnswerToAReloadThatWasGivenUp(): iterable
-    {
-        yield 'before the invoice is made' => ['createInvoice', Response::HTTP_CONFLICT, 'RELOAD_ENDED'];
-        yield 'before its line is added' => ['addItem', Response::HTTP_BAD_GATEWAY, 'RELOAD_GATEWAY_UNAVAILABLE'];
-        yield 'before it is finalized' => ['finalize', Response::HTTP_BAD_GATEWAY, 'RELOAD_GATEWAY_UNAVAILABLE'];
     }
 
     public function testAReloadThatWasGivenUpBeforeItsInvoiceExistedGetsThatInvoiceTakenBack(): void

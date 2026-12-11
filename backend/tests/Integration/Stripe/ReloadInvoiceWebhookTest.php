@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Model\ReloadTrigger;
 use App\Repository\BillingReloadRepository;
 use App\Tests\Support\ReloadScene;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -207,8 +208,6 @@ final class ReloadInvoiceWebhookTest extends WebTestCase
         $this->postStripeEvent($this->client, 'invoice.paid', $this->reloadInvoiceObject('in_test_the_one', $other, $reloadId, 'paid'));
         // Another invoice than the one the reload holds.
         $this->postStripeEvent($this->client, 'invoice.paid', $this->reloadInvoiceObject('in_test_another', $user, $reloadId, 'paid'));
-        // Not in euros.
-        $this->postStripeEvent($this->client, 'invoice.paid', $this->reloadInvoiceObject('in_test_the_one', $user, $reloadId, 'paid', ['currency' => 'usd']));
         // A reload that does not exist.
         $this->postStripeEvent($this->client, 'invoice.paid', $this->reloadInvoiceObject('in_test_nobody', $user, 2_000_000_000, 'paid'));
 
@@ -219,6 +218,57 @@ final class ReloadInvoiceWebhookTest extends WebTestCase
 
         $this->postStripeEvent($this->client, 'invoice.paid', $this->reloadInvoiceObject('in_test_the_one', $user, $reloadId, 'paid'));
         self::assertSame('10.00', $this->reloads()->totalsFor((int) $user->getId())->paid, 'the right one is credited');
+    }
+
+    /**
+     * A paid invoice cannot be voided. So a reload whose own invoice is paid
+     * and holds nothing to credit has to end, or it keeps the account's one
+     * open slot for good.
+     *
+     * @param array<string, mixed> $paidWith
+     */
+    #[DataProvider('paidInvoicesWithoutCredit')]
+    public function testAPaidInvoiceWithNothingToCreditEndsItsReloadAndFreesTheSlot(array $paidWith): void
+    {
+        $user = $this->subscriber();
+        $reloadId = $this->openReload($user);
+        $this->reloads()->markActionRequired($reloadId, 'https://invoice.example.test/in_test_nothing', self::NOW);
+
+        $this->postStripeEvent($this->client, 'invoice.paid', $this->reloadInvoiceObject('in_test_nothing', $user, $reloadId, 'paid', $paidWith));
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), 'Stripe is not asked to send it again');
+        $row = $this->reloadRows($user)[0];
+        self::assertSame('void', $row['BSTATUS']);
+        self::assertSame('paid_not_credited', $row['BERROR_CODE']);
+        self::assertNull($row['BOPEN']);
+        self::assertSame('0.00', $this->reloads()->totalsFor((int) $user->getId())->paid, 'nothing was credited');
+        self::assertNotNull($this->reloads()->open((int) $user->getId(), '10.00', ReloadTrigger::Manual, self::NOW + 60), 'the account can start a new reload');
+
+        // The same event again changes nothing.
+        $this->postStripeEvent($this->client, 'invoice.paid', $this->reloadInvoiceObject('in_test_nothing', $user, $reloadId, 'paid', $paidWith));
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame('void', $this->reloadRows($user)[0]['BSTATUS']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function paidInvoicesWithoutCredit(): iterable
+    {
+        yield 'a discount took the whole amount off' => [['total' => 0, 'total_excluding_tax' => 0]];
+        yield 'not in euros' => [['currency' => 'usd']];
+    }
+
+    public function testAPaidInvoiceWithoutAnAmountDoesNotEndAReloadThatHoldsAnotherInvoice(): void
+    {
+        $user = $this->subscriber();
+        $reloadId = $this->openReload($user);
+        $this->reloads()->attachInvoice($reloadId, 'in_test_its_own', null, self::NOW);
+
+        $this->postStripeEvent($this->client, 'invoice.paid', $this->reloadInvoiceObject('in_test_another', $user, $reloadId, 'paid', ['total' => 0, 'total_excluding_tax' => 0]));
+
+        self::assertSame('pending', $this->reloadRows($user)[0]['BSTATUS'], 'only its own invoice ends a reload');
+        self::assertNull($this->reloadRows($user)[0]['BERROR_CODE']);
     }
 
     public function testAWebhookThatLoadedTheAccountEarlierDoesNotBringAWithdrawnConsentBack(): void

@@ -54,6 +54,9 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     /** The name of the call the provider answers with an error of its own, or null. */
     public ?string $refusedAt = null;
 
+    /** The customer's balance at the provider covers every invoice: finalizing one pays it. */
+    public bool $paidAtFinalize = false;
+
     /**
      * Every call in the order it was made.
      *
@@ -118,12 +121,16 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         $this->invoices[$id]['net'] += $inclusive ? (int) round($amount * 100 / (100 + $this->taxPercent)) : $amount;
     }
 
-    /** Opens a draft: from now on it has a page and can be paid. */
+    /**
+     * Opens a draft: from now on it has a page and can be paid. With
+     * {@see $paidAtFinalize} there is nothing left to pay, and it is paid
+     * at once.
+     */
     public function finalize(string $invoiceId, string $idempotencyKey): ReloadInvoice
     {
         $this->called('finalize', ['invoice' => $invoiceId], $idempotencyKey);
         $this->mustBe($invoiceId, ReloadInvoice::STATUS_DRAFT, 'only a draft is finalized');
-        $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_OPEN;
+        $this->invoices[$invoiceId]['status'] = $this->paidAtFinalize ? ReloadInvoice::STATUS_PAID : ReloadInvoice::STATUS_OPEN;
         $this->invoices[$invoiceId]['finalized'] = true;
 
         return $this->read($invoiceId);
@@ -153,11 +160,15 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         return $this->read($invoiceId);
     }
 
-    /** Deletes a draft, voids an open invoice, and leaves a paid or void one as it is. */
+    /** Deletes a draft, voids an open invoice, and leaves a paid, a void or an unknown one as it is. */
     public function discard(string $invoiceId): void
     {
         $this->called('discard', ['invoice' => $invoiceId], null);
-        $this->known($invoiceId);
+        try {
+            $this->known($invoiceId);
+        } catch (ReloadGatewayUnavailable) {
+            return;
+        }
         $status = $this->invoices[$invoiceId]['status'];
         if (ReloadInvoice::STATUS_DRAFT === $status) {
             $this->invoices[$invoiceId]['status'] = self::DELETED;
@@ -186,6 +197,20 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_PAID;
 
         return $this->read($invoiceId);
+    }
+
+    /** A discount of the customer at the provider takes the whole amount off an invoice. */
+    public function discountAway(string $invoiceId): void
+    {
+        $this->known($invoiceId);
+        $this->invoices[$invoiceId]['net'] = 0;
+    }
+
+    /** The provider knows the invoice no more, as after a draft was deleted there. */
+    public function forget(string $invoiceId): void
+    {
+        $this->known($invoiceId);
+        $this->invoices[$invoiceId]['status'] = self::DELETED;
     }
 
     /** Somebody at the provider voids an invoice. */
@@ -273,13 +298,13 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     private function known(string $invoiceId): void
     {
         if (self::DELETED === ($this->invoices[$invoiceId]['status'] ?? null)) {
-            throw new ReloadGatewayUnavailable('No such invoice at the fake provider: the draft was deleted.', ReloadGatewayUnavailable::REFUSED);
+            throw new ReloadGatewayUnavailable('No such invoice at the fake provider: the draft was deleted.', ReloadGatewayUnavailable::NO_SUCH_INVOICE);
         }
         if (isset($this->invoices[$invoiceId])) {
             return;
         }
         if (1 !== preg_match('/^in_fake_(\d+)_(\d+)_(.*)$/', $invoiceId, $parts)) {
-            throw new ReloadGatewayUnavailable('No such invoice at the fake provider.', ReloadGatewayUnavailable::REFUSED);
+            throw new ReloadGatewayUnavailable('No such invoice at the fake provider.', ReloadGatewayUnavailable::NO_SUCH_INVOICE);
         }
         $this->invoices[$invoiceId] = [
             'status' => ReloadInvoice::STATUS_OPEN,

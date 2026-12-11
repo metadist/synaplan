@@ -12,7 +12,8 @@ namespace App\Service\Billing\Reload;
  * {@see $kind} says how much is known. Without an answer it is not known
  * whether the call was carried out, so {@see ReloadCharger} leaves a reload
  * open whose charge ended like that and repeats the same request later. An
- * error the provider answered with ends the request.
+ * error the provider answered with ends the request. Some of those errors
+ * have a kind of their own, because the reload reacts to them.
  */
 final class ReloadGatewayUnavailable extends \RuntimeException
 {
@@ -24,6 +25,12 @@ final class ReloadGatewayUnavailable extends \RuntimeException
      * the idempotency key of the call and gives it again to every repeat.
      */
     public const REFUSED = 'refused';
+
+    /**
+     * The provider answered that it knows no such invoice. It was deleted
+     * as a draft, or it never existed there. Nobody can pay it.
+     */
+    public const NO_SUCH_INVOICE = 'no_such_invoice';
 
     /**
      * @param self::* $kind

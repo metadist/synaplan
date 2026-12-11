@@ -14,7 +14,8 @@ use App\Service\Billing\Reload\ReloadPayment;
  * directly before one call reaches the provider, or directly after its
  * answer. That is where a second request of the same person lands when two
  * tabs work on one reload. Every call itself is answered by the
- * {@see FakeReloadChargeGateway} it wraps.
+ * {@see FakeReloadChargeGateway} it wraps. A test can also change what an
+ * invoice reads as.
  *
  * A hook runs once, for the first call of its name, and is forgotten.
  */
@@ -25,6 +26,9 @@ final class HookedReloadGateway implements ReloadChargeGateway
 
     /** @var array<string, \Closure(): void> what runs after the provider answered the named call */
     public array $after = [];
+
+    /** @var (\Closure(ReloadInvoice): ReloadInvoice)|null changes what an invoice reads as, for one that was edited at the provider */
+    public ?\Closure $readAs = null;
 
     public function __construct(
         public readonly FakeReloadChargeGateway $fake,
@@ -65,7 +69,9 @@ final class HookedReloadGateway implements ReloadChargeGateway
 
     public function invoice(string $invoiceId): ReloadInvoice
     {
-        return $this->around('invoice', fn (): ReloadInvoice => $this->fake->invoice($invoiceId));
+        $read = $this->around('invoice', fn (): ReloadInvoice => $this->fake->invoice($invoiceId));
+
+        return null === $this->readAs ? $read : ($this->readAs)($read);
     }
 
     public function discard(string $invoiceId): void

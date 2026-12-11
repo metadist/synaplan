@@ -64,13 +64,17 @@ interface ReloadChargeGateway
      */
     public function pay(string $invoiceId, array $params, string $idempotencyKey): ReloadPayment;
 
-    /** Reads an invoice as it is now. */
+    /**
+     * Reads an invoice as it is now.
+     *
+     * @throws ReloadGatewayUnavailable with the kind NO_SUCH_INVOICE when the provider does not know it
+     */
     public function invoice(string $invoiceId): ReloadInvoice;
 
     /**
      * Takes an invoice back that nobody will pay: a draft is deleted, an
      * open one is voided. An invoice that is paid or already void is left
-     * alone.
+     * alone, and so is one the provider does not know: it is gone already.
      */
     public function discard(string $invoiceId): void;
 }

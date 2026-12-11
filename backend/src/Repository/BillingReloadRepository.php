@@ -351,6 +351,28 @@ class BillingReloadRepository extends ServiceEntityRepository
     }
 
     /**
+     * Ends an open reload whose invoice is paid and will never be credit,
+     * with the reason, and frees the open slot. A paid invoice cannot be
+     * voided at Stripe, so without this the reload would keep the slot for
+     * good. The row reads as void and adds nothing to the budget. False
+     * when the row is closed or holds another invoice.
+     */
+    public function markUncredited(int $id, string $stripeInvoiceId, string $errorCode, int $at): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            "UPDATE BBILLING_RELOADS
+                SET BSTATUS = 'void', BOPEN = NULL, BERROR_CODE = :code, BUPDATED = :at
+              WHERE BID = :id AND BOPEN = 1 AND (BSTRIPE_INVOICE_ID IS NULL OR BSTRIPE_INVOICE_ID = :same)"
+        );
+        $statement->bindValue('code', mb_substr($errorCode, 0, self::ERROR_CODE_LENGTH));
+        $statement->bindValue('same', $stripeInvoiceId);
+        $statement->bindValue('at', $at, ParameterType::INTEGER);
+        $statement->bindValue('id', $id, ParameterType::INTEGER);
+
+        return 1 === $statement->executeStatement();
+    }
+
+    /**
      * Gives an open reload up on a reading of it: only while the row is
      * still as it was read, with BUPDATED at $seenUpdated. Every step of a
      * request that works on a reload moves BUPDATED, so a reload somebody

@@ -39,6 +39,9 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
     /** The code stored for a declined charge that Stripe gave no code for. */
     private const DECLINED = 'card_declined';
 
+    /** Stripe's code for an object it does not know. */
+    private const MISSING = 'resource_missing';
+
     public function __construct(
         private string $stripeSecretKey,
         private LoggerInterface $logger,
@@ -103,7 +106,7 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
             StripeApi::activate($this->stripeSecretKey);
             InvoiceItem::create($params, ['idempotency_key' => $idempotencyKey]);
         } catch (ApiErrorException $e) {
-            throw $this->unavailable('invoice line could not be added', $e);
+            throw $this->unavailable('invoice line could not be added', $e, $this->goneOrNull($e));
         }
     }
 
@@ -117,7 +120,7 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
 
             return ReloadInvoice::fromStripe($invoice);
         } catch (ApiErrorException $e) {
-            throw $this->unavailable('invoice could not be finalized', $e);
+            throw $this->unavailable('invoice could not be finalized', $e, $this->goneOrNull($e));
         }
     }
 
@@ -141,7 +144,7 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
                 return ReloadPayment::declined('' !== $code ? $code : self::DECLINED);
             }
 
-            throw $this->unavailable('invoice could not be charged', $e);
+            throw $this->unavailable('invoice could not be charged', $e, $this->goneOrNull($e));
         }
 
         return ReloadPayment::accepted(ReloadInvoice::fromStripe($invoice));
@@ -155,14 +158,16 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
 
             return ReloadInvoice::fromStripe(Invoice::retrieve($invoiceId));
         } catch (ApiErrorException $e) {
-            throw $this->unavailable('invoice could not be read', $e);
+            throw $this->unavailable('invoice could not be read', $e, $this->goneOrNull($e));
         }
     }
 
     /**
      * Deletes a draft, voids an invoice that is open or was written off,
      * and leaves one that is paid or already void as it is. The status is
-     * read first, because Stripe refuses the wrong one of the two calls.
+     * read first, because Stripe refuses the wrong one of the two calls. An
+     * invoice Stripe does not know is taken back already: a draft that was
+     * deleted before.
      */
     public function discard(string $invoiceId): void
     {
@@ -176,19 +181,36 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
                 $invoice->voidInvoice();
             }
         } catch (ApiErrorException $e) {
+            if (self::MISSING === $e->getStripeCode()) {
+                return;
+            }
+
             throw $this->unavailable('invoice could not be taken back', $e);
         }
+    }
+
+    /**
+     * The kind of an error of a call on an invoice: Stripe does not know
+     * the invoice, or nothing this class tells apart.
+     *
+     * @return ReloadGatewayUnavailable::NO_SUCH_INVOICE|null
+     */
+    private function goneOrNull(ApiErrorException $e): ?string
+    {
+        return self::MISSING === $e->getStripeCode() ? ReloadGatewayUnavailable::NO_SUCH_INVOICE : null;
     }
 
     /**
      * Logs Stripe's error without any parameter of the call and returns
      * what the caller throws. A connection that failed left no answer;
      * every other error is one Stripe answered with.
+     *
+     * @param ReloadGatewayUnavailable::*|null $kind what the caller read from Stripe's code; null for an error without a kind of its own
      */
-    private function unavailable(string $what, ApiErrorException $e): ReloadGatewayUnavailable
+    private function unavailable(string $what, ApiErrorException $e, ?string $kind = null): ReloadGatewayUnavailable
     {
         $this->logger->error('Stripe reload: '.$what, ['stripe_error' => $e->getMessage(), 'stripe_code' => $e->getStripeCode()]);
-        $kind = $e instanceof ApiConnectionException ? ReloadGatewayUnavailable::NO_ANSWER : ReloadGatewayUnavailable::REFUSED;
+        $kind ??= $e instanceof ApiConnectionException ? ReloadGatewayUnavailable::NO_ANSWER : ReloadGatewayUnavailable::REFUSED;
 
         return new ReloadGatewayUnavailable($what, $kind, $e);
     }

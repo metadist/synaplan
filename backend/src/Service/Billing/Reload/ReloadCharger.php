@@ -108,7 +108,8 @@ final readonly class ReloadCharger
             // No charge was asked for yet, so the reload can be given up.
             $this->giveUp($user, $reloadId, $e);
 
-            throw ReloadRefused::gatewayUnavailable();
+            // A draft Stripe knows no more was taken back by another request, which ended the reload.
+            throw ReloadGatewayUnavailable::NO_SUCH_INVOICE === $e->kind ? ReloadRefused::endedMeanwhile() : ReloadRefused::gatewayUnavailable();
         }
         if (null === $invoice) {
             throw ReloadRefused::endedMeanwhile();
@@ -121,9 +122,10 @@ final readonly class ReloadCharger
      * Charges the open reload of $user once more, with the payment method
      * that is saved now. A reload whose invoice was paid in the meantime is
      * credited. One that another request is still making is left alone and
-     * reported as pending. One whose invoice nobody can pay any more is
-     * given up, as it was read here: when it moved in the meantime, it
-     * stays.
+     * reported as pending. One whose invoice nobody can pay any more, or
+     * that Stripe does not know any more, is given up, as it was read here:
+     * when it moved in the meantime, it stays. So every open reload has an
+     * end this call can reach.
      *
      * @throws ReloadRefused when the account may not reload, has no open reload, or Stripe did not answer
      */
@@ -139,37 +141,48 @@ final readonly class ReloadCharger
         if ($this->isBeingMade($open)) {
             return $this->outcome($reloadId, $amount);
         }
-        $invoiceId = $open->getStripeInvoiceId();
-        if (null === $invoiceId) {
-            // Nobody is making it any more and it never got an invoice: there is nothing to pay.
-            $this->reloads->markVoidUnlessMoved($reloadId, $open->getUpdated(), $this->time());
-
-            return $this->outcome($reloadId, $amount);
-        }
 
         try {
-            $invoice = $this->gateway->invoice($invoiceId);
-            if ($invoice->isPaid()) {
-                $this->credit->settle($invoice);
-
-                return $this->outcome($reloadId, $amount);
-            }
-            if (!$invoice->isOpen()) {
-                // A draft, or an invoice that was voided: nobody can pay it.
-                // It is taken back first, and only then is the reload given up.
-                $this->gateway->discard($invoiceId);
-                $this->reloads->markVoidUnlessMoved($reloadId, $open->getUpdated(), $this->time());
-
-                return $this->outcome($reloadId, $amount);
-            }
-            $method = $this->savedMethodOf($user, (string) $user->getStripeCustomerId());
+            $invoice = $this->invoiceToSettle($user, $open);
+            $method = null === $invoice || $invoice->isPaid() ? null : $this->savedMethodOf($user, (string) $user->getStripeCustomerId());
         } catch (ReloadGatewayUnavailable $e) {
             $this->logger->error('Reload retry: Stripe did not answer', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'error' => $e->getMessage()]);
 
             throw ReloadRefused::gatewayUnavailable();
         }
 
-        return $this->charge($user, $reloadId, $invoice, $method, $amount);
+        return null === $invoice ? $this->outcome($reloadId, $amount) : $this->charge($user, $reloadId, $invoice, $method, $amount);
+    }
+
+    /**
+     * The invoice of an open reload, when it is paid or can still be paid.
+     * Null when nobody can pay for this reload any more. Then it was given
+     * up here, as it was read: it never got an invoice, its invoice is a
+     * draft or was voided, or Stripe does not know the invoice. An invoice
+     * is taken back first, and only then is the reload given up.
+     *
+     * @throws ReloadGatewayUnavailable when Stripe did not say how the invoice stands, or did not take it back
+     */
+    private function invoiceToSettle(User $user, BillingReload $open): ?ReloadInvoice
+    {
+        $invoiceId = $open->getStripeInvoiceId();
+        if (null !== $invoiceId) {
+            try {
+                $invoice = $this->gateway->invoice($invoiceId);
+                if ($invoice->isPaid() || $invoice->isOpen()) {
+                    return $invoice;
+                }
+                $this->gateway->discard($invoiceId);
+            } catch (ReloadGatewayUnavailable $e) {
+                if (ReloadGatewayUnavailable::NO_SUCH_INVOICE !== $e->kind) {
+                    throw $e;
+                }
+                $this->logger->warning('Reload retry: Stripe does not know the invoice; the reload is given up', ['user_id' => $user->getId(), 'reload_id' => $open->getId(), 'invoice_id' => $invoiceId]);
+            }
+        }
+        $this->reloads->markVoidUnlessMoved((int) $open->getId(), $open->getUpdated(), $this->time());
+
+        return null;
     }
 
     /**
@@ -194,12 +207,20 @@ final readonly class ReloadCharger
 
     /**
      * Steps 4 to 6: one charge of a finalized invoice, and what its answer
-     * means for the reload.
+     * means for the reload. An invoice that is paid already is not charged:
+     * the customer's balance at Stripe settled it when it was finalized, the
+     * person paid it on its page, or an earlier charge went through and its
+     * answer was lost.
      *
      * @param string|null $method the saved card or Link method; null sends the person to the page of the invoice
      */
     private function charge(User $user, int $reloadId, ReloadInvoice $invoice, ?string $method, int $amount): ReloadOutcome
     {
+        if ($invoice->isPaid()) {
+            $this->creditOrEnd($user, $reloadId, $invoice);
+
+            return $this->outcome($reloadId, $amount);
+        }
         if (null === $method) {
             $this->reloads->markActionRequired($reloadId, $invoice->hostedUrl, $this->time());
 
@@ -225,16 +246,17 @@ final readonly class ReloadCharger
             // request under the same key, and Stripe's event or that retry
             // settles it. An error Stripe answered with is kept under the
             // key: that attempt is over, and the next one needs a new key.
-            if (ReloadGatewayUnavailable::REFUSED === $e->kind) {
+            $answered = ReloadGatewayUnavailable::NO_ANSWER !== $e->kind;
+            if ($answered) {
                 $this->reloads->noteAttempt($reloadId, $this->time());
             }
-            $this->logger->error('Reload charge: Stripe did not carry it out', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'invoice_id' => $invoice->id, 'answered' => ReloadGatewayUnavailable::REFUSED === $e->kind, 'error' => $e->getMessage()]);
+            $this->logger->error('Reload charge: Stripe did not carry it out', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'invoice_id' => $invoice->id, 'answered' => $answered, 'error' => $e->getMessage()]);
 
             throw ReloadRefused::gatewayUnavailable();
         }
 
         if (ReloadPayment::PAID === $payment->kind && null !== $payment->invoice) {
-            $this->credit->settle($payment->invoice);
+            $this->creditOrEnd($user, $reloadId, $payment->invoice);
         } elseif (ReloadPayment::NEEDS_THE_PERSON === $payment->kind) {
             $this->reloads->markActionRequired($reloadId, $invoice->hostedUrl, $this->time());
         } elseif (ReloadPayment::DECLINED === $payment->kind) {
@@ -242,6 +264,22 @@ final readonly class ReloadCharger
         }
 
         return $this->outcome($reloadId, $amount);
+    }
+
+    /**
+     * Paid means credit, through {@see ReloadCredit}. When the paid invoice
+     * of this reload is not credited, the reload ends here: its invoice can
+     * never be paid again, so it would keep the account's open slot for
+     * good. {@see ReloadCredit} has logged why by then.
+     */
+    private function creditOrEnd(User $user, int $reloadId, ReloadInvoice $invoice): void
+    {
+        if ($this->credit->settle($invoice)) {
+            return;
+        }
+        if ($this->reloads->markUncredited($reloadId, $invoice->id, ReloadCredit::NOT_CREDITED, $this->time())) {
+            $this->logger->critical('Reload: ended without credit, its invoice is paid and was not credited; a person has to look at the payment', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'invoice_id' => $invoice->id]);
+        }
     }
 
     /**

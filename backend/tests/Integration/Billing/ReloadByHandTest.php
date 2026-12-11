@@ -10,6 +10,7 @@ use App\Service\Billing\Reload\FakeReloadChargeGateway;
 use App\Service\Billing\Reload\ReloadChargeGateway;
 use App\Service\Billing\Reload\ReloadCredit;
 use App\Service\Billing\Reload\ReloadInvoice;
+use App\Tests\Support\HookedReloadGateway;
 use App\Tests\Support\ReloadScene;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -42,6 +43,9 @@ final class ReloadByHandTest extends WebTestCase
     private KernelBrowser $client;
     private FakeReloadChargeGateway $gateway;
 
+    /** What the reload code talks to: the fake above, with a way to change what an invoice reads as. */
+    private HookedReloadGateway $provider;
+
     protected function setUp(): void
     {
         self::ensureKernelShutdown();
@@ -49,7 +53,8 @@ final class ReloadByHandTest extends WebTestCase
         // One kernel for every request of a test, so the provider below keeps its invoices.
         $this->client->disableReboot();
         $this->gateway = new FakeReloadChargeGateway();
-        static::getContainer()->set(ReloadChargeGateway::class, $this->gateway);
+        $this->provider = new HookedReloadGateway($this->gateway);
+        static::getContainer()->set(ReloadChargeGateway::class, $this->provider);
     }
 
     protected function tearDown(): void
@@ -396,6 +401,94 @@ final class ReloadByHandTest extends WebTestCase
         self::assertSame('void', $this->reloadRows($user)[0]['BSTATUS']);
         self::assertCount(1, $this->gateway->callsOf('pay'), 'a voided invoice is not charged');
         self::assertSame('0.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
+    }
+
+    public function testAnInvoiceThatIsPaidWhenItIsFinalizedIsCreditedAndNotCharged(): void
+    {
+        // The customer's balance at the provider covers the invoice.
+        $user = $this->subscriber('cus_test_balance');
+        $this->gateway->paidAtFinalize = true;
+
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame(['state' => 'paid', 'amount_eur' => 10, 'credit_eur' => 10, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
+        self::assertSame([], $this->gateway->callsOf('pay'), 'a paid invoice is not charged');
+        self::assertSame('paid', $this->reloadRows($user)[0]['BSTATUS']);
+        self::assertSame('10.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
+    }
+
+    public function testAnInvoiceThatIsPaidWhenItIsFinalizedDoesNotSendAPersonWithoutACardToItsPage(): void
+    {
+        $user = $this->subscriber('cus_test_nomethod_balance');
+        $this->gateway->paidAtFinalize = true;
+
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+
+        self::assertSame('paid', $this->json()['state'], 'not action_required with a link to a paid invoice');
+        self::assertSame('10.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
+    }
+
+    public function testAReloadWhoseInvoiceIsPaidWithoutAnAmountEndsAndFreesTheSlot(): void
+    {
+        $user = $this->subscriber('cus_test_nomethod_discount');
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+        $invoiceId = (string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID'];
+        // A discount of the customer covers the line, so the provider reads the invoice as paid with a total of zero.
+        $this->gateway->discountAway($invoiceId);
+        $this->gateway->payOnItsPage($invoiceId);
+
+        $this->post(self::RETRY_URL);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame(['state' => 'none', 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => null, 'error_code' => 'paid_not_credited'], $this->json());
+        $row = $this->reloadRows($user)[0];
+        self::assertSame('void', $row['BSTATUS']);
+        self::assertSame('paid_not_credited', $row['BERROR_CODE']);
+        self::assertNull($row['BOPEN']);
+        self::assertSame('0.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
+
+        // The slot is free: the next click is a new reload and not RELOAD_ALREADY_OPEN.
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertCount(2, $this->reloadRows($user));
+    }
+
+    public function testAReloadWhoseOwnPaidInvoiceNamesNoReloadEndsWithoutCredit(): void
+    {
+        $user = $this->subscriber('cus_test_nomethod_edited');
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+        $this->gateway->payOnItsPage((string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID']);
+        // Somebody took the metadata off the invoice at the provider: it does not say any more that it is a reload.
+        $this->provider->readAs = static fn (ReloadInvoice $read): ReloadInvoice => new ReloadInvoice($read->id, $read->status, $read->currency, $read->netCents, null, null, $read->hostedUrl);
+
+        $this->post(self::RETRY_URL);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame('none', $this->json()['state']);
+        self::assertSame('paid_not_credited', $this->json()['error_code']);
+        self::assertSame('void', $this->reloadRows($user)[0]['BSTATUS']);
+        self::assertSame('0.00', $this->reloads()->totalsFor((int) $user->getId())->paid, 'an invoice that does not name the reload is never credit');
+    }
+
+    public function testAReloadWhoseInvoiceTheProviderNoLongerKnowsIsGivenUp(): void
+    {
+        $user = $this->subscriber('cus_test_decline_gone');
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+        self::assertSame('failed', $this->json()['state']);
+        $this->gateway->forget((string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID']);
+
+        $this->post(self::RETRY_URL);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), 'not a 502 for ever');
+        self::assertSame('none', $this->json()['state']);
+        self::assertSame('void', $this->reloadRows($user)[0]['BSTATUS']);
+        self::assertNull($this->reloadRows($user)[0]['BOPEN']);
+        self::assertCount(1, $this->gateway->callsOf('pay'), 'nothing was charged for an invoice that is gone');
+
+        $this->gateway->useCard('cus_test_decline_gone', FakeReloadChargeGateway::CARD_PAYS);
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+        self::assertSame('paid', $this->json()['state'], 'the next click starts a new reload');
     }
 
     public function testAnAccountWhoseSubscriptionIsUnpaidPaysOnThePageAndItsCardIsNotCharged(): void

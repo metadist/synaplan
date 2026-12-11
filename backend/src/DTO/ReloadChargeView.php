@@ -24,7 +24,7 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'amount_eur', type: 'integer', example: 10, description: 'What the reload charges, in whole euros'),
         new OA\Property(property: 'credit_eur', type: 'number', format: 'float', nullable: true, example: 10.0, description: 'The euros added to the budget, excluding tax; null unless the reload is paid'),
         new OA\Property(property: 'hosted_invoice_url', type: 'string', nullable: true, example: null, description: 'Where the person pays the invoice themselves; set while the reload is open and its invoice is finalized'),
-        new OA\Property(property: 'error_code', type: 'string', nullable: true, example: null, description: 'Why the charge failed, as the payment provider names it'),
+        new OA\Property(property: 'error_code', type: 'string', nullable: true, example: null, description: 'Why the charge failed, as the payment provider names it. With state none: paid_not_credited when the reload ended because its paid invoice gave no credit'),
     ],
     type: 'object'
 )]

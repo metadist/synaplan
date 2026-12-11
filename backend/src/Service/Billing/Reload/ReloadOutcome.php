@@ -23,7 +23,7 @@ final readonly class ReloadOutcome
      * @param int         $amountEur        the whole euros the reload charges
      * @param float|null  $creditEur        the euros added to the budget, excluding tax; null unless paid
      * @param string|null $hostedInvoiceUrl where the person pays the invoice themselves; null once it is paid or given up
-     * @param string|null $errorCode        why the charge failed
+     * @param string|null $errorCode        why the charge failed; `paid_not_credited` for a reload that ended because its paid invoice gave no credit
      */
     public function __construct(
         public string $state,
@@ -41,8 +41,14 @@ final readonly class ReloadOutcome
      */
     public static function of(?BillingReload $reload, int $amountEur): self
     {
-        if (null === $reload || ReloadStatus::Void === $reload->getStatus()) {
+        if (null === $reload) {
             return new self(ReloadStatus::NO_RELOAD, $amountEur);
+        }
+        if (ReloadStatus::Void === $reload->getStatus()) {
+            // Given up. The one reason the person is told: its invoice was paid and gave no credit.
+            $uncredited = ReloadCredit::NOT_CREDITED === $reload->getErrorCode();
+
+            return new self(ReloadStatus::NO_RELOAD, $amountEur, null, null, $uncredited ? ReloadCredit::NOT_CREDITED : null);
         }
         if (ReloadStatus::Paid === $reload->getStatus()) {
             return new self(ReloadStatus::Paid->value, $amountEur, (float) $reload->getAmount());

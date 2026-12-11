@@ -171,6 +171,21 @@ final class StripeReloadChargeGatewayTest extends TestCase
         self::assertSame(ReloadGatewayUnavailable::NO_ANSWER, $charge?->kind, 'whether the charge went through is not known');
     }
 
+    public function testAnInvoiceStripeDoesNotKnowIsToldApartAndCountsAsTakenBack(): void
+    {
+        $missing = ['error' => ['type' => 'invalid_request_error', 'code' => 'resource_missing', 'message' => 'No such invoice: in_test_gone']];
+        $this->stripe
+            ->expect('GET', '/v1/invoices/in_test_gone', $missing, 404)
+            ->expect('GET', '/v1/invoices/in_test_gone', $missing, 404);
+        $gateway = $this->gateway();
+
+        $read = $this->failure(fn () => $gateway->invoice('in_test_gone'));
+        $gateway->discard('in_test_gone');
+
+        self::assertSame(ReloadGatewayUnavailable::NO_SUCH_INVOICE, $read?->kind);
+        self::assertSame(2, \count($this->stripe->captured()), 'nothing is deleted or voided for an invoice that is gone');
+    }
+
     public function testADraftIsDeletedAndAnOpenInvoiceIsVoidedWhenItIsTakenBack(): void
     {
         $this->stripe
