@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Iam;
 
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\AuditLogEntryRepository;
 
 /**
@@ -134,7 +135,7 @@ final readonly class LegacyLevelGrants
             return $named;
         }
 
-        return in_array($accountLevel, ['PRO', 'TEAM', 'BUSINESS'], true) ? $accountLevel : null;
+        return AccountLevel::isPaid($accountLevel) ? $accountLevel : null;
     }
 
     private function paidPlan(mixed $plan): ?string
@@ -144,7 +145,7 @@ final readonly class LegacyLevelGrants
         }
         $plan = strtoupper($plan);
 
-        return in_array($plan, ['PRO', 'TEAM', 'BUSINESS'], true) ? $plan : null;
+        return AccountLevel::isPaid($plan) ? $plan : null;
     }
 
     private function timestamp(mixed $value): int

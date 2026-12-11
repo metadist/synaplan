@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\SubscriptionRepository;
 use App\Repository\UserRepository;
 use App\Service\Billing\BillingService;
@@ -269,7 +270,7 @@ class SubscriptionController extends AbstractController
         content: new OA\JsonContent(
             required: ['planId'],
             properties: [
-                new OA\Property(property: 'planId', type: 'string', enum: ['PRO', 'TEAM', 'BUSINESS']),
+                new OA\Property(property: 'planId', type: 'string', enum: AccountLevel::SELLABLE),
             ]
         )
     )]

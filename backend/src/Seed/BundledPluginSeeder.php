@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Seed;
 
+use App\Model\AccountLevel;
 use App\Repository\ConfigRepository;
 use App\Service\Plugin\BundledPlugins;
 use App\Service\Plugin\PluginManager;
@@ -30,8 +31,6 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 #[AsTaggedItem(priority: 15)]
 final readonly class BundledPluginSeeder implements SeederInterface
 {
-    private const ACTIVE_LEVELS = ['NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'];
-
     public function __construct(
         private Connection $connection,
         private ConfigRepository $config,
@@ -99,6 +98,9 @@ final readonly class BundledPluginSeeder implements SeederInterface
     }
 
     /**
+     * The verified accounts on any level. A channel identity (ANONYMOUS) is
+     * not an account and gets no plugin.
+     *
      * @return list<int>
      */
     private function verifiedUserIds(): array
@@ -109,7 +111,7 @@ final readonly class BundledPluginSeeder implements SeederInterface
              WHERE BUSERLEVEL IN (:levels)
                AND BEMAILVERIFIED = 1
              ORDER BY BID',
-            ['levels' => self::ACTIVE_LEVELS],
+            ['levels' => AccountLevel::CODES],
             ['levels' => ArrayParameterType::STRING],
         );
 
