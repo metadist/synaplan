@@ -1633,3 +1633,29 @@ the first thing a person notices.
 - **Exit:** every journey of lane B walked on production as an admin; no
   reader of `LOOP.ENABLED` and no `admins` value of the loop left in
   `backend/src`.
+
+### PJ85 — the reading tools of one step run at the same time
+
+- **Goal:** §0 #185. A step with several slow reading calls takes as long
+  as its slowest call, not as long as their sum.
+- **Needs:** PJ79. The core of the loop is not rebuilt while the classic
+  path still exists.
+- **Measure first:** on real runs of production, the share of a run's
+  time spent in tools and the share of steps with more than one call.
+  Below about a fifth of the time the step is dropped, and that is
+  written here.
+- **Do:** the calls of one step that only read (`search_files`,
+  `read_document`, `analyze_image`, `web_search`, `conversation_search`,
+  `list_files`) go out as jobs of their own and the run waits for all of
+  them; three or four at once at most. A call that writes, asks the
+  person or needs approval runs alone and in order, as today. Budget,
+  the picture limit and the repeat detector reserve before the calls
+  start, so a step cannot overdraw. Results go back in the order the
+  model asked for. One failed call fails alone.
+- **Not in it:** a second model working beside the first (sub-agents);
+  parallel model calls.
+- **Stop and ask:** before a new dependency or a change to the worker
+  setup; when a provider's rate limit makes side-by-side calls fail.
+- **Exit:** a step with three web searches measured before and after;
+  the write tools proven serial by a test; a run cannot pass its budget
+  or its picture limit through one step.

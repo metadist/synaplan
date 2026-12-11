@@ -79,7 +79,7 @@ where they differ.
 
 **Next, in this order**
 
-PJ81 → PJ82 → PJ76 → PJ77 → PJ83 → PJ84 → PJ78 → PJ80 → PJ10 → PJ79, then
+PJ81 → PJ82 → PJ76 → PJ77 → PJ83 → PJ84 → PJ78 → PJ80 → PJ10 → PJ79 → PJ85 (tools of one step side by side, §0 #185), then
 PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
 
 1. **PJ81** — merged (#3653). Every project turn carries `<project_facts>`
