@@ -9,6 +9,8 @@ use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Security\ApiKeyScope;
 use App\Service\Billing\BillingSetting;
+use App\Service\Billing\Reload\FakeReloadChargeGateway;
+use App\Service\Billing\Reload\ReloadChargeGateway;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -22,6 +24,11 @@ use Symfony\Component\HttpFoundation\Response;
  * no other account to reach; what is checked here is the sign-in, the
  * documented body, and every refusal with its code. The person has to be
  * signed in themselves: an API key of theirs is refused (money rule M2).
+ *
+ * The same holds for the two routes that charge, `POST …/reload/now` and
+ * `POST …/reload/retry`: no sign-in, an API key, or the mobile app never
+ * reaches the payment provider. What a reload does once it is allowed is
+ * `ReloadByHandTest`.
  */
 final class ReloadControllerTest extends WebTestCase
 {
@@ -88,6 +95,57 @@ final class ReloadControllerTest extends WebTestCase
         self::assertTrue($this->json()['auto'] ?? null);
     }
 
+    public function testWithoutASignInNothingIsCharged(): void
+    {
+        $gateway = $this->watchedGateway();
+
+        foreach (['/now', '/retry'] as $route) {
+            $this->client->request('POST', self::URL.$route, server: ['CONTENT_TYPE' => 'application/json'], content: '{"amount_eur":50}');
+            self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode(), $route);
+        }
+
+        self::assertSame([], $gateway->calls);
+    }
+
+    /** @param list<string> $scopes */
+    #[DataProvider('keysWithFullAccess')]
+    public function testNoApiKeyStartsOrRetriesAReload(string $secret, array $scopes): void
+    {
+        $gateway = $this->watchedGateway();
+        $user = $this->account('reload-key-charge@synaplan.internal', ['stripe_customer_id' => 'cus_test_reload_key', 'subscription' => self::STRIPE]);
+        $this->apiKey($user, $secret, $scopes);
+
+        foreach (['/now', '/retry'] as $route) {
+            $this->client->request('POST', self::URL.$route, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_API_KEY' => $secret], content: '{"amount_eur":50}');
+            self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode(), 'a key is not the person: '.$route);
+        }
+
+        self::assertSame([], $gateway->calls, 'the payment provider was never asked');
+        self::assertSame(0, $this->reloadsOf($user), 'no reload was started');
+
+        // The same person, signed in, is charged.
+        $this->authenticateClient($this->client, $user);
+        $this->client->request('POST', self::URL.'/now', server: ['CONTENT_TYPE' => 'application/json'], content: '{"amount_eur":50}');
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame('paid', $this->json()['state'] ?? null);
+        self::assertSame(1, $this->reloadsOf($user));
+    }
+
+    public function testInsideTheMobileAppAReloadIsRefused(): void
+    {
+        $gateway = $this->watchedGateway();
+        $user = $this->signIn('reload-app@synaplan.internal', ['stripe_customer_id' => 'cus_test_reload_app', 'subscription' => self::STRIPE]);
+
+        foreach (['/now', '/retry'] as $route) {
+            $this->client->request('POST', self::URL.$route, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_USER_AGENT' => 'Synaplan Mobile V2.4'], content: '{"amount_eur":50}');
+            self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode(), $route);
+            self::assertSame('NATIVE_CHANNEL_REQUIRES_IAP', $this->json()['code'] ?? null);
+        }
+
+        self::assertSame([], $gateway->calls, 'purchases in the app go through the store');
+        self::assertSame(0, $this->reloadsOf($user));
+    }
+
     public function testAPersonWhoChoseNothingSeesTheDefaultsOfTheirPlan(): void
     {
         $this->signIn('reload-get@synaplan.internal', []);
@@ -109,6 +167,7 @@ final class ReloadControllerTest extends WebTestCase
                 'cap' => 3,
                 'auto_available' => false,
                 'payer' => 'none',
+                'replaces_topup' => true,
                 'limits' => ['min_eur' => 10, 'max_eur' => 500, 'trigger_eur' => 1],
             ],
             $this->json(),
@@ -312,6 +371,25 @@ final class ReloadControllerTest extends WebTestCase
         $key->setStatus('active');
         $key->setScopes($scopes);
         $em->flush();
+    }
+
+    /**
+     * Puts a fake payment provider under the reload for every request of
+     * this test, and returns it so the test can read the calls it got.
+     */
+    private function watchedGateway(): FakeReloadChargeGateway
+    {
+        $this->client->disableReboot();
+        $gateway = new FakeReloadChargeGateway();
+        static::getContainer()->set(ReloadChargeGateway::class, $gateway);
+
+        return $gateway;
+    }
+
+    /** How many reloads $user has, in any state. */
+    private function reloadsOf(User $user): int
+    {
+        return (int) static::getContainer()->get(Connection::class)->fetchOne('SELECT COUNT(*) FROM BBILLING_RELOADS WHERE BUSERID = ?', [(int) $user->getId()]);
     }
 
     /** Calls the reload route with an API key and returns the status of the answer. */

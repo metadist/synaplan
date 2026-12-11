@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Billing\Reload;
 
 use App\Entity\Config;
+use App\Entity\Subscription;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\BillingReloadRepository;
 use App\Repository\ConfigRepository;
+use App\Repository\SubscriptionRepository;
 use App\Service\Billing\BillingMonth;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\BillingSettings;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\Reload\ReloadAdmission;
 use App\Service\Billing\Reload\ReloadLimits;
 use App\Service\Billing\Reload\ReloadOverview;
 use App\Service\Billing\Reload\ReloadSettings;
@@ -26,6 +30,9 @@ use Symfony\Component\Clock\MockClock;
  * `BILLING/AUTO_RELOAD` on every call, and it is never true on an install
  * that does not enforce the cost budget. The settings are a double here;
  * the read of the stored row is `AutoReloadSwitchTest`.
+ *
+ * `replaces_topup` says which accounts the limit dialog offers a reload:
+ * the seats, and only where a reload would not be refused.
  */
 final class ReloadOverviewTest extends TestCase
 {
@@ -34,6 +41,9 @@ final class ReloadOverviewTest extends TestCase
 
     /** The stored BCONFIG value of BILLING/AUTO_RELOAD; null when there is no row. */
     private ?string $storedSwitch = null;
+
+    /** The monthly budget of every plan, in euros. Zero is a plan without a usage limit. */
+    private string $planBudget = '3.00';
 
     public function testAutomaticReloadsAreOffUntilTheOperatorSwitchesThemOn(): void
     {
@@ -73,6 +83,30 @@ final class ReloadOverviewTest extends TestCase
         self::assertFalse($view['auto_available'], 'and still nothing is charged while the operator has it off');
     }
 
+    public function testASeatIsOfferedAReloadAndTheOtherLevelsKeepTheTopUp(): void
+    {
+        $offered = [];
+        foreach (AccountLevel::CODES as $level) {
+            $offered[$level] = $this->overview()->for($this->onLevel($level))['replaces_topup'];
+        }
+
+        self::assertSame(
+            ['NEW' => false, 'EDU' => true, 'CORE' => true, 'PRO' => true, 'LPRO' => false, 'TEAM' => false, 'BUSINESS' => false, 'ADMIN' => false],
+            $offered,
+        );
+    }
+
+    public function testASeatIsNotOfferedAReloadThatWouldBeRefused(): void
+    {
+        $store = $this->onLevel('EDU', ['subscription' => ['source' => 'apple', 'status' => 'active']]);
+        self::assertFalse($this->overview()->for($store)['replaces_topup'], 'an app store bills the account');
+
+        self::assertFalse($this->overview(billingOn: false)->for($this->onLevel('EDU'))['replaces_topup'], 'the install has no Stripe billing');
+
+        $this->planBudget = '0.00';
+        self::assertFalse($this->overview()->for($this->onLevel('EDU'))['replaces_topup'], 'the plan has no usage limit');
+    }
+
     private function overview(bool $gateOn = true, bool $billingOn = true): ReloadOverview
     {
         $config = $this->createStub(ConfigRepository::class);
@@ -93,13 +127,28 @@ final class ReloadOverviewTest extends TestCase
 
         $billing = $billingOn ? new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_test_pro'])) : new BillingService('', new StripePriceMap([]));
 
+        // Every plan has the monthly budget of $this->planBudget.
+        $plans = $this->createStub(SubscriptionRepository::class);
+        $plans->method('findOneBy')->willReturnCallback(fn (): Subscription => (new Subscription())->setCostBudgetMonthly($this->planBudget));
+
         return new ReloadOverview(
             new ReloadSettings($limits),
             $limits,
             $reloads,
             new BillingMonth(),
             new PremiumFeatureGate($billing, $gateOn),
+            new ReloadAdmission($billing, $plans, new ReloadSettings($limits)),
             new MockClock(new \DateTimeImmutable('@'.self::NOW)),
         );
+    }
+
+    /**
+     * An account on $level with these payment details.
+     *
+     * @param array<string, mixed> $paymentDetails
+     */
+    private function onLevel(string $level, array $paymentDetails = []): User
+    {
+        return (new User())->setUserLevel($level)->setPaymentDetails($paymentDetails);
     }
 }

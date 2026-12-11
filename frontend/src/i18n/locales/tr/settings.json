@@ -364,6 +364,20 @@
       "amountLabel": "Yükleme tutarı (€{step} adımları)",
       "error": "Yükleme başlatılamadı. Lütfen tekrar deneyin."
     },
+    "reload": {
+      "button": "€{amount} yükle",
+      "sentence": "Bir kez ödersin. Vergisiz tutar kullanım bütçene eklenir ve sen kullanana kadar orada kalır.",
+      "done": "{amount} kullanım bütçene eklendi.",
+      "failed": "Kartından ödeme alamadık.",
+      "retry": "Tekrar dene",
+      "actionRequired": "Ödemeyi fatura sayfasında yap. Ödeme ulaşır ulaşmaz bütçen yüklenir.",
+      "openInvoice": "Fatura sayfasını aç",
+      "check": "Ödedim",
+      "pending": "Ödemen hâlâ işleniyor.",
+      "checkAgain": "Tekrar kontrol et",
+      "error": "Bu işe yaramadı. Lütfen birazdan tekrar dene.",
+      "amountChanged": "Yükleme tutarı değişti. Kontrol edip yeniden onayla."
+    },
     "verifyPhone": "Telefon Numarasını Doğrula",
     "footerNote": "Sorularınız mı var? Destek ekibimizle iletişime geçin.",
     "messageBlocked": "Mesaj gönderilemedi",

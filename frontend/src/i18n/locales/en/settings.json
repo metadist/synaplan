@@ -46,6 +46,20 @@
       "amountLabel": "Top-up amount (€{step} steps)",
       "error": "Could not start the top-up. Please try again."
     },
+    "reload": {
+      "button": "Reload €{amount}",
+      "sentence": "You pay once. The amount excluding tax is added to your usage budget and stays there until you have used it.",
+      "done": "{amount} added to your usage budget.",
+      "failed": "We could not charge your card.",
+      "retry": "Try again",
+      "actionRequired": "Pay on the invoice page. Your budget is reloaded as soon as the payment has arrived.",
+      "openInvoice": "Open the invoice page",
+      "check": "I have paid",
+      "pending": "Your payment is still being processed.",
+      "checkAgain": "Check again",
+      "error": "That did not work. Please try again in a moment.",
+      "amountChanged": "The reload amount has changed. Check it and confirm again."
+    },
     "verifyPhone": "Verify phone number",
     "footerNote": "Questions? Contact our support team.",
     "messageBlocked": "Message could not be sent",

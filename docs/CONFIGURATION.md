@@ -1177,6 +1177,25 @@ chose: an amount above `RELOAD_MAX_EUR` is charged as the maximum, and an
 amount below a raised `RELOAD_MIN_EUR` is not charged without a click until
 the person chooses again.
 
+**Reload by hand.** Where the limit dialog offers a top-up, an account on
+EDU, CORE or PRO is offered "Reload" with its reload amount. The click calls
+`POST /api/v1/subscription/reload/now`; `POST /api/v1/subscription/reload/retry`
+tries an open reload once more. Both take the signed-in person only: an API
+key is refused, and so is the mobile app. A reload is one Stripe invoice
+over the reload amount. Stripe never collects, retries or reminds for it by
+itself: the app pays it once with the card of the subscription, and a
+declined card is tried again only when the person retries. Without a saved
+card, or when the bank asks for a confirmation, the person pays on the page
+of the invoice. The budget gets the invoice amount excluding tax, once,
+after Stripe reports the invoice as paid. `RELOAD_TAX_BEHAVIOR` decides
+whether tax comes on top of the amount or is part of it, and
+`STRIPE_AUTOMATIC_TAX` whether Stripe computes it, as for a subscription. An
+account that never paid through Stripe gets its Stripe customer at its first
+reload. An account an app store or a partner bills is refused with `409`
+and the code `PAYER_NOT_STRIPE`, and a plan without a limit with
+`RELOAD_PLAN_UNLIMITED`. A reload by hand has no setting of its own and
+does not count against `RELOAD_MAX_PER_PERIOD`.
+
 **Adjusting one account.** Support moves what an account is charged in its
 running billing month with
 `php bin/console app:billing:usage-adjust --user=ID --eur=X --reason=TEXT --operator=NAME`.

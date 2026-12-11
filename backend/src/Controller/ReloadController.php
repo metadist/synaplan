@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\DTO\ReloadChargeView;
 use App\DTO\ReloadSettingsView;
 use App\Entity\User;
+use App\Service\Billing\Reload\ReloadCharger;
+use App\Service\Billing\Reload\ReloadOutcome;
 use App\Service\Billing\Reload\ReloadOverview;
+use App\Service\Billing\Reload\ReloadRefused;
 use App\Service\Billing\Reload\ReloadSettingsChange;
 use App\Service\Billing\Reload\ReloadSettingsRejected;
+use App\Service\Client\ClientContextResolver;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -19,15 +24,17 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
- * The person's own budget reload: the amount one reload buys, and whether
- * the budget may be reloaded without a click.
+ * The person's own budget reload: the amount one reload buys, whether the
+ * budget may be reloaded without a click, and the reload by hand.
  *
- * Both routes act on the signed-in account only and take no id. They need
- * the person's own session: an API key is refused before it gets here
+ * Every route acts on the signed-in account only and takes no id. They
+ * need the person's own session: an API key is refused before it gets here
  * ({@see \App\Security\ApiKeyScope::isSessionOnly()}), because switching
- * the automatic reload on is a consent to charges. Reading is
- * {@see ReloadOverview}, changing is {@see ReloadSettingsChange}. Nothing is
- * charged here.
+ * the automatic reload on is a consent to charges, and a reload is a
+ * charge. Reading is {@see ReloadOverview}, changing is
+ * {@see ReloadSettingsChange}, charging is {@see ReloadCharger}. The two
+ * charging routes are refused inside the mobile app, where purchases go
+ * through the app store.
  */
 #[Route('/api/v1/subscription/reload')]
 #[OA\Tag(name: 'Subscription')]
@@ -36,6 +43,8 @@ final class ReloadController extends AbstractController
     public function __construct(
         private readonly ReloadOverview $overview,
         private readonly ReloadSettingsChange $change,
+        private readonly ReloadCharger $charger,
+        private readonly ClientContextResolver $clients,
     ) {
     }
 
@@ -136,5 +145,119 @@ final class ReloadController extends AbstractController
         }
 
         return $this->show($user);
+    }
+
+    /**
+     * Starts a reload and charges it once. The body repeats the amount the
+     * person saw on the button, so a click never charges another sum.
+     */
+    #[Route('/now', name: 'subscription_reload_now', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/subscription/reload/now',
+        summary: 'Reload the usage budget now, with one Stripe invoice',
+        description: 'Charges the saved card or Link method of the running Stripe subscription once, with the person present. An account without one gets the invoice to pay on its page (state action_required). A reload by hand does not count against the monthly cap of automatic reloads. The credit is the amount excluding tax. An API key cannot call it.',
+        security: [['Bearer' => []]],
+        tags: ['Subscription']
+    )]
+    #[OA\RequestBody(
+        required: true,
+        content: new OA\JsonContent(
+            required: ['amount_eur'],
+            properties: [
+                new OA\Property(property: 'amount_eur', type: 'integer', example: 10, description: 'The amount shown to the person: amount_eur of GET /api/v1/subscription/reload. Refused when another amount applies by now'),
+            ],
+            type: 'object'
+        )
+    )]
+    #[OA\Response(
+        response: 200,
+        description: 'Where the reload stands: paid, waiting for the person, declined, or still settling',
+        content: new OA\JsonContent(ref: new Model(type: ReloadChargeView::class))
+    )]
+    #[OA\Response(response: 400, description: 'The body is not a JSON object with amount_eur as a whole number')]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 403, description: 'Called with an API key, or from inside the mobile app (NATIVE_CHANNEL_REQUIRES_IAP)')]
+    #[OA\Response(
+        response: 409,
+        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account. RELOAD_PLAN_UNLIMITED: the plan has no usage limit. RELOAD_AMOUNT_CHANGED: another amount applies now. RELOAD_ALREADY_OPEN: a reload is in flight; finish or retry it',
+        content: new OA\JsonContent(
+            required: ['error', 'code'],
+            properties: [
+                new OA\Property(property: 'error', type: 'string', example: 'A reload is already open. Finish or retry that one first.'),
+                new OA\Property(property: 'code', type: 'string', enum: ['PAYER_NOT_STRIPE', 'RELOAD_PLAN_UNLIMITED', 'RELOAD_AMOUNT_CHANGED', 'RELOAD_ALREADY_OPEN'], example: 'RELOAD_ALREADY_OPEN'),
+            ],
+            type: 'object'
+        )
+    )]
+    #[OA\Response(response: 502, description: 'RELOAD_GATEWAY_UNAVAILABLE: the payment provider did not answer. Nothing was credited')]
+    #[OA\Response(response: 503, description: 'STRIPE_NOT_CONFIGURED: billing is not set up on this install')]
+    public function now(Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        try {
+            $data = json_decode($request->getContent(), true, 4, \JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            $data = null;
+        }
+        $amount = \is_array($data) ? ($data['amount_eur'] ?? null) : null;
+        if ($user instanceof User && !\is_int($amount)) {
+            return $this->json(['error' => 'Send a JSON object with amount_eur, the whole euros shown to the person'], Response::HTTP_BAD_REQUEST);
+        }
+
+        return $this->charge($request, $user, fn (User $person): ReloadOutcome => $this->charger->now($person, (int) $amount));
+    }
+
+    #[Route('/retry', name: 'subscription_reload_retry', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/subscription/reload/retry',
+        summary: 'Charge the open reload once more',
+        description: 'Pays the invoice of the open reload with the payment method that is saved now, once. A reload whose invoice was paid in the meantime is credited; one whose invoice was voided is given up (state none). Nothing is retried without this call. An API key cannot call it.',
+        security: [['Bearer' => []]],
+        tags: ['Subscription']
+    )]
+    #[OA\Response(
+        response: 200,
+        description: 'Where the reload stands after this attempt',
+        content: new OA\JsonContent(ref: new Model(type: ReloadChargeView::class))
+    )]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 403, description: 'Called with an API key, or from inside the mobile app (NATIVE_CHANNEL_REQUIRES_IAP)')]
+    #[OA\Response(
+        response: 409,
+        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account. NO_OPEN_RELOAD: there is no reload to retry',
+        content: new OA\JsonContent(
+            required: ['error', 'code'],
+            properties: [
+                new OA\Property(property: 'error', type: 'string', example: 'There is no open reload to retry.'),
+                new OA\Property(property: 'code', type: 'string', enum: ['PAYER_NOT_STRIPE', 'NO_OPEN_RELOAD'], example: 'NO_OPEN_RELOAD'),
+            ],
+            type: 'object'
+        )
+    )]
+    #[OA\Response(response: 502, description: 'RELOAD_GATEWAY_UNAVAILABLE: the payment provider did not answer. Nothing was credited')]
+    #[OA\Response(response: 503, description: 'STRIPE_NOT_CONFIGURED: billing is not set up on this install')]
+    public function retry(Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        return $this->charge($request, $user, fn (User $person): ReloadOutcome => $this->charger->retry($person));
+    }
+
+    /**
+     * Runs one charging call for the signed-in person and turns its result
+     * or its refusal into the response.
+     *
+     * @param callable(User): ReloadOutcome $reload
+     */
+    private function charge(Request $request, ?User $user, callable $reload): JsonResponse
+    {
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Authentication required'], Response::HTTP_UNAUTHORIZED);
+        }
+        if ($this->clients->fromRequest($request)->isMobileApp) {
+            return $this->json(['error' => 'In-app purchases are handled through the app store on this device.', 'code' => 'NATIVE_CHANNEL_REQUIRES_IAP'], Response::HTTP_FORBIDDEN);
+        }
+        try {
+            return $this->json($reload($user)->toArray());
+        } catch (ReloadRefused $e) {
+            return $this->json(['error' => $e->getMessage(), 'code' => $e->errorCode], $e->httpStatus);
+        }
     }
 }

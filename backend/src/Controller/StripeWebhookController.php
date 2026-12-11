@@ -7,6 +7,7 @@ use App\Repository\UserRepository;
 use App\Service\Billing\PayFirst\PaidAccountCreator;
 use App\Service\Billing\PayFirst\PayFirstCheckout;
 use App\Service\Billing\StripeEntitlement;
+use App\Service\Billing\StripeWebhookRouter;
 use App\Service\Billing\UsageTopup;
 use Doctrine\ORM\EntityManagerInterface;
 use OpenApi\Attributes as OA;
@@ -29,6 +30,11 @@ use Symfony\Component\Routing\Attribute\Route;
  * - Rate limiting (prevents DoS)
  * - A paid tier is granted only once the payment has settled
  *   ({@see StripeEntitlement}); `active` alone is not enough.
+ *
+ * An event that is not about a subscription is taken by
+ * {@see StripeWebhookRouter} before any handler in this class: the invoice
+ * of a budget reload moves the reload, never the level or the
+ * subscription's payment flags.
  */
 #[Route('/api/v1/stripe')]
 #[OA\Tag(name: 'Stripe')]
@@ -48,6 +54,7 @@ class StripeWebhookController extends AbstractController
         private StripeEntitlement $entitlement,
         private UsageTopup $usageTopups,
         private PaidAccountCreator $paidAccounts,
+        private StripeWebhookRouter $router,
     ) {
     }
 
@@ -129,7 +136,7 @@ class StripeWebhookController extends AbstractController
 
         // Handle the event
         try {
-            $handled = match ($event->type) {
+            $handled = $this->router->route($event->type, $event->data->object) ?? match ($event->type) {
                 'checkout.session.completed', 'checkout.session.async_payment_succeeded' => $this->handleCheckoutCompleted($event->data->object),
                 'customer.subscription.created' => $this->handleSubscriptionCreated($event->data->object),
                 'customer.subscription.updated' => $this->handleSubscriptionUpdated($event->data->object),

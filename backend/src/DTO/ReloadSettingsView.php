@@ -15,7 +15,7 @@ use OpenApi\Attributes as OA;
  */
 #[OA\Schema(
     schema: 'ReloadSettingsView',
-    required: ['amount_eur', 'auto', 'consent_at', 'consent_source', 'state', 'last_error_code', 'hosted_invoice_url', 'payment_method', 'reloads_this_period', 'cap', 'auto_available', 'payer', 'limits'],
+    required: ['amount_eur', 'auto', 'consent_at', 'consent_source', 'state', 'last_error_code', 'hosted_invoice_url', 'payment_method', 'reloads_this_period', 'cap', 'auto_available', 'payer', 'replaces_topup', 'limits'],
     properties: [
         new OA\Property(property: 'amount_eur', type: 'integer', example: 10, description: 'Credit one reload buys. The amount the person chose, moved into the limits; the default of the plan until they choose'),
         new OA\Property(property: 'auto', type: 'boolean', example: false, description: 'Whether the budget may be reloaded without a click. True only with a consent given under the Stripe subscription that runs now, and a chosen amount that is not under limits.min_eur'),
@@ -40,6 +40,7 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'cap', type: 'integer', example: 3, description: 'How many automatic reloads one billing month allows'),
         new OA\Property(property: 'auto_available', type: 'boolean', example: false, description: 'Whether this install reloads automatically at all. False stops every automatic reload, whatever the person chose'),
         new OA\Property(property: 'payer', type: 'string', enum: ['stripe', 'none', 'other'], example: 'stripe', description: 'Who pays for the account: a Stripe subscription that is running, nobody (reload by hand only; also after a subscription ended or while its invoice is unpaid), or an app store or partner (no reload)'),
+        new OA\Property(property: 'replaces_topup', type: 'boolean', example: true, description: 'Whether the dialog at the usage limit offers this account a reload of amount_eur where it offers the other levels a top-up: the account is on EDU, CORE or PRO, its plan has a usage limit, billing is on, and no app store or partner bills it'),
         new OA\Property(
             property: 'limits',
             type: 'object',

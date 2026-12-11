@@ -401,6 +401,8 @@ services:
             - '../src/Service/Research/Run/Source/FixtureResearchPageSource.php'
             # Answers for host names that exist only in tests.
             - '../src/Service/Security/FixtureHostResolver.php'
+            # The payment provider of the test environment for a budget reload.
+            - '../src/Service/Billing/Reload/FakeReloadChargeGateway.php'
 
     # Multi-task parallel media offload (Sprint 4): subprocess dispatcher needs
     # the project dir for Symfony Process cwd. Alias binds the interface.
@@ -1254,6 +1256,19 @@ services:
         alias: App\Service\Billing\PayFirst\StripeCheckoutSessionGateway
         public: true
 
+    # A budget reload charges through this gateway. The test environment
+    # replaces it with a fake (see when@test below).
+    App\Service\Billing\Reload\StripeReloadChargeGateway:
+        arguments:
+            $stripeSecretKey: '%env(STRIPE_SECRET_KEY)%'
+
+    App\Service\Billing\Reload\ReloadChargeGateway:
+        alias: App\Service\Billing\Reload\StripeReloadChargeGateway
+
+    App\Service\Billing\Reload\ReloadCharger:
+        arguments:
+            $stripeAutomaticTaxEnabled: '%env(bool:STRIPE_AUTOMATIC_TAX)%'
+
     App\Controller\StripeWebhookController:
         arguments:
             $stripeWebhookSecret: '%env(STRIPE_WEBHOOK_SECRET)%'
@@ -1899,4 +1914,10 @@ when@test:
         App\Service\Security\FixtureHostResolver: ~
         App\Service\Security\HostResolver:
             alias: App\Service\Security\FixtureHostResolver
+
+        # No test and no end-to-end run charges a card: a budget reload
+        # talks to a fake that answers from memory.
+        App\Service\Billing\Reload\FakeReloadChargeGateway: ~
+        App\Service\Billing\Reload\ReloadChargeGateway:
+            alias: App\Service\Billing\Reload\FakeReloadChargeGateway
 

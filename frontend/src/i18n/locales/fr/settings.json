@@ -46,6 +46,20 @@
       "amountLabel": "Montant de recharge (pas de {step} €)",
       "error": "Impossible de démarrer la recharge. Veuillez réessayer."
     },
+    "reload": {
+      "button": "Recharger {amount} €",
+      "sentence": "Vous payez une seule fois. Le montant hors taxes s'ajoute à votre budget d'utilisation et y reste jusqu'à ce que vous l'ayez utilisé.",
+      "done": "{amount} ajoutés à votre budget d'utilisation.",
+      "failed": "Nous n'avons pas pu débiter votre carte.",
+      "retry": "Réessayer",
+      "actionRequired": "Payez sur la page de la facture. Votre budget est rechargé dès que le paiement est arrivé.",
+      "openInvoice": "Ouvrir la page de la facture",
+      "check": "J'ai payé",
+      "pending": "Votre paiement est encore en cours de traitement.",
+      "checkAgain": "Vérifier à nouveau",
+      "error": "Cela n'a pas fonctionné. Veuillez réessayer dans un instant.",
+      "amountChanged": "Le montant de la recharge a changé. Vérifiez-le et confirmez à nouveau."
+    },
     "verifyPhone": "Vérifier le numéro de téléphone",
     "footerNote": "Des questions ? Contactez notre équipe de support.",
     "messageBlocked": "Le message n’a pas pu être envoyé",

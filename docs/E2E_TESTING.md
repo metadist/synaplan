@@ -84,7 +84,7 @@ fixtures) is fixed instead.
   - Guest specs (`guest-chat`, `guest-registration`): the dev stack allows 5 guest sessions per IP (`GUEST_MAX_SESSIONS_PER_IP`, test stack: 100), so after a few runs the API answers `Too many guest sessions` and the guest banner never renders.
   - `@whatsapp` specs: the WhatsApp stub on `:3999` only runs in the test stack.
   - `@telegram` specs: the dev stack keeps the channel off and talks to the real Bot API. Start the stub and recreate backend and worker with `TELEGRAM_ENABLED=true TELEGRAM_API_BASE_URL=http://telegram-stub:3998 TELEGRAM_WEBHOOK_BASE_URL=https://e2e.synaplan.test docker compose --profile telegram-stub up -d telegram-stub backend worker` to run them there.
-  - `subscription*.spec.ts`: need the fake Stripe secret and price IDs from `backend/.env.test`; real Stripe values in `backend/.env` fail the webhook signature or the level mapping.
+  - `subscription*.spec.ts` and `reload-by-hand.spec.ts`: need the fake Stripe secret and price IDs from `backend/.env.test`; real Stripe values in `backend/.env` fail the webhook signature or the level mapping. A reload is charged through a fake payment gateway only in the test stack (`when@test`); on the dev stack the same click goes to Stripe.
   - `workspace-tab.spec.ts` "flag off": compute is on in the dev stack.
   - `admin-panel.spec.ts` "users: server-side search": once the dev database holds more than 50 users (guest sessions and E2E workers pile up), the admin row is no longer on the first page of the unfiltered list.
   - `research.spec.ts`: the fixture search and pages (`when@test`) and the research test model (`ModelSeeder::RESEARCH_TEST_MODEL`) exist only in the test stack; on the dev stack Look deeper searches the live web.

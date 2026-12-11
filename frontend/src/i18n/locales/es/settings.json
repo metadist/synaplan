@@ -363,6 +363,20 @@
       "amountLabel": "Importe de recarga (pasos de €{step})",
       "error": "No se pudo iniciar la recarga. Inténtalo de nuevo."
     },
+    "reload": {
+      "button": "Recargar €{amount}",
+      "sentence": "Pagas una sola vez. El importe sin impuestos se suma a tu presupuesto de uso y se queda ahí hasta que lo gastes.",
+      "done": "{amount} añadidos a tu presupuesto de uso.",
+      "failed": "No pudimos cobrar tu tarjeta.",
+      "retry": "Reintentar",
+      "actionRequired": "Paga en la página de la factura. Tu presupuesto se recarga en cuanto llegue el pago.",
+      "openInvoice": "Abrir la página de la factura",
+      "check": "Ya he pagado",
+      "pending": "Tu pago aún se está procesando.",
+      "checkAgain": "Comprobar de nuevo",
+      "error": "No ha funcionado. Inténtalo de nuevo en un momento.",
+      "amountChanged": "El importe de la recarga ha cambiado. Revísalo y confirma de nuevo."
+    },
     "verifyPhone": "Verificar Número de Teléfono",
     "footerNote": "¿Preguntas? Contacta a nuestro equipo de soporte.",
     "messageBlocked": "No se pudo enviar el mensaje",

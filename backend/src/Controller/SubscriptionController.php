@@ -11,6 +11,7 @@ use App\Service\Billing\PayFirst\PayFirstException;
 use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\PlanCatalogue;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripeCustomerProfile;
 use App\Service\Billing\StripeEntitlement;
 use App\Service\Billing\UsageTopup;
 use App\Service\Billing\UsageTopupRejected;
@@ -1002,7 +1003,7 @@ class SubscriptionController extends AbstractController
         // data the profile already has. Checkout's billing_address_collection
         // + customer_update will normalise and overwrite these during the
         // first paid checkout, so anything we send here is a best-effort seed.
-        $customer = \Stripe\Customer::create($this->buildStripeCustomerPayload($user));
+        $customer = \Stripe\Customer::create(StripeCustomerProfile::of($user));
 
         // Save customer ID to paymentDetails JSON
         $user->setStripeCustomerId($customer->id);
@@ -1014,67 +1015,5 @@ class SubscriptionController extends AbstractController
         ]);
 
         return $customer->id;
-    }
-
-    /**
-     * Build a Stripe Customer create-payload from the user profile.
-     *
-     * Populates `email`, `name`, and (only when the profile's country looks
-     * like a 2-letter ISO 3166-1 alpha-2 code) an `address`. The regex is
-     * intentionally loose — it catches structurally-plausible codes and lets
-     * Stripe be the authoritative validator. Obviously-wrong free-text
-     * country names ("Germany", "DEU") are skipped so they don't 400 the
-     * Customer.create call. Anything we send here is a best-effort seed;
-     * Checkout's required billing_address_collection overwrites it with the
-     * normalised, user-confirmed address on the first paid checkout.
-     *
-     * @return array{
-     *   email: string,
-     *   name?: string,
-     *   address?: array<string, string>,
-     *   metadata: array{user_id: string},
-     * }
-     */
-    private function buildStripeCustomerPayload(User $user): array
-    {
-        $payload = [
-            'email' => $user->getMail(),
-            'metadata' => [
-                'user_id' => (string) $user->getId(),
-            ],
-        ];
-
-        $details = $user->getUserDetails();
-
-        $firstName = trim((string) ($details['firstName'] ?? $details['first_name'] ?? ''));
-        $lastName = trim((string) ($details['lastName'] ?? $details['last_name'] ?? ''));
-        $companyName = trim((string) ($details['companyName'] ?? ''));
-
-        $personalName = trim($firstName.' '.$lastName);
-        if ('' !== $personalName) {
-            $payload['name'] = $personalName;
-        } elseif ('' !== $companyName) {
-            $payload['name'] = $companyName;
-        }
-
-        $country = trim((string) ($details['country'] ?? ''));
-        if (1 === preg_match('/^[A-Za-z]{2}$/', $country)) {
-            $address = ['country' => strtoupper($country)];
-            $street = trim((string) ($details['street'] ?? ''));
-            $zip = trim((string) ($details['zipCode'] ?? ''));
-            $city = trim((string) ($details['city'] ?? ''));
-            if ('' !== $street) {
-                $address['line1'] = $street;
-            }
-            if ('' !== $zip) {
-                $address['postal_code'] = $zip;
-            }
-            if ('' !== $city) {
-                $address['city'] = $city;
-            }
-            $payload['address'] = $address;
-        }
-
-        return $payload;
     }
 }

@@ -59,6 +59,22 @@ final class AccountLevelTest extends TestCase
         self::assertLessThan(AccountLevel::rank('TEAM'), AccountLevel::rank(AccountLevel::LEGACY_PRO));
     }
 
+    public function testTheSeatsAreTheThreeLowestLevelsThatAreSold(): void
+    {
+        self::assertSame(['EDU', 'CORE', 'PRO'], AccountLevel::SEATS);
+        self::assertSame(array_slice(AccountLevel::SELLABLE, 0, 3), AccountLevel::SEATS, 'A seat is sold, and the seats keep the order of the levels');
+
+        $seats = [];
+        foreach ([...AccountLevel::WITH_ANONYMOUS, 'GOLD'] as $level) {
+            $seats[$level] = AccountLevel::isSeat($level);
+        }
+        self::assertSame(
+            ['ANONYMOUS' => false, 'NEW' => false, 'EDU' => true, 'CORE' => true, 'PRO' => true, 'LPRO' => false, 'TEAM' => false, 'BUSINESS' => false, 'ADMIN' => false, 'GOLD' => false],
+            $seats,
+        );
+        self::assertTrue(AccountLevel::isSeat('edu'));
+    }
+
     public function testANewSignupCodeCarriesNewOrALevelThatIsSold(): void
     {
         self::assertSame(['NEW', ...AccountLevel::SELLABLE], AccountLevel::FOR_NEW_CODES);

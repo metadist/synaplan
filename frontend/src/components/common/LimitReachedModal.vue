@@ -117,6 +117,11 @@
 
           <!-- Buttons -->
           <div class="flex flex-col gap-3">
+            <LimitReachedReload
+              v-if="canPayHere"
+              v-model:offered="reloadOffered"
+              @reloaded="handleClose"
+            />
             <p v-if="showTopup" class="text-sm txt-secondary text-center">
               {{ $t('limitReached.topup.sentence', { amount: topupStepEur }) }}
             </p>
@@ -163,7 +168,7 @@
               v-if="purchaseAllowed"
               class="w-full px-6 py-3 rounded-xl font-semibold text-base flex items-center justify-center gap-2 group"
               :class="
-                showTopup
+                canPayHere
                   ? 'surface-chip txt-primary hover:bg-black/5 dark:hover:bg-white/10'
                   : 'btn-primary'
               "
@@ -228,6 +233,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import LimitReachedReload from '@/components/common/LimitReachedReload.vue'
 import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { isPurchaseAllowed } from '@/services/api/nativeServer'
@@ -271,7 +277,10 @@ const topupError = ref<string | null>(null)
 // routes to the in-app subscription view, which gates itself for native.
 const isNative = isNativeApp()
 // #462: no Stripe → no top-up (self-hosted/open-source installs have billing off).
-const showTopup = computed(() => props.topupAvailable && !isNative && config.billing.enabled)
+const canPayHere = computed(() => props.topupAvailable && !isNative && config.billing.enabled)
+// A seat is offered a reload in place of the top-up. Null until the server has said which.
+const reloadOffered = ref<boolean | null>(null)
+const showTopup = computed(() => canPayHere.value && reloadOffered.value === false)
 
 // On a custom server in the native app there is no purchase path at all, and on
 // self-hosted/open-source installs billing is disabled — in both cases the modal

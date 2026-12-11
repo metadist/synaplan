@@ -117,7 +117,13 @@ customer.subscription.paused
 customer.subscription.resumed
 invoice.payment_succeeded
 invoice.payment_failed
+invoice.payment_action_required
+invoice.voided
 ```
+
+The last two belong to the reload invoice: they tell the app that a person
+has to confirm a payment, or that an invoice was voided in the Dashboard.
+An endpoint without them still credits a paid reload.
 
 Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
 
@@ -205,6 +211,13 @@ means. If your installation has paying users, read this before you update.
   0. The seeder now inserts a row that is missing and never changes one that
   exists.
 - **A top-up no longer limits a plan without a limit** (see above).
+- **Seats reload instead of topping up.** When the budget of an account on
+  EDU, CORE or PRO is used up, the dialog offers "Reload" with the account's
+  reload amount where it offered the top-up. The click creates one Stripe
+  invoice and pays it with the card of the subscription
+  (`docs/CONFIGURATION.md`, "Reload by hand"). Add
+  `invoice.payment_action_required` and `invoice.voided` to your webhook
+  endpoint. Every other level keeps the top-up.
 - **An integration that creates accounts with the level `PRO`** creates them
   on the PRO seat from this release on. Send `LPRO` to give what `PRO` gave
   before.

@@ -8,9 +8,13 @@ use App\Tests\Controller\ReloadControllerTest;
 use App\Tests\Integration\Billing\AutoReloadSwitchTest;
 use App\Tests\Integration\Billing\CreditLedgerTest;
 use App\Tests\Integration\Billing\OneOpenReloadTest;
+use App\Tests\Integration\Billing\ReloadByHandTest;
 use App\Tests\Integration\Billing\ReloadChoiceWriteTest;
+use App\Tests\Integration\Billing\ReloadTaxTest;
 use App\Tests\Integration\Stripe\GetPlansMissingPriceTest;
+use App\Tests\Integration\Stripe\ReloadInvoiceWebhookTest;
 use App\Tests\Integration\Stripe\StripeEntitlementPriceMapTest;
+use App\Tests\Integration\Stripe\StripeReloadChargeGatewayTest;
 use App\Tests\Migration\LegacyProRenameMigrationTest;
 use App\Tests\Service\Seed\SubscriptionPlanSeederTest;
 use App\Tests\Unit\Repository\LedgerWritesOnAClusterTest;
@@ -21,7 +25,9 @@ use App\Tests\Unit\Service\Billing\MarkupFromEnvTest;
 use App\Tests\Unit\Service\Billing\PayFirst\PayFirstEnvOrderTest;
 use App\Tests\Unit\Service\Billing\PlanAvailabilityTest;
 use App\Tests\Unit\Service\Billing\PlanLimitEnforcementTest;
+use App\Tests\Unit\Service\Billing\Reload\ReloadInvoiceTest;
 use App\Tests\Unit\Service\Billing\Reload\ReloadLimitsTest;
+use App\Tests\Unit\Service\Billing\Reload\ReloadOverviewTest;
 use App\Tests\Unit\Service\Billing\Reload\ReloadSettingsTest;
 use App\Tests\Unit\Service\Billing\SeatMatrixTest;
 use App\Tests\Unit\Service\Billing\UnlimitedBudgetTest;
@@ -80,11 +86,11 @@ final class MoneyRuleMapTest extends TestCase
             LegacyPriceSlotTest::class,
         ],
         'M2' => [ReloadControllerTest::class, ReloadSettingsTest::class, ReloadChoiceWriteTest::class],
-        'M3' => [OneOpenReloadTest::class, LedgerWritesOnAClusterTest::class],
-        'M4' => [],
-        'M5' => [CreditLedgerTest::class, OneOpenReloadTest::class],
+        'M3' => [OneOpenReloadTest::class, LedgerWritesOnAClusterTest::class, ReloadInvoiceWebhookTest::class, ReloadByHandTest::class],
+        'M4' => [ReloadByHandTest::class, ReloadInvoiceWebhookTest::class, StripeReloadChargeGatewayTest::class],
+        'M5' => [CreditLedgerTest::class, OneOpenReloadTest::class, ReloadTaxTest::class, ReloadInvoiceTest::class, ReloadInvoiceWebhookTest::class],
         'M6' => [CreditLedgerTest::class, UnlimitedBudgetTest::class],
-        'M7' => [],
+        'M7' => [ReloadByHandTest::class, ReloadControllerTest::class, ReloadOverviewTest::class],
         'M8' => [],
         'M9' => [
             UnlimitedBudgetTest::class,
@@ -101,18 +107,19 @@ final class MoneyRuleMapTest extends TestCase
             PayFirstEnvOrderTest::class,
             BillingGroupReadersTest::class,
             ReloadLimitsTest::class,
+            ReloadTaxTest::class,
         ],
     ];
 
     /**
      * The rules whose code does not exist yet, so nothing can prove them:
-     * no reload is charged, declined or announced so far. The change that
-     * adds that code moves its rule out of this list and gives it tests.
-     * This list only shrinks.
+     * no reload is charged without a click so far, so there is no automatic
+     * charge to announce. The change that adds that code moves its rule out
+     * of this list and gives it tests. This list only shrinks.
      *
      * @var list<string>
      */
-    private const NOT_BUILT_YET = ['M4', 'M7', 'M8'];
+    private const NOT_BUILT_YET = ['M8'];
 
     public function testTheMapHoldsEveryRule(): void
     {
