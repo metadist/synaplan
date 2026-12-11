@@ -13,6 +13,7 @@ use App\Service\Auth\SignupAdmission;
 use App\Service\Auth\SignupBlockedException;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanAvailability;
+use App\Service\Billing\StripePriceMap;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -92,7 +93,7 @@ final class SignupAdmissionTest extends TestCase
             $registration,
             $this->createMock(SignupCodeRepository::class),
             $this->createMock(EntityManagerInterface::class),
-            new PlanAvailability($billing, $subscriptions),
+            new PlanAvailability($billing, $subscriptions, new StripePriceMap(['PRO' => 'price_test_pro', 'TEAM' => 'price_test_team'])),
             $this->levelGrants(),
         );
     }

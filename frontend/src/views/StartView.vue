@@ -73,7 +73,8 @@ const { getToken } = useSignupChallenge()
 
 const plan = computed(() => String(route.query.plan || '').toUpperCase())
 const knownPlan = computed(() => isSellableLevel(plan.value))
-const planName = computed(() => plan.value.charAt(0) + plan.value.slice(1).toLowerCase())
+// The seat is named by its code until the plan list brings the name the server gives it.
+const planName = ref(plan.value)
 const cancelled = computed(() => route.query.cancelled === '1')
 
 const email = ref('')
@@ -91,6 +92,7 @@ if (knownPlan.value) {
     .then((catalogue) => {
       const found = catalogue.plans.find((entry) => entry.id === plan.value)
       if (found) {
+        planName.value = found.name
         priceLine.value = `${found.price} ${found.currency} ${t('auth.start.perMonth')}`
       }
     })

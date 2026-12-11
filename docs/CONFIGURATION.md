@@ -1100,15 +1100,20 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 
 | Variable | Default | What it sets |
 |----------|---------|--------------|
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLISHABLE_KEY` | *empty* | Stripe billing. Billing is on once the secret key and `STRIPE_PRICE_PRO` hold real values. Pass them from a Secret, never as plain text in a values file |
-| `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM`, `STRIPE_PRICE_BUSINESS` | *empty* | The Stripe price id of each plan. A paid subscription is mapped to its plan by this id |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLISHABLE_KEY` | *empty* | Stripe billing. Billing is on once the secret key and at least one `STRIPE_PRICE_<LEVEL>` slot hold real values. Pass them from a Secret, never as plain text in a values file |
+| `STRIPE_PRICE_EDU` | *empty* | The Stripe price id of the EDU seat. Empty: EDU is not sold |
+| `STRIPE_PRICE_CORE` | *empty* | The Stripe price id of the CORE seat. Empty: CORE is not sold |
+| `STRIPE_PRICE_PRO` | *empty* | The Stripe price id of the PRO seat. Empty: PRO is not sold |
+| `STRIPE_PRICE_LPRO` | *empty* | The Stripe price id the Pro plan was sold at before the seats. A payment on it gives Legacy Pro, which is never offered again. Empty on an install that never sold Pro |
+| `STRIPE_PRICE_TEAM` | *empty* | The Stripe price id of Team. Empty: Team is not sold |
+| `STRIPE_PRICE_BUSINESS` | *empty* | The Stripe price id of Business. Empty: Business is not sold |
 | `STRIPE_PAYMENT_METHODS` | see `backend/.env.example` | Payment methods offered in Checkout, comma-separated |
 | `STRIPE_AUTOMATIC_TAX` | `false` | Stripe Tax calculates VAT in Checkout |
 | `COST_BUDGET_GATE_ENABLED` | `false` | With billing on: a new chat turn is refused once the plan's usage budget is used up |
 | `BILLING_PAY_FIRST` | *unset* | A person without an account pays first and gets the account afterwards. Unset: the stored setting `BILLING.PAY_FIRST` decides, and that is off by default |
-| `IAP_PRODUCT_PRO`, `IAP_PRODUCT_TEAM`, `IAP_PRODUCT_BUSINESS` | *empty* | App-store product ids. Empty keeps in-app purchase off |
+| `IAP_PRODUCT_PRO`, `IAP_PRODUCT_TEAM`, `IAP_PRODUCT_BUSINESS` | *empty* | App-store product ids. Empty keeps in-app purchase off. `IAP_PRODUCT_PRO` is the product of the Pro plan of before the seats: a purchase or renewal on it gives Legacy Pro |
 | `IAP_STORE_PRICE_PRO`, `IAP_STORE_PRICE_TEAM`, `IAP_STORE_PRICE_BUSINESS`, `IAP_PRICE_MARKUP_PERCENT` | see `backend/.env.example` | The price the mobile app shows before the store answers |
-| `CONFIG_BILLING_MARKUP_PERCENT` | `10` | Percent added to the provider cost when a usage budget is read. Stored as `BILLING.MARKUP_PERCENT`. Between 0 and 1000; text that is not a number gives the default |
+| `CONFIG_BILLING_MARKUP_PERCENT` | `2.5` | Percent added to the provider cost when a usage budget is read. Stored as `BILLING.MARKUP_PERCENT`. Between 0 and 1000; text that is not a number gives the default |
 | `CONFIG_BILLING_PAY_FIRST` | `false` | The same switch as `BILLING_PAY_FIRST`, under the name every billing setting has. `BILLING_PAY_FIRST` wins when both are set |
 | `CONFIG_BILLING_AUTO_RELOAD` | `false` | Whether the installation may reload a budget by itself. Off stops every new automatic reload from the next request on, whatever a person chose. Stored as `BILLING.AUTO_RELOAD`. An install that wants "off" to stay one stored change leaves the variable unset. This switch fails closed: a variable that is set and is not readable as true or false switches automatic reloads off, whatever is stored |
 | `CONFIG_BILLING_RELOAD_TRIGGER_EUR` | `1.00` | The remaining budget in euros at or under which an automatic reload starts. Below zero gives the default |
@@ -1125,6 +1130,16 @@ variable does not count. A value that cannot be read (a word where a number
 belongs, broken JSON) is skipped with a warning in the log and the next
 source applies, so a typo never switches something on by accident. The
 Helm chart passes every variable of this table through its `env:` list.
+
+**Price slots.** Each paid level has one slot, `STRIPE_PRICE_<LEVEL>`. A
+level is offered when its slot holds a price id; a slot that is empty, or
+still holds the placeholder of an env template, sells nothing. A payment is
+mapped back to its level by the same slots, on every webhook, every renewal
+and every sync. A payment on a price that is in no slot gives no paid level.
+The same price id in two slots is a configuration error: the billing module
+reports itself unhealthy and names both variables, no plan is offered, and a
+payment on that price gives no level until the slots are fixed. There is no
+stored setting behind a slot, so nothing but the environment can change it.
 
 **Reload credit.** A reload is credit a person buys on top of the budget
 their plan includes. The credit is the amount excluding tax, and it does not

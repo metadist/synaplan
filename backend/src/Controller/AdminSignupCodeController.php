@@ -67,7 +67,7 @@ final class AdminSignupCodeController extends AbstractController
             required: ['label', 'level', 'validity'],
             properties: [
                 new OA\Property(property: 'label', type: 'string', maxLength: 120, example: 'Pilot customers'),
-                new OA\Property(property: 'level', type: 'string', enum: AccountLevel::ASSIGNABLE, example: 'TEAM'),
+                new OA\Property(property: 'level', type: 'string', enum: AccountLevel::FOR_NEW_CODES, example: 'CORE'),
                 new OA\Property(property: 'validity', type: 'string', enum: ['forever', 'week', 'fiveMonths'], example: 'fiveMonths'),
                 new OA\Property(property: 'maxUses', type: 'integer', minimum: 1, nullable: true, description: 'Null: no limit; absent: 1', example: 5),
             ]

@@ -12,6 +12,7 @@ use App\Module\Http\ModuleGateListener;
 use App\Module\ModuleRegistry;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\StripePriceMap;
 use App\Tests\Unit\Module\Fixture\BuildsAllModules;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -113,9 +114,9 @@ final class ModuleGateListenerTest extends TestCase
         $modules = $this->allModules();
         if ($configured) {
             $modules[StripeBillingModule::ID] = new StripeBillingModule(
-                new BillingService('sk_live_x', 'price_1Real'),
+                new BillingService('sk_live_x', new StripePriceMap(['PRO' => 'price_1Real'])),
+                new StripePriceMap(['PRO' => 'price_1Real']),
                 'sk_live_x',
-                'price_1Real',
                 'whsec_real',
             );
         }

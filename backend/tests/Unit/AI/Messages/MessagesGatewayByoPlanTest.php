@@ -17,6 +17,7 @@ use App\Entity\User;
 use App\Repository\ModelRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
 use App\Service\Vision\VisionModelResolver;
@@ -29,7 +30,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * BYO-key plan gate in {@see MessagesGateway::prepare()}:
- *  - a BYO key requires at least the Pro plan (403 below it),
+ *  - a BYO key requires a paid plan (403 below it),
  *  - BYO requests are not blocked by the Synaplan cost budget (zero-cost metering),
  *  - operator-key requests stay budget-gated (429 when exhausted),
  *  - an install without billing lets every level bring its own key.
@@ -128,8 +129,8 @@ class MessagesGatewayByoPlanTest extends TestCase
     {
         return new PremiumFeatureGate(
             $billingEnabled
-                ? new BillingService('sk_live_test', 'price_1RealPro')
-                : new BillingService('', ''),
+                ? new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro']))
+                : new BillingService('', new StripePriceMap([])),
         );
     }
 
@@ -172,7 +173,7 @@ class MessagesGatewayByoPlanTest extends TestCase
         self::assertFalse($result['ok']);
         self::assertSame(403, $result['status']);
         self::assertSame('permission_error', $result['error_type']);
-        self::assertStringContainsString('Pro plan', $result['message']);
+        self::assertStringContainsString('requires a paid plan', $result['message']);
     }
 
     public function testByoKeyOnProPlanIsNotBlockedByExhaustedBudget(): void
@@ -202,7 +203,7 @@ class MessagesGatewayByoPlanTest extends TestCase
 
     public function testOperatorKeyWithinBudgetSucceedsForFreeUsers(): void
     {
-        // Operator-key users do NOT need the Pro plan — the cost budget gates them.
+        // Operator-key users do NOT need a paid plan — the cost budget gates them.
         $this->rateLimitService->method('checkCostBudget')->willReturn($this->budget(true));
         $this->keyResolver->method('resolve')->willReturn(['key' => 'sk-ant-operator', 'source' => 'operator']);
 

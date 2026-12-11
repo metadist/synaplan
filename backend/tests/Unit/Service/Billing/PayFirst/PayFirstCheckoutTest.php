@@ -6,12 +6,11 @@ namespace App\Tests\Unit\Service\Billing\PayFirst;
 
 use App\Entity\Subscription;
 use App\Repository\SubscriptionRepository;
-use App\Service\Auth\SignupAnomalyAlert;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PayFirst\PayFirstCheckout;
 use App\Service\Billing\PayFirst\PayFirstException;
 use App\Service\Billing\PlanAvailability;
-use App\Service\Billing\StripeEntitlement;
+use App\Service\Billing\StripePriceMap;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
@@ -23,7 +22,6 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
  */
 final class PayFirstCheckoutTest extends TestCase
 {
-    use \App\Tests\Support\MemoryLevelGrants;
     private RecordingGateway $gateway;
 
     protected function setUp(): void
@@ -42,7 +40,7 @@ final class PayFirstCheckoutTest extends TestCase
         self::assertArrayNotHasKey('client_reference_id', $params, 'no account before the payment');
         self::assertSame('ada@example.com', $params['customer_email']);
         self::assertSame('subscription', $params['mode']);
-        self::assertSame([['price' => 'price_pro', 'quantity' => 1]], $params['line_items']);
+        self::assertSame([['price' => 'price_test_pro', 'quantity' => 1]], $params['line_items']);
         self::assertSame(['card', 'link', 'klarna'], $params['allowed_payment_method_types']);
         self::assertSame('pay_first', $params['metadata']['flow']);
         self::assertSame('PRO', $params['metadata']['plan']);
@@ -121,7 +119,7 @@ final class PayFirstCheckoutTest extends TestCase
         $checkout->start('ada@example.com', 'PRO', '198.51.100.7');
     }
 
-    private function checkout(int $perIp = 100, int $perEmail = 100, string $team = 'price_team', ?Subscription $proRow = null): PayFirstCheckout
+    private function checkout(int $perIp = 100, int $perEmail = 100, string $team = 'price_test_team', ?Subscription $proRow = null): PayFirstCheckout
     {
         $billing = $this->createStub(BillingService::class);
         $billing->method('isEnabled')->willReturn(true);
@@ -130,8 +128,7 @@ final class PayFirstCheckoutTest extends TestCase
 
         return new PayFirstCheckout(
             $this->gateway,
-            new StripeEntitlement($this->createStub(SignupAnomalyAlert::class), new NullLogger(), 'price_pro', $team, 'price_business', $this->levelGrants()),
-            new PlanAvailability($billing, $catalogue),
+            new PlanAvailability($billing, $catalogue, new StripePriceMap(['PRO' => 'price_test_pro', 'TEAM' => $team, 'BUSINESS' => 'price_test_business'])),
             new RateLimiterFactory(['id' => 'checkout_start_ip', 'policy' => 'sliding_window', 'limit' => $perIp, 'interval' => '1 hour'], new InMemoryStorage()),
             new RateLimiterFactory(['id' => 'checkout_start_email', 'policy' => 'sliding_window', 'limit' => $perEmail, 'interval' => '1 day'], new InMemoryStorage()),
             new NullLogger(),

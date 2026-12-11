@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Billing;
 use App\Entity\User;
 use App\Service\Auth\SignupAnomalyAlert;
 use App\Service\Billing\StripeEntitlement;
+use App\Service\Billing\StripePriceMap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -16,9 +17,9 @@ use Stripe\StripeObject;
 final class StripeEntitlementTest extends TestCase
 {
     use \App\Tests\Support\MemoryLevelGrants;
-    private const PRICE_PRO = 'price_pro';
-    private const PRICE_TEAM = 'price_team';
-    private const PRICE_BUSINESS = 'price_business';
+    private const PRICE_PRO = 'price_test_pro';
+    private const PRICE_TEAM = 'price_test_team';
+    private const PRICE_BUSINESS = 'price_test_business';
 
     private SignupAnomalyAlert&MockObject $alert;
     private StripeEntitlement $entitlement;
@@ -29,9 +30,7 @@ final class StripeEntitlementTest extends TestCase
         $this->entitlement = new StripeEntitlement(
             $this->alert,
             new NullLogger(),
-            self::PRICE_PRO,
-            self::PRICE_TEAM,
-            self::PRICE_BUSINESS,
+            new StripePriceMap(['PRO' => self::PRICE_PRO, 'TEAM' => self::PRICE_TEAM, 'BUSINESS' => self::PRICE_BUSINESS]),
             $this->levelGrants(),
         );
     }
@@ -48,7 +47,7 @@ final class StripeEntitlementTest extends TestCase
 
     public function testAnEmptyConfiguredPriceNeverMatchesAnEmptyLookup(): void
     {
-        $entitlement = new StripeEntitlement($this->alert, new NullLogger(), '', '', '', $this->levelGrants());
+        $entitlement = new StripeEntitlement($this->alert, new NullLogger(), new StripePriceMap([]), $this->levelGrants());
 
         $this->assertSame('NEW', $entitlement->levelForPrice(''));
     }

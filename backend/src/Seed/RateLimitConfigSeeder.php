@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Seed;
 
+use App\Model\AccountLevel;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
@@ -14,6 +15,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
  * - SYSTEM_FLAGS (smart rate limiting toggles)
  * - RATELIMITS_ANONYMOUS / NEW (lifetime totals — never reset)
  * - RATELIMITS_PRO / TEAM / BUSINESS (hourly + monthly)
+ * - the group of every other paid level (EDU, CORE, Legacy Pro), which
+ *   starts from the values of PRO. What sets the seats apart is the usage
+ *   budget of their plan row, not a different message count.
  *
  * Operator overrides are preserved (insert-if-missing semantics).
  *
@@ -134,6 +138,33 @@ final readonly class RateLimitConfigSeeder implements SeederInterface
 
     public function seed(): SeedResult
     {
-        return BConfigSeeder::insertIfMissing($this->connection, 'rate_limits', self::DEFAULTS);
+        return BConfigSeeder::insertIfMissing($this->connection, 'rate_limits', self::rows());
+    }
+
+    /**
+     * The defaults, plus a copy of the PRO rows for each paid level that has
+     * no rows of its own above. So every level an account can be on has a
+     * limit group, also a level that is added to the registry later.
+     *
+     * @return list<array{ownerId: int, group: string, setting: string, value: string}>
+     */
+    private static function rows(): array
+    {
+        $rows = self::DEFAULTS;
+        $seeded = array_column(self::DEFAULTS, 'group', 'group');
+        $pro = array_values(array_filter(self::DEFAULTS, static fn (array $row): bool => 'RATELIMITS_PRO' === $row['group']));
+
+        // A paid level without a block of its own gets the rows of PRO under its own group.
+        foreach (AccountLevel::PAID as $level) {
+            $group = 'RATELIMITS_'.$level;
+            if (isset($seeded[$group])) {
+                continue;
+            }
+            foreach ($pro as $row) {
+                $rows[] = ['ownerId' => $row['ownerId'], 'group' => $group, 'setting' => $row['setting'], 'value' => $row['value']];
+            }
+        }
+
+        return $rows;
     }
 }

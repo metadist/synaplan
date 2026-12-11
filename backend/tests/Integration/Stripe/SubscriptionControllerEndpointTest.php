@@ -32,6 +32,8 @@ class SubscriptionControllerEndpointTest extends WebTestCase
 {
     use AuthenticatedTestTrait;
 
+    private const PRICE_EDU = 'price_test_edu';
+    private const PRICE_CORE = 'price_test_core';
     private const PRICE_PRO = 'price_1TestSuitePro';
     private const PRICE_TEAM = 'price_1TestSuiteTeam';
     private const PRICE_BUSINESS = 'price_1TestSuiteBusiness';
@@ -74,7 +76,7 @@ class SubscriptionControllerEndpointTest extends WebTestCase
         parent::tearDown();
     }
 
-    public function testGetPlansReturnsAllThreeTiersWithStripePriceIds(): void
+    public function testGetPlansReturnsEveryPlanThatIsSoldWithItsStripePriceId(): void
     {
         $this->client->request('GET', '/api/v1/subscription/plans');
 
@@ -82,31 +84,35 @@ class SubscriptionControllerEndpointTest extends WebTestCase
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
 
         $this->assertTrue($body['stripeConfigured'], 'Test env has real-shape Stripe price IDs configured');
-        $this->assertCount(3, $body['plans'], 'Catalogue must always expose exactly PRO/TEAM/BUSINESS');
 
         $byId = [];
         foreach ($body['plans'] as $plan) {
             $byId[$plan['id']] = $plan;
         }
-        $this->assertSame(['PRO', 'TEAM', 'BUSINESS'], array_keys($byId), 'Plan order must be cheap-to-expensive');
+        $this->assertSame(['EDU', 'CORE', 'PRO', 'TEAM', 'BUSINESS'], array_keys($byId), 'The seats first, lowest level first; Legacy Pro is never listed');
 
+        $this->assertSame(self::PRICE_EDU, $byId['EDU']['stripePriceId']);
+        $this->assertSame(self::PRICE_CORE, $byId['CORE']['stripePriceId']);
         $this->assertSame(self::PRICE_PRO, $byId['PRO']['stripePriceId']);
         $this->assertSame(self::PRICE_TEAM, $byId['TEAM']['stripePriceId']);
         $this->assertSame(self::PRICE_BUSINESS, $byId['BUSINESS']['stripePriceId']);
 
-        // Ascending price tiers — pricing-config drift would flip this and we'd want CI to catch it.
-        $this->assertLessThan($byId['TEAM']['price'], $byId['PRO']['price']);
-        $this->assertLessThan($byId['BUSINESS']['price'], $byId['TEAM']['price']);
+        // The names and prices of the seeded plan rows.
+        $this->assertSame(['EDU', 'CORE', 'PRO', 'Team', 'Business'], array_column($body['plans'], 'name'));
+        $this->assertSame([10.0, 30.0, 50.0, 49.95, 99.95], array_map('floatval', array_column($body['plans'], 'price')));
 
-        // API keys are a paid-plan feature from Pro up (PremiumFeatureGate), so
-        // the cheapest paid card must say so; Team inherits it via "Everything in Pro".
-        $this->assertContains('API Access', $byId['PRO']['features']);
-        $this->assertNotContains('API Access', $byId['TEAM']['features']);
+        // API keys come with every paid level (PremiumFeatureGate), so each seat says so.
+        foreach (['EDU', 'CORE', 'PRO'] as $seat) {
+            $this->assertContains('API Access', $byId[$seat]['features']);
+        }
 
         // The frontend renders these arrays verbatim; missing keys would break the cards.
         foreach ($byId as $plan) {
             $this->assertArrayHasKey('features', $plan);
             $this->assertNotEmpty($plan['features']);
+            foreach ($plan['features'] as $line) {
+                $this->assertDoesNotMatchRegularExpression('/[€$]|\bEUR\b/', $line, 'A feature line never states an amount');
+            }
             $this->assertSame('EUR', $plan['currency']);
             $this->assertSame('month', $plan['interval']);
             // MOBILE-APP SEAM: in-app fallback = ASC/Play catalogue price
@@ -116,8 +122,12 @@ class SubscriptionControllerEndpointTest extends WebTestCase
             $this->assertEqualsWithDelta(0.99, fmod($plan['appPrice'], 1.0), 0.001, 'appPrice must sit on a x.99 store price point');
         }
 
-        // German-launch ASC catalogue (PRO €24.99 decided 2026-07-20).
-        $this->assertSame(24.99, $byId['PRO']['appPrice']);
+        // The seats have no store product, so their in-app fallback is the
+        // markup snap. The €24.99 point belongs to the store product "Pro",
+        // which is Legacy Pro and is not listed.
+        $this->assertSame(12.99, $byId['EDU']['appPrice']);
+        $this->assertSame(38.99, $byId['CORE']['appPrice']);
+        $this->assertSame(64.99, $byId['PRO']['appPrice']);
         $this->assertSame(64.99, $byId['TEAM']['appPrice']);
         $this->assertSame(129.99, $byId['BUSINESS']['appPrice']);
     }

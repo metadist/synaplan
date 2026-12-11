@@ -14,6 +14,7 @@ use App\Security\ApiKeyAuthenticator;
 use App\Security\ApiKeyPlanDeniedException;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\PlatformLink\Exception\PlatformDisconnectedException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -497,7 +498,7 @@ class ApiKeyAuthenticatorTest extends TestCase
     {
         return new PremiumFeatureGate(new BillingService(
             $billingEnabled ? 'sk_test_suite' : '',
-            $billingEnabled ? 'price_1TestSuitePro' : '',
+            new StripePriceMap($billingEnabled ? ['PRO' => 'price_1TestSuitePro'] : []),
         ));
     }
 

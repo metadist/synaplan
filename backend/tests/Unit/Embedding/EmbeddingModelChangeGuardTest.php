@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Repository\RevectorizeRunRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Embedding\EmbeddingModelChangeGuard;
 use App\Service\Embedding\Exception\CooldownActiveException;
 use App\Service\Embedding\Exception\PremiumRequiredException;
@@ -156,8 +157,8 @@ final class EmbeddingModelChangeGuardTest extends TestCase
     {
         return new PremiumFeatureGate(
             $billingEnabled
-                ? new BillingService('sk_live_test', 'price_1RealPro')
-                : new BillingService('', ''),
+                ? new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro']))
+                : new BillingService('', new StripePriceMap([])),
         );
     }
 

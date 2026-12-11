@@ -197,8 +197,17 @@
     "renewalNoteStore": "Las suscripciones se renuevan automáticamente hasta que las canceles. Puedes gestionarlas o cancelarlas cuando quieras en los ajustes de tu cuenta de la tienda.",
     "renewalNoteWeb": "Las suscripciones se renuevan automáticamente hasta que las canceles. Puedes cancelar cuando quieras.",
     "plans": {
-      "pro": {
+      "edu": {
+        "tagline": "Para aprender y enseñar"
+      },
+      "core": {
         "tagline": "Para el trabajo diario con IA"
+      },
+      "pro": {
+        "tagline": "Para un uso intensivo de la IA"
+      },
+      "lpro": {
+        "tagline": "El plan Pro anterior"
       },
       "team": {
         "tagline": "Para equipos pequeños que colaboran"
@@ -275,7 +284,10 @@
       "redeemBlockedExistingAndroid": "Esta cuenta ya tiene una suscripción activa, por lo que tu última compra en la tienda no se vinculó. Google Play reembolsa automáticamente las compras no confirmadas en unos días."
     },
     "plans": {
-      "pro": "Pro",
+      "edu": "EDU",
+      "core": "CORE",
+      "pro": "PRO",
+      "lpro": "Legacy Pro",
       "team": "Equipo",
       "business": "Empresa"
     },

@@ -21,7 +21,7 @@ final class IapPricingServiceTest extends TestCase
     {
         $svc = $this->configured();
 
-        $this->assertSame('PRO', $svc->mapProductIdToLevel('app.pro'));
+        $this->assertSame('LPRO', $svc->mapProductIdToLevel('app.pro'), 'The store product "Pro" is the plan of before the seats');
         $this->assertSame('TEAM', $svc->mapProductIdToLevel('app.team'));
         $this->assertSame('BUSINESS', $svc->mapProductIdToLevel('app.business'));
     }
@@ -39,7 +39,8 @@ final class IapPricingServiceTest extends TestCase
     {
         $svc = $this->configured();
 
-        $this->assertSame('app.pro', $svc->productIdForTier('PRO'));
+        $this->assertSame('app.pro', $svc->productIdForTier('LPRO'));
+        $this->assertNull($svc->productIdForTier('PRO'), 'The PRO seat has no store product');
         $this->assertSame('app.business', $svc->productIdForTier('BUSINESS'));
         $this->assertNull($svc->productIdForTier('NEW'));
         $this->assertNull($svc->productIdForTier('ADMIN'));
@@ -49,7 +50,7 @@ final class IapPricingServiceTest extends TestCase
     {
         $svc = $this->configured();
 
-        $this->assertSame(['PRO', 'TEAM', 'BUSINESS'], array_keys($svc->productCatalogue()));
+        $this->assertSame(['LPRO', 'TEAM', 'BUSINESS'], array_keys($svc->productCatalogue()));
     }
 
     public function testIsConfiguredFalseWithoutAnyProductId(): void
@@ -59,7 +60,7 @@ final class IapPricingServiceTest extends TestCase
 
         $this->assertFalse($svc->isConfigured());
         $this->assertSame([], $svc->productCatalogue());
-        $this->assertNull($svc->productIdForTier('PRO'));
+        $this->assertNull($svc->productIdForTier('LPRO'));
     }
 
     public function testIsConfiguredTrueWhenAnyProductSet(): void
@@ -69,7 +70,7 @@ final class IapPricingServiceTest extends TestCase
         $this->assertTrue($svc->isConfigured());
         // A tier without its own product stays unpurchasable, and the catalogue
         // omits it so the app never registers an empty product with the store.
-        $this->assertSame(['PRO' => 'com.synaplan.app.pro.monthly'], $svc->productCatalogue());
+        $this->assertSame(['LPRO' => 'com.synaplan.app.pro.monthly'], $svc->productCatalogue());
         $this->assertNull($svc->productIdForTier('TEAM'));
         $this->assertSame('NEW', $svc->mapProductIdToLevel('com.synaplan.app.team.monthly'));
     }
@@ -92,10 +93,11 @@ final class IapPricingServiceTest extends TestCase
 
     public function testAppPriceForTierUsesAscCatalogueDefaults(): void
     {
-        // German-launch ASC price points: PRO €24.99 (decided 2026-07-20).
+        // German-launch ASC price points: the store product "Pro" at €24.99
+        // (decided 2026-07-20). It is Legacy Pro today.
         $svc = new IapPricingService();
 
-        $this->assertSame(24.99, $svc->appPriceForTier('PRO', 19.95));
+        $this->assertSame(24.99, $svc->appPriceForTier('LPRO', 19.95));
         $this->assertSame(64.99, $svc->appPriceForTier('TEAM', 49.95));
         $this->assertSame(129.99, $svc->appPriceForTier('BUSINESS', 99.95));
     }
@@ -104,7 +106,16 @@ final class IapPricingServiceTest extends TestCase
     {
         $svc = new IapPricingService(storePricePro: 10.0);
 
-        $this->assertSame(19.95, $svc->appPriceForTier('PRO', 19.95));
+        $this->assertSame(19.95, $svc->appPriceForTier('LPRO', 19.95));
+    }
+
+    public function testASeatWithoutAStorePriceGetsTheMarkupSnap(): void
+    {
+        $svc = new IapPricingService();
+
+        $this->assertSame(12.99, $svc->appPriceForTier('EDU', 10.0));
+        $this->assertSame(38.99, $svc->appPriceForTier('CORE', 30.0));
+        $this->assertSame(64.99, $svc->appPriceForTier('PRO', 50.0), 'The fixed store price of the old Pro product is not used for the PRO seat');
     }
 
     public function testAppPriceHonoursConfiguredMarkup(): void

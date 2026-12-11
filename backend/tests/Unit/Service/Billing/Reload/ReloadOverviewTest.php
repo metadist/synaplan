@@ -15,6 +15,7 @@ use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Billing\Reload\ReloadLimits;
 use App\Service\Billing\Reload\ReloadOverview;
 use App\Service\Billing\Reload\ReloadSettings;
+use App\Service\Billing\StripePriceMap;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
@@ -90,7 +91,7 @@ final class ReloadOverviewTest extends TestCase
         $reloads->method('openFor')->willReturn(null);
         $reloads->method('countAutomaticInPeriod')->willReturn(0);
 
-        $billing = $billingOn ? new BillingService('sk_test_valid_key', 'price_test_pro') : new BillingService('', '');
+        $billing = $billingOn ? new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_test_pro'])) : new BillingService('', new StripePriceMap([]));
 
         return new ReloadOverview(
             new ReloadSettings($limits),

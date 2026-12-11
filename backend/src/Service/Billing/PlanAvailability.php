@@ -5,30 +5,54 @@ declare(strict_types=1);
 namespace App\Service\Billing;
 
 use App\Entity\Subscription;
+use App\Model\AccountLevel;
 use App\Repository\SubscriptionRepository;
 
 /**
- * Whether a paid tier is for sale right now: checkout must be configured, and
- * an operator may have deactivated the tier in BSUBSCRIPTIONS. A tier without
- * a catalogue row is for sale (its Stripe price decides). One rule for every
- * way in — the register page, pay-first and the plan list.
+ * Whether a plan is for sale right now, and at which Stripe price. One rule
+ * for every way in: the plan list, the checkout of a signed-in account, the
+ * register page and pay-first.
+ *
+ * A plan is for sale when all of this holds: billing is on, the level is
+ * one a checkout may buy ({@see AccountLevel::SELLABLE}, so never Legacy
+ * Pro), its price slot holds a price, no price id sits in two slots, and
+ * an operator has not deactivated its row in BSUBSCRIPTIONS. A level
+ * without a row is for sale.
  */
 final readonly class PlanAvailability
 {
     public function __construct(
         private BillingService $billing,
         private SubscriptionRepository $subscriptions,
+        private StripePriceMap $prices,
     ) {
     }
 
     public function isPurchasable(string $plan): bool
     {
-        if (!$this->billing->isEnabled()) {
-            return false;
+        return null !== $this->checkoutPrice($plan);
+    }
+
+    /**
+     * The Stripe price a checkout of this plan uses, or null when the plan
+     * is not for sale. The code is matched as written: `pro` is not a plan.
+     */
+    public function checkoutPrice(string $plan): ?string
+    {
+        if (!$this->billing->isEnabled() || !in_array($plan, AccountLevel::SELLABLE, true)) {
+            return null;
+        }
+        // One id in two slots: no payment could be mapped back to its level, so nothing is sold.
+        if ([] !== $this->prices->shared()) {
+            return null;
+        }
+        $price = $this->prices->priceOf($plan);
+        if (null === $price) {
+            return null;
         }
 
         $row = $this->subscriptions->findByLevelAnyState($plan);
 
-        return !$row instanceof Subscription || $row->isActive();
+        return !$row instanceof Subscription || $row->isActive() ? $price : null;
     }
 }

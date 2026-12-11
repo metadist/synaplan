@@ -85,11 +85,7 @@
                     <span class="text-lg font-bold txt-primary">{{
                       $t('subscription.manage.currentPlanLabel')
                     }}</span>
-                    <span
-                      data-testid="badge-current-level"
-                      :class="levelBadgeClass(currentLevel || 'NEW')"
-                      >{{ currentLevel }}</span
-                    >
+                    <LevelBadge data-testid="badge-current-level" :level="currentLevel || 'NEW'" />
                     <span
                       v-if="subscriptionStatus?.hasSubscription"
                       data-testid="badge-subscription-status"
@@ -327,7 +323,8 @@ import { useDialog } from '@/composables/useDialog'
 import { isPurchaseAllowed } from '@/services/api/nativeServer'
 import { getNativePlatform } from '@/services/api/nativeRuntime'
 import { useSubscriptionPurchase } from '@/composables/useSubscriptionPurchase'
-import { isTopLevel, levelBadgeClass } from '@/utils/accountLevels'
+import { isTopLevel } from '@/utils/accountLevels'
+import LevelBadge from '@/components/LevelBadge.vue'
 import MainLayout from '@/components/MainLayout.vue'
 
 const { t, te } = useI18n()

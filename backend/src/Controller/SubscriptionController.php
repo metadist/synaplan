@@ -5,17 +5,17 @@ namespace App\Controller;
 use App\DTO\CostBudgetStatus;
 use App\Entity\User;
 use App\Model\AccountLevel;
-use App\Repository\SubscriptionRepository;
 use App\Repository\UserRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PayFirst\PayFirstException;
+use App\Service\Billing\PlanAvailability;
+use App\Service\Billing\PlanCatalogue;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Billing\StripeEntitlement;
 use App\Service\Billing\UsageTopup;
 use App\Service\Billing\UsageTopupRejected;
 use App\Service\Client\ClientContextResolver;
 use App\Service\Http\ClientAddress;
-use App\Service\Iap\IapPricingService;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Nelmio\ApiDocBundle\Attribute\Model;
@@ -50,60 +50,10 @@ class SubscriptionController extends AbstractController
     /** The one top-up a person can buy: €100 of usage for this period. */
     public const TOPUP_STEP_EUR = UsageTopup::AMOUNT_EUR;
 
-    /**
-     * Reference plan catalogue. Display name and price act as FALLBACKS for
-     * installations whose BSUBSCRIPTIONS rows don't exist yet (the seeder
-     * inserts them on `app:seed`); once a row exists, the operator-configured
-     * DB values win. Feature bullets stay code-owned.
-     *
-     * The usage multipliers mirror the cost budgets configured on the
-     * reference deployment (Free EUR 1 / Pro EUR 15 / Team EUR 40 /
-     * Business EUR 80 per month). Never advertise absolute message, image,
-     * video, or storage quantities here — plans are budget-based, so any
-     * fixed count would be a false claim. Keep these bullets in sync with
-     * the localized paywall copy (`SubscriptionPaywallModal.vue` +
-     * `subscription.features.*` in the frontend i18n files).
-     *
-     * @var array<string, array{name: string, price: float, features: list<string>}>
-     */
-    private const PLAN_CATALOGUE = [
-        'PRO' => [
-            'name' => 'Pro',
-            'price' => 19.95,
-            'features' => [
-                '15× more usage than the free plan',
-                'Advanced AI Models',
-                'Priority Support',
-                'API Access',
-            ],
-        ],
-        'TEAM' => [
-            'name' => 'Team',
-            'price' => 49.95,
-            'features' => [
-                'Everything in Pro',
-                '40× more usage than the free plan',
-                'Team Collaboration',
-                'Custom Prompts',
-            ],
-        ],
-        'BUSINESS' => [
-            'name' => 'Business',
-            'price' => 99.95,
-            'features' => [
-                'Everything in Team',
-                '80× more usage than the free plan',
-                'White-label Widgets',
-                'Dedicated Support',
-                'SLA Guarantee',
-            ],
-        ],
-    ];
-
     public function __construct(
         private EntityManagerInterface $em,
         private UserRepository $userRepository,
-        private SubscriptionRepository $subscriptionRepository,
+        private PlanCatalogue $planCatalogue,
         private LoggerInterface $logger,
         private CacheItemPoolInterface $cache,
         private string $stripeSecretKey,
@@ -112,7 +62,7 @@ class SubscriptionController extends AbstractController
         private string $frontendUrl,
         private string $stripePaymentMethods,
         private BillingService $billingService,
-        private IapPricingService $iapPricingService,
+        private PlanAvailability $plans,
         private RateLimitService $rateLimitService,
         private ClientContextResolver $clientContextResolver,
         private PremiumFeatureGate $premiumFeatureGate,
@@ -157,7 +107,8 @@ class SubscriptionController extends AbstractController
     )]
     #[OA\Response(
         response: 200,
-        description: 'List of subscription plans',
+        description: 'The plans that can be bought on this install, lowest first. A plan without a price '
+            .'on any channel, a plan an operator deactivated, and Legacy Pro are not listed.',
         content: new OA\JsonContent(
             required: ['plans', 'stripeConfigured', 'iapConfigured'],
             properties: [
@@ -167,9 +118,14 @@ class SubscriptionController extends AbstractController
                     items: new OA\Items(
                         required: ['id', 'name', 'price', 'appPrice', 'currency', 'interval', 'features'],
                         properties: [
-                            new OA\Property(property: 'id', type: 'string', example: 'PRO'),
-                            new OA\Property(property: 'name', type: 'string', example: 'Pro'),
-                            new OA\Property(property: 'stripePriceId', type: 'string', nullable: true),
+                            new OA\Property(property: 'id', type: 'string', example: 'CORE'),
+                            new OA\Property(property: 'name', type: 'string', example: 'CORE'),
+                            new OA\Property(
+                                property: 'stripePriceId',
+                                type: 'string',
+                                nullable: true,
+                                description: 'The Stripe price of the web checkout. Null when the plan is not for sale on the web.',
+                            ),
                             new OA\Property(
                                 property: 'iapProductId',
                                 type: 'string',
@@ -179,14 +135,14 @@ class SubscriptionController extends AbstractController
                             new OA\Property(
                                 property: 'price',
                                 type: 'number',
-                                example: 19.95,
+                                example: 30,
                                 description: 'Operator-configured display price from BSUBSCRIPTIONS '
                                     .'(reference default when the plan row does not exist yet).',
                             ),
                             new OA\Property(
                                 property: 'appPrice',
                                 type: 'number',
-                                example: 24.99,
+                                example: 38.99,
                                 description: 'Price when bought in the mobile app: the configured store '
                                     .'catalogue price (IAP_STORE_PRICE_*), or web price plus '
                                     .'IAP_PRICE_MARKUP_PERCENT snapped to the nearest x.99 point when no '
@@ -215,46 +171,7 @@ class SubscriptionController extends AbstractController
     )]
     public function getPlans(): JsonResponse
     {
-        $stripePriceIds = $this->entitlement->prices();
-
-        $plans = [];
-        foreach (self::PLAN_CATALOGUE as $tier => $defaults) {
-            // Operator-configured display price/name from BSUBSCRIPTIONS wins;
-            // the code catalogue is only the fallback for installs whose plan
-            // rows don't exist yet (seeded on `app:seed`). A row deactivated by
-            // the operator hides the plan from the public catalogue entirely.
-            $subscription = $this->subscriptionRepository->findByLevelAnyState($tier);
-            if (null !== $subscription && !$subscription->isActive()) {
-                continue;
-            }
-
-            $price = null !== $subscription ? (float) $subscription->getPriceMonthly() : $defaults['price'];
-
-            $plans[] = [
-                'id' => $tier,
-                'name' => null !== $subscription ? $subscription->getName() : $defaults['name'],
-                'stripePriceId' => $this->billingService->isEnabled() ? $stripePriceIds[$tier] : null,
-                // MOBILE-APP SEAM (Epic 5.5): the store product the app buys for this tier.
-                'iapProductId' => $this->iapPricingService->productIdForTier($tier),
-                'price' => $price,
-                // MOBILE-APP SEAM: in-app price = ASC/Play catalogue price
-                // (or markup snap as fallback). Shown ONLY by the native app
-                // (store price wins once its catalogue is loaded); the web
-                // always shows `price`.
-                'appPrice' => $this->iapPricingService->appPriceForTier($tier, $price),
-                'currency' => null !== $subscription ? $subscription->getCurrency() : 'EUR',
-                'interval' => 'month',
-                'features' => $defaults['features'],
-            ];
-        }
-
-        return $this->json([
-            'plans' => $plans,
-            'stripeConfigured' => $this->billingService->isEnabled(),
-            // MOBILE-APP SEAM (Epic 5.5): lets the app decide whether native IAP
-            // is actually set up for this server before offering a purchase.
-            'iapConfigured' => $this->iapPricingService->isConfigured(),
-        ]);
+        return $this->json($this->planCatalogue->response());
     }
 
     /**
@@ -344,7 +261,7 @@ class SubscriptionController extends AbstractController
         $data = json_decode($request->getContent(), true);
         $planId = $data['planId'] ?? null;
 
-        $priceId = is_string($planId) ? ($this->entitlement->prices()[$planId] ?? null) : null;
+        $priceId = is_string($planId) ? $this->plans->checkoutPrice($planId) : null;
 
         if (!$priceId) {
             return $this->json(['error' => 'Invalid plan'], Response::HTTP_BAD_REQUEST);

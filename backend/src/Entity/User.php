@@ -75,7 +75,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     private array $paymentDetails = [];
 
     // Subscription wird via BUSERLEVEL + BPAYMENTDETAILS JSON gesteuert
-    // BUSERLEVEL: NEW, PRO, TEAM, BUSINESS, ADMIN
+    // BUSERLEVEL: a level of AccountLevel (NEW, EDU, CORE, PRO, LPRO, TEAM, BUSINESS, ADMIN) or ANONYMOUS
     // BPAYMENTDETAILS: {stripe_customer_id?, subscription?: {stripe_subscription_id, status, subscription_start, subscription_end, plan, cancel_at_period_end?, cancel_at?}}
 
     public function getId(): ?int

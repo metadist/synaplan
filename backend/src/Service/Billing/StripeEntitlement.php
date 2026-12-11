@@ -38,33 +38,36 @@ final readonly class StripeEntitlement
     public function __construct(
         private SignupAnomalyAlert $anomalyAlert,
         private LoggerInterface $logger,
-        private string $stripePricePro,
-        private string $stripePriceTeam,
-        private string $stripePriceBusiness,
+        private StripePriceMap $priceMap,
         private LevelGrantService $levelGrants,
     ) {
     }
 
-    /** @return array<string, string> level ⇒ Stripe price id */
+    /** @return array<string, string> level ⇒ Stripe price id, for every level that has a price */
     public function prices(): array
     {
-        return [
-            'PRO' => $this->stripePricePro,
-            'TEAM' => $this->stripePriceTeam,
-            'BUSINESS' => $this->stripePriceBusiness,
-        ];
+        return $this->priceMap->all();
     }
 
+    /**
+     * The level a Stripe price pays for: the level of the one slot that
+     * holds it. The price of the Pro plan of before the seats sits in the
+     * LPRO slot and gives Legacy Pro. A price in no slot gives the free
+     * level, and so does a price in two slots, because either level would
+     * be a guess.
+     */
     public function levelForPrice(?string $priceId): string
     {
-        if (null === $priceId || '' === $priceId) {
-            return self::LEVEL_FREE;
+        $level = $this->priceMap->levelOf($priceId);
+        if (null !== $level) {
+            return $level;
         }
 
-        foreach ($this->prices() as $level => $configuredPrice) {
-            if ('' !== $configuredPrice && $configuredPrice === $priceId) {
-                return $level;
-            }
+        $slots = $this->priceMap->shared()[(string) $priceId] ?? [];
+        if ([] !== $slots) {
+            $this->logger->critical('Stripe price id is configured for two levels; no level is granted until the slots are fixed', [
+                'slots' => array_map(StripePriceMap::envName(...), $slots),
+            ]);
         }
 
         return self::LEVEL_FREE;

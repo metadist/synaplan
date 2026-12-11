@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Billing\PayFirst;
 
+use App\Model\AccountLevel;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\MailerInterface;
@@ -44,7 +45,7 @@ final readonly class PaidAccountMailer
 
     private function send(string $to, string $kind, string $plan, string $url, string $locale): void
     {
-        $planName = ucfirst(strtolower($plan));
+        $planName = AccountLevel::displayName($plan);
         $t = fn (string $key): string => $this->translator->trans('email.paid_account.'.$key, ['%plan%' => $planName], 'emails', $locale);
         $from = '' !== trim((string) $this->senderEmail) ? trim((string) $this->senderEmail) : 'noreply@synaplan.com';
         $name = '' !== trim((string) $this->senderName) ? trim((string) $this->senderName) : 'Synaplan';

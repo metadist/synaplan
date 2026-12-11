@@ -12,6 +12,7 @@ use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Chat\Loop\ChatRunCostLimit;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
@@ -81,7 +82,7 @@ final class ChatRunShareTest extends TestCase
             $config,
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_test_pro'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_test_pro'])), $this->createStub(ConfigRepository::class)),
             $this->createStub(CostCalculationService::class),
             $this->costBudgetCalculator($subscriptions, $topups, 0.0, $reloads, new MockClock(new \DateTimeImmutable('@'.self::NOW))),
         );

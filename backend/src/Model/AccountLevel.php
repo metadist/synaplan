@@ -35,16 +35,25 @@ final class AccountLevel
     public const ANONYMOUS = 'ANONYMOUS';
 
     /**
+     * The Pro plan sold before the seats, shown as "Legacy Pro". The people
+     * who hold it keep it; nobody can buy it again.
+     */
+    public const LEGACY_PRO = 'LPRO';
+
+    /**
      * The rank of each level, lowest first.
      *
      * @var array<string, int>
      */
     public const RANK = [
         'NEW' => 0,
-        'PRO' => 1,
-        'TEAM' => 2,
-        'BUSINESS' => 3,
-        'ADMIN' => 4,
+        'EDU' => 1,
+        'CORE' => 2,
+        'PRO' => 3,
+        'LPRO' => 4,
+        'TEAM' => 5,
+        'BUSINESS' => 6,
+        'ADMIN' => 7,
     ];
 
     /**
@@ -52,15 +61,17 @@ final class AccountLevel
      *
      * @var list<string>
      */
-    public const CODES = ['NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'];
+    public const CODES = ['NEW', 'EDU', 'CORE', 'PRO', 'LPRO', 'TEAM', 'BUSINESS', 'ADMIN'];
 
     /**
      * The levels between NEW and ADMIN, lowest first. A subscription, a
      * store purchase, a sign-up code or an administrator gives one of them.
+     * The seats are EDU, CORE and PRO. Legacy Pro ranks above PRO, so an
+     * account that holds both keeps what it had.
      *
      * @var list<string>
      */
-    public const PAID = ['PRO', 'TEAM', 'BUSINESS'];
+    public const PAID = ['EDU', 'CORE', 'PRO', 'LPRO', 'TEAM', 'BUSINESS'];
 
     /**
      * What an administrator, an integration, a sign-up code or a group
@@ -71,12 +82,22 @@ final class AccountLevel
     public const ASSIGNABLE = [self::FREE, ...self::PAID];
 
     /**
-     * The levels a new checkout may buy. Whether a plan is offered on this
-     * install is decided by {@see \App\Service\Billing\PlanAvailability}.
+     * The levels a new checkout may buy: every paid level but Legacy Pro.
+     * Whether a plan is offered on this install is decided by
+     * {@see \App\Service\Billing\PlanAvailability}.
      *
      * @var list<string>
      */
-    public const SELLABLE = self::PAID;
+    public const SELLABLE = ['EDU', 'CORE', 'PRO', 'TEAM', 'BUSINESS'];
+
+    /**
+     * What a new sign-up code may promise: NEW and the levels that are
+     * sold. A code written before the seats may still hold Legacy Pro, and
+     * it is honoured.
+     *
+     * @var list<string>
+     */
+    public const FOR_NEW_CODES = [self::FREE, ...self::SELLABLE];
 
     /**
      * Every level above NEW, lowest first. A grant carries one of these, and
@@ -101,7 +122,10 @@ final class AccountLevel
      */
     private const NAMES = [
         'NEW' => 'New',
-        'PRO' => 'Pro',
+        'EDU' => 'EDU',
+        'CORE' => 'CORE',
+        'PRO' => 'PRO',
+        'LPRO' => 'Legacy Pro',
         'TEAM' => 'Team',
         'BUSINESS' => 'Business',
         'ADMIN' => 'Admin',

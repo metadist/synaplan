@@ -35,6 +35,7 @@ use App\Module\Sidecar\TikaModule;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Chat\ChatArtifactsConfig;
 use App\Service\Compute\ComputeConfig;
 use App\Service\Feature\FeatureFlagEnv;
@@ -87,7 +88,7 @@ trait BuildsAllModules
             new HiggsfieldModule($higgsfield),
             new GoogleAiModule($keyStore),
             new TheHiveModule($keyStore),
-            new StripeBillingModule(new BillingService('', ''), '', '', ''),
+            new StripeBillingModule(new BillingService('', new StripePriceMap([])), new StripePriceMap([]), '', ''),
             new MobileIapModule(
                 new IapPricingService(),
                 $this->createStub(AppleReceiptVerifierInterface::class),

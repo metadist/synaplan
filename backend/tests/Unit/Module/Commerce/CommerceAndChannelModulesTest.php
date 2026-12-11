@@ -8,6 +8,7 @@ use App\Module\Channel\WhatsappModule;
 use App\Module\Commerce\MobileIapModule;
 use App\Module\Commerce\StripeBillingModule;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Iap\AppleReceiptVerifierInterface;
 use App\Service\Iap\GooglePlayVerifierInterface;
 use App\Service\Iap\IapPricingService;
@@ -22,16 +23,25 @@ final class CommerceAndChannelModulesTest extends TestCase
         $this->assertFalse($module->isConfigured());
         $status = $module->status();
         $this->assertSame('absent', $status->state());
-        $this->assertSame(['STRIPE_SECRET_KEY', 'STRIPE_PRICE_PRO', 'STRIPE_WEBHOOK_SECRET'], $status->details['missing']);
-        $this->assertSame('Missing: STRIPE_SECRET_KEY, STRIPE_PRICE_PRO, STRIPE_WEBHOOK_SECRET', $status->message);
+        $this->assertSame(['STRIPE_SECRET_KEY', 'STRIPE_PRICE_<LEVEL>', 'STRIPE_WEBHOOK_SECRET'], $status->details['missing']);
+        $this->assertSame('Missing: STRIPE_SECRET_KEY, STRIPE_PRICE_<LEVEL>, STRIPE_WEBHOOK_SECRET', $status->message);
     }
 
     public function testStripePlaceholdersAreNotConfigured(): void
     {
-        $module = $this->stripe(secret: 'sk_test_your_key_here', pricePro: 'price_xxx', webhook: 'whsec_x');
+        $module = $this->stripe(secret: 'sk_test_your_key_here', pricePro: 'price_1Real', webhook: 'whsec_x');
 
         $this->assertFalse($module->isConfigured(), 'mirrors BillingService::isEnabled()');
         $this->assertSame('Stripe keys are placeholders', $module->status()->message);
+    }
+
+    public function testAPlaceholderInAPriceSlotIsAMissingPrice(): void
+    {
+        $module = $this->stripe(secret: 'sk_live_abc', pricePro: 'price_xxx', webhook: 'whsec_real');
+
+        $this->assertFalse($module->isConfigured());
+        $this->assertSame(['STRIPE_PRICE_<LEVEL>'], $module->status()->details['missing']);
+        $this->assertSame('Missing: STRIPE_PRICE_<LEVEL>', $module->status()->message);
     }
 
     public function testStripeConfiguredButWebhookMissingIsNeedsSetup(): void
@@ -73,7 +83,7 @@ final class CommerceAndChannelModulesTest extends TestCase
         $this->assertTrue($verified->isConfigured());
         $status = $verified->status();
         $this->assertSame('available', $status->state());
-        $this->assertSame(['PRO'], $status->details['products']);
+        $this->assertSame(['LPRO'], $status->details['products'], 'the store product of the old Pro grants Legacy Pro');
         $this->assertTrue($status->details['apple_verifier']);
         $this->assertFalse($status->details['google_verifier']);
 
@@ -130,7 +140,9 @@ final class CommerceAndChannelModulesTest extends TestCase
 
     private function stripe(string $secret, string $pricePro, string $webhook): StripeBillingModule
     {
-        return new StripeBillingModule(new BillingService($secret, $pricePro), $secret, $pricePro, $webhook);
+        $prices = new StripePriceMap(['PRO' => $pricePro]);
+
+        return new StripeBillingModule(new BillingService($secret, $prices), $prices, $secret, $webhook);
     }
 
     private function apple(bool $configured): AppleReceiptVerifierInterface

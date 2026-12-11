@@ -11,6 +11,7 @@ use App\Service\Billing\BillingService;
 use App\Service\Billing\BillingSetting;
 use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -82,7 +83,7 @@ final class MarkupFromEnvTest extends TestCase
             $configRepository,
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_test_pro'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_test_pro'])), $this->createStub(ConfigRepository::class)),
             $this->createStub(CostCalculationService::class),
             $this->createStub(CostBudgetCalculator::class),
         );

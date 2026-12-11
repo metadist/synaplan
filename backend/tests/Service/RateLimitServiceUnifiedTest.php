@@ -7,6 +7,7 @@ use App\Repository\ConfigRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use Doctrine\DBAL\Connection;
@@ -42,7 +43,7 @@ class RateLimitServiceUnifiedTest extends TestCase
             return $this->configMap[$group] ?? [];
         });
 
-        $billingService = new BillingService('sk_test_valid_key', 'price_1RealProId');
+        $billingService = new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId']));
         $costCalculationService = $this->createMock(CostCalculationService::class);
         $costCalculationService->method('calculateCost')->willReturn(
             new \App\DTO\CostResult(
@@ -225,7 +226,7 @@ class RateLimitServiceUnifiedTest extends TestCase
             $this->configRepository,
             $this->em,
             $this->logger,
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId'])), $this->createStub(ConfigRepository::class)),
             $costCalculationService,
             $this->createStub(CostBudgetCalculator::class),
         );
@@ -295,7 +296,7 @@ class RateLimitServiceUnifiedTest extends TestCase
             $this->configRepository,
             $this->em,
             $this->logger,
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId'])), $this->createStub(ConfigRepository::class)),
             $costCalculationService,
             $this->createStub(CostBudgetCalculator::class),
         );

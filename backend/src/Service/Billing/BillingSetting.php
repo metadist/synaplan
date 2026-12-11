@@ -75,7 +75,7 @@ enum BillingSetting: string
     {
         return match ($this) {
             // Must equal RateLimitService::DEFAULT_MARKUP_PERCENT; MarkupFromEnvTest keeps the two together.
-            self::MARKUP_PERCENT => '10',
+            self::MARKUP_PERCENT => '2.5',
             self::PAY_FIRST => 'false',
             self::AUTO_RELOAD => 'false',
             self::RELOAD_TRIGGER_EUR => '1.00',

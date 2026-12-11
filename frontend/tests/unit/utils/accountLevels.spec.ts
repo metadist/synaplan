@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   AdminSignupCode,
+  createAdminSignupCode_Body,
   LevelChangeNotice,
   startPayFirstCheckout_Body,
 } from '@/generated/api-schemas'
@@ -17,6 +18,7 @@ import {
   isTopLevel,
   LEVEL_ORDER,
   levelBadgeClass,
+  NEW_CODE_LEVELS,
   PAID_LEVELS,
   planRank,
   SELLABLE_LEVELS,
@@ -79,6 +81,13 @@ describe('accountLevels', () => {
     expect(SELLABLE_LEVELS).toBe(startPayFirstCheckout_Body.shape.plan.options)
   })
 
+  it('reads the levels of a new sign-up code from the create request, without Legacy Pro', () => {
+    expect(NEW_CODE_LEVELS).toBe(createAdminSignupCode_Body.shape.level.options)
+    expect(NEW_CODE_LEVELS).toEqual(['NEW', ...SELLABLE_LEVELS])
+    expect(NEW_CODE_LEVELS).not.toContain('LPRO')
+    expect(ASSIGNABLE_LEVELS).toContain('LPRO')
+  })
+
   it('takes the paid levels from between the free level and ADMIN', () => {
     expect(PAID_LEVELS).toEqual(LEVEL_ORDER.slice(1, -1))
     expect(PAID_LEVELS).not.toContain('NEW')
@@ -92,9 +101,12 @@ describe('accountLevels', () => {
     }
   })
 
-  it.each(['PRO', 'TEAM', 'BUSINESS'])('counts %s as a paid level', (level) => {
-    expect(isPaidLevel(level)).toBe(true)
-  })
+  it.each(['EDU', 'CORE', 'PRO', 'LPRO', 'TEAM', 'BUSINESS'])(
+    'counts %s as a paid level',
+    (level) => {
+      expect(isPaidLevel(level)).toBe(true)
+    }
+  )
 
   it.each(['NEW', 'ADMIN', 'ANONYMOUS', 'GOLD', 'pro', '', null, undefined])(
     'does not count %s as a paid level',
@@ -105,8 +117,11 @@ describe('accountLevels', () => {
 
   it('ranks the levels in their order and a code that is no level below all of them', () => {
     expect(planRank('NEW')).toBe(0)
-    expect(planRank('NEW')).toBeLessThan(planRank('PRO'))
-    expect(planRank('PRO')).toBeLessThan(planRank('TEAM'))
+    expect(planRank('NEW')).toBeLessThan(planRank('EDU'))
+    expect(planRank('EDU')).toBeLessThan(planRank('CORE'))
+    expect(planRank('CORE')).toBeLessThan(planRank('PRO'))
+    expect(planRank('PRO')).toBeLessThan(planRank('LPRO'))
+    expect(planRank('LPRO')).toBeLessThan(planRank('TEAM'))
     expect(planRank('TEAM')).toBeLessThan(planRank('BUSINESS'))
     expect(planRank('BUSINESS')).toBeLessThan(planRank('ADMIN'))
     expect(planRank('GOLD')).toBe(-1)
@@ -129,8 +144,15 @@ describe('accountLevels', () => {
     expect(isAtLeastLevel('GOLD', 'GOLD')).toBe(false)
   })
 
-  it('sells the paid levels and nothing else', () => {
-    expect(['PRO', 'TEAM', 'BUSINESS'].map(isSellableLevel)).toEqual([true, true, true])
+  it('sells the seats, Team and Business, and never Legacy Pro', () => {
+    expect(['EDU', 'CORE', 'PRO', 'TEAM', 'BUSINESS'].map(isSellableLevel)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ])
+    expect(isSellableLevel('LPRO')).toBe(false)
     expect(['NEW', 'ADMIN', 'GOLD', '', null, undefined].map(isSellableLevel)).toEqual([
       false,
       false,
@@ -142,12 +164,9 @@ describe('accountLevels', () => {
   })
 
   it('says which levels already have what a plan gives', () => {
-    expect(['PRO', 'TEAM', 'BUSINESS', 'ADMIN'].map(hasPaidOrAdminLevel)).toEqual([
-      true,
-      true,
-      true,
-      true,
-    ])
+    expect(
+      ['EDU', 'CORE', 'PRO', 'LPRO', 'TEAM', 'BUSINESS', 'ADMIN'].map(hasPaidOrAdminLevel)
+    ).toEqual([true, true, true, true, true, true, true])
     expect(['NEW', 'ANONYMOUS', 'GOLD', '', null, undefined].map(hasPaidOrAdminLevel)).toEqual([
       false,
       false,
@@ -160,24 +179,79 @@ describe('accountLevels', () => {
 
   it('leaves no upgrade for the highest paid level and for ADMIN', () => {
     expect(['BUSINESS', 'ADMIN'].map(isTopLevel)).toEqual([true, true])
-    expect(['NEW', 'PRO', 'TEAM', 'GOLD', null, undefined].map(isTopLevel)).toEqual([
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-    ])
+    expect(
+      ['NEW', 'EDU', 'CORE', 'PRO', 'LPRO', 'TEAM', 'GOLD', null, undefined].map(isTopLevel)
+    ).toEqual([false, false, false, false, false, false, false, false, false])
   })
 
   it('gives each level its badge and a code that is no level the badge of the free one', () => {
     expect(levelBadgeClass('NEW')).toBe('badge-level badge-new')
+    expect(levelBadgeClass('EDU')).toBe('badge-level badge-edu')
+    expect(levelBadgeClass('CORE')).toBe('badge-level badge-core')
     expect(levelBadgeClass('PRO')).toBe('badge-level badge-pro')
+    expect(levelBadgeClass('LPRO')).toBe('badge-level badge-lpro')
     expect(levelBadgeClass('TEAM')).toBe('badge-level badge-team')
     expect(levelBadgeClass('BUSINESS')).toBe('badge-level badge-business')
     expect(levelBadgeClass('ADMIN')).toBe('badge-level badge-admin')
     expect(levelBadgeClass('GOLD')).toBe('badge-level badge-new')
     expect(levelBadgeClass('ANONYMOUS')).toBe('badge-level badge-new')
+  })
+})
+
+describe('what every level needs outside the level module', () => {
+  const LOCALES = ['en', 'de', 'es', 'fr', 'tr']
+
+  /** One namespace file of a locale, parsed. */
+  function messages(locale: string, file: string): Record<string, never> {
+    return JSON.parse(readFileSync(join(SRC, 'i18n/locales', locale, file), 'utf8'))
+  }
+
+  it('has a badge rule for every level and plan tokens in both themes for every paid level', () => {
+    const css = readFileSync(join(SRC, 'style.css'), 'utf8')
+    for (const level of LEVEL_ORDER) {
+      const badge = levelBadgeClass(level).split(' ')[1]
+      expect(badge, level).toBe(`badge-${level.toLowerCase()}`)
+      expect(css, badge).toContain(`.${badge} {`)
+    }
+    // Each token is written once for the light theme and once for the dark one.
+    for (const level of PAID_LEVELS) {
+      for (const part of ['accent', 'soft', 'ink']) {
+        const token = `--plan-${level.toLowerCase()}-${part}:`
+        expect(css.split(token).length - 1, token).toBe(2)
+      }
+    }
+  })
+
+  it.each(LOCALES)('names every level in %s, wherever a level is named', (locale) => {
+    const admin = messages(locale, 'admin.json').admin as Record<string, never>
+    const settings = messages(locale, 'settings.json') as Record<string, never>
+    const missing: string[] = []
+    // A level without a name would be shown as a key path or as its bare code.
+    for (const level of LEVEL_ORDER) {
+      if (!admin['users']['levelName'][level]) missing.push(`admin.users.levelName.${level}`)
+    }
+    for (const level of ASSIGNABLE_LEVELS) {
+      if (!admin['signupCodes']['levels'][level]) missing.push(`admin.signupCodes.levels.${level}`)
+    }
+    for (const level of PAID_LEVELS) {
+      const key = level.toLowerCase()
+      if (!settings['subscription']['plans'][key]) missing.push(`subscription.plans.${key}`)
+      if (!settings['paywall']['plans'][key]?.['tagline']) {
+        missing.push(`paywall.plans.${key}.tagline`)
+      }
+    }
+
+    expect(missing).toEqual([])
+  })
+
+  it('calls Legacy Pro by its name in every locale, never by its code', () => {
+    for (const locale of LOCALES) {
+      const admin = messages(locale, 'admin.json').admin as Record<string, never>
+      const settings = messages(locale, 'settings.json') as Record<string, never>
+      expect(admin['users']['levelName']['LPRO'], locale).toBe('Legacy Pro')
+      expect(admin['signupCodes']['levels']['LPRO'], locale).toBe('Legacy Pro')
+      expect(settings['subscription']['plans']['lpro'], locale).toBe('Legacy Pro')
+    }
   })
 })
 

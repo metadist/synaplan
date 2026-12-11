@@ -12,6 +12,7 @@ use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use App\Tests\Support\CostBudgetDoubles;
@@ -81,20 +82,20 @@ final class CostBudgetCallersUnchangedTest extends TestCase
 
     public function testAnAccountWithoutCreditGetsTheFiguresItGotBefore(): void
     {
-        // Raw 50 at the default markup of 10 % is 55 charged; 10 included plus a top-up of 100.
+        // Raw 50 at the default markup of 2.5 % is 51.25 charged; 10 included plus a top-up of 100.
         $answer = $this->service(10.0, 50.0, 100.0, null)->checkCostBudget(new User());
 
         self::assertSame(
             [
-                'used_cost' => '55.00',
+                'used_cost' => '51.25',
                 'raw_cost' => '50.00',
-                'markup_percent' => 10.0,
+                'markup_percent' => 2.5,
                 'base_budget' => '10.00',
                 'topups' => '100.00',
                 'allowed' => true,
                 'budget' => '110.00',
-                'remaining' => '55.00',
-                'percent' => 50.0,
+                'remaining' => '58.75',
+                'percent' => 46.6,
             ],
             array_intersect_key($answer, array_flip(['allowed', 'used_cost', 'raw_cost', 'markup_percent', 'base_budget', 'topups', 'budget', 'remaining', 'percent'])),
         );
@@ -112,7 +113,7 @@ final class CostBudgetCallersUnchangedTest extends TestCase
         self::assertSame('0.00', $answer['budget']);
         self::assertSame('0.00', $answer['remaining']);
         self::assertSame(0.0, $answer['percent']);
-        self::assertSame('5.50', $answer['used_cost']);
+        self::assertSame('5.13', $answer['used_cost']);
         self::assertNull($answer['reload']);
     }
 
@@ -150,7 +151,7 @@ final class CostBudgetCallersUnchangedTest extends TestCase
             $this->createStub(ConfigRepository::class),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_test_pro'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_test_pro'])), $this->createStub(ConfigRepository::class)),
             $this->createStub(CostCalculationService::class),
             $this->costBudgetCalculator($subscriptions, $topupRows, $rawCost, $reloads, new MockClock(new \DateTimeImmutable('@'.self::NOW))),
         );
