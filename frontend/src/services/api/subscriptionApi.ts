@@ -171,11 +171,20 @@ export const subscriptionApi = {
     })
   },
 
-  /** Charge the open reload once more, or learn that it was paid in the meantime. */
-  async retryReload(): Promise<ReloadCharge> {
+  /**
+   * Ask how a reload stands, and charge it once more while it is open.
+   * `amountEur` is the amount of that reload as the person saw it; the
+   * server refuses the call when the open reload charges another amount.
+   * `reloadId` names the reload the dialog started, so the answer is about
+   * that one also after it was paid: then nothing is charged.
+   */
+  async retryReload(amountEur: number, reloadId: number | null): Promise<ReloadCharge> {
     return httpClient('/api/v1/subscription/reload/retry', {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify({
+        amount_eur: amountEur,
+        ...(reloadId === null ? {} : { reload_id: reloadId }),
+      }),
       schema: PostSubscriptionReloadRetryResponseSchema,
     })
   },

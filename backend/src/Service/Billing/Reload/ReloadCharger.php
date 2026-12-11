@@ -119,25 +119,44 @@ final readonly class ReloadCharger
     }
 
     /**
-     * Charges the open reload of $user once more, with the payment method
-     * that is saved now. A reload whose invoice was paid in the meantime is
-     * credited. One that another request is still making is left alone and
-     * reported as pending. One whose invoice nobody can pay any more, or
-     * that Stripe does not know any more, is given up, as it was read here:
-     * when it moved in the meantime, it stays. So every open reload has an
-     * end this call can reach.
+     * Charges an open reload of $user once more, with the payment method
+     * that is saved now, and answers how the reload stands.
      *
-     * @throws ReloadRefused when the account may not reload, has no open reload, or Stripe did not answer
+     * The app names the reload it started. When that one is closed by now,
+     * the answer says how: paid, whoever booked the payment, or given up.
+     * Nothing is charged then, so a person who paid is never charged again
+     * by the click that asks. Without an id the open reload is meant.
+     *
+     * An open reload is charged the amount it was started with, and the
+     * caller has to name that amount: the person saw it on the button. A
+     * reload whose invoice was paid in the meantime is credited. One that
+     * another request is still making is left alone and reported as
+     * pending. One whose invoice nobody can pay any more, or that Stripe
+     * does not know any more, is given up, as it was read here: when it
+     * moved in the meantime, it stays. So every open reload has an end
+     * this call can reach.
+     *
+     * @param int      $confirmedEur the amount the person saw on the button
+     * @param int|null $reloadId     the reload the app asks about; null for the open one
+     *
+     * @throws ReloadRefused when the account may not reload, has no such reload, another amount is open, or Stripe did not answer
      */
-    public function retry(User $user): ReloadOutcome
+    public function retry(User $user, int $confirmedEur, ?int $reloadId = null): ReloadOutcome
     {
         $this->admission->assertMayReload($user);
-        $open = $this->reloads->openFor((int) $user->getId());
-        if (null === $open) {
+        $open = null === $reloadId ? $this->reloads->openFor((int) $user->getId()) : $this->reloads->byId($reloadId);
+        if (null === $open || $open->getUserId() !== (int) $user->getId()) {
             throw ReloadRefused::nothingOpen();
         }
         $reloadId = (int) $open->getId();
-        $amount = (int) round((float) $open->getAmount());
+        if (!$open->isOpen()) {
+            // A paid row holds its credit, not the amount it was started with.
+            return $this->outcome($reloadId, ReloadStatus::Paid === $open->getStatus() ? $confirmedEur : self::wholeEuros($open));
+        }
+        $amount = self::wholeEuros($open);
+        if ($confirmedEur !== $amount) {
+            throw ReloadRefused::amountOfTheOpenReload($amount);
+        }
         if ($this->isBeingMade($open)) {
             return $this->outcome($reloadId, $amount);
         }
@@ -424,6 +443,12 @@ final readonly class ReloadCharger
     private function keyOf(User $user, int $reloadId): string
     {
         return sprintf('reload-%d-%d', (int) $user->getId(), $reloadId);
+    }
+
+    /** The amount an open or given-up reload was started with, in whole euros. */
+    private static function wholeEuros(BillingReload $reload): int
+    {
+        return (int) round((float) $reload->getAmount());
     }
 
     private function outcome(int $reloadId, int $amount): ReloadOutcome

@@ -193,12 +193,7 @@ final class ReloadController extends AbstractController
     #[OA\Response(response: 503, description: 'STRIPE_NOT_CONFIGURED: billing is not set up on this install')]
     public function now(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        try {
-            $data = json_decode($request->getContent(), true, 4, \JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            $data = null;
-        }
-        $amount = \is_array($data) ? ($data['amount_eur'] ?? null) : null;
+        $amount = $this->body($request)['amount_eur'] ?? null;
         if ($user instanceof User && !\is_int($amount)) {
             return $this->json(['error' => 'Send a JSON object with amount_eur, the whole euros shown to the person'], Response::HTTP_BAD_REQUEST);
         }
@@ -206,29 +201,46 @@ final class ReloadController extends AbstractController
         return $this->charge($request, $user, fn (User $person): ReloadOutcome => $this->charger->now($person, (int) $amount));
     }
 
+    /**
+     * Asks how a reload stands and charges it once more when it is still
+     * open. The body repeats the amount the person saw on the button, and
+     * names the reload the app started.
+     */
     #[Route('/retry', name: 'subscription_reload_retry', methods: ['POST'])]
     #[OA\Post(
         path: '/api/v1/subscription/reload/retry',
-        summary: 'Charge the open reload once more',
-        description: 'Pays the invoice of the open reload with the payment method that is saved now, once. A reload whose invoice was paid in the meantime is credited; one whose invoice was voided is given up (state none). A reload that another request is still making is left alone and reported as pending. Nothing is retried without this call. An API key cannot call it.',
+        summary: 'Ask how a reload stands, and charge it once more while it is open',
+        description: 'With reload_id the answer is about that reload of the account: paid, whoever booked the payment, or given up (state none), and nothing is charged for a reload that is closed. An open reload is charged once with the payment method that is saved now, for the amount it was started with, which amount_eur has to confirm. A reload whose invoice was paid in the meantime is credited; one whose invoice was voided is given up (state none). A reload that another request is still making is left alone and reported as pending. Nothing is retried without this call. An API key cannot call it.',
         security: [['Bearer' => []]],
         tags: ['Subscription']
+    )]
+    #[OA\RequestBody(
+        required: true,
+        content: new OA\JsonContent(
+            required: ['amount_eur'],
+            properties: [
+                new OA\Property(property: 'amount_eur', type: 'integer', example: 10, description: 'The amount shown to the person: reload_amount_eur of GET /api/v1/subscription/reload, or amount_eur of the last answer to reload/now or reload/retry. Refused when the open reload charges another amount'),
+                new OA\Property(property: 'reload_id', type: 'integer', format: 'int64', example: 4711, description: 'The reload the app asks about: reload_id of GET /api/v1/subscription/reload or of the last answer. Left out, the open reload of the account is meant'),
+            ],
+            type: 'object'
+        )
     )]
     #[OA\Response(
         response: 200,
         description: 'Where the reload stands after this attempt',
         content: new OA\JsonContent(ref: new Model(type: ReloadChargeView::class))
     )]
+    #[OA\Response(response: 400, description: 'The body is not a JSON object with amount_eur as a whole number, or reload_id is not one')]
     #[OA\Response(response: 401, description: 'Authentication required')]
     #[OA\Response(response: 403, description: 'Called with an API key, or from inside the mobile app (NATIVE_CHANNEL_REQUIRES_IAP)')]
     #[OA\Response(
         response: 409,
-        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account. NO_OPEN_RELOAD: there is no reload to retry',
+        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account. NO_OPEN_RELOAD: the account has no reload to ask about: none is open, or reload_id names none of its reloads. RELOAD_AMOUNT_CHANGED: the open reload charges another amount than amount_eur',
         content: new OA\JsonContent(
             required: ['error', 'code'],
             properties: [
-                new OA\Property(property: 'error', type: 'string', example: 'There is no open reload to retry.'),
-                new OA\Property(property: 'code', type: 'string', enum: ['PAYER_NOT_STRIPE', 'NO_OPEN_RELOAD'], example: 'NO_OPEN_RELOAD'),
+                new OA\Property(property: 'error', type: 'string', example: 'There is no reload to ask about.'),
+                new OA\Property(property: 'code', type: 'string', enum: ['PAYER_NOT_STRIPE', 'NO_OPEN_RELOAD', 'RELOAD_AMOUNT_CHANGED'], example: 'NO_OPEN_RELOAD'),
             ],
             type: 'object'
         )
@@ -237,7 +249,31 @@ final class ReloadController extends AbstractController
     #[OA\Response(response: 503, description: 'STRIPE_NOT_CONFIGURED: billing is not set up on this install')]
     public function retry(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        return $this->charge($request, $user, fn (User $person): ReloadOutcome => $this->charger->retry($person));
+        $body = $this->body($request);
+        $amount = $body['amount_eur'] ?? null;
+        $reloadId = $body['reload_id'] ?? null;
+        if ($user instanceof User && (!\is_int($amount) || (null !== $reloadId && !\is_int($reloadId)))) {
+            return $this->json(['error' => 'Send a JSON object with amount_eur, the whole euros shown to the person, and reload_id, the reload the question is about'], Response::HTTP_BAD_REQUEST);
+        }
+
+        return $this->charge($request, $user, fn (User $person): ReloadOutcome => $this->charger->retry($person, (int) $amount, \is_int($reloadId) ? $reloadId : null));
+    }
+
+    /**
+     * The JSON object a charging call was sent, or an empty array when the
+     * body is none.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function body(Request $request): array
+    {
+        try {
+            $data = json_decode($request->getContent(), true, 4, \JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return [];
+        }
+
+        return \is_array($data) ? $data : [];
     }
 
     /**

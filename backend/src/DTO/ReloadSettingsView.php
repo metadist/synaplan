@@ -15,13 +15,15 @@ use OpenApi\Attributes as OA;
  */
 #[OA\Schema(
     schema: 'ReloadSettingsView',
-    required: ['amount_eur', 'auto', 'consent_at', 'consent_source', 'state', 'last_error_code', 'hosted_invoice_url', 'payment_method', 'reloads_this_period', 'cap', 'auto_available', 'payer', 'replaces_topup', 'limits'],
+    required: ['amount_eur', 'auto', 'consent_at', 'consent_source', 'state', 'reload_id', 'reload_amount_eur', 'last_error_code', 'hosted_invoice_url', 'payment_method', 'reloads_this_period', 'cap', 'auto_available', 'payer', 'replaces_topup', 'limits'],
     properties: [
         new OA\Property(property: 'amount_eur', type: 'integer', example: 10, description: 'Credit one reload buys. The amount the person chose, moved into the limits; the default of the plan until they choose'),
         new OA\Property(property: 'auto', type: 'boolean', example: false, description: 'Whether the budget may be reloaded without a click. True only with a consent given under the Stripe subscription that runs now, and a chosen amount that is not under limits.min_eur'),
         new OA\Property(property: 'consent_at', type: 'integer', format: 'int64', nullable: true, example: 1796990400, description: 'When the person agreed to automatic reloads (Unix time); null when no consent counts for the subscription that runs now'),
         new OA\Property(property: 'consent_source', type: 'string', nullable: true, enum: ['checkout', 'plan_page'], example: 'plan_page', description: 'Where they agreed'),
         new OA\Property(property: 'state', type: 'string', enum: ['none', 'pending', 'failed', 'action_required'], example: 'none', description: 'The state of the reload that is in flight'),
+        new OA\Property(property: 'reload_id', type: 'integer', format: 'int64', nullable: true, example: null, description: 'The reload that is in flight; null when none is. Send it with reload/retry'),
+        new OA\Property(property: 'reload_amount_eur', type: 'integer', nullable: true, example: null, description: 'What the reload in flight charges, in whole euros. It was fixed when that reload was started, so it can differ from amount_eur. A retry charges this amount and has to confirm it'),
         new OA\Property(property: 'last_error_code', type: 'string', nullable: true, example: null, description: 'Why the open reload failed'),
         new OA\Property(property: 'hosted_invoice_url', type: 'string', nullable: true, example: null, description: 'Where the person pays the open reload themselves'),
         new OA\Property(

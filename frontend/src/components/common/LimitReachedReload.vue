@@ -12,14 +12,14 @@
       class="text-sm txt-secondary text-center"
       data-testid="reload-action-required"
     >
-      {{ $t('limitReached.reload.actionRequired') }}
+      {{ $t('limitReached.reload.actionRequired', { amount: openAmount }) }}
     </p>
     <p
       v-else-if="state === 'pending'"
       class="text-sm txt-secondary text-center"
       data-testid="reload-pending"
     >
-      {{ $t('limitReached.reload.pending') }}
+      {{ $t('limitReached.reload.pending', { amount: openAmount }) }}
     </p>
     <p v-else class="text-sm txt-secondary text-center">
       {{ $t('limitReached.reload.sentence') }}
@@ -77,6 +77,13 @@
  * a retry, which charges once more (`reload/retry`). When no card is saved
  * or the bank wants a confirmation, the person pays on the invoice page and
  * comes back to check.
+ *
+ * The dialog keeps the id and the amount of the reload that is open. Every
+ * later click asks about that reload and names that amount: the person may
+ * have changed their own amount since, and Stripe may have booked the
+ * payment before they click "I have paid". An answer that is none of the
+ * states shown here makes the dialog read the server again before it offers
+ * a charge.
  */
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -101,8 +108,14 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { success } = useNotification()
 
+/** The states of a reload that is open, each with a text and a button of its own. */
+const OPEN_STATES: ReloadCharge['state'][] = ['pending', 'failed', 'action_required']
+
 const settings = ref<ReloadSettings | null>(null)
 const state = ref<ReloadCharge['state']>('none')
+/** The reload that is open, and what it charges. Null while none is. */
+const reloadId = ref<number | null>(null)
+const openAmount = ref<number | null>(null)
 const hostedUrl = ref<string | null>(null)
 const busy = ref(false)
 const error = ref<string | null>(null)
@@ -110,7 +123,7 @@ const error = ref<string | null>(null)
 const buttonLabel = computed(() => {
   switch (state.value) {
     case 'failed':
-      return t('limitReached.reload.retry')
+      return t('limitReached.reload.retry', { amount: openAmount.value })
     case 'action_required':
       return t('limitReached.reload.check')
     case 'pending':
@@ -126,6 +139,8 @@ async function load(): Promise<void> {
     const loaded = await subscriptionApi.getReload()
     settings.value = loaded
     state.value = loaded.state
+    reloadId.value = loaded.reload_id
+    openAmount.value = loaded.reload_amount_eur
     hostedUrl.value = loaded.hosted_invoice_url
     offered.value = loaded.replaces_topup
   } catch {
@@ -147,7 +162,14 @@ async function charge(call: () => Promise<ReloadCharge>): Promise<void> {
       emit('reloaded')
       return
     }
+    if (!OPEN_STATES.includes(outcome.state)) {
+      // Given up, or a state this dialog does not know: read what applies now.
+      await load()
+      return
+    }
     state.value = outcome.state
+    reloadId.value = outcome.reload_id
+    openAmount.value = outcome.amount_eur
     hostedUrl.value = outcome.hosted_invoice_url
   } catch (failure) {
     const amountChanged = failure instanceof ApiError && failure.code === 'RELOAD_AMOUNT_CHANGED'
@@ -167,7 +189,10 @@ function reload(): Promise<void> {
 }
 
 function retry(): Promise<void> {
-  return charge(() => subscriptionApi.retryReload())
+  const amount = openAmount.value
+  const id = reloadId.value
+  // Without the amount of the open reload there is nothing to confirm: read it first.
+  return amount === null ? load() : charge(() => subscriptionApi.retryReload(amount, id))
 }
 
 onMounted(() => {

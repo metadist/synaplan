@@ -38,6 +38,8 @@ function settings(overrides: Record<string, unknown> = {}) {
     consent_at: null,
     consent_source: null,
     state: 'none',
+    reload_id: null,
+    reload_amount_eur: null,
     last_error_code: null,
     hosted_invoice_url: null,
     payment_method: null,
@@ -51,9 +53,15 @@ function settings(overrides: Record<string, unknown> = {}) {
   }
 }
 
+/** The reload settings of a seat whose reload of `amount` euros is open in `state`. */
+function open(state: string, amount = 10, overrides: Record<string, unknown> = {}) {
+  return settings({ state, reload_id: 7, reload_amount_eur: amount, ...overrides })
+}
+
 function charge(state: string, overrides: Record<string, unknown> = {}) {
   return {
     state,
+    reload_id: 7,
     amount_eur: 10,
     credit_eur: null,
     hosted_invoice_url: null,
@@ -163,27 +171,44 @@ describe('LimitReachedReload', () => {
       'We could not charge your card.'
     )
     expect(wrapper.find('[data-testid="btn-reload"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('Try again')
+    expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('Try €10 again')
     expect(wrapper.emitted('reloaded')).toBeUndefined()
     expect(notify.success).not.toHaveBeenCalled()
 
     await wrapper.get('[data-testid="btn-reload-retry"]').trigger('click')
     await flushPromises()
 
-    expect(api.retryReload).toHaveBeenCalledTimes(1)
+    expect(api.retryReload).toHaveBeenCalledExactlyOnceWith(10, 7)
     expect(api.reloadNow).toHaveBeenCalledTimes(1)
     expect(wrapper.emitted('reloaded')).toHaveLength(1)
   })
 
   it('shows a reload that failed earlier with its retry when the dialog opens', async () => {
-    api.getReload.mockResolvedValue(settings({ state: 'failed', last_error_code: 'card_declined' }))
+    api.getReload.mockResolvedValue(open('failed', 10, { last_error_code: 'card_declined' }))
 
     const wrapper = await mountOffer()
 
     expect(wrapper.get('[data-testid="reload-failed"]').text()).toBe(
       'We could not charge your card.'
     )
-    expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('Try again')
+    expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('Try €10 again')
+  })
+
+  it('names the amount of the open reload on the retry, not the amount chosen since', async () => {
+    // Declined at 30 euros; the person lowered their amount to 10 afterwards.
+    api.getReload.mockResolvedValue(open('failed', 30, { amount_eur: 10 }))
+    api.retryReload.mockResolvedValue(charge('paid', { amount_eur: 30, credit_eur: 30 }))
+
+    const wrapper = await mountOffer()
+
+    expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('Try €30 again')
+
+    await wrapper.get('[data-testid="btn-reload-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(api.retryReload).toHaveBeenCalledExactlyOnceWith(30, 7)
+    expect(api.reloadNow).not.toHaveBeenCalled()
+    expect(notify.success).toHaveBeenCalledExactlyOnceWith('€30.00 added to your usage budget.')
   })
 
   it('sends the person to the invoice page when the bank or a missing card needs them', async () => {
@@ -201,23 +226,70 @@ describe('LimitReachedReload', () => {
     expect(link.attributes('target')).toBe('_blank')
     expect(link.attributes('rel')).toBe('noopener noreferrer')
     expect(wrapper.get('[data-testid="reload-action-required"]').text()).toContain(
-      'Pay on the invoice page'
+      'Pay the invoice for your €10 reload on its page.'
     )
     expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('I have paid')
 
     await wrapper.get('[data-testid="btn-reload-retry"]').trigger('click')
     await flushPromises()
 
+    expect(api.retryReload).toHaveBeenCalledExactlyOnceWith(10, 7)
     expect(wrapper.emitted('reloaded')).toHaveLength(1)
   })
 
+  it('tells a person who paid on the invoice page that it was added, whoever booked it first', async () => {
+    // The dialog opens on a reload that waits for the person. They pay, and
+    // the provider's event credits the reload before they click.
+    api.getReload.mockResolvedValue(
+      open('action_required', 10, { hosted_invoice_url: 'https://invoice.example.test/in_9' })
+    )
+    api.retryReload.mockResolvedValue(charge('paid', { credit_eur: 10 }))
+    const wrapper = await mountOffer()
+
+    await wrapper.get('[data-testid="btn-reload-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(api.retryReload).toHaveBeenCalledExactlyOnceWith(10, 7)
+    expect(notify.success).toHaveBeenCalledExactlyOnceWith('€10.00 added to your usage budget.')
+    expect(wrapper.emitted('reloaded')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="reload-error"]').exists()).toBe(false)
+    expect(api.reloadNow).not.toHaveBeenCalled()
+  })
+
+  it('reads the server again before it offers a reload after one was given up', async () => {
+    api.getReload.mockResolvedValue(open('failed'))
+    api.retryReload.mockResolvedValue(charge('none'))
+    const wrapper = await mountOffer()
+    api.getReload.mockResolvedValue(settings({ amount_eur: 20 }))
+
+    await wrapper.get('[data-testid="btn-reload-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(api.getReload).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="btn-reload"]').text()).toBe('Reload €20')
+    expect(wrapper.emitted('reloaded')).toBeUndefined()
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('reads the server again when an answer names a state it does not know', async () => {
+    api.reloadNow.mockResolvedValue(charge('refunded'))
+    const wrapper = await mountOffer()
+    api.getReload.mockResolvedValue(open('pending'))
+
+    await wrapper.get('[data-testid="btn-reload"]').trigger('click')
+    await flushPromises()
+
+    expect(api.getReload).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('Check again')
+  })
+
   it('offers to check again while a payment is not settled', async () => {
-    api.getReload.mockResolvedValue(settings({ state: 'pending' }))
+    api.getReload.mockResolvedValue(open('pending'))
 
     const wrapper = await mountOffer()
 
     expect(wrapper.get('[data-testid="reload-pending"]').text()).toBe(
-      'Your payment is still being processed.'
+      'The payment for your €10 reload is still being processed.'
     )
     expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('Check again')
   })
@@ -240,7 +312,7 @@ describe('LimitReachedReload', () => {
   it('says that it did not work when the call fails, and shows what is open now', async () => {
     api.reloadNow.mockRejectedValue(new http.ApiError('gateway', 502, 'RELOAD_GATEWAY_UNAVAILABLE'))
     const wrapper = await mountOffer()
-    api.getReload.mockResolvedValue(settings({ state: 'pending' }))
+    api.getReload.mockResolvedValue(open('pending'))
 
     await wrapper.get('[data-testid="btn-reload"]').trigger('click')
     await flushPromises()

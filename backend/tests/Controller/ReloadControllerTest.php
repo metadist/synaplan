@@ -160,6 +160,8 @@ final class ReloadControllerTest extends WebTestCase
                 'consent_at' => null,
                 'consent_source' => null,
                 'state' => 'none',
+                'reload_id' => null,
+                'reload_amount_eur' => null,
                 'last_error_code' => null,
                 'hosted_invoice_url' => null,
                 'payment_method' => null,

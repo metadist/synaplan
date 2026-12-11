@@ -72,7 +72,7 @@ final class ReloadRaceTest extends WebTestCase
         $user = $this->subscriber('cus_test_race_making');
         $second = null;
         $this->gateway->before[$step] = function () use ($user, &$second): void {
-            $second = $this->charger()->retry($user)->toArray();
+            $second = $this->charger()->retry($user, 10)->toArray();
         };
 
         $this->post(self::NOW_URL, ['amount_eur' => 10]);
@@ -105,7 +105,7 @@ final class ReloadRaceTest extends WebTestCase
         $user = $this->subscriber('cus_test_race_charge');
         $second = null;
         $this->gateway->before['pay'] = function () use ($user, &$second): void {
-            $second = $this->charger()->retry($user)->toArray();
+            $second = $this->charger()->retry($user, 10)->toArray();
         };
 
         $this->post(self::NOW_URL, ['amount_eur' => 10]);
@@ -135,7 +135,7 @@ final class ReloadRaceTest extends WebTestCase
         $second = null;
         $this->gateway->before[$step] = function () use ($user, &$second): void {
             $this->lastWrittenLongAgo($user);
-            $second = $this->charger()->retry($user)->toArray();
+            $second = $this->charger()->retry($user, 10)->toArray();
         };
 
         $this->post(self::NOW_URL, ['amount_eur' => 10]);
@@ -164,7 +164,7 @@ final class ReloadRaceTest extends WebTestCase
         $user = $this->subscriber('cus_test_race_blocker');
         $this->gateway->before['createInvoice'] = function () use ($user): void {
             $this->lastWrittenLongAgo($user);
-            $this->charger()->retry($user);
+            $this->charger()->retry($user, 10);
         };
 
         $this->post(self::NOW_URL, ['amount_eur' => 10]);
@@ -210,7 +210,7 @@ final class ReloadRaceTest extends WebTestCase
             $this->reloads()->markVoid((int) $row['BID'], time());
         };
 
-        $this->post(self::RETRY_URL);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
 
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         self::assertSame('none', $this->json()['state']);
@@ -226,13 +226,13 @@ final class ReloadRaceTest extends WebTestCase
         self::assertNotNull($reloadId);
 
         // Right after it was started, a request may still be making it.
-        $this->post(self::RETRY_URL);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         self::assertSame('pending', $this->json()['state']);
         self::assertSame('pending', $this->reloadRows($user)[0]['BSTATUS']);
 
         $this->lastWrittenLongAgo($user);
-        $this->post(self::RETRY_URL);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
 
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         self::assertSame('none', $this->json()['state']);

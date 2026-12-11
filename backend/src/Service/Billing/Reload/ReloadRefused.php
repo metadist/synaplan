@@ -53,6 +53,11 @@ final class ReloadRefused extends \RuntimeException
         return new self(sprintf('One reload is %d euros now. Confirm that amount.', $amountEur), self::AMOUNT_CHANGED, Response::HTTP_CONFLICT);
     }
 
+    public static function amountOfTheOpenReload(int $amountEur): self
+    {
+        return new self(sprintf('The open reload is %d euros. Confirm that amount.', $amountEur), self::AMOUNT_CHANGED, Response::HTTP_CONFLICT);
+    }
+
     public static function alreadyOpen(): self
     {
         return new self('A reload is already open. Finish or retry that one first.', self::ALREADY_OPEN, Response::HTTP_CONFLICT);
@@ -60,7 +65,7 @@ final class ReloadRefused extends \RuntimeException
 
     public static function nothingOpen(): self
     {
-        return new self('There is no open reload to retry.', self::NOTHING_OPEN, Response::HTTP_CONFLICT);
+        return new self('There is no reload to ask about.', self::NOTHING_OPEN, Response::HTTP_CONFLICT);
     }
 
     public static function endedMeanwhile(): self

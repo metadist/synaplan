@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Billing;
 
 use App\Entity\User;
+use App\Model\ReloadTrigger;
 use App\Repository\BillingReloadRepository;
 use App\Service\Billing\Reload\FakeReloadChargeGateway;
 use App\Service\Billing\Reload\ReloadChargeGateway;
@@ -70,7 +71,7 @@ final class ReloadByHandTest extends WebTestCase
         $this->post(self::NOW_URL, ['amount_eur' => 10]);
 
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
-        self::assertSame(['state' => 'paid', 'amount_eur' => 10, 'credit_eur' => 10, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
+        self::assertSame(['state' => 'paid', 'reload_id' => $this->reloadIdOf($user), 'amount_eur' => 10, 'credit_eur' => 10, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
 
         $rows = $this->reloadRows($user);
         self::assertCount(1, $rows);
@@ -124,7 +125,7 @@ final class ReloadByHandTest extends WebTestCase
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         $invoiceId = (string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID'];
         $page = 'https://invoice.example.test/'.rawurlencode($invoiceId);
-        self::assertSame(['state' => 'action_required', 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => $page, 'error_code' => null], $this->json());
+        self::assertSame(['state' => 'action_required', 'reload_id' => $this->reloadIdOf($user), 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => $page, 'error_code' => null], $this->json());
         self::assertSame('action_required', $this->reloadRows($user)[0]['BSTATUS']);
         self::assertSame([], $this->gateway->callsOf('pay'), 'nothing was charged');
         self::assertCount(1, $this->gateway->callsOf('finalize'), 'the invoice is finalized, so it has a page');
@@ -181,7 +182,7 @@ final class ReloadByHandTest extends WebTestCase
         self::assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
         self::assertSame('PAYER_NOT_STRIPE', $this->json()['code']);
 
-        $this->post(self::RETRY_URL);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
         self::assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
         self::assertSame('PAYER_NOT_STRIPE', $this->json()['code']);
 
@@ -197,9 +198,9 @@ final class ReloadByHandTest extends WebTestCase
         $paid = $this->gateway->payOnItsPage((string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID']);
 
         // The person comes back before Stripe's event does.
-        $this->post(self::RETRY_URL);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
-        self::assertSame(['state' => 'paid', 'amount_eur' => 10, 'credit_eur' => 10, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
+        self::assertSame(['state' => 'paid', 'reload_id' => $this->reloadIdOf($user), 'amount_eur' => 10, 'credit_eur' => 10, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
 
         $this->reportPaid($user, $paid);
         $this->reportPaid($user, $paid, event: 'invoice.payment_succeeded');
@@ -213,6 +214,7 @@ final class ReloadByHandTest extends WebTestCase
     {
         $user = $this->subscriber('cus_test_nomethod_hook_first');
         $this->post(self::NOW_URL, ['amount_eur' => 10]);
+        $started = $this->json();
         $paid = $this->gateway->payOnItsPage((string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID']);
 
         $this->reportPaid($user, $paid);
@@ -223,9 +225,90 @@ final class ReloadByHandTest extends WebTestCase
         self::assertCount(1, $this->reloadRows($user));
         self::assertSame('10.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
 
-        $this->post(self::RETRY_URL);
+        // The person clicks "I have paid". The app asks about the reload it started, which Stripe's event has credited by now.
+        $this->post(self::RETRY_URL, ['amount_eur' => $started['amount_eur'], 'reload_id' => $started['reload_id']]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), 'a person who paid is told so, whoever booked the payment');
+        self::assertSame(['state' => 'paid', 'reload_id' => $this->reloadIdOf($user), 'amount_eur' => 10, 'credit_eur' => 10, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
+        self::assertSame([], $this->gateway->callsOf('pay'), 'and nothing is charged for a reload that is paid');
+        self::assertSame('10.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
+        self::assertCount(1, $this->reloadRows($user));
+    }
+
+    public function testOnlyAnAccountWithoutAReloadToAskAboutIsToldThatNothingIsOpen(): void
+    {
+        $user = $this->subscriber('cus_test_nothing_open');
+        $other = $this->reloadAccount('EDU', ['stripe_customer_id' => 'cus_test_decline_other', 'subscription' => self::RUNNING]);
+        $theirs = $this->reloads()->open((int) $other->getId(), '10.00', ReloadTrigger::Manual, time() - 3600);
+
+        foreach ([['amount_eur' => 10], ['amount_eur' => 10, 'reload_id' => $theirs], ['amount_eur' => 10, 'reload_id' => 2_000_000_000]] as $body) {
+            $this->post(self::RETRY_URL, $body);
+
+            self::assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
+            self::assertSame('NO_OPEN_RELOAD', $this->json()['code']);
+        }
+        self::assertSame([], $this->gateway->calls);
+        self::assertSame('pending', $this->reloadRows($other)[0]['BSTATUS'], 'the reload of another account is not touched');
+        self::assertSame([], $this->reloadRows($user));
+    }
+
+    public function testARetryAboutAReloadThatWasGivenUpSaysSoAndChargesNothing(): void
+    {
+        $user = $this->subscriber('cus_test_decline_asked_late');
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+        $reloadId = $this->reloadIdOf($user);
+        $this->reloads()->markVoid($reloadId, time());
+        $this->gateway->useCard('cus_test_decline_asked_late', FakeReloadChargeGateway::CARD_PAYS);
+
+        $this->post(self::RETRY_URL, ['amount_eur' => 10, 'reload_id' => $reloadId]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame(['state' => 'none', 'reload_id' => $reloadId, 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
+        self::assertCount(1, $this->gateway->callsOf('pay'), 'only the declined charge of the first click');
+    }
+
+    public function testARetryChargesTheAmountTheReloadWasStartedWithAndTheClickHasToNameIt(): void
+    {
+        $user = $this->reloadAccount('EDU', ['stripe_customer_id' => 'cus_test_decline_thirty', 'subscription' => self::RUNNING, 'reload' => ['amount_eur' => 30]]);
+        $this->authenticateClient($this->client, $user);
+        $this->post(self::NOW_URL, ['amount_eur' => 30]);
+        self::assertSame('failed', $this->json()['state']);
+
+        // The person lowers their amount. The reload that is open stays the one of 30 euros.
+        $this->client->request('PUT', '/api/v1/subscription/reload', server: ['CONTENT_TYPE' => 'application/json'], content: '{"amount_eur":10}');
+        $shown = $this->json();
+        self::assertSame(10, $shown['amount_eur']);
+        self::assertSame('failed', $shown['state']);
+        self::assertSame(30, $shown['reload_amount_eur'], 'what the retry button names');
+        self::assertSame($this->reloadIdOf($user), $shown['reload_id']);
+
+        $this->gateway->useCard('cus_test_decline_thirty', FakeReloadChargeGateway::CARD_PAYS);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10, 'reload_id' => $shown['reload_id']]);
+
         self::assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
-        self::assertSame('NO_OPEN_RELOAD', $this->json()['code']);
+        self::assertSame('RELOAD_AMOUNT_CHANGED', $this->json()['code']);
+        self::assertCount(1, $this->gateway->callsOf('pay'), 'a click that names another amount charges nothing');
+        self::assertSame('failed', $this->reloadRows($user)[0]['BSTATUS']);
+
+        $this->post(self::RETRY_URL, ['amount_eur' => 30, 'reload_id' => $shown['reload_id']]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame('paid', $this->json()['state']);
+        self::assertSame(30, $this->json()['credit_eur']);
+        self::assertSame('30.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
+    }
+
+    public function testARetryWithoutTheAmountOrWithAnIdThatIsNoNumberIsRefused(): void
+    {
+        $user = $this->subscriber('cus_test_decline_bodies');
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+
+        foreach ([[], ['amount_eur' => '10'], ['amount_eur' => 10.5], ['reload_id' => $this->reloadIdOf($user)], ['amount_eur' => 10, 'reload_id' => 'latest']] as $body) {
+            $this->post(self::RETRY_URL, $body);
+            self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        }
+
+        self::assertCount(1, $this->gateway->callsOf('pay'), 'nothing was charged again');
     }
 
     public function testADeclinedCardIsNotTriedAgainUntilThePersonRetries(): void
@@ -238,7 +321,7 @@ final class ReloadByHandTest extends WebTestCase
         $row = $this->reloadRows($user)[0];
         $invoiceId = (string) $row['BSTRIPE_INVOICE_ID'];
         self::assertSame(
-            ['state' => 'failed', 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => 'https://invoice.example.test/'.rawurlencode($invoiceId), 'error_code' => 'card_declined'],
+            ['state' => 'failed', 'reload_id' => $this->reloadIdOf($user), 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => 'https://invoice.example.test/'.rawurlencode($invoiceId), 'error_code' => 'card_declined'],
             $this->json(),
         );
         self::assertSame('failed', $row['BSTATUS']);
@@ -252,10 +335,10 @@ final class ReloadByHandTest extends WebTestCase
 
         // The person puts another card on the subscription and asks again.
         $this->gateway->useCard('cus_test_decline', FakeReloadChargeGateway::CARD_PAYS);
-        $this->post(self::RETRY_URL);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
 
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
-        self::assertSame(['state' => 'paid', 'amount_eur' => 10, 'credit_eur' => 10, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
+        self::assertSame(['state' => 'paid', 'reload_id' => $this->reloadIdOf($user), 'amount_eur' => 10, 'credit_eur' => 10, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
         $rows = $this->reloadRows($user);
         self::assertCount(1, $rows);
         self::assertSame('paid', $rows[0]['BSTATUS']);
@@ -277,7 +360,7 @@ final class ReloadByHandTest extends WebTestCase
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         $invoiceId = (string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID'];
         self::assertSame(
-            ['state' => 'action_required', 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => 'https://invoice.example.test/'.rawurlencode($invoiceId), 'error_code' => null],
+            ['state' => 'action_required', 'reload_id' => $this->reloadIdOf($user), 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => 'https://invoice.example.test/'.rawurlencode($invoiceId), 'error_code' => null],
             $this->json(),
         );
         self::assertSame('0.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
@@ -381,7 +464,7 @@ final class ReloadByHandTest extends WebTestCase
         // It did go through: the retry finds the invoice paid and charges nothing.
         $this->gateway->unavailableAt = null;
         $this->gateway->payOnItsPage((string) $row['BSTRIPE_INVOICE_ID']);
-        $this->post(self::RETRY_URL);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
 
         self::assertSame('paid', $this->json()['state']);
         self::assertCount(1, $this->gateway->callsOf('pay'), 'no second charge');
@@ -394,10 +477,10 @@ final class ReloadByHandTest extends WebTestCase
         $this->post(self::NOW_URL, ['amount_eur' => 10]);
         $this->gateway->void((string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID']);
 
-        $this->post(self::RETRY_URL);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
 
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
-        self::assertSame(['state' => 'none', 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
+        self::assertSame(['state' => 'none', 'reload_id' => $this->reloadIdOf($user), 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
         self::assertSame('void', $this->reloadRows($user)[0]['BSTATUS']);
         self::assertCount(1, $this->gateway->callsOf('pay'), 'a voided invoice is not charged');
         self::assertSame('0.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
@@ -412,7 +495,7 @@ final class ReloadByHandTest extends WebTestCase
         $this->post(self::NOW_URL, ['amount_eur' => 10]);
 
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
-        self::assertSame(['state' => 'paid', 'amount_eur' => 10, 'credit_eur' => 10, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
+        self::assertSame(['state' => 'paid', 'reload_id' => $this->reloadIdOf($user), 'amount_eur' => 10, 'credit_eur' => 10, 'hosted_invoice_url' => null, 'error_code' => null], $this->json());
         self::assertSame([], $this->gateway->callsOf('pay'), 'a paid invoice is not charged');
         self::assertSame('paid', $this->reloadRows($user)[0]['BSTATUS']);
         self::assertSame('10.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
@@ -438,10 +521,10 @@ final class ReloadByHandTest extends WebTestCase
         $this->gateway->discountAway($invoiceId);
         $this->gateway->payOnItsPage($invoiceId);
 
-        $this->post(self::RETRY_URL);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
 
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
-        self::assertSame(['state' => 'none', 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => null, 'error_code' => 'paid_not_credited'], $this->json());
+        self::assertSame(['state' => 'none', 'reload_id' => $this->reloadIdOf($user), 'amount_eur' => 10, 'credit_eur' => null, 'hosted_invoice_url' => null, 'error_code' => 'paid_not_credited'], $this->json());
         $row = $this->reloadRows($user)[0];
         self::assertSame('void', $row['BSTATUS']);
         self::assertSame('paid_not_credited', $row['BERROR_CODE']);
@@ -462,7 +545,7 @@ final class ReloadByHandTest extends WebTestCase
         // Somebody took the metadata off the invoice at the provider: it does not say any more that it is a reload.
         $this->provider->readAs = static fn (ReloadInvoice $read): ReloadInvoice => new ReloadInvoice($read->id, $read->status, $read->currency, $read->netCents, null, null, $read->hostedUrl);
 
-        $this->post(self::RETRY_URL);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
 
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         self::assertSame('none', $this->json()['state']);
@@ -478,7 +561,7 @@ final class ReloadByHandTest extends WebTestCase
         self::assertSame('failed', $this->json()['state']);
         $this->gateway->forget((string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID']);
 
-        $this->post(self::RETRY_URL);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
 
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), 'not a 502 for ever');
         self::assertSame('none', $this->json()['state']);
@@ -513,6 +596,14 @@ final class ReloadByHandTest extends WebTestCase
         $this->authenticateClient($this->client, $user);
 
         return $user;
+    }
+
+    /** The id of the reload $user started last. */
+    private function reloadIdOf(User $user): int
+    {
+        $rows = $this->reloadRows($user);
+
+        return (int) $rows[array_key_last($rows)]['BID'];
     }
 
     /** Posts Stripe's event for a paid reload invoice of $netCents excluding tax. */

@@ -60,11 +60,11 @@ final class ReloadChargeKeyTest extends KernelTestCase
     public function testEveryAttemptAfterAnAnswerHasAKeyOfItsOwnAlsoWithinOneSecond(): void
     {
         self::assertSame('failed', $this->charger->now($this->user, 10)->state);
-        self::assertSame('failed', $this->charger->retry($this->user)->state, 'declined again, in the same second');
+        self::assertSame('failed', $this->charger->retry($this->user, 10)->state, 'declined again, in the same second');
 
         // The person saves another card, which is declined too.
         $this->fake->useCard(self::CUSTOMER, FakeReloadChargeGateway::CARD_DECLINED, 'pm_fake_second_card');
-        self::assertSame('failed', $this->charger->retry($this->user)->state);
+        self::assertSame('failed', $this->charger->retry($this->user, 10)->state);
 
         $keys = $this->keys();
         self::assertCount(3, $keys);
@@ -76,7 +76,7 @@ final class ReloadChargeKeyTest extends KernelTestCase
 
         // The card pays now. The fourth attempt is a new request and is charged for real.
         $this->fake->useCard(self::CUSTOMER, FakeReloadChargeGateway::CARD_PAYS);
-        self::assertSame('paid', $this->charger->retry($this->user)->state);
+        self::assertSame('paid', $this->charger->retry($this->user, 10)->state);
         self::assertCount(4, array_unique($this->keys()));
         self::assertSame(1, $this->fake->payments());
     }
@@ -84,10 +84,10 @@ final class ReloadChargeKeyTest extends KernelTestCase
     public function testAnAttemptLongAfterTwoDeclinesInOneSecondDoesNotGetTheKeyOfTheSecond(): void
     {
         $this->charger->now($this->user, 10);
-        $this->charger->retry($this->user);
+        $this->charger->retry($this->user, 10);
         $this->clock->sleep(600);
 
-        $this->charger->retry($this->user);
+        $this->charger->retry($this->user, 10);
 
         $keys = $this->keys();
         self::assertCount(3, array_unique($keys));
@@ -101,10 +101,10 @@ final class ReloadChargeKeyTest extends KernelTestCase
         $second = null;
         // The second click arrives while the first one is on its way to the provider.
         $this->gateway->before['pay'] = function () use (&$second): void {
-            $second = $this->charger->retry($this->user)->state;
+            $second = $this->charger->retry($this->user, 10)->state;
         };
 
-        $first = $this->charger->retry($this->user)->state;
+        $first = $this->charger->retry($this->user, 10)->state;
 
         $keys = $this->keys();
         self::assertCount(3, $keys, 'the declined charge, and the two clicks');
@@ -124,7 +124,7 @@ final class ReloadChargeKeyTest extends KernelTestCase
         $this->fake->unavailableAt = null;
         $this->clock->sleep(30);
 
-        self::assertSame('paid', $this->charger->retry($this->user)->state);
+        self::assertSame('paid', $this->charger->retry($this->user, 10)->state);
 
         $keys = $this->keys();
         self::assertCount(2, $keys);
@@ -140,7 +140,7 @@ final class ReloadChargeKeyTest extends KernelTestCase
         $this->fake->unavailableAt = null;
         $this->fake->useCard(self::CUSTOMER, FakeReloadChargeGateway::CARD_PAYS, 'pm_fake_second_card');
 
-        self::assertSame('paid', $this->charger->retry($this->user)->state);
+        self::assertSame('paid', $this->charger->retry($this->user, 10)->state);
 
         $keys = $this->keys();
         self::assertNotSame($keys[0], $keys[1], 'Stripe refuses a key that comes back with another payment method');
@@ -155,7 +155,7 @@ final class ReloadChargeKeyTest extends KernelTestCase
         self::assertSame('pending', $this->reloadRows($this->user)[0]['BSTATUS'], 'the reload stays open with its invoice');
         $this->fake->refusedAt = null;
 
-        self::assertSame('paid', $this->charger->retry($this->user)->state);
+        self::assertSame('paid', $this->charger->retry($this->user, 10)->state);
 
         $keys = $this->keys();
         self::assertNotSame($keys[0], $keys[1], 'Stripe would answer the old key with the old error');

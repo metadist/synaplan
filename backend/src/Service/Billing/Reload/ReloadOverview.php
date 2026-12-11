@@ -40,7 +40,7 @@ final readonly class ReloadOverview
      * The reload settings and state of $user. Amounts are whole euros
      * excluding tax; times are Unix seconds.
      *
-     * @return array{amount_eur: int, auto: bool, consent_at: int|null, consent_source: string|null, state: string, last_error_code: string|null, hosted_invoice_url: string|null, payment_method: null, reloads_this_period: int, cap: int, auto_available: bool, payer: string, replaces_topup: bool, limits: array{min_eur: int, max_eur: int, trigger_eur: float}}
+     * @return array{amount_eur: int, auto: bool, consent_at: int|null, consent_source: string|null, state: string, reload_id: int|null, reload_amount_eur: int|null, last_error_code: string|null, hosted_invoice_url: string|null, payment_method: null, reloads_this_period: int, cap: int, auto_available: bool, payer: string, replaces_topup: bool, limits: array{min_eur: int, max_eur: int, trigger_eur: float}}
      */
     public function for(User $user): array
     {
@@ -56,6 +56,9 @@ final readonly class ReloadOverview
             'consent_at' => $choice->consentAt,
             'consent_source' => $choice->consentSource,
             'state' => $open?->getStatus()->value ?? ReloadStatus::NO_RELOAD,
+            'reload_id' => $open?->getId(),
+            // What the open reload charges was fixed when it was started.
+            'reload_amount_eur' => null === $open ? null : (int) round((float) $open->getAmount()),
             'last_error_code' => $open?->getErrorCode(),
             'hosted_invoice_url' => $open?->getHostedUrl(),
             'payment_method' => null,
