@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Api;
 
+use App\Service\Exception\BudgetExhaustedException;
+use App\Service\Exception\RateLimitExceededException;
 use App\Service\Iam\Policy\ModelNotAllowedException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
@@ -19,6 +21,8 @@ final class OpenAiGatewayException extends \RuntimeException
         public readonly string $errorCode,
         public readonly int $httpStatus,
         public readonly ?string $param = null,
+        /** @var array<string, string> */
+        public readonly array $headers = [],
     ) {
         parent::__construct($message);
     }
@@ -46,14 +50,14 @@ final class OpenAiGatewayException extends \RuntimeException
         return new self($e->getMessage(), 'invalid_request_error', 'model_not_allowed', 403, 'model');
     }
 
-    public static function rateLimited(): self
+    public static function rateLimited(?RateLimitExceededException $e = null): self
     {
-        return new self('Rate limit exceeded', 'rate_limit_error', 'rate_limit_exceeded', 429);
+        return new self('Rate limit exceeded', 'rate_limit_error', 'rate_limit_exceeded', 429, null, $e?->headers() ?? []);
     }
 
     public static function budgetExhausted(): self
     {
-        return new self('The monthly usage budget of this account is used up.', 'insufficient_quota', 'insufficient_quota', 429);
+        return new self(BudgetExhaustedException::MESSAGE, 'insufficient_quota', 'insufficient_quota', 429);
     }
 
     public static function upstream(string $what): self
@@ -70,6 +74,6 @@ final class OpenAiGatewayException extends \RuntimeException
                 'param' => $this->param,
                 'code' => $this->errorCode,
             ],
-        ], $this->httpStatus);
+        ], $this->httpStatus, $this->headers);
     }
 }

@@ -22,8 +22,8 @@ D3, D4, D6, D7, D8 are open.
 | ---- | ----- | ----- |
 | PA1 | backend-only, migration | merged (#3642), legacy-key route log (#3652) |
 | PA2 | backend-only | merged (#3660) |
-| PA3 | backend-only | in review — branch `fix/api-server-tools-opt-in` |
-| PA4 | backend-only | not started |
+| PA3 | backend-only | merged (#3665) |
+| PA4 | backend-only | part 1 in review — branch `fix/api-spend-admission` (admission on every paid route, Retry-After); part 2 (in-flight cap, loop cost cap, abort on disconnect) and part 3 (count_tokens, STT limits) follow |
 | PA5 | backend-only | not started |
 | PA6 | backend-only | not started — needs D7 |
 | PA7 | backend-only | not started — needs D3 |

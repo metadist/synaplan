@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\AI\Exception\ProviderException;
 use App\Entity\User;
 use App\Service\Desktop\DesktopGeneratedMediaService;
+use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\NoModelAvailableException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\Iam\Policy\ModelNotAllowedException;
@@ -81,8 +82,8 @@ final class DesktopMediaController extends AbstractController
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
         } catch (\InvalidArgumentException $e) {
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
-        } catch (RateLimitExceededException $e) {
-            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS);
+        } catch (RateLimitExceededException|BudgetExhaustedException $e) {
+            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS, $e instanceof RateLimitExceededException ? $e->headers() : []);
         } catch (NoModelAvailableException $e) {
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         } catch (ProviderException $e) {
@@ -157,8 +158,8 @@ final class DesktopMediaController extends AbstractController
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
         } catch (\InvalidArgumentException $e) {
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
-        } catch (RateLimitExceededException $e) {
-            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS);
+        } catch (RateLimitExceededException|BudgetExhaustedException $e) {
+            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS, $e instanceof RateLimitExceededException ? $e->headers() : []);
         } catch (NoModelAvailableException $e) {
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         } catch (ProviderException $e) {

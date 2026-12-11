@@ -6,7 +6,10 @@ namespace App\Service\Api;
 
 use App\Entity\User;
 use App\Security\FreeApiGatewayGuard;
+use App\Service\Exception\BudgetExhaustedException;
+use App\Service\Exception\RateLimitExceededException;
 use App\Service\RateLimitService;
+use App\Service\Usage\SpendAdmission;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -32,10 +35,15 @@ final class OpenAiGatewayAdmission
      */
     public static function check(RateLimitService $rateLimitService, User $user, string $action, bool $gated): void
     {
-        if (!$gated && !$rateLimitService->checkLimit($user, $action)['allowed']) {
-            throw OpenAiGatewayException::rateLimited();
-        }
-        if (!$rateLimitService->checkCostBudget($user)['allowed']) {
+        try {
+            if ($gated) {
+                SpendAdmission::budget($rateLimitService, $user);
+            } else {
+                SpendAdmission::admit($rateLimitService, $user, $action);
+            }
+        } catch (RateLimitExceededException $e) {
+            throw OpenAiGatewayException::rateLimited($e);
+        } catch (BudgetExhaustedException) {
             throw OpenAiGatewayException::budgetExhausted();
         }
     }

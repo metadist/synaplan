@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Entity\ApiKey;
 use App\Entity\User;
+use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\Iam\Policy\ModelNotAllowedException;
 use App\Service\Stt\Exception\SttModelNotFoundException;
@@ -586,7 +587,8 @@ class AudioTranscriptionController extends AbstractController
     private function handleError(\Throwable $e): JsonResponse
     {
         return match (true) {
-            $e instanceof RateLimitExceededException => $this->openAiError($e->getMessage(), 'rate_limit_error', 'rate_limit_exceeded', 429),
+            $e instanceof RateLimitExceededException => $this->openAiError($e->getMessage(), 'rate_limit_error', 'rate_limit_exceeded', 429, $e->headers()),
+            $e instanceof BudgetExhaustedException => $this->openAiError($e->getMessage(), 'insufficient_quota', 'insufficient_quota', 429),
             $e instanceof SttSessionNotFoundException, $e instanceof SttModelNotFoundException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'not_found', 404),
             $e instanceof ModelNotAllowedException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'model_not_allowed', 403),
             $e instanceof SttSessionClosedException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'session_closed', 409),
@@ -605,7 +607,10 @@ class AudioTranscriptionController extends AbstractController
         return $this->openAiError('Transcription failed', 'server_error', 'internal_error', 500);
     }
 
-    private function openAiError(string $message, string $type, string $code, int $httpStatus): JsonResponse
+    /**
+     * @param array<string, string> $headers
+     */
+    private function openAiError(string $message, string $type, string $code, int $httpStatus, array $headers = []): JsonResponse
     {
         return new JsonResponse([
             'error' => [
@@ -614,6 +619,6 @@ class AudioTranscriptionController extends AbstractController
                 'param' => null,
                 'code' => $code,
             ],
-        ], $httpStatus);
+        ], $httpStatus, $headers);
     }
 }

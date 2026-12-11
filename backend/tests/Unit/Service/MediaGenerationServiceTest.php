@@ -41,6 +41,7 @@ class MediaGenerationServiceTest extends TestCase
         $this->aiFacade = $this->createMock(AiFacade::class);
         $this->modelConfigService = $this->createMock(ModelConfigService::class);
         $this->rateLimitService = $this->createMock(RateLimitService::class);
+        $this->rateLimitService->method('checkCostBudget')->willReturn(['allowed' => true]);
         $this->pathBuilder = new UserUploadPathBuilder();
         $this->em = $this->createMock(EntityManagerInterface::class);
         $this->cache = $this->createMock(CacheItemPoolInterface::class);
