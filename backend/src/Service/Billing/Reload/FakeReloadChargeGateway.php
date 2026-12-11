@@ -23,7 +23,15 @@ namespace App\Service\Billing\Reload;
  *
  * An invoice id holds the reload, the account and the customer
  * (`in_fake_{reload}_{account}_{customer}`), so an instance that did not
- * create the invoice can still answer for it as an open one.
+ * create the invoice can still answer for it as an open one. Such an
+ * invoice has no amount here, so it is never reported as paid: a card that
+ * would pay it is refused instead ({@see pay()}).
+ *
+ * It refuses what Stripe refuses, with the error a failed call arrives as:
+ * a line or a finalize for an invoice that is no draft, a charge of one that
+ * is not open, and every call for a draft that was taken back, which Stripe
+ * deletes. A charge that repeats an idempotency key gets the answer of the
+ * first one and charges nothing.
  */
 final class FakeReloadChargeGateway implements ReloadChargeGateway
 {
@@ -33,6 +41,9 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     public const NO_METHOD = 'nomethod';
 
     public const METHOD_ID = 'pm_fake_card';
+
+    /** What a draft becomes when it is taken back: Stripe deletes it and knows it no more. */
+    private const DELETED = 'deleted';
 
     /** The tax in percent this provider puts on an invoice. */
     public int $taxPercent = 0;
@@ -47,8 +58,11 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
      */
     public array $calls = [];
 
-    /** @var array<string, array{status: string, customer: string, net: int, user: int, reload: int, finalized: bool}> */
+    /** @var array<string, array{status: string, customer: string, net: int, user: int, reload: int, finalized: bool, rebuilt: bool}> */
     private array $invoices = [];
+
+    /** @var array<string, ReloadPayment> the answer to every charge, by its idempotency key */
+    private array $charges = [];
 
     /** @var array<string, string> how the card of a customer behaves, where a test said so */
     private array $cards = [];
@@ -81,6 +95,7 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
             'user' => (int) ($metadata['user_id'] ?? 0),
             'reload' => (int) ($metadata['reload_id'] ?? 0),
             'finalized' => false,
+            'rebuilt' => false,
         ];
 
         return $this->read($id);
@@ -93,36 +108,35 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         $id = (string) ($params['invoice'] ?? '');
         $amount = (int) ($params['amount'] ?? 0);
         $inclusive = ReloadLimits::TAX_INCLUSIVE === ($params['tax_behavior'] ?? null);
-        $this->known($id);
+        $this->mustBe($id, ReloadInvoice::STATUS_DRAFT, 'a line is added to a draft only');
         $this->invoices[$id]['net'] += $inclusive ? (int) round($amount * 100 / (100 + $this->taxPercent)) : $amount;
     }
 
-    /** Opens the invoice: from now on it has a page and can be paid. */
+    /** Opens a draft: from now on it has a page and can be paid. */
     public function finalize(string $invoiceId, string $idempotencyKey): ReloadInvoice
     {
         $this->called('finalize', ['invoice' => $invoiceId], $idempotencyKey);
-        $this->known($invoiceId);
+        $this->mustBe($invoiceId, ReloadInvoice::STATUS_DRAFT, 'only a draft is finalized');
         $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_OPEN;
         $this->invoices[$invoiceId]['finalized'] = true;
 
         return $this->read($invoiceId);
     }
 
-    /** Charges the card of the invoice's customer: it pays, is declined, or its bank asks the person. */
+    /**
+     * Charges the card of the invoice's customer: it pays, is declined, or
+     * its bank asks the person. Only an open invoice is charged, and a key
+     * that was sent before gets the answer it got then.
+     */
     public function pay(string $invoiceId, array $params, string $idempotencyKey): ReloadPayment
     {
         $this->called('pay', ['invoice' => $invoiceId] + $params, $idempotencyKey);
-        $this->known($invoiceId);
-        $card = $this->cardOf($this->invoices[$invoiceId]['customer']);
-        if (self::CARD_DECLINED === $card) {
-            return ReloadPayment::declined('card_declined');
+        if (isset($this->charges[$idempotencyKey])) {
+            return $this->charges[$idempotencyKey];
         }
-        if (self::CARD_NEEDS_THE_PERSON === $card) {
-            return ReloadPayment::needsThePerson();
-        }
-        $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_PAID;
+        $this->mustBe($invoiceId, ReloadInvoice::STATUS_OPEN, 'only an open invoice is charged');
 
-        return ReloadPayment::accepted($this->read($invoiceId));
+        return $this->charges[$idempotencyKey] = $this->chargeCardOf($invoiceId);
     }
 
     public function invoice(string $invoiceId): ReloadInvoice
@@ -133,11 +147,15 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         return $this->read($invoiceId);
     }
 
+    /** Deletes a draft, voids an open invoice, and leaves a paid or void one as it is. */
     public function discard(string $invoiceId): void
     {
         $this->called('discard', ['invoice' => $invoiceId], null);
         $this->known($invoiceId);
-        if (ReloadInvoice::STATUS_PAID !== $this->invoices[$invoiceId]['status']) {
+        $status = $this->invoices[$invoiceId]['status'];
+        if (ReloadInvoice::STATUS_DRAFT === $status) {
+            $this->invoices[$invoiceId]['status'] = self::DELETED;
+        } elseif (ReloadInvoice::STATUS_OPEN === $status) {
             $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_VOID;
         }
     }
@@ -151,7 +169,7 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     /** The person pays an open invoice on its page, with whatever method they enter there. */
     public function payOnItsPage(string $invoiceId): ReloadInvoice
     {
-        $this->known($invoiceId);
+        $this->mustBe($invoiceId, ReloadInvoice::STATUS_OPEN, 'only an open invoice has a page to pay on');
         $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_PAID;
 
         return $this->read($invoiceId);
@@ -203,12 +221,38 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     }
 
     /**
+     * One charge of an open invoice. An invoice that was rebuilt from its
+     * id has no amount, so a card that pays is refused for it: a payment of
+     * nothing would be worse than no answer.
+     */
+    private function chargeCardOf(string $invoiceId): ReloadPayment
+    {
+        $card = $this->cardOf($this->invoices[$invoiceId]['customer']);
+        if (self::CARD_DECLINED === $card) {
+            return ReloadPayment::declined('card_declined');
+        }
+        if (self::CARD_NEEDS_THE_PERSON === $card) {
+            return ReloadPayment::needsThePerson();
+        }
+        if ($this->invoices[$invoiceId]['rebuilt']) {
+            throw new ReloadGatewayUnavailable('The fake provider does not know the amount of an invoice another process created.');
+        }
+        $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_PAID;
+
+        return ReloadPayment::accepted($this->read($invoiceId));
+    }
+
+    /**
      * Makes sure an invoice is in memory. One that another process created
      * is rebuilt from its id as a finalized, unpaid invoice without an
-     * amount; an id that is no fake invoice is refused like an unknown one.
+     * amount. An id that is no fake invoice, and a draft that was taken
+     * back, are refused like an invoice Stripe does not know.
      */
     private function known(string $invoiceId): void
     {
+        if (self::DELETED === ($this->invoices[$invoiceId]['status'] ?? null)) {
+            throw new ReloadGatewayUnavailable('No such invoice at the fake provider: the draft was deleted.');
+        }
         if (isset($this->invoices[$invoiceId])) {
             return;
         }
@@ -222,7 +266,18 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
             'user' => (int) $parts[2],
             'reload' => (int) $parts[1],
             'finalized' => true,
+            'rebuilt' => true,
         ];
+    }
+
+    /** Refuses a call for an invoice that is not in the one status the call needs. */
+    private function mustBe(string $invoiceId, string $status, string $rule): void
+    {
+        $this->known($invoiceId);
+        $now = $this->invoices[$invoiceId]['status'];
+        if ($status !== $now) {
+            throw new ReloadGatewayUnavailable(sprintf('The fake provider refuses the call: %s, and this invoice is %s.', $rule, $now));
+        }
     }
 
     private function read(string $invoiceId): ReloadInvoice
