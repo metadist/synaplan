@@ -52,6 +52,50 @@ to them.
 
 ---
 
+## 2026-12-11 — PJ86: the ledger of the classic path
+
+Read from the code on `main` at `9788864c9`. "Alone" means: it works
+only when the classifier gives the whole turn to that handler; inside a
+loop run the model has no tool for it. PJ79 waits until every row is
+"yes" or carries the owner's "not on the loop".
+
+| # | What the classic web chat can do | On the loop | The service a loop tool calls | Writes, sends or spends |
+|---|---|---|---|---|
+| 1 | Web search, read one page | yes | `WebSearchTool`, `WebFetchTool` | spends |
+| 2 | Custom HTTP tools, MCP server tools | yes, through `connected_tools` | `ToolInvoker` | per tool, approval |
+| 3 | Search the project, list and read the chat's files, look at pictures, search the chat | yes | `ChatRunFileTools`, `ChatRunLookups` | pictures spend |
+| 4 | Ask the person, plan, finish | yes | `ChatRunQuestions`, `ChatLoopTools` | no |
+| 5 | Write DOCX, XLSX, PPTX, CSV, TXT, MD | no (`officemaker` never takes the loop) | `DocumentGeneratorService::write`, `GeneratedDocumentStore::store` | writes |
+| 6 | Change an existing office document | no | `DocumentEditCoordinator`, the document tools with a `DocumentSession` | writes |
+| 7 | Export a document to PDF | no | `DocumentExportService::exportToPdf` | writes |
+| 8 | Combine files into one PDF | no | `DocumentCombineService::combineToPdf` | writes |
+| 9 | Save files to a folder (WebDAV, Dropbox) | no (planner step) | `RequestedFolderDelivery::send` | sends |
+| 10 | Send a file to a destination: mail, share link, platform | no (button in the UI only) | `FileSendService::send` | sends; a share link is public |
+| 11 | Calendar entry (.ics, CalDAV, Outlook) | no (planner step) | `CalendarEventService`, `RequestedCalendarDelivery::send` | sends |
+| 12 | Mail the result to the person's own address | no (planner step) | `M365MailSender`, `InternalEmailService` | sends |
+| 13 | Search the mailbox | no (planner step, flag) | `MailboxSearcher`, `GraphMailboxSearcher` | reads |
+| 14 | Save to Notion | no (planner step, flag) | `NotionGateway` | writes outside |
+| 15 | Fetch files from a connected folder or platform link | no (planner step) | `PickupService`, `WebDavClient` | reads |
+| 16 | Picture, picture from a picture | alone | `MediaGenerationService::generate`, `generateFromImages` | writes, spends |
+| 17 | Film | alone | `MediaGenerationService::startVideoGeneration`, media jobs | writes, spends, takes minutes |
+| 18 | Speech | alone | `AiFacade::synthesize` | writes, spends |
+| 19 | Run code, work on files with code | no (no executor in `ToolInvoker`) | `CodeRunRunner::executeDirect` | writes, spends, may reach the net |
+| 20 | `memory_add`, `file_ingest` | no (source dropped by the toolbox) | `ToolInvoker`, executors exist | writes |
+| 21 | Plugin commands | no | none found; how they run is not determined | per command |
+| 22 | Memories learned after the turn | to verify: `ChatHandler` returns before `pendingMemory->afterTurn` when a run starts, and `Service/Chat/Loop` names no memory | the same job after the run | writes |
+| 23 | The model knows what is connected (folders, calendars, mail) | no; the loop prompt names only custom and MCP tools | `PlannerChannelCatalog` | no |
+| 24 | Research run from chat | no (saved tasks only on the planner) | `ResearchRunService` | spends; §0 #25 keeps the engine off the web chat |
+
+Not rows: HTML pages (the chat never made them), auto research and the
+pre-search (the loop searches itself, §0 #25), saved tasks, the widget,
+incognito and guests (PJ83, PJ84, own steps).
+
+Seen on the way, classic path: a media turn whose text asks for a folder
+uploads the result there with no approval
+(`GeneratedMediaStore::deliverToFolder`); a plan step in an interactive
+chat never pauses for approval (`StepApprovalGate`). On the loop every
+send asks.
+
 ## 2026-12-07 — PJ52
 
 The Files tab of the project page (`04` "PJ52", `06` §4), frontend only,
