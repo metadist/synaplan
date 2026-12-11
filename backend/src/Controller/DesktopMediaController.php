@@ -57,7 +57,7 @@ final class DesktopMediaController extends AbstractController
         )
     )]
     #[OA\Response(response: 200, description: 'Generated file URL')]
-    #[OA\Response(response: 400, description: 'Invalid prompt, type, or model')]
+    #[OA\Response(response: 400, description: 'Invalid prompt (empty or over 32000 characters), type, or model')]
     #[OA\Response(response: 401, description: 'Authentication required')]
     #[OA\Response(response: 422, description: 'Model not available')]
     #[OA\Response(response: 403, description: 'The group allow-list does not contain the model')]

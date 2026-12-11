@@ -254,9 +254,8 @@ final class MessagesApiController extends AbstractController
             'content-type' => 'application/json',
             'anthropic-version' => $request->headers->get('anthropic-version') ?: '2023-06-01',
         ];
-        $beta = $request->headers->get('anthropic-beta');
-        if (null !== $beta && '' !== $beta) {
-            $headers['anthropic-beta'] = $beta;
+        if (null !== $prepared['anthropic_beta']) {
+            $headers['anthropic-beta'] = $prepared['anthropic_beta'];
         }
 
         try {
