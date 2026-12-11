@@ -675,11 +675,11 @@
             "state": "absent",
             "configured": false,
             "healthy": false,
-            "message": "Missing: STRIPE_SECRET_KEY, STRIPE_PRICE_PRO, STRIPE_WEBHOOK_SECRET",
+            "message": "Missing: STRIPE_SECRET_KEY, STRIPE_PRICE_<LEVEL>, STRIPE_WEBHOOK_SECRET",
             "details": {
                 "missing": [
                     "STRIPE_SECRET_KEY",
-                    "STRIPE_PRICE_PRO",
+                    "STRIPE_PRICE_<LEVEL>",
                     "STRIPE_WEBHOOK_SECRET"
                 ]
             },
@@ -687,7 +687,10 @@
                 "env": [
                     "STRIPE_SECRET_KEY",
                     "STRIPE_WEBHOOK_SECRET",
+                    "STRIPE_PRICE_EDU",
+                    "STRIPE_PRICE_CORE",
                     "STRIPE_PRICE_PRO",
+                    "STRIPE_PRICE_LPRO",
                     "STRIPE_PRICE_TEAM",
                     "STRIPE_PRICE_BUSINESS",
                     "STRIPE_PAYMENT_METHODS",

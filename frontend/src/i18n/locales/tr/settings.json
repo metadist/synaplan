@@ -214,8 +214,17 @@
     "renewalNoteStore": "Abonelikler sen iptal edene kadar otomatik yenilenir. Mağaza hesabının ayarlarından istediğin zaman yönetebilir veya iptal edebilirsin.",
     "renewalNoteWeb": "Abonelikler sen iptal edene kadar otomatik yenilenir. İstediğin zaman iptal edebilirsin.",
     "plans": {
-      "pro": {
+      "edu": {
+        "tagline": "Öğrenmek ve öğretmek için"
+      },
+      "core": {
         "tagline": "Yapay zekâyla günlük çalışma için"
+      },
+      "pro": {
+        "tagline": "Yapay zekâyı yoğun kullananlar için"
+      },
+      "lpro": {
+        "tagline": "Önceki Pro planı"
       },
       "team": {
         "tagline": "Birlikte çalışan küçük ekipler için"
@@ -293,7 +302,10 @@
       "redeemBlockedExistingAndroid": "Bu hesabın zaten aktif bir aboneliği var, bu yüzden son mağaza satın alman bağlanmadı. Google Play, onaylanmayan satın almaları birkaç gün içinde otomatik olarak iade eder."
     },
     "plans": {
-      "pro": "Pro",
+      "edu": "EDU",
+      "core": "CORE",
+      "pro": "PRO",
+      "lpro": "Legacy Pro",
       "team": "Takım",
       "business": "İşletme"
     },
@@ -368,6 +380,22 @@
       "sentence": "€{amount}, bu dönem bitene kadar kullanımına €{amount} ekler. Ödemeyi sonraki sayfada yaparsın.",
       "amountLabel": "Yükleme tutarı (€{step} adımları)",
       "error": "Yükleme başlatılamadı. Lütfen tekrar deneyin."
+    },
+    "reload": {
+      "button": "€{amount} yükle",
+      "sentence": "Bir kez ödersin. Vergisiz tutar kullanım bütçene eklenir ve sen kullanana kadar orada kalır.",
+      "done": "{amount} kullanım bütçene eklendi.",
+      "failed": "Kartından ödeme alamadık.",
+      "retry": "€{amount} için tekrar dene",
+      "actionRequired": "€{amount} tutarındaki yüklemenin faturasını fatura sayfasında öde. Ödeme ulaşır ulaşmaz bütçen yüklenir.",
+      "openInvoice": "Fatura sayfasını aç",
+      "check": "Ödedim",
+      "pending": "€{amount} tutarındaki yüklemenin ödemesi hâlâ işleniyor.",
+      "checkAgain": "Tekrar kontrol et",
+      "error": "Bu işe yaramadı. Lütfen birazdan tekrar dene.",
+      "amountChanged": "Yükleme tutarı değişti. Kontrol edip yeniden onayla.",
+      "addressNeeded": "Vergiyi hesaplamak için bir fatura adresine ihtiyacımız var. Hiçbir ödeme alınmadı. Adresini fatura portalına ekle, sonra yeniden yükle.",
+      "addAddress": "Fatura adresi ekle"
     },
     "verifyPhone": "Telefon Numarasını Doğrula",
     "footerNote": "Sorularınız mı var? Destek ekibimizle iletişime geçin.",

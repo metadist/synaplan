@@ -46,6 +46,22 @@
       "amountLabel": "Top-up amount (€{step} steps)",
       "error": "Could not start the top-up. Please try again."
     },
+    "reload": {
+      "button": "Reload €{amount}",
+      "sentence": "You pay once. The amount excluding tax is added to your usage budget and stays there until you have used it.",
+      "done": "{amount} added to your usage budget.",
+      "failed": "We could not charge your card.",
+      "retry": "Try €{amount} again",
+      "actionRequired": "Pay the invoice for your €{amount} reload on its page. Your budget is reloaded as soon as the payment has arrived.",
+      "openInvoice": "Open the invoice page",
+      "check": "I have paid",
+      "pending": "The payment for your €{amount} reload is still being processed.",
+      "checkAgain": "Check again",
+      "error": "That did not work. Please try again in a moment.",
+      "amountChanged": "The reload amount has changed. Check it and confirm again.",
+      "addressNeeded": "We need a billing address to work out the tax. Nothing was charged. Add your address in the billing portal, then reload again.",
+      "addAddress": "Add billing address"
+    },
     "verifyPhone": "Verify phone number",
     "footerNote": "Questions? Contact our support team.",
     "messageBlocked": "Message could not be sent",
@@ -84,8 +100,17 @@
     "renewalNoteStore": "Subscriptions renew automatically until you cancel them. Manage or cancel any time in your store account settings.",
     "renewalNoteWeb": "Subscriptions renew automatically until you cancel them. You can cancel any time.",
     "plans": {
-      "pro": {
+      "edu": {
+        "tagline": "For learning and teaching"
+      },
+      "core": {
         "tagline": "For everyday work with AI"
+      },
+      "pro": {
+        "tagline": "For heavy use of AI"
+      },
+      "lpro": {
+        "tagline": "The Pro plan from before"
       },
       "team": {
         "tagline": "For small teams working together"
@@ -167,7 +192,10 @@
       "redeemBlockedExistingAndroid": "This account already has an active subscription, so your recent store purchase was not linked. Google Play automatically refunds unacknowledged purchases within a few days."
     },
     "plans": {
-      "pro": "Pro",
+      "edu": "EDU",
+      "core": "CORE",
+      "pro": "PRO",
+      "lpro": "Legacy Pro",
       "team": "Team",
       "business": "Business"
     },

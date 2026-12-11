@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Model\AccountLanguage;
+use App\Model\AccountLevel;
 use App\Repository\UserRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -74,7 +75,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     private array $paymentDetails = [];
 
     // Subscription wird via BUSERLEVEL + BPAYMENTDETAILS JSON gesteuert
-    // BUSERLEVEL: NEW, PRO, TEAM, BUSINESS, ADMIN
+    // BUSERLEVEL: a level of AccountLevel (NEW, EDU, CORE, PRO, LPRO, TEAM, BUSINESS, ADMIN) or ANONYMOUS
     // BPAYMENTDETAILS: {stripe_customer_id?, subscription?: {stripe_subscription_id, status, subscription_start, subscription_end, plan, cancel_at_period_end?, cancel_at?}}
 
     public function getId(): ?int
@@ -341,7 +342,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
             $roles[] = 'ROLE_ADMIN';
             $roles[] = 'ROLE_PRO';
             $roles[] = 'ROLE_BUSINESS';
-        } elseif (in_array($this->userLevel, ['PRO', 'TEAM', 'BUSINESS'])) {
+        } elseif (in_array($this->userLevel, AccountLevel::PAID, true)) {
             $roles[] = 'ROLE_PRO';
 
             if ('BUSINESS' === $this->userLevel) {
@@ -523,7 +524,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
      * - ADMIN: Unlimited usage, no rate limits
      * - ANONYMOUS: Only for non-logged-in users (widget, unlinked WhatsApp/Email)
      * - NEW: Default for all logged-in users without active subscription
-     * - PRO/TEAM/BUSINESS: Users with active paid subscription
+     * - A paid level ({@see AccountLevel::PAID}): the level itself
      *
      * Note: Phone verification is NOT required for logged-in web users.
      *       Phone verification only affects WhatsApp/Email channel linking.
@@ -538,9 +539,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         // If user is logged in via web (has email), they are at least NEW
         // ANONYMOUS is only for widget/API users without authentication
 
-        // If userLevel is set to PRO, TEAM, or BUSINESS directly (e.g., via fixtures or admin panel)
-        // use that level even without active subscription
-        if (in_array($this->userLevel, ['PRO', 'TEAM', 'BUSINESS'])) {
+        // A paid level counts even without an active subscription: a fixture,
+        // a sign-up code or an administrator may have set it.
+        if (in_array($this->userLevel, AccountLevel::PAID, true)) {
             return $this->userLevel;
         }
 

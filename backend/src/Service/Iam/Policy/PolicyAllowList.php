@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Iam\Policy;
 
+use App\Model\AccountLevel;
+
 /**
  * Settings a group may set. Keys outside this list never consult BGROUPCONFIG.
  */
@@ -14,7 +16,8 @@ final class PolicyAllowList
     public const MERGE_OR = 'or';
     public const MERGE_HIGHEST_TIER = 'highest';
 
-    public const TIERS = ['NEW', 'PRO', 'TEAM', 'BUSINESS'];
+    /** The levels RATELIMITS.TIER may name, lowest first. The highest one a person's groups set wins. */
+    public const TIERS = AccountLevel::ASSIGNABLE;
 
     public const DEFAULT_MODEL_SETTINGS = [
         'CHAT',

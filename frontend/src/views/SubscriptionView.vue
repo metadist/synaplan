@@ -85,11 +85,7 @@
                     <span class="text-lg font-bold txt-primary">{{
                       $t('subscription.manage.currentPlanLabel')
                     }}</span>
-                    <span
-                      data-testid="badge-current-level"
-                      :class="getLevelBadgeClass(currentLevel || 'NEW')"
-                      >{{ currentLevel }}</span
-                    >
+                    <LevelBadge data-testid="badge-current-level" :level="currentLevel || 'NEW'" />
                     <span
                       v-if="subscriptionStatus?.hasSubscription"
                       data-testid="badge-subscription-status"
@@ -327,6 +323,8 @@ import { useDialog } from '@/composables/useDialog'
 import { isPurchaseAllowed } from '@/services/api/nativeServer'
 import { getNativePlatform } from '@/services/api/nativeRuntime'
 import { useSubscriptionPurchase } from '@/composables/useSubscriptionPurchase'
+import { isTopLevel } from '@/utils/accountLevels'
+import LevelBadge from '@/components/LevelBadge.vue'
 import MainLayout from '@/components/MainLayout.vue'
 
 const { t, te } = useI18n()
@@ -377,9 +375,7 @@ const preselectedPlan = computed(() => {
   return plans.value.some((plan) => plan.id === wanted) ? wanted : null
 })
 
-const isHighestPlan = computed(() => {
-  return currentLevel.value === 'BUSINESS' || currentLevel.value === 'ADMIN'
-})
+const isHighestPlan = computed(() => isTopLevel(currentLevel.value))
 
 // MOBILE-APP SEAM (Epic 9.4): in the app, "manage" means the store's own
 // subscription settings (Apple/Google), never the Stripe billing portal.
@@ -453,17 +449,6 @@ async function openBillingPortal() {
     })
     isProcessing.value = false
   }
-}
-
-function getLevelBadgeClass(level: string): string {
-  const classes: Record<string, string> = {
-    NEW: 'badge-level badge-new',
-    PRO: 'badge-level badge-pro',
-    TEAM: 'badge-level badge-team',
-    BUSINESS: 'badge-level badge-business',
-    ADMIN: 'badge-level badge-admin',
-  }
-  return classes[level] || classes['NEW']
 }
 
 function getStatusBadgeClass(status: string): string {

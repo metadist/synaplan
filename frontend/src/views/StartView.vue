@@ -64,8 +64,7 @@ import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { ApiError } from '@/services/api/httpClient'
 import { useSignupChallenge } from '@/composables/useSignupChallenge'
 import { getConfigSync } from '@/services/api/httpClient'
-
-const PLANS = ['PRO', 'TEAM', 'BUSINESS']
+import { isSellableLevel } from '@/utils/accountLevels'
 
 const route = useRoute()
 const router = useRouter()
@@ -73,8 +72,9 @@ const { t } = useI18n()
 const { getToken } = useSignupChallenge()
 
 const plan = computed(() => String(route.query.plan || '').toUpperCase())
-const knownPlan = computed(() => PLANS.includes(plan.value))
-const planName = computed(() => plan.value.charAt(0) + plan.value.slice(1).toLowerCase())
+const knownPlan = computed(() => isSellableLevel(plan.value))
+// The seat is named by its code until the plan list brings the name the server gives it.
+const planName = ref(plan.value)
 const cancelled = computed(() => route.query.cancelled === '1')
 
 const email = ref('')
@@ -92,6 +92,7 @@ if (knownPlan.value) {
     .then((catalogue) => {
       const found = catalogue.plans.find((entry) => entry.id === plan.value)
       if (found) {
+        planName.value = found.name
         priceLine.value = `${found.price} ${found.currency} ${t('auth.start.perMonth')}`
       }
     })

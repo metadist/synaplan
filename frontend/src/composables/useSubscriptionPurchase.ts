@@ -13,13 +13,8 @@ import {
   purchaseProduct,
   restoreNativePurchases,
 } from '@/services/nativeIap'
+import { hasPaidOrAdminLevel, LEVEL_ORDER, planRank } from '@/utils/accountLevels'
 import { formatPlanPrice } from '@/utils/formatPrice'
-
-/** Levels that already carry a paid (or unlimited) entitlement. */
-export const PAID_LEVELS = ['PRO', 'TEAM', 'BUSINESS', 'ADMIN'] as const
-
-/** Purchasable tiers, ordered from cheapest to most expensive. */
-export const PLAN_HIERARCHY = ['NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'] as const
 
 interface PlanBenefit {
   key: string
@@ -35,7 +30,7 @@ interface PlanBenefit {
  * The usage factors mirror the cost budgets of the reference deployment
  * (Free €1 / Pro €15 / Team €40 / Business €80 per month). Plans are
  * budget-based, so never list absolute message/image/video/storage counts
- * here — keep in sync with `SubscriptionController::PLAN_CATALOGUE`.
+ * here — keep in sync with `PlanCatalogue::REFERENCE` in the backend.
  *
  * `satisfies` pins the keys to known tiers: a typo would otherwise compile and
  * silently drop that tier back to the untranslated server list. The declared
@@ -61,7 +56,7 @@ const PLAN_BENEFITS: Record<string, PlanBenefit[]> = {
     { key: 'dedicatedSupport' },
     { key: 'slaGuarantee' },
   ],
-} satisfies Partial<Record<(typeof PLAN_HIERARCHY)[number], PlanBenefit[]>>
+} satisfies Partial<Record<(typeof LEVEL_ORDER)[number], PlanBenefit[]>>
 
 interface UseSubscriptionPurchaseOptions {
   /**
@@ -97,9 +92,7 @@ export function useSubscriptionPurchase(options: UseSubscriptionPurchaseOptions 
   const storePricesReady = ref(false)
 
   const currentLevel = computed(() => authStore.user?.level)
-  const hasActivePlan = computed(() =>
-    PAID_LEVELS.includes((currentLevel.value ?? '') as (typeof PAID_LEVELS)[number])
-  )
+  const hasActivePlan = computed(() => hasPaidOrAdminLevel(currentLevel.value))
 
   async function loadPlans(): Promise<void> {
     loadingPlans.value = true
@@ -169,16 +162,14 @@ export function useSubscriptionPurchase(options: UseSubscriptionPurchaseOptions 
 
   /**
    * Whether `planId` ranks below the tier the user already has, which the
-   * surfaces dim. A tier missing from {@link PLAN_HIERARCHY} — a new or custom
+   * surfaces dim. A tier missing from {@link LEVEL_ORDER} — a new or custom
    * one from the backend — is deliberately not ranked: it stays fully offered
    * rather than being dimmed away as if it were a downgrade.
    */
   function isLowerPlan(planId: string): boolean {
     if (!currentLevel.value) return false
-    const currentIndex = PLAN_HIERARCHY.indexOf(
-      currentLevel.value as (typeof PLAN_HIERARCHY)[number]
-    )
-    const planIndex = PLAN_HIERARCHY.indexOf(planId as (typeof PLAN_HIERARCHY)[number])
+    const currentIndex = planRank(currentLevel.value)
+    const planIndex = planRank(planId)
     if (0 > currentIndex || 0 > planIndex) return false
     return planIndex < currentIndex
   }

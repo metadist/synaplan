@@ -243,7 +243,10 @@
       "grantRemovedNow": "Die Admin-Zuweisung von {removed} ist entfernt. Das Konto ist jetzt {level}.",
       "levelName": {
         "NEW": "Neu",
-        "PRO": "Pro",
+        "EDU": "EDU",
+        "CORE": "CORE",
+        "PRO": "PRO",
+        "LPRO": "Legacy Pro",
         "TEAM": "Team",
         "BUSINESS": "Business",
         "ADMIN": "Admin",
@@ -721,7 +724,10 @@
       "done": "Fertig",
       "levels": {
         "NEW": "Mitglied",
-        "PRO": "Pro",
+        "EDU": "EDU",
+        "CORE": "CORE",
+        "PRO": "PRO",
+        "LPRO": "Legacy Pro",
         "TEAM": "Team",
         "BUSINESS": "Business"
       },

@@ -97,7 +97,11 @@ interface AdminUsersResponse {
  */
 export async function provisionUser(
   request: APIRequestContext,
-  options: { email: string; password: string; level?: 'NEW' | 'PRO' | 'TEAM' | 'BUSINESS' }
+  options: {
+    email: string
+    password: string
+    level?: 'NEW' | 'EDU' | 'CORE' | 'PRO' | 'LPRO' | 'TEAM' | 'BUSINESS'
+  }
 ): Promise<void> {
   const headers = await getAuthHeaders(request, CREDENTIALS.getAdminCredentials())
   const response = await request.post(`${apiBaseUrl()}/api/v1/admin/users`, {

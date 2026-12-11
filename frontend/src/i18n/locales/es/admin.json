@@ -242,7 +242,10 @@
       "grantRemovedNow": "Se ha quitado la concesión de administrador de {removed}. La cuenta ahora es {level}.",
       "levelName": {
         "NEW": "Nuevo",
-        "PRO": "Pro",
+        "EDU": "EDU",
+        "CORE": "CORE",
+        "PRO": "PRO",
+        "LPRO": "Legacy Pro",
         "TEAM": "Team",
         "BUSINESS": "Business",
         "ADMIN": "Admin",
@@ -717,7 +720,10 @@
       "done": "Listo",
       "levels": {
         "NEW": "Miembro",
-        "PRO": "Pro",
+        "EDU": "EDU",
+        "CORE": "CORE",
+        "PRO": "PRO",
+        "LPRO": "Legacy Pro",
         "TEAM": "Team",
         "BUSINESS": "Business"
       },

@@ -4,10 +4,10 @@ namespace App\Tests\Service;
 
 use App\Entity\User;
 use App\Repository\ConfigRepository;
-use App\Repository\SubscriptionRepository;
-use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use Doctrine\DBAL\Connection;
@@ -43,7 +43,7 @@ class RateLimitServiceUnifiedTest extends TestCase
             return $this->configMap[$group] ?? [];
         });
 
-        $billingService = new BillingService('sk_test_valid_key', 'price_1RealProId');
+        $billingService = new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId']));
         $costCalculationService = $this->createMock(CostCalculationService::class);
         $costCalculationService->method('calculateCost')->willReturn(
             new \App\DTO\CostResult(
@@ -55,16 +55,13 @@ class RateLimitServiceUnifiedTest extends TestCase
                 billedInputTokens: 0,
             )
         );
-        $subscriptionRepository = $this->createMock(SubscriptionRepository::class);
-
         $this->service = new RateLimitService(
             $this->configRepository,
             $this->em,
             $this->logger,
             new PlanLimitEnforcement($billingService, $this->createStub(ConfigRepository::class)),
             $costCalculationService,
-            $subscriptionRepository,
-            $this->createMock(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
         );
     }
 
@@ -229,10 +226,9 @@ class RateLimitServiceUnifiedTest extends TestCase
             $this->configRepository,
             $this->em,
             $this->logger,
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId'])), $this->createStub(ConfigRepository::class)),
             $costCalculationService,
-            $this->createMock(SubscriptionRepository::class),
-            $this->createMock(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
         );
 
         $this->connection->expects($this->once())
@@ -300,10 +296,9 @@ class RateLimitServiceUnifiedTest extends TestCase
             $this->configRepository,
             $this->em,
             $this->logger,
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId'])), $this->createStub(ConfigRepository::class)),
             $costCalculationService,
-            $this->createMock(SubscriptionRepository::class),
-            $this->createMock(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
         );
 
         $this->connection->expects($this->once())->method('executeStatement');

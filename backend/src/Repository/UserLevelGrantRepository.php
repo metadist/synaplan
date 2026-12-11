@@ -54,4 +54,21 @@ class UserLevelGrantRepository extends ServiceEntityRepository
     {
         return $this->count(['userId' => $userId]);
     }
+
+    /**
+     * True when at least one account holds this level from this source.
+     * It stops at the first row it finds.
+     */
+    public function anyHolds(string $source, string $level): bool
+    {
+        return null !== $this->createQueryBuilder('g')
+            ->select('g.id')
+            ->where('g.source = :source')
+            ->andWhere('g.level = :level')
+            ->setParameter('source', $source)
+            ->setParameter('level', $level)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
 }

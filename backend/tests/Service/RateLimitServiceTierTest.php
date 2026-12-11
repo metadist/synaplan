@@ -6,10 +6,10 @@ namespace App\Tests\Service;
 
 use App\Entity\User;
 use App\Repository\ConfigRepository;
-use App\Repository\SubscriptionRepository;
-use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
@@ -49,10 +49,9 @@ final class RateLimitServiceTierTest extends TestCase
             $configRepository,
             $em,
             $this->createMock(LoggerInterface::class),
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId'])), $this->createStub(ConfigRepository::class)),
             $this->createMock(CostCalculationService::class),
-            $this->createMock(SubscriptionRepository::class),
-            $this->createMock(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
             $resolver,
         );
 
@@ -91,10 +90,9 @@ final class RateLimitServiceTierTest extends TestCase
             $configRepository,
             $this->createMock(EntityManagerInterface::class),
             $this->createMock(LoggerInterface::class),
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId'])), $this->createStub(ConfigRepository::class)),
             $this->createMock(CostCalculationService::class),
-            $this->createMock(SubscriptionRepository::class),
-            $this->createMock(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
             $resolver,
         );
 
@@ -117,10 +115,9 @@ final class RateLimitServiceTierTest extends TestCase
             $configRepository,
             $this->createMock(EntityManagerInterface::class),
             $this->createMock(LoggerInterface::class),
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId'])), $this->createStub(ConfigRepository::class)),
             $this->createMock(CostCalculationService::class),
-            $this->createMock(SubscriptionRepository::class),
-            $this->createMock(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
             $resolver,
         );
 

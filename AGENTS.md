@@ -112,6 +112,29 @@ for such a line does not override this rule: leave it out. Before every
 commit and `gh pr create`, check the message and body for it. If one is
 already on an open pull request, edit it out.
 
+## Configured from the environment
+
+Partners install Synaplan with the Helm chart on Kubernetes
+(`metadist/synaplan-charts`) and configure the whole instance from values
+and env files. Nobody clicks through the admin pages there, and nobody
+runs SQL.
+
+- **Every setting an operator decides can be set from the environment.**
+  The environment wins over the stored value. The stored value wins over
+  the code default.
+- A new admin setting is a `BCONFIG` row, read through
+  `ConfigRepository::getValue()`, in a group that
+  `ConfigEnvOverride::OVERRIDABLE_GROUPS` lists
+  (`CONFIG_<GROUP>_<SETTING>`). An on/off feature switch uses
+  `FEATURE_<GROUP>_<SETTING>` (`FeatureFlagEnv`). The admin field shows
+  as locked and names the variable.
+- A setting stored anywhere else (a plan row, a table of its own) gets a
+  named variable and a test in which the variable wins.
+- The same pull request adds the variable to `docs/CONFIGURATION.md`. When
+  the chart has to learn something (a new group, a new variable, a
+  version gate), the pull request body says so.
+- Never add a setting that only a click or a database edit can change.
+
 ## Gate
 
 `All Checks Passed` on GitHub is the gate. CI sizes its run from the

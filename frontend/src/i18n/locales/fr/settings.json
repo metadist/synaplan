@@ -46,6 +46,22 @@
       "amountLabel": "Montant de recharge (pas de {step} €)",
       "error": "Impossible de démarrer la recharge. Veuillez réessayer."
     },
+    "reload": {
+      "button": "Recharger {amount} €",
+      "sentence": "Vous payez une seule fois. Le montant hors taxes s'ajoute à votre budget d'utilisation et y reste jusqu'à ce que vous l'ayez utilisé.",
+      "done": "{amount} ajoutés à votre budget d'utilisation.",
+      "failed": "Nous n'avons pas pu débiter votre carte.",
+      "retry": "Réessayer {amount} €",
+      "actionRequired": "Payez la facture de votre recharge de {amount} € sur sa page. Votre budget est rechargé dès que le paiement est arrivé.",
+      "openInvoice": "Ouvrir la page de la facture",
+      "check": "J'ai payé",
+      "pending": "Le paiement de votre recharge de {amount} € est encore en cours de traitement.",
+      "checkAgain": "Vérifier à nouveau",
+      "error": "Cela n'a pas fonctionné. Veuillez réessayer dans un instant.",
+      "amountChanged": "Le montant de la recharge a changé. Vérifiez-le et confirmez à nouveau.",
+      "addressNeeded": "Il nous faut une adresse de facturation pour calculer les taxes. Rien n'a été débité. Ajoutez votre adresse dans le portail de facturation, puis rechargez à nouveau.",
+      "addAddress": "Ajouter une adresse de facturation"
+    },
     "verifyPhone": "Vérifier le numéro de téléphone",
     "footerNote": "Des questions ? Contactez notre équipe de support.",
     "messageBlocked": "Le message n’a pas pu être envoyé",
@@ -84,8 +100,17 @@
     "renewalNoteStore": "Les abonnements se renouvellent automatiquement jusqu’à ce que vous les annuliez. Gérez-les ou annulez-les à tout moment dans les réglages de votre compte boutique.",
     "renewalNoteWeb": "Les abonnements se renouvellent automatiquement jusqu’à ce que vous les annuliez. Vous pouvez annuler à tout moment.",
     "plans": {
-      "pro": {
+      "edu": {
+        "tagline": "Pour apprendre et enseigner"
+      },
+      "core": {
         "tagline": "Pour le travail quotidien avec l’IA"
+      },
+      "pro": {
+        "tagline": "Pour un usage intensif de l’IA"
+      },
+      "lpro": {
+        "tagline": "L’ancienne formule Pro"
       },
       "team": {
         "tagline": "Pour les petites équipes qui travaillent ensemble"
@@ -167,7 +192,10 @@
       "redeemBlockedExistingAndroid": "Ce compte a déjà un abonnement actif, votre récent achat en boutique n’a donc pas été lié. Google Play rembourse automatiquement les achats non confirmés en quelques jours."
     },
     "plans": {
-      "pro": "Pro",
+      "edu": "EDU",
+      "core": "CORE",
+      "pro": "PRO",
+      "lpro": "Legacy Pro",
       "team": "Team",
       "business": "Business"
     },
