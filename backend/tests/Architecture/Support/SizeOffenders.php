@@ -6,7 +6,8 @@ namespace App\Tests\Architecture\Support;
 
 /**
  * The size offenders under src/: files over 800 lines, constructors over 10
- * parameters, method bodies over 100 lines.
+ * parameters, method bodies over 100 lines. Lines are lines of code, as
+ * {@see SourceMetrics} counts them: a line that holds only a comment is left out.
  *
  * One scan for the size ratchet ({@see \App\Tests\Architecture\SizeRatchetTest})
  * and for `make -C backend metrics`, so both always report the same numbers.

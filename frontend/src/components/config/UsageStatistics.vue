@@ -489,6 +489,7 @@
 </template>
 
 <script setup lang="ts">
+import { isPaidLevel } from '@/utils/accountLevels'
 import { getErrorMessage } from '@/utils/errorMessage'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Icon } from '@iconify/vue'
@@ -613,7 +614,7 @@ const exportUsage = async () => {
   }
 }
 
-const getSubscriptionBadgeClass = (level: string) => {
+const getSubscriptionBadgeClass = (level: string): string => {
   switch (level) {
     case 'BUSINESS':
       return 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
@@ -626,7 +627,9 @@ const getSubscriptionBadgeClass = (level: string) => {
     case 'ANONYMOUS':
       return 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
     default:
-      return 'bg-gray-500/10 text-gray-600 dark:text-gray-400'
+      // A paid level without a color of its own gets the PRO one, any other
+      // code the free one. Both are cases above, so each color is written once.
+      return getSubscriptionBadgeClass(isPaidLevel(level) ? 'PRO' : 'NEW')
   }
 }
 

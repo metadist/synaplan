@@ -22,6 +22,7 @@
 - Emits with type safety
 - No Options API
 - All text through `vue-i18n`
+- Notes: an intro at the top of every module and first thing inside `<script setup>`, and for a function of 30 lines or more a note above it and a `//` line inside: [Code Notes](CODE_NOTES.md). `codeNotes.spec.ts` keeps the rule, and `codeNotesBaseline.json` only shrinks.
 
 ## Design System (MUST USE)
 
@@ -209,7 +210,9 @@ frontend/src/
 
 A file under `src/` has at most 800 lines and a function at most 100,
 measured by `tests/unit/architecture/sizeRatchet.spec.ts` (part of
-`make -C frontend test`, so of CI). The offenders that existed when the gate
+`make -C frontend test`, so of CI). Lines are lines of code: a line that
+holds only a comment is not counted, so a note never pushes code over a
+limit. The offenders that existed when the gate
 came in are frozen in `sizeRatchetBaseline.json`: an entry may shrink or
 disappear, never grow, and a new offender fails. When the test goes red, move
 the new code into a composable, a component or a pure function of its own

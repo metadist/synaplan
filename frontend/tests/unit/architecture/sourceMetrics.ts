@@ -1,8 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
-import { parse as parseSfc } from '@vue/compiler-sfc'
-import ts from 'typescript'
-
 /**
  * The two size numbers of the frontend sources: lines per file and lines per
  * function, the frontend twin of the backend's `SourceMetrics`. `.ts` files
@@ -10,7 +5,20 @@ import ts from 'typescript'
  * are read with the TypeScript compiler API. A function counts from its first
  * to its last line; it is keyed by its enclosing functions, an anonymous one
  * by the property or call it is passed to, and a repeat gets `#2`, `#3`.
+ *
+ * Lines are lines of code. A line that holds only a comment is left out, in
+ * the file and in a function (`commentLines.ts` finds them), so a note never
+ * counts against a size limit. A blank line counts, and so does a line with
+ * code and a comment.
+ *
+ * `sizeRatchet.spec.ts` reads the numbers. `sourceNotes.ts` reads the same
+ * functions through `readSource` to check their notes.
  */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+import { parse as parseSfc, type SFCDescriptor } from '@vue/compiler-sfc'
+import ts from 'typescript'
+import { commentOnlyLines, type ScriptText } from './commentLines'
 
 export const MAX_FILE_LINES = 800
 export const MAX_FUNCTION_LINES = 100
@@ -23,6 +31,41 @@ export interface SourceMetrics {
   lines: number
   /** "outer.inner" => lines */
   functionLines: Record<string, number>
+}
+
+/** A script of a source file: the whole `.ts` file, or one `<script>` block of a component. */
+export interface ScriptBlock extends ScriptText {
+  /** the line of the file (from 0) the block's text starts on */
+  startLine: number
+  /** true for `<script setup>` */
+  setup: boolean
+}
+
+/** A function with a body, as the size ratchet and the notes check see it. */
+export interface SourceFunction {
+  /** "outer.inner" */
+  name: string
+  /** lines of code from its first to its last line */
+  lines: number
+  /** the lines of the file (from 0) it starts and ends on */
+  firstLine: number
+  lastLine: number
+  node: ts.FunctionLikeDeclaration
+  block: ScriptBlock
+}
+
+/** A source file read once: its scripts, its functions, and which of its lines hold only a comment. */
+export interface SourceText {
+  /** lines of code in the file */
+  lines: number
+  /** the text of every line of the file, from 0 */
+  text: string[]
+  /** the numbers of the lines (from 0) that hold only a comment */
+  commentOnly: Set<number>
+  /** in file order */
+  blocks: ScriptBlock[]
+  /** in source order, an outer function before the ones inside it */
+  functions: SourceFunction[]
 }
 
 export interface SizeOffenders {
@@ -40,20 +83,41 @@ export function lineCount(code: string): number {
   return code.split('\n').length - (code.endsWith('\n') ? 1 : 0)
 }
 
-export function measureSource(code: string, fileName: string): SourceMetrics {
-  const functionLines: Record<string, number> = {}
+/** Parses a `.ts` or `.vue` file and measures it. `fileName` decides which of the two it is. */
+export function readSource(code: string, fileName: string): SourceText {
+  const component = fileName.endsWith('.vue')
+    ? parseSfc(code, { filename: fileName, templateParseOptions: { comments: true } }).descriptor
+    : undefined
+  const blocks = (
+    component === undefined ? [{ content: code, offset: 0, setup: false }] : scriptBlocks(component)
+  ).map(({ content, offset, setup }): ScriptBlock => ({
+    source: ts.createSourceFile(fileName, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS),
+    offset,
+    startLine: code.slice(0, offset).split('\n').length - 1,
+    setup,
+  }))
+  const commentOnly = commentOnlyLines(code, blocks, component)
+
+  const functions: SourceFunction[] = []
   const taken = new Set<string>()
-  for (const block of fileName.endsWith('.vue') ? scriptBlocks(code, fileName) : [code]) {
-    const source = ts.createSourceFile(
-      fileName,
-      block,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS
-    )
-    collectFunctions(source, source, [], functionLines, taken)
+  for (const block of blocks) {
+    collectFunctions(block.source, block, [], commentOnly, functions, taken)
   }
-  return { lines: lineCount(code), functionLines }
+  return {
+    lines: lineCount(code) - commentOnly.size,
+    text: code.split('\n'),
+    commentOnly,
+    blocks,
+    functions,
+  }
+}
+
+export function measureSource(code: string, fileName: string): SourceMetrics {
+  const source = readSource(code, fileName)
+  return {
+    lines: source.lines,
+    functionLines: Object.fromEntries(source.functions.map(({ name, lines }) => [name, lines])),
+  }
 }
 
 export function scanOffenders(frontendRoot: string): SizeOffenders {
@@ -74,15 +138,21 @@ export function scanOffenders(frontendRoot: string): SizeOffenders {
   return offenders
 }
 
-function scriptBlocks(code: string, fileName: string): string[] {
-  const { descriptor } = parseSfc(code, { filename: fileName })
-  return [descriptor.script, descriptor.scriptSetup]
+function scriptBlocks(
+  component: SFCDescriptor
+): { content: string; offset: number; setup: boolean }[] {
+  return [component.script, component.scriptSetup]
     .filter((block) => block !== null)
     .sort((left, right) => left.loc.start.offset - right.loc.start.offset)
-    .map((block) => block.content)
+    .map((block) => ({
+      content: block.content,
+      offset: block.loc.start.offset,
+      setup: block === component.scriptSetup,
+    }))
 }
 
-function* sourceFiles(directory: string): Generator<string> {
+/** Every `.ts` and `.vue` file under `directory`, the generated sources left out. */
+export function* sourceFiles(directory: string): Generator<string> {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name)
     if (entry.isDirectory()) {
@@ -97,22 +167,39 @@ function* sourceFiles(directory: string): Generator<string> {
 
 function collectFunctions(
   node: ts.Node,
-  source: ts.SourceFile,
+  block: ScriptBlock,
   scope: string[],
-  out: Record<string, number>,
+  commentOnly: Set<number>,
+  out: SourceFunction[],
   taken: Set<string>
 ): void {
   ts.forEachChild(node, (child) => {
     if (!isMeasured(child)) {
-      collectFunctions(child, source, scope, out, taken)
+      collectFunctions(child, block, scope, commentOnly, out, taken)
       return
     }
     const segment = uniqueSegment(scope, functionName(child), taken)
-    const first = source.getLineAndCharacterOfPosition(child.getStart(source)).line
-    const last = source.getLineAndCharacterOfPosition(child.getEnd()).line
-    out[[...scope, segment].join('.')] = last - first + 1
-    collectFunctions(child, source, [...scope, segment], out, taken)
+    const firstLine = lineOf(block, child.getStart(block.source))
+    const lastLine = lineOf(block, child.getEnd())
+    let lines = 0
+    for (let line = firstLine; line <= lastLine; line++) {
+      lines += commentOnly.has(line) ? 0 : 1
+    }
+    out.push({
+      name: [...scope, segment].join('.'),
+      lines,
+      firstLine,
+      lastLine,
+      node: child,
+      block,
+    })
+    collectFunctions(child, block, [...scope, segment], commentOnly, out, taken)
   })
+}
+
+/** The line of the file (from 0) that holds `position` of a script block. */
+export function lineOf(block: ScriptBlock, position: number): number {
+  return block.startLine + block.source.getLineAndCharacterOfPosition(position).line
 }
 
 function isMeasured(node: ts.Node): node is ts.FunctionLikeDeclaration {

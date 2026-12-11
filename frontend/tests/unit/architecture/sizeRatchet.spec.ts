@@ -13,7 +13,9 @@ import {
 
 /**
  * The frontend size ratchet, twin of the backend's `SizeRatchetTest`: a file
- * under `src/` has at most 800 lines and a function at most 100. Every
+ * under `src/` has at most 800 lines and a function at most 100. Lines are
+ * lines of code: a line that holds only a comment is not counted, so a note
+ * (`docs/CODE_NOTES.md`) never pushes code over a limit. Every
  * offender that existed when the gate came in is frozen in
  * `sizeRatchetBaseline.json`; a listed entry may shrink or disappear, never
  * grow, and a new offender fails.
@@ -76,13 +78,18 @@ describe('frontend size ratchet', () => {
     const root = mkdtempSync(join(tmpdir(), 'size-ratchet-'))
     afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-    it('flags a file of 801 lines and a function of 101 lines, not one of 800 and 100', () => {
+    it('flags a file of 801 lines and a function of 101 lines, not one of 800 and 100 with notes on top', () => {
       write(root, 'src/long.ts', lines(MAX_FILE_LINES + 1))
       write(root, 'src/fits.ts', lines(MAX_FILE_LINES))
+      write(root, 'src/noted.ts', `/**\n * An intro.\n */\n${lines(MAX_FILE_LINES)}`)
       write(
         root,
         'src/functions.ts',
-        [fn('tooLong', MAX_FUNCTION_LINES + 1), fn('fits', MAX_FUNCTION_LINES)].join('\n')
+        [
+          fn('tooLong', MAX_FUNCTION_LINES + 1),
+          fn('fits', MAX_FUNCTION_LINES),
+          fn('noted', MAX_FUNCTION_LINES, ['  // A block note.', '  /* And one more. */']),
+        ].join('\n')
       )
 
       const offenders = scanOffenders(root)
@@ -158,7 +165,7 @@ function lines(count: number): string {
   )
 }
 
-function fn(name: string, length: number): string {
+function fn(name: string, length: number, notes: string[] = []): string {
   const body = Array.from({ length: length - 2 }, (_, index) => `  const value${index} = ${index}`)
-  return [`export function ${name}() {`, ...body, '}'].join('\n')
+  return [`export function ${name}() {`, ...notes, ...body, '}'].join('\n')
 }

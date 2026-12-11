@@ -9,7 +9,8 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * What the thin-controller gate measures under a controller directory:
- * methods over 50 lines (constructors aside), and controllers that take the
+ * methods over 50 lines of code (constructors aside; {@see SourceMetrics}
+ * leaves out a line that holds only a comment), and controllers that take the
  * entity manager or the AI facade in their constructor or an action. Shared
  * by ThinControllerTest and `make -C backend metrics`.
  */

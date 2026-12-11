@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Model\AccountLevel;
 use App\Service\Plugin\PluginManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -19,8 +20,6 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 )]
 final class InstallPluginForVerifiedUsersCommand extends Command
 {
-    private const ACTIVE_LEVELS = ['NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'];
-
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly PluginManager $pluginManager,
@@ -55,13 +54,14 @@ final class InstallPluginForVerifiedUsersCommand extends Command
             return Command::FAILURE;
         }
 
+        // The verified accounts on any level. A channel identity (ANONYMOUS) is not one.
         $userIds = $this->entityManager->getConnection()->fetchFirstColumn(
             'SELECT BID
              FROM BUSER
              WHERE BUSERLEVEL IN (:levels)
                AND BEMAILVERIFIED = 1
              ORDER BY BID',
-            ['levels' => self::ACTIVE_LEVELS],
+            ['levels' => AccountLevel::CODES],
             ['levels' => \Doctrine\DBAL\ArrayParameterType::STRING]
         );
 

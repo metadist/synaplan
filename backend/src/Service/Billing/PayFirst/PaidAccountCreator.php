@@ -6,6 +6,7 @@ namespace App\Service\Billing\PayFirst;
 
 use App\Entity\User;
 use App\Entity\VerificationToken;
+use App\Model\AccountLevel;
 use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Service\Billing\StripeEntitlement;
@@ -170,7 +171,7 @@ final readonly class PaidAccountCreator
     {
         $item = $subscription->items->data[0] ?? null;
         $level = $this->entitlement->levelForPrice($item instanceof StripeObject ? ($item->price->id ?? null) : null);
-        if (in_array($level, StripeEntitlement::PAID_LEVELS, true)) {
+        if (AccountLevel::isPaid($level)) {
             return;
         }
         $this->logger->critical('Pay-first payment for a price this install does not sell; restore STRIPE_PRICE_* or refund it', [
