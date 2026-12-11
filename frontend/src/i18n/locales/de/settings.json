@@ -205,6 +205,10 @@
       "title": "Monatliches Limit Erreicht",
       "description": "Sie haben alle {limit} {action} diesen Monat verbraucht. Upgraden Sie für mehr!"
     },
+    "budget": {
+      "title": "Nutzungsguthaben aufgebraucht",
+      "description": "Dein Nutzungsguthaben von {budget} ist aufgebraucht."
+    },
     "currentUsage": "Aktuelle Nutzung",
     "remaining": "Verbleibend",
     "resetsIn": "Zurücksetzen in",
@@ -378,9 +382,15 @@
     },
     "features": {
       "usage": "{factor}× mehr Nutzung als im Free-Plan",
+      "includedUsage": "{amount} Nutzung jeden Monat inklusive",
+      "usageIncluded": "Nutzung jeden Monat inklusive",
+      "reloadsItself": "Lädt sich selbst nach, wenn die Nutzung aufgebraucht ist",
+      "everydayModels": "Modelle für den Alltag",
+      "allRounderModels": "Zusätzlich die starken Allrounder",
+      "frontierModels": "Zusätzlich die Spitzenmodelle",
+      "apiKeys": "API-Schlüssel",
       "advancedModels": "Erweiterte KI-Modelle",
       "prioritySupport": "Priority Support",
-      "everythingInPro": "Alles aus Pro",
       "everythingInTeam": "Alles aus Team",
       "teamCollaboration": "Team-Zusammenarbeit",
       "customPrompts": "Benutzerdefinierte Prompts",

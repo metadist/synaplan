@@ -668,8 +668,8 @@
     "visitor": "Visitante",
     "response": "Respuesta",
     "noSentimentMessages": "No hay mensajes en esta categoría",
-    "teamRequired": "Plan Team requerido",
-    "teamRequiredDescription": "Los resúmenes e insights de conversaciones impulsados por IA están disponibles para los planes Team y Business. Actualiza para desbloquear esta función.",
+    "teamRequired": "Se requiere un plan de pago",
+    "teamRequiredDescription": "Los resúmenes e insights de conversaciones impulsados por IA forman parte de un plan de pago. Mejora tu plan para desbloquear esta función.",
     "upgrade": "Actualizar plan",
     "modelNotConfigured": "No hay modelo de IA configurado. Selecciona un modelo en Configuración → Prompts de IA → Prompt de Resumen.",
     "generateError": "No se pudo generar el análisis",
@@ -1466,6 +1466,13 @@
     },
     "menu": {
       "label": "Menú del proyecto: {name}"
+    }
+  },
+  "promoTips": {
+    "upgradePro": {
+      "title": "Desbloquea más con un plan de pago",
+      "description": "Obtén más uso cada mes y funciones como claves API, fuentes externas para tus widgets y resúmenes de chat.",
+      "action": "Ver planes"
     }
   }
 }

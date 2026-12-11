@@ -815,7 +815,7 @@
                   v-if="!auth.isPro"
                   class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 flex-shrink-0"
                 >
-                  PRO
+                  {{ $t('widgets.advancedConfig.paidPlanBadge') }}
                 </span>
               </div>
 

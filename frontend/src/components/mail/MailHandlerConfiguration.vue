@@ -435,7 +435,7 @@
           <span class="ml-2 pill pill--active text-xs">{{ $t('mail.recommended') }}</span>
         </label>
 
-        <!-- Option 2: Historical emails (PRO+) -->
+        <!-- Option 2: Historical emails (a paid plan) -->
         <label
           class="flex items-start p-4 rounded-lg border cursor-pointer transition-all"
           :class="[

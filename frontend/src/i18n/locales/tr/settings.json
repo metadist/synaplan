@@ -311,9 +311,15 @@
     },
     "features": {
       "usage": "Ücretsiz plana göre {factor}× daha fazla kullanım",
+      "includedUsage": "Her ay {amount} kullanım dahil",
+      "usageIncluded": "Her ay kullanım dahil",
+      "reloadsItself": "Kullanım tükendiğinde kendiliğinden yeniden yüklenir",
+      "everydayModels": "Günlük işler için modeller",
+      "allRounderModels": "Güçlü çok yönlü modelleri ekler",
+      "frontierModels": "En gelişmiş modelleri ekler",
+      "apiKeys": "API anahtarları",
       "advancedModels": "Gelişmiş AI Modelleri",
       "prioritySupport": "Öncelikli Destek",
-      "everythingInPro": "Pro'daki Her Şey",
       "everythingInTeam": "Takım'daki Her Şey",
       "teamCollaboration": "Takım İşbirliği",
       "customPrompts": "Özel Promptlar",
@@ -362,6 +368,10 @@
     "monthly": {
       "title": "Aylık Limite Ulaşıldı",
       "description": "Bu ay tüm {limit} {action} kullandınız. Daha fazlası için yükseltin!"
+    },
+    "budget": {
+      "title": "Kullanım bütçesi tükendi",
+      "description": "{budget} tutarındaki kullanım bütçen tükendi."
     },
     "currentUsage": "Mevcut Kullanım",
     "remaining": "Kalan",

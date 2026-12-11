@@ -1,17 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
-const { start, claim, replace, config } = vi.hoisted(() => ({
+const { start, claim, replace, config, current } = vi.hoisted(() => ({
   start: vi.fn(),
   claim: vi.fn(),
   replace: vi.fn(),
   config: { payFirst: true },
+  current: { route: { query: {} as Record<string, string> } },
 }))
 
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: { plan: 'PRO', session_id: 'cs_test_1' } }),
-  useRouter: () => ({ replace }),
-}))
+// The route is reactive, as the router's is: a link on the start page leads
+// to the same page with another plan in its address.
+vi.mock('vue-router', async () => {
+  const { reactive } = await import('vue')
+  current.route = reactive(current.route)
+  return {
+    useRoute: () => current.route,
+    useRouter: () => ({ replace }),
+  }
+})
 
 vi.mock('@/services/api/httpClient', () => ({
   getConfigSync: () => ({ auth: { payFirst: config.payFirst } }),
@@ -54,17 +61,40 @@ import StartView from '@/views/StartView.vue'
 import WelcomeView from '@/views/WelcomeView.vue'
 import { payFirstStartGuard } from '@/router/payFirstRoutes'
 
+/** A plan as the plan list sends it. Without a Stripe price it cannot be bought on the web. */
+function listed(id: string, price: number, stripePriceId: string | null = `price_test_${id}`) {
+  return { id, name: id, price, currency: 'EUR', stripePriceId }
+}
+
+const SEATS = [listed('EDU', 10), listed('CORE', 30), listed('PRO', 50)]
+
+function mountStart() {
+  return mount(StartView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+}
+
+/** Where the link of an offered plan leads: this page, with the plan in its address. */
+type PlanLink = { path: string; query: { plan: string } }
+
+/** The plans the page offers as links, with where each link leads. */
+function offeredPlans(page: ReturnType<typeof mountStart>) {
+  return page
+    .findAllComponents(RouterLinkStub)
+    .filter((link) => link.attributes('data-testid') === 'start-plan-link')
+    .map((link) => ({ text: link.text(), to: link.props('to') as PlanLink }))
+}
+
 describe('Start page', () => {
   beforeEach(() => {
     config.payFirst = true
+    current.route.query = { plan: 'PRO' }
     start.mockReset()
     replace.mockReset()
-    getPlans.mockReset().mockResolvedValue({ plans: [] })
+    getPlans.mockReset().mockResolvedValue({ plans: SEATS })
   })
 
   it('is absent when pay first is off', () => {
     config.payFirst = false
-    mount(StartView)
+    mountStart()
     expect(replace).toHaveBeenCalledWith('/register')
   })
 
@@ -72,7 +102,8 @@ describe('Start page', () => {
     start.mockResolvedValue({ success: true, checkoutUrl: 'https://checkout.stripe.test/s/1' })
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign })
-    const page = mount(StartView)
+    const page = mountStart()
+    await flushPromises()
     await page.get('[data-testid="start-email"]').setValue('ada@example.com')
     await page.get('[data-testid="start-continue"]').trigger('submit')
     await flushPromises()
@@ -83,10 +114,8 @@ describe('Start page', () => {
   })
 
   it('names the seat by its code until the plan list is in, then as the server names it', async () => {
-    getPlans.mockResolvedValue({
-      plans: [{ id: 'PRO', name: 'PRO seat', price: 50, currency: 'EUR' }],
-    })
-    const page = mount(StartView)
+    getPlans.mockResolvedValue({ plans: [{ ...listed('PRO', 50), name: 'PRO seat' }] })
+    const page = mountStart()
     expect(page.get('h1').text()).toBe('Start with PRO')
 
     await flushPromises()
@@ -96,10 +125,89 @@ describe('Start page', () => {
 
   it('keeps the code as the name when the plan list does not come', async () => {
     getPlans.mockRejectedValue(new Error('offline'))
-    const page = mount(StartView)
+    const page = mountStart()
     await flushPromises()
 
     expect(page.get('h1').text()).toBe('Start with PRO')
+    expect(page.find('[data-testid="start-email"]').exists()).toBe(true)
+  })
+
+  it('lists the plans that are for sale when the plan of the link is not', async () => {
+    current.route.query = { plan: 'TEAM' }
+    const page = mountStart()
+    await flushPromises()
+
+    expect(page.get('h1').text()).toBe('That plan is not available.')
+    expect(page.find('[data-testid="start-email"]').exists()).toBe(false)
+    expect(offeredPlans(page)).toEqual([
+      { text: 'EDU10 EUR / month', to: { path: '/start', query: { plan: 'EDU' } } },
+      { text: 'CORE30 EUR / month', to: { path: '/start', query: { plan: 'CORE' } } },
+      { text: 'PRO50 EUR / month', to: { path: '/start', query: { plan: 'PRO' } } },
+    ])
+  })
+
+  it('lists them too when the link names no plan', async () => {
+    current.route.query = {}
+    const page = mountStart()
+    await flushPromises()
+
+    expect(page.get('h1').text()).toBe('Choose your plan')
+    expect(offeredPlans(page).map((plan) => plan.to.query.plan)).toEqual(['EDU', 'CORE', 'PRO'])
+  })
+
+  it('lists them for a plan that is no plan at all', async () => {
+    current.route.query = { plan: 'gold' }
+    const page = mountStart()
+    await flushPromises()
+
+    expect(page.get('h1').text()).toBe('That plan is not available.')
+    expect(offeredPlans(page).map((plan) => plan.to.query.plan)).toEqual(['EDU', 'CORE', 'PRO'])
+  })
+
+  it('leaves out a plan that only an app store sells', async () => {
+    current.route.query = {}
+    getPlans.mockResolvedValue({ plans: [...SEATS, listed('TEAM', 49.95, null)] })
+    const page = mountStart()
+    await flushPromises()
+
+    expect(offeredPlans(page).map((plan) => plan.to.query.plan)).toEqual(['EDU', 'CORE', 'PRO'])
+  })
+
+  it('names a listed plan as the server names it', async () => {
+    current.route.query = {}
+    getPlans.mockResolvedValue({ plans: [{ ...listed('EDU', 10), name: 'EDU seat' }] })
+    const page = mountStart()
+    await flushPromises()
+
+    expect(offeredPlans(page)).toEqual([
+      { text: 'EDU seat10 EUR / month', to: { path: '/start', query: { plan: 'EDU' } } },
+    ])
+  })
+
+  it('shows the form of the plan a person picked from the list', async () => {
+    current.route.query = {}
+    const page = mountStart()
+    await flushPromises()
+    expect(page.find('[data-testid="start-email"]').exists()).toBe(false)
+
+    // The link leads to the same page with the plan in its address.
+    current.route.query = { plan: 'EDU' }
+    await flushPromises()
+
+    expect(page.get('h1').text()).toBe('Start with EDU')
+    expect(page.find('[data-testid="start-email"]').exists()).toBe(true)
+    expect(offeredPlans(page)).toEqual([])
+  })
+
+  it('offers the register page when nothing is for sale', async () => {
+    current.route.query = { plan: 'TEAM' }
+    getPlans.mockResolvedValue({ plans: [] })
+    const page = mountStart()
+    await flushPromises()
+
+    expect(offeredPlans(page)).toEqual([])
+    const register = page.findAllComponents(RouterLinkStub).map((link) => link.props('to'))
+    expect(register).toEqual(['/register'])
   })
 
   it('does not offer the payment page inside the native app', () => {
@@ -113,6 +221,7 @@ describe('Start page', () => {
 
 describe('Welcome page', () => {
   beforeEach(() => {
+    current.route.query = { plan: 'PRO', session_id: 'cs_test_1' }
     getPlans.mockReset().mockResolvedValue({ plans: [] })
   })
 

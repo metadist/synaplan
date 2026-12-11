@@ -72,15 +72,15 @@
                 v-for="plan in offeredPlans"
                 :key="plan.id"
                 class="relative rounded-2xl border flex flex-col overflow-hidden"
-                :class="plan.id === 'TEAM' ? 'border-2' : ''"
+                :class="plan.id === RECOMMENDED_LEVEL ? 'border-2' : ''"
                 :style="cardStyle(plan.id)"
                 data-testid="paywall-plan-card"
                 :data-plan-id="plan.id"
               >
                 <div
-                  v-if="plan.id === 'TEAM'"
+                  v-if="plan.id === RECOMMENDED_LEVEL"
                   class="px-3 py-1 text-xs font-bold uppercase tracking-wide text-center"
-                  :style="accentBannerStyle(plan.id)"
+                  :style="accentStyle(plan.id)"
                   data-testid="paywall-recommended"
                 >
                   {{ $t('paywall.recommended') }}
@@ -118,7 +118,7 @@
 
                   <button
                     class="w-full py-3 rounded-xl font-semibold text-sm transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
-                    :style="ctaStyle(plan.id)"
+                    :style="accentStyle(plan.id)"
                     :disabled="isProcessing"
                     :data-testid="`paywall-select-${plan.id.toLowerCase()}`"
                     @click="choosePlan(plan.id)"
@@ -218,6 +218,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { isSelfSignupOpen } from '@/utils/selfSignup'
 import { useSubscriptionPurchase } from '@/composables/useSubscriptionPurchase'
+import { RECOMMENDED_LEVEL } from '@/utils/accountLevels'
 import { setPendingRedirect } from '@/utils/pendingAuthRedirect'
 import type { PaywallReason } from '@/composables/usePaywallPrompt'
 
@@ -323,11 +324,7 @@ function cardStyle(planId: string): Record<string, string> {
   }
 }
 
-function accentBannerStyle(planId: string): Record<string, string> {
-  return { background: planAccent(planId), color: 'var(--plan-on-accent)' }
-}
-
-function ctaStyle(planId: string): Record<string, string> {
+function accentStyle(planId: string): Record<string, string> {
   return { background: planAccent(planId), color: 'var(--plan-on-accent)' }
 }
 

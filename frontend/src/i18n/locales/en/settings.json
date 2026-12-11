@@ -28,6 +28,10 @@
       "title": "Monthly limit reached",
       "description": "You've used all {limit} {action} this month. Upgrade for more!"
     },
+    "budget": {
+      "title": "Usage budget used up",
+      "description": "Your usage budget of {budget} is used up."
+    },
     "currentUsage": "Current usage",
     "remaining": "Remaining",
     "resetsIn": "Resets in",
@@ -201,9 +205,15 @@
     },
     "features": {
       "usage": "{factor}× more usage than the free plan",
+      "includedUsage": "{amount} of usage included every month",
+      "usageIncluded": "Usage included every month",
+      "reloadsItself": "Reloads itself when the usage is used up",
+      "everydayModels": "Everyday models",
+      "allRounderModels": "Adds the strong all-rounders",
+      "frontierModels": "Adds the frontier models",
+      "apiKeys": "API keys",
       "advancedModels": "Advanced AI models",
       "prioritySupport": "Priority support",
-      "everythingInPro": "Everything in Pro",
       "everythingInTeam": "Everything in Team",
       "teamCollaboration": "Team collaboration",
       "customPrompts": "Custom prompts",

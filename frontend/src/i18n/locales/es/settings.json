@@ -310,9 +310,15 @@
     },
     "features": {
       "usage": "{factor}× más uso que el plan gratuito",
+      "includedUsage": "{amount} de uso incluidos cada mes",
+      "usageIncluded": "Uso incluido cada mes",
+      "reloadsItself": "Se recarga solo cuando el uso se agota",
+      "everydayModels": "Modelos para el día a día",
+      "allRounderModels": "Añade los modelos polivalentes más potentes",
+      "frontierModels": "Añade los modelos de vanguardia",
+      "apiKeys": "Claves API",
       "advancedModels": "Modelos de IA Avanzados",
       "prioritySupport": "Soporte Prioritario",
-      "everythingInPro": "Todo en Pro",
       "everythingInTeam": "Todo en Equipo",
       "teamCollaboration": "Colaboración en Equipo",
       "customPrompts": "Prompts Personalizados",
@@ -361,6 +367,10 @@
     "monthly": {
       "title": "Límite Mensual Alcanzado",
       "description": "Has usado todos los {limit} {action} este mes. ¡Mejora para obtener más!"
+    },
+    "budget": {
+      "title": "Presupuesto de uso agotado",
+      "description": "Tu presupuesto de uso de {budget} está agotado."
     },
     "currentUsage": "Uso Actual",
     "remaining": "Restante",

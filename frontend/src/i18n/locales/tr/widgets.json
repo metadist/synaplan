@@ -118,7 +118,8 @@
   },
   "widgets": {
     "advancedConfig": {
-      "proRequired": "PRO aboneliği gerekli",
+      "proRequired": "Ücretli bir plan gerekli",
+      "paidPlanBadge": "Ücretli plan",
       "disclosureCompany": "YZ bildirimindeki şirket adı",
       "disclosureCompanyHelp": "Ziyaretçilerin ilk gördüğü cümlede yer alır. Bunun bir yapay zeka olduğunu söyleyen cümle kalır. Şirket adını ekleyebilirsiniz. Cümleyi kaldıramazsınız.",
       "disclosureCompanyPlaceholder": "Acme",
@@ -335,6 +336,12 @@
         "added": "Kaynaklar güncellendi",
         "addError": "Kaynak eklenemedi.",
         "linkFailed": "Eklenemedi: {names}"
+      },
+      "userData": {
+        "upgradeHint": "Kişiselleştirilmiş yanıtlar için arka uç API’nizi bağlamak üzere planınızı yükseltin"
+      },
+      "nodeEditor": {
+        "upgradeRequired": "Harici kaynakları kullanmak için planınızı yükseltin"
       }
     },
     "deleteTitle": "Widget Silinsin mi?",

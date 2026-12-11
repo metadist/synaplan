@@ -46,20 +46,14 @@
             </div>
           </div>
 
-          <!-- Title -->
-          <h2 class="text-2xl font-bold txt-primary text-center mb-2">
-            {{ $t(`${copyKey}.title`) }}
-          </h2>
-
-          <!-- Description -->
-          <p class="text-sm txt-secondary text-center mb-6">
-            {{
-              $t(`${copyKey}.description`, {
-                action: actionLabel,
-                limit: formatLimit(currentLimit),
-              })
-            }}
-          </p>
+          <!-- Title and sentence -->
+          <LimitReachedCopy
+            :limit-type="limitType"
+            :action-type="actionType"
+            :current-limit="currentLimit"
+            :limit-text="formatLimit(currentLimit)"
+            :topup-available="topupAvailable"
+          />
 
           <!-- Current Usage Stats -->
           <div class="surface-card p-4 mb-6 space-y-3" data-testid="section-usage">
@@ -233,6 +227,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import LimitReachedCopy from '@/components/common/LimitReachedCopy.vue'
 import LimitReachedReload from '@/components/common/LimitReachedReload.vue'
 import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { isNativeApp } from '@/services/api/nativeRuntime'
@@ -287,17 +282,6 @@ const showTopup = computed(() => canPayHere.value && reloadOffered.value === fal
 // only informs about the limit, without upgrade steering.
 const purchaseAllowed = computed(() => isPurchaseAllowed() && config.billing.enabled)
 
-// Without billing there is nothing to upgrade to: the person who runs the
-// server decides, and a plan with 0 of an action never had any to use up.
-const copyKey = computed(() => {
-  if (config.billing.enabled || props.limitType === 'hourly') {
-    return `limitReached.${props.limitType}`
-  }
-  return props.currentLimit === 0
-    ? 'limitReached.selfHosted.none'
-    : 'limitReached.selfHosted.usedUp'
-})
-
 const handleTopup = async () => {
   if (topupLoading.value) return
   topupLoading.value = true
@@ -321,10 +305,6 @@ const emit = defineEmits<{
   upgrade: []
   verifyPhone: []
 }>()
-
-const actionLabel = computed(() => {
-  return t(`config.usage.actions.${props.actionType.toLowerCase()}`, props.actionType)
-})
 
 const benefits = computed(() => [
   t('limitReached.benefits.unlimited'),

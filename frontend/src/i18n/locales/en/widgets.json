@@ -322,7 +322,7 @@
       "userData": {
         "title": "User data integration",
         "notConfigured": "Connect your backend API for personalized AI responses",
-        "upgradeHint": "Upgrade to PRO to connect your backend API for personalized responses",
+        "upgradeHint": "Upgrade your plan to connect your backend API for personalized responses",
         "setup": "Set up",
         "active": "Active",
         "edit": "Edit settings",
@@ -405,7 +405,7 @@
         "triggerContentPlaceholder": "e.g. keywords, variations, details...",
         "textPlaceholder": "Enter text content...",
         "listPlaceholder": "One item per line...",
-        "upgradeRequired": "Upgrade to Pro to use external sources",
+        "upgradeRequired": "Upgrade your plan to use external sources",
         "crawlSuccess": "Content crawled and indexed successfully",
         "crawlError": "Failed to crawl content",
         "externalUserIdHint": "Use {placeholder} as a placeholder — it will be replaced with the logged-in user's ID from the embedding site."
@@ -718,7 +718,8 @@
         "testResultSuccess": "Connection successful",
         "testResultFail": "Connection failed"
       },
-      "proRequired": "PRO subscription required",
+      "proRequired": "A paid plan is required",
+      "paidPlanBadge": "Paid plan",
       "saveSuccess": "Settings saved successfully!",
       "saveError": "Failed to save settings",
       "aiSetupRequired": "AI setup required",

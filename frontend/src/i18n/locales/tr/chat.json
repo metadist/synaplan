@@ -668,8 +668,8 @@
     "visitor": "Ziyaretçi",
     "response": "Yanıt",
     "noSentimentMessages": "Bu kategoride mesaj yok",
-    "teamRequired": "Team planı gerekli",
-    "teamRequiredDescription": "AI destekli konuşma özetleri ve içgörüleri Team ve Business planlarında kullanılabilir. Bu özelliği açmak için yükseltin.",
+    "teamRequired": "Ücretli bir plan gerekli",
+    "teamRequiredDescription": "AI destekli konuşma özetleri ve içgörüleri ücretli bir plana dahildir. Bu özelliği açmak için planınızı yükseltin.",
     "upgrade": "Planı yükselt",
     "modelNotConfigured": "AI modeli yapılandırılmamış. Lütfen Ayarlar → AI Promptları → Özet Promptu altından bir model seçin.",
     "generateError": "Analiz oluşturulamadı",
@@ -1466,6 +1466,13 @@
     },
     "menu": {
       "label": "Proje menüsü: {name}"
+    }
+  },
+  "promoTips": {
+    "upgradePro": {
+      "title": "Ücretli bir planla daha fazlasının kilidini açın",
+      "description": "Her ay daha fazla kullanım ve API anahtarları, widget’larınız için harici kaynaklar ve sohbet özetleri gibi özellikler edinin.",
+      "action": "Planları görüntüle"
     }
   }
 }

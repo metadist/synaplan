@@ -11,6 +11,7 @@ import {
 } from '@/generated/api-schemas'
 import {
   ASSIGNABLE_LEVELS,
+  hasHighestPlanForSale,
   hasPaidOrAdminLevel,
   isAtLeastLevel,
   isPaidLevel,
@@ -21,6 +22,7 @@ import {
   NEW_CODE_LEVELS,
   PAID_LEVELS,
   planRank,
+  RECOMMENDED_LEVEL,
   SELLABLE_LEVELS,
 } from '@/utils/accountLevels'
 
@@ -182,6 +184,39 @@ describe('accountLevels', () => {
     expect(
       ['NEW', 'EDU', 'CORE', 'PRO', 'LPRO', 'TEAM', 'GOLD', null, undefined].map(isTopLevel)
     ).toEqual([false, false, false, false, false, false, false, false, false])
+  })
+
+  it('recommends CORE, a level a checkout sells', () => {
+    expect(RECOMMENDED_LEVEL).toBe('CORE')
+    expect(isSellableLevel(RECOMMENDED_LEVEL)).toBe(true)
+  })
+
+  it('counts a plan as the highest when nothing for sale ranks above it', () => {
+    const seats = [{ id: 'EDU' }, { id: 'CORE' }, { id: 'PRO' }]
+
+    expect(
+      ['PRO', 'LPRO', 'TEAM', 'BUSINESS'].map((level) => hasHighestPlanForSale(level, seats))
+    ).toEqual([true, true, true, true])
+    expect(['EDU', 'CORE'].map((level) => hasHighestPlanForSale(level, seats))).toEqual([
+      false,
+      false,
+    ])
+    // Team is for sale here, so PRO is no longer the top.
+    expect(hasHighestPlanForSale('PRO', [...seats, { id: 'TEAM' }])).toBe(false)
+    expect(hasHighestPlanForSale('TEAM', [...seats, { id: 'TEAM' }])).toBe(true)
+  })
+
+  it('counts no plan as the highest for the free level, and none where nothing is for sale', () => {
+    expect(hasHighestPlanForSale('NEW', [{ id: 'EDU' }])).toBe(false)
+    expect(hasHighestPlanForSale('BUSINESS', [])).toBe(false)
+    expect(hasHighestPlanForSale('GOLD', [{ id: 'EDU' }])).toBe(false)
+    expect(hasHighestPlanForSale(null, [{ id: 'EDU' }])).toBe(false)
+    expect(hasHighestPlanForSale(undefined, [{ id: 'EDU' }])).toBe(false)
+  })
+
+  it('does not let a plan the order does not know stand above a level', () => {
+    // A tier this build cannot rank is offered, but it is no step up it can name.
+    expect(hasHighestPlanForSale('PRO', [{ id: 'EDU' }, { id: 'STUDIO' }])).toBe(true)
   })
 
   it('gives each level its badge and a code that is no level the badge of the free one', () => {

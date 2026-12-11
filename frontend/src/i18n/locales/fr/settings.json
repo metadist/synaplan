@@ -28,6 +28,10 @@
       "title": "Limite mensuelle atteinte",
       "description": "Vous avez utilisé vos {limit} {action} ce mois-ci. Passez à une formule supérieure pour en avoir plus !"
     },
+    "budget": {
+      "title": "Budget d’utilisation épuisé",
+      "description": "Votre budget d’utilisation de {budget} est épuisé."
+    },
     "currentUsage": "Utilisation actuelle",
     "remaining": "Restant",
     "resetsIn": "Réinitialisation dans",
@@ -201,9 +205,15 @@
     },
     "features": {
       "usage": "{factor}× plus d’utilisation que la formule gratuite",
+      "includedUsage": "{amount} d’utilisation inclus chaque mois",
+      "usageIncluded": "Utilisation incluse chaque mois",
+      "reloadsItself": "Se recharge automatiquement quand l’utilisation est épuisée",
+      "everydayModels": "Modèles du quotidien",
+      "allRounderModels": "Ajoute les modèles polyvalents les plus performants",
+      "frontierModels": "Ajoute les modèles de pointe",
+      "apiKeys": "Clés API",
       "advancedModels": "Modèles IA avancés",
       "prioritySupport": "Support prioritaire",
-      "everythingInPro": "Tout ce qui est dans Pro",
       "everythingInTeam": "Tout ce qui est dans Team",
       "teamCollaboration": "Collaboration d’équipe",
       "customPrompts": "Instructions personnalisées",
