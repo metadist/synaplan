@@ -181,6 +181,12 @@ means. If your installation has paying users, read this before you update.
   `STRIPE_PRICE_CORE`, and `STRIPE_PRICE_PRO`. A seat without a price is not
   sold. If you skip this step, your Pro subscribers become the new PRO at
   their next renewal.
+- **Take the old Pro price out of the customer portal.** The customer portal
+  lets a subscriber switch to any price on its list of plans. Open the
+  portal settings in the Stripe Dashboard, remove the price of the Pro plan
+  of before from that list, and list the prices of the seats you sell.
+  Otherwise a subscriber of a seat can switch to the old price there and is
+  on Legacy Pro, which is never sold again.
 - **Markup.** The default drops from 10 % to 2.5 %. If you relied on 10 %,
   set `CONFIG_BILLING_MARKUP_PERCENT=10` before the update. An installation
   that sets no variables stores `10` in the setting `BILLING.MARKUP_PERCENT`
