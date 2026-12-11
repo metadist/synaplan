@@ -10,6 +10,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\Run;
+use App\Prompt\PromptCatalog;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
 use App\Repository\RunRepository;
@@ -208,6 +209,20 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertStringContainsString('Files: 4', $system);
         self::assertStringNotContainsString('Instructions from the owner', $system);
         self::assertStringNotContainsString(ProjectOverviewBlock::OPEN, ChatLoopPrompt::system($state, $this->scope()), 'a chat that left its project loses the block at the next unit');
+    }
+
+    public function testTheFirstCallOfARunAlreadyReadsTheRunsFileRule(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $messages = [['role' => 'system', 'content' => "Hard rules\n".PromptCatalog::GENERAL_FILE_RULE."\n4. Next rule."], ['role' => 'user', 'content' => 'Put it in my Dropbox.']];
+
+        $call = $this->turn()->prepare($this->chatTurn(), $this->choice(), $messages, [], $this->options());
+
+        self::assertNotNull($call);
+        $system = (string) $call->messages[0]['content'];
+        self::assertStringContainsString(ChatLoopPrompt::FILE_RULE, $system);
+        self::assertStringNotContainsString('rephrase as "create/generate', $system, 'a weaker model follows the classic rule when it is still there');
+        self::assertStringContainsString(PromptCatalog::GENERAL_FILE_RULE, (string) $call->basePrompt, 'the run keeps the chat prompt as it was; each unit swaps the rule');
     }
 
     public function testAToolCallHandsOverAndTheRunGoesOnFromThatAnswer(): void

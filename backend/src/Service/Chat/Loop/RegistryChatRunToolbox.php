@@ -32,7 +32,8 @@ use App\Service\Tool\ToolSource;
  * has no request. The project's sources are searched by the loop itself, in
  * the folder resolved for this unit, and only while the chat is in it.
  * Earlier messages and the chat's files are looked up by the loop as well
- * ({@see ChatRunLookups}).
+ * ({@see ChatRunLookups}), and it makes and delivers files itself
+ * ({@see ChatRunActions}).
  */
 final readonly class RegistryChatRunToolbox implements ChatRunToolbox
 {
@@ -43,7 +44,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
     private const BUILTINS = [WebSearchTool::NAME, WebFetchTool::NAME];
     private const MAX_NAME_LENGTH = 64;
     /** The loop answers these itself; a registry tool of the same name would be declared twice. */
-    private const RESERVED = [KnowledgeSearchTool::NAME, ConnectedToolCatalog::NAME, ChatLoopTools::UPDATE_PLAN, ChatLoopTools::FINISH, ChatRunQuestions::NAME, ...ChatRunLookups::NAMES];
+    private const RESERVED = [KnowledgeSearchTool::NAME, ConnectedToolCatalog::NAME, ChatLoopTools::UPDATE_PLAN, ChatLoopTools::FINISH, ChatRunQuestions::NAME, ...ChatRunLookups::NAMES, ...ChatRunActions::NAMES];
     private const READS = [WebSearchTool::NAME, WebFetchTool::NAME, KnowledgeSearchTool::NAME, ConnectedToolCatalog::NAME, ...ChatRunLookups::NAMES];
 
     public function __construct(
@@ -54,6 +55,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         private MessagesGatewayConfig $gatewayConfig,
         private ChatRunApprovals $approvals,
         private ChatRunLookups $lookups,
+        private ChatRunActions $actions,
     ) {
     }
 
@@ -78,7 +80,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
             $out[] = self::fn(KnowledgeSearchTool::NAME, self::SOURCES_DESCRIPTION, $declaration['input_schema']);
         }
 
-        return [...$out, ...$this->lookups->declarations($scope)];
+        return [...$out, ...$this->lookups->declarations($scope), ...$this->actions->declarations($scope)];
     }
 
     public function run(ChatRunScope $scope, ChatRunState $state, array $call, ?int $approvalId = null): ChatToolResult
@@ -88,6 +90,9 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         }
         if ($this->lookups->handles($call['name'])) {
             return $this->lookups->run($scope, $state, $call);
+        }
+        if ($this->actions->handles($call['name'])) {
+            return $this->actions->run($scope, $state, $call, $approvalId);
         }
         if (ConnectedToolCatalog::NAME === $call['name']) {
             $connected = array_filter($this->offered($scope), static fn (ToolDescriptor $d): bool => ToolSource::Builtin !== $d->source);
@@ -112,7 +117,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
             $args,
             new ToolCaller($state->userId, ToolChannel::CHAT, requestId: $requestedBy, approvalId: $approvalId),
             recordUsage: true,
-            decision: new GateRequest($scope->user, PolicyContext::Interactive, $requestedBy, alreadyApproved: null !== $approvalId),
+            decision: new GateRequest($scope->user, PolicyContext::Interactive, $requestedBy, assistantKey: ChatRunApprovals::ASSISTANT_KEY, alreadyApproved: null !== $approvalId),
             user: $scope->user,
             pages: new WebFetchBudget($this->gatewayConfig->webFetchMaxPerTurn($state->userId)),
         ));

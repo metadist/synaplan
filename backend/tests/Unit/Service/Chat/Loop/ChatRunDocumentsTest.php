@@ -1,0 +1,224 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service\Chat\Loop;
+
+use App\Entity\File;
+use App\Entity\Message;
+use App\Repository\MessageRepository;
+use App\Service\Chat\Loop\ChatRunDocuments;
+use App\Service\Chat\Loop\ChatRunState;
+use App\Service\File\GeneratedDocumentBundle;
+use App\Service\File\GeneratedDocumentStore;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * A run writes a document into its own chat (§0 #186): through the store the
+ * classic turn uses, attached to the run's answer, and only for this
+ * person's turn in this chat.
+ */
+final class ChatRunDocumentsTest extends TestCase
+{
+    private const USER = 7;
+    private const CHAT = 11;
+    private const IN = 100;
+    private const OUT = 101;
+
+    public function testTheDocumentIsStoredAndShownUnderTheAnswer(): void
+    {
+        $reply = $this->message(self::OUT, 'OUT', watched: true);
+        self::assertInstanceOf(\PHPUnit\Framework\MockObject\MockObject::class, $reply);
+        $file = $this->file(55, 'Kurzkonzept für Partner.docx');
+        $reply->expects(self::once())->method('addFile')->with($file);
+        $store = $this->createMock(GeneratedDocumentStore::class);
+        $store->expects(self::once())->method('store')->with(
+            ['filename' => 'Kurzkonzept für Partner.docx', 'content' => '# Kurzkonzept', 'extension' => 'docx', 'export' => 'none'],
+            self::callback(static fn (Message $m): bool => self::IN === $m->getId()),
+        )->willReturn(new GeneratedDocumentBundle($file));
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::once())->method('flush');
+
+        $result = $this->tool($store, [$this->message(self::IN, 'IN'), $reply], $em)->run($this->state(), [
+            'filename' => 'Kurzkonzept für Partner.docx',
+            'format' => 'DOCX',
+            'content' => '# Kurzkonzept',
+        ]);
+
+        self::assertFalse($result->failed);
+        self::assertSame("Created in this chat:\n- Kurzkonzept für Partner.docx · file_id 55", $result->text);
+        self::assertSame('Kurzkonzept für Partner.docx', $result->title);
+    }
+
+    public function testAPdfCopyIsMadeOnlyOnRequestAndItsAbsenceIsSaid(): void
+    {
+        $store = $this->createMock(GeneratedDocumentStore::class);
+        $store->expects(self::once())->method('store')->with(self::callback(static fn (array $d): bool => 'pdf' === $d['export']), self::anything())
+            ->willReturn(new GeneratedDocumentBundle($this->file(55, 'plan.docx')));
+
+        $result = $this->tool($store, [$this->message(self::IN, 'IN'), $this->message(self::OUT, 'OUT')])->run($this->state(), [
+            'filename' => 'plan', 'format' => 'docx', 'content' => 'x', 'also_pdf' => true,
+        ]);
+
+        self::assertStringEndsWith(ChatRunDocuments::NO_PDF, $result->text);
+    }
+
+    public function testBothFilesAreListedWhenThePdfWasMade(): void
+    {
+        $store = $this->createStub(GeneratedDocumentStore::class);
+        $store->method('store')->willReturn(new GeneratedDocumentBundle($this->file(55, 'plan.docx'), $this->file(56, 'plan.pdf')));
+
+        $result = $this->tool($store, [$this->message(self::IN, 'IN'), $this->message(self::OUT, 'OUT')])->run($this->state(), [
+            'filename' => 'plan', 'format' => 'docx', 'content' => 'x', 'also_pdf' => true,
+        ]);
+
+        self::assertSame("Created in this chat:\n- plan.docx · file_id 55\n- plan.pdf · file_id 56", $result->text);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function refused(): iterable
+    {
+        yield 'no content' => [['filename' => 'a', 'format' => 'docx', 'content' => "  \n"], ChatRunDocuments::NO_CONTENT];
+        yield 'content is not text' => [['filename' => 'a', 'format' => 'docx', 'content' => ['x']], ChatRunDocuments::NO_CONTENT];
+        yield 'unknown format' => [['filename' => 'a', 'format' => 'exe', 'content' => 'x'], ChatRunDocuments::BAD_FORMAT];
+        yield 'a path as format' => [['filename' => 'a', 'format' => '../docx', 'content' => 'x'], ChatRunDocuments::BAD_FORMAT];
+        yield 'too long' => [['filename' => 'a', 'format' => 'txt', 'content' => str_repeat('a', ChatRunDocuments::MAX_CHARS + 1)], ChatRunDocuments::TOO_LONG];
+    }
+
+    /** @param array<string, mixed> $args */
+    #[\PHPUnit\Framework\Attributes\DataProvider('refused')]
+    public function testABadCallWritesNothing(array $args, string $expected): void
+    {
+        $store = $this->createMock(GeneratedDocumentStore::class);
+        $store->expects(self::never())->method('store');
+
+        $result = $this->tool($store, [$this->message(self::IN, 'IN')])->run($this->state(), $args);
+
+        self::assertTrue($result->failed);
+        self::assertSame($expected, $result->text);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function unsafeNames(): iterable
+    {
+        yield 'a path' => ['../../etc/passwd'];
+        yield 'a second extension' => ['report.php.docx'];
+        yield 'control characters' => ["re\x00port\n<script>"];
+        yield 'nothing' => ['   '];
+        yield 'not a string' => ['__array__'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('unsafeNames')]
+    public function testTheNameNeverCarriesAPathOrASecondExtension(string $name): void
+    {
+        $seen = null;
+        $store = $this->createStub(GeneratedDocumentStore::class);
+        $store->method('store')->willReturnCallback(function (array $data) use (&$seen): GeneratedDocumentBundle {
+            $seen = $data['filename'];
+
+            return new GeneratedDocumentBundle($this->file(1, $data['filename']));
+        });
+
+        $this->tool($store, [$this->message(self::IN, 'IN')])->run($this->state(), [
+            'filename' => '__array__' === $name ? ['x'] : $name, 'format' => 'docx', 'content' => 'x',
+        ]);
+
+        self::assertIsString($seen);
+        self::assertMatchesRegularExpression('/^[\p{L}\p{N} _-]+\.docx$/u', $seen);
+        self::assertStringNotContainsString('..', $seen);
+    }
+
+    /**
+     * @return iterable<string, array{int, int, string}>
+     */
+    public static function foreignTurns(): iterable
+    {
+        yield 'another person' => [8, self::CHAT, 'IN'];
+        yield 'another chat' => [self::USER, 12, 'IN'];
+        yield 'not the incoming message' => [self::USER, self::CHAT, 'OUT'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('foreignTurns')]
+    public function testNothingIsWrittenForAMessageThatIsNotThisTurns(int $user, int $chat, string $direction): void
+    {
+        $store = $this->createMock(GeneratedDocumentStore::class);
+        $store->expects(self::never())->method('store');
+
+        $result = $this->tool($store, [$this->message(self::IN, $direction, $user, $chat)])->run($this->state(), ['filename' => 'a', 'format' => 'docx', 'content' => 'x']);
+
+        self::assertTrue($result->failed);
+        self::assertSame(ChatRunDocuments::NOT_STORED, $result->text);
+    }
+
+    public function testAStoreThatFailsSaysNothingWasCreated(): void
+    {
+        $store = $this->createStub(GeneratedDocumentStore::class);
+        $store->method('store')->willReturn(null);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::never())->method('flush');
+
+        $result = $this->tool($store, [$this->message(self::IN, 'IN')], $em)->run($this->state(), ['filename' => 'a', 'format' => 'xlsx', 'content' => 'a,b']);
+
+        self::assertTrue($result->failed);
+        self::assertSame(ChatRunDocuments::NOT_STORED, $result->text);
+    }
+
+    public function testWithoutAnAnswerRowTheFileGoesToTheIncomingMessage(): void
+    {
+        $incoming = $this->message(self::IN, 'IN', watched: true);
+        self::assertInstanceOf(\PHPUnit\Framework\MockObject\MockObject::class, $incoming);
+        $incoming->expects(self::once())->method('addFile');
+        $store = $this->createStub(GeneratedDocumentStore::class);
+        $store->method('store')->willReturn(new GeneratedDocumentBundle($this->file(55, 'a.csv')));
+
+        $result = $this->tool($store, [$incoming])->run($this->state(), ['filename' => 'a', 'format' => 'csv', 'content' => 'a,b']);
+
+        self::assertFalse($result->failed);
+    }
+
+    /** @param list<Message> $messages */
+    private function tool(GeneratedDocumentStore $store, array $messages, ?EntityManagerInterface $em = null): ChatRunDocuments
+    {
+        $byId = [];
+        foreach ($messages as $message) {
+            $byId[$message->getId()] = $message;
+        }
+        $repository = $this->createStub(MessageRepository::class);
+        $repository->method('find')->willReturnCallback(static fn (mixed $id): ?Message => $byId[$id] ?? null);
+
+        return new ChatRunDocuments($store, $repository, $em ?? $this->createStub(EntityManagerInterface::class));
+    }
+
+    private function message(int $id, string $direction, int $user = self::USER, int $chat = self::CHAT, bool $watched = false): Message
+    {
+        $message = $watched ? $this->createMock(Message::class) : $this->createStub(Message::class);
+        $message->method('getId')->willReturn($id);
+        $message->method('getUserId')->willReturn($user);
+        $message->method('getChatId')->willReturn($chat);
+        $message->method('getDirection')->willReturn($direction);
+
+        return $message;
+    }
+
+    private function file(int $id, string $name): File
+    {
+        $file = $this->createStub(File::class);
+        $file->method('getId')->willReturn($id);
+        $file->method('getFileName')->willReturn($name);
+
+        return $file;
+    }
+
+    private function state(): ChatRunState
+    {
+        $state = new ChatRunState('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', self::USER, self::CHAT, self::IN, null, null, 'en', '', [], 1);
+        $state->replyMessageId = self::OUT;
+
+        return $state;
+    }
+}
