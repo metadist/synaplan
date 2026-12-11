@@ -129,6 +129,17 @@ Use `GET /v1/models` to see available model IDs. Models that pass the dual
 tool-calling gate (provider implements tool calling **and** the catalog row
 has `tool_use`) include `capabilities: ["synaplan:tool_use"]`.
 
+When several providers serve the same id, the highest-quality row answers;
+on equal quality, the oldest row does. That is the row `GET /v1/models`
+lists for the id.
+
+**Model IDs in the web app:** the API keys page (`/apps/api`) lists the same
+ids under **Model IDs**, with a copy button, the provider that answers, the
+context window, and tags for reasoning, image input and tool calls. Use it
+for clients that ask you to type a model id instead of loading
+`/v1/models`, such as a custom-provider form. The page reads them from
+`GET /api/v1/apikeys/models`, which takes a signed-in session, not a key.
+
 #### Function calling / tools (client-owned)
 
 Client tools are **relayed**, not executed. Synaplan never runs a function the

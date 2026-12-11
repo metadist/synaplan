@@ -88,6 +88,7 @@ describe('APIKeysConfiguration — one-time key dialog', () => {
       global: {
         stubs: {
           PageHeader: { template: '<div />' },
+          ApiModelIds: { template: '<div />' },
           RouterLink: { template: '<a><slot /></a>' },
         },
       },

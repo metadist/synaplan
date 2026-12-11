@@ -684,6 +684,34 @@
         "mcp": "MCP",
         "copy": "{label} kopyala"
       },
+      "models": {
+        "title": "Model kimlikleri",
+        "intro": "API anahtarınla yaptığın bir isteğin model alanına bu kimliklerden birini yaz. Bazı istemciler listeyi /v1/models adresinden yüklemez ve kimliği yazmanı ister. Bir kimliğin altındaki etiketler orada neyi işaretleyeceğini gösterir.",
+        "loading": "Model kimlikleri yükleniyor…",
+        "loadError": "Model kimlikleri yüklenemedi. Yeniden denemek için sayfayı yenile.",
+        "empty": "Hesabın için kullanılabilir model yok.",
+        "search": "Kimlik, ad veya sağlayıcı ara",
+        "kindFilter": "Tür",
+        "allKinds": "Tüm türler",
+        "count": "{total} kimlikten {shown} tanesi",
+        "noMatch": "Aramanla eşleşen model kimliği yok.",
+        "copy": "{id} kopyala",
+        "context": "{tokens} token bağlam",
+        "kinds": {
+          "chat": "Sohbet",
+          "embedding": "Embedding",
+          "image": "Görsel",
+          "video": "Video",
+          "speech": "Konuşma",
+          "transcription": "Transkripsiyon",
+          "assistant": "Asistan"
+        },
+        "flags": {
+          "reasoning": "Akıl yürütme",
+          "vision": "Görsel girişi",
+          "tools": "Araç çağrıları"
+        }
+      },
       "docsTitle": "API Dokümantasyonu",
       "docsDesc": "Tüm mevcut uç noktaları, istek formatlarını ve kimlik doğrulama yöntemlerini inceleyin.",
       "createKey": "API Anahtarı Oluştur",
