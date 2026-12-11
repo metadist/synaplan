@@ -488,6 +488,27 @@ final class ReloadByHandTest extends WebTestCase
         self::assertSame('0.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
     }
 
+    public function testARetryVoidsAnInvoiceThatWasWrittenOffBeforeItGivesTheReloadUp(): void
+    {
+        $user = $this->subscriber('cus_test_confirm_written_off');
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+        self::assertSame('action_required', $this->json()['state']);
+        $invoiceId = (string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID'];
+        // Written off at the provider: nothing charges it any more, but its page still takes a payment.
+        $this->gateway->writeOff($invoiceId);
+
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame('none', $this->json()['state']);
+        self::assertSame(ReloadInvoice::STATUS_VOID, $this->gateway->invoice($invoiceId)->status, 'nobody can pay any more for a reload that was given up');
+        $row = $this->reloadRows($user)[0];
+        self::assertSame('void', $row['BSTATUS']);
+        self::assertNull($row['BOPEN']);
+        self::assertCount(1, $this->gateway->callsOf('pay'), 'only the charge of the first click: an invoice that was written off is not charged');
+        self::assertSame('0.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
+    }
+
     public function testAnInvoiceThatIsPaidWhenItIsFinalizedIsCreditedAndNotCharged(): void
     {
         // The customer's balance at the provider covers the invoice.

@@ -10,6 +10,7 @@ use App\Repository\BillingReloadRepository;
 use App\Service\Billing\Reload\FakeReloadChargeGateway;
 use App\Service\Billing\Reload\ReloadChargeGateway;
 use App\Service\Billing\Reload\ReloadCharger;
+use App\Service\Billing\Reload\ReloadCredit;
 use App\Service\Billing\Reload\ReloadGatewayUnavailable;
 use App\Service\Billing\Reload\ReloadInvoice;
 use App\Tests\Support\HookedReloadGateway;
@@ -239,6 +240,62 @@ final class ReloadRaceTest extends WebTestCase
         self::assertSame('void', $this->reloadRows($user)[0]['BSTATUS']);
         self::assertNull($this->reloadRows($user)[0]['BOPEN'], 'the slot is free again');
         self::assertSame([], $this->fake->calls, 'there was no invoice to ask the provider about');
+    }
+
+    /**
+     * A retry takes a reload for one that was left behind, and the request
+     * that makes it was only slow: it goes on between the retry's reading
+     * and its give-up. The retry gives up the reload it read and no other,
+     * so this one stays open, and its payment is credited to an open reload.
+     */
+    public function testAReloadThatMovedWhileARetryWasGivingItUpStaysOpen(): void
+    {
+        $user = $this->subscriber('cus_test_race_moved');
+        [$reloadId, $invoiceId] = $this->aReloadLeftWithADraft($user);
+        $paid = null;
+        // The retry has read the draft. Now the slow request takes its next steps, in the
+        // order ReloadCharger takes them: it finalizes the invoice, stores it, and charges it.
+        $this->gateway->after['invoice'] = function () use ($reloadId, $invoiceId, &$paid): void {
+            $open = $this->fake->finalize($invoiceId, 'test-finalize');
+            self::assertTrue($this->reloads()->attachInvoice($reloadId, $open->id, $open->hostedUrl, time()));
+            $paid = $this->fake->pay($invoiceId, ['payment_method' => FakeReloadChargeGateway::METHOD_ID, 'off_session' => false], 'test-pay')->invoice;
+        };
+
+        $this->post(self::RETRY_URL, ['amount_eur' => 10, 'reload_id' => $reloadId]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame('pending', $this->json()['state'], 'the retry read another state of this reload than the one it would give up');
+        $row = $this->reloadRows($user)[0];
+        self::assertSame('pending', $row['BSTATUS']);
+        self::assertSame('1', (string) $row['BOPEN'], 'the reload keeps its slot while its request works on it');
+        self::assertSame($invoiceId, $row['BSTRIPE_INVOICE_ID']);
+
+        // The slow request gets the answer to its charge and books it.
+        self::assertInstanceOf(ReloadInvoice::class, $paid);
+        self::assertTrue(static::getContainer()->get(ReloadCredit::class)->settle($paid));
+        self::assertSame('paid', $this->reloadRows($user)[0]['BSTATUS']);
+        self::assertSame(1, $this->fake->payments(), 'one payment');
+        self::assertSame('10.00', $this->reloads()->totalsFor((int) $user->getId())->paid, 'credited once');
+    }
+
+    /**
+     * A reload whose request made the draft and its line an hour ago and
+     * has not written the row since. The steps are taken by hand, so that
+     * a test can take the next ones in the middle of another request.
+     *
+     * @return array{int, string} the id of the reload and the id of its invoice
+     */
+    private function aReloadLeftWithADraft(User $user): array
+    {
+        $reloadId = $this->reloads()->open((int) $user->getId(), '10.00', ReloadTrigger::Manual, time());
+        self::assertNotNull($reloadId);
+        $customer = (string) $user->getStripeCustomerId();
+        $draft = $this->fake->createInvoice(['customer' => $customer, 'metadata' => ['type' => ReloadInvoice::TYPE, 'user_id' => (string) $user->getId(), 'reload_id' => (string) $reloadId]], 'test-invoice');
+        self::assertTrue($this->reloads()->attachInvoice($reloadId, $draft->id, null, time()));
+        $this->fake->addItem(['customer' => $customer, 'invoice' => $draft->id, 'amount' => 1000, 'currency' => ReloadInvoice::CURRENCY, 'tax_behavior' => 'exclusive'], 'test-item');
+        $this->lastWrittenLongAgo($user);
+
+        return [$reloadId, $draft->id];
     }
 
     /** No invoice the provider knows of this test's account is open: nothing is left that somebody could pay. */
