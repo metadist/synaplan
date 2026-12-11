@@ -130,6 +130,16 @@ final readonly class LevelGrantService
     }
 
     /**
+     * The level one source gives this account, or null when it gives none.
+     * An account that predates the grants is read through its planned
+     * reconstruction, and nothing is written.
+     */
+    public function levelFrom(User $user, string $source): ?string
+    {
+        return $this->current($user)[$source]['level'] ?? null;
+    }
+
+    /**
      * The stored administrator grant only. A planned reconstruction does not
      * count: deleting a grant that was never written must not invent the others.
      */

@@ -1135,11 +1135,18 @@ Helm chart passes every variable of this table through its `env:` list.
 level is offered when its slot holds a price id; a slot that is empty, or
 still holds the placeholder of an env template, sells nothing. A payment is
 mapped back to its level by the same slots, on every webhook, every renewal
-and every sync. A payment on a price that is in no slot gives no paid level.
-The same price id in two slots is a configuration error: the billing module
-reports itself unhealthy and names both variables, no plan is offered, and a
-payment on that price gives no level until the slots are fixed. There is no
-stored setting behind a slot, so nothing but the environment can change it.
+and every sync. The same price id in two slots is a configuration error: the
+billing module reports itself unhealthy and names both variables, and no
+plan is offered until the slots are fixed. There is no stored setting behind
+a slot, so nothing but the environment can change it.
+
+A payment on a price that maps to no level, because the price is in no slot
+or in two, gives no level and takes none. An account that holds no level
+from a Stripe subscription gets none. An account that holds one keeps it:
+the level, its grant and the plan in its subscription record stay, the
+record says the payment settled, and a warning is logged. So when you put a
+new price id into a slot, the subscribers on the old id keep their level at
+their next renewal.
 
 **Reload credit.** A reload is credit a person buys on top of the budget
 their plan includes. The credit is the amount excluding tax, and it does not

@@ -87,7 +87,10 @@ FRONTEND_URL=https://chat.example.com
 Each slot takes the id of one price, and no two slots may hold the same id:
 a payment is mapped back to its plan by the slot its price is in. With one id
 in two slots the billing module reports itself unhealthy, names both
-variables, and sells nothing until they differ.
+variables, and sells nothing until they differ. A payment on a price that
+maps to no plan gives none and takes none: a subscriber who already has a
+plan through Stripe keeps it, so a price id you replace in a slot does not
+cost its subscribers their plan at the next renewal.
 
 Then restart the stack so the new environment is picked up:
 

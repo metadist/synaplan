@@ -32,7 +32,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  * with the price slots of the test environment (`STRIPE_PRICE_<LEVEL>` in
  * `phpunit.xml.dist`). The price a Pro subscriber was on before the seats
  * sits in the LPRO slot and gives Legacy Pro on all three. A price in no
- * slot gives no level. A price in two slots sells nothing.
+ * slot gives no level to an account that has none, and takes none from an
+ * account whose Stripe grant holds one. A price in two slots sells nothing.
  *
  * Stripe itself is never called: the SDK's HTTP client is
  * {@see StripeMockHttpClient}.
@@ -52,6 +53,9 @@ final class StripeEntitlementPriceMapTest extends WebTestCase
         'TEAM' => 'price_1TestSuiteTeam',
         'BUSINESS' => 'price_1TestSuiteBusiness',
     ];
+
+    /** A price id that sits in no slot: the old id of a price an operator replaced. */
+    private const PRICE_IN_NO_SLOT = 'price_test_not_in_a_slot';
 
     private KernelBrowser $client;
     private EntityManagerInterface $em;
@@ -170,10 +174,75 @@ final class StripeEntitlementPriceMapTest extends WebTestCase
         $invoiceId = 'in_'.bin2hex(random_bytes(4));
         $this->stripeMock->expect('GET', 'invoices/'.$invoiceId, $this->invoice($invoiceId, $subscriptionId));
 
-        $this->postWebhook('customer.subscription.updated', $this->subscription($subscriptionId, 'price_test_not_in_a_slot', $invoiceId));
+        $this->postWebhook('customer.subscription.updated', $this->subscription($subscriptionId, self::PRICE_IN_NO_SLOT, $invoiceId));
 
         self::assertResponseIsSuccessful();
         $this->assertLevel('NEW');
+    }
+
+    /**
+     * An operator who puts a new price id into a slot still has subscribers
+     * on the old id. Their renewal arrives on a price that is in no slot
+     * now. It gives no level, and it takes none: the grant, the level and
+     * the plan of the record stay, and the record says the payment settled.
+     */
+    public function testARenewalOnAPriceInNoSlotKeepsTheLevelTheAccountHolds(): void
+    {
+        $subscriptionId = $this->givenALegacyProSubscriber();
+        $invoiceId = 'in_'.bin2hex(random_bytes(4));
+        $this->stripeMock->expect('GET', 'subscriptions/'.$subscriptionId, $this->subscription($subscriptionId, self::PRICE_IN_NO_SLOT, $invoiceId));
+
+        $this->postWebhook('invoice.payment_succeeded', $this->invoice($invoiceId, $subscriptionId));
+
+        self::assertResponseIsSuccessful();
+        $this->assertLevel('LPRO');
+        $this->assertStripeGrant('LPRO', $subscriptionId);
+        self::assertTrue($this->record()['settled']);
+    }
+
+    public function testASubscriptionUpdateOnAPriceInNoSlotKeepsTheLevelTheAccountHolds(): void
+    {
+        $subscriptionId = $this->givenALegacyProSubscriber();
+        $invoiceId = 'in_'.bin2hex(random_bytes(4));
+        $this->stripeMock->expect('GET', 'invoices/'.$invoiceId, $this->invoice($invoiceId, $subscriptionId));
+
+        $this->postWebhook('customer.subscription.updated', $this->subscription($subscriptionId, self::PRICE_IN_NO_SLOT, $invoiceId));
+
+        self::assertResponseIsSuccessful();
+        $this->assertLevel('LPRO');
+        $this->assertStripeGrant('LPRO', $subscriptionId);
+        self::assertTrue($this->record()['settled']);
+    }
+
+    /** The sync answers as for any paid subscription: the level held, the status of the subscription, and no "payment pending". */
+    public function testASyncOnAPriceInNoSlotAnswersAsForAPaidSubscription(): void
+    {
+        $subscriptionId = $this->givenALegacyProSubscriber();
+        $this->expectSubscriptionList([$this->subscription($subscriptionId, self::PRICE_IN_NO_SLOT, 'in_old_price_1')]);
+        $this->stripeMock->expect('GET', 'invoices/in_old_price_1', $this->invoice('in_old_price_1', $subscriptionId));
+
+        $body = $this->sync();
+
+        self::assertSame('LPRO', $body['level']);
+        self::assertSame('active', $body['status']);
+        self::assertSame($subscriptionId, $body['subscriptionId']);
+        $this->assertLevel('LPRO');
+        $this->assertStripeGrant('LPRO', $subscriptionId);
+        self::assertTrue($this->record()['settled']);
+    }
+
+    /** Without a Stripe grant there is nothing to keep: the sync of a price in no slot gives no level. */
+    public function testASyncOnAPriceInNoSlotGivesNoLevelToAnAccountWithoutAGrant(): void
+    {
+        $subscriptionId = 'sub_test_'.bin2hex(random_bytes(4));
+        $this->expectSubscriptionList([$this->subscription($subscriptionId, self::PRICE_IN_NO_SLOT, 'in_old_price_2')]);
+        $this->stripeMock->expect('GET', 'invoices/in_old_price_2', $this->invoice('in_old_price_2', $subscriptionId));
+
+        $body = $this->sync();
+
+        self::assertSame('NEW', $body['level']);
+        $this->assertLevel('NEW');
+        self::assertSame([], $this->client->getContainer()->get(LevelGrantService::class)->views($this->reloaded()));
     }
 
     public function testCoreOutranksEduWhenBothAreSettled(): void
@@ -266,11 +335,37 @@ final class StripeEntitlementPriceMapTest extends WebTestCase
 
     private function assertLevel(string $level): void
     {
-        // The browser rebooted the kernel for the request, so the row is read through the current entity manager.
-        $reloaded = $this->client->getContainer()->get('doctrine')->getManager()->find(User::class, $this->user->getId());
-        self::assertNotNull($reloaded);
+        $reloaded = $this->reloaded();
         self::assertSame($level, $reloaded->getUserLevel());
         self::assertSame($level, $reloaded->getPaymentDetails()['subscription']['plan'] ?? null, 'The subscription record names the same level');
+    }
+
+    /** The account holds a Stripe grant of this level for this subscription. */
+    private function assertStripeGrant(string $level, string $subscriptionId): void
+    {
+        $grants = $this->client->getContainer()->get(LevelGrantService::class)->views($this->reloaded());
+
+        self::assertCount(1, $grants);
+        self::assertSame([LevelGrantSource::STRIPE, $level, $subscriptionId], [$grants[0]['source'], $grants[0]['level'], $grants[0]['reference']]);
+    }
+
+    /**
+     * The stored subscription record of the account.
+     *
+     * @return array<string, mixed>
+     */
+    private function record(): array
+    {
+        return $this->reloaded()->getPaymentDetails()['subscription'] ?? [];
+    }
+
+    /** The browser rebooted the kernel for the request, so the row is read through the current entity manager. */
+    private function reloaded(): User
+    {
+        $reloaded = $this->client->getContainer()->get('doctrine')->getManager()->find(User::class, $this->user->getId());
+        self::assertNotNull($reloaded);
+
+        return $reloaded;
     }
 
     /**

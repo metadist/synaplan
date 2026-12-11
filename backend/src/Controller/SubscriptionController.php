@@ -733,7 +733,7 @@ class SubscriptionController extends AbstractController
             // SEPA mandate is active while its first debit is still processing
             // (and may bounce), and this endpoint is callable by the account
             // holder — it must not hand out a tier the webhook withheld.
-            $settled = $this->entitlement->highestSettled($subscriptions->data);
+            $settled = $this->entitlement->highestSettled($subscriptions->data, $user);
             if (null === $settled) {
                 $pending = $subscriptions->data[0];
                 $this->entitlement->apply($user, $pending, null);

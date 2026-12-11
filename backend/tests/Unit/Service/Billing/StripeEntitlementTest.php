@@ -11,6 +11,7 @@ use App\Service\Billing\StripePriceMap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Stripe\StripeObject;
 
@@ -188,6 +189,80 @@ final class StripeEntitlementTest extends TestCase
         $this->assertSame('sub_t', $best[0]->id, 'Business is unsettled, Team is the highest settled tier');
         $this->assertSame('paid', $best[1]['status'] ?? null);
         $this->assertNull($this->entitlement->highestSettled([$business]));
+    }
+
+    /**
+     * A price that maps to no level gives none and takes none. The renewal
+     * of a subscriber whose price id left its slot keeps the Stripe grant:
+     * level, plan of the record and "settled" stay as for any paid
+     * subscription, and one warning says so.
+     */
+    public function testAPriceInNoSlotKeepsTheLevelOfTheStripeGrant(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $entitlement = new StripeEntitlement($this->alert, $logger, new StripePriceMap(['TEAM' => self::PRICE_TEAM]), $this->levelGrants());
+        $user = $this->user('NEW');
+        $paid = $this->object(['status' => 'paid', 'paid' => true]);
+        $this->assertTrue($entitlement->apply($user, $this->subscription(['id' => 'sub_kept', 'price' => self::PRICE_TEAM]), $paid));
+        $this->assertSame('TEAM', $user->getUserLevel());
+        $onOldPrice = $this->subscription(['id' => 'sub_kept', 'price' => 'price_test_in_no_slot', 'latest_invoice' => $paid]);
+
+        $logger->expects($this->once())->method('warning')->with($this->stringContains('maps to no level'));
+        $this->assertTrue($entitlement->apply($user, $onOldPrice, $paid));
+
+        $this->assertSame('TEAM', $user->getUserLevel());
+        $this->assertSame('TEAM', $user->getPaymentDetails()['subscription']['plan']);
+        $this->assertTrue($user->getPaymentDetails()['subscription']['settled']);
+        $this->assertSame('TEAM', $entitlement->levelFor($user, 'price_test_in_no_slot'));
+        $this->assertSame('sub_kept', $entitlement->highestSettled([$onOldPrice], $user)[0]->id ?? null, 'The sync reads it as a paid subscription');
+        $this->assertNull($entitlement->highestSettled([$onOldPrice]), 'Without the account a price in no slot never wins');
+
+        $inItsSlot = $this->subscription(['id' => 'sub_in_slot', 'price' => self::PRICE_TEAM, 'latest_invoice' => $paid]);
+        $this->assertSame(
+            'sub_in_slot',
+            $entitlement->highestSettled([$onOldPrice, $inItsSlot], $user)[0]->id ?? null,
+            'At the same level the subscription whose price has a slot is the one recorded',
+        );
+    }
+
+    public function testAPriceInTwoSlotsKeepsTheLevelOfTheStripeGrant(): void
+    {
+        $grants = $this->levelGrants();
+        $paid = $this->object(['status' => 'paid', 'paid' => true]);
+        $user = $this->user('NEW');
+        $rightSlots = new StripeEntitlement($this->alert, new NullLogger(), new StripePriceMap(['PRO' => self::PRICE_PRO]), $grants);
+        $this->assertTrue($rightSlots->apply($user, $this->subscription(['id' => 'sub_twice', 'price' => self::PRICE_PRO]), $paid));
+        $this->assertSame('PRO', $user->getUserLevel());
+
+        $sameIdTwice = new StripeEntitlement($this->alert, new NullLogger(), new StripePriceMap(['PRO' => self::PRICE_PRO, 'TEAM' => self::PRICE_PRO]), $grants);
+        $this->assertSame('NEW', $sameIdTwice->levelForPrice(self::PRICE_PRO), 'The slots name no level for it');
+        $this->assertTrue($sameIdTwice->apply($user, $this->subscription(['id' => 'sub_twice', 'price' => self::PRICE_PRO]), $paid));
+
+        $this->assertSame('PRO', $user->getUserLevel());
+        $this->assertSame('PRO', $user->getPaymentDetails()['subscription']['plan']);
+        $this->assertTrue($user->getPaymentDetails()['subscription']['settled']);
+    }
+
+    /**
+     * Only a Stripe grant is kept. An account that has no level gets none,
+     * and a level an administrator gave is no reason to record a paid plan.
+     */
+    public function testAPriceInNoSlotGivesNothingToAnAccountWithoutAStripeGrant(): void
+    {
+        $paid = $this->object(['status' => 'paid', 'paid' => true]);
+        $onUnknownPrice = $this->subscription(['id' => 'sub_unknown', 'price' => 'price_test_in_no_slot', 'latest_invoice' => $paid]);
+
+        $new = $this->user('NEW');
+        $this->alert->expects($this->never())->method('paidTierGranted');
+        $this->assertFalse($this->entitlement->apply($new, $onUnknownPrice, $paid));
+        $this->assertSame('NEW', $new->getUserLevel());
+        $this->assertSame('NEW', $new->getPaymentDetails()['subscription']['plan']);
+        $this->assertNull($this->entitlement->highestSettled([$onUnknownPrice], $new));
+
+        $byAdministrator = $this->user('TEAM');
+        $this->assertFalse($this->entitlement->apply($byAdministrator, $onUnknownPrice, $paid));
+        $this->assertSame('TEAM', $byAdministrator->getUserLevel(), 'The administrator\'s grant stays');
+        $this->assertSame('NEW', $byAdministrator->getPaymentDetails()['subscription']['plan']);
     }
 
     public function testProofInvoiceUsesTheLatestInvoiceNotAnOlderPaidOne(): void
