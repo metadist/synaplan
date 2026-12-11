@@ -1,0 +1,209 @@
+/**
+ * What a seat can use: the model picker of an EDU account lists no frontier
+ * model where the install holds its seats to model classes, and the picker of
+ * a PRO account does. Where the install holds no seat to a class (the switch
+ * is off, or it sells nothing) both pickers list the same models, and no seat
+ * card on the plan page claims a model line.
+ *
+ * The spec follows the install: the plans answer says whether the rule acts,
+ * by carrying `modelClasses` on a plan or not. Nothing here can turn the
+ * switch on, because a billing setting has no admin field; the PHPUnit test
+ * `SeatModelEnforcementTest` holds the rule with the switch on.
+ *
+ * With the rule acting, "frontier" is read from the price of a row, at the
+ * line the rule draws by default. An install that moved the line, or named a
+ * model in its overrides, is not what this spec describes.
+ *
+ * Deterministic and provider-free (@ci): it reads lists and opens the picker
+ * and never sends a message. It creates two accounts and deletes them again.
+ */
+import { randomBytes } from 'node:crypto'
+import { request as playwrightRequest, type APIRequestContext } from '@playwright/test'
+import { z } from 'zod'
+import { test, expect, type Page } from '../test-setup'
+import { deleteUser, getAuthHeaders, login, provisionUser } from '../helpers/auth'
+import { selectors } from '../helpers/selectors'
+import { CREDENTIALS } from '../config/credentials'
+import { TIMEOUTS, getApiUrl } from '../config/config'
+
+/** Output price per million tokens from which a chat model is a frontier model. */
+const FRONTIER_FROM_USD = 20
+
+/** The seats, lowest first, as the plan page lists them. */
+const SEATS = ['EDU', 'CORE', 'PRO'] as const
+
+/** The model line of a seat card, by the highest class the seat may use. */
+const MODEL_LINES = {
+  basic: 'Everyday models',
+  regular: 'Adds the strong all-rounders',
+  frontier: 'Adds the frontier models',
+} as const
+
+type ModelClass = keyof typeof MODEL_LINES
+
+/**
+ * Local contracts for the fields read here. The E2E suite must not import the
+ * gitignored `src/generated/api-schemas.ts` (see provider-keys.spec.ts).
+ */
+const PlansSchema = z
+  .object({
+    plans: z.array(
+      z
+        .object({
+          id: z.string(),
+          modelClasses: z.array(z.enum(['basic', 'regular', 'frontier'])).nullish(),
+        })
+        .passthrough()
+    ),
+  })
+  .passthrough()
+
+const ModelRowSchema = z
+  .object({ id: z.number().int(), service: z.string(), priceOut: z.number().nullish() })
+  .passthrough()
+
+const ModelsSchema = z
+  .object({ models: z.record(z.string(), z.array(ModelRowSchema)) })
+  .passthrough()
+
+type Plan = z.infer<typeof PlansSchema>['plans'][number]
+type ModelRow = z.infer<typeof ModelRowSchema>
+
+async function plansOnSale(request: APIRequestContext): Promise<Plan[]> {
+  const response = await request.get(`${getApiUrl()}/api/v1/subscription/plans`)
+  expect(response.ok()).toBeTruthy()
+  return PlansSchema.parse(await response.json()).plans
+}
+
+/** The rule acts on this install when the plans answer names classes for a plan. */
+function ruleActs(plans: Plan[]): boolean {
+  return plans.some((plan) => Array.isArray(plan.modelClasses))
+}
+
+/**
+ * The chat models the picker of an account is given, without the rows of the
+ * test provider, which the picker leaves out as well.
+ */
+async function chatModelsOf(
+  request: APIRequestContext,
+  credentials: { user: string; pass: string }
+): Promise<ModelRow[]> {
+  const headers = await getAuthHeaders(request, credentials)
+  const response = await request.get(`${getApiUrl()}/api/v1/config/models`, { headers })
+  expect(response.ok()).toBeTruthy()
+  const chat = ModelsSchema.parse(await response.json()).models.CHAT ?? []
+  return chat.filter((row) => row.service !== 'test')
+}
+
+const ascending = (a: number, b: number): number => a - b
+
+/** The ids of the models the open picker offers, in ascending order. */
+async function pickerModelIds(page: Page): Promise<number[]> {
+  const options = page
+    .locator('[data-testid="dropdown-model-panel"]')
+    .locator('[data-testid^="btn-model-"]')
+  const testIds = await options.evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute('data-testid') ?? '')
+  )
+  return testIds
+    .map((testId) => /^btn-model-(-?\d+)$/.exec(testId)?.[1])
+    .filter((id): id is string => id !== undefined)
+    .map(Number)
+    .sort(ascending)
+}
+
+/** Sign in as the account, open its picker, and wait until it lists what the API gave it. */
+async function expectPickerLists(
+  page: Page,
+  credentials: { user: string; pass: string },
+  rows: ModelRow[]
+): Promise<void> {
+  await login(page, credentials)
+  await page.locator(selectors.chat.modelToggle).click()
+  await expect(page.locator('[data-testid="dropdown-model-panel"]')).toBeVisible({
+    timeout: TIMEOUTS.STANDARD,
+  })
+  await expect
+    .poll(() => pickerModelIds(page), { timeout: TIMEOUTS.STANDARD })
+    .toEqual(rows.map((row) => row.id).sort(ascending))
+}
+
+function highestClass(classes: readonly ModelClass[]): ModelClass | null {
+  return (['frontier', 'regular', 'basic'] as const).find((name) => classes.includes(name)) ?? null
+}
+
+test.describe('@ci Seat models', () => {
+  test('the picker of an EDU account lists no frontier model where the rule acts, and the picker of a PRO account does', async ({
+    page,
+    request,
+  }) => {
+    const run = randomBytes(4).toString('hex')
+    const edu = { user: `e2e-seat-edu-${run}@test.synaplan.com`, pass: `Edu-${run}-Pass1!` }
+    const pro = { user: `e2e-seat-pro-${run}@test.synaplan.com`, pass: `Pro-${run}-Pass1!` }
+    const adminApi = await playwrightRequest.newContext()
+
+    try {
+      await provisionUser(adminApi, { email: edu.user, password: edu.pass, level: 'EDU' })
+      await provisionUser(adminApi, { email: pro.user, password: pro.pass, level: 'PRO' })
+
+      const acts = ruleActs(await plansOnSale(request))
+      const eduRows = await chatModelsOf(request, edu)
+      const proRows = await chatModelsOf(request, pro)
+      const eduIds = eduRows.map((row) => row.id).sort(ascending)
+      const proIds = proRows.map((row) => row.id).sort(ascending)
+
+      // Without a model to list, neither state below says anything.
+      expect(proIds.length, 'chat models in the picker of a PRO account').toBeGreaterThan(0)
+
+      if (acts) {
+        const frontier = proRows.filter((row) => (row.priceOut ?? 0) >= FRONTIER_FROM_USD)
+
+        expect(frontier.length, 'frontier models in the picker of a PRO account').toBeGreaterThan(0)
+        expect(
+          eduRows.filter((row) => (row.priceOut ?? 0) >= FRONTIER_FROM_USD),
+          'frontier models in the picker of an EDU account'
+        ).toEqual([])
+        // A seat adds to the one below it: EDU reaches nothing PRO does not.
+        expect(eduIds.filter((id) => !proIds.includes(id))).toEqual([])
+      } else {
+        expect(eduIds, 'both seats list the same models while no rule acts').toEqual(proIds)
+      }
+
+      await expectPickerLists(page, edu, eduRows)
+      await expectPickerLists(page, pro, proRows)
+    } finally {
+      await deleteUser(adminApi, edu.user, CREDENTIALS.getAdminCredentials())
+      await deleteUser(adminApi, pro.user, CREDENTIALS.getAdminCredentials())
+      await adminApi.dispose()
+    }
+  })
+
+  test('a seat card names the models it reaches only where the rule acts', async ({
+    page,
+    request,
+  }) => {
+    const seats = (await plansOnSale(request)).filter((plan) =>
+      (SEATS as readonly string[]).includes(plan.id)
+    )
+    test.skip(seats.length === 0, 'This install sells no seat, so the plan page has no seat card.')
+
+    await page.goto('/subscription')
+    await expect(page.locator(selectors.subscription.cardPlan).first()).toBeVisible({
+      timeout: TIMEOUTS.STANDARD,
+    })
+
+    for (const seat of seats) {
+      const card = page.locator(`[data-testid="card-plan"][data-plan-id="${seat.id}"]`)
+      await expect(card).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+      const expected = highestClass(seat.modelClasses ?? [])
+
+      for (const [modelClass, line] of Object.entries(MODEL_LINES)) {
+        if (modelClass === expected) {
+          await expect(card).toContainText(line)
+        } else {
+          await expect(card).not.toContainText(line)
+        }
+      }
+    }
+  })
+})

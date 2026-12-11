@@ -7,6 +7,7 @@ namespace App\AI\Messages;
 use App\Entity\Model;
 use App\Repository\ModelRepository;
 use App\Service\Iam\Policy\ModelAllowListGuard;
+use App\Service\Iam\Policy\ModelNotAllowedException;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use Psr\Log\LoggerInterface;
 
@@ -101,15 +102,36 @@ final readonly class MessagesModelResolver
     }
 
     /**
-     * Whether the caller's group allow-list leaves out a model the request
-     * named. The caller's configured CHAT default is never left out: an admin
-     * may lock a default outside the list.
+     * Whether the caller's seat or group allow-list leaves out a model the
+     * request named. The caller's configured CHAT default is never left
+     * out: an admin may lock a default outside the list.
      *
      * @param ResolvedModel $resolved
      */
     public function isOutsideAllowList(int $userId, array $resolved): bool
     {
         return !$this->allowList->isAllowed($userId, $resolved['model_id'], self::DEFAULT_CAPABILITY);
+    }
+
+    /**
+     * The sentence for a model {@see isOutsideAllowList()} refused: that the
+     * caller's plan does not include it and which plan does, or that the
+     * group allow-list does not hold it.
+     *
+     * @param ResolvedModel $resolved
+     */
+    public function refusalMessage(int $userId, array $resolved): string
+    {
+        $model = $this->modelRepository->find($resolved['model_id']);
+        try {
+            if ($model instanceof Model) {
+                $this->allowList->assertAllowed($userId, $model, $resolved['requested'], self::DEFAULT_CAPABILITY);
+            }
+        } catch (ModelNotAllowedException $e) {
+            return $e->getMessage();
+        }
+
+        return (new ModelNotAllowedException($resolved['requested']))->getMessage();
     }
 
     /**

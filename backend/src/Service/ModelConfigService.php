@@ -424,13 +424,18 @@ final readonly class ModelConfigService
     public function getDefaultModel(string $capability, ?int $userId = null): ?int
     {
         $setting = strtoupper($capability);
+        // A seat with model classes starts on its own chat default, before the configured ones.
+        $seatDefault = $this->groupPolicyService?->seatDefaultModel($userId, $setting, fn (int $id): ?int => $this->isModelProviderUsable($id) ? $id : $this->usableSuccessorOf($id, $userId, $setting));
+        if (null !== $seatDefault) {
+            return $seatDefault;
+        }
         $preferred = null;
         // A locked instance default is the only value the member may use.
         // The allow-list must not replace it with another model (#2103).
         $locked = $this->isDefaultLocked($userId, $setting);
 
         foreach ($this->eachDefaultModelId($userId, $setting) as $modelId) {
-            if (!$locked && !$this->isAllowedModel($userId, $modelId, $setting)) {
+            if (!$this->isAllowedModel($userId, $modelId, $setting, $locked)) {
                 continue;
             }
 
@@ -472,7 +477,7 @@ final readonly class ModelConfigService
         $setting = strtoupper($capability);
         $locked = $this->isDefaultLocked($userId, $setting);
         foreach ($this->eachDefaultModelId($userId, $setting) as $modelId) {
-            if ($modelId < 1 || (!$locked && !$this->isAllowedModel($userId, $modelId, $setting))) {
+            if ($modelId < 1 || !$this->isAllowedModel($userId, $modelId, $setting, $locked)) {
                 continue;
             }
             $model = $this->modelRepository->find($modelId);
@@ -794,9 +799,9 @@ final readonly class ModelConfigService
         ]);
     }
 
-    private function isAllowedModel(?int $userId, int $modelId, ?string $capability = null): bool
+    private function isAllowedModel(?int $userId, int $modelId, ?string $capability = null, bool $lockedDefault = false): bool
     {
-        return null === $this->groupPolicyService || $this->groupPolicyService->isModelAllowed($userId, $modelId, $capability);
+        return null === $this->groupPolicyService || $this->groupPolicyService->isModelAllowed($userId, $modelId, $capability, $lockedDefault);
     }
 
     private function isDefaultLocked(?int $userId, string $setting): bool
@@ -837,7 +842,7 @@ final readonly class ModelConfigService
 
         foreach ($this->layeredConfigResolver->chain($userId, 'DEFAULTMODEL', $setting) as $raw) {
             $modelId = $this->interpretStoredModelId($raw);
-            if (null === $modelId || (!$this->isDefaultLocked($userId, $setting) && !$this->isAllowedModel($userId, $modelId, $setting))) {
+            if (null === $modelId || !$this->isAllowedModel($userId, $modelId, $setting, $this->isDefaultLocked($userId, $setting))) {
                 continue;
             }
             if ($modelId === $effectiveId || $this->usableSuccessorOf($modelId, $userId, $setting) === $effectiveId) {

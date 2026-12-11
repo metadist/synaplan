@@ -12,6 +12,11 @@
  * the models it reaches, in words, and API keys. "Reloads itself" is listed
  * only where the install reloads automatically.
  *
+ * The model line follows the answer of the plans API as well: `modelClasses`
+ * lists the classes of model the seat may use on this install. Where the
+ * install holds no seat to a class the answer says nothing, and the card
+ * prints no model line: every seat reaches the same models there.
+ *
  * Team and Business keep their lines for the installs that sell them. Their
  * usage factors mirror the cost budgets of the reference deployment (Free
  * €1, Team €40, Business €80 a month): keep them in step with
@@ -32,16 +37,24 @@ interface PlanBenefit {
   params?: Record<string, number>
 }
 
+type ModelClass = NonNullable<SubscriptionPlan['modelClasses']>[number]
+
 /**
- * The line that says which models a seat reaches. Each seat adds to the one
- * below it. `satisfies` pins the keys to levels that exist: a typo would
- * otherwise compile and drop that seat back to the server list.
+ * The seats, which list what they include instead of a fixed set of lines.
+ * `satisfies` pins the codes to levels that exist: a typo would otherwise
+ * compile and drop that seat back to the server list.
  */
-const SEAT_MODELS: Record<string, string> = {
-  EDU: 'everydayModels',
-  CORE: 'allRounderModels',
-  PRO: 'frontierModels',
-} satisfies Partial<Record<LevelCode, string>>
+const SEATS: readonly string[] = ['EDU', 'CORE', 'PRO'] satisfies LevelCode[]
+
+/**
+ * The line that says which models a seat reaches, by the highest class the
+ * seat may use, highest first. Each line adds to the one below it.
+ */
+const MODEL_LINES: readonly [ModelClass, string][] = [
+  ['frontier', 'frontierModels'],
+  ['regular', 'allRounderModels'],
+  ['basic', 'everydayModels'],
+]
 
 /** Team spells out what it includes; "everything in Pro" would point at a seat now. */
 const TEAM_PLAN_BENEFITS: Record<string, PlanBenefit[]> = {
@@ -91,6 +104,16 @@ export function usePlanBenefits() {
     return t(`subscription.features.${key}`, params)
   }
 
+  /**
+   * The model line of a seat, or null where the plans answer names no class
+   * for it: the install does not hold the seats to classes then.
+   */
+  function modelLine(plan: SubscriptionPlan): string | null {
+    const classes = plan.modelClasses ?? []
+    const key = MODEL_LINES.find(([modelClass]) => classes.includes(modelClass))?.[1]
+    return key ? line(key) : null
+  }
+
   function seatBenefits(plan: SubscriptionPlan): string[] {
     // 0 is "no usage limit" and null "no plan row yet": neither is an amount to name.
     const included = plan.includedBudget ?? 0
@@ -100,12 +123,14 @@ export function usePlanBenefits() {
         : line('usageIncluded'),
     ]
     if (autoReload.value) lines.push(line('reloadsItself'))
-    lines.push(line(SEAT_MODELS[plan.id]), line('apiKeys'))
+    const models = modelLine(plan)
+    if (models) lines.push(models)
+    lines.push(line('apiKeys'))
     return lines
   }
 
   function planBenefits(plan: SubscriptionPlan): string[] {
-    if (plan.id in SEAT_MODELS) return seatBenefits(plan)
+    if (SEATS.includes(plan.id)) return seatBenefits(plan)
     const fixed = TEAM_PLAN_BENEFITS[plan.id]
     return fixed ? fixed.map((benefit) => line(benefit.key, benefit.params)) : plan.features
   }

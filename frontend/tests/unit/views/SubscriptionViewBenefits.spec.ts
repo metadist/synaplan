@@ -127,8 +127,13 @@ describe('SubscriptionView — plan benefits', () => {
 
   it('shows on each seat what it includes, with the amount the server sends', async () => {
     i18n.global.locale.value = 'en'
+    // The model line of a seat follows the classes the plans answer gives it.
     mockGetPlans.mockResolvedValue({
-      plans: [plan('EDU', 3), plan('CORE', 10), plan('PRO', 20)],
+      plans: [
+        { ...plan('EDU', 3), modelClasses: ['basic'] },
+        { ...plan('CORE', 10), modelClasses: ['basic', 'regular'] },
+        { ...plan('PRO', 20), modelClasses: ['basic', 'regular', 'frontier'] },
+      ],
       stripeConfigured: true,
     })
 

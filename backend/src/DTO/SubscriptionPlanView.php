@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DTO;
 
+use App\Model\ModelClass;
 use OpenApi\Attributes as OA;
 
 /**
@@ -13,7 +14,8 @@ use OpenApi\Attributes as OA;
  * Built by {@see \App\Service\Billing\PlanCatalogue::response()}. Name,
  * price, currency and the included budget come from the plan's row in
  * BSUBSCRIPTIONS, so an operator changes them without a release. A client
- * shows these amounts and never one of its own.
+ * shows these amounts and never one of its own. `modelClasses` is what the
+ * seat rule gives the plan's level on this installation.
  */
 #[OA\Schema(
     schema: 'SubscriptionPlanView',
@@ -28,6 +30,14 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'currency', type: 'string', example: 'EUR'),
         new OA\Property(property: 'interval', type: 'string', example: 'month'),
         new OA\Property(property: 'includedBudget', type: 'number', nullable: true, example: 10, description: 'The usage the plan includes each billing month, in `currency`, from its row in BSUBSCRIPTIONS. 0 means the plan has no usage limit. Null when the plan row does not exist yet.'),
+        new OA\Property(
+            property: 'modelClasses',
+            type: 'array',
+            nullable: true,
+            items: new OA\Items(type: 'string', enum: [ModelClass::Basic->value, ModelClass::Regular->value, ModelClass::Frontier->value]),
+            example: ['basic', 'regular'],
+            description: 'The classes of chat and vision models the plan reaches, cheapest first. Null while the installation does not limit a plan to model classes (no Stripe billing, or `BILLING/SEAT_MODEL_RULES` off): a client then says nothing about models.',
+        ),
         new OA\Property(property: 'features', type: 'array', items: new OA\Items(type: 'string'), description: 'English fallback lines for a client that has no copy of its own for the plan. They never state an amount.'),
     ],
     type: 'object'

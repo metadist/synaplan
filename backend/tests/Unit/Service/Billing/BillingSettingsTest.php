@@ -9,7 +9,7 @@ use App\Service\Billing\BillingSetting;
 use App\Service\Billing\BillingSettingKind;
 use App\Service\Billing\BillingSettings;
 use App\Service\Billing\Reload\ReloadLimits;
-use App\Tests\Support\BillingSettingsDoubles;
+use App\Tests\Support\SeatModelDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -26,7 +26,7 @@ use Psr\Log\NullLogger;
  */
 final class BillingSettingsTest extends TestCase
 {
-    use BillingSettingsDoubles;
+    use SeatModelDoubles;
 
     /** @return iterable<string, array{BillingSetting}> */
     public static function settings(): iterable
@@ -151,6 +151,35 @@ final class BillingSettingsTest extends TestCase
         );
 
         self::assertSame([10, 500], $limits->range());
+    }
+
+    public function testThePinnedSeatClassesLetEduUseARegularRowWhileTheStoredRowSaysBasicOnly(): void
+    {
+        $policy = $this->seatModelPolicy(
+            env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => '{"EDU":["basic","regular"]}'],
+            stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":["basic"]}'],
+        );
+        $stored = $this->seatModelPolicy(stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":["basic"]}']);
+        $regular = self::modelRow('regular-one', 5.0);
+
+        self::assertFalse($stored->allows(self::accountOn('EDU'), $regular), 'the stored row alone keeps EDU on basic');
+        self::assertTrue($policy->allows(self::accountOn('EDU'), $regular), 'the variable wins');
+        self::assertFalse($policy->allows(self::accountOn('EDU'), self::modelRow('frontier-one', 25.0)));
+    }
+
+    public function testSeatClassesThatDoNotParseGiveTheCodeDefault(): void
+    {
+        $policy = $this->seatModelPolicy(
+            env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => '{broken'],
+            stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{broken'],
+        );
+
+        // EDU basic only: not every model is open, and not every model is closed.
+        self::assertTrue($policy->allows(self::accountOn('EDU'), self::modelRow('basic-one', 0.5)));
+        self::assertFalse($policy->allows(self::accountOn('EDU'), self::modelRow('regular-one', 5.0)));
+        self::assertFalse($policy->allows(self::accountOn('EDU'), self::modelRow('frontier-one', 25.0)));
+        self::assertTrue($policy->allows(self::accountOn('CORE'), self::modelRow('regular-one', 5.0)));
+        self::assertFalse($policy->allows(self::accountOn('CORE'), self::modelRow('frontier-one', 25.0)));
     }
 
     public function testASettingIsReadOnlyAsItsOwnKind(): void

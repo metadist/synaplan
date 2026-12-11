@@ -6,6 +6,7 @@ namespace App\Service\Billing;
 
 use App\Entity\Subscription;
 use App\Model\AccountLevel;
+use App\Model\ModelClass;
 use App\Repository\SubscriptionRepository;
 use App\Service\Iap\IapPricingService;
 
@@ -27,6 +28,11 @@ use App\Service\Iap\IapPricingService;
  * fallback for a client that has no copy of its own for a plan. They never
  * state an amount: what a plan includes is set on its row and can change
  * without a release, so a client shows the `includedBudget` it is sent.
+ *
+ * Which models a plan reaches is the seat rule's answer
+ * ({@see SeatModelPolicy::classesFor()}), sent as `modelClasses`. It is
+ * null while the rule does not act, and then a plan card says nothing
+ * about models.
  */
 final readonly class PlanCatalogue
 {
@@ -88,6 +94,7 @@ final readonly class PlanCatalogue
         private PlanAvailability $availability,
         private BillingService $billing,
         private IapPricingService $storeProducts,
+        private SeatModelPolicy $seatModels,
     ) {
     }
 
@@ -96,7 +103,7 @@ final readonly class PlanCatalogue
      * whether each of the two channels is set up at all.
      *
      * @return array{
-     *     plans: list<array{id: string, name: string, stripePriceId: ?string, iapProductId: ?string, price: float, appPrice: float, currency: string, interval: string, includedBudget: ?float, features: list<string>}>,
+     *     plans: list<array{id: string, name: string, stripePriceId: ?string, iapProductId: ?string, price: float, appPrice: float, currency: string, interval: string, includedBudget: ?float, modelClasses: ?list<string>, features: list<string>}>,
      *     stripeConfigured: bool,
      *     iapConfigured: bool
      * }
@@ -117,6 +124,7 @@ final readonly class PlanCatalogue
             }
 
             $price = $row instanceof Subscription ? (float) $row->getPriceMonthly() : $reference['price'];
+            $classes = $this->seatModels->classesFor($level);
             $plans[] = [
                 'id' => $level,
                 'name' => $row instanceof Subscription ? $row->getName() : AccountLevel::displayName($level),
@@ -129,6 +137,8 @@ final readonly class PlanCatalogue
                 'interval' => 'month',
                 // What the plan includes each billing month; 0 is "no limit". Unknown without a row.
                 'includedBudget' => $row instanceof Subscription ? (float) $row->getCostBudgetMonthly() : null,
+                // The model classes the level reaches, cheapest first; null while the seat rule does not act.
+                'modelClasses' => null === $classes ? null : array_map(static fn (ModelClass $class): string => $class->value, $classes),
                 'features' => $reference['features'],
             ];
         }

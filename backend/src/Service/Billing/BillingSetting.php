@@ -21,7 +21,8 @@ use App\Model\ConfigEnvOverride;
  * {@see PayFirst\PayFirstConfig}. The reload settings are read by
  * {@see Reload\ReloadLimits}, which also decides what a readable value has
  * to be to count (a minimum that is not above the maximum, a known tax
- * behavior).
+ * behavior). The six settings of the model classes of a seat are read by
+ * {@see SeatModelRules}, which does the same for them.
  */
 enum BillingSetting: string
 {
@@ -54,14 +55,32 @@ enum BillingSetting: string
     /** Whether tax comes on top of a reload (`exclusive`) or is part of it (`inclusive`). */
     case RELOAD_TAX_BEHAVIOR = 'RELOAD_TAX_BEHAVIOR';
 
+    /** Whether a seat reaches only its model classes. Off lifts every model rule. Acts only with Stripe billing. */
+    case SEAT_MODEL_RULES = 'SEAT_MODEL_RULES';
+
+    /** The model classes a level may use: a JSON object, level code to a list of `basic`, `regular`, `frontier`. */
+    case SEAT_MODEL_CLASSES = 'SEAT_MODEL_CLASSES';
+
+    /** The class of single models, whatever they cost: a JSON object, catalog key to class. */
+    case MODEL_CLASS_OVERRIDES = 'MODEL_CLASS_OVERRIDES';
+
+    /** The output price in US dollars per million tokens at or above which a model is frontier. */
+    case FRONTIER_MIN_OUT_USD = 'FRONTIER_MIN_OUT_USD';
+
+    /** The output price in US dollars per million tokens at or under which a model is basic. */
+    case BASIC_MAX_OUT_USD = 'BASIC_MAX_OUT_USD';
+
+    /** The chat model a level starts on: a JSON object, level code to catalog key. */
+    case SEAT_DEFAULT_CHAT = 'SEAT_DEFAULT_CHAT';
+
     /** What the stored text must be to count as a value. */
     public function kind(): BillingSettingKind
     {
         return match ($this) {
-            self::MARKUP_PERCENT, self::RELOAD_TRIGGER_EUR => BillingSettingKind::Float,
-            self::PAY_FIRST, self::AUTO_RELOAD => BillingSettingKind::Bool,
+            self::MARKUP_PERCENT, self::RELOAD_TRIGGER_EUR, self::FRONTIER_MIN_OUT_USD, self::BASIC_MAX_OUT_USD => BillingSettingKind::Float,
+            self::PAY_FIRST, self::AUTO_RELOAD, self::SEAT_MODEL_RULES => BillingSettingKind::Bool,
             self::RELOAD_MAX_PER_PERIOD, self::RELOAD_MIN_EUR, self::RELOAD_MAX_EUR => BillingSettingKind::Int,
-            self::RELOAD_DEFAULT_EUR => BillingSettingKind::Json,
+            self::RELOAD_DEFAULT_EUR, self::SEAT_MODEL_CLASSES, self::MODEL_CLASS_OVERRIDES, self::SEAT_DEFAULT_CHAT => BillingSettingKind::Json,
             self::RELOAD_TAX_BEHAVIOR => BillingSettingKind::Text,
         };
     }
@@ -85,6 +104,14 @@ enum BillingSetting: string
             // A level that is not named here has no default: its accounts reload only an amount they chose.
             self::RELOAD_DEFAULT_EUR => '{"EDU":10,"CORE":30,"PRO":50}',
             self::RELOAD_TAX_BEHAVIOR => 'exclusive',
+            self::SEAT_MODEL_RULES => 'false',
+            // A level that is not named here may use every class.
+            self::SEAT_MODEL_CLASSES => '{"EDU":["basic"],"CORE":["basic","regular"]}',
+            self::MODEL_CLASS_OVERRIDES => '{"google:gemini-3.8-flash":"basic"}',
+            self::FRONTIER_MIN_OUT_USD => '20',
+            self::BASIC_MAX_OUT_USD => '1.0',
+            // A level that is not named here starts on the default of the installation.
+            self::SEAT_DEFAULT_CHAT => '{"EDU":"groq:openai/gpt-oss-120b:chat"}',
         };
     }
 

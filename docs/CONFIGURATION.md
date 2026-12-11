@@ -1126,6 +1126,12 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `CONFIG_BILLING_RELOAD_MAX_EUR` | `500` | The largest reload a person can choose, in whole euros. Under 1, or below `RELOAD_MIN_EUR`, counts as not set. When the two contradict each other, both defaults apply. So a maximum that cannot be read, is under 1, or is below the minimum means 500, not a stricter limit |
 | `CONFIG_BILLING_RELOAD_DEFAULT_EUR` | `{"EDU":10,"CORE":30,"PRO":50}` | The reload amount of a person who chose none: a JSON object, level code → whole euros. A level the object leaves out has no default: its accounts reload only after they stored an amount of their own. The value replaces the whole object: `{"EDU":20}` gives EDU 20 and no other level a default. A default outside the two limits is moved to the nearer limit |
 | `CONFIG_BILLING_RELOAD_TAX_BEHAVIOR` | `exclusive` | `exclusive`: tax comes on top of the reload amount. `inclusive`: tax is part of it. Any other text gives the default |
+| `CONFIG_BILLING_SEAT_MODEL_RULES` | `false` | Whether a seat reaches only its model classes. Acts only with Stripe billing on; without it nothing is limited, whatever this says. Off lifts every model rule from the next request on. Stored as `BILLING.SEAT_MODEL_RULES`. A value that is not readable as true or false is skipped and the next source applies: the stored setting, then off |
+| `CONFIG_BILLING_SEAT_MODEL_CLASSES` | `{"EDU":["basic"],"CORE":["basic","regular"]}` | The model classes a level may use: a JSON object, level code → list of `basic`, `regular`, `frontier`. A level the object leaves out may use every class. The value replaces the whole object: `{"EDU":["basic","regular"]}` limits EDU and no other level. JSON that does not parse is skipped and the next source applies. A value that parses and breaks a rule gives the default: a list or an empty object, a level that does not exist, `ADMIN`, a level with an empty list, a class that does not exist. So no value opens every model to a seat or closes every model by accident |
+| `CONFIG_BILLING_MODEL_CLASS_OVERRIDES` | `{"google:gemini-3.8-flash":"basic"}` | The class of single models, whatever they cost: a JSON object, catalog key (`service:providerid`, or `service:providerid:tag` for one tag) → class. `{}` means no override. JSON that does not parse is skipped. A value that parses and holds a class that does not exist, a key that is no catalog key, or a list, gives the default as a whole |
+| `CONFIG_BILLING_FRONTIER_MIN_OUT_USD` | `20` | The output price in US dollars per million tokens at or above which a chat or vision model is frontier. Text that is not a number is skipped. Zero or below gives the default. When it is not above `BASIC_MAX_OUT_USD`, both limits give their defaults |
+| `CONFIG_BILLING_BASIC_MAX_OUT_USD` | `1.0` | The output price in US dollars per million tokens at or under which a chat or vision model is basic. Text that is not a number is skipped. Zero or below gives the default. When it is not below `FRONTIER_MIN_OUT_USD`, both limits give their defaults |
+| `CONFIG_BILLING_SEAT_DEFAULT_CHAT` | `{"EDU":"groq:openai/gpt-oss-120b:chat"}` | The chat model a level starts on: a JSON object, level code → catalog key. A level the object leaves out starts on the default of the installation; `{}` gives no level a model of its own. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, a key that is no catalog key, or a list, gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed |
 
 **How a billing setting is read.** Every setting stored in the `BILLING`
 group has a variable named `CONFIG_BILLING_<SETTING>`. The order is: the
@@ -1134,6 +1140,45 @@ variable does not count. A value that cannot be read (a word where a number
 belongs, broken JSON) is skipped with a warning in the log and the next
 source applies, so a typo never switches something on by accident. The
 Helm chart passes every variable of this table through its `env:` list.
+
+**Model classes of a seat.** Every chat and vision model has a class by its
+output price in US dollars per million tokens. At or above
+`FRONTIER_MIN_OUT_USD` it is frontier, at or under `BASIC_MAX_OUT_USD` it is
+basic, in between it is regular. Both limits count as inside: a model at
+exactly 20.00 is frontier, one at exactly 1.00 is basic. A model without a
+price, with a price of 0, or with a price in another unit is regular, so a
+local model is basic only through `MODEL_CLASS_OVERRIDES`. An override wins
+over the price. Image, video, speech, embedding, memory and reranking
+models have no class: the usage budget limits them, not this rule.
+
+With `SEAT_MODEL_RULES` on and Stripe billing on, an account reaches only
+the classes `SEAT_MODEL_CLASSES` gives its level: EDU basic, CORE basic and
+regular, every other level everything, by default. The picker, the desktop
+app and `GET /v1/models` list only those models. A chat that asks for
+another model (a model picked earlier, a widget's model, an assistant's, a
+prompt's) answers with the default of the seat, the same way it does for a
+model outside a group's allowed-models list. An API request that names
+another model answers `403` `model_not_in_plan`. A group's allowed-models
+list still narrows what the seat reaches. A default an admin locked for a
+group is used past the allowed-models list as before, and never past the
+seat. The default models an installation sets for sorting, tool calls and
+summaries are chat models too: an account whose seat does not reach one of
+them gets the best model of its seat for that step. The plans answer
+(`GET /api/v1/subscription/plans`) names the classes of each plan as
+`modelClasses`, and the plan page shows its model line from them; while the
+rule does not act it names none and the page shows none.
+
+The chat model an account starts on is resolved when a model is needed, in
+this order: the model the person chose, if their seat reaches it; the model
+`SEAT_DEFAULT_CHAT` names for the level, if its provider key is set; the
+default of the installation, if the seat reaches it; the cheapest chat
+model the seat reaches. Nothing is stored for the account at sign-up, so an
+account that changes its plan gets the default of the new level at once.
+
+With `SEAT_MODEL_RULES` off, or without Stripe billing, none of this
+applies and every level reaches every model. These six settings have no
+admin page: set them by variable or as a stored `BILLING` setting. A
+setting changed in the database holds from the next request on.
 
 **Price slots.** Each paid level has one slot, `STRIPE_PRICE_<LEVEL>`. A
 level is offered when its slot holds a price id; a slot that is empty, or
