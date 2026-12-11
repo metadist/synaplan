@@ -17,10 +17,17 @@ use Doctrine\Migrations\AbstractMigration;
  * and its state. Then the rows of EDU, CORE and PRO are added, and the
  * limits of Pro are copied to the groups a new level has no value in yet.
  *
- * The rename runs once. It is skipped as soon as the plan table holds a
- * row of LPRO, EDU or CORE: from then on an account on PRO has bought the
- * new seat and must stay on it. The marker rows are written after the
- * renames, so a run that stops halfway does the renames again.
+ * The rename runs while the plan table has no LPRO row, and only then.
+ * That row is the mark of this migration: nothing else writes it, not the
+ * seeder either, which adds EDU and CORE on its own. So the rename still
+ * runs when `app:seed` of this release came first. From the first run on,
+ * an account on PRO has bought the new seat and stays on it. The plan row
+ * is renamed last, so a run that stops halfway does the renames again.
+ *
+ * An install that had no Pro plan row gets no LPRO row: a missing row
+ * means no limit, and any row written here would guess a price and a
+ * budget. On such an install only Doctrine's version row keeps the rename
+ * from running twice.
  *
  * Never written: the budget of a plan row that exists, and the history in
  * BAUDITLOG, BSIGNUP_CODE_USES and BUSELOG.
@@ -108,16 +115,16 @@ final class Version20261211150000 extends AbstractMigration
     }
 
     /**
-     * True once the plan table shows that the rename has run.
+     * True once the plan table holds the row that only the rename writes.
      */
     private function renameIsDone(): bool
     {
-        return (int) $this->connection->fetchOne("SELECT COUNT(*) FROM BSUBSCRIPTIONS WHERE BLEVEL IN ('LPRO', 'EDU', 'CORE')") > 0;
+        return (int) $this->connection->fetchOne("SELECT COUNT(*) FROM BSUBSCRIPTIONS WHERE BLEVEL = 'LPRO'") > 0;
     }
 
     /**
      * Moves everything that holds the Pro plan of before to LPRO. The plan
-     * row comes last: it is the marker that ends the rename.
+     * row comes last: it is the mark that ends the rename.
      */
     private function renameProToLegacyPro(): void
     {

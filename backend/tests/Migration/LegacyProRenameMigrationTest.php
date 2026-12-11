@@ -23,7 +23,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * history rows that name Pro. After the migration every one of them reads
  * LPRO, the rows of EDU, CORE and the new PRO exist, and the history is as it
  * was. A second run changes nothing, so an account that buys the new PRO is
- * never renamed.
+ * never renamed. The rename looks for the LPRO row and for nothing else, so
+ * it also runs when the seeder of this release came first.
  */
 final class LegacyProRenameMigrationTest extends KernelTestCase
 {
@@ -31,6 +32,9 @@ final class LegacyProRenameMigrationTest extends KernelTestCase
 
     /** The limit of Pro that no code reads. Neither the migration nor the seeder copies it. */
     private const UNREAD_LIMIT = 'FILE_UPLOADS_MONTHLY';
+
+    /** A limit an operator can store for Pro that the seeder has no default for. */
+    private const LIMIT_WITHOUT_A_DEFAULT = 'IMAGES_HOURLY';
 
     /** The limit groups that start from the limits of Pro. */
     private const NEW_GROUPS = ['RATELIMITS_LPRO', 'RATELIMITS_EDU', 'RATELIMITS_CORE'];
@@ -230,23 +234,86 @@ final class LegacyProRenameMigrationTest extends KernelTestCase
     }
 
     /**
-     * An install that never had a Pro plan row gets no LPRO row from the
-     * rename. The seat rows the first run inserted still mark the rename as
-     * done.
+     * An install without a Pro plan row: its Pro accounts are renamed like
+     * any other, and no LPRO row is made up for them. A level without a row
+     * has no limit, and a row written here would guess a price and a
+     * budget. So no row marks the rename as done on such an install; there
+     * Doctrine's version row alone keeps it from running twice.
      */
-    public function testWithoutAProPlanRowASecondRunStillRenamesNothing(): void
+    public function testAnInstallWithoutAProPlanRowGetsNoLegacyProRow(): void
     {
-        $this->connection->executeStatement('DELETE FROM BSUBSCRIPTIONS');
-        $this->runMigration();
-        self::assertSame(['EDU', 'CORE', 'PRO'], array_keys($this->plans()));
-        $buyer = $this->insertUser('PRO', []);
-        $this->insertGrant($buyer, 'admin', 'PRO', null);
+        $this->connection->executeStatement("DELETE FROM BSUBSCRIPTIONS WHERE BLEVEL = 'PRO'");
 
         $this->runMigration();
 
-        self::assertSame('PRO', $this->levelOf($buyer));
-        self::assertSame(['admin' => 'PRO'], $this->grants()[$buyer]);
-        self::assertSame(['EDU', 'CORE', 'PRO'], array_keys($this->plans()));
+        self::assertSame('LPRO', $this->levelOf($this->stripeUser));
+        self::assertSame('LPRO', $this->levelOf($this->codeUser));
+        self::assertSame(['stripe' => 'LPRO'], $this->grants()[$this->stripeUser]);
+        self::assertSame('LPRO', $this->connection->fetchOne('SELECT BLEVEL FROM BSIGNUP_CODES WHERE BID = ?', [$this->signupCode]));
+        self::assertSame(['TEAM', 'BUSINESS', 'EDU', 'CORE', 'PRO'], array_keys($this->plans()));
+        self::assertSame('50.00', $this->plans()['PRO'][1], 'The PRO row is the one of the new seat');
+    }
+
+    /**
+     * The start of a container runs the migration before the seeders. A
+     * seed by hand on an updated checkout can come first. The seeder of
+     * this release adds the rows of EDU and CORE next to the old Pro row
+     * and fills the three new limit groups. The rename still has to run:
+     * it looks for the LPRO row, which only it writes.
+     *
+     * What the limit groups hold in this order: the seeder wrote the
+     * defaults of PRO first, and the migration never overwrites a stored
+     * value. So a Pro limit an operator changed does not reach the new
+     * groups for a setting the seeder knows. It does for a setting the
+     * seeder has no default for.
+     */
+    public function testTheRenameStillRunsWhenTheSeederOfThisReleaseCameFirst(): void
+    {
+        $this->connection->insert('BCONFIG', ['BOWNERID' => 0, 'BGROUP' => 'RATELIMITS_PRO', 'BSETTING' => self::LIMIT_WITHOUT_A_DEFAULT, 'BVALUE' => '7']);
+
+        self::getContainer()->get(SubscriptionPlanSeeder::class)->seed();
+        self::getContainer()->get(RateLimitConfigSeeder::class)->seed();
+        self::assertSame(['PRO', 'TEAM', 'BUSINESS', 'EDU', 'CORE'], array_keys($this->plans()), 'The seeder added EDU and CORE and no LPRO');
+
+        $this->runMigration();
+
+        self::assertSame('LPRO', $this->levelOf($this->stripeUser));
+        self::assertSame('LPRO', $this->levelOf($this->storeUser));
+        self::assertSame('LPRO', $this->levelOf($this->codeUser));
+        self::assertSame(
+            [
+                $this->stripeUser => ['stripe' => 'LPRO'],
+                $this->storeUser => ['iap' => 'LPRO'],
+                $this->codeUser => ['code' => 'LPRO'],
+                $this->teamUser => ['admin' => 'TEAM'],
+            ],
+            $this->grants(),
+        );
+        self::assertSame('LPRO', $this->paymentDetails($this->stripeUser)['subscription']['plan']);
+        self::assertSame('LPRO', $this->connection->fetchOne('SELECT BLEVEL FROM BSIGNUP_CODES WHERE BID = ?', [$this->signupCode]));
+        self::assertSame(
+            [
+                // The row that was Pro, with its price and its budget.
+                'LPRO' => ['Legacy Pro', '19.95', '199.50', '10.00', '120.00', 1, 'EUR'],
+                'TEAM' => ['Team', '49.95', '499.50', '0.00', '0.00', 1, 'EUR'],
+                'BUSINESS' => ['Business', '99.95', '999.50', '2500.00', '30000.00', 0, 'EUR'],
+                'EDU' => ['EDU', '10.00', '0.00', '3.00', '36.00', 1, 'EUR'],
+                'CORE' => ['CORE', '30.00', '0.00', '10.00', '120.00', 1, 'EUR'],
+                // The new seat, added by the migration after the rename freed the code.
+                'PRO' => ['PRO', '50.00', '0.00', '20.00', '240.00', 1, 'EUR'],
+            ],
+            $this->plans(),
+        );
+
+        self::assertSame(self::CUSTOM_HOURLY_LIMIT, $this->limits('RATELIMITS_PRO')['MESSAGES_HOURLY']);
+        foreach (self::NEW_GROUPS as $group) {
+            $limits = $this->limits($group);
+            self::assertSame('7', $limits[self::LIMIT_WITHOUT_A_DEFAULT], $group.': the operator\'s value arrives where the seeder wrote none');
+            self::assertArrayNotHasKey(self::UNREAD_LIMIT, $limits, $group);
+        }
+        self::assertSame('100', $this->limits('RATELIMITS_LPRO')['MESSAGES_HOURLY'], 'The default the seeder wrote first is kept');
+        self::assertSame('100', $this->limits('RATELIMITS_CORE')['MESSAGES_HOURLY']);
+        self::assertSame('5', $this->limits('RATELIMITS_EDU')['MESSAGES_HOURLY'], 'A value stored ahead of time is kept by both');
     }
 
     /**
