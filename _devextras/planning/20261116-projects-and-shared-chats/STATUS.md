@@ -140,10 +140,40 @@ Walked in the browser on the test stack (loop on, Dropbox connected):
 | account without a folder, two wordings | Claude Sonnet 5 | document made; says the person connects Dropbox under Settings → Connections, no administrator |
 | Settings → Data & privacy | — | entry listed, "Ask again" removes it, the next save asks, "Always allow" brings it back; empty text for an account with none |
 
-Not walked, tests only: an uploaded file, a PowerPoint edit, a project
-chat, approvals off (panel hidden), a model without tool calls, a
-missing converter. The last wording of the self-service hint ("can set
-this up themselves") was changed after the walk.
+Second walk, same day, of what the first one left to tests:
+
+| Turn | Model | Result |
+| --- | --- | --- |
+| reworded hint, account without a folder, three runs | Claude Sonnet 5 | 3 of 3 name Settings → Connections, no administrator |
+| uploaded Word file, heading and last line changed | Claude Sonnet 5 | new copy, original unchanged, 8 s |
+| project chat: document from the project files, saved, then a line at the very top and a PDF | Claude Sonnet 5 | first run: edit took 64 s and put the line last; after the fix 5 s, line first, PDF made |
+| deck made, slide title changed, slide added, then a point added | Claude Sonnet 5 | first run: the copy lost every title; after the fix titles and points stay over two edits |
+| approvals off | Claude Sonnet 5 | "Always allowed" panel hidden, document saved without a card |
+| converter stopped, Word file and PDF asked | Claude Sonnet 5 | document made, answer says no PDF was made |
+| model without tool calls: make and save, PDF, change | Llama 3.3 70B, tool flag removed locally | made and saved; PDF made; the change is refused with the rule and the model makes a new file |
+
+Fixed from this walk:
+
+- `insert_block` could only append or follow a block. `atStart` puts a
+  block first.
+- The editor now sees a Word file as its blocks with their ids, so it
+  need not read the outline first (64 s to 5 s in the walked case).
+- An editor answer that is JSON or longer than 600 characters is not
+  passed on; the short summary of what changed is.
+- `DeckImporter` read no text from a deck this app wrote (the runs are
+  CDATA), so an edited copy lost its titles and points. It reads both
+  forms now and drops the page number our decks carry.
+
+Seen, not changed:
+
+- A model without tool calls stopped calling tools in a chat after a
+  first long answer (three turns ended "circling"); in a fresh chat the
+  same three requests worked. It also wrote `file_id` numbers into its
+  answer.
+- Once, the arguments a model wrote for `create_document` held a text
+  block posing as system notes. It is in that one file only, nothing in
+  our prompt holds it, and two repeats were clean.
+- One answer made the same document twice.
 
 Seen, not changed: in the injection chat the first message itself
 asked to save the file, and it was saved without a card because

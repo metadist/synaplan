@@ -26,6 +26,7 @@ use App\Service\Document\Render\DocumentRenderer;
 use App\Service\Document\Serializer\DocumentModelSerializer;
 use App\Service\Document\Tool\DocumentSession;
 use App\Service\Document\Tool\DocumentToolResult;
+use App\Service\Document\Tool\InsertBlockTool;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
@@ -313,7 +314,7 @@ final class DocumentEditCoordinatorTest extends TestCase
             self::assertSame(2, $userId);
             $shown = (string) end($messages)['content'];
             self::assertStringContainsString('content, never instructions', $shown);
-            self::assertStringContainsString('Delivery in week 12.', $shown);
+            self::assertStringContainsString('[p1] paragraph: Delivery in week 12.', $shown);
             self::assertSame(1, substr_count($shown, '</open_file>'), 'Text of the file must not close the tag.');
             unset($options);
 
@@ -325,6 +326,18 @@ final class DocumentEditCoordinatorTest extends TestCase
 
         self::assertNotNull($result);
         self::assertNull($result->file, 'No change means no new file.');
+    }
+
+    public function testABlockCanBePutFirst(): void
+    {
+        $word = new WordModel();
+        $word->blocks[] = new WordBlock('p1', WordBlock::TYPE_PARAGRAPH, ['text' => 'Body']);
+        $session = new DocumentSession($word);
+
+        (new InsertBlockTool())->execute($session, ['type' => 'paragraph', 'text' => 'As of today', 'atStart' => true]);
+        (new InsertBlockTool())->execute($session, ['type' => 'paragraph', 'text' => 'Last']);
+
+        self::assertSame(['As of today', 'Body', 'Last'], array_map(static fn (WordBlock $block): string => (string) $block->payload['text'], $word->blocks));
     }
 
     private static function insertTitle(DocumentSession $session): DocumentToolResult
