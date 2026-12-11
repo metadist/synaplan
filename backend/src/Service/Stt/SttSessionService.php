@@ -6,10 +6,10 @@ namespace App\Service\Stt;
 
 use App\AI\Service\AiFacade;
 use App\Entity\User;
-use App\Service\Exception\RateLimitExceededException;
 use App\Service\RateLimitService;
 use App\Service\Stt\Exception\SttSessionClosedException;
 use App\Service\Stt\Exception\SttSessionNotFoundException;
+use App\Service\Usage\SpendAdmission;
 use App\Service\Usage\TranscriptionUsageRecorder;
 use Psr\Log\LoggerInterface;
 
@@ -398,10 +398,7 @@ final readonly class SttSessionService
 
     private function assertRateLimit(User $user): void
     {
-        $check = $this->rateLimitService->checkLimit($user, TranscriptionUsageRecorder::ACTION);
-        if (!($check['allowed'] ?? false)) {
-            throw new RateLimitExceededException(TranscriptionUsageRecorder::ACTION, (int) ($check['used'] ?? 0), (int) ($check['limit'] ?? 0));
-        }
+        SpendAdmission::admit($this->rateLimitService, $user, TranscriptionUsageRecorder::ACTION);
     }
 
     private function normalizeClientId(?string $clientId): string

@@ -164,6 +164,8 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
             ]);
 
         $rateLimit = $this->createMock(RateLimitService::class);
+
+        $rateLimit->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimit->method('checkLimit')->willReturn(['allowed' => true, 'used' => 0, 'limit' => 100]);
 
         $svc = new DesktopGeneratedMediaService(
@@ -216,6 +218,8 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
             ]);
 
         $rateLimit = $this->createMock(RateLimitService::class);
+
+        $rateLimit->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimit->method('checkLimit')->willReturn(['allowed' => true, 'used' => 0, 'limit' => 100]);
 
         $svc = new DesktopGeneratedMediaService(

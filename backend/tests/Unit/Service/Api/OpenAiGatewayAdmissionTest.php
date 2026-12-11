@@ -92,6 +92,22 @@ final class OpenAiGatewayAdmissionTest extends TestCase
         self::assertNotNull($this->refusal($this->limits(false, true), $request));
     }
 
+    public function testTheRateLimitResponseSaysWhenToRetry(): void
+    {
+        $limits = $this->createStub(RateLimitService::class);
+        $limits->method('checkLimit')->willReturn(['allowed' => false, 'used' => 10, 'limit' => 10, 'reset_at' => time() + 120]);
+        $limits->method('checkCostBudget')->willReturn(['allowed' => true]);
+
+        $refusal = $this->refusal($limits, Request::create('/v1/chat/completions', 'POST'));
+        self::assertNotNull($refusal);
+        $response = $refusal->toResponse();
+
+        self::assertSame(429, $response->getStatusCode());
+        self::assertGreaterThanOrEqual(119, (int) $response->headers->get('Retry-After'));
+        self::assertSame('10', $response->headers->get('x-ratelimit-limit-requests'));
+        self::assertSame('0', $response->headers->get('x-ratelimit-remaining-requests'));
+    }
+
     public function testTheRefusalRendersTheOpenAiErrorShape(): void
     {
         $body = json_decode((string) OpenAiGatewayException::budgetExhausted()->toResponse()->getContent(), true);

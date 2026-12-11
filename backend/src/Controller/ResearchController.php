@@ -8,6 +8,8 @@ use App\DTO\ResearchErrorView;
 use App\DTO\ResearchRunStateView;
 use App\Entity\User;
 use App\Module\Chat\ResearchModule;
+use App\Service\Exception\BudgetExhaustedException;
+use App\Service\RateLimitService;
 use App\Service\Research\Run\ResearchCapabilities;
 use App\Service\Research\Run\ResearchConfig;
 use App\Service\Research\Run\ResearchEventLog;
@@ -20,6 +22,7 @@ use App\Service\Research\Run\ResearchRunState;
 use App\Service\Research\Run\ResearchRunView;
 use App\Service\Research\Run\ResearchStateStore;
 use App\Service\Research\Run\ResearchStoreUnavailable;
+use App\Service\Usage\SpendAdmission;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -48,6 +51,7 @@ final class ResearchController extends AbstractController
         private readonly ResearchStateStore $store,
         private readonly ResearchConfig $config,
         private readonly ResearchQueueWait $queue,
+        private readonly RateLimitService $rateLimits,
     ) {
     }
 
@@ -140,12 +144,13 @@ final class ResearchController extends AbstractController
     #[OA\Response(response: 400, description: 'The request is not valid', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
     #[OA\Response(response: 404, description: 'Research is turned off, or the chat was not found')]
     #[OA\Response(response: 409, description: 'A start with the same Idempotency-Key is still being set up', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
-    #[OA\Response(response: 429, description: 'Too many research runs are already going', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
+    #[OA\Response(response: 429, description: 'Too many research runs are already going (too_many), or the account budget is used up (insufficient_quota)', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
     #[OA\Response(response: 503, description: 'The research store did not answer', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
     public function start(Request $request, #[CurrentUser] ?User $user): Response
     {
         return $this->respond($user, true, function (User $user) use ($request): Response {
             $session = str_starts_with((string) $request->attributes->get('_route'), self::SESSION_ROUTE_PREFIX);
+            SpendAdmission::budget($this->rateLimits, $user);
             $state = $this->runs->start($user, $this->body($request), $session, $request->headers->get('Idempotency-Key'));
 
             return $this->accepted($state);
@@ -283,12 +288,14 @@ final class ResearchController extends AbstractController
     #[OA\Response(response: 400, description: 'The follow-up is not valid', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
     #[OA\Response(response: 404, description: 'Research is turned off, or no such run')]
     #[OA\Response(response: 409, description: 'The research has not finished yet, or it has no report to revise', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
-    #[OA\Response(response: 429, description: 'Too many research runs are already going', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
+    #[OA\Response(response: 429, description: 'Too many research runs are already going (too_many), or the account budget is used up (insufficient_quota)', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
     public function followups(string $id, Request $request, #[CurrentUser] ?User $user): Response
     {
-        return $this->respond($user, true, fn (User $user): Response => $this->accepted(
-            $this->runs->followUp($user, $id, $this->body($request), $request->headers->get('Idempotency-Key')),
-        ));
+        return $this->respond($user, true, function (User $user) use ($id, $request): Response {
+            SpendAdmission::budget($this->rateLimits, $user);
+
+            return $this->accepted($this->runs->followUp($user, $id, $this->body($request), $request->headers->get('Idempotency-Key')));
+        });
     }
 
     #[Route('/api/v1/research/{id}', name: 'api_research_delete', methods: ['DELETE'])]
@@ -328,6 +335,8 @@ final class ResearchController extends AbstractController
             return $action($user);
         } catch (ResearchRejected $rejected) {
             return new JsonResponse($rejected->body(), $rejected->status);
+        } catch (BudgetExhaustedException $e) {
+            return $this->error(Response::HTTP_TOO_MANY_REQUESTS, 'insufficient_quota', $e->getMessage());
         } catch (ResearchRunNotFound) {
             return $this->error(Response::HTTP_NOT_FOUND, 'not_found', 'That research was not found.');
         } catch (ResearchStoreUnavailable $unavailable) {

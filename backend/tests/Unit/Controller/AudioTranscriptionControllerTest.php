@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Controller;
 use App\Controller\AudioTranscriptionController;
 use App\Entity\ApiKey;
 use App\Entity\User;
+use App\Service\Exception\BudgetExhaustedException;
+use App\Service\Exception\RateLimitExceededException;
 use App\Service\Stt\Exception\SttSessionNotFoundException;
 use App\Service\Stt\SttModelResolver;
 use App\Service\Stt\SttSession;
@@ -173,6 +175,30 @@ final class AudioTranscriptionControllerTest extends TestCase
         $this->assertSame('hello', $data['text']);
         $this->assertSame('123', $data['client_id']);
         $this->assertSame(1, $data['api_key_id']);
+    }
+
+    /**
+     * @return iterable<string, array{\Throwable, string, bool}>
+     */
+    public static function spendRefusals(): iterable
+    {
+        yield 'rate limit' => [new RateLimitExceededException('TRANSCRIPTION', 5, 5, null, time() + 60), 'rate_limit_exceeded', true];
+        yield 'budget' => [new BudgetExhaustedException(), 'insufficient_quota', false];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('spendRefusals')]
+    public function testOneShotSpendRefusalIsA429InTheOpenAiShape(\Throwable $refusal, string $code, bool $retryAfter): void
+    {
+        $request = Request::create('/v1/audio/transcriptions', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/octet-stream'], 'RIFF....WAVE');
+        $request->attributes->set('api_key', $this->apiKey(1));
+        $this->service->method('transcribeFile')->willThrowException($refusal);
+
+        $response = $this->controller->transcribe($request, $this->user);
+        $data = json_decode((string) $response->getContent(), true);
+
+        $this->assertSame(429, $response->getStatusCode());
+        $this->assertSame($code, $data['error']['code']);
+        $this->assertSame($retryAfter, $response->headers->has('Retry-After'));
     }
 
     public function testOneShotStreamReturnsSse(): void

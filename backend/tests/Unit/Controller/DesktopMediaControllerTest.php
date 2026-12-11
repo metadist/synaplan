@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Controller;
 use App\Controller\DesktopMediaController;
 use App\Entity\User;
 use App\Service\Desktop\DesktopGeneratedMediaService;
+use App\Service\Exception\BudgetExhaustedException;
+use App\Service\Exception\RateLimitExceededException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -35,6 +37,21 @@ final class DesktopMediaControllerTest extends TestCase
         $response = $controller->speech(new Request(), null);
 
         self::assertSame(401, $response->getStatusCode());
+    }
+
+    public function testAUsedUpBudgetIsA429ForSpeechAndMedia(): void
+    {
+        $media = $this->createMock(DesktopGeneratedMediaService::class);
+        $media->method('speak')->willThrowException(new BudgetExhaustedException());
+        $media->method('generate')->willThrowException(new RateLimitExceededException('IMAGES', 3, 3, null, time() + 30));
+        $controller = new DesktopMediaController($media, $this->createMock(LoggerInterface::class));
+
+        $speech = $controller->speech(new Request(content: json_encode(['text' => 'hi', 'model' => 'piper'], JSON_THROW_ON_ERROR)), $this->createMock(User::class));
+        self::assertSame(429, $speech->getStatusCode());
+
+        $generate = $controller->generate(new Request(content: json_encode(['prompt' => 'a cat', 'type' => 'image', 'model' => 'x'], JSON_THROW_ON_ERROR)), $this->createMock(User::class));
+        self::assertSame(429, $generate->getStatusCode());
+        self::assertTrue($generate->headers->has('Retry-After'));
     }
 
     public function testGenerateDelegatesCatalogKey(): void

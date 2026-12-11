@@ -508,8 +508,21 @@ Errors follow the OpenAI error format:
 | 403 | The key's scopes do not reach the route, or the model is not in the group's allowed-models list (`model_not_allowed`) |
 | 404 | Model or session not found (`model_not_found` for an unknown model or one of another kind) |
 | 409 | Transcription session is closed |
-| 429 | Rate limit exceeded |
+| 429 | Rate limit reached (`rate_limit_exceeded`), or the account's monthly budget is used up (`insufficient_quota`) |
 | 500 | Server error |
+
+Every route that spends money checks both before it calls a provider:
+chat, embeddings, images, `/v1/messages`, transcription (one-shot and
+session commits), `/v1/audio/speech`, `/v1/media/generate`, and starting a
+research run or a follow-up. A research run that is already going is not
+stopped by this check.
+
+A `rate_limit_exceeded` answer carries `x-ratelimit-limit-requests` and
+`x-ratelimit-remaining-requests`, and `Retry-After` (seconds) when the
+limit frees a slot again. A lifetime limit never frees one, so it has no
+`Retry-After`. Wait that long before you retry. An `insufficient_quota`
+answer does not clear by waiting a few seconds: the budget renews with the
+next billing period or a top-up.
 
 ## Compatibility Notes
 

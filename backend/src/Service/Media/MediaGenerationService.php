@@ -10,6 +10,7 @@ use App\Entity\File;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Service\Egress\HttpBytes;
+use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\NoModelAvailableException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\File\FileHelper;
@@ -17,6 +18,7 @@ use App\Service\File\UserUploadPathBuilder;
 use App\Service\Message\Capability\SystemCapabilityRegistry;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
+use App\Service\Usage\SpendAdmission;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
@@ -73,6 +75,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
      *
      * @throws \InvalidArgumentException  on bad input
      * @throws RateLimitExceededException when user exceeds quota
+     * @throws BudgetExhaustedException   when the account's cost budget is used up
      * @throws NoModelAvailableException  when no model is configured
      * @throws ProviderException          on AI provider failure
      * @throws \RuntimeException          on storage failure
@@ -462,11 +465,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
     private function checkRateLimit(User $user, string $type): void
     {
         $action = 'image' === $type ? 'IMAGES' : 'VIDEOS';
-        $check = $this->rateLimitService->checkLimit($user, $action);
-
-        if (!$check['allowed']) {
-            throw new RateLimitExceededException($action, (int) $check['used'], (int) $check['limit']);
-        }
+        SpendAdmission::admit($this->rateLimitService, $user, $action);
     }
 
     /**
