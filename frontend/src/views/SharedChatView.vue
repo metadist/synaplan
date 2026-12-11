@@ -189,7 +189,7 @@
 
             <!-- Message Content -->
             <div
-              class="flex-1 max-w-2xl p-4 rounded-lg"
+              class="flex-1 min-w-0 max-w-[60rem] p-4 rounded-lg"
               :class="
                 message.direction === 'IN'
                   ? 'surface-card'
