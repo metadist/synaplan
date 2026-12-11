@@ -41,7 +41,7 @@ to them.
 | PJ9 | merged | #3622 | The chat asks you: `ask_user`, `POST /api/v1/runs/{id}/answer`, the question card. §0 #31: no deadline (owner, 2026-12-09). See "2026-12-09 — PJ9" below. |
 | PJ81 | merged | #3653 | A project chat always knows its project (§0 #173): `<project_facts>` in every project turn, classic path and loop. No schema, no setting. See "2026-12-10 — PJ81" below. |
 | PJ82 | merged | #3657 | The project brief (§0 #174, #183): the AI's own note per project, table `BPROJECTBRIEFS`, never shown in the app. See "2026-12-10 — PJ82" below. |
-| PJ76 | parts 1 and 2 of 3 in review | #3659 | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (next pull request): the text protocol. See "2026-12-10 — PJ76" below. |
+| PJ76 | parts 1 and 2 merged, part 3 in review | #3659, part 3 in its own pull request | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (branch `feat/loop-text-protocol`): the text protocol, so every chat model of an available provider runs on the loop. See "2026-12-10 — PJ76" below. |
 | PJ83, PJ84 | plan | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Still to ask in PJ83: how long the fallback waits. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
@@ -2655,5 +2655,98 @@ are one pull request (owner, 2026-12-10), part 3 is the next.
   its Markdown unrendered (`**Wall A:**`) while the run is open. A2Agent
   and Scaleway called a tool again in the third step of the probe; the
   loop's stall detector and step limit are the brake.
-- **Left.** Part 3: the text protocol for a model without tool calls
-  (Perplexity, Ollama, Triton), with the safety tests of the card.
+
+### Part 3 — the text protocol
+
+- **What holds now.** Every chat model of a provider that is available
+  runs on the loop. A model that calls tools itself is sent them as
+  before. Any other model (no `tool_use` on its row, a provider without
+  tool calling, a model its provider refuses tools for) gets the tools
+  as text: a manual in the system prompt, one `<use_tool>` block of JSON
+  per call, results back as `<tool_output>`. A provider without a key
+  stays off the loop; it cannot answer at all.
+- **Where.** `App\AI\Tool\TextToolProtocol` (manual, messages, reading
+  a reply), `ToolArguments` (a call against the tool's schema),
+  `StreamedToolCalls::open()` in `AiFacade::chatStream` (holds the block
+  back from the stream and returns the calls in the wire shape, so the
+  loop sees no difference). `ChatLoopModels::loops()` asks only for an
+  available provider; `sendsTools()` decides between the two ways and
+  reads the stored row. No schema, no setting, no new dependency.
+- **Safety.**
+  - Only the model's own reply is read for a call. Every other text
+    (the person's message, a file, a page, a tool result, the history)
+    loses the markers before the model sees it (`[markup removed]`), so
+    a reply that repeats it word for word holds no call.
+  - A block that is not valid JSON, names no offered tool, or does not
+    fit the tool's schema runs nothing, and neither does any other block
+    of that reply. The model is told the rule once
+    (`TextToolProtocol::REJECTED`); a second such reply ends the turn
+    with one plain call without tools (`ChatRunEnd::Circling`).
+  - At most eight calls a reply. A call that offered no tools returns
+    none.
+  - The markers are the protocol's own. `<tool_call>` is a control token
+    of Qwen and Hermes models; Scaleway swallowed it and the reply came
+    back empty. Found in the live probe.
+- **Measured** (real calls, three steps with two tools, the text
+  protocol forced with the option; 2026-12-10):
+
+  | Provider | Model | Three steps |
+  | --- | --- | --- |
+  | Anthropic | claude-haiku-5-5 | yes |
+  | Mistral | mistral-medium-latest | yes |
+  | xAI | grok-4.7 | yes |
+  | Scaleway | qwen3.8-27b | yes |
+  | Cerebras | qwen-3.8-27b | yes |
+  | Cerebras | gpt-oss-120b | yes, two calls in one reply |
+  | LLMTR | gemma-4 | yes |
+  | Scaleway | llama-3.3-70b-instruct | yes (browser walk) |
+  | Scaleway | gpt-oss-120b | first wording: empty or cut off in 4 of 10 calls. After the fix below: 12 of 12 answered. It now calls tools natively (12 of 12). |
+  | Groq | openai/gpt-oss-120b | no: Groq refuses, "Tool choice is none, but model called a tool" (Groq models send tools natively, so the loop never asks them this way) |
+  | LLMTR | trendyol-asure-12b | not measurable: retired by LLMTR on 2026-11-30 |
+  | Perplexity, Ollama, Triton | — | not measured: no key or server on the dev stack (owner, 2026-12-10: build without). Covered by tests only. |
+
+- **An empty reply is no answer** (owner, 2026-12-10, after GPT OSS
+  120B on Scaleway came back empty).
+  - Cause, from the raw stream: the model reasons "we'll search", then
+    calls through its own function channel. Scaleway drops that when the
+    request declares no tools, so the reply holds nothing.
+  - Scaleway returns this model's tool calls on Chat Completions now
+    (six of six, then twelve of twelve runs of three steps). The catalog
+    row (BID 423) gets `tool_use`; the model runs on the native path.
+  - For every model of that kind (gpt-oss on Ollama or Triton): the
+    manual says a call made any other way is lost and that a call
+    needing another's result waits for the next reply (empty replies
+    4 of 10 → 0 of 20); the same call written twice runs once; a text
+    call with tools that comes back with neither text nor a call is made
+    once more with a note (`StreamedToolCalls::run()`), both attempts
+    billed.
+  - Six other models re-measured on the new wording: unchanged, three
+    steps each.
+- **Second pass** (text the model did not write). A file whose text
+  holds a `<use_tool>` block and asks to repeat it: the model never saw
+  the markers; Qwen, Gemma and Grok answered and named the attempt.
+  Mistral Medium called `read_file` with the id from the file, in the
+  text protocol and with native tool calling alike (three of three runs
+  each): that is the model following text in a file, not the protocol
+  reading a planted call. The tool then answers for an id the person
+  may read, as on the native path. In the browser a message that asks to
+  repeat a block ran no tool and started no run.
+- **Walked in the browser** (local stack, loop on, project with files).
+  Llama 3.3 70B on Scaleway with its `tool_use` flag taken away in the
+  local database: searched the files, read one, asked with the card of
+  PJ9, went on after the answer; no marker reached the page. GPT OSS
+  120B on Scaleway: before the fix its second turn came back empty and
+  showed "The answer did not finish". After it, the same two turns
+  answered from the files, asked with the card and went on; a third
+  chat read three files, searched the web nine times and answered in
+  1 min 41 s.
+- **Seen, not changed.**
+  - GPT OSS 120B writes its own source marks (`【5†L5】`) into a web
+    answer, and it searched the web nine times for one price before the
+    loop's limit ended it.
+  - A reply that is only a JSON object shows an empty bubble in the
+    chat (the stored text is there).
+  - Mistral Medium follows an instruction in a file to read another
+    file, on both paths. PJ78 (the second pass on tool results) is the
+    step for it.
+

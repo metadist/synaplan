@@ -7224,8 +7224,9 @@ class ModelCatalog
         // First catalog, 2026-11-09, from the Scaleway console model list.
         // EUR per 1M (or per audio minute) converted to USD at the ECB rate
         // of 2026-11-06: 1 EUR = 1.1165 USD. glm-5.2 is on that list as
-        // DEPRECATED and is not seeded. gpt-oss-120b has no tool_use: Scaleway
-        // Chat Completions does not run its tools.
+        // DEPRECATED and is not seeded. gpt-oss-120b returns its tool calls on
+        // Chat Completions since at least 2026-12-10 (six of six runs of
+        // three steps); offered as text it answers empty four times in ten.
         // https://www.scaleway.com/en/developers/api/generative-apis
         // https://www.scaleway.com/en/docs/generative-apis/reference-content/supported-models/
         [
@@ -7664,10 +7665,10 @@ class ModelCatalog
             'quality' => 8,
             'rating' => 1,
             'json' => [
-                'description' => 'GPT OSS 120B on Scaleway (Paris). Text chat. Scaleway Chat Completions does not run this model\'s tools, so it is not offered for tool use. 128k context.',
+                'description' => 'GPT OSS 120B on Scaleway (Paris). Text chat and tools. 128k context.',
                 'max_tokens' => 32768,
                 'params' => ['model' => 'gpt-oss-120b'],
-                'features' => ['reasoning', 'multilingual'],
+                'features' => ['reasoning', 'tool_use', 'multilingual'],
                 'meta' => ['context_window' => '131072', 'max_output' => '32768', 'host' => 'api.scaleway.ai', 'jurisdiction' => 'FR'],
             ],
         ],

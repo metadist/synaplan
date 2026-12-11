@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\AI\Provider\PromptCacheKey;
 use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
+use App\AI\Tool\TextToolProtocol;
 use App\AI\ToolCalling\ToolCallParser;
 use App\Service\ModelConfigService;
 use Psr\Log\LoggerInterface;
@@ -14,10 +15,10 @@ use Psr\Log\LoggerInterface;
 /**
  * The model call of a chat run through {@see AiFacade}, on the provider and
  * model the turn chose, so usage is recorded and billed per call. A model
- * without native tool calls is asked without tools and simply answers.
+ * without native tool calls gets the tools as text.
  *
- * With a listener the call streams, when the model calls tools while
- * streaming, and the listener gets only the answer's visible text.
+ * With a listener the call streams, and the listener gets only the
+ * answer's visible text.
  */
 final readonly class FacadeChatRunModel implements ChatRunModel
 {
@@ -46,9 +47,15 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         if (null !== $state->model) {
             $options['model'] = $state->model;
         }
-        $loops = $this->loopModels->sendsTools($provider, $state->model);
-        $stream = null !== $onText && $loops;
-        if ([] !== $tools && $loops) {
+        // Without native tool calls the tools go as text, which the streamed call reads.
+        $asText = !$this->loopModels->sendsTools($provider, $state->model);
+        $stream = null !== $onText || $asText;
+        $onText ??= static function (string $text): void {
+        };
+        if ($asText) {
+            $options[TextToolProtocol::OPTION] = true;
+        }
+        if ([] !== $tools) {
             $options['tools'] = $tools;
             $options['tool_choice'] = $toolChoice ?? 'auto';
         }
