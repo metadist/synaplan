@@ -14,8 +14,15 @@ use Psr\Log\LoggerInterface;
  * Every value comes through {@see BillingSettings}, so the environment pin
  * (`CONFIG_BILLING_RELOAD_…`) wins over the stored BCONFIG row and that over
  * the default. This class adds the rules a value has to meet beyond its
- * kind. A value that breaks one is logged and the default in code applies,
- * so a typo in a values file never raises a charge or lifts a limit.
+ * kind. A value that breaks one is logged and the default in code applies.
+ * So a limit that cannot be read, is under one euro, or contradicts the
+ * other limit gives the default range of 10 to 500 euros, and a cap that
+ * cannot be read or is below zero gives the default cap of 3. A broken upper
+ * limit therefore means the default, which can be higher than what the
+ * operator meant.
+ *
+ * The switch for automatic reloads is the one that fails closed
+ * ({@see autoReloadOn()}).
  *
  * Read by {@see ReloadSettings} and {@see ReloadSettingsChange} for a
  * person's amount, and by {@see ReloadOverview} for the reload API.
@@ -35,12 +42,18 @@ final readonly class ReloadLimits
     }
 
     /**
-     * Whether the installation may start a reload by itself. Read on every
-     * call, so switching it off holds from the next request on.
+     * Whether the installation may start a reload by itself. This is the
+     * switch that stops charges, so it fails closed: a pin that is set and
+     * is no boolean reads as off, whatever is stored.
+     *
+     * Nothing is remembered here, so switching it off holds from the next
+     * request on. Inside one request or one worker job the entity manager
+     * can hand out the stored row it read first. The code that charges
+     * therefore reads this at the moment of the charge, once per message.
      */
     public function autoReloadOn(): bool
     {
-        return $this->settings->bool(BillingSetting::AUTO_RELOAD);
+        return $this->settings->boolOffWhenPinIsUnreadable(BillingSetting::AUTO_RELOAD);
     }
 
     /** The remaining budget in euros at or under which an automatic reload starts. */
@@ -89,16 +102,17 @@ final readonly class ReloadLimits
 
     /**
      * The reload amount in whole euros that applies to a person on $level
-     * whose stored choice is $chosen. That is the choice when it is a whole
-     * number inside {@see range()}. Otherwise it is the default of the
-     * level, moved into the range, so that every amount this returns is one
-     * the API would accept too.
+     * whose stored choice is $chosen. A person who chose an amount keeps it:
+     * above the maximum it reads as the maximum, below the minimum as the
+     * minimum, and never as the default of the level. A person who chose
+     * none gets that default, moved into the range. So every amount this
+     * returns is one the API would accept too.
      */
     public function amountFor(string $level, mixed $chosen): int
     {
         [$min, $max] = $this->range();
-        if (is_int($chosen) && $chosen >= $min && $chosen <= $max) {
-            return $chosen;
+        if (is_int($chosen)) {
+            return max($min, min($max, $chosen));
         }
 
         $map = $this->defaultMap($this->settings->json(BillingSetting::RELOAD_DEFAULT_EUR));
@@ -108,6 +122,17 @@ final readonly class ReloadLimits
         }
 
         return max($min, min($max, $map[strtoupper($level)] ?? self::OTHER_LEVELS_EUR));
+    }
+
+    /**
+     * Whether a reload without a click may charge what the person chose.
+     * It may not while they chose nothing, and not while their amount is
+     * under the minimum: then the amount that applies is the minimum, which
+     * is more than they agreed to, until they store an amount again.
+     */
+    public function mayChargeWithoutAClick(mixed $chosen): bool
+    {
+        return is_int($chosen) && $chosen >= $this->range()[0];
     }
 
     /** The reload amount in whole euros of a person on $level who chose none. */

@@ -8,17 +8,20 @@ use App\Repository\CreditPeriodRepository;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * One closed billing month of an account that holds reload credit: what the
- * month's budget included, what was charged, and how much credit that used.
+ * One billing month of an account that holds reload credit: what the month's
+ * budget included, what was charged, and how much credit that used.
  *
- * The table is append-only. A row is written once, after its month has
- * ended, by {@see \App\Service\Billing\CreditLedger}, and never changed. So
- * the credit an account holds can be checked at any time: the paid reloads
- * in BBILLING_RELOADS minus the BCREDIT_USED of these rows.
+ * The row is written when the budget is first read in its month. While the
+ * month runs, BINCLUDED follows the included budget of the account's plan,
+ * and the two figures of the close are NULL. After the month has ended they
+ * are filled once and the row is not changed again. So the credit an account
+ * holds can be checked at any time: the paid reloads in BBILLING_RELOADS
+ * minus the BCREDIT_USED of the closed rows.
  *
- * The account and the start of the month are the key. Two requests that
- * close the same month at once write one row. The row is written with plain
- * SQL by {@see CreditPeriodRepository}; the mapping is read-only.
+ * The account and the start of the month are the key, so a month has one
+ * row whoever writes first. Rows are written with plain SQL by
+ * {@see CreditPeriodRepository} for {@see \App\Service\Billing\CreditLedger};
+ * the mapping is read-only.
  */
 #[ORM\Entity(repositoryClass: CreditPeriodRepository::class, readOnly: true)]
 #[ORM\Table(name: 'BUSER_CREDIT_PERIODS')]
@@ -37,19 +40,19 @@ class CreditPeriod
     #[ORM\Column(name: 'BPERIOD_END', type: 'bigint')]
     private int $periodEnd;
 
-    /** The included budget of the account's plan when the month was closed, in euros. 0.00 means no limit. */
+    /** The included budget the account's plan last had in this month, in euros. 0.00 means no limit. */
     #[ORM\Column(name: 'BINCLUDED', type: 'decimal', precision: 10, scale: 2)]
     private string $included;
 
-    /** The usage of the month as charged: provider cost plus markup, in euros. */
-    #[ORM\Column(name: 'BCHARGED', type: 'decimal', precision: 12, scale: 6)]
-    private string $charged;
+    /** The usage of the month as charged: provider cost plus markup, in euros. Null while the month is open. */
+    #[ORM\Column(name: 'BCHARGED', type: 'decimal', precision: 12, scale: 6, nullable: true)]
+    private ?string $charged = null;
 
-    /** The reload credit the month used, in euros. */
-    #[ORM\Column(name: 'BCREDIT_USED', type: 'decimal', precision: 12, scale: 6)]
-    private string $creditUsed;
+    /** The reload credit the month used, in euros. Null while the month is open. */
+    #[ORM\Column(name: 'BCREDIT_USED', type: 'decimal', precision: 12, scale: 6, nullable: true)]
+    private ?string $creditUsed = null;
 
-    /** When the row was written, in Unix seconds. */
+    /** When the row was first written, in Unix seconds. */
     #[ORM\Column(name: 'BCREATED', type: 'bigint')]
     private int $created;
 
@@ -73,12 +76,12 @@ class CreditPeriod
         return $this->included;
     }
 
-    public function getCharged(): string
+    public function getCharged(): ?string
     {
         return $this->charged;
     }
 
-    public function getCreditUsed(): string
+    public function getCreditUsed(): ?string
     {
         return $this->creditUsed;
     }

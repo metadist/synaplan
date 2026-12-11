@@ -93,21 +93,33 @@ final class UsageAdjustCommandTest extends TestCase
         self::assertStringContainsString('anna', $tester->getDisplay());
     }
 
-    public function testWithoutANamedOperatorTheShellUserIsLogged(): void
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function inputWithoutAnOperator(): iterable
+    {
+        yield 'no operator option' => [['--user' => '12', '--eur' => '2.00', '--reason' => 'test walk']];
+        yield 'an empty operator' => [['--user' => '12', '--eur' => '2.00', '--reason' => 'test walk', '--operator' => '']];
+        yield 'an operator of spaces' => [['--user' => '12', '--eur' => '2.00', '--reason' => 'test walk', '--operator' => '   ']];
+    }
+
+    /** @param array<string, string> $input */
+    #[DataProvider('inputWithoutAnOperator')]
+    public function testItRefusesWithoutTheNameOfWhoAdjusts(array $input): void
     {
         $tester = $this->tester('10');
-        $tester->execute(['--user' => (string) self::USER_ID, '--eur' => '1', '--reason' => 'test walk']);
+        $tester->execute($input);
 
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-        self::assertNotSame('', $this->rows[0]['metadata']['operator']);
+        self::assertSame(Command::INVALID, $tester->getStatusCode(), 'no name is taken from the shell or from the owner of a file');
+        self::assertStringContainsString('--operator', $tester->getDisplay());
+        self::assertSame([], $this->rows);
+        self::assertSame([], $this->logged);
     }
 
     /** @return iterable<string, array{array<string, string>}> */
     public static function inputWithoutAReason(): iterable
     {
-        yield 'no reason option' => [['--user' => '12', '--eur' => '2.00']];
-        yield 'an empty reason' => [['--user' => '12', '--eur' => '2.00', '--reason' => '']];
-        yield 'a reason of spaces' => [['--user' => '12', '--eur' => '2.00', '--reason' => '   ']];
+        yield 'no reason option' => [['--user' => '12', '--eur' => '2.00', '--operator' => 'anna']];
+        yield 'an empty reason' => [['--user' => '12', '--eur' => '2.00', '--reason' => '', '--operator' => 'anna']];
+        yield 'a reason of spaces' => [['--user' => '12', '--eur' => '2.00', '--reason' => '   ', '--operator' => 'anna']];
     }
 
     /** @param array<string, string> $input */
@@ -126,13 +138,13 @@ final class UsageAdjustCommandTest extends TestCase
     /** @return iterable<string, array{array<string, string>, int}> */
     public static function inputThatIsRefused(): iterable
     {
-        yield 'no account id' => [['--eur' => '2.00', '--reason' => 'x'], Command::INVALID];
-        yield 'an account id that is no number' => [['--user' => 'anna', '--eur' => '2.00', '--reason' => 'x'], Command::INVALID];
-        yield 'no amount' => [['--user' => '12', '--reason' => 'x'], Command::INVALID];
-        yield 'an amount that is no number' => [['--user' => '12', '--eur' => 'two', '--reason' => 'x'], Command::INVALID];
-        yield 'an amount of zero' => [['--user' => '12', '--eur' => '0', '--reason' => 'x'], Command::FAILURE];
-        yield 'an amount one row cannot hold' => [['--user' => '12', '--eur' => '20000', '--reason' => 'x'], Command::FAILURE];
-        yield 'an account that does not exist' => [['--user' => '404', '--eur' => '2.00', '--reason' => 'x'], Command::FAILURE];
+        yield 'no account id' => [['--eur' => '2.00', '--reason' => 'x', '--operator' => 'anna'], Command::INVALID];
+        yield 'an account id that is no number' => [['--user' => 'anna', '--eur' => '2.00', '--reason' => 'x', '--operator' => 'anna'], Command::INVALID];
+        yield 'no amount' => [['--user' => '12', '--reason' => 'x', '--operator' => 'anna'], Command::INVALID];
+        yield 'an amount that is no number' => [['--user' => '12', '--eur' => 'two', '--reason' => 'x', '--operator' => 'anna'], Command::INVALID];
+        yield 'an amount of zero' => [['--user' => '12', '--eur' => '0', '--reason' => 'x', '--operator' => 'anna'], Command::FAILURE];
+        yield 'an amount one row cannot hold' => [['--user' => '12', '--eur' => '20000', '--reason' => 'x', '--operator' => 'anna'], Command::FAILURE];
+        yield 'an account that does not exist' => [['--user' => '404', '--eur' => '2.00', '--reason' => 'x', '--operator' => 'anna'], Command::FAILURE];
     }
 
     /** @param array<string, string> $input */

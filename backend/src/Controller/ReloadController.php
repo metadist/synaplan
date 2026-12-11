@@ -22,7 +22,10 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * The person's own budget reload: the amount one reload buys, and whether
  * the budget may be reloaded without a click.
  *
- * Both routes act on the signed-in account only and take no id. Reading is
+ * Both routes act on the signed-in account only and take no id. They need
+ * the person's own session: an API key is refused before it gets here
+ * ({@see \App\Security\ApiKeyScope::isSessionOnly()}), because switching
+ * the automatic reload on is a consent to charges. Reading is
  * {@see ReloadOverview}, changing is {@see ReloadSettingsChange}. Nothing is
  * charged here.
  */
@@ -49,6 +52,7 @@ final class ReloadController extends AbstractController
         content: new OA\JsonContent(ref: new Model(type: ReloadSettingsView::class))
     )]
     #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 403, description: 'Called with an API key. The reload settings need the signed-in person')]
     public function show(#[CurrentUser] ?User $user): JsonResponse
     {
         if (!$user instanceof User) {
@@ -66,7 +70,7 @@ final class ReloadController extends AbstractController
     #[OA\Put(
         path: '/api/v1/subscription/reload',
         summary: 'Choose the reload amount and switch the automatic reload on or off',
-        description: 'Switching the automatic reload on is the consent to automatic charges; its time is stored. Nothing is charged by this call.',
+        description: 'Switching the automatic reload on is the consent to automatic charges; its time and the subscription it is given under are stored. Switching it off is always accepted and removes the consent. Nothing is charged by this call. An API key cannot call it.',
         security: [['Bearer' => []]],
         tags: ['Subscription']
     )]
@@ -75,7 +79,7 @@ final class ReloadController extends AbstractController
         content: new OA\JsonContent(
             properties: [
                 new OA\Property(property: 'amount_eur', type: 'integer', example: 30, description: 'Whole euros, inside limits.min_eur and limits.max_eur'),
-                new OA\Property(property: 'auto', type: 'boolean', example: true, description: 'true agrees to reloads without a click; false withdraws that'),
+                new OA\Property(property: 'auto', type: 'boolean', example: true, description: 'true agrees to reloads without a click, of the amount stored or sent with it; false withdraws that'),
             ],
             type: 'object'
         )
@@ -87,9 +91,10 @@ final class ReloadController extends AbstractController
     )]
     #[OA\Response(response: 400, description: 'The body is not a JSON object, or auto is not a boolean')]
     #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 403, description: 'Called with an API key. The reload settings need the signed-in person')]
     #[OA\Response(
         response: 409,
-        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account. RELOAD_NEEDS_SAVED_CARD: the automatic reload needs a Stripe subscription',
+        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account; it can only switch auto off. RELOAD_NEEDS_SAVED_CARD: the automatic reload needs a Stripe subscription that is running',
         content: new OA\JsonContent(
             required: ['error', 'code'],
             properties: [
@@ -101,7 +106,7 @@ final class ReloadController extends AbstractController
     )]
     #[OA\Response(
         response: 422,
-        description: 'RELOAD_AMOUNT_TOO_LOW: under the smallest amount. RELOAD_AMOUNT_INVALID: over the largest amount, or not a whole number',
+        description: 'RELOAD_AMOUNT_TOO_LOW: under the smallest amount, also when auto is switched on over a stored amount that is. RELOAD_AMOUNT_INVALID: over the largest amount, or not a whole number',
         content: new OA\JsonContent(
             required: ['error', 'code'],
             properties: [

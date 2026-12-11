@@ -114,7 +114,9 @@ class BillingReloadRepository extends ServiceEntityRepository
      * Starts a reload: one pending row that takes the account's open slot.
      * Returns its id, or null when the account already has an open reload.
      * A write that loses against another one on a database cluster is null
-     * too: no reload was started, and the caller must not charge.
+     * too: no reload was started, and the caller must not charge. Inside a
+     * transaction that lost write is passed on, because the database has
+     * rolled the transaction back by then.
      *
      * @param string $amount the credit in euros excluding tax, as a decimal string
      */
@@ -132,9 +134,15 @@ class BillingReloadRepository extends ServiceEntityRepository
         $statement->bindValue('updated', $at, ParameterType::INTEGER);
         try {
             $statement->executeStatement();
-        } catch (UniqueConstraintViolationException|RetryableException) {
-            // The pair of account and BOPEN = 1 exists, or another writer
-            // is taking it at this moment: this call did not start a reload.
+        } catch (UniqueConstraintViolationException) {
+            // The pair of account and BOPEN = 1 exists: the slot is taken.
+            return null;
+        } catch (RetryableException $lost) {
+            // Another writer is taking the slot at this moment.
+            if ($connection->isTransactionActive()) {
+                throw $lost;
+            }
+
             return null;
         }
 
@@ -142,17 +150,18 @@ class BillingReloadRepository extends ServiceEntityRepository
     }
 
     /**
-     * Turns a pending reload, or one that waited for the person, into a paid
-     * one and frees the open slot. True when this call did it. False when
-     * the row was not waiting to be paid, or when the invoice already paid
-     * another reload: then nothing is credited a second time.
+     * Turns an open reload into a paid one and frees the open slot. Open
+     * is pending, failed, or waiting for the person: an invoice can still be
+     * paid after a charge failed. True when this call did it. False when the
+     * row is paid already or void, or when the invoice already paid another
+     * reload: then nothing is credited a second time.
      */
     public function markPaid(int $id, string $stripeInvoiceId, int $at): bool
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
             "UPDATE BBILLING_RELOADS
                 SET BSTATUS = 'paid', BOPEN = NULL, BSTRIPE_INVOICE_ID = :invoice, BUPDATED = :at
-              WHERE BID = :id AND BSTATUS IN ('pending', 'action_required')"
+              WHERE BID = :id AND BSTATUS IN ('pending', 'failed', 'action_required')"
         );
         $statement->bindValue('invoice', $stripeInvoiceId);
         $statement->bindValue('at', $at, ParameterType::INTEGER);
@@ -162,5 +171,13 @@ class BillingReloadRepository extends ServiceEntityRepository
         } catch (UniqueConstraintViolationException) {
             return false;
         }
+    }
+
+    /** Removes every reload of the account. Called when the account is erased. */
+    public function deleteForUser(int $userId): void
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare('DELETE FROM BBILLING_RELOADS WHERE BUSERID = :user');
+        $statement->bindValue('user', $userId, ParameterType::INTEGER);
+        $statement->executeStatement();
     }
 }

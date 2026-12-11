@@ -144,7 +144,9 @@ displayed price and the entitlements. Keep the two in sync.
 A monthly cost budget of 0 means the plan has no budget limit. That holds
 whatever the account bought on top: a top-up or a reload credit never turns
 a plan without a limit into a limited one. Earlier releases limited such an
-account to its top-up for the month the top-up was bought in.
+account to its top-up for the month the top-up was bought in. A top-up is no
+longer sold to an account on such a plan: `POST /api/v1/subscription/topup`
+answers `409` with the code `TOPUP_PLAN_UNLIMITED`.
 
 Plan names and feature lists are currently part of the application (`PLAN_CATALOGUE`
 in `SubscriptionController`) and cannot be renamed from the admin UI.

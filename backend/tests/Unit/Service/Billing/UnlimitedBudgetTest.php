@@ -70,7 +70,7 @@ final class UnlimitedBudgetTest extends TestCase
         $optedIn = $this->account(
             paymentDetails: [
                 'subscription' => ['source' => 'stripe', 'stripe_subscription_id' => 'sub_test_pro', 'status' => 'active'],
-                'reload' => ['amount_eur' => 30, 'auto' => true, 'consent_at' => self::NOW - 86400, 'consent_source' => 'plan_page'],
+                'reload' => ['amount_eur' => 30, 'auto' => true, 'consent_at' => self::NOW - 86400, 'consent_source' => 'plan_page', 'consent_subscription_id' => 'sub_test_pro'],
             ],
         );
 
@@ -111,7 +111,7 @@ final class UnlimitedBudgetTest extends TestCase
     public function testAnAccountWithoutAPayerDoesNotReloadEvenWhenItsStoredSettingSaysSo(): void
     {
         $noPayer = $this->account(
-            paymentDetails: ['reload' => ['amount_eur' => 50, 'auto' => true, 'consent_at' => self::NOW - 60, 'consent_source' => 'plan_page']],
+            paymentDetails: ['reload' => ['amount_eur' => 50, 'auto' => true, 'consent_at' => self::NOW - 60, 'consent_source' => 'plan_page', 'consent_subscription_id' => 'sub_test_gone']],
         );
 
         $status = $this->calculator(included: 2500.0, rawCost: 2272.73)->status($noPayer, self::MARKUP_PERCENT);

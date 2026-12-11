@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Repository\UseLogRepository;
 use App\Service\Billing\UsageAdjustment;
 use App\Service\RateLimitService;
+use App\Service\Usage\UsageStatsService;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -15,7 +16,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * The adjustment on the real BUSELOG table, read back by the real budget:
  * one row of action ADJUSTMENT moves what the account is charged by the
  * euros given, at whatever markup this install runs with, and a negative
- * amount takes it back.
+ * amount takes it back. The admin figures do not count the row.
  */
 final class UsageAdjustmentRowTest extends KernelTestCase
 {
@@ -64,6 +65,26 @@ final class UsageAdjustmentRowTest extends KernelTestCase
         $adjustment->adjust($userId, -2.00, 'goodwill', 'phpunit');
 
         self::assertSame($before, $rateLimits->checkCostBudget($this->user)['used_cost']);
+    }
+
+    public function testAnAdjustmentIsNoRequestNoProviderCostAndNoActivityInTheAdminFigures(): void
+    {
+        $stats = static::getContainer()->get(UsageStatsService::class);
+        $useLog = static::getContainer()->get(UseLogRepository::class);
+        $userId = (int) $this->user->getId();
+        $before = $stats->getOverallStats('day');
+        $boardBefore = $useLog->topUsersByUsage(time() - 3600, 'cost', 100_000, 0);
+
+        static::getContainer()->get(UsageAdjustment::class)->adjust($userId, -5.00, 'goodwill', 'phpunit');
+        $after = $stats->getOverallStats('day');
+        $boardAfter = $useLog->topUsersByUsage(time() - 3600, 'cost', 100_000, 0);
+
+        self::assertSame($before['total_requests'], $after['total_requests']);
+        self::assertSame($before['total_cost'], $after['total_cost'], 'goodwill does not lower the reported provider cost');
+        self::assertArrayNotHasKey(UseLogRepository::ADJUSTMENT_ACTION, $after['byAction']);
+        self::assertSame($before['topUsers'], $after['topUsers']);
+        self::assertSame($boardBefore['totalUsers'], $boardAfter['totalUsers']);
+        self::assertNotContains($userId, array_map(intval(...), array_column($boardAfter['rows'], 'user_id')), 'an adjustment does not make the account look active');
     }
 
     private function account(): User

@@ -32,11 +32,33 @@ final readonly class BillingSettings
 
     public function bool(BillingSetting $setting): bool
     {
-        return $this->resolve(
-            $setting,
-            BillingSettingKind::Bool,
-            static fn (string $raw): ?bool => filter_var($raw, \FILTER_VALIDATE_BOOL, \FILTER_NULL_ON_FAILURE),
-        );
+        return $this->resolve($setting, BillingSettingKind::Bool, self::asBool(...));
+    }
+
+    /**
+     * A switch that fails closed. Like {@see bool()}, with one difference:
+     * an environment pin that is set and is no boolean reads as off,
+     * whatever is stored. For a switch whose "on" lets money move, an
+     * operator who pins it off with a word this reader does not know must
+     * not leave it on. Every other setting keeps the rule of the class.
+     */
+    public function boolOffWhenPinIsUnreadable(BillingSetting $setting): bool
+    {
+        $pin = trim((string) $this->configRepository->pinned(BillingSetting::GROUP, $setting->value));
+        if ('' === $pin || null !== self::asBool($pin)) {
+            return $this->bool($setting);
+        }
+        if (BillingSettingKind::Bool !== $setting->kind()) {
+            throw new \LogicException(sprintf('Billing setting %s is a %s, not a %s.', $setting->name, $setting->kind()->value, BillingSettingKind::Bool->value));
+        }
+
+        $this->logger->warning('Billing setting {setting}: {source} is not a readable {kind}, so the switch is off.', [
+            'setting' => $setting->value,
+            'source' => $setting->envVar(),
+            'kind' => BillingSettingKind::Bool->value,
+        ]);
+
+        return false;
     }
 
     public function int(BillingSetting $setting): int
@@ -90,6 +112,12 @@ final readonly class BillingSettings
                 return is_array($decoded) ? $decoded : null;
             },
         );
+    }
+
+    /** The text as a boolean (`true`, `1`, `on`, `yes` and their opposites), or null when it is none. */
+    private static function asBool(string $raw): ?bool
+    {
+        return filter_var($raw, \FILTER_VALIDATE_BOOL, \FILTER_NULL_ON_FAILURE);
     }
 
     /**

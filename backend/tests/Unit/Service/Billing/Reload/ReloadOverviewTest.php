@@ -22,8 +22,9 @@ use Symfony\Component\Clock\MockClock;
 /**
  * Money rule M10 as a member sees it: `auto_available` says whether this
  * install reloads without a click at all. It follows the operator's switch
- * `BILLING/AUTO_RELOAD` from one request to the next, and it is never true
- * on an install that does not enforce the cost budget.
+ * `BILLING/AUTO_RELOAD` on every call, and it is never true on an install
+ * that does not enforce the cost budget. The settings are a double here;
+ * the read of the stored row is `AutoReloadSwitchTest`.
  */
 final class ReloadOverviewTest extends TestCase
 {
@@ -38,7 +39,7 @@ final class ReloadOverviewTest extends TestCase
         self::assertFalse($this->overview()->for(new User())['auto_available']);
     }
 
-    public function testTheSwitchIsSeenFromTheNextRequestOn(): void
+    public function testTheSwitchIsReadOnEveryCall(): void
     {
         $overview = $this->overview();
 
@@ -46,7 +47,7 @@ final class ReloadOverviewTest extends TestCase
         self::assertTrue($overview->for(new User())['auto_available']);
 
         $this->storedSwitch = 'false';
-        self::assertFalse($overview->for(new User())['auto_available'], 'off stops it at the next read, with no restart and no cache to clear');
+        self::assertFalse($overview->for(new User())['auto_available'], 'the overview keeps no copy of the switch');
     }
 
     public function testWithoutAnEnforcedBudgetNothingReloadsByItself(): void
@@ -62,7 +63,7 @@ final class ReloadOverviewTest extends TestCase
         $optedIn = new User();
         $optedIn->setPaymentDetails([
             'subscription' => ['source' => 'stripe', 'stripe_subscription_id' => 'sub_test_pro', 'status' => 'active'],
-            'reload' => ['auto' => true, 'consent_at' => self::NOW - 60, 'consent_source' => 'plan_page'],
+            'reload' => ['amount_eur' => 30, 'auto' => true, 'consent_at' => self::NOW - 60, 'consent_source' => 'plan_page', 'consent_subscription_id' => 'sub_test_pro'],
         ]);
 
         $view = $this->overview()->for($optedIn);

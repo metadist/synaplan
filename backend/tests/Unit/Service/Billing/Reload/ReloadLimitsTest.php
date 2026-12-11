@@ -17,9 +17,11 @@ use Psr\Log\NullLogger;
 
 /**
  * The operator's reload switches. Each has a variable that wins (money rule
- * M11), and a value that makes no sense never reaches a charge: the default
- * applies. The switch for automatic reloads is read on every call, so "off"
- * holds from the next request on (money rule M10).
+ * M11). A limit that makes no sense gives the default in code. The switch
+ * for automatic reloads fails closed: a variable that is set and cannot be
+ * read switches it off (money rule M10). That a stored "off" is seen from
+ * the next request on is proven on the real repository, in
+ * `AutoReloadSwitchTest`.
  */
 final class ReloadLimitsTest extends TestCase
 {
@@ -70,8 +72,39 @@ final class ReloadLimitsTest extends TestCase
         self::assertFalse($limits->autoReloadOn());
     }
 
-    public function testSwitchingAutomaticReloadsOffHoldsFromTheNextRead(): void
+    /** @return iterable<string, array{string}> */
+    public static function pinsThatAreNoBoolean(): iterable
     {
+        yield 'a word the reader does not know' => ['disabled'];
+        yield 'a typo' => ['fasle'];
+        yield 'a number that is no switch' => ['2'];
+    }
+
+    #[DataProvider('pinsThatAreNoBoolean')]
+    public function testAVariableThatCannotBeReadSwitchesAutomaticReloadsOff(string $pin): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning');
+        $settings = $this->billingSettings(['CONFIG_BILLING_AUTO_RELOAD' => $pin], ['AUTO_RELOAD' => 'true'], $logger);
+
+        self::assertFalse(new ReloadLimits($settings, new NullLogger())->autoReloadOn(), 'the stored "on" does not apply: this switch stops charges');
+    }
+
+    public function testOnlyTheSwitchFailsClosed(): void
+    {
+        $limits = $this->limits(
+            env: ['CONFIG_BILLING_RELOAD_MAX_PER_PERIOD' => '1x', 'CONFIG_BILLING_AUTO_RELOAD' => ' '],
+            stored: ['RELOAD_MAX_PER_PERIOD' => '2', 'AUTO_RELOAD' => 'true'],
+        );
+
+        self::assertSame(2, $limits->maxPerPeriod(), 'for every other setting the stored row applies when the variable cannot be read');
+        self::assertTrue($limits->autoReloadOn(), 'a variable that is empty is not set');
+    }
+
+    public function testNothingIsRememberedBetweenTwoCalls(): void
+    {
+        // The double hands out a new row object per call. What the real
+        // repository does inside one request is in AutoReloadSwitchTest.
         $stored = 'true';
         $repository = $this->createStub(ConfigRepository::class);
         $repository->method('findByOwnerGroupAndSetting')->willReturnCallback(
@@ -83,7 +116,7 @@ final class ReloadLimitsTest extends TestCase
 
         self::assertTrue($limits->autoReloadOn());
         $stored = 'false';
-        self::assertFalse($limits->autoReloadOn(), 'the same service object, one read later: nothing is remembered');
+        self::assertFalse($limits->autoReloadOn(), 'this class keeps no copy of the switch');
     }
 
     /** @return iterable<string, array{array<string, string>}> */
@@ -103,6 +136,46 @@ final class ReloadLimitsTest extends TestCase
         $logger->expects(self::atLeastOnce())->method('warning');
 
         self::assertSame([10, 500], $this->limits(env: $env, logger: $logger)->range());
+    }
+
+    /** @return iterable<string, array{array<string, string>, array{0: int, 1: int}}> */
+    public static function upperLimitsThatAreBroken(): iterable
+    {
+        yield 'a letter O for a zero' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '5O'], [10, 500]];
+        yield 'zero' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '0'], [10, 500]];
+        yield 'readable, and under the minimum' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '50', 'CONFIG_BILLING_RELOAD_MIN_EUR' => '100'], [10, 500]];
+    }
+
+    /**
+     * @param array<string, string> $env
+     * @param array{0: int, 1: int} $range
+     */
+    #[DataProvider('upperLimitsThatAreBroken')]
+    public function testABrokenUpperLimitMeansTheDefaultOneNotAStricterOne(array $env, array $range): void
+    {
+        self::assertSame($range, $this->limits(env: $env)->range());
+        self::assertSame(3, $this->limits(env: ['CONFIG_BILLING_RELOAD_MAX_PER_PERIOD' => '1x'])->maxPerPeriod(), 'a cap that cannot be read is the default cap');
+    }
+
+    public function testAChosenAmountIsMovedToTheNearerLimitAndNeverToTheDefault(): void
+    {
+        $limits = $this->limits(env: ['CONFIG_BILLING_RELOAD_MIN_EUR' => '20', 'CONFIG_BILLING_RELOAD_MAX_EUR' => '40']);
+
+        self::assertSame(30, $limits->amountFor('PRO', 30));
+        self::assertSame(40, $limits->amountFor('PRO', 300), 'above the maximum reads as the maximum');
+        self::assertSame(20, $limits->amountFor('PRO', 10), 'below the minimum reads as the minimum');
+        self::assertSame(40, $limits->amountFor('PRO', null), 'only a person who chose nothing gets the default of the level');
+    }
+
+    public function testOnlyAChosenAmountThatIsNotUnderTheMinimumIsChargedWithoutAClick(): void
+    {
+        $limits = $this->limits(env: ['CONFIG_BILLING_RELOAD_MIN_EUR' => '20', 'CONFIG_BILLING_RELOAD_MAX_EUR' => '40']);
+
+        self::assertTrue($limits->mayChargeWithoutAClick(20));
+        self::assertTrue($limits->mayChargeWithoutAClick(300), 'it is charged as the maximum, which is less than the person chose');
+        self::assertFalse($limits->mayChargeWithoutAClick(19), 'the minimum would be more than the person chose');
+        self::assertFalse($limits->mayChargeWithoutAClick(null), 'nobody chose an amount');
+        self::assertFalse($limits->mayChargeWithoutAClick('30'));
     }
 
     public function testOneBoundUnderOneEuroKeepsTheOther(): void

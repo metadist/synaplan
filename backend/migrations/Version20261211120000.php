@@ -15,9 +15,11 @@ use Doctrine\Migrations\AbstractMigration;
  * most one open reload while any number of settled ones stay. The invoice id
  * is unique, so one invoice is credited once.
  *
- * BUSER_CREDIT_PERIODS holds one row per closed billing month of an account
- * with credit: what the month used of it. The account and the month start
- * are the primary key, so a month is closed once.
+ * BUSER_CREDIT_PERIODS holds one row per billing month of an account with
+ * credit. While the month runs the row keeps the budget the plan includes;
+ * BCHARGED and BCREDIT_USED are NULL. When the month has ended the two are
+ * filled once: that closes it. The account and the month start are the
+ * primary key, so a month has one row.
  *
  * Galera-safe: raw addSql only, IF NOT EXISTS, no Schema API, no foreign
  * keys. Both tables are new; nothing existing is changed.
@@ -53,8 +55,8 @@ final class Version20261211120000 extends AbstractMigration
             BPERIOD_START BIGINT NOT NULL,
             BPERIOD_END BIGINT NOT NULL,
             BINCLUDED NUMERIC(10, 2) NOT NULL,
-            BCHARGED NUMERIC(12, 6) NOT NULL,
-            BCREDIT_USED NUMERIC(12, 6) NOT NULL,
+            BCHARGED NUMERIC(12, 6) DEFAULT NULL,
+            BCREDIT_USED NUMERIC(12, 6) DEFAULT NULL,
             BCREATED BIGINT NOT NULL,
             PRIMARY KEY (BUSERID, BPERIOD_START)
         ) DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_ci` ENGINE = InnoDB');

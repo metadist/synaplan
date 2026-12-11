@@ -104,6 +104,36 @@ final class OneOpenReloadTest extends KernelTestCase
         self::assertSame(self::NOW + 5, $this->reloads->totalsFor(self::USER)->firstPaidAt);
     }
 
+    public function testEveryOpenStateCanStillBePaidAndIsCreditedOnce(): void
+    {
+        // A charge that failed leaves an invoice the person can still pay.
+        foreach ([ReloadStatus::Pending, ReloadStatus::Failed, ReloadStatus::ActionRequired] as $status) {
+            $this->cleanUp();
+            $this->insertOpenRow(self::USER, $status);
+            $id = (int) $this->connection->lastInsertId();
+            $invoice = 'in_test_open_'.$status->value;
+
+            self::assertTrue($this->reloads->markPaid($id, $invoice, self::NOW + 5), $status->value.' is paid');
+            self::assertFalse($this->reloads->markPaid($id, $invoice, self::NOW + 6), $status->value.' is credited once');
+            self::assertSame('10.00', $this->reloads->totalsFor(self::USER)->paid);
+            self::assertNull($this->reloads->openFor(self::USER), $status->value.' frees the slot when it is paid');
+            self::assertNotNull($this->reloads->open(self::USER, '10.00', ReloadTrigger::Auto, self::NOW + 10));
+        }
+    }
+
+    public function testAVoidReloadIsLeftAlone(): void
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO BBILLING_RELOADS (BUSERID, BAMOUNT, BSTATUS, BTRIGGER, BOPEN, BCREATED, BUPDATED) VALUES (?, ?, ?, ?, NULL, ?, ?)',
+            [self::USER, '10.00', ReloadStatus::Void->value, ReloadTrigger::Auto->value, self::NOW, self::NOW],
+        );
+        $id = (int) $this->connection->lastInsertId();
+
+        self::assertFalse($this->reloads->markPaid($id, 'in_test_void', self::NOW + 5));
+        self::assertSame('0.00', $this->reloads->totalsFor(self::USER)->paid, 'a reload that was given up is no credit');
+        self::assertSame(ReloadStatus::Void->value, $this->connection->fetchOne('SELECT BSTATUS FROM BBILLING_RELOADS WHERE BID = ?', [$id]));
+    }
+
     public function testOneInvoicePaysOneReload(): void
     {
         $first = $this->reloads->open(self::USER, '10.00', ReloadTrigger::Auto, self::NOW);

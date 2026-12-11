@@ -16,10 +16,12 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Support command: moves what an account is charged in its running billing
  * month by an amount of euros.
  *
- * `app:billing:usage-adjust --user=ID --eur=X --reason=TEXT`. A positive X
- * uses budget up, which is how a test walk brings an account close to its
- * limit. A negative X gives budget back as goodwill. The work is
- * {@see UsageAdjustment::adjust()}; this class reads and checks the options.
+ * `app:billing:usage-adjust --user=ID --eur=X --reason=TEXT --operator=NAME`.
+ * A positive X uses budget up, which is how a test walk brings an account
+ * close to its limit. A negative X gives budget back as goodwill. The name
+ * of the person who adjusts is required: inside a container the shell does
+ * not say who is typing. The work is {@see UsageAdjustment::adjust()}; this
+ * class reads and checks the options.
  */
 #[AsCommand(
     name: 'app:billing:usage-adjust',
@@ -39,11 +41,11 @@ final class BillingUsageAdjustCommand extends Command
             ->addOption('user', null, InputOption::VALUE_REQUIRED, 'Id of the account (BUSER.BID)')
             ->addOption('eur', null, InputOption::VALUE_REQUIRED, 'Euros to add to the charged usage; negative gives budget back')
             ->addOption('reason', null, InputOption::VALUE_REQUIRED, 'Why the usage is adjusted; stored with the row')
-            ->addOption('operator', null, InputOption::VALUE_REQUIRED, 'Who adjusts; the shell user when left out')
+            ->addOption('operator', null, InputOption::VALUE_REQUIRED, 'Who adjusts: your name; stored with the row and logged')
             ->setHelp(<<<'HELP'
                 Use up two euros of an account's budget:
 
-                  <info>php %command.full_name% --user=12 --eur=2.00 --reason="test walk: bring the account near its limit"</info>
+                  <info>php %command.full_name% --user=12 --eur=2.00 --reason="test walk: bring the account near its limit" --operator=anna</info>
 
                 Give five euros back as goodwill:
 
@@ -66,10 +68,17 @@ final class BillingUsageAdjustCommand extends Command
         $user = (string) $input->getOption('user');
         $euros = (string) $input->getOption('eur');
         $reason = trim((string) $input->getOption('reason'));
+        $operator = trim((string) $input->getOption('operator'));
 
-        // Refuse before anything is written: every adjustment has an account, an amount, and a reason.
+        // Refuse before anything is written: every adjustment has an account,
+        // an amount, a reason, and the name of the person who made it.
         if ('' === $reason) {
             $io->error('Give a reason with --reason. An adjustment without one is refused.');
+
+            return Command::INVALID;
+        }
+        if ('' === $operator) {
+            $io->error('Give your name with --operator. An adjustment that does not say who made it is refused.');
 
             return Command::INVALID;
         }
@@ -77,11 +86,6 @@ final class BillingUsageAdjustCommand extends Command
             $io->error('Give the account id with --user and the euros with --eur, for example --user=12 --eur=2.00.');
 
             return Command::INVALID;
-        }
-
-        $operator = trim((string) $input->getOption('operator'));
-        if ('' === $operator) {
-            $operator = (string) (getenv('SUDO_USER') ?: getenv('USER') ?: get_current_user());
         }
 
         try {

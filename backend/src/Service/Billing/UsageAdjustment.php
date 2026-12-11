@@ -40,13 +40,17 @@ final readonly class UsageAdjustment
      * Writes one ADJUSTMENT row that moves the charged cost of $userId by
      * $euros, and returns the raw cost it stored, in euros with six decimals.
      *
-     * @throws \InvalidArgumentException when the account does not exist, the reason is empty, or the amount is zero or too large for one row
+     * @throws \InvalidArgumentException when the account does not exist, the reason or the operator is empty, or the amount is zero or too large for one row
      */
     public function adjust(int $userId, float $euros, string $reason, string $operator): string
     {
         $reason = trim($reason);
+        $operator = trim($operator);
         if ('' === $reason) {
             throw new \InvalidArgumentException('An adjustment needs a reason.');
+        }
+        if ('' === $operator) {
+            throw new \InvalidArgumentException('An adjustment names the person who made it.');
         }
         if (null === $this->users->find($userId)) {
             throw new \InvalidArgumentException(sprintf('There is no account with the id %d.', $userId));

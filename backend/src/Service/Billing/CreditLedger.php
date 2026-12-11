@@ -16,13 +16,29 @@ use App\Repository\UseLogRepository;
  * Balance = the paid reloads in BBILLING_RELOADS minus the credit the closed
  * billing months used (BUSER_CREDIT_PERIODS). The included budget ends with
  * its month; the credit does not. So when the budget is read in a new
- * billing month, every month that ended without a row is closed here first:
- * what its usage went over the included budget and the top-ups of that month
- * is taken from the credit, and never more than the account held by then.
+ * billing month, every month that ended is closed here first: what its usage
+ * went over its included budget and the top-ups of that month is taken from
+ * the credit, and never more than the account held by then.
  *
- * Rows are only added. The unique key of account and month start makes two
- * requests that close the same month harmless: one writes, the other reads
- * the row that was written.
+ * A month is closed with the included budget it had itself, not with the one
+ * of the day the close runs. For that the running month has an open row that
+ * keeps the included budget of the account's plan; every budget read brings
+ * it up to date, with a write only when the figure changed. A downgrade at
+ * the turn of the month, a subscription that ended, or an operator who edits
+ * a plan afterwards then does not change what the ended month used.
+ *
+ * Two things are not remembered. A month in which the budget was never read
+ * has no row, and it closes with the included budget of the day it is
+ * closed. And the markup is the one of the day of the close, for every
+ * month: the row has no place for it.
+ *
+ * When the billing day of the account moves inside the first month of the
+ * ledger, that month starts on another day. The row written before the move
+ * stays open and counts for nothing; the month gets a new one at its next
+ * read.
+ *
+ * Two requests that close the same month are harmless: the database lets one
+ * of them write, and the other reads what was written.
  *
  * Called by {@see CostBudgetCalculator::status()} on every budget check.
  * Months are walked with {@see BillingMonth}, the rule the budget uses.
@@ -47,8 +63,9 @@ final readonly class CreditLedger
     /**
      * The credit of $user at $now (Unix seconds), after every billing month
      * that ended before $now is closed, and the state of its open reload.
+     * Also keeps the included budget of the running month for its close.
      *
-     * @param string $included      the included budget of the account's level today, in euros
+     * @param string $included      the included budget of the account's plan today, in euros
      * @param float  $markupPercent the markup the charged cost of a closed month is read with
      */
     public function standing(User $user, int $now, string $included, float $markupPercent): CreditStanding
@@ -56,12 +73,12 @@ final readonly class CreditLedger
         $userId = (int) $user->getId();
         $reloads = $this->reloads->totalsFor($userId);
         if (null === $reloads->firstPaidAt) {
-            // No reload was ever paid: there is no credit, and no month to close.
+            // No reload was ever paid: there is no credit, and no month to keep.
             return new CreditStanding(0, $reloads->open);
         }
 
         $closed = $this->periods->totalsFor($userId);
-        // Close the ended months in order, oldest first, up to the running one.
+        // Walk the months in order, oldest first, up to the running one.
         for ($closes = 0; $closes < self::MAX_CLOSES_PER_READ; ++$closes) {
             // The ledger starts with the month of the first paid reload. After
             // that each month starts where the one before it ended.
@@ -69,11 +86,13 @@ final readonly class CreditLedger
                 ? $this->billingMonth->containing($user, $reloads->firstPaidAt)[0]
                 : $closed->lastEnd + 1;
             $end = $this->billingMonth->containing($user, $start)[1];
+            $kept = $this->periods->includedOfOpenMonth($userId, $start);
             if ($end >= $now) {
+                $this->keep($userId, $start, $end, $kept, $included, $now);
                 break;
             }
 
-            $this->close($user, $start, $end, MicroEuro::fromDecimal($closed->creditUsed), $included, $markupPercent, $now);
+            $this->close($user, $start, $end, MicroEuro::fromDecimal($closed->creditUsed), $kept, $included, $markupPercent, $now);
             // Read again whoever wrote the row: this request or another one.
             $after = $this->periods->totalsFor($userId);
             if ($after->lastEnd === $closed->lastEnd) {
@@ -89,16 +108,38 @@ final readonly class CreditLedger
     }
 
     /**
-     * Writes the row of one ended billing month with the credit it used.
-     * Does nothing when another request wrote the row first.
+     * Makes the open row of the running month hold today's included budget.
+     * Writes the row at the first read of the month, and after that only
+     * when the figure changed.
      *
-     * @param int $usedBefore the credit all earlier months used, in millionths of a euro
+     * @param string|null $kept the included budget the row holds; null when the month has no open row
      */
-    private function close(User $user, int $start, int $end, int $usedBefore, string $included, float $markupPercent, int $now): void
+    private function keep(int $userId, int $start, int $end, ?string $kept, string $included, int $now): void
+    {
+        if (null === $kept) {
+            $this->periods->open($userId, $start, $end, $included, $now);
+
+            return;
+        }
+        if (MicroEuro::fromDecimal($kept) !== MicroEuro::fromDecimal($included)) {
+            $this->periods->follow($userId, $start, $included);
+        }
+    }
+
+    /**
+     * Closes one ended billing month with the credit it used. Does nothing
+     * when another request closed it first.
+     *
+     * @param int         $usedBefore    the credit all earlier months used, in millionths of a euro
+     * @param string|null $kept          the included budget the month's open row kept; null when the month has no row
+     * @param string      $includedToday what a month without a row is closed with
+     */
+    private function close(User $user, int $start, int $end, int $usedBefore, ?string $kept, string $includedToday, float $markupPercent, int $now): void
     {
         $userId = (int) $user->getId();
         $charged = MicroEuro::fromFloat($this->useLog->getTotalCostByUser($userId, $start, $end) * (1.0 + $markupPercent / 100.0));
         $charged = max(-self::LARGEST_STORED, min(self::LARGEST_STORED, $charged));
+        $included = $kept ?? $includedToday;
         $includedBudget = MicroEuro::fromDecimal($included);
 
         $creditUsed = 0;
@@ -111,6 +152,12 @@ final readonly class CreditLedger
             $creditUsed = min($heldThen, max(0, $charged - $includedBudget - $topups));
         }
 
-        $this->periods->close($userId, $start, $end, $included, MicroEuro::toDecimal($charged), MicroEuro::toDecimal($creditUsed), $now);
+        // A month that was read while it ran has its row; one that was not gets it now.
+        if (null === $kept) {
+            $this->periods->addClosed($userId, $start, $end, $included, MicroEuro::toDecimal($charged), MicroEuro::toDecimal($creditUsed), $now);
+
+            return;
+        }
+        $this->periods->close($userId, $start, $end, MicroEuro::toDecimal($charged), MicroEuro::toDecimal($creditUsed));
     }
 }

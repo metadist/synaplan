@@ -29,10 +29,11 @@ use Symfony\Component\Clock\MockClock;
 /**
  * Money rules M5 and M6 on the real ledger tables: a paid reload is credit
  * of its amount, the credit outlives the billing month, and a month that
- * ended takes from it what its usage went over the included budget. Each
- * ended month is closed once, also when two requests close it at once.
+ * ended takes from it what its usage went over the budget that month
+ * included. Each ended month is closed once, also when two requests close it
+ * at once, and with the included budget it had while it ran.
  *
- * The reload and period rows are real. The plan row, the top-ups, and the
+ * The reload and period rows are real. The plan rows, the top-ups, and the
  * usage are doubles, so the test names its own figures per month.
  */
 final class CreditLedgerTest extends KernelTestCase
@@ -51,8 +52,11 @@ final class CreditLedgerTest extends KernelTestCase
     private Connection $connection;
     private MockClock $clock;
 
-    /** The plan row's monthly budget in euros. */
-    private string $included = '3.00';
+    /** The level of the test account. */
+    private string $level = 'PRO';
+
+    /** @var array<string, string> the monthly budget in euros of each level that has a plan row */
+    private array $plans = ['PRO' => '3.00'];
 
     /** @var array<string, float> raw provider cost of a billing month, by the `Y-m-d` of its first day */
     private array $rawCost = [];
@@ -119,7 +123,7 @@ final class CreditLedgerTest extends KernelTestCase
                 'BCHARGED' => '2.000000',
                 'BCREDIT_USED' => '0.000000',
             ]],
-            $this->periodRows(),
+            $this->closedRows(),
         );
     }
 
@@ -137,7 +141,7 @@ final class CreditLedgerTest extends KernelTestCase
 
         self::assertSame('5.50', $january['credit_balance'], '7.50 charged minus 3.00 included took 4.50');
         self::assertSame('8.50', $january['budget']);
-        self::assertSame('4.500000', $this->periodRows()[0]['BCREDIT_USED']);
+        self::assertSame('4.500000', $this->closedRows()[0]['BCREDIT_USED']);
     }
 
     public function testAMonthCannotUseMoreCreditThanTheAccountHolds(): void
@@ -150,7 +154,7 @@ final class CreditLedgerTest extends KernelTestCase
 
         self::assertSame('0.00', $january['credit_balance'], '20.00 charged is 17.00 over; only 10.00 was there');
         self::assertSame('3.00', $january['budget']);
-        self::assertSame('10.000000', $this->periodRows()[0]['BCREDIT_USED']);
+        self::assertSame('10.000000', $this->closedRows()[0]['BCREDIT_USED']);
     }
 
     public function testThreeIdleMonthsCloseThreePeriodsOnceEach(): void
@@ -165,7 +169,12 @@ final class CreditLedgerTest extends KernelTestCase
         self::assertSame($first, $second);
         self::assertSame(
             ['2026-12-01', '2027-01-01', '2027-02-01'],
-            array_map(static fn (array $row): string => gmdate('Y-m-d', (int) $row['BPERIOD_START']), $this->periodRows()),
+            array_map(static fn (array $row): string => gmdate('Y-m-d', (int) $row['BPERIOD_START']), $this->closedRows()),
+        );
+        self::assertSame(
+            ['2027-03-01'],
+            array_map(static fn (array $row): string => gmdate('Y-m-d', (int) $row['BPERIOD_START']), $this->openRows()),
+            'the running month has one open row, written once',
         );
     }
 
@@ -174,11 +183,29 @@ final class CreditLedgerTest extends KernelTestCase
         $start = (int) strtotime('2026-12-01 00:00:00 UTC');
         $end = (int) strtotime('2026-12-31 23:59:59 UTC');
 
-        self::assertTrue($this->periods->close(self::USER, $start, $end, '3.00', '7.500000', '4.500000', $this->now()));
-        self::assertFalse($this->periods->close(self::USER, $start, $end, '3.00', '9.000000', '6.000000', $this->now()), 'the second writer is refused');
+        self::assertTrue($this->periods->open(self::USER, $start, $end, '3.00', $this->now()));
+        self::assertFalse($this->periods->open(self::USER, $start, $end, '50.00', $this->now()), 'the month has its row');
+        self::assertTrue($this->periods->close(self::USER, $start, $end, '7.500000', '4.500000'));
+        self::assertFalse($this->periods->close(self::USER, $start, $end, '9.000000', '6.000000'), 'the second writer is refused');
 
-        self::assertCount(1, $this->periodRows());
-        self::assertSame('4.500000', $this->periodRows()[0]['BCREDIT_USED'], 'the figures of the first writer stand');
+        self::assertCount(1, $this->allRows());
+        self::assertSame('3.00', $this->closedRows()[0]['BINCLUDED']);
+        self::assertSame('4.500000', $this->closedRows()[0]['BCREDIT_USED'], 'the figures of the first writer stand');
+    }
+
+    public function testTwoConcurrentClosesOfAMonthWithoutARowLeaveOneRow(): void
+    {
+        $start = (int) strtotime('2026-12-01 00:00:00 UTC');
+        $end = (int) strtotime('2026-12-31 23:59:59 UTC');
+
+        self::assertTrue($this->periods->addClosed(self::USER, $start, $end, '3.00', '7.500000', '4.500000', $this->now()));
+        self::assertFalse($this->periods->addClosed(self::USER, $start, $end, '3.00', '9.000000', '6.000000', $this->now()), 'the second writer is refused');
+        self::assertFalse($this->periods->close(self::USER, $start, $end, '9.000000', '6.000000'), 'a closed month is not closed again');
+        $this->periods->follow(self::USER, $start, '50.00');
+
+        self::assertCount(1, $this->allRows());
+        self::assertSame('3.00', $this->closedRows()[0]['BINCLUDED'], 'a closed month keeps the budget it was closed with');
+        self::assertSame('4.500000', $this->closedRows()[0]['BCREDIT_USED']);
     }
 
     public function testARequestThatLosesTheRaceUsesTheWinnersRow(): void
@@ -188,12 +215,28 @@ final class CreditLedgerTest extends KernelTestCase
         $this->clock->modify(self::JANUARY_15);
 
         // Another request closed December between this request's read and its write.
-        $this->periods->close(self::USER, (int) strtotime('2026-12-01 00:00:00 UTC'), (int) strtotime('2026-12-31 23:59:59 UTC'), '3.00', '7.500000', '4.500000', $this->now());
+        $this->periods->addClosed(self::USER, (int) strtotime('2026-12-01 00:00:00 UTC'), (int) strtotime('2026-12-31 23:59:59 UTC'), '3.00', '7.500000', '4.500000', $this->now());
         $january = $this->budget($this->periodsThatReadStaleOnce());
 
-        self::assertCount(1, $this->periodRows());
-        self::assertSame('4.500000', $this->periodRows()[0]['BCREDIT_USED']);
+        self::assertCount(1, $this->closedRows());
+        self::assertSame('4.500000', $this->closedRows()[0]['BCREDIT_USED']);
         self::assertSame('5.50', $january['credit_balance'], 'the balance follows the row that was written, not the one that lost');
+    }
+
+    public function testARequestThatLosesTheRaceForAnOpenMonthUsesTheWinnersRow(): void
+    {
+        $this->payReload('10.00', 'in_test_ledger_13');
+        $this->rawCost['2026-12-01'] = 16.00;
+        $this->budget();
+        $this->clock->modify(self::JANUARY_15);
+
+        // Another request closed December's open row between this request's reads and its write.
+        self::assertTrue($this->periods->close(self::USER, (int) strtotime('2026-12-01 00:00:00 UTC'), (int) strtotime('2026-12-31 23:59:59 UTC'), '7.500000', '4.500000'));
+        $january = $this->budget($this->periodsThatReadStaleOnce(withItsOpenRow: true));
+
+        self::assertCount(1, $this->closedRows());
+        self::assertSame('4.500000', $this->closedRows()[0]['BCREDIT_USED']);
+        self::assertSame('5.50', $january['credit_balance']);
     }
 
     public function testAMonthThatCouldNotBeClosedIsClosedByTheNextRead(): void
@@ -203,11 +246,11 @@ final class CreditLedgerTest extends KernelTestCase
         $this->clock->modify(self::JANUARY_15);
 
         $lost = $this->budget($this->periodsThatLoseEveryWrite());
-        self::assertSame([], $this->periodRows());
+        self::assertSame([], $this->allRows());
         self::assertSame('10.00', $lost['credit_balance'], 'the read still answers; December is not taken off yet');
 
         $next = $this->budget();
-        self::assertCount(1, $this->periodRows());
+        self::assertCount(1, $this->closedRows());
         self::assertSame('5.50', $next['credit_balance']);
     }
 
@@ -222,25 +265,137 @@ final class CreditLedgerTest extends KernelTestCase
         $this->clock->modify(self::JANUARY_15);
         $january = $this->budget();
 
-        self::assertSame('10.000000', $this->periodRows()[0]['BCREDIT_USED'], 'December could only take what was paid by its end');
+        self::assertSame('10.000000', $this->closedRows()[0]['BCREDIT_USED'], 'December could only take what was paid by its end');
         self::assertSame('10.00', $january['credit_balance']);
     }
 
     public function testAMonthOnAnUnlimitedPlanUsesNoCredit(): void
     {
-        $this->included = '0.00';
+        $this->plans['PRO'] = '0.00';
         $this->payReload('10.00', 'in_test_ledger_9');
-        $this->rawCost['2026-12-01'] = 100.00;
+        $this->rawCost['2026-12-01'] = 160.00;
+        self::assertTrue($this->budget()['allowed']);
 
+        // The plan gets a budget after December has ended.
         $this->clock->modify(self::JANUARY_15);
-        $unlimited = $this->budget();
-        $this->included = '3.00';
+        $this->plans['PRO'] = '3.00';
         $limited = $this->budget();
 
-        self::assertTrue($unlimited['allowed']);
-        self::assertSame('0.00', $unlimited['budget']);
-        self::assertSame('0.000000', $this->periodRows()[0]['BCREDIT_USED']);
+        self::assertSame('0.00', $this->closedRows()[0]['BINCLUDED']);
+        self::assertSame('0.000000', $this->closedRows()[0]['BCREDIT_USED'], 'December had no limit, so 200.00 charged used no credit');
         self::assertSame('13.00', $limited['budget'], 'the credit is whole when the account moves to a plan with a budget');
+    }
+
+    public function testADowngradeAtTheTurnOfTheMonthDoesNotTakeUnusedCredit(): void
+    {
+        $this->plans = ['BUSINESS' => '50.00', 'PRO' => '3.00'];
+        $this->level = 'BUSINESS';
+        $this->payReload('10.00', 'in_test_ledger_14');
+        $this->rawCost['2026-12-01'] = 32.00;
+        self::assertSame('20.00', $this->budget()['remaining'], '50.00 included plus 10.00 credit, 40.00 charged');
+
+        // The plan changes at renewal, before the budget is read in January.
+        $this->level = 'PRO';
+        $this->clock->modify(self::JANUARY_15);
+        $january = $this->budget();
+
+        self::assertSame('50.00', $this->closedRows()[0]['BINCLUDED'], 'December is closed with what December included');
+        self::assertSame('0.000000', $this->closedRows()[0]['BCREDIT_USED']);
+        self::assertSame('10.00', $january['credit_balance'], 'credit that was paid for and not used is still there');
+        self::assertSame('13.00', $january['budget']);
+    }
+
+    public function testASubscriptionThatEndedDoesNotHandSpentCreditBack(): void
+    {
+        $this->plans = ['BUSINESS' => '50.00'];
+        $this->level = 'BUSINESS';
+        $this->payReload('10.00', 'in_test_ledger_15');
+        $this->rawCost['2026-12-01'] = 46.40;
+        self::assertSame('2.00', $this->budget()['remaining'], '60.00 to spend, 58.00 charged');
+
+        // The subscription ends; the account falls to a level without a plan row.
+        $this->level = 'NEW';
+        $this->clock->modify(self::JANUARY_15);
+        $january = $this->budget();
+
+        self::assertSame('0.00', $january['included_budget']);
+        self::assertSame('8.000000', $this->closedRows()[0]['BCREDIT_USED'], '58.00 charged on 50.00 included');
+        self::assertSame('2.00', $january['credit_balance']);
+    }
+
+    public function testAPlanBudgetEditedAfterTheMonthEndedDoesNotChangeThatMonth(): void
+    {
+        $this->plans['PRO'] = '50.00';
+        $this->payReload('10.00', 'in_test_ledger_16');
+        $this->rawCost['2026-12-01'] = 32.00;
+        $this->budget();
+
+        // An operator lowers the budget of the plan in January, for every account on it.
+        $this->clock->modify('2027-01-10 09:00:00 UTC');
+        $this->plans['PRO'] = '3.00';
+        $this->clock->modify(self::JANUARY_15);
+        $january = $this->budget();
+
+        self::assertSame('50.00', $this->closedRows()[0]['BINCLUDED']);
+        self::assertSame('0.000000', $this->closedRows()[0]['BCREDIT_USED']);
+        self::assertSame('10.00', $january['credit_balance']);
+        self::assertSame('3.00', $this->openRows()[0]['BINCLUDED'], 'January runs on the edited budget');
+    }
+
+    public function testAnUpgradeInsideTheMonthCountsForThatMonth(): void
+    {
+        $this->plans = ['PRO' => '3.00', 'BUSINESS' => '50.00'];
+        $this->payReload('10.00', 'in_test_ledger_17');
+        $this->rawCost['2026-12-01'] = 2.00;
+        $this->budget();
+        self::assertSame('3.00', $this->openRows()[0]['BINCLUDED']);
+
+        // The account moves to the larger plan on 20 December and uses it.
+        $this->clock->modify('2026-12-20 10:00:00 UTC');
+        $this->level = 'BUSINESS';
+        $this->rawCost['2026-12-01'] = 32.00;
+        self::assertSame('20.00', $this->budget()['remaining']);
+        self::assertSame('50.00', $this->openRows()[0]['BINCLUDED'], 'the open month follows the plan');
+
+        $this->clock->modify(self::JANUARY_15);
+        $january = $this->budget();
+
+        self::assertSame('50.00', $this->closedRows()[0]['BINCLUDED']);
+        self::assertSame('0.000000', $this->closedRows()[0]['BCREDIT_USED'], '40.00 charged stayed inside the 50.00 the month ended with');
+        self::assertSame('10.00', $january['credit_balance']);
+    }
+
+    public function testTheOpenMonthIsWrittenOnceAndAgainOnlyWhenItsBudgetChanges(): void
+    {
+        $this->payReload('10.00', 'in_test_ledger_18');
+        $counting = $this->periodsThatCountWrites();
+
+        $this->budget($counting);
+        $this->budget($counting);
+        $this->budget($counting);
+        self::assertSame(['open' => 1, 'follow' => 0], $counting->writes);
+
+        $this->plans['PRO'] = '5.00';
+        $this->budget($counting);
+        $this->budget($counting);
+        self::assertSame(['open' => 1, 'follow' => 1], $counting->writes);
+        self::assertSame('5.00', $this->openRows()[0]['BINCLUDED']);
+    }
+
+    public function testAMonthThatWasNeverReadIsClosedWithTheBudgetOfTheDayItIsClosed(): void
+    {
+        $this->plans = ['BUSINESS' => '50.00', 'PRO' => '3.00'];
+        $this->level = 'BUSINESS';
+        $this->payReload('10.00', 'in_test_ledger_19');
+        $this->rawCost['2026-12-01'] = 32.00;
+
+        // Nobody read the budget in December, so the month kept no figure of its own.
+        $this->level = 'PRO';
+        $this->clock->modify(self::JANUARY_15);
+        $this->budget();
+
+        self::assertSame('3.00', $this->closedRows()[0]['BINCLUDED']);
+        self::assertSame('10.000000', $this->closedRows()[0]['BCREDIT_USED']);
     }
 
     public function testATopUpOfTheMonthIsSpentBeforeTheCredit(): void
@@ -253,7 +408,7 @@ final class CreditLedgerTest extends KernelTestCase
         $this->clock->modify(self::JANUARY_15);
         $january = $this->budget();
 
-        self::assertSame('7.000000', $this->periodRows()[0]['BCREDIT_USED'], '110.00 charged, 3.00 included, 100.00 topped up');
+        self::assertSame('7.000000', $this->closedRows()[0]['BCREDIT_USED'], '110.00 charged, 3.00 included, 100.00 topped up');
         self::assertSame('3.00', $january['credit_balance']);
         self::assertSame('6.00', $january['budget'], 'the top-up ended with its month');
     }
@@ -271,7 +426,7 @@ final class CreditLedgerTest extends KernelTestCase
             [['2026-11-20', '2026-12-19'], ['2026-12-20', '2027-01-19']],
             array_map(
                 static fn (array $row): array => [gmdate('Y-m-d', (int) $row['BPERIOD_START']), gmdate('Y-m-d', (int) $row['BPERIOD_END'])],
-                $this->periodRows(),
+                $this->closedRows(),
             ),
         );
         self::assertSame('5.50', $status['credit_balance']);
@@ -286,7 +441,7 @@ final class CreditLedgerTest extends KernelTestCase
         $this->clock->modify('2027-03-15 12:00:00 UTC');
         $status = $this->budget();
 
-        self::assertSame([], $this->periodRows());
+        self::assertSame([], $this->allRows());
         self::assertSame('0.00', $status['credit_balance']);
         self::assertSame('3.00', $status['budget']);
     }
@@ -299,15 +454,8 @@ final class CreditLedgerTest extends KernelTestCase
      */
     private function budget(?CreditPeriodRepository $periods = null, ?User $user = null): array
     {
-        $plan = (new Subscription())
-            ->setName('Plan')
-            ->setLevel('PRO')
-            ->setPriceMonthly('0.00')
-            ->setPriceYearly('0.00')
-            ->setDescription('')
-            ->setCostBudgetMonthly($this->included);
         $subscriptions = $this->createStub(SubscriptionRepository::class);
-        $subscriptions->method('findOneBy')->willReturn($plan);
+        $subscriptions->method('findOneBy')->willReturnCallback(fn (array $criteria): ?Subscription => $this->plan((string) $criteria['level']));
 
         $topups = $this->createStub(TopupRepository::class);
         $topups->method('sumForUserInPeriod')->willReturnCallback(
@@ -333,13 +481,29 @@ final class CreditLedgerTest extends KernelTestCase
         return $calculator->status($user ?? $this->account(), self::MARKUP_PERCENT);
     }
 
+    /** The plan row of $level, or null for a level without one. */
+    private function plan(string $level): ?Subscription
+    {
+        if (!isset($this->plans[$level])) {
+            return null;
+        }
+
+        return (new Subscription())
+            ->setName('Plan')
+            ->setLevel($level)
+            ->setPriceMonthly('0.00')
+            ->setPriceYearly('0.00')
+            ->setDescription('')
+            ->setCostBudgetMonthly($this->plans[$level]);
+    }
+
     /**
      * @param array<string, mixed> $paymentDetails
      */
     private function account(array $paymentDetails = []): User
     {
         $user = new User();
-        $user->setUserLevel('PRO');
+        $user->setUserLevel($this->level);
         $user->setPaymentDetails($paymentDetails);
         new \ReflectionProperty(User::class, 'id')->setValue($user, self::USER);
 
@@ -355,32 +519,59 @@ final class CreditLedgerTest extends KernelTestCase
     }
 
     /**
-     * The period repository as a request sees it that read the totals just
-     * before another request wrote a month: its first read is out of date.
+     * The period repository as a request sees it that read the ledger just
+     * before another request closed December: its first read of the totals
+     * is out of date, and with $withItsOpenRow its first read of the month's
+     * open row too.
      */
-    private function periodsThatReadStaleOnce(): CreditPeriodRepository
+    private function periodsThatReadStaleOnce(bool $withItsOpenRow = false): CreditPeriodRepository
     {
-        return new class(static::getContainer()->get(ManagerRegistry::class)) extends CreditPeriodRepository {
-            private bool $stale = true;
+        $periods = new class(static::getContainer()->get(ManagerRegistry::class)) extends CreditPeriodRepository {
+            public bool $staleTotals = true;
+            public bool $staleMonth = false;
 
             public function totalsFor(int $userId): CreditPeriodTotals
             {
-                if ($this->stale) {
-                    $this->stale = false;
+                if ($this->staleTotals) {
+                    $this->staleTotals = false;
 
                     return new CreditPeriodTotals('0.000000', null);
                 }
 
                 return parent::totalsFor($userId);
             }
+
+            public function includedOfOpenMonth(int $userId, int $periodStart): ?string
+            {
+                if ($this->staleMonth) {
+                    $this->staleMonth = false;
+
+                    return '3.00';
+                }
+
+                return parent::includedOfOpenMonth($userId, $periodStart);
+            }
         };
+        $periods->staleMonth = $withItsOpenRow;
+
+        return $periods;
     }
 
     /** The period repository of a request whose write is lost and that nobody else wrote for. */
     private function periodsThatLoseEveryWrite(): CreditPeriodRepository
     {
         return new class(static::getContainer()->get(ManagerRegistry::class)) extends CreditPeriodRepository {
-            public function close(int $userId, int $periodStart, int $periodEnd, string $included, string $charged, string $creditUsed, int $at): bool
+            public function open(int $userId, int $periodStart, int $periodEnd, string $included, int $at): bool
+            {
+                return false;
+            }
+
+            public function close(int $userId, int $periodStart, int $periodEnd, string $charged, string $creditUsed): bool
+            {
+                return false;
+            }
+
+            public function addClosed(int $userId, int $periodStart, int $periodEnd, string $included, string $charged, string $creditUsed, int $at): bool
             {
                 return false;
             }
@@ -388,9 +579,57 @@ final class CreditLedgerTest extends KernelTestCase
     }
 
     /**
+     * The real period repository, counting the writes that keep an open month.
+     *
+     * @return CreditPeriodRepository&object{writes: array{open: int, follow: int}}
+     */
+    private function periodsThatCountWrites(): CreditPeriodRepository
+    {
+        return new class(static::getContainer()->get(ManagerRegistry::class)) extends CreditPeriodRepository {
+            /** @var array{open: int, follow: int} */
+            public array $writes = ['open' => 0, 'follow' => 0];
+
+            public function open(int $userId, int $periodStart, int $periodEnd, string $included, int $at): bool
+            {
+                ++$this->writes['open'];
+
+                return parent::open($userId, $periodStart, $periodEnd, $included, $at);
+            }
+
+            public function follow(int $userId, int $periodStart, string $included): void
+            {
+                ++$this->writes['follow'];
+                parent::follow($userId, $periodStart, $included);
+            }
+        };
+    }
+
+    /**
+     * The months of the test account that are closed, oldest first.
+     *
      * @return list<array<string, string>>
      */
-    private function periodRows(): array
+    private function closedRows(): array
+    {
+        return array_values(array_filter($this->allRows(), static fn (array $row): bool => '' !== $row['BCREDIT_USED']));
+    }
+
+    /**
+     * The months of the test account that are still open, oldest first.
+     *
+     * @return list<array<string, string>>
+     */
+    private function openRows(): array
+    {
+        return array_values(array_filter($this->allRows(), static fn (array $row): bool => '' === $row['BCREDIT_USED']));
+    }
+
+    /**
+     * Every month row of the test account; a figure that is NULL reads as ''.
+     *
+     * @return list<array<string, string>>
+     */
+    private function allRows(): array
     {
         return array_map(
             static fn (array $row): array => array_map(strval(...), $row),

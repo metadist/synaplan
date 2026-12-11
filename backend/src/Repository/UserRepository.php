@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 class UserRepository extends ServiceEntityRepository
@@ -341,5 +342,47 @@ class UserRepository extends ServiceEntityRepository
     {
         $this->getEntityManager()->persist($user);
         $this->getEntityManager()->flush();
+    }
+
+    /**
+     * Stores one key of the account's BPAYMENTDETAILS and leaves every other
+     * key as the database holds it at that moment. It is one statement, so
+     * a request that loaded the account a while ago does not write its
+     * older copy of the other keys over what a webhook stored since.
+     * Afterwards $user holds the row as the database has it.
+     *
+     * @param string               $key   a top-level key, lower-case letters, digits and underscores
+     * @param array<string, mixed> $value stored as a JSON object
+     */
+    public function storePaymentDetail(User $user, string $key, array $value): void
+    {
+        if (1 !== preg_match('/^[a-z][a-z0-9_]*$/', $key)) {
+            throw new \InvalidArgumentException('A payment detail key is lower-case letters, digits and underscores.');
+        }
+
+        $em = $this->getEntityManager();
+        // A column that holds no object yet (an empty list is what a new account has) starts as one.
+        $statement = $em->getConnection()->prepare(
+            "UPDATE BUSER
+                SET BPAYMENTDETAILS = JSON_SET(
+                        CASE WHEN JSON_TYPE(BPAYMENTDETAILS) = 'OBJECT' THEN BPAYMENTDETAILS ELSE '{}' END,
+                        :path,
+                        JSON_EXTRACT(:value, '$')
+                    )
+              WHERE BID = :id"
+        );
+        $statement->bindValue('path', '$.'.$key);
+        $statement->bindValue('value', json_encode((object) $value, \JSON_THROW_ON_ERROR));
+        $statement->bindValue('id', (int) $user->getId(), ParameterType::INTEGER);
+        $statement->executeStatement();
+
+        // Bring the loaded account in step with the row, so that nothing
+        // later in this request writes an older copy of the column back.
+        if ($em->contains($user)) {
+            $em->refresh($user);
+
+            return;
+        }
+        $user->setPaymentDetails([...$user->getPaymentDetails(), $key => $value]);
     }
 }

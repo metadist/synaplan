@@ -7,10 +7,13 @@ namespace App\Service\Billing;
 /**
  * Money as whole millionths of a euro, the precision BUSELOG stores a cost in.
  *
- * {@see CreditLedger} adds and subtracts credit in this unit, so a balance is
- * integer arithmetic and never drifts by a float's last digit. The rule for
- * the one place a float comes in (a cost times the markup) is: round to the
- * nearest millionth, half away from zero.
+ * {@see CreditLedger} adds and subtracts credit in this unit, so the sums of
+ * the ledger are integer arithmetic and never drift by a float's last digit.
+ * Two figures reach the ledger as a float: the cost of a month times the
+ * markup, and the top-ups of a month. Each is rounded once on the way in, to
+ * the nearest millionth, half away from zero. The budget check itself
+ * ({@see CostBudgetCalculator}) still compares floats, as it did before
+ * there was credit.
  */
 final class MicroEuro
 {

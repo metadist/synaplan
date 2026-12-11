@@ -16,13 +16,15 @@ use Doctrine\DBAL\Statement;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\Persistence\ManagerRegistry;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
  * On a database cluster two nodes can take the same write at once. The one
  * that loses is not always told "duplicate key": it can be told "deadlock".
  * For the ledger both mean the same: this call did not write, and nothing
- * is credited, closed, or charged twice.
+ * is credited, closed, or charged twice. Inside a transaction a deadlock has
+ * rolled the transaction back, so there the caller is told.
  */
 final class LedgerWritesOnAClusterTest extends TestCase
 {
@@ -30,23 +32,52 @@ final class LedgerWritesOnAClusterTest extends TestCase
     {
         $periods = new CreditPeriodRepository($this->registryWhoseWriteFailsWith(DeadlockException::class, CreditPeriod::class));
 
-        self::assertFalse($periods->close(7, 1_796_083_200, 1_798_761_599, '3.00', '7.500000', '4.500000', 1_799_000_000));
+        self::assertFalse($periods->close(7, 1_796_083_200, 1_798_761_599, '7.500000', '4.500000'));
+        self::assertFalse($periods->addClosed(7, 1_796_083_200, 1_798_761_599, '3.00', '7.500000', '4.500000', 1_799_000_000));
+        self::assertFalse($periods->open(7, 1_796_083_200, 1_798_761_599, '3.00', 1_799_000_000));
     }
 
     public function testAMonthThatAlreadyHasItsRowIsALostWrite(): void
     {
         $periods = new CreditPeriodRepository($this->registryWhoseWriteFailsWith(UniqueConstraintViolationException::class, CreditPeriod::class));
 
-        self::assertFalse($periods->close(7, 1_796_083_200, 1_798_761_599, '3.00', '7.500000', '4.500000', 1_799_000_000));
+        self::assertFalse($periods->open(7, 1_796_083_200, 1_798_761_599, '3.00', 1_799_000_000));
+        self::assertFalse($periods->addClosed(7, 1_796_083_200, 1_798_761_599, '3.00', '7.500000', '4.500000', 1_799_000_000));
     }
 
-    public function testInsideATransactionALostWriteIsPassedOn(): void
+    public function testABudgetThatCouldNotBeKeptOnAnotherNodeDoesNotStopTheRead(): void
+    {
+        $periods = new CreditPeriodRepository($this->registryWhoseWriteFailsWith(DeadlockException::class, CreditPeriod::class));
+
+        $periods->follow(7, 1_796_083_200, '50.00');
+
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @param \Closure(CreditPeriodRepository): mixed $write
+     */
+    #[DataProvider('monthWrites')]
+    public function testInsideATransactionALostWriteIsPassedOn(\Closure $write): void
     {
         $periods = new CreditPeriodRepository($this->registryWhoseWriteFailsWith(DeadlockException::class, CreditPeriod::class, inTransaction: true));
 
         $this->expectException(DeadlockException::class);
 
-        $periods->close(7, 1_796_083_200, 1_798_761_599, '3.00', '7.500000', '4.500000', 1_799_000_000);
+        $write($periods);
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(CreditPeriodRepository): mixed}>
+     */
+    public static function monthWrites(): iterable
+    {
+        yield 'opening a month' => [static fn (CreditPeriodRepository $periods): bool => $periods->open(7, 1_796_083_200, 1_798_761_599, '3.00', 1_799_000_000)];
+        yield 'keeping its budget' => [static function (CreditPeriodRepository $periods): void {
+            $periods->follow(7, 1_796_083_200, '50.00');
+        }];
+        yield 'closing it' => [static fn (CreditPeriodRepository $periods): bool => $periods->close(7, 1_796_083_200, 1_798_761_599, '7.500000', '4.500000')];
+        yield 'closing a month without a row' => [static fn (CreditPeriodRepository $periods): bool => $periods->addClosed(7, 1_796_083_200, 1_798_761_599, '3.00', '7.500000', '4.500000', 1_799_000_000)];
     }
 
     public function testAReloadThatLosesTheOpenSlotOnAnotherNodeIsNotStarted(): void
@@ -54,6 +85,22 @@ final class LedgerWritesOnAClusterTest extends TestCase
         $reloads = new BillingReloadRepository($this->registryWhoseWriteFailsWith(DeadlockException::class, BillingReload::class));
 
         self::assertNull($reloads->open(7, '10.00', ReloadTrigger::Auto, 1_799_000_000));
+    }
+
+    public function testAReloadWhoseSlotIsTakenIsNotStartedInsideATransactionEither(): void
+    {
+        $reloads = new BillingReloadRepository($this->registryWhoseWriteFailsWith(UniqueConstraintViolationException::class, BillingReload::class, inTransaction: true));
+
+        self::assertNull($reloads->open(7, '10.00', ReloadTrigger::Auto, 1_799_000_000), 'a duplicate key does not roll the transaction back');
+    }
+
+    public function testInsideATransactionAReloadThatLostItsWriteIsPassedOn(): void
+    {
+        $reloads = new BillingReloadRepository($this->registryWhoseWriteFailsWith(DeadlockException::class, BillingReload::class, inTransaction: true));
+
+        $this->expectException(DeadlockException::class);
+
+        $reloads->open(7, '10.00', ReloadTrigger::Auto, 1_799_000_000);
     }
 
     public function testAPaymentThatCannotBeWrittenIsAnErrorSoThatItIsTriedAgain(): void

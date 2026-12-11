@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\ApiKey;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
+use App\Security\ApiKeyScope;
 use App\Service\Billing\BillingSetting;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,7 +20,8 @@ use Symfony\Component\HttpFoundation\Response;
  * `GET` and `PUT /api/v1/subscription/reload`: a person reads and changes
  * their own reload, and nobody else's. The routes take no id, so there is
  * no other account to reach; what is checked here is the sign-in, the
- * documented body, and every refusal with its code.
+ * documented body, and every refusal with its code. The person has to be
+ * signed in themselves: an API key of theirs is refused (money rule M2).
  */
 final class ReloadControllerTest extends WebTestCase
 {
@@ -55,6 +59,33 @@ final class ReloadControllerTest extends WebTestCase
 
         $this->put(['amount_eur' => 30, 'auto' => true]);
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function keysWithFullAccess(): iterable
+    {
+        yield 'a key with every scope' => ['sk_reload_test_wildcard_0000000000000000000000000000000000000001', [ApiKeyScope::WILDCARD]];
+        yield 'a key from before scopes were enforced' => ['sk_reload_test_legacy_000000000000000000000000000000000000000002', [ApiKeyScope::LEGACY]];
+    }
+
+    /** @param list<string> $scopes */
+    #[DataProvider('keysWithFullAccess')]
+    public function testNoApiKeyGivesOrChangesTheConsent(string $secret, array $scopes): void
+    {
+        $user = $this->account('reload-key@synaplan.internal', ['subscription' => self::STRIPE]);
+        $this->apiKey($user, $secret, $scopes);
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->statusWithKey('PUT', $secret, '{"amount_eur":500,"auto":true}'), 'a key is not the person');
+        self::assertArrayNotHasKey('reload', $this->paymentDetailsOf($user), 'nothing was stored');
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->statusWithKey('PUT', $secret, '{"auto":false}'));
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->statusWithKey('GET', $secret));
+
+        // The same person, signed in, is accepted.
+        $this->authenticateClient($this->client, $user);
+        $this->put(['auto' => true]);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertTrue($this->json()['auto'] ?? null);
     }
 
     public function testAPersonWhoChoseNothingSeesTheDefaultsOfTheirPlan(): void
@@ -260,6 +291,35 @@ final class ReloadControllerTest extends WebTestCase
         $this->accounts[] = (int) $user->getId();
 
         return $user;
+    }
+
+    /**
+     * An active API key of $user with these scopes.
+     *
+     * @param list<string> $scopes
+     */
+    private function apiKey(User $user, string $secret, array $scopes): void
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $key = $em->getRepository(ApiKey::class)->findOneBy(['key' => $secret]);
+        if (!$key instanceof ApiKey) {
+            $key = new ApiKey();
+            $key->setKey($secret);
+            $key->setName('Reload test');
+            $em->persist($key);
+        }
+        $key->setOwner($user);
+        $key->setStatus('active');
+        $key->setScopes($scopes);
+        $em->flush();
+    }
+
+    /** Calls the reload route with an API key and returns the status of the answer. */
+    private function statusWithKey(string $method, string $secret, ?string $body = null): int
+    {
+        $this->client->request($method, self::URL, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_API_KEY' => $secret], content: $body);
+
+        return $this->client->getResponse()->getStatusCode();
     }
 
     /**

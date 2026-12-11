@@ -148,6 +148,8 @@ class UseLogRepository extends ServiceEntityRepository
      * a period, one page at a time, plus the user count for the pager.
      * $sort is one of cost|requests|tokens (validated by the caller and
      * mapped to a fixed column here — never user input in the ORDER BY).
+     * A support adjustment is left out: it is no request, no provider cost,
+     * and no sign that the person was active.
      *
      * @return array{rows: list<array<string, mixed>>, totalUsers: int}
      */
@@ -159,7 +161,7 @@ class UseLogRepository extends ServiceEntityRepository
             default => 'cost',
         };
         $conn = $this->getEntityManager()->getConnection();
-        $where = $since > 0 ? 'WHERE l.BUNIXTIMES >= :since' : '';
+        $where = "WHERE l.BACTION <> 'ADJUSTMENT'".($since > 0 ? ' AND l.BUNIXTIMES >= :since' : '');
         $params = $since > 0 ? ['since' => $since] : [];
 
         $rows = $conn->fetchAllAssociative(
@@ -181,7 +183,7 @@ class UseLogRepository extends ServiceEntityRepository
         );
 
         $total = (int) $conn->fetchOne(
-            'SELECT COUNT(DISTINCT BUSERID) FROM BUSELOG '.($since > 0 ? 'WHERE BUNIXTIMES >= :since' : ''),
+            "SELECT COUNT(DISTINCT BUSERID) FROM BUSELOG WHERE BACTION <> 'ADJUSTMENT'".($since > 0 ? ' AND BUNIXTIMES >= :since' : ''),
             $params,
         );
 
@@ -263,8 +265,14 @@ class UseLogRepository extends ServiceEntityRepository
 
     /**
      * Adds one row of action ADJUSTMENT that moves the account's cost by
-     * $rawCost and counts no call and no tokens. Written by
-     * {@see \App\Service\Billing\UsageAdjustment} alone.
+     * $rawCost. Written by {@see \App\Service\Billing\UsageAdjustment} alone.
+     *
+     * The row is part of the cost the budget charges ({@see getTotalCostByUser()}).
+     * It is no call for the rate limits, which count by action, and it has
+     * no tokens. The admin totals leave it out as well: {@see topUsersByUsage()}
+     * and `UsageStatsService::getOverallStats()` skip the action. Any other
+     * query over BUSELOG that does not name its actions sees the row, as a
+     * line of the action ADJUSTMENT.
      *
      * @param string               $rawCost  euros before the markup, six decimals; negative lowers the cost
      * @param array<string, mixed> $metadata who adjusted, and why

@@ -514,6 +514,7 @@ class SubscriptionController extends AbstractController
         ),
     )]
     #[OA\Response(response: 400, description: 'A step count other than 1')]
+    #[OA\Response(response: 409, description: 'The plan includes no budget, so it has no limit to top up (code TOPUP_PLAN_UNLIMITED)')]
     #[OA\Response(response: 429, description: 'Rate limit exceeded')]
     #[OA\Response(response: 503, description: 'Stripe not configured')]
     public function createTopupSession(
@@ -533,6 +534,7 @@ class SubscriptionController extends AbstractController
 
         try {
             $topups->assertSingleStep($steps);
+            $topups->assertPlanHasABudget($user);
             \App\Service\Billing\StripeApi::activate($this->stripeSecretKey);
 
             return $this->json($topups->start($user, $this->getOrCreateStripeCustomer($user)));

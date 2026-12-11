@@ -14,10 +14,12 @@ use Symfony\Component\HttpFoundation\Response;
  * Stores what a person chooses for their reload on the plan page.
  *
  * Called by {@see \App\Controller\ReloadController::save()}. Writes `reload`
- * in BPAYMENTDETAILS, which {@see ReloadSettings} reads back. The amount has
- * to fit the operator's limits ({@see ReloadLimits}). Switching the automatic
- * reload on is the person's consent to automatic charges: the time and the
- * place are stored with it, and switching it off removes them.
+ * in BPAYMENTDETAILS, which {@see ReloadSettings} reads back, and no other
+ * key of that column. The amount has to fit the operator's limits
+ * ({@see ReloadLimits}). Switching the automatic reload on is the person's
+ * consent to automatic charges: its time, its place, and the Stripe
+ * subscription it is given under are stored with it. Switching it off
+ * removes them, for every account, whoever bills it.
  *
  * Nothing is charged here. No Stripe call is made.
  */
@@ -47,26 +49,25 @@ final readonly class ReloadSettingsChange
      */
     public function apply(User $user, mixed $amountEur, ?bool $auto): ReloadChoice
     {
+        if (null === $amountEur && null === $auto) {
+            return $this->settings->of($user);
+        }
+
         // A reload is a Stripe invoice: an account billed elsewhere has no settings for it.
-        $payer = ReloadPayer::of($user);
-        if (ReloadPayer::Other === $payer) {
+        // It can still switch the automatic reload off, so a consent can always be taken back.
+        if (ReloadPayer::Other === ReloadPayer::of($user) && (null !== $amountEur || true === $auto)) {
             throw new ReloadSettingsRejected('This plan is not billed through Stripe, so it cannot be reloaded here.', ReloadSettingsRejected::PAYER_NOT_STRIPE, Response::HTTP_CONFLICT);
         }
 
-        $details = $user->getPaymentDetails();
-        $stored = $details[ReloadSettings::KEY] ?? null;
-        $stored = is_array($stored) ? $stored : [];
-
+        $stored = ReloadSettings::stored($user);
         if (null !== $amountEur) {
             $stored['amount_eur'] = $this->acceptedAmount($amountEur);
         }
         if (null !== $auto) {
-            $stored = $this->withAuto($user, $stored, $auto, $payer);
+            $stored = $auto ? $this->withAutoOn($user, $stored) : $this->withAutoOff($user, $stored);
         }
 
-        $details[ReloadSettings::KEY] = $stored;
-        $user->setPaymentDetails($details);
-        $this->users->save($user);
+        $this->users->storePaymentDetail($user, ReloadSettings::KEY, $stored);
 
         return $this->settings->of($user);
     }
@@ -84,7 +85,7 @@ final readonly class ReloadSettingsChange
             throw new ReloadSettingsRejected('The reload amount must be a whole number of euros.', ReloadSettingsRejected::AMOUNT_INVALID, Response::HTTP_UNPROCESSABLE_ENTITY);
         }
         if ($amountEur < $min) {
-            throw new ReloadSettingsRejected(sprintf('The reload amount must be at least %d euros.', $min), ReloadSettingsRejected::AMOUNT_TOO_LOW, Response::HTTP_UNPROCESSABLE_ENTITY);
+            throw $this->tooLow($min);
         }
         if ($amountEur > $max || floor($amountEur) !== (float) $amountEur) {
             throw new ReloadSettingsRejected(sprintf('The reload amount must be a whole number of euros, up to %d.', $max), ReloadSettingsRejected::AMOUNT_INVALID, Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -94,8 +95,9 @@ final readonly class ReloadSettingsChange
     }
 
     /**
-     * The stored choice with the automatic switch set. On needs a Stripe
-     * payer and records the consent; off removes it.
+     * The stored choice with the automatic reload switched on. That needs
+     * a running Stripe subscription and an amount the person has seen, and
+     * it records their consent for that subscription.
      *
      * @param array<string, mixed> $stored
      *
@@ -103,29 +105,54 @@ final readonly class ReloadSettingsChange
      *
      * @throws ReloadSettingsRejected
      */
-    private function withAuto(User $user, array $stored, bool $auto, ReloadPayer $payer): array
+    private function withAutoOn(User $user, array $stored): array
     {
-        if (!$auto) {
-            unset($stored['consent_at'], $stored['consent_source']);
-            $stored['auto'] = false;
-            $this->logger->info('Automatic reload switched off', ['user_id' => $user->getId()]);
-
-            return $stored;
-        }
-
-        // Only a card saved with a Stripe subscription can be charged without a click.
-        if (ReloadPayer::Stripe !== $payer) {
+        // Only a card saved with a running Stripe subscription can be charged without a click.
+        $subscriptionId = ReloadPayer::stripeSubscriptionId($user);
+        if (null === $subscriptionId) {
             throw new ReloadSettingsRejected('An automatic reload needs a saved card. Without one the budget can be reloaded by hand.', ReloadSettingsRejected::NEEDS_SAVED_CARD, Response::HTTP_CONFLICT);
         }
 
-        // An earlier consent stands; only a new one gets a new time and place.
-        if (!$this->settings->of($user)->auto) {
+        // What is charged without a click is an amount the person agreed to. Someone who
+        // chose none agrees to the default they are shown now, so that is stored as theirs.
+        $chosen = $stored['amount_eur'] ?? null;
+        if (!is_int($chosen)) {
+            $stored['amount_eur'] = $this->limits->defaultEurFor($user->getRateLimitLevel());
+        } elseif (!$this->limits->mayChargeWithoutAClick($chosen)) {
+            throw $this->tooLow($this->limits->range()[0]);
+        }
+
+        // A consent that counts for this subscription stands; a new one gets its own time and place.
+        if (null === $this->settings->of($user)->consentAt) {
             $stored['consent_at'] = $this->clock->now()->getTimestamp();
             $stored['consent_source'] = self::CONSENT_PLAN_PAGE;
+            $stored['consent_subscription_id'] = $subscriptionId;
             $this->logger->info('Automatic reload switched on', ['user_id' => $user->getId(), 'consent_source' => self::CONSENT_PLAN_PAGE]);
         }
         $stored['auto'] = true;
 
         return $stored;
+    }
+
+    /**
+     * The stored choice with the automatic reload switched off and the
+     * consent removed.
+     *
+     * @param array<string, mixed> $stored
+     *
+     * @return array<string, mixed>
+     */
+    private function withAutoOff(User $user, array $stored): array
+    {
+        unset($stored['consent_at'], $stored['consent_source'], $stored['consent_subscription_id']);
+        $stored['auto'] = false;
+        $this->logger->info('Automatic reload switched off', ['user_id' => $user->getId()]);
+
+        return $stored;
+    }
+
+    private function tooLow(int $min): ReloadSettingsRejected
+    {
+        return new ReloadSettingsRejected(sprintf('The reload amount must be at least %d euros.', $min), ReloadSettingsRejected::AMOUNT_TOO_LOW, Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 }

@@ -38,7 +38,7 @@ use OpenApi\Attributes as OA;
             required: ['amount_eur', 'auto', 'state'],
             properties: [
                 new OA\Property(property: 'amount_eur', type: 'integer', example: 10, description: 'Credit one reload buys, in whole euros excluding tax'),
-                new OA\Property(property: 'auto', type: 'boolean', example: false, description: 'Whether the person agreed to reloads without a click'),
+                new OA\Property(property: 'auto', type: 'boolean', example: false, description: 'Whether the budget may be reloaded without a click: the person agreed to it under the subscription that runs now'),
                 new OA\Property(property: 'state', type: 'string', enum: ['none', 'pending', 'failed', 'action_required'], example: 'none', description: 'The state of the reload that is in flight'),
             ],
         ),

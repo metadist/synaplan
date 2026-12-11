@@ -550,7 +550,8 @@ final readonly class UsageStatsService
             default => 'all',
         });
 
-        $whereClause = $since > 0 ? 'WHERE BUNIXTIMES >= :since' : '';
+        // A support adjustment (UseLogRepository::ADJUSTMENT_ACTION) is no request and no provider cost.
+        $whereClause = "WHERE BACTION <> 'ADJUSTMENT'".($since > 0 ? ' AND BUNIXTIMES >= :since' : '');
         $params = $since > 0 ? ['since' => $since] : [];
 
         // A call nobody timed is stored with BLATENCY 0, so the mean skips it.
@@ -641,7 +642,7 @@ final readonly class UsageStatsService
             ];
         }
 
-        $topUsersWhere = $since > 0 ? 'WHERE l.BUNIXTIMES >= :since' : '';
+        $topUsersWhere = "WHERE l.BACTION <> 'ADJUSTMENT'".($since > 0 ? ' AND l.BUNIXTIMES >= :since' : '');
         $sql = "
             SELECT
                 u.BID AS id,
