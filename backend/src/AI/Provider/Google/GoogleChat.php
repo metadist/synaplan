@@ -7,6 +7,7 @@ namespace App\AI\Provider\Google;
 use App\AI\Exception\ProviderException;
 use App\AI\Exception\ProviderFailureFactory;
 use App\AI\Interface\ChatProviderInterface;
+use App\AI\Provider\ChatSamplingFields;
 use App\AI\Provider\ChatStopReason;
 use App\AI\Stream\GeminiStreamDecoder;
 use App\AI\StructuredOutput\StructuredOutputSchema;
@@ -523,6 +524,11 @@ final class GoogleChat
         if ($gemini4) {
             unset($config['temperature'], $config['topP'], $config['topK']);
         }
+        $sampling = ChatSamplingFields::google($options);
+        if ($gemini4) {
+            unset($sampling['seed']);
+        }
+        $config += $sampling;
 
         if ($includeThinking) {
             $thinking = $this->resolveThinkingConfig($options, $model);
