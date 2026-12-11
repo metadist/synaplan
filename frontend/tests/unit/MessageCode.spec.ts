@@ -50,8 +50,9 @@ describe('MessageCode', () => {
       const body = wrapper.get('[data-testid="code-block-body"]')
 
       expect(body.attributes('data-wrap')).toBe('true')
-      expect(body.classes()).toContain('whitespace-pre-wrap')
-      expect(body.classes()).not.toContain('overflow-x-auto')
+      expect(body.classes()).toEqual(
+        expect.arrayContaining(['whitespace-pre-wrap', 'wrap-break-word'])
+      )
     }
   )
 
@@ -61,6 +62,7 @@ describe('MessageCode', () => {
 
     expect(body.attributes('data-wrap')).toBe('false')
     expect(body.classes()).toContain('overflow-x-auto')
+    expect(body.classes()).not.toContain('whitespace-pre-wrap')
   })
 
   it('puts no whitespace around the code inside <pre>', () => {
