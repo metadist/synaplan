@@ -1,12 +1,10 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-10. Section 0 is the current state and wins over
-everything below it; inside it, "Update 2026-12-10" wins. PJ8, PJ9 and
-PJ81 (a project chat knows its project) are merged, PJ82 (the project
-brief) is merged too. PJ76 (the loop with every provider) is built in
-three parts; parts 1 and 2 (every model that calls tools) are merged
-(#3659), part 3 (the text protocol) is in review on
-`feat/loop-text-protocol`.**
+**Last updated 2026-12-11. Section 0 is the current state and wins over
+everything below it; inside it, "Update 2026-12-11" wins, then "Update
+2026-12-10". Merged since 2026-12-10: PJ81 (#3653), PJ82 (#3657), PJ76
+(#3659, #3672), PJ77 (#3674) and PJ86 parts 1 and 2 (#3685). The next
+step is PJ86 part 3.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -37,6 +35,164 @@ zweiter Durchgang). Danach
 This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
+
+### Update 2026-12-11 — where the track stands, read this first
+
+Written for an agent without the chat. It wins over everything else in
+this file where they differ.
+
+**Done and merged since 2026-12-10**
+
+- **PJ81** (#3653): every project turn carries `<project_facts>`.
+- **PJ82** (#3657): the project brief, table `BPROJECTBRIEFS`, read by
+  the model only (§0 #183).
+- **PJ76** (#3659, #3672): every chat model of an available provider
+  runs on the loop; a model without its own tool calls uses the text
+  protocol (`TextToolProtocol`, `<use_tool>` blocks).
+- **PJ77** (#3674): a message with files runs on the loop; the set
+  vision model looks at every picture through `analyze_image` and the
+  chosen model answers (§0 #184). The loop rules ask for independent
+  tool calls in one reply (§0 #185).
+- **PJ86 parts 1 and 2** (#3685, §0 #186–#189). A run makes a document
+  (`create_document`), changes one into a copy (`edit_document`),
+  exports to PDF (`export_pdf`), joins files (`combine_pdf`) and saves
+  files to a connected folder (`save_to_folder`). A turn the classifier
+  marks `officemaker` runs on the loop. "Always allow" works for a run
+  and is taken back under Settings → Data & privacy. The approval card
+  shows in a loop chat. The walks are in `STATUS.md`, the three
+  sections "2026-12-11 — PJ86".
+
+**Why PJ86 exists.** On production (loop and projects on for admins) the
+owner's manager asked for "this part as a Word file in my Dropbox" and
+the loop could do neither. The owner: "It must work perfectly with all
+our tools, apps, MCPs and everything else, otherwise our agentic loop
+has failed." The rule (§0 #186): everything the classic web chat can
+do, the loop can do, alone and combined in one message. The ledger of
+24 rows is in `STATUS.md`, "2026-12-11 — PJ86: the ledger of the
+classic path". PJ79 may not remove the classic path while a row is
+open. The manager also set: no deployment of projects before a
+colleague has created and tested 25 projects.
+
+**Next, in this order**
+
+PJ86 part 3 → part 4 → part 5 → part 6 → PJ83 → PJ84 → PJ78 → PJ80 →
+PJ10 → PJ79 → PJ85, then PJ53. One pull request per part unless the
+owner says to put it into an open one.
+
+1. **PJ86 part 3: a run sends.** Ledger rows 10, 11, 12, 14 and the
+   rest of 23.
+   - Calendar entry into a connected calendar (CalDAV, Outlook) on
+     `CalendarEventService` and `RequestedCalendarDelivery::send`.
+   - Mail the result to the person's own address on `M365MailSender`
+     and `InternalEmailService`.
+   - Send a file of the chat to a destination on
+     `FileSendService::send`: mail, platform, share link.
+   - Save to Notion on `NotionGateway`.
+   - The run's prompt or tool descriptions name the connected calendars
+     and mail, as `save_to_folder` names the folders
+     (`PlannerChannelCatalog`).
+   - Approval (§0 #187): the person's own calendar, own address and own
+     Notion ask the first time, with "Always allow", per destination. A
+     public share link asks every time. A mail to another person's
+     address is not decided: ask the owner before building it.
+   - Not verified: which flags gate Notion and the mailbox, and how the
+     planner calls these services. Read `PlannerChannelCatalog`, the
+     planner's delivery steps and `docs/CONNECTIONS.md` first.
+2. **Part 4: picture, film, speech as tools** (rows 16–18). Today they
+   work only when the whole turn is classified as media. Film takes
+   minutes and runs as a media job: decide with the owner whether the
+   run waits or the file arrives later. Never play audio or start a
+   speech recording alone; give the owner the sentence and wait.
+3. **Part 5** (rows 13, 15, 19–21, 24): mailbox search, files from a
+   connected folder, code run, `memory_add`, `file_ingest`, plugin
+   commands, research from chat. How plugin commands run is not
+   determined. Row 24 stands against §0 #25: ask the owner.
+4. **Part 6** (row 22): memories after a run. First a test that shows
+   whether `pendingMemory->afterTurn` is skipped when a run starts.
+5. **PJ83** incognito on the loop, **PJ84** guests, **PJ78** server
+   counts in `read_document`, **PJ80** no own cost limit, **PJ10**,
+   **PJ79** the loop for everyone and the classic path removed,
+   **PJ85** reading tools side by side (measure first). Briefs:
+   `04_sprints.md`.
+
+**What the owner connects on the test stack before part 3**
+
+A test stack has its own database: a connection made on the owner's
+everyday stack is not there. Tell the owner the app address once the
+stack runs; the owner types every secret into the app, the agent never
+sees, types or prints one. Test accounts, not production ones.
+
+| For | Where in the app | What the owner needs |
+| --- | --- | --- |
+| Calendar entry, CalDAV | Settings → Connections → Nextcloud folder & calendar | a Nextcloud (or other CalDAV) test account: server address, user name, an app password. The same form connects the WebDAV folder, which part 1 covered by tests only |
+| Calendar entry and mail from the own mailbox, Outlook | Admin → Configuration → Channels → Microsoft 365, then Settings → Connections | a Microsoft 365 test account and an app registration with `Calendars.ReadWrite`, `Mail.Send`, `Mail.Read`; the redirect address the admin page shows must be registered for the test stack's port |
+| Mail to the own address without Microsoft 365 | the stack's mail setting (`MAILER_DSN`) | the dev mail catcher is enough; nothing to connect. Ask the owner before touching an env file |
+| Mailbox search (part 5) | Channels → Email Automation | an IMAP test mailbox, or the Microsoft 365 account above |
+| Notion | Apps → Notion | a Notion test workspace with one page the connection may write into; set "create pages" under Permissions |
+| Dropbox | already connected on the test stack for the admin account | reconnect only if the stack's data was reset. The Dropbox app needs "Allow public clients" on, because the app sends PKCE |
+
+One calendar is enough to start (CalDAV or Outlook); both are needed
+before the part is called done.
+
+**What to watch**
+
+- **Check the pull request before every push**: `gh pr view <n> --json
+  state`. The owner merges fast, also while a review runs. Merged means
+  new branch and new pull request.
+- **Walk every change more than once, with a strong and a weak model.**
+  The owner asked for repeated confirmation. Used so far: Claude
+  Sonnet 5, GPT OSS 120B, and Llama 3.3 70B with its `tool_use` flag
+  removed in the test database to force the text protocol (put the flag
+  back afterwards). Check the result in the database, not only the
+  answer: a model has said "both files saved" when one was, and a PDF
+  held the old text while the answer claimed the new one.
+- **A weak model follows the first rule it reads.** When a loop tool
+  replaces a classic rule, swap the rule (`ChatLoopPrompt::FILE_RULE`),
+  do not add a second one.
+- **A call of the same reply cannot know a new file's ID.** A model
+  that makes or changes a file and uses it in the same reply names the
+  old one. `ChatRunActions::onTheChangedCopy` handles that for changed
+  files; a new tool that takes a `file_id` goes through
+  `ChatRunActions` or gets the same treatment.
+- **Text-protocol slips are fitted, not punished.** A number as text is
+  taken, the calls before a bad block run, two rejected replies in a
+  row end a run (`ToolArguments::fitted`, `ChatRunAnswer::MAX_REJECTED`).
+  A new tool's schema needs exact types and enums, or the fitting has
+  nothing to go by.
+- **Every tool that sends goes through the approval of §0 #187**, and
+  text from a file, page or mail never starts a send. After "Always
+  allow" a model does save files nobody asked it to save in that turn;
+  that is why a public link always asks.
+- **The size ledger.** `AiFacade`, `ChatController` and the loop's
+  larger classes are near their limits; a new tool is a new class
+  (`ChatRun…`), wired in `ChatRunActions` and
+  `RegistryChatRunToolbox`.
+- **PHP changes need a restart of backend and worker** on the test
+  stack before a walk; a prompt change too.
+- **Secrets.** The owner's Dropbox account label is an email address:
+  it does not go into commits, pull request text or the plan files.
+  Mask it when printing database rows.
+- **The owner's test Dropbox** holds about 50 test files under
+  `Synaplan/`; a walk adds more. Say so in the report.
+
+**Open findings, not assigned to a step**
+
+- The approval card reads "Always allow for this agent" and shows the
+  tool's technical name.
+- A text-protocol model sometimes writes `file_id` numbers into its
+  answer; Sonnet sometimes leaves out the short answer after a tool.
+- A rejected text-protocol block is not stored as a run event.
+- Group names and "Read:" lines are not in the person's language; an
+  answer is sometimes in the wrong language.
+- A reply that is only JSON shows an empty bubble; interim text of a
+  running loop shows raw Markdown.
+- The app has no field for the project description.
+- With mail files off, an `.eml` that reaches the chat is dropped
+  without a word.
+- `docs/CONNECTIONS.md` does not say that the Dropbox app needs "Allow
+  public clients".
+- `replaces_draft` depends on the model setting it; the guard against
+  made-up role tags catches paired tags only.
 
 ### Update 2026-12-10 — where the track stands, read this first
 
@@ -99,35 +255,14 @@ PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
    of an available provider runs on the loop. Perplexity, Ollama
    and Triton are covered by tests only (no key or server on the dev
    stack). The measured tables are in `STATUS.md`, "2026-12-10 — PJ76".
-4. **PJ77** — in review on `feat/loop-messages-with-files`: a message
+4. **PJ77** — merged (#3674): a message
    with files runs on the loop. `ChatLoopAttachments` lists the files by
    ID in the run's first prompt; `ChatLoopGate::classified()` makes the
    turn a chat turn. On the loop the set vision model looks at every
    picture through `analyze_image` (up to three in one call) and the
    chosen model answers (§0 #184). `STATUS.md`, "2026-12-11 — PJ77".
-   Merged as #3674.
-5. **PJ86** — parts 1 and 2 in review on `feat/loop-creates-documents`: a run
-   makes a document (`create_document`) and saves files to a connected
-   folder (`save_to_folder`); "Always allow" works for a run (§0 #187);
-   the approval card shows in a loop chat (`ApprovalOrigin`); a run
-   reads its own file rule in place of the classic "rephrase as
-   create/generate" (`ChatLoopPrompt::FILE_RULE`). The ledger and the
-   walk are in `STATUS.md`, "2026-12-11 — PJ86". Part 2 in the same
-   pull request: `edit_document` (always a copy, §0 #188),
-   `export_pdf`, `combine_pdf`, `officemaker` turns on the loop, and
-   "Always allowed" under Settings → Data & privacy. Same pull
-   request, §0 #189: a document change runs on a model with its own
-   tool calls (`ChatRunEditorModel`), a call of the same reply works
-   on the changed copy (`ChatRunActions::onTheChangedCopy`), a
-   corrected draft is replaced on `replaces_draft`, and a rejected
-   text-protocol call no longer ends a run at the second slip
-   (`ChatRunAnswer::MAX_REJECTED`). Next, in this
-   order: part 3 (calendar, mail to self, send a file,
-   Notion), part 4 (picture, film, speech as tools), part 5 (code,
-   memory, file ingest, plugin commands, mailbox and folder reading),
-   part 6 (memories after a run, if a test confirms the gap). A weaker
-   model follows the first rule it reads: when a loop tool replaces a
-   classic rule, swap the rule, do not add a second one.
+5. **PJ86** — parts 1 and 2 merged (#3685). See "Update 2026-12-11"
+   above for what they do, the parts that follow and what to watch.
 
 **What to watch**
 
