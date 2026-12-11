@@ -161,7 +161,9 @@ stored on a US-hosted cloud — the connection UI labels it accordingly.
 
 **Operator setup (once per installation):** create a Dropbox app (scoped
 access, permissions `account_info.read` + `files.content.write`), register the
-redirect URI, and enter the app key/secret under *Admin → Configuration →
+redirect URI, switch on *Allow public clients (Implicit Grant & PKCE)* —
+the connect flow always sends PKCE and Dropbox refuses it otherwise — and
+enter the app key/secret under *Admin → Configuration →
 Channels → Dropbox*. The in-app setup guide shows the exact redirect URI and
 permission list as copyable text.
 

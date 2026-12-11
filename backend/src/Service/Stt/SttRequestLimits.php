@@ -19,6 +19,8 @@ final class SttRequestLimits
     /** A base64 body carries 4 bytes per 3 audio bytes, plus room for the JSON or form around it. */
     public const MAX_ENCODED_BODY_BYTES = 34_952_534 + 65_536;
     public const MAX_PROMPT_CHARS = 4_000;
+
+    public const RESPONSE_FORMATS = ['json', 'text', 'verbose_json'];
     private const LANGUAGE_PATTERN = '/^(auto|[a-z]{2,3}(-[a-z0-9]{2,8})?)\z/i';
 
     private function __construct()
@@ -84,6 +86,23 @@ final class SttRequestLimits
     {
         if (null !== $language && 1 !== preg_match(self::LANGUAGE_PATTERN, $language)) {
             throw new \InvalidArgumentException('language must be a language code such as "en", "de" or "pt-BR", or "auto".');
+        }
+    }
+
+    /**
+     * One-shot transcription answers as json, text or verbose_json. srt and
+     * vtt are OpenAI formats Synaplan does not produce; refusing them up front
+     * beats transcribing and then answering in a format the client did not ask for.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function checkResponseFormat(mixed $format): void
+    {
+        if (null === $format || '' === $format) {
+            return;
+        }
+        if (!\is_string($format) || !\in_array(strtolower($format), self::RESPONSE_FORMATS, true)) {
+            throw new \InvalidArgumentException(sprintf('response_format must be one of %s.', implode(', ', self::RESPONSE_FORMATS)));
         }
     }
 

@@ -136,6 +136,16 @@
             >
               <ChatBubbleLeftRightIcon class="w-4 h-4" />
             </button>
+            <button
+              type="button"
+              class="btn-secondary shrink-0 w-8 h-8 flex items-center justify-center"
+              :title="$t('files.share.action')"
+              :aria-label="$t('files.share.action')"
+              :data-testid="`btn-generated-share-${file.id}`"
+              @click="shareTarget = { id: file.id, name: file.display_name || file.filename }"
+            >
+              <ShareIcon class="w-4 h-4" />
+            </button>
             <div v-if="vectorStateOf(file) !== 'vectorized'" class="relative shrink-0">
               <button
                 type="button"
@@ -247,6 +257,12 @@
       :file="previewFile"
       @close="previewFile = null"
     />
+    <FileShareDialog
+      :is-open="shareTarget !== null"
+      :file-id="shareTarget?.id ?? null"
+      :filename="shareTarget?.name ?? ''"
+      @close="shareTarget = null"
+    />
   </div>
 </template>
 
@@ -258,6 +274,7 @@ import { Icon } from '@iconify/vue'
 import {
   ArrowDownTrayIcon,
   ChatBubbleLeftRightIcon,
+  ShareIcon,
   SparklesIcon,
   TrashIcon,
 } from '@heroicons/vue/24/outline'
@@ -267,6 +284,7 @@ import FileProvenanceLine from '@/components/files/FileProvenanceLine.vue'
 import FileOfficeActions from '@/components/files/FileOfficeActions.vue'
 import FilePushMenu from '@/components/files/FilePushMenu.vue'
 import FileSentTo from '@/components/files/FileSentTo.vue'
+import FileShareDialog from '@/components/files/FileShareDialog.vue'
 import { useFileCopies } from '@/composables/useFileCopies'
 import { useCloudFolderTargets } from '@/composables/useCloudFolderTargets'
 import { isOfficeConvertEnabled } from '@/composables/useOfficeConvertFeature'
@@ -297,6 +315,8 @@ const files = ref<FileItem[]>([])
 const fileIds = computed(() => files.value.map((file) => file.id))
 const { forFile: copiesFor, reload: reloadCopies } = useFileCopies(fileIds)
 const previewFile = ref<{ id: number; filename: string } | null>(null)
+/** The file whose public link is open in the share dialog. */
+const shareTarget = ref<{ id: number; name: string } | null>(null)
 const loading = ref(false)
 // Only one media player is mounted at a time (#1499): tiles show a poster/icon
 // by default and mount the real <video>/<audio> only for the tile the user taps.

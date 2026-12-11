@@ -26,6 +26,12 @@ final readonly class ChatToolResult
         return new self($this->text, $this->approvalId, $this->failed, '' === trim($title) ? null : mb_substr(trim($title), 0, 120), $source);
     }
 
+    /** The same result, with a line for the model after its text. */
+    public function noting(string $note): self
+    {
+        return new self($this->text."\n".$note, $this->approvalId, $this->failed, $this->title, $this->source);
+    }
+
     public static function text(string $text): self
     {
         return new self($text, null);

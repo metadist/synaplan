@@ -101,14 +101,36 @@ final class ChatLoopGateTest extends TestCase
         self::assertSame($forced, $this->gate()->classified($this->message()->setFile(1), [], $forced));
     }
 
-    public function testOnlyFileAnalysisBecomesAChatTurn(): void
+    public function testAPictureTurnKeepsItsHandler(): void
     {
-        $options = [ChatLoopGate::OPTION => true];
-        $document = ['topic' => 'officemaker', 'intent' => 'document_generation'];
         $picture = ['topic' => 'mediamaker', 'intent' => 'image_generation'];
 
-        self::assertSame($document, $this->gate()->classified($this->message()->setFile(1), $options, $document));
-        self::assertSame($picture, $this->gate()->classified($this->message()->setFile(1), $options, $picture));
+        self::assertSame($picture, $this->gate()->classified($this->message()->setFile(1), [ChatLoopGate::OPTION => true], $picture));
+    }
+
+    /** §0 #186: the run makes the file with its tools, so it reads the chat prompt, never the file envelope's. */
+    public function testADocumentTurnOfTheLoopBecomesAChatTurn(): void
+    {
+        $options = [ChatLoopGate::OPTION => true];
+        foreach (['document_generation', 'document_export', 'document_combine'] as $intent) {
+            $document = ['topic' => 'officemaker', 'intent' => $intent, 'language' => 'de', 'source' => 'attachment_'.$intent];
+            $message = $this->message();
+
+            self::assertTrue($this->gate()->forTurn($message, $options, $document), $intent);
+            $classified = $this->gate()->classified($message, $options, $document);
+            self::assertSame('general', $classified['topic'], $intent);
+            self::assertSame('chat', $classified['intent'], $intent);
+            self::assertSame('de', $classified['language'], $intent);
+        }
+    }
+
+    public function testADocumentTurnOffTheLoopKeepsTheClassicDocumentPath(): void
+    {
+        $document = ['topic' => 'officemaker', 'intent' => 'document_generation'];
+
+        self::assertSame($document, $this->gate('0')->classified($this->message(), [ChatLoopGate::OPTION => true], $document));
+        self::assertSame($document, $this->gate()->classified($this->message(), [ChatLoopGate::OPTION => true, 'incognito' => true], $document));
+        self::assertSame($document, $this->gate()->classified($this->message(), [], $document));
     }
 
     public function testATurnInSomeoneElsesChatKeepsTodaysPath(): void
@@ -119,9 +141,8 @@ final class ChatLoopGateTest extends TestCase
         self::assertFalse($this->gate()->forTurn($message, [ChatLoopGate::OPTION => true], []));
     }
 
-    public function testADocumentReplyOrADeferredRoutingKeepsTodaysPath(): void
+    public function testADeferredRoutingKeepsTodaysPath(): void
     {
-        self::assertFalse($this->gate()->forTurn($this->message(), [ChatLoopGate::OPTION => true], ['topic' => 'officemaker']));
         self::assertFalse($this->gate()->forTurn($this->message(), [ChatLoopGate::OPTION => true], ['defer_routing_to_chat' => true]));
     }
 

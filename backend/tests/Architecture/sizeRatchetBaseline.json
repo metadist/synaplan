@@ -115,7 +115,6 @@
         "src/Service/Telegram/TelegramConversation.php::TelegramConversation": 20,
         "src/Service/Telegram/TelegramInboundService.php::TelegramInboundService": 12,
         "src/Service/Telegram/TelegramMediaJobDelivery.php::TelegramMediaJobDelivery": 13,
-        "src/Service/Tool/ApprovalService.php::ApprovalService": 11,
         "src/Service/Voice/VoiceLiveSessionService.php::VoiceLiveSessionService": 21,
         "src/Service/Widget/WidgetSummaryService.php::WidgetSummaryService": 12,
         "src/Service/Widget/WordPressIntegrationService.php::WordPressIntegrationService": 11

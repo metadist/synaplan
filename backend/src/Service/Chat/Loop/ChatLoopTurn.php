@@ -77,7 +77,7 @@ final readonly class ChatLoopTurn
             return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope);
         }
 
-        $messages[0]['content'] = rtrim($system['content'])."\n\n".ChatLoopPrompt::rules();
+        $messages[0]['content'] = rtrim(ChatLoopPrompt::withFileRule($system['content']))."\n\n".ChatLoopPrompt::rules();
         $aiOptions['tools'] = [...$this->tools->declarations($scope), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()];
         $aiOptions['tool_choice'] = 'auto';
         if (!$this->loopModels->sendsTools($model->provider, $model->modelName)) {

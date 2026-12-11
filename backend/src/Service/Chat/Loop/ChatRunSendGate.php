@@ -1,0 +1,122 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Chat\Loop;
+
+use App\Service\Tool\Execution\GateRequest;
+use App\Service\Tool\Execution\ToolCaller;
+use App\Service\Tool\Execution\ToolChannel;
+use App\Service\Tool\Execution\ToolInvocation;
+use App\Service\Tool\Execution\ToolInvoker;
+use App\Service\Tool\Execution\ToolOutcomeKind;
+use App\Service\Tool\Policy\PolicyContext;
+use App\Service\Tool\ToolDescriptor;
+use App\Service\Tool\ToolRegistry;
+
+/**
+ * The approval every send of a run passes (§0 #187): the policy decides
+ * before anything leaves the chat, the person approves on the card or has
+ * chosen "Always allow", and the call that runs after an approval sends
+ * what the card showed, not what the model asked for.
+ */
+final readonly class ChatRunSendGate
+{
+    public function __construct(
+        private ToolRegistry $registry,
+        private ToolInvoker $invoker,
+        private ChatRunApprovals $approvals,
+    ) {
+    }
+
+    public function descriptor(int $userId, string $tool): ?ToolDescriptor
+    {
+        return $userId > 0 ? $this->registry->get($userId, $tool) : null;
+    }
+
+    /**
+     * The arguments a call runs with: the approved ones after an approval,
+     * the model's otherwise.
+     *
+     * @param array<string, mixed> $args
+     *
+     * @return array<string, mixed>|ChatToolResult the arguments, or what the run is told when there is nothing to run
+     */
+    public function arguments(ChatRunState $state, string $tool, array $args, ?int $approvalId): array|ChatToolResult
+    {
+        if (null === $approvalId) {
+            return $args;
+        }
+        $approved = $this->approvals->approvedArgs($approvalId, $state, $tool);
+        if (null === $approved) {
+            return ChatToolResult::text($this->approvals->alreadyRan($approvalId, $state) ? RegistryChatRunToolbox::ALREADY_RAN : ChatRunStep::DECLINED);
+        }
+
+        return $approved;
+    }
+
+    /**
+     * Asks the approval policy before anything is sent. An approved call is
+     * checked again: an approval spares the question, never a block set since.
+     *
+     * @param array<string, mixed> $shown         what the approval card shows and what runs once approved
+     * @param bool                 $asksEveryTime the call asks even when the tool is set to run without asking
+     *
+     * @return ChatToolResult|null the wait or the refusal, or null when the call may run now
+     */
+    public function decide(ChatRunScope $scope, ChatRunState $state, ToolDescriptor $descriptor, array $shown, bool $approved, string $unavailable, bool $asksEveryTime = false): ?ChatToolResult
+    {
+        $requestedBy = ChatRunApprovals::requestedBy($state->runId);
+        $outcome = $this->invoker->invoke($descriptor, new ToolInvocation(
+            $descriptor->name,
+            $shown,
+            new ToolCaller($state->userId, ToolChannel::CHAT, requestId: $requestedBy),
+            decision: new GateRequest($scope->user, PolicyContext::Interactive, $requestedBy, requireApproval: $asksEveryTime && !$approved, assistantKey: ChatRunApprovals::ASSISTANT_KEY, alreadyApproved: $approved),
+            decideOnly: true,
+            user: $scope->user,
+        ));
+        if (ToolOutcomeKind::NeedsApproval === $outcome->kind && null !== $outcome->approvalId) {
+            return ChatToolResult::waitsFor($outcome->approvalId);
+        }
+        if (ToolOutcomeKind::Done !== $outcome->kind) {
+            return ChatToolResult::failed('' !== $outcome->resultText ? $outcome->resultText : $unavailable);
+        }
+
+        return null;
+    }
+
+    /** Records how a send ended, for the approval and for the tool log. */
+    public function ran(ToolDescriptor $descriptor, ChatRunState $state, bool $ok, int $began, ?int $approvalId): void
+    {
+        if (null !== $approvalId) {
+            $this->approvals->executed($approvalId, $ok);
+        }
+        $this->invoker->recordRan($descriptor, $state->userId, ChatRunApprovals::requestedBy($state->runId), $ok ? ToolOutcomeKind::Done : ToolOutcomeKind::Failed, intdiv(hrtime(true) - $began, 1_000_000), $approvalId);
+    }
+
+    /**
+     * file_ids as a list of positive integers; a number written as text counts.
+     *
+     * @return list<int>
+     */
+    public static function ids(mixed $raw): array
+    {
+        $ids = [];
+        foreach (\is_array($raw) ? $raw : [$raw] as $value) {
+            if (\is_int($value) || (\is_string($value) && ctype_digit($value))) {
+                $ids[] = (int) $value;
+            }
+        }
+
+        return array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
+    }
+
+    /** A name a person gave a connection, as one short line that cannot close a quote. */
+    public static function label(string $label, string $fallback, int $chars = 60): string
+    {
+        $label = (string) preg_replace('/[\x00-\x1F\x7F"<>`]+/u', ' ', $label);
+        $label = trim((string) preg_replace('/\s+/u', ' ', $label));
+
+        return '' === $label ? $fallback : mb_substr($label, 0, $chars);
+    }
+}
