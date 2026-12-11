@@ -1138,7 +1138,7 @@ services:
   # No mem_limit in dev (cgroup limits break some sandboxes; see frontend-widgets).
   # Ask-first Docker change: recorded in _devextras/planning/202609_ai_plugs/02_sprint_2_docling.md
   docling:
-    image: ghcr.io/docling-project/docling-serve-cpu:v1.41.0@sha256:01150ae379e663bfd8667a499d056f0ec6464fc2952c5ca01f7af58216239453
+    image: ghcr.io/docling-project/docling-serve-cpu:v1.42.0@sha256:a933b32a8a7560547e0f31c06083009fcb99839f793c0b7c96e25cdad38e5b27
     container_name: synaplan-docling
     depends_on:
       backend:
