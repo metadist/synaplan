@@ -252,6 +252,23 @@ final class SttSessionServiceTest extends TestCase
         $this->service->create($this->user, 1, ['client_id' => 'bad id with spaces']);
     }
 
+    public function testASessionWithABadLanguageCodeIsNeverOpened(): void
+    {
+        try {
+            $this->service->create($this->user, 1, ['client_id' => '123', 'language' => 'en --threads 64']);
+            self::fail('A language that is not a code must be refused.');
+        } catch (\InvalidArgumentException) {
+        }
+        $again = $this->service->create($this->user, 1, ['client_id' => '123', 'reuse' => true]);
+        self::assertNull($again->language, 'The refused request left no session behind.');
+    }
+
+    public function testASessionKeepsTheBaseLanguageTheEngineUnderstands(): void
+    {
+        self::assertSame('pt', $this->service->create($this->user, 1, ['client_id' => '123', 'language' => 'pt-BR'])->language);
+        self::assertNull($this->service->create($this->user, 1, ['client_id' => '124', 'language' => 'auto'])->language, 'auto leaves the language to detection.');
+    }
+
     private function removeDir(string $dir): void
     {
         if (!is_dir($dir)) {

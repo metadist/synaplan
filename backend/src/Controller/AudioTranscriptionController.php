@@ -6,13 +6,16 @@ namespace App\Controller;
 
 use App\Entity\ApiKey;
 use App\Entity\User;
+use App\Service\Api\ApiInFlightSlots;
 use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\Iam\Policy\ModelNotAllowedException;
 use App\Service\Stt\Exception\SttModelNotFoundException;
 use App\Service\Stt\Exception\SttSessionClosedException;
 use App\Service\Stt\Exception\SttSessionNotFoundException;
+use App\Service\Stt\Exception\SttUploadTooLargeException;
 use App\Service\Stt\SttModelResolver;
+use App\Service\Stt\SttRequestLimits;
 use App\Service\Stt\SttSession;
 use App\Service\Stt\SttSessionService;
 use App\Service\Stt\SttSseWriter;
@@ -24,6 +27,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\Lock\LockInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -37,11 +41,16 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 #[OA\Tag(name: 'Audio Transcription', description: 'External speech-to-text (one-shot and streaming sessions)')]
 class AudioTranscriptionController extends AbstractController
 {
+    /** Each open stream holds a PHP worker for up to 600 s. */
+    private const MAX_STREAMS_PER_KEY = 2;
+    private const STREAM_SLOT_TTL = 660;
+
     public function __construct(
         private SttSessionService $sttSessionService,
         private SttModelResolver $sttModelResolver,
         private SttSseWriter $sseWriter,
         private LoggerInterface $logger,
+        private ApiInFlightSlots $streamSlots,
     ) {
     }
 
@@ -239,6 +248,7 @@ class AudioTranscriptionController extends AbstractController
     #[OA\Parameter(name: 'cursor', in: 'query', required: false, schema: new OA\Schema(type: 'integer'))]
     #[OA\Parameter(name: 'timeout', in: 'query', required: false, schema: new OA\Schema(type: 'integer', default: 300))]
     #[OA\Response(response: 200, description: 'text/event-stream')]
+    #[OA\Response(response: 429, description: 'The key already has 2 open transcript streams (`too_many_streams`)')]
     public function streamSession(Request $request, string $id, #[CurrentUser] ?User $user): Response
     {
         if (!$user) {
@@ -252,11 +262,31 @@ class AudioTranscriptionController extends AbstractController
         }
 
         $apiKeyId = $this->apiKeyId($request);
+        $slot = $this->streamSlots->acquireNamed(
+            0 !== $apiKeyId ? 'stt-stream-key-'.$apiKeyId : 'stt-stream-user-'.$user->getId(),
+            self::MAX_STREAMS_PER_KEY,
+            self::STREAM_SLOT_TTL,
+        );
+        if (null === $slot) {
+            return $this->openAiError(
+                sprintf('This API key already has %d open transcript streams. Close one, then retry.', self::MAX_STREAMS_PER_KEY),
+                'rate_limit_error',
+                'too_many_streams',
+                429,
+                ['Retry-After' => '5'],
+            );
+        }
         $cursor = (int) $request->query->get('cursor', '0');
         $timeout = max(0, min(600, (int) $request->query->get('timeout', '300')));
 
-        $response = new StreamedResponse(function () use ($id, $apiKeyId, $cursor, $timeout): void {
-            $this->emitSessionStream($id, $apiKeyId, $cursor, $timeout);
+        $response = new StreamedResponse(function () use ($id, $apiKeyId, $cursor, $timeout, $slot): void {
+            try {
+                $this->emitSessionStream($id, $apiKeyId, $cursor, $timeout);
+            } finally {
+                if ($slot instanceof LockInterface) {
+                    $slot->release();
+                }
+            }
         });
         $response->headers->set('Content-Type', 'text/event-stream');
         $response->headers->set('Cache-Control', 'no-cache');
@@ -298,6 +328,8 @@ class AudioTranscriptionController extends AbstractController
         tags: ['Audio Transcription']
     )]
     #[OA\Response(response: 200, description: 'Transcription')]
+    #[OA\Response(response: 400, description: 'No audio, bad language code, or prompt over 4000 characters')]
+    #[OA\Response(response: 413, description: 'Audio over 25 MB (`file_too_large`)')]
     public function transcribe(Request $request, #[CurrentUser] ?User $user): Response
     {
         if (!$user) {
@@ -306,12 +338,14 @@ class AudioTranscriptionController extends AbstractController
 
         $tempFile = null;
         try {
+            $options = $this->oneShotOptions($request);
+            SttRequestLimits::checkOptions($options);
             $tempFile = $this->persistUploadedAudio($request);
             $result = $this->sttSessionService->transcribeFile(
                 $user,
                 $this->apiKeyId($request),
                 $tempFile,
-                $this->oneShotOptions($request),
+                $options,
             );
 
             if ($this->truthy($request, 'stream')) {
@@ -474,9 +508,13 @@ class AudioTranscriptionController extends AbstractController
     {
         $file = $request->files->get('file') ?? $request->files->get('audio');
         if ($file instanceof UploadedFile) {
+            if (\in_array($file->getError(), [\UPLOAD_ERR_INI_SIZE, \UPLOAD_ERR_FORM_SIZE], true)) {
+                throw new SttUploadTooLargeException('Audio file is larger than this server accepts. Split it or use a transcription session.');
+            }
             if (!$file->isValid()) {
                 throw new \InvalidArgumentException('Uploaded audio file is invalid');
             }
+            SttRequestLimits::checkUploadSize((int) $file->getSize());
             $extension = $file->guessExtension() ?: pathinfo($file->getClientOriginalName(), PATHINFO_EXTENSION) ?: 'wav';
             $target = sys_get_temp_dir().'/stt_upload_'.bin2hex(random_bytes(8)).'.'.$extension;
             $file->move(dirname($target), basename($target));
@@ -484,10 +522,20 @@ class AudioTranscriptionController extends AbstractController
             return $target;
         }
 
+        // Refuse an announced oversize body before reading it into memory. A
+        // JSON or form body may carry the audio base64-encoded, a third larger.
+        $announced = (int) $request->headers->get('Content-Length', '0');
+        $contentType = strtolower((string) $request->headers->get('Content-Type', ''));
+        if (str_contains($contentType, 'application/json') || str_contains($contentType, 'multipart/form-data')) {
+            SttRequestLimits::checkEncodedBodySize($announced);
+        } else {
+            SttRequestLimits::checkUploadSize($announced);
+        }
         $bytes = $this->readRawOrBase64($request);
         if ('' === $bytes) {
             throw new \InvalidArgumentException('file is required');
         }
+        SttRequestLimits::checkUploadSize(\strlen($bytes));
 
         $target = sys_get_temp_dir().'/stt_upload_'.bin2hex(random_bytes(8)).'.wav';
         file_put_contents($target, $bytes);
@@ -592,6 +640,7 @@ class AudioTranscriptionController extends AbstractController
             $e instanceof SttSessionNotFoundException, $e instanceof SttModelNotFoundException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'not_found', 404),
             $e instanceof ModelNotAllowedException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'model_not_allowed', 403),
             $e instanceof SttSessionClosedException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'session_closed', 409),
+            $e instanceof SttUploadTooLargeException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'file_too_large', 413),
             $e instanceof \InvalidArgumentException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'invalid_request', 400),
             default => $this->logAndFail($e),
         };

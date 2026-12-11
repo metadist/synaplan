@@ -20,7 +20,8 @@ use Symfony\Component\Lock\LockInterface;
  *
  * Each slot is a lock in the shared lock store, so the cap holds across
  * workers and nodes. A slot expires after {@see self::TTL_SECONDS} in case
- * its request never released it.
+ * its request never released it. {@see self::acquireNamed()} gives other
+ * long-running requests (transcription streams) their own small pool.
  */
 final readonly class ApiInFlightSlots
 {
@@ -42,9 +43,19 @@ final readonly class ApiInFlightSlots
      */
     public function acquire(int $userId): LockInterface|true|null
     {
+        return $this->acquireNamed(sprintf('api-in-flight-%d', $userId), self::MAX_CONCURRENT, self::TTL_SECONDS);
+    }
+
+    /**
+     * One of $max slots of the pool $pool, held for at most $ttl seconds.
+     *
+     * @return LockInterface|true|null as {@see self::acquire()}
+     */
+    public function acquireNamed(string $pool, int $max, int $ttl): LockInterface|true|null
+    {
         try {
-            for ($slot = 0; $slot < self::MAX_CONCURRENT; ++$slot) {
-                $lock = $this->locks->createLock(sprintf('api-in-flight-%d-%d', $userId, $slot), self::TTL_SECONDS);
+            for ($slot = 0; $slot < $max; ++$slot) {
+                $lock = $this->locks->createLock(sprintf('%s-%d', $pool, $slot), $ttl);
                 if ($lock->acquire()) {
                     return $lock;
                 }
@@ -52,8 +63,8 @@ final readonly class ApiInFlightSlots
         } catch (LockException $e) {
             // The rate limit and the budget still apply; refusing every paid
             // request while the lock store is down would take the API with it.
-            $this->logger->warning('In-flight cap skipped: the lock store is unreachable', [
-                'user_id' => $userId,
+            $this->logger->warning('Concurrency cap skipped: the lock store is unreachable', [
+                'pool' => $pool,
                 'error' => $e->getMessage(),
             ]);
 

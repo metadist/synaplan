@@ -87,6 +87,16 @@ framework:
             interval: '1 minute'
             cache_pool: 'cache.rate_limiter'
 
+        # Anthropic token counting (POST /v1/messages/count_tokens), keyed per
+        # person in MessagesTokenCount. Counting is free upstream and Claude
+        # Code counts before many turns, so 120/minute leaves real use alone
+        # while a client in a loop cannot hammer the provider through it.
+        messages_count_tokens:
+            policy: 'sliding_window'
+            limit: 120
+            interval: '1 minute'
+            cache_pool: 'cache.rate_limiter'
+
         # Smart Search palette (POST /api/v1/search). The palette debounces
         # typing, so 60/minute covers fast real use while capping a script. Each
         # search may also spend one metered query embedding.
