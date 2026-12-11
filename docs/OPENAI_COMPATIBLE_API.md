@@ -108,16 +108,70 @@ Creates a chat completion. Supports both streaming and non-streaming modes.
 | `synaplan_tools` | array | No | Synaplan tools this call may use: `web_search`, `mcp`, `code_execution`. Absent means none. See [Server tools](#server-tools-opt-in). |
 | `parallel_tool_calls` | boolean | No | Forwarded to the upstream provider when supported. |
 | `stream_options.include_usage` | boolean | No | When streaming, emit a trailing usage chunk before `[DONE]`. |
+| `response_format` | object | No | `{type:"text"}` (default), `{type:"json_object"}`, or `{type:"json_schema", json_schema:{name, schema, strict}}`. See [Structured output](#structured-output). |
+| `stop` | string or array | No | Up to 4 sequences that end the answer. See [Sampling fields](#sampling-fields). |
+| `seed` | integer | No | Best-effort repeatable sampling. |
+| `presence_penalty`, `frequency_penalty` | number | No | −2 to 2. |
+| `user` | string | No | Your id for the end user, up to 256 characters. Sent to the provider only as a keyed hash. |
 
 **Request checks:** a field from the table above, or one of `n`, `stop`,
 `seed`, `presence_penalty`, `frequency_penalty`, `response_format`, `user`,
 `logprobs`, `top_logprobs`, `logit_bias`, with a value of the wrong type or
 out of range answers `400` `invalid_request_error`, with `param` naming the
 field (`invalid_messages` for a message, `invalid_value` otherwise). Numbers
-are never cast: `"0.7"` is not a temperature. `n` must be 1. The fields in
-that second list are checked but not yet passed to the provider. A key this
+are never cast: `"0.7"` is not a temperature. `n` must be 1. `logprobs`,
+`top_logprobs` and `logit_bias` are checked but not used. A key this
 API does not know is ignored, so clients that send another vendor's
 extensions keep working. A body over 50 MB answers `413` `request_too_large`.
+
+**Image links:** Gemini, Ollama and Cerebras models take images only as
+base64 data URLs. An `image_url` with an `http(s)` link to one of them answers
+`400` `invalid_image_url`, with `param` naming the part
+(`messages[0].content[1].image_url`); send the image inline instead.
+
+#### Structured output
+
+`response_format` with `json_object` or `json_schema` asks the model for JSON.
+Synaplan translates it to the provider's own mode (OpenAI `json_schema`,
+Gemini `responseJsonSchema`, Ollama `format`, Anthropic a forced tool call).
+`json_object` asks for any JSON object; `json_schema.schema` defaults to any
+object when left out, and `strict` defaults to `false`.
+
+The request answers `400` `unsupported_parameter` with
+`param: "response_format"` instead of returning free text when:
+
+- the model has no schema mode (for example Perplexity);
+- the model has a schema mode but not while streaming (Groq): send
+  `stream: false`;
+- `tools` or `synaplan_tools` come along and the provider cannot take tools
+  and a schema in one request (Anthropic, Groq, Cerebras): send one of them.
+
+#### Sampling fields
+
+`stop`, `seed`, the two penalties and `user` go to each provider under its
+own names, and only where its API documents the field. Elsewhere they are
+left out, the way an OpenAI-compatible proxy drops what its upstream lacks:
+
+| Provider | `stop` | `seed` | penalties | `user` |
+|----------|--------|--------|-----------|--------|
+| OpenAI (Responses API) | — | — | — | as `safety_identifier` |
+| Anthropic | as `stop_sequences` | — | — | as `metadata.user_id` |
+| Google Gemini | as `stopSequences` | yes, not on Gemini 4 | — | — |
+| Mistral | yes | as `random_seed` | yes | — |
+| Groq | yes | yes | — | — |
+| xAI | — | yes | — | — |
+| Perplexity | — | — | yes | — |
+| Ollama | yes | yes | yes | — |
+| Other OpenAI-compatible providers | yes | yes | yes | — |
+
+Gemini takes a 32-bit seed and Mistral a non-negative one. A seed outside
+that range is folded into it (its lowest 31 bits), so the same seed still
+repeats. Empty `stop` strings are left out.
+
+`user` never leaves Synaplan as sent: the provider gets
+`syn-` plus 32 hex characters, an HMAC of your account and the value, so one
+id is stable for your account and cannot be read back or linked across
+accounts.
 
 **Model Resolution:**
 

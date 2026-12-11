@@ -1,15 +1,20 @@
 import { z } from 'zod'
 import { httpClient } from './httpClient'
 import {
+  GetApiApprovalsAlwaysAllowedResponseSchema,
   GetApiApprovalsListResponseSchema,
   GetApiApprovalsShowResponseSchema,
   GetApiApprovalsNotifyGetResponseSchema,
   PatchApiApprovalsNotifyPatchResponseSchema,
+  PostApiApprovalsAlwaysAllowedRevokeResponseSchema,
   PostApiApprovalsApproveResponseSchema,
   PostApiApprovalsRejectResponseSchema,
 } from '@/generated/api-schemas'
 
 export type Approval = z.infer<typeof GetApiApprovalsListResponseSchema>['approvals'][number]
+export type AlwaysAllowed = z.infer<
+  typeof GetApiApprovalsAlwaysAllowedResponseSchema
+>['entries'][number]
 
 export const approvalsApi = {
   async list(status: 'pending' | 'decided' = 'pending'): Promise<{
@@ -46,6 +51,22 @@ export const approvalsApi = {
       schema: PostApiApprovalsRejectResponseSchema,
     })
     return data.approval
+  },
+
+  async alwaysAllowed(): Promise<AlwaysAllowed[]> {
+    const data = await httpClient('/api/v1/approvals/always-allowed', {
+      schema: GetApiApprovalsAlwaysAllowedResponseSchema,
+    })
+    return data.entries
+  },
+
+  async revokeAlwaysAllowed(entry: AlwaysAllowed): Promise<AlwaysAllowed[]> {
+    const data = await httpClient('/api/v1/approvals/always-allowed/revoke', {
+      method: 'POST',
+      body: JSON.stringify({ scope: entry.scope, tool: entry.tool }),
+      schema: PostApiApprovalsAlwaysAllowedRevokeResponseSchema,
+    })
+    return data.entries
   },
 
   async getNotifyMode(): Promise<{ mode: 'instant' | 'digest'; mailConfigured: boolean }> {

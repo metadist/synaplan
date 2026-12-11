@@ -65,6 +65,7 @@ use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
 use App\Repository\UserRepository;
 use App\Repository\WidgetRepository;
+use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiEmbeddingsRequest;
 use App\Service\Api\OpenAiEmbeddingsService;
 use App\Service\Api\OpenAiGatewayModels;
@@ -1882,7 +1883,7 @@ final class AiPathHarness
             $gwConfig,
             $bus,
             new NullLogger(),
-            $gate,
+            new OpenAiChatProviderOptions($gate, 'test-secret'),
             $this->createStub(OpenAiGatewayToolLoop::class),
         );
     }

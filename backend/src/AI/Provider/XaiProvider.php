@@ -1210,6 +1210,8 @@ final class XaiProvider implements ChatProviderInterface, ToolCallingChatProvide
         if (isset($options['temperature'])) {
             $request['temperature'] = $options['temperature'];
         }
+        // Grok reasoning models answer 400 to stop and the penalties.
+        $request += ChatSamplingFields::chatCompletions($options, [ChatSamplingFields::SEED]);
 
         $effort = $this->resolveReasoningEffort($model, $options);
         if (null !== $effort) {

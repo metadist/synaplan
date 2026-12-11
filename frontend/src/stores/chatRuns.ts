@@ -146,39 +146,91 @@ async function refreshOpenChat(chatId: number | null): Promise<void> {
   await history.loadMessages(chatId, 0, Math.max(50, history.messages.length), true)
 }
 
+/** Reads what a run did since the last read. Returns false once it has ended or is gone. */
+async function readRunEvents(book: RunBook, id: string): Promise<boolean> {
+  const card = book.cards.value[id]
+  if (card === undefined) return false
+  const page = await fetchChatRunEvents(id, card.cursor)
+  for (const event of page.events) {
+    card.cursor = Math.max(card.cursor, event.seq)
+    if (event.event === 'text.delta') continue
+    book.take(card, event.seq, event.event, event.data ?? {})
+  }
+  card.status = page.status
+  book.mark(card)
+  if (isLive(card.status)) return true
+  // The log was read from its start to the run's end: nothing is missing.
+  card.trailComplete = true
+
+  book.mark(book.adopt(await fetchChatRun(id)))
+  await refreshOpenChat(card.chatId)
+  return false
+}
+
+/**
+ * The steps a run that has ended kept. They outlive the event log, so the
+ * chat shows them for as long as the chat exists.
+ */
+function createStepLoader(book: RunBook): (id: string) => Promise<void> {
+  const loading = new Map<string, Promise<void>>()
+  return (id: string): Promise<void> => {
+    const card = book.cards.value[id]
+    if (card === undefined || card.trailComplete || isLive(card.status)) return Promise.resolve()
+    const known = loading.get(id)
+    if (known !== undefined) return known
+    const pending = fetchChatRunSteps(id)
+      .then((kept) => {
+        for (const step of kept.steps) book.take(card, step.seq, step.event, step.data ?? {})
+        card.trailComplete = true
+      })
+      .finally(() => loading.delete(id))
+    loading.set(id, pending)
+    return pending
+  }
+}
+
 /** Reads a run by its id: once for its kept steps, or again and again until it ends. */
 function createRunFollower(book: RunBook) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
-  /** Reads what the run did since the last read. Returns false once it has ended or is gone. */
-  async function read(id: string): Promise<boolean> {
-    const card = book.cards.value[id]
-    if (card === undefined) return false
-    const page = await fetchChatRunEvents(id, card.cursor)
-    for (const event of page.events) {
-      card.cursor = Math.max(card.cursor, event.seq)
-      if (event.event === 'text.delta') continue
-      book.take(card, event.seq, event.event, event.data ?? {})
-    }
-    card.status = page.status
-    book.mark(card)
-    if (isLive(card.status)) return true
-    // The log was read from its start to the run's end: nothing is missing.
-    card.trailComplete = true
+  const read = (id: string): Promise<boolean> => readRunEvents(book, id)
 
-    book.mark(book.adopt(await fetchChatRun(id)))
-    await refreshOpenChat(card.chatId)
-    return false
-  }
+  /**
+   * How many views follow each run. A view that replaces another for the same
+   * run mounts before the old one unmounts, so the last one out stops the reads.
+   */
+  const holders = new Map<string, number>()
 
-  function unfollow(id: string): void {
+  function stop(id: string): void {
     const timer = timers.get(id)
     if (timer !== undefined) clearTimeout(timer)
     timers.delete(id)
   }
 
-  /** Keeps a run that has not ended up to date until it ends or {@link unfollow} is called. */
+  /** One view stops following the run; the reads stop once no view follows it. */
+  function unfollow(id: string): void {
+    const left = (holders.get(id) ?? 0) - 1
+    if (left > 0) {
+      holders.set(id, left)
+      return
+    }
+    holders.delete(id)
+    stop(id)
+  }
+
+  /** Keeps a run that has not ended up to date until it ends or every view called {@link unfollow}. */
   function follow(id: string): void {
+    holders.set(id, (holders.get(id) ?? 0) + 1)
+    start(id)
+  }
+
+  /** Reads the run again after a pause, until it ends. */
+  function restart(id: string, afterMs: number): void {
+    stop(id)
+    setTimeout(() => start(id), afterMs)
+  }
+
+  function start(id: string): void {
     if (timers.has(id)) return
     let failures = 0
     const tick = async (): Promise<void> => {
@@ -211,32 +263,14 @@ function createRunFollower(book: RunBook) {
     await read(id)
   }
 
-  const loading = new Map<string, Promise<void>>()
-
-  /**
-   * The steps a run that has ended kept. They outlive the event log, so the
-   * chat shows them for as long as the chat exists.
-   */
-  function loadSteps(id: string): Promise<void> {
-    const card = book.cards.value[id]
-    if (card === undefined || card.trailComplete || isLive(card.status)) return Promise.resolve()
-    const known = loading.get(id)
-    if (known !== undefined) return known
-    const pending = fetchChatRunSteps(id)
-      .then((kept) => {
-        for (const step of kept.steps) book.take(card, step.seq, step.event, step.data ?? {})
-        card.trailComplete = true
-      })
-      .finally(() => loading.delete(id))
-    loading.set(id, pending)
-    return pending
-  }
+  const loadSteps = createStepLoader(book)
 
   function unfollowAll(): void {
-    for (const id of [...timers.keys()]) unfollow(id)
+    holders.clear()
+    for (const id of [...timers.keys()]) stop(id)
   }
 
-  return { follow, unfollow, catchUp, loadSteps, unfollowAll }
+  return { follow, unfollow, restart, catchUp, loadSteps, unfollowAll }
 }
 
 /** Reads the chats in which a run works or waits, for the marks in the chat list. */
@@ -353,8 +387,7 @@ function createMessageAnswer(book: RunBook, follower: ReturnType<typeof createRu
       card.questions = null
       book.mark(card)
       const id = card.id
-      follower.unfollow(id)
-      setTimeout(() => follower.follow(id), MESSAGE_ANSWER_MS)
+      follower.restart(id, MESSAGE_ANSWER_MS)
     }
   }
 }

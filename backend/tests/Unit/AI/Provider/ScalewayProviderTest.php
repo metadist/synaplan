@@ -37,6 +37,22 @@ final class ScalewayProviderTest extends TestCase
         self::assertTrue(ProviderCatalog::builtIn()->has('scaleway'));
     }
 
+    public function testStopSeedAndPenaltiesAreForwarded(): void
+    {
+        $request = $this->buildChatOptions([
+            'model' => 'deepseek-v4.1-flash-1017',
+            'stop' => ['END'],
+            'seed' => 7,
+            'presence_penalty' => 0.5,
+            'frequency_penalty' => -0.5,
+            'end_user' => 'syn-abc',
+        ]);
+
+        self::assertSame([['END'], 7, 0.5, -0.5], [$request['stop'], $request['seed'], $request['presence_penalty'], $request['frequency_penalty']]);
+        self::assertArrayNotHasKey('end_user', $request);
+        self::assertArrayNotHasKey('user', $request);
+    }
+
     public function testExplicitReasoningEffortIsForwarded(): void
     {
         $request = $this->buildChatOptions([

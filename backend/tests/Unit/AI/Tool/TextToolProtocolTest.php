@@ -158,10 +158,29 @@ final class TextToolProtocolTest extends TestCase
         yield 'an unknown tool' => ['<use_tool>{"name":"delete_everything","arguments":{}}</use_tool>', 'there is no tool "delete_everything"'];
         yield 'a name with markup' => ['<use_tool>{"name":"<b>x</b>\n","arguments":{}}</use_tool>', 'there is no tool "bxb"'];
         yield 'a missing argument' => ['<use_tool>{"name":"search_files","arguments":{}}</use_tool>', 'the argument "query" is missing'];
-        yield 'a wrong type' => ['<use_tool>{"name":"search_files","arguments":{"query":7}}</use_tool>', 'wrong type or value'];
+        yield 'a wrong type' => ['<use_tool>{"name":"search_files","arguments":{"query":7}}</use_tool>', 'in the call of "search_files", the argument "query" must be of type string'];
+        yield 'a placeholder for a result' => ['<use_tool>{"name":"read_file","arguments":{"id":"${search_files.id}"}}</use_tool>', 'holds a placeholder for a result you do not have yet'];
         yield 'an argument the tool does not have' => ['<use_tool>{"name":"search_files","arguments":{"query":"a","path":"/etc"}}</use_tool>', 'no argument "path"'];
         yield 'arguments that are text' => ['<use_tool>{"name":"search_files","arguments":"oak"}</use_tool>', 'not an object'];
-        yield 'one good block and one bad' => ['<use_tool>{"name":"read_file","arguments":{"id":"f7"}}</use_tool><use_tool>{oops</use_tool>', 'not valid JSON'];
+    }
+
+    public function testTheCallsBeforeABlockThatCannotBeReadStillRun(): void
+    {
+        $read = TextToolProtocol::read('<use_tool>{"name":"read_file","arguments":{"id":"f7"}}</use_tool><use_tool>{oops</use_tool><use_tool>{"name":"read_file","arguments":{"id":"f8"}}</use_tool>', self::TOOLS);
+
+        self::assertSame(['read_file', TextToolProtocol::REJECTED], array_map(static fn (array $c): string => $c['function']['name'], $read['calls']));
+        $args = json_decode($read['calls'][1]['function']['arguments'], true);
+        self::assertSame(1, $args['after']);
+        self::assertStringStartsWith('One of your tool calls and any call after it were not run: the block is not valid JSON.', TextToolProtocol::rule($args));
+    }
+
+    public function testANumberWrittenAsTextIsReadAsTheNumber(): void
+    {
+        $tools = [['type' => 'function', 'function' => ['name' => 'edit', 'parameters' => ['type' => 'object', 'properties' => ['file_id' => ['type' => 'integer'], 'file_ids' => ['type' => 'array', 'items' => ['type' => 'integer']]], 'required' => ['file_id'], 'additionalProperties' => false]]]];
+
+        $read = TextToolProtocol::read('<use_tool>{"name":"edit","arguments":{"file_id":"112","file_ids":["113", 114]}}</use_tool>', $tools);
+
+        self::assertSame('{"file_id":112,"file_ids":[113,114]}', $read['calls'][0]['function']['arguments']);
     }
 
     #[DataProvider('unreadable')]

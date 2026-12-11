@@ -719,7 +719,10 @@ in **Settings → Inbound Channels → Dropbox**; no restart is required.
 **Dropbox app** — create a *Scoped access* / *Full Dropbox* app at
 [dropbox.com/developers/apps](https://www.dropbox.com/developers/apps), enable
 the permissions `account_info.read` and `files.content.write`, and register
-the redirect URI above. The consent flow requests
+the redirect URI above. Switch on *Allow public clients (Implicit Grant &
+PKCE)* in the app's OAuth 2 settings: the connect flow sends a PKCE
+challenge with the app secret, and Dropbox answers `PKCE disallowed for
+this app` while that option is off. The consent flow requests
 `token_access_type=offline` — without it Dropbox issues no refresh token and
 every scheduled run stops working after four hours.
 
@@ -1104,7 +1107,8 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM`, `STRIPE_PRICE_BUSINESS` | *empty* | The Stripe price id of each plan. A paid subscription is mapped to its plan by this id |
 | `STRIPE_PAYMENT_METHODS` | see `backend/.env.example` | Payment methods offered in Checkout, comma-separated |
 | `STRIPE_AUTOMATIC_TAX` | `false` | Stripe Tax calculates VAT in Checkout |
-| `COST_BUDGET_GATE_ENABLED` | `false` | With billing on: a new chat turn is refused once the plan's usage budget is used up |
+| `CONFIG_SYSTEM_FLAGS_COST_BUDGET_GATE_ENABLED` | *unset* | With billing on: a new chat turn is refused once the plan's usage budget is used up. Stored as `SYSTEM_FLAGS.COST_BUDGET_GATE_ENABLED` (Admin → Configuration → Authentication); `app:seed` stores it as on where no value is stored yet. This variable wins over the stored value, so set it to `false` to keep the gate off from an env file |
+| `COST_BUDGET_GATE_ENABLED` | `false` | The older name of the same switch. It decides only while no value is stored: a stored value replaces it, and the variable above wins over both |
 | `BILLING_PAY_FIRST` | *unset* | A person without an account pays first and gets the account afterwards. Unset: the stored setting `BILLING.PAY_FIRST` decides, and that is off by default |
 | `IAP_PRODUCT_PRO`, `IAP_PRODUCT_TEAM`, `IAP_PRODUCT_BUSINESS` | *empty* | App-store product ids. Empty keeps in-app purchase off |
 | `IAP_STORE_PRICE_PRO`, `IAP_STORE_PRICE_TEAM`, `IAP_STORE_PRICE_BUSINESS`, `IAP_PRICE_MARKUP_PERCENT` | see `backend/.env.example` | The price the mobile app shows before the store answers |
