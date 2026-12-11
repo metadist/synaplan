@@ -232,9 +232,8 @@ export const selectors = {
     katexError: '.katex-error',
     /** Audio player section rendered for an `audio` message part (TTS / voice reply / uploads) */
     messageAudio: '[data-testid="section-message-audio"]',
-    // The "Again with… ▾" control is a single button that opens the model
-    // dropdown; picking a model re-runs the prompt. (Previously a split button +
-    // separate toggle — now unified, so both aliases point to the same element.)
+    // "Again with…" is one icon button that opens the model dropdown; picking
+    // a model re-runs the prompt. Both aliases point to the same element.
     againBtn: '[data-testid="btn-message-again"]',
     againDropdown: '[data-testid="btn-message-again"]',
     againDropdownPanel: '[data-testid="dropdown-again-models"]',

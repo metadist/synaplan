@@ -1,8 +1,8 @@
 <template>
   <div
     :class="[
-      'flex gap-0 md:gap-4 p-3 md:p-4 text-[16px] leading-6',
-      role === 'user' ? 'justify-end' : '',
+      'flex gap-0 p-3 md:p-4 text-[16px] leading-6',
+      role === 'user' ? 'justify-end md:gap-4' : 'md:gap-1',
       isSuperseded && 'opacity-50',
       modelDropdownOpen && 'relative z-20',
     ]"
@@ -49,13 +49,14 @@
         @preview="openPreview"
       />
 
-      <!-- Single bubble with content + footer. A file-only user send has
-           nothing left in here, so the bubble stays unmounted. -->
+      <!-- Message content + footer. A user message keeps its bubble around
+           the content only, with the footer underneath it. A file-only user
+           send has nothing left in here, so it stays unmounted. -->
       <div
         v-if="role !== 'user' || showUserBubble"
         :class="[
           'flex flex-col relative group/bubble min-w-0 max-w-full',
-          role === 'user' ? 'bubble-user' : 'bubble-ai',
+          role === 'user' ? 'items-end' : 'bubble-ai',
         ]"
         :data-testid="role === 'user' ? 'user-message-bubble' : 'assistant-message-bubble'"
       >
@@ -67,38 +68,6 @@
           class="sr-only"
           aria-hidden="true"
         />
-        <!--
-          Copy button (assistant only).
-          Phase 3f: pre-rendered with `opacity: 0` while streaming so the
-          flip from streaming → done is a CSS transition rather than a
-          mount/unmount. That removes the layout pop where the bubble
-          briefly shifts when the button materialises.
-          `pointer-events-none` while hidden keeps the streaming bubble
-          fully click-through-able.
-          It stays mounted for the whole stream for that reason, and only drops
-          out once a finished turn turns out to have nothing to copy — otherwise
-          the icon floats alone in an empty bubble, which is most obvious on
-          touch layouts where it never fades out.
-        -->
-        <button
-          v-if="role === 'assistant' && (isStreaming || copyableText)"
-          type="button"
-          :class="[
-            'absolute top-2 right-2 z-10 p-1.5 rounded-xl txt-secondary bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 hover:txt-primary',
-            'transition-opacity duration-200',
-            isStreaming
-              ? 'opacity-0 pointer-events-none'
-              : 'pointer-fine:opacity-0 pointer-fine:group-hover/bubble:opacity-100',
-          ]"
-          :aria-hidden="isStreaming ? 'true' : undefined"
-          :tabindex="isStreaming ? -1 : 0"
-          :aria-label="t('chatMessage.copy')"
-          data-testid="btn-message-copy"
-          @click="copyMessageText"
-        >
-          <CheckIcon v-if="copied" class="w-4 h-4 text-green-500" />
-          <ClipboardDocumentIcon v-else class="w-4 h-4" />
-        </button>
 
         <!--
           Fallback loading indicator (issue #902).
@@ -211,7 +180,10 @@
 
         <!-- Bubble content (only non-thinking parts) -->
         <div
-          class="px-4 py-3 overflow-x-auto overflow-y-visible space-y-3 scroll-thin"
+          :class="[
+            'px-4 py-3 overflow-x-auto overflow-y-visible space-y-3 scroll-thin',
+            role === 'user' && 'bubble-user max-w-full',
+          ]"
           data-quotable
           :data-message-id="backendMessageId"
           :data-message-role="role"
@@ -635,236 +607,357 @@
           </div>
         </div>
 
-        <!-- Footer with separator line and responsive layout -->
+        <!-- Footer, outside any bubble. The time always shows; every other
+             control fades in while the message is hovered or holds keyboard
+             focus, and stays visible on touch, where there is no hover. -->
         <div
           :class="[
-            'px-3 md:px-4 py-2 border-t md:min-h-[46px] flex items-center justify-between gap-2',
-            role === 'user'
-              ? 'border-white/20'
-              : 'border-light-border/30 dark:border-dark-border/20',
+            'flex items-center gap-2 min-h-9 flex-wrap',
+            role === 'user' ? 'px-1 justify-end' : 'px-4',
           ]"
+          data-testid="message-footer"
         >
-          <!-- Left: Timestamp + Info icon -->
-          <div class="flex items-center gap-1.5 min-w-0">
+          <!-- A user message puts the time on the far right, its icons left of it. -->
+          <div :class="['flex items-center gap-1.5 min-w-0', role === 'user' && 'order-last']">
             <span
               :class="[
-                'text-xs flex-shrink-0 whitespace-nowrap',
-                role === 'user' ? 'text-white/80' : 'txt-secondary',
+                'text-xs flex-shrink-0 whitespace-nowrap txt-secondary',
+                role === 'user' ? 'ml-1' : 'mr-1',
               ]"
+              data-testid="message-time"
             >
               {{ formattedTime }}
             </span>
 
-            <!-- Info popover trigger (assistant only, when metadata or per-reply
-                 usage is available). On touch devices the token/cost badge is
-                 hidden inline to avoid colliding with the footer actions, so the
-                 usage lives inside this popover instead.
-                 Mobile: same `.pill` chip look as the message action buttons
-                 (e.g. "Not correct"), icon-only. Desktop keeps the original
-                 compact circular icon button — `.pill` is an unlayered class
-                 that would beat `md:` Tailwind variants for the same
-                 properties, so we branch the whole class list instead. -->
-            <div v-if="role === 'assistant' && hasInfoPopover && !isProcessing" class="relative">
+            <div
+              v-if="role === 'assistant'"
+              :class="['flex items-center gap-0.5', footerRevealClass]"
+              data-testid="message-actions"
+            >
+              <!-- Mounted but invisible while streaming, so the row does not
+                   jump when the reply finishes; dropped once a finished turn
+                   has nothing to copy. -->
               <button
-                ref="infoButtonRef"
+                v-if="isStreaming || copyableText"
                 type="button"
-                :class="
-                  isMobileViewport
-                    ? 'pill'
-                    : 'inline-flex items-center justify-center w-6 h-6 rounded-full text-xs transition-colors bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 txt-tertiary hover:txt-primary'
-                "
-                :aria-label="t('chatMessage.messageDetails')"
-                data-testid="btn-message-info"
-                @click.stop="infoPopoverOpen = !infoPopoverOpen"
+                :class="[iconButtonClass, isStreaming && 'invisible']"
+                :aria-hidden="isStreaming ? 'true' : undefined"
+                :tabindex="isStreaming ? -1 : 0"
+                :aria-label="t('chatMessage.copy')"
+                :title="t('chatMessage.copy')"
+                data-testid="btn-message-copy"
+                @click="copyMessageText"
               >
-                <Icon icon="mdi:lightbulb-outline" class="w-3.5 h-3.5" />
+                <CheckIcon
+                  v-if="copied"
+                  class="w-4 h-4 stroke-2 text-green-600 dark:text-green-400"
+                />
+                <ClipboardDocumentIcon v-else class="w-4 h-4 stroke-2" aria-hidden="true" />
               </button>
 
-              <Transition
-                enter-active-class="transition ease-out duration-150"
-                enter-from-class="transform opacity-0 scale-95 -translate-y-1"
-                enter-to-class="transform opacity-100 scale-100 translate-y-0"
-                leave-active-class="transition ease-in duration-100"
-                leave-from-class="transform opacity-100 scale-100 translate-y-0"
-                leave-to-class="transform opacity-0 scale-95 -translate-y-1"
-              >
-                <div
-                  v-if="infoPopoverOpen"
-                  v-click-outside="closeInfoPopover"
-                  class="absolute bottom-full left-0 mb-2 min-w-[16rem] max-w-[20rem] surface-elevated shadow-xl z-[100] overflow-hidden"
-                  data-testid="popover-message-info"
-                  @keydown.escape="closeInfoPopover"
-                >
-                  <div class="px-4 py-3 space-y-2.5">
-                    <!-- Topic -->
-                    <div v-if="topic" class="flex items-center justify-between gap-2">
-                      <span class="text-xs txt-tertiary">{{ t('chatMessage.infoTopic') }}</span>
-                      <router-link
-                        :to="`/ai/models?tab=topics&topic=${topic}`"
-                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 transition-colors"
-                        @click="closeInfoPopover"
-                      >
-                        <Icon icon="mdi:tag" class="w-3 h-3" />
-                        <span class="uppercase">{{ topic }}</span>
-                      </router-link>
-                    </div>
+              <template v-if="!isStreaming">
+                <ResearchReplyActions
+                  v-if="!isGuestMode"
+                  :message-id="backendMessageId"
+                  :run-id="researchRunId"
+                  :effort="effort"
+                  :effort-notice="effortNotice"
+                  @look-deeper="emit('look-deeper')"
+                />
+                <template v-if="backendMessageId">
+                  <MessageFeedbackActions
+                    :show-false-positive="isFeedbackServiceAvailable"
+                    :show-report="!isGuestMode"
+                    :false-positive-disabled="isSuperseded || isGuestMode"
+                    :guest="isGuestMode"
+                    @false-positive="!isGuestMode && handleFalsePositive()"
+                    @report="handleReport"
+                  />
 
-                    <!-- Live model that spoke this reply. When it asked Synaplan,
-                         the Synaplan model is the AI Model row below. -->
-                    <div
-                      v-if="aiModels?.voice && isKnownModelName(aiModels.voice.model)"
-                      class="flex items-center justify-between gap-2"
-                      data-testid="info-live-model"
+                  <!-- Multitask (DAG) turn: a single model pick can't represent
+                       the whole plan, so one plain "Again" re-runs the full
+                       pipeline (re-classify + re-plan). -->
+                  <button
+                    v-if="isMultitaskTurn && canRewrite !== false"
+                    type="button"
+                    :disabled="isSuperseded || isGuestMode"
+                    :class="[
+                      iconButtonClass,
+                      'relative disabled:opacity-50 disabled:cursor-not-allowed',
+                    ]"
+                    :aria-label="$t('chatMessage.again')"
+                    :title="$t('chatMessage.again')"
+                    data-testid="btn-message-again"
+                    @click.stop="!isGuestMode && handleSimpleAgain()"
+                  >
+                    <ArrowPathIcon class="w-4 h-4 stroke-2" aria-hidden="true" />
+                    <LockClosedIcon
+                      v-if="isGuestMode"
+                      class="w-3 h-3 text-amber-600 dark:text-amber-400 absolute -top-0.5 -right-0.5"
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  <!-- "Again with…": picking a model re-runs the prompt (see
+                       selectModel). -->
+                  <div v-else-if="canRewrite !== false" class="relative">
+                    <button
+                      type="button"
+                      :disabled="isSuperseded || isGuestMode || !hasModels"
+                      :class="[
+                        iconButtonClass,
+                        'relative disabled:opacity-50 disabled:cursor-not-allowed',
+                      ]"
+                      :aria-label="$t('chatMessage.regenerateWith')"
+                      :title="`${$t('chatMessage.againWith')}…`"
+                      :aria-expanded="modelDropdownOpen"
+                      aria-haspopup="menu"
+                      data-testid="btn-message-again"
+                      @click.stop="!isGuestMode && toggleModelDropdown()"
+                      @keydown.escape="closeModelDropdown"
                     >
-                      <span class="text-xs txt-tertiary">{{ t('chatMessage.infoLiveModel') }}</span>
-                      <button
-                        type="button"
-                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl text-xs font-medium bg-teal-500/10 hover:bg-teal-500/20 text-teal-700 dark:text-teal-300 transition-colors cursor-pointer"
-                        @click="handleInfoModelClick('voice')"
-                      >
-                        <Icon icon="mdi:microphone" class="w-3.5 h-3.5" />
-                        <span class="font-semibold truncate max-w-[10rem]">{{
-                          shortenModel(aiModels.voice.model)
-                        }}</span>
-                      </button>
-                    </div>
+                      <ArrowPathIcon class="w-4 h-4 stroke-2" aria-hidden="true" />
+                      <LockClosedIcon
+                        v-if="isGuestMode"
+                        class="w-3 h-3 text-amber-600 dark:text-amber-400 absolute -top-0.5 -right-0.5"
+                        aria-hidden="true"
+                      />
+                    </button>
 
-                    <!-- AI Model (the model actually used for this response,
+                    <Transition
+                      enter-active-class="transition ease-out duration-100"
+                      enter-from-class="transform opacity-0 scale-95"
+                      enter-to-class="transform opacity-100 scale-100"
+                      leave-active-class="transition ease-in duration-75"
+                      leave-from-class="transform opacity-100 scale-100"
+                      leave-to-class="transform opacity-0 scale-95"
+                    >
+                      <div
+                        v-if="modelDropdownOpen && !isSuperseded"
+                        v-click-outside="closeModelDropdown"
+                        data-testid="dropdown-again-models"
+                        class="fixed sm:absolute bottom-[60px] sm:bottom-full right-2 sm:right-auto sm:left-0 sm:mb-2 w-[17rem] max-w-[calc(100vw-1rem)] dropdown-panel z-[100] max-h-[16rem] overflow-y-auto scroll-thin leading-tight"
+                        @keydown.escape="closeModelDropdown"
+                      >
+                        <AgainModelMenu
+                          :options="modelOptions"
+                          :selected="selectedModel"
+                          :peers="peerModelsForCost"
+                          @select="selectModel"
+                        />
+                      </div>
+                    </Transition>
+                  </div>
+                </template>
+              </template>
+
+              <!-- Message details: models, topic, tokens and cost. On touch the
+                 inline usage text is hidden, so the numbers live here too. -->
+              <div v-if="role === 'assistant' && hasInfoPopover && !isProcessing" class="relative">
+                <button
+                  ref="infoButtonRef"
+                  type="button"
+                  :class="iconButtonClass"
+                  :aria-label="t('chatMessage.messageDetails')"
+                  :title="t('chatMessage.messageDetails')"
+                  :aria-expanded="infoPopoverOpen"
+                  data-testid="btn-message-info"
+                  @click.stop="infoPopoverOpen = !infoPopoverOpen"
+                >
+                  <LightBulbIcon class="w-4 h-4 stroke-2" aria-hidden="true" />
+                </button>
+
+                <Transition
+                  enter-active-class="transition ease-out duration-150"
+                  enter-from-class="transform opacity-0 scale-95 -translate-y-1"
+                  enter-to-class="transform opacity-100 scale-100 translate-y-0"
+                  leave-active-class="transition ease-in duration-100"
+                  leave-from-class="transform opacity-100 scale-100 translate-y-0"
+                  leave-to-class="transform opacity-0 scale-95 -translate-y-1"
+                >
+                  <div
+                    v-if="infoPopoverOpen"
+                    v-click-outside="closeInfoPopover"
+                    class="absolute bottom-full left-0 mb-2 min-w-[16rem] max-w-[20rem] surface-elevated shadow-xl z-[100] overflow-hidden"
+                    data-testid="popover-message-info"
+                    @keydown.escape="closeInfoPopover"
+                  >
+                    <div class="px-4 py-3 space-y-2.5">
+                      <!-- Topic -->
+                      <div v-if="topic" class="flex items-center justify-between gap-2">
+                        <span class="text-xs txt-tertiary">{{ t('chatMessage.infoTopic') }}</span>
+                        <router-link
+                          :to="`/ai/models?tab=topics&topic=${topic}`"
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 transition-colors"
+                          @click="closeInfoPopover"
+                        >
+                          <Icon icon="mdi:tag" class="w-3 h-3" />
+                          <span class="uppercase">{{ topic }}</span>
+                        </router-link>
+                      </div>
+
+                      <!-- Live model that spoke this reply. When it asked Synaplan,
+                         the Synaplan model is the AI Model row below. -->
+                      <div
+                        v-if="aiModels?.voice && isKnownModelName(aiModels.voice.model)"
+                        class="flex items-center justify-between gap-2"
+                        data-testid="info-live-model"
+                      >
+                        <span class="text-xs txt-tertiary">{{
+                          t('chatMessage.infoLiveModel')
+                        }}</span>
+                        <button
+                          type="button"
+                          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl text-xs font-medium bg-teal-500/10 hover:bg-teal-500/20 text-teal-700 dark:text-teal-300 transition-colors cursor-pointer"
+                          @click="handleInfoModelClick('voice')"
+                        >
+                          <Icon icon="mdi:microphone" class="w-3.5 h-3.5" />
+                          <span class="font-semibold truncate max-w-[10rem]">{{
+                            shortenModel(aiModels.voice.model)
+                          }}</span>
+                        </button>
+                      </div>
+
+                      <!-- AI Model (the model actually used for this response,
                          after topic sorting/routing). Hidden when the backend
                          did not record a concrete model (e.g. "unknown") so
                          non-chat responses don't show a wrong/empty value. -->
-                    <div
-                      v-if="aiModels?.chat && isKnownModelName(aiModels.chat.model)"
-                      class="flex items-center justify-between gap-2"
-                    >
-                      <span class="text-xs txt-tertiary">{{ t('chatMessage.infoAiModel') }}</span>
-                      <button
-                        type="button"
-                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl text-xs font-medium bg-brand-alpha-light hover:bg-brand-alpha transition-colors cursor-pointer"
-                        @click="handleInfoModelClick('chat')"
+                      <div
+                        v-if="aiModels?.chat && isKnownModelName(aiModels.chat.model)"
+                        class="flex items-center justify-between gap-2"
                       >
-                        <Icon :icon="getModelTypeIcon" class="w-3.5 h-3.5" />
-                        <span class="font-semibold truncate max-w-[10rem]">{{
-                          shortenModel(aiModels.chat.model)
-                        }}</span>
-                      </button>
-                    </div>
+                        <span class="text-xs txt-tertiary">{{ t('chatMessage.infoAiModel') }}</span>
+                        <button
+                          type="button"
+                          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl text-xs font-medium bg-brand-alpha-light hover:bg-brand-alpha transition-colors cursor-pointer"
+                          @click="handleInfoModelClick('chat')"
+                        >
+                          <Icon :icon="getModelTypeIcon" class="w-3.5 h-3.5" />
+                          <span class="font-semibold truncate max-w-[10rem]">{{
+                            shortenModel(aiModels.chat.model)
+                          }}</span>
+                        </button>
+                      </div>
 
-                    <!-- Audio (TTS) Model -->
-                    <!-- Shown as a separate badge so the LLM that generated the
+                      <!-- Audio (TTS) Model -->
+                      <!-- Shown as a separate badge so the LLM that generated the
                          text and the TTS engine that voiced it are visually
                          distinguishable — see issue #583. -->
-                    <div
-                      v-if="aiModels?.audio"
-                      class="flex items-center justify-between gap-2"
-                      data-testid="info-audio-model"
-                    >
-                      <span class="text-xs txt-tertiary">{{
-                        $t('chatMessage.infoAudioModel')
-                      }}</span>
-                      <button
-                        type="button"
-                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl text-xs font-medium bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 transition-colors cursor-pointer"
-                        @click="handleInfoModelClick('audio')"
+                      <div
+                        v-if="aiModels?.audio"
+                        class="flex items-center justify-between gap-2"
+                        data-testid="info-audio-model"
                       >
-                        <Icon icon="mdi:music" class="w-3.5 h-3.5" />
-                        <span class="font-semibold truncate max-w-[10rem]">{{
-                          shortenModel(aiModels.audio.model)
+                        <span class="text-xs txt-tertiary">{{
+                          $t('chatMessage.infoAudioModel')
                         }}</span>
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl text-xs font-medium bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 transition-colors cursor-pointer"
+                          @click="handleInfoModelClick('audio')"
+                        >
+                          <Icon icon="mdi:music" class="w-3.5 h-3.5" />
+                          <span class="font-semibold truncate max-w-[10rem]">{{
+                            shortenModel(aiModels.audio.model)
+                          }}</span>
+                        </button>
+                      </div>
 
-                    <!-- Sorting Model -->
-                    <div v-if="aiModels?.sorting" class="flex items-center justify-between gap-2">
-                      <span class="text-xs txt-tertiary">{{ $t('config.aiModels.sorting') }}</span>
-                      <button
-                        type="button"
-                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl text-xs font-medium bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 transition-colors cursor-pointer"
-                        @click="handleInfoModelClick('sorting')"
-                      >
-                        <Icon icon="mdi:sort" class="w-3.5 h-3.5" />
-                        <span class="font-semibold truncate max-w-[10rem]">{{
-                          shortenModel(aiModels.sorting.model)
+                      <!-- Sorting Model -->
+                      <div v-if="aiModels?.sorting" class="flex items-center justify-between gap-2">
+                        <span class="text-xs txt-tertiary">{{
+                          $t('config.aiModels.sorting')
                         }}</span>
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl text-xs font-medium bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 transition-colors cursor-pointer"
+                          @click="handleInfoModelClick('sorting')"
+                        >
+                          <Icon icon="mdi:sort" class="w-3.5 h-3.5" />
+                          <span class="font-semibold truncate max-w-[10rem]">{{
+                            shortenModel(aiModels.sorting.model)
+                          }}</span>
+                        </button>
+                      </div>
 
-                    <!-- Legacy model/provider (when aiModels not available).
+                      <!-- Legacy model/provider (when aiModels not available).
                          Filters out channel-source tokens (WHATSAPP, EMAIL, …)
                          so the metadata bar is consistent across channels
                          instead of showing redundant labels — see #653. -->
-                    <template v-if="!aiModels && legacyModelLabel && legacyProviderLabel">
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs txt-tertiary">{{ t('chatMessage.infoModel') }}</span>
-                        <span class="text-xs font-medium txt-primary">{{ legacyModelLabel }}</span>
-                      </div>
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs txt-tertiary">{{
-                          t('chatMessage.infoProvider')
-                        }}</span>
-                        <span class="text-xs txt-secondary">{{ legacyProviderLabel }}</span>
-                      </div>
-                    </template>
+                      <template v-if="!aiModels && legacyModelLabel && legacyProviderLabel">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-xs txt-tertiary">{{ t('chatMessage.infoModel') }}</span>
+                          <span class="text-xs font-medium txt-primary">{{
+                            legacyModelLabel
+                          }}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-xs txt-tertiary">{{
+                            t('chatMessage.infoProvider')
+                          }}</span>
+                          <span class="text-xs txt-secondary">{{ legacyProviderLabel }}</span>
+                        </div>
+                      </template>
 
-                    <!-- Per-reply usage (tokens + cost). Rendered here so it is
+                      <!-- Per-reply usage (tokens + cost). Rendered here so it is
                          reachable on touch devices, where the inline badge is
                          hidden to keep the footer from colliding. -->
-                    <template v-if="usageExtraLines.length > 0">
-                      <div
-                        v-for="line in usageExtraLines"
-                        :key="line"
-                        class="flex items-center justify-between gap-2"
-                        data-testid="info-usage-step"
+                      <template v-if="usageExtraLines.length > 0">
+                        <div
+                          v-for="line in usageExtraLines"
+                          :key="line"
+                          class="flex items-center justify-between gap-2"
+                          data-testid="info-usage-step"
+                        >
+                          <span class="text-xs txt-secondary">{{ line }}</span>
+                        </div>
+                      </template>
+                      <template v-if="usageBadge">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-xs txt-tertiary">{{
+                            t('chatMessage.infoTokens')
+                          }}</span>
+                          <span class="text-xs font-medium txt-primary tabular-nums">{{
+                            usageBadge.tokens
+                          }}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-xs txt-tertiary">{{ t('chatMessage.infoCost') }}</span>
+                          <span class="text-xs font-medium txt-primary tabular-nums">{{
+                            usageBadge.cost
+                          }}</span>
+                        </div>
+                      </template>
+                      <button
+                        v-if="canSeeWhatWasSent"
+                        type="button"
+                        class="btn-secondary mt-1 w-full px-4 py-2.5 text-sm font-medium"
+                        data-testid="btn-what-was-sent"
+                        @click="openWhatWasSent"
                       >
-                        <span class="text-xs txt-secondary">{{ line }}</span>
-                      </div>
-                    </template>
-                    <template v-if="usageBadge">
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs txt-tertiary">{{ t('chatMessage.infoTokens') }}</span>
-                        <span class="text-xs font-medium txt-primary tabular-nums">{{
-                          usageBadge.tokens
-                        }}</span>
-                      </div>
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs txt-tertiary">{{ t('chatMessage.infoCost') }}</span>
-                        <span class="text-xs font-medium txt-primary tabular-nums">{{
-                          usageBadge.cost
-                        }}</span>
-                      </div>
-                    </template>
-                    <button
-                      v-if="canSeeWhatWasSent"
-                      type="button"
-                      class="btn-secondary mt-1 w-full px-4 py-2.5 text-sm font-medium"
-                      data-testid="btn-what-was-sent"
-                      @click="openWhatWasSent"
-                    >
-                      {{ t('chatMessage.whatWasSent') }}
-                    </button>
+                        {{ t('chatMessage.whatWasSent') }}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </Transition>
-              <WhatWasSentDialog
-                v-if="whatWasSentOpen"
-                :messages="providerMessages ?? null"
-                :truncated="providerMessagesTruncated === true"
-                @close="closeWhatWasSent"
-              />
-            </div>
+                </Transition>
+                <WhatWasSentDialog
+                  v-if="whatWasSentOpen"
+                  :messages="providerMessages ?? null"
+                  :truncated="providerMessagesTruncated === true"
+                  @close="closeWhatWasSent"
+                />
+              </div>
 
-            <!-- Usage taximeter: per-reply token/cost badge. Hover-revealed on
-                 fine pointers (matches the message hover pattern); hidden on
-                 touch/coarse pointers where it would collide with the footer
-                 actions — there the same numbers are available via the info
-                 popover above. Only when the display is active and usage exists. -->
-            <span
-              v-if="usageBadge"
-              class="text-xs txt-secondary whitespace-nowrap tabular-nums transition-opacity duration-200 pointer-coarse:hidden pointer-fine:opacity-0 pointer-fine:group-hover/bubble:opacity-100"
-              data-testid="message-usage-badge"
-            >
-              {{ usageBadge.tokens }} · {{ usageBadge.cost }}
-            </span>
+              <!-- Usage taximeter: per-reply tokens and cost. Hidden on touch,
+                   where the info popover carries the same numbers. -->
+              <span
+                v-if="usageBadge"
+                class="ml-1 text-xs txt-secondary whitespace-nowrap tabular-nums pointer-coarse:hidden"
+                data-testid="message-usage-badge"
+              >
+                {{ usageBadge.tokens }} · {{ usageBadge.cost }}
+              </span>
+            </div>
           </div>
 
           <div
@@ -872,17 +965,17 @@
               canRewrite !== false &&
               (role === 'assistant' ? versionList.length : editList.length) > 1
             "
-            class="flex items-center gap-1"
+            :class="['flex items-center gap-1', footerRevealClass]"
             data-testid="message-versions"
           >
             <button
               type="button"
-              class="icon-ghost inline-flex h-7 w-7 items-center justify-center rounded-lg"
+              class="icon-ghost inline-flex h-8 w-8 items-center justify-center"
               :aria-label="t('chatMessage.versionPrevious')"
               data-testid="btn-version-previous"
               @click="stepVersion(-1)"
             >
-              <ChevronLeftIcon class="h-4 w-4" />
+              <ChevronLeftIcon class="w-4 h-4 stroke-2" />
             </button>
             <span class="text-xs txt-secondary tabular-nums">
               {{
@@ -894,25 +987,29 @@
             </span>
             <button
               type="button"
-              class="icon-ghost inline-flex h-7 w-7 items-center justify-center rounded-lg"
+              class="icon-ghost inline-flex h-8 w-8 items-center justify-center"
               :aria-label="t('chatMessage.versionNext')"
               data-testid="btn-version-next"
               @click="stepVersion(1)"
             >
-              <ChevronRightIcon class="h-4 w-4" />
+              <ChevronRightIcon class="w-4 h-4 stroke-2" />
             </button>
           </div>
           <button
             v-if="artifacts.length > 0"
             type="button"
-            class="btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium"
+            :class="[
+              'btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium',
+              footerRevealClass,
+            ]"
             data-testid="btn-artifact-preview"
             @click="openArtifact = artifacts[0]"
           >
             <EyeIcon class="h-4 w-4" />
             {{ t('chatMessage.previewArtifact') }}
           </button>
-          <button
+          <!-- The reveal sits on a wrapper: .icon-ghost pins its own opacity. -->
+          <div
             v-if="
               role === 'user' &&
               backendMessageId &&
@@ -920,124 +1017,25 @@
               canRewrite !== false &&
               !isGuestMode
             "
-            type="button"
-            class="btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium"
-            data-testid="btn-message-edit"
-            @click="startEdit"
+            :class="['flex', footerRevealClass]"
           >
-            <PencilIcon class="h-4 w-4" />
-            {{ t('chatMessage.edit') }}
-          </button>
-
-          <!-- Right: Actions (assistant only, hidden during streaming) -->
-          <div
-            v-if="role === 'assistant' && !isStreaming"
-            class="flex items-center gap-2 flex-shrink-0"
-          >
-            <ResearchReplyActions
-              v-if="!isGuestMode"
-              :message-id="backendMessageId"
-              :run-id="researchRunId"
-              :effort="effort"
-              :effort-notice="effortNotice"
-              @look-deeper="emit('look-deeper')"
-            />
-            <template v-if="backendMessageId">
-              <!-- Not correct and Report sit in one menu (Apple 1.2 still reaches Report). -->
-              <MessageMoreActions
-                :show-false-positive="isFeedbackServiceAvailable"
-                :show-report="!isGuestMode"
-                :false-positive-disabled="isSuperseded || isGuestMode"
-                :guest="isGuestMode"
-                @false-positive="!isGuestMode && handleFalsePositive()"
-                @report="handleReport"
-              />
-
-              <!-- Multitask (DAG) turn: a single model pick can't represent the
-                 whole plan, so offer one plain "Again" that re-runs the full
-                 pipeline (re-classify + re-plan). -->
-              <button
-                v-if="isMultitaskTurn && canRewrite !== false"
-                type="button"
-                :disabled="isSuperseded || isGuestMode"
-                :class="[
-                  'pill text-xs whitespace-nowrap relative',
-                  isSuperseded || isGuestMode ? 'opacity-50 cursor-not-allowed' : '',
-                ]"
-                :aria-label="$t('chatMessage.again')"
-                data-testid="btn-message-again"
-                @click.stop="!isGuestMode && handleSimpleAgain()"
-              >
-                <ArrowPathIcon class="w-4 h-4" />
-                <span class="font-medium">{{ $t('chatMessage.again') }}</span>
-                <Icon
-                  v-if="isGuestMode"
-                  icon="mdi:lock-outline"
-                  class="w-3 h-3 text-amber-500 absolute -top-1 -right-1"
-                />
-              </button>
-
-              <div v-else-if="canRewrite !== false" class="relative">
-                <!-- Single "Again with… ▾" control: opening the dropdown and
-                   picking a model re-runs the prompt (see selectModel). The old
-                   standalone "Again with <model>" button was merged into this to
-                   save horizontal space. -->
-                <button
-                  type="button"
-                  :disabled="isSuperseded || isGuestMode || !hasModels"
-                  :class="[
-                    'pill text-xs whitespace-nowrap relative',
-                    isSuperseded || isGuestMode || !hasModels
-                      ? 'opacity-50 cursor-not-allowed'
-                      : '',
-                  ]"
-                  :aria-label="$t('chatMessage.regenerateWith')"
-                  data-testid="btn-message-again"
-                  @click.stop="!isGuestMode && toggleModelDropdown()"
-                  @keydown.escape="closeModelDropdown"
-                >
-                  <ArrowPathIcon class="w-4 h-4" />
-                  <span class="font-medium">{{ $t('chatMessage.againWith') }}…</span>
-                  <ChevronDownIcon class="w-4 h-4" />
-                  <Icon
-                    v-if="isGuestMode"
-                    icon="mdi:lock-outline"
-                    class="w-3 h-3 text-amber-500 absolute -top-1 -right-1"
-                  />
-                </button>
-
-                <Transition
-                  enter-active-class="transition ease-out duration-100"
-                  enter-from-class="transform opacity-0 scale-95"
-                  enter-to-class="transform opacity-100 scale-100"
-                  leave-active-class="transition ease-in duration-75"
-                  leave-from-class="transform opacity-100 scale-100"
-                  leave-to-class="transform opacity-0 scale-95"
-                >
-                  <div
-                    v-if="modelDropdownOpen && !isSuperseded"
-                    v-click-outside="closeModelDropdown"
-                    data-testid="dropdown-again-models"
-                    class="fixed sm:absolute bottom-[60px] sm:bottom-full right-2 sm:right-0 sm:mb-2 w-[17rem] max-w-[calc(100vw-1rem)] dropdown-panel z-[100] max-h-[16rem] overflow-y-auto scroll-thin leading-tight"
-                    @keydown.escape="closeModelDropdown"
-                  >
-                    <AgainModelMenu
-                      :options="modelOptions"
-                      :selected="selectedModel"
-                      :peers="peerModelsForCost"
-                      @select="selectModel"
-                    />
-                  </div>
-                </Transition>
-              </div>
-            </template>
+            <button
+              type="button"
+              :class="iconButtonClass"
+              :aria-label="t('chatMessage.edit')"
+              :title="t('chatMessage.edit')"
+              data-testid="btn-message-edit"
+              @click="startEdit"
+            >
+              <PencilIcon class="w-4 h-4 stroke-2" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
         <!-- Rate Limit Error Banner for User Messages -->
         <div
           v-if="role === 'user' && status === 'rate_limited'"
-          class="mt-2 surface-card border border-amber-500/30 rounded-xl p-4 fade-in"
+          class="self-stretch mt-2 surface-card border border-amber-500/30 rounded-xl p-4 fade-in"
         >
           <div class="flex items-start gap-3">
             <div
@@ -1117,13 +1115,14 @@ import { useI18n } from 'vue-i18n'
 import {
   UserIcon,
   ArrowPathIcon,
-  ChevronDownIcon,
   ClipboardDocumentIcon,
   CheckIcon,
   PencilIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   EyeIcon,
+  LightBulbIcon,
+  LockClosedIcon,
 } from '@heroicons/vue/24/outline'
 import { Icon } from '@iconify/vue'
 import { useModelSelection, type ModelOption } from '@/composables/useModelSelection'
@@ -1152,7 +1151,7 @@ import { stripStoredAdminDiagnostics } from '@/utils/storedAdminDiagnostics'
 import MessagePart from './MessagePart.vue'
 import KnowledgeSources from '@/components/chat/KnowledgeSources.vue'
 import ResearchReplyActions from '@/components/research/ResearchReplyActions.vue'
-import MessageMoreActions from '@/components/chat/MessageMoreActions.vue'
+import MessageFeedbackActions from '@/components/chat/MessageFeedbackActions.vue'
 import ResearchTurn from '@/components/research/ResearchTurn.vue'
 import { useResearchTurn } from '@/composables/useResearchTurn'
 import WhatWasSentDialog from '@/components/chat/WhatWasSentDialog.vue'
@@ -1883,6 +1882,18 @@ const emit = defineEmits<{
 const router = useRouter()
 const modelDropdownOpen = ref(false)
 const infoPopoverOpen = ref(false)
+
+// Footer icon controls: the icon alone, a tint only on hover and focus.
+const iconButtonClass = 'icon-ghost inline-flex h-8 w-8 items-center justify-center'
+
+// A message's footer controls fade in on hover or keyboard focus (fine
+// pointers only; touch keeps them visible). An open popover or model menu
+// pins them so its trigger does not vanish under it.
+const footerRevealClass = computed(() =>
+  infoPopoverOpen.value || modelDropdownOpen.value
+    ? ''
+    : 'transition-opacity duration-200 pointer-fine:opacity-0 pointer-fine:group-hover/bubble:opacity-100 pointer-fine:group-focus-within/bubble:opacity-100'
+)
 const whatWasSentOpen = ref(false)
 const infoButtonRef = ref<HTMLButtonElement | null>(null)
 const editing = ref(false)
@@ -2281,21 +2292,13 @@ const handleThumbnailError = (event: Event) => {
   }
 }
 
-// Same breakpoint as ChatInput's isMobile (innerWidth < 768). Drives the
-// info/lightbulb trigger's mobile-only pill styling below.
-const mobileMq = window.matchMedia('(max-width: 767px)')
-const isMobileViewport = ref(mobileMq.matches)
-const onMobileMqChange = (e: MediaQueryListEvent) => (isMobileViewport.value = e.matches)
-
 // Add event listener for reference clicks
 onMounted(() => {
   document.addEventListener('click', handleReferenceClick)
-  mobileMq.addEventListener('change', onMobileMqChange)
 })
 
 onUnmounted(() => {
   document.removeEventListener('click', handleReferenceClick)
-  mobileMq.removeEventListener('change', onMobileMqChange)
   window.removeEventListener('keydown', onInfoEscape)
   clearLongRunningTimer()
 })
