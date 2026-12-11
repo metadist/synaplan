@@ -508,7 +508,7 @@ final class UsageHookTest extends TestCase
         $result = $loop->complete(
             $user,
             [['role' => 'user', 'content' => 'Search twice']],
-            ['provider' => 'openai', 'model' => 'gpt-4o', 'model_id' => 12],
+            ['provider' => 'openai', 'model' => 'gpt-4o', 'model_id' => 12, OpenAiGatewayToolLoop::SERVER_TOOLS => OpenAiGatewayToolCatalog::SERVER_TOOLS],
         );
 
         LegacyUsageWriter::record($limits, $user, 'MESSAGES', FacadeMeteredChat::messages($result, 'OPENAI_API', 'Search twice', (string) ($result['content'] ?? ''), [

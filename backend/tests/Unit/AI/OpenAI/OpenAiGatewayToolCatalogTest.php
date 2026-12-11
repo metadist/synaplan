@@ -21,7 +21,7 @@ final class OpenAiGatewayToolCatalogTest extends TestCase
             mcpEnabled: false,
             searchAvailable: true,
             searchMode: MessagesGatewayConfig::WEB_SEARCH_AUTO,
-        )->build($this->user(), []);
+        )->build($this->user(), [], OpenAiGatewayToolCatalog::SERVER_TOOLS);
 
         self::assertSame('web_search', $snapshot['tools'][0]['function']['name']);
         self::assertArrayHasKey('web_search', $snapshot['dispatch']);
@@ -33,7 +33,7 @@ final class OpenAiGatewayToolCatalogTest extends TestCase
             mcpEnabled: false,
             searchAvailable: true,
             searchMode: MessagesGatewayConfig::WEB_SEARCH_OFF,
-        )->build($this->user(), []);
+        )->build($this->user(), [], OpenAiGatewayToolCatalog::SERVER_TOOLS);
 
         self::assertSame([], $snapshot['tools']);
     }
@@ -44,7 +44,7 @@ final class OpenAiGatewayToolCatalogTest extends TestCase
             mcpEnabled: false,
             searchAvailable: false,
             searchMode: MessagesGatewayConfig::WEB_SEARCH_AUTO,
-        )->build($this->user(), []);
+        )->build($this->user(), [], OpenAiGatewayToolCatalog::SERVER_TOOLS);
 
         self::assertSame([], $snapshot['tools']);
     }
@@ -59,7 +59,7 @@ final class OpenAiGatewayToolCatalogTest extends TestCase
             mcpEnabled: false,
             searchAvailable: true,
             searchMode: MessagesGatewayConfig::WEB_SEARCH_AUTO,
-        )->build($this->user(), $client);
+        )->build($this->user(), $client, OpenAiGatewayToolCatalog::SERVER_TOOLS);
 
         self::assertSame([], $snapshot['tools']);
         self::assertArrayNotHasKey('web_search', $snapshot['dispatch']);
@@ -94,9 +94,46 @@ final class OpenAiGatewayToolCatalogTest extends TestCase
         $snapshot = $catalog->build($this->user(), [[
             'type' => 'function',
             'function' => ['name' => 'get_weather'],
-        ]]);
+        ]], [OpenAiGatewayToolCatalog::MCP]);
 
         self::assertSame('mcp__1__rag_search', $snapshot['tools'][0]['function']['name']);
+    }
+
+    public function testNothingIsDeclaredWithoutAnOptIn(): void
+    {
+        $adapter = $this->createMock(McpToolCatalogAdapter::class);
+        $adapter->expects(self::never())->method('toAnthropicTools');
+        $mcpConfig = $this->createMock(McpClientConfig::class);
+        $mcpConfig->method('isClientEnabled')->willReturn(true);
+        $search = $this->createMock(WebSearchTool::class);
+        $search->method('isAvailable')->willReturn(true);
+        $gw = $this->createMock(MessagesGatewayConfig::class);
+        $gw->method('webSearchMode')->willReturn(MessagesGatewayConfig::WEB_SEARCH_AUTO);
+
+        $snapshot = (new OpenAiGatewayToolCatalog($adapter, $mcpConfig, $search, $gw))->build($this->user(), [], []);
+
+        self::assertSame(['tools' => [], 'dispatch' => []], $snapshot);
+    }
+
+    public function testOnlyTheNamedToolIsDeclared(): void
+    {
+        $adapter = $this->createMock(McpToolCatalogAdapter::class);
+        $adapter->expects(self::never())->method('toAnthropicTools');
+        $mcpConfig = $this->createMock(McpClientConfig::class);
+        $mcpConfig->method('isClientEnabled')->willReturn(true);
+        $search = $this->createMock(WebSearchTool::class);
+        $search->method('isAvailable')->willReturn(true);
+        $search->method('declaration')->willReturn((new WebSearchTool(
+            $this->createStub(\App\Plug\WebSearch\WebSearchGateway::class),
+            new \Psr\Log\NullLogger(),
+        ))->declaration());
+        $gw = $this->createMock(MessagesGatewayConfig::class);
+        $gw->method('webSearchMode')->willReturn(MessagesGatewayConfig::WEB_SEARCH_AUTO);
+
+        $snapshot = (new OpenAiGatewayToolCatalog($adapter, $mcpConfig, $search, $gw))
+            ->build($this->user(), [], [OpenAiGatewayToolCatalog::WEB_SEARCH]);
+
+        self::assertSame(['web_search'], array_keys($snapshot['dispatch']));
     }
 
     public function testMcpSkippedWhenClientDisabled(): void
@@ -112,7 +149,7 @@ final class OpenAiGatewayToolCatalogTest extends TestCase
         $gw->method('webSearchMode')->willReturn(MessagesGatewayConfig::WEB_SEARCH_OFF);
 
         $catalog = new OpenAiGatewayToolCatalog($adapter, $mcpConfig, $search, $gw);
-        self::assertSame([], $catalog->build($this->user(), [])['tools']);
+        self::assertSame([], $catalog->build($this->user(), [], OpenAiGatewayToolCatalog::SERVER_TOOLS)['tools']);
     }
 
     private function catalog(bool $mcpEnabled, bool $searchAvailable, string $searchMode): OpenAiGatewayToolCatalog

@@ -152,4 +152,56 @@ final class OpenAiChatCompletionRequestTest extends TestCase
             'top_k' => 25,
         ], $parsed->providerToolOptions());
     }
+
+    public function testSynaplanToolsAreAbsentUnlessTheClientNamesThem(): void
+    {
+        $parsed = OpenAiChatCompletionRequest::fromBody(['messages' => [['role' => 'user', 'content' => 'hi']]]);
+
+        self::assertSame([], $parsed->flags->serverTools);
+        self::assertFalse($parsed->requestsTools());
+    }
+
+    public function testSynaplanToolsAreParsedOnceEach(): void
+    {
+        $parsed = OpenAiChatCompletionRequest::fromBody([
+            'messages' => [['role' => 'user', 'content' => 'hi']],
+            'synaplan_tools' => ['web_search', 'mcp', 'web_search'],
+        ]);
+
+        self::assertSame(['web_search', 'mcp'], $parsed->flags->serverTools);
+        self::assertTrue($parsed->requestsTools());
+    }
+
+    public function testSynaplanToolsWithToolChoiceNoneDoNotRequestTools(): void
+    {
+        $parsed = OpenAiChatCompletionRequest::fromBody([
+            'messages' => [['role' => 'user', 'content' => 'hi']],
+            'synaplan_tools' => ['web_search'],
+            'tool_choice' => 'none',
+        ]);
+
+        self::assertFalse($parsed->requestsTools());
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function invalidSynaplanTools(): iterable
+    {
+        yield 'unknown name' => [['shell']];
+        yield 'not a list' => ['web_search'];
+        yield 'keyed object' => [['a' => 'web_search']];
+        yield 'non-string entry' => [[1]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidSynaplanTools')]
+    public function testInvalidSynaplanToolsAreRejected(mixed $value): void
+    {
+        try {
+            OpenAiChatCompletionRequest::fromBody(['messages' => [['role' => 'user', 'content' => 'hi']], 'synaplan_tools' => $value]);
+            self::fail('Expected an invalid_synaplan_tools error.');
+        } catch (OpenAiChatCompletionRequestException $e) {
+            self::assertSame('invalid_synaplan_tools', $e->errorCode);
+        }
+    }
 }

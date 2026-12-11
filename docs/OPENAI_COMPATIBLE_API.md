@@ -3,7 +3,7 @@
 
 # OpenAI-Compatible API (`/v1`)
 
-> **In this guide:** How to use Synaplan as a drop-in OpenAI server (`/v1/chat/completions`, `/v1/models`, `/v1/audio/transcriptions`) from Python, TypeScript, curl, Cursor, or Continue—including client function-call passthrough, server-injected MCP/web-search tools, and multi-session streaming speech-to-text.
+> **In this guide:** How to use Synaplan as a drop-in OpenAI server (`/v1/chat/completions`, `/v1/models`, `/v1/audio/transcriptions`) from Python, TypeScript, curl, Cursor, or Continue—including client function-call passthrough, opt-in MCP/web-search/code tools, and multi-session streaming speech-to-text.
 
 Synaplan exposes an OpenAI-compatible API at `/v1/`. Any tool, SDK, or application that speaks the OpenAI protocol can use Synaplan as a drop-in replacement.
 
@@ -103,6 +103,7 @@ Creates a chat completion. Supports both streaming and non-streaming modes.
 | `stream` | boolean | No | If `true`, returns SSE stream. Default `false`. |
 | `tools` | array | No | OpenAI function declarations. Requires a model that advertises `synaplan:tool_use`. |
 | `tool_choice` | string or object | No | `auto`, `none`, `required`, or `{type:"function",function:{name}}`. |
+| `synaplan_tools` | array | No | Synaplan tools this call may use: `web_search`, `mcp`, `code_execution`. Absent means none. See [Server tools](#server-tools-opt-in). |
 | `parallel_tool_calls` | boolean | No | Forwarded to the upstream provider when supported. |
 | `stream_options.include_usage` | boolean | No | When streaming, emit a trailing usage chunk before `[DONE]`. |
 
@@ -193,39 +194,44 @@ Streaming uses the same OpenAI shape: first chunk `delta.role`, text as
 carries `id` / `type` / `function.name`, later chunks only `arguments`),
 then `finish_reason: "tool_calls"` and `[DONE]`.
 
-#### Server tools (MCP and web search)
+#### Server tools (opt-in)
 
-On models that advertise `synaplan:tool_use`, this endpoint also **injects
-and executes** Synaplan-owned tools. That is a deliberate policy difference
-from [`POST /v1/messages`](./ANTHROPIC_COMPATIBLE_API.md): the Anthropic
-gateway leaves MCP off until an admin enables `MESSAGES_GATEWAY.MCP_TOOLS_ENABLED`,
-and it only runs `web_search` when the client declared Anthropic's
-`web_search_*` server tool (or mode is `synaplan`). OpenAI SDK clients and
-Collabora never send that declaration and usually ship their own `tools[]`,
-so `/v1/chat/completions` would offer nothing if it reused those defaults.
+A call does what an OpenAI call does: Synaplan adds none of its own tools
+unless the request names them in `synaplan_tools`. The model must advertise
+`synaplan:tool_use`, otherwise the call fails with `tools_not_supported`. An
+unknown name fails with 400 `invalid_synaplan_tools`.
 
-| Tool | Injected when | Executed by |
-|------|----------------|-------------|
-| User MCP catalog (read-only) | `MCP_CLIENT_ENABLED` is on **and** the user has at least one connected MCP server | Synaplan (`McpClient`) |
+| Name | Declared when | Executed by |
+|------|---------------|-------------|
+| `mcp` | `MCP_CLIENT_ENABLED` is on **and** the user has at least one connected MCP server. Read-only tools only. | Synaplan (`McpClient`) |
 | `web_search` | A search provider is configured **and** `MESSAGES_GATEWAY.WEB_SEARCH_MODE` is not `off` | Synaplan (`WebSearchTool`) |
-| `web_fetch` | Not on this endpoint | — |
+| `code_execution` | Compute is on **and** the key holds `compute:run`. It counts as a write: with tool approvals on, each run waits for approval. | Synaplan sandbox ([COMPUTE.md](./COMPUTE.md)) |
 
-`POST /v1/chat/completions` does not run `web_fetch`, `knowledge_search` or `read_document`. Page reading and pinned-folder search for OpenAI-shaped and Gemini models live on `POST /v1/messages` (see [Web fetch](./ANTHROPIC_COMPATIBLE_API.md#web-fetch) and [Knowledge tools](./ANTHROPIC_COMPATIBLE_API.md#knowledge-tools)). Giving this chat-completions loop the same tools is a follow-up: it never sees Anthropic’s server-tool declaration, and its constructor cannot take another parameter.
+A tool that is named but not available (no MCP server, no search provider,
+no grant) is left out without an error. `POST /v1/chat/completions` does not
+run `web_fetch`, `knowledge_search` or `read_document`; those live on
+[`POST /v1/messages`](./ANTHROPIC_COMPATIBLE_API.md#web-fetch).
 
-Injection happens **alongside** client tools. If the client already declared
-the same function name, Synaplan skips its own declaration (the client owns
-that name). `tool_choice: "none"` disables inject and the loop.
+Synaplan's tools sit **alongside** client tools. If the client already
+declared the same function name, Synaplan skips its own declaration (the
+client owns that name). `tool_choice: "none"` turns them all off.
+
+A forced `tool_choice` (`required`, or a named function) holds for the first
+round only; later rounds use `auto`. So a forced `web_search` runs once and
+the model then answers: the response is the final text with
+`finish_reason: "stop"`, not a `tool_calls` stop.
 
 Intermediate MCP / search rounds are **not** streamed. The client sees either
 the final text (`finish_reason: "stop"`) or the **client-owned** `tool_calls`.
 
 ```bash
-# No client tools — still gets a search-backed answer when Brave is configured
+# Ask for a search-backed answer
 curl https://your-synaplan-instance.com/v1/chat/completions \
   -H "Authorization: Bearer sk-your-synaplan-api-key" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "gpt-4o",
+    "synaplan_tools": ["web_search"],
     "messages": [{"role": "user", "content": "What is the latest Synaplan release?"}]
   }'
 ```

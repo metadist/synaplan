@@ -420,6 +420,7 @@ class OpenAICompatibleControllerTest extends TestCase
         $request = Request::create('/v1/chat/completions', 'POST', [], [], [], [], (string) json_encode([
             'model' => 'qwen-3.8-27b',
             'messages' => [['role' => 'user', 'content' => 'Hello']],
+            'synaplan_tools' => ['web_search'],
             'tools' => [[
                 'type' => 'function',
                 'function' => [
@@ -436,7 +437,23 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->assertIsArray($capturedOptions);
         $this->assertSame('cerebras', $capturedOptions['provider']);
         $this->assertSame('qwen-3.8-27b', $capturedOptions['model']);
+        $this->assertSame(['web_search'], $capturedOptions[OpenAiGatewayToolLoop::SERVER_TOOLS]);
         $this->assertSame(383, $meteredModelId);
+    }
+
+    public function testToolsWithoutSynaplanToolsSkipTheServerToolLoop(): void
+    {
+        $this->allowChat();
+        $this->toolCallingGate->method('allows')->willReturn(true);
+        $this->toolLoop->expects($this->never())->method('complete');
+
+        $response = $this->controller->chatCompletions($this->completionRequest([
+            'model' => 'echo',
+            'messages' => [['role' => 'user', 'content' => 'Hello']],
+            'tools' => [['type' => 'function', 'function' => ['name' => 'get_weather']]],
+        ]), $this->createMockUser());
+
+        $this->assertSame(200, $response->getStatusCode());
     }
 
     public function testIncognitoCompletionDoesNotEnqueueSessionSummary(): void

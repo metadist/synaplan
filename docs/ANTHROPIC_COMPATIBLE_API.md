@@ -135,6 +135,9 @@ stop_reason: tool_use ────► Partition by tool name:
                               └─ Client-owned   → relay verbatim to the client (mixed turns always stay with client)
 ```
 
+`tool_choice: {"type": "none"}` keeps every Synaplan tool out of the call;
+only the client's own declarations reach the model.
+
 ### Web search
 
 `WEB_SEARCH_MODE` decides what happens to a `web_search_*` declaration. It needs no configuration to do something sensible:
