@@ -179,6 +179,8 @@ test('classifies native projects, forced update, and the update mechanism as sto
       'frontend/public/sw.js',
       'frontend/public/site.webmanifest',
       'frontend/src/services/otaUpdates.ts',
+      'frontend/src/services/OtaUpdates.ts',
+      'frontend/src/services/otaUpdates/index.ts',
       'frontend/src/registerServiceWorker.ts'
     ]
   }
@@ -212,6 +214,26 @@ const APPROVAL_REQUIRED = {
   ],
   'native surface of the web layer': [
     'frontend/native-contract.json'
+  ],
+  'files that talk to the native shell': [
+    'frontend/src/services/api/nativeRuntime.ts',
+    'frontend/src/services/api/nativeLiveVoice.ts',
+    'frontend/src/services/nativeLifecycle.ts',
+    'frontend/src/components/NativeAppVersions.vue',
+    'frontend/src/components/ForceUpdateScreen.vue'
+  ],
+  'purchase code under other names': [
+    'frontend/src/components/iap/BuyButton.vue',
+    'frontend/src/components/payment/Form.vue',
+    'frontend/src/components/paywall/Sheet.vue',
+    'frontend/src/components/stripe/Card.vue',
+    'frontend/src/services/purchase/index.ts',
+    'frontend/src/components/subscriptions/Plan.vue',
+    'frontend/src/services/api/checkoutApi.ts',
+    'frontend/src/components/settings/ProfileBillingSection.vue',
+    'frontend/src/router/payFirstRoutes.ts',
+    'frontend/src/services/oauth.ts',
+    'frontend/src/services/api/nativePasskey.ts'
   ],
   'sign-in transport': [
     'frontend/src/utils/pendingAuthRedirect.ts',
@@ -299,7 +321,7 @@ test('a rename is judged by both of its names', () => {
   )
 })
 
-test('sign-in screens, the session stores, and native helpers ship over the air', () => {
+test('sign-in screens and the session stores ship over the air', () => {
   const paths = [
     'frontend/src/components/auth/RegisterClosedPanel.vue',
     'frontend/src/components/auth/LoginEmailLink.vue',
@@ -307,10 +329,7 @@ test('sign-in screens, the session stores, and native helpers ship over the air'
     'frontend/src/stores/config.ts',
     'frontend/src/composables/useAuth.ts',
     'frontend/src/services/authService.ts',
-    'frontend/src/services/api/authApi.ts',
-    'frontend/src/services/api/nativeRuntime.ts',
-    'frontend/src/services/api/nativeLiveVoice.ts',
-    'frontend/src/services/nativeLifecycle.ts'
+    'frontend/src/services/api/authApi.ts'
   ]
 
   for (const path of paths) {
@@ -326,6 +345,28 @@ test('every approval-required pattern stays inside the web layer', () => {
   for (const pattern of policy.otaApprovalRequired.patterns) {
     assert.ok(pattern.startsWith('frontend/src/') || pattern === 'frontend/native-contract.json', pattern)
   }
+})
+
+test('admin subscription screens are not purchase code', () => {
+  const adminPaths = [
+    'frontend/src/components/admin/AdminSubscriptionsPanel.vue',
+    'frontend/src/services/api/adminSubscriptionsApi.ts'
+  ]
+  for (const path of adminPaths) {
+    const result = classifyFiles([entry(path, 'M')], policy)
+    assert.equal(result.classification, 'ota-candidate', path)
+    assert.equal(result.files[0].approval, undefined, path)
+  }
+  // The exemption names files, never a pattern, and renaming a guarded file
+  // onto an exempt name keeps the guard of the old name.
+  for (const path of policy.otaApprovalRequired.excludedPatterns) {
+    assert.doesNotMatch(path, /[*?[\]{}]/, path)
+  }
+  const renamed = classifyFiles(
+    [{ status: 'R100', path: adminPaths[0], previousPath: 'frontend/src/services/nativeIap.ts' }],
+    policy
+  )
+  assert.equal(renamed.classification, 'store-required')
 })
 
 test('release and classification tooling does not trigger an app release', () => {

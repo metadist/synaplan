@@ -28,6 +28,17 @@ const contract = JSON.parse(readFileSync(join(ROOT, CONTRACT_PATH), 'utf8'))
 // here before the scan can see it; extend the pattern in the same pull request.
 const NATIVE_PACKAGE = /capacitor|capgo|cordova/i
 
+// Globals a native plugin defines instead of the bootstrap. The purchase
+// plugin is reached through one, not through an import.
+const PLUGIN_GLOBALS = ['CdvPurchase']
+
+// `window.SynaplanX`, `globalThis.SynaplanX`, and the cast form
+// `(globalThis as { SynaplanX?: unknown }).SynaplanX`.
+const BRIDGE_ACCESS = new RegExp(
+  String.raw`(?:\b(?:window|globalThis|self)\s*\??\.|\)\s*\??\.)\s*(Synaplan[A-Z]\w*|${PLUGIN_GLOBALS.join('|')})\b`,
+  'g'
+)
+
 // `window.Synaplan*` globals that the embeddable web widget defines itself.
 // They exist in every browser and are not provided by the native shell.
 const WEB_GLOBALS = new Set(['SynaplanWidget', 'SynaplanWidgetFull'])
@@ -57,9 +68,7 @@ export const scanNativeSurface = (files) => {
         remember(plugins, name, path)
       }
     }
-    // `window.SynaplanX`, `globalThis.SynaplanX`, and the cast form
-    // `(globalThis as { SynaplanX?: unknown }).SynaplanX`.
-    for (const match of content.matchAll(/(?:\b(?:window|globalThis|self)\s*\??\.|\)\s*\??\.)\s*(Synaplan[A-Z]\w*)/g)) {
+    for (const match of content.matchAll(BRIDGE_ACCESS)) {
       if (!WEB_GLOBALS.has(match[1])) remember(bridges, match[1], path)
     }
   }

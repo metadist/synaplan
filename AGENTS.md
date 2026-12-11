@@ -302,8 +302,13 @@ repository.
 ### Mobile delivery
 
 Some paths need a decision, because what the change does matters and a
-file name cannot tell: purchase and paywall code, sign-in transport, and
-`frontend/native-contract.json` (`otaApprovalRequired` in the policy). The
+file name cannot tell: purchase, billing, and paywall code, sign-in
+transport, files that talk to the native shell (`native*`), the
+forced-update screen, and `frontend/native-contract.json`
+(`otaApprovalRequired` in the policy). The list goes by file name, so it
+misses purchase behavior that lives elsewhere, such as a component that
+hides an upgrade link in the native app: the rules below apply to every
+change, whatever the check says. The
 `Mobile Impact` check is red on a pull request that changes one of them
 without a label. List them before the pull request is opened:
 
@@ -317,8 +322,10 @@ heading in the pull request body.
 - `mobile-impact:store-required` when the change does any of these: adds
   or changes a price, plan, unlock, entitlement check, or restore flow;
   shows a checkout, an external payment link, or pricing in the native
-  app; changes how a token is obtained, stored, or sent; adds a native
-  call that throws or leaves a dead control on a binary without it.
+  app, or removes a guard that hides one there; changes how a token is
+  obtained, stored, or sent; adds a native call, also a new method of an
+  existing plugin or bridge, that throws or leaves a dead control on a
+  binary without it.
 - `mobile-ota-approved` when it does none of these, such as copy, layout,
   a refactor without a change in behavior, or a guarded native call.
 

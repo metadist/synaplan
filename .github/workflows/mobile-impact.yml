@@ -103,6 +103,9 @@ jobs:
             ! jq -e --arg label "$store_label" 'index($label) != null' <<< "$LABELS_JSON" > /dev/null; then
             jq -r '.files[] | select(.approval == "required") | .path' mobile-impact/manifest.json |
               while IFS= read -r path; do
+                # A file name is text from the pull request: keep it from
+                # ending the annotation or starting a workflow command.
+                path="${path//[^A-Za-z0-9._\/@+-]/_}"
                 echo "::error file=${path}::This path needs a mobile delivery decision. Add the ${approval_label} label if the change may ship over the air, or ${store_label} if it needs a store review (AGENTS.md, \"Mobile delivery\")."
               done
             exit 1

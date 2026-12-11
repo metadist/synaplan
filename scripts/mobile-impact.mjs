@@ -72,6 +72,9 @@ export const classifyFiles = (
 ) => {
   const approved = new Set(approvedPaths)
   const approvalPatterns = policy.otaApprovalRequired?.patterns ?? []
+  // Files a name pattern catches although they hold none of the guarded
+  // behavior. Exact paths only: a glob here would open the category again.
+  const approvalExcluded = policy.otaApprovalRequired?.excludedPatterns ?? []
 
   if (entries.length === 0) {
     return {
@@ -94,7 +97,7 @@ export const classifyFiles = (
     if (matchesAny(path, policy.storeRequired.patterns)) {
       return { classification: 'store-required', reason: policy.storeRequired.reason }
     }
-    if (matchesAny(path, approvalPatterns)) {
+    if (matchesAny(path, approvalPatterns) && !approvalExcluded.includes(path)) {
       const approval = approveAll || approved.has(key) ? 'approved' : 'required'
       return approval === 'approved'
         ? { classification: 'ota-candidate', reason: policy.otaApprovalRequired.approvedReason, approval }

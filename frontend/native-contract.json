@@ -15,6 +15,7 @@
     "@capgo/capacitor-updater"
   ],
   "bridges": [
+    "CdvPurchase",
     "SynaplanAppInfo",
     "SynaplanCamera",
     "SynaplanChatKeyboard",

@@ -28,11 +28,14 @@
       "frontend/**/sw.js",
       "frontend/**/*ServiceWorker*",
       "frontend/**/*serviceWorker*",
-      "frontend/public/site.webmanifest"
+      "frontend/public/site.webmanifest",
+      "frontend/src/**/*OtaUpdate*",
+      "frontend/src/**/*otaUpdate*",
+      "frontend/src/**/otaUpdates/**"
     ]
   },
   "otaApprovalRequired": {
-    "reason": "The change touches purchase, paywall, or sign-in transport code, or the native surface the web layer calls (frontend/native-contract.json). What such a change does decides whether it may ship over the air, and a file name cannot tell: it ships through a store review unless every pull request that changed the file carries the mobile-ota-approved label.",
+    "reason": "The change touches purchase, paywall, or sign-in transport code, a file that talks to the native shell, the forced-update screen, or the native surface the web layer calls (frontend/native-contract.json). What such a change does decides whether it may ship over the air, and a file name cannot tell: it ships through a store review unless every pull request that changed the file carries the mobile-ota-approved label.",
     "approvedReason": "Purchase, paywall, sign-in transport, or native-surface code changed, and every pull request that changed it carries the mobile-ota-approved label: its author checked, and its reviewer accepted, that the change keeps the reviewed purchase and sign-in behavior and degrades on a binary that lacks a new native call.",
     "patterns": [
       "frontend/native-contract.json",
@@ -56,7 +59,37 @@
       "frontend/src/utils/pendingAuthRedirect.ts",
       "frontend/src/services/biometricLock.ts",
       "frontend/src/services/api/nativeAuth.ts",
-      "frontend/src/services/api/nativeAppleAuth.ts"
+      "frontend/src/services/api/nativeAppleAuth.ts",
+      "frontend/src/**/iap/**",
+      "frontend/src/**/payment/**",
+      "frontend/src/**/payments/**",
+      "frontend/src/**/purchase/**",
+      "frontend/src/**/purchases/**",
+      "frontend/src/**/paywall/**",
+      "frontend/src/**/stripe/**",
+      "frontend/src/**/subscriptions/**",
+      "frontend/src/**/Subscription/**",
+      "frontend/src/**/billing/**",
+      "frontend/src/**/checkout/**",
+      "frontend/src/**/*Billing*",
+      "frontend/src/**/billing*",
+      "frontend/src/**/*Checkout*",
+      "frontend/src/**/checkout*",
+      "frontend/src/**/*PayFirst*",
+      "frontend/src/**/payFirst*",
+      "frontend/src/**/*oauth*",
+      "frontend/src/**/*Oauth*",
+      "frontend/src/**/*biometric*",
+      "frontend/src/**/*Passkey*",
+      "frontend/src/**/*passkey*",
+      "frontend/src/**/native*",
+      "frontend/src/**/*Native*",
+      "frontend/src/**/*ForceUpdate*",
+      "frontend/src/**/*mobileVersion*"
+    ],
+    "excludedPatterns": [
+      "frontend/src/components/admin/AdminSubscriptionsPanel.vue",
+      "frontend/src/services/api/adminSubscriptionsApi.ts"
     ]
   },
   "otaCandidate": {
