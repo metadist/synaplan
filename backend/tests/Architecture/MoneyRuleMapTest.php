@@ -11,6 +11,7 @@ use App\Tests\Integration\Billing\OneOpenReloadTest;
 use App\Tests\Integration\Billing\ReloadByHandTest;
 use App\Tests\Integration\Billing\ReloadChargeKeyTest;
 use App\Tests\Integration\Billing\ReloadChoiceWriteTest;
+use App\Tests\Integration\Billing\ReloadLatePaymentTest;
 use App\Tests\Integration\Billing\ReloadRaceTest;
 use App\Tests\Integration\Billing\ReloadRefusalsTest;
 use App\Tests\Integration\Billing\ReloadRowGuardsTest;
@@ -97,6 +98,7 @@ final class MoneyRuleMapTest extends TestCase
             ReloadByHandTest::class,
             ReloadRaceTest::class,
             ReloadRowGuardsTest::class,
+            ReloadLatePaymentTest::class,
         ],
         'M4' => [ReloadByHandTest::class, ReloadInvoiceWebhookTest::class, StripeReloadChargeGatewayTest::class, ReloadChargeKeyTest::class],
         'M5' => [CreditLedgerTest::class, OneOpenReloadTest::class, ReloadTaxTest::class, ReloadInvoiceTest::class, ReloadInvoiceWebhookTest::class],

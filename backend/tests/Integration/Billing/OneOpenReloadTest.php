@@ -121,7 +121,7 @@ final class OneOpenReloadTest extends KernelTestCase
         }
     }
 
-    public function testAVoidReloadIsLeftAlone(): void
+    public function testAVoidReloadIsNoCreditUntilItsInvoiceIsPaidAfterAll(): void
     {
         $this->connection->executeStatement(
             'INSERT INTO BBILLING_RELOADS (BUSERID, BAMOUNT, BSTATUS, BTRIGGER, BOPEN, BCREATED, BUPDATED) VALUES (?, ?, ?, ?, NULL, ?, ?)',
@@ -129,9 +129,15 @@ final class OneOpenReloadTest extends KernelTestCase
         );
         $id = (int) $this->connection->lastInsertId();
 
-        self::assertFalse($this->reloads->markPaid($id, 'in_test_void', self::NOW + 5));
         self::assertSame('0.00', $this->reloads->totalsFor(self::USER)->paid, 'a reload that was given up is no credit');
-        self::assertSame(ReloadStatus::Void->value, $this->connection->fetchOne('SELECT BSTATUS FROM BBILLING_RELOADS WHERE BID = ?', [$id]));
+        self::assertNotNull($this->reloads->open(self::USER, '10.00', ReloadTrigger::Auto, self::NOW + 1), 'and it holds no slot');
+
+        // The money arrived all the same: the answer of the provider was lost when the reload was given up.
+        self::assertTrue($this->reloads->markPaid($id, 'in_test_void', self::NOW + 5));
+        self::assertFalse($this->reloads->markPaid($id, 'in_test_void', self::NOW + 6), 'credited once');
+        self::assertSame('10.00', $this->reloads->totalsFor(self::USER)->paid);
+        self::assertSame(ReloadStatus::Paid->value, $this->connection->fetchOne('SELECT BSTATUS FROM BBILLING_RELOADS WHERE BID = ?', [$id]));
+        self::assertNotNull($this->reloads->openFor(self::USER), 'the reload that was started in the meantime is still open');
     }
 
     public function testOneInvoicePaysOneReload(): void

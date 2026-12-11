@@ -21,8 +21,9 @@ use Stripe\StripeObject;
  * subscription itself is unpaid, and a declined reload is not that.
  *
  * Paid is credit, through {@see ReloadCredit}, which is safe to call for
- * the same invoice any number of times. The other events only move a
- * reload that is still open; a paid reload never moves back.
+ * the same invoice any number of times. That holds for a reload that was
+ * given up too: the money arrived, so it is credited. The other events only
+ * move a reload that is still open; a paid reload never moves back.
  */
 final readonly class ReloadInvoiceHandler
 {

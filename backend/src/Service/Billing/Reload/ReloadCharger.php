@@ -39,17 +39,24 @@ use Psr\Log\LoggerInterface;
  * the step. So a request that reaches Stripe twice makes one invoice, one
  * line and one charge.
  *
- * Only a reload that is open and holds the invoice is charged, because a
- * payment for a closed reload is never credited. Two requests can work on
- * one reload: a second tab, or the dialog opened again. So the row is asked
- * at every step. A reload that no longer takes its invoice gets the invoice
- * taken back ({@see invoiceFor()}). The charge reads the row once more
- * before it is sent ({@see charge()}). And a retry leaves a reload alone
- * that another request is still making ({@see isBeingMade()}), and gives a
- * reload up only as it read it, and only after its invoice was taken back.
- * A row is never locked across a call to Stripe: what closes the time
- * between the reading and the charge is that order, and that Stripe pays
- * one invoice once.
+ * Only a reload that is open and holds the invoice is charged: the person
+ * was told that a closed reload ended, and may have started a new one. Two
+ * requests can work on one reload: a second tab, or the dialog opened
+ * again. So the row is asked at every step. A reload that no longer takes
+ * its invoice gets the invoice taken back ({@see invoiceFor()}). The charge
+ * reads the row once more before it is sent ({@see charge()}). And a retry
+ * leaves a reload alone that another request is still making
+ * ({@see isBeingMade()}), and gives a reload up only as it read it, and
+ * only after its invoice was taken back. A row is never locked across a
+ * call to Stripe: what closes the time between the reading and the charge
+ * is that order, and that Stripe pays one invoice once.
+ *
+ * An invoice that is paid cannot be taken back. When one is paid although
+ * its reload was given up here (an answer of Stripe was lost, or the person
+ * paid on the page first), {@see ReloadCredit} credits that reload as soon
+ * as the payment is reported. And no call says that nothing was charged
+ * while the row says paid: before such an answer the row is read once more
+ * ({@see paidOrRefused()}).
  *
  * Nothing in this class runs without a person: it is called by
  * {@see \App\Controller\ReloadController} only, on routes an API key cannot
@@ -108,16 +115,16 @@ final readonly class ReloadCharger
             // No charge was asked for yet, so the reload can be given up.
             $this->giveUp($user, $reloadId, $e);
 
-            throw match ($e->kind) {
+            return $this->paidOrRefused($reloadId, $amount, match ($e->kind) {
                 // A draft Stripe knows no more was taken back by another request, which ended the reload.
                 ReloadGatewayUnavailable::NO_SUCH_INVOICE => ReloadRefused::endedMeanwhile(),
                 // Stripe works out the tax and cannot place this customer: the person has to give an address first.
                 ReloadGatewayUnavailable::TAX_LOCATION_MISSING => ReloadRefused::taxLocationMissing(),
                 default => ReloadRefused::gatewayUnavailable(),
-            };
+            });
         }
         if (null === $invoice) {
-            throw ReloadRefused::endedMeanwhile();
+            return $this->paidOrRefused($reloadId, $amount, ReloadRefused::endedMeanwhile());
         }
 
         return $this->charge($user, $reloadId, $invoice, $method, $amount);
@@ -172,7 +179,7 @@ final readonly class ReloadCharger
         } catch (ReloadGatewayUnavailable $e) {
             $this->logger->error('Reload retry: Stripe did not answer', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'error' => $e->getMessage()]);
 
-            throw ReloadRefused::gatewayUnavailable();
+            return $this->paidOrRefused($reloadId, $amount, ReloadRefused::gatewayUnavailable());
         }
 
         return null === $invoice ? $this->outcome($reloadId, $amount) : $this->charge($user, $reloadId, $invoice, $method, $amount);
@@ -276,7 +283,7 @@ final readonly class ReloadCharger
             }
             $this->logger->error('Reload charge: Stripe did not carry it out', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'invoice_id' => $invoice->id, 'answered' => $answered, 'error' => $e->getMessage()]);
 
-            throw ReloadRefused::gatewayUnavailable();
+            return $this->paidOrRefused($reloadId, $amount, ReloadRefused::gatewayUnavailable());
         }
 
         if (ReloadPayment::PAID === $payment->kind && null !== $payment->invoice) {
@@ -394,15 +401,17 @@ final readonly class ReloadCharger
 
     /**
      * Takes back the invoice of a reload that was ended while the invoice
-     * was made, so that nobody can pay for a reload that is closed. When
-     * Stripe does not take it back, a person has to: the log says so.
+     * was made, so that nobody can pay for a reload that is closed. An
+     * invoice that is paid by then stays paid, and {@see ReloadCredit}
+     * credits it. When Stripe does not take an invoice back, a person has
+     * to: the log says so.
      */
     private function takeBack(User $user, int $reloadId, string $invoiceId): void
     {
         $context = ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'invoice_id' => $invoiceId];
         try {
             $this->gateway->discard($invoiceId);
-            $this->logger->warning('Reload: ended while its invoice was made; the invoice was taken back and nothing was charged', $context);
+            $this->logger->warning('Reload: ended while its invoice was made; the invoice was taken back unless it was paid by then, and no card was charged', $context);
         } catch (ReloadGatewayUnavailable $e) {
             $this->logger->critical('Reload: the invoice of a reload that was ended could not be taken back; void it at Stripe by hand', [...$context, 'error' => $e->getMessage()]);
         }
@@ -413,6 +422,10 @@ final readonly class ReloadCharger
      * back and the slot is freed. When Stripe does not take the invoice
      * back either, the reload stays open, so that a retry looks at the
      * invoice again instead of leaving one behind that could still be paid.
+     *
+     * The call that failed may have been carried out all the same, and an
+     * invoice that is paid by then stays paid: it cannot be taken back.
+     * {@see ReloadCredit} credits this reload when that payment is reported.
      */
     private function giveUp(User $user, int $reloadId, ReloadGatewayUnavailable $cause): void
     {
@@ -462,6 +475,24 @@ final readonly class ReloadCharger
     private function outcome(int $reloadId, int $amount): ReloadOutcome
     {
         return ReloadOutcome::of($this->reloads->byId($reloadId), $amount);
+    }
+
+    /**
+     * What a call answers that is about to say nothing was charged or
+     * credited. The row is read once more for it. Stripe's event may have
+     * credited the reload while this call was waiting for Stripe, and then
+     * the answer is that it is paid, with the credit.
+     *
+     * @throws ReloadRefused $refusal, unless the reload is paid
+     */
+    private function paidOrRefused(int $reloadId, int $amount, ReloadRefused $refusal): ReloadOutcome
+    {
+        $reload = $this->reloads->byId($reloadId);
+        if (null === $reload || ReloadStatus::Paid !== $reload->getStatus()) {
+            throw $refusal;
+        }
+
+        return ReloadOutcome::of($reload, $amount);
     }
 
     private function time(): int

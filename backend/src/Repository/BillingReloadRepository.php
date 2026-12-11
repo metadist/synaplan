@@ -222,12 +222,17 @@ class BillingReloadRepository extends ServiceEntityRepository
     }
 
     /**
-     * Turns an open reload into a paid one and frees the open slot. Open
-     * is pending, failed, or waiting for the person: an invoice can still be
-     * paid after a charge failed. True when this call did it. False when the
-     * row is paid already or void, when it holds another invoice, or when
-     * the invoice already paid another reload: then nothing is credited a
-     * second time.
+     * Turns a reload that is not paid yet into a paid one. That is an open
+     * reload, which is pending, failed, or waiting for the person: an
+     * invoice can still be paid after a charge failed. Its open slot is
+     * freed. It is also a reload that was given up: its invoice can turn
+     * out paid after all, when an answer of the provider was lost, and the
+     * money that arrived is credited. Such a row holds no slot, so a reload
+     * the account started in the meantime is not touched.
+     *
+     * True when this call did it. False when the row is paid already, when
+     * it holds another invoice, or when the invoice already paid another
+     * reload: then nothing is credited a second time.
      *
      * @param string|null $credit the credit in euros excluding tax when it is not the amount the row was started with
      */
@@ -236,7 +241,7 @@ class BillingReloadRepository extends ServiceEntityRepository
         $statement = $this->getEntityManager()->getConnection()->prepare(
             "UPDATE BBILLING_RELOADS
                 SET BSTATUS = 'paid', BOPEN = NULL, BSTRIPE_INVOICE_ID = :invoice, BAMOUNT = COALESCE(:credit, BAMOUNT), BUPDATED = :at
-              WHERE BID = :id AND BSTATUS IN ('pending', 'failed', 'action_required')
+              WHERE BID = :id AND BSTATUS IN ('pending', 'failed', 'action_required', 'void')
                 AND (BSTRIPE_INVOICE_ID IS NULL OR BSTRIPE_INVOICE_ID = :same)"
         );
         $statement->bindValue('invoice', $stripeInvoiceId);
@@ -334,8 +339,9 @@ class BillingReloadRepository extends ServiceEntityRepository
 
     /**
      * Gives an open reload up and frees the open slot: its invoice was never
-     * made, or it was voided. A void reload is never credited. False when
-     * the row is paid or void already.
+     * made, or it was voided. A void reload adds nothing to the budget. When
+     * its invoice turns out paid after all, {@see markPaid()} credits it.
+     * False when the row is paid or void already.
      */
     public function markVoid(int $id, int $at): bool
     {

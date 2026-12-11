@@ -183,6 +183,14 @@ about it in the Dashboard:
   paid by hand in the Dashboard: do that only when the money arrived another
   way. The credit is the invoice total excluding tax, at most the amount of
   the reload.
+- **A payment that arrives after a reload was given up is credited.** The
+  app gives a reload up when Stripe does not answer, and takes the invoice
+  back. An invoice that was paid by then cannot be taken back: the
+  customer's balance paid it, or the person paid it on its page. When Stripe
+  reports that invoice as `paid`, the credit goes to the reload it was made
+  for, once. A reload the person started in the meantime is a reload of its
+  own, with its own payment and its own credit. Nothing has to be refunded
+  by hand.
 - **No discount.** The invoice does not inherit a coupon of the customer.
   The person pays the amount the dialog shows.
 - **A refund or a dispute does not take the credit back.** When you refund a

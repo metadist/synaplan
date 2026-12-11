@@ -1216,6 +1216,15 @@ never more than the amount of the reload. A paid invoice that carries
 nothing to credit (a total of 0, or another currency) ends its reload
 without credit and logs a critical line.
 
+Money that arrives is credited, also for a reload the app gave up. A reload
+is given up when Stripe does not answer, and its invoice is taken back. An
+invoice that was paid by then stays paid: the customer's balance paid it
+when it was finalized, or the person paid it on its page first. When Stripe
+reports it as `paid`, that reload is credited once. It takes no open slot,
+so a reload the person started in the meantime is not touched, and two
+payments are two credits. A call that would answer that nothing was charged
+reads the reload once more and answers `paid` when it is.
+
 With `STRIPE_AUTOMATIC_TAX=true` Stripe needs to know where the customer
 is. An account that never went through the checkout has no address at
 Stripe. Its reload ends, the invoice is taken back, and the route answers

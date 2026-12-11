@@ -19,7 +19,8 @@ namespace App\Service\Billing\Reload;
  * no saved method. Every other customer has a card that pays. A PHPUnit
  * test that keeps one instance for several requests can change that for a
  * customer ({@see useCard()}), let an invoice be paid on its page
- * ({@see payOnItsPage()}), add tax, or make a call fail.
+ * ({@see payOnItsPage()}), write an invoice off ({@see writeOff()}), add
+ * tax, or make a call fail.
  *
  * An invoice id holds the reload, the account and the customer
  * (`in_fake_{reload}_{account}_{customer}`), so an instance that did not
@@ -44,6 +45,9 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
 
     /** What a draft becomes when it is taken back: Stripe deletes it and knows it no more. */
     private const DELETED = 'deleted';
+
+    /** The statuses in which the page of an invoice still takes a payment. */
+    private const PAYABLE_ON_ITS_PAGE = [ReloadInvoice::STATUS_OPEN, ReloadInvoice::STATUS_UNCOLLECTIBLE];
 
     /** The tax in percent this provider puts on an invoice. */
     public int $taxPercent = 0;
@@ -166,7 +170,10 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         return $this->read($invoiceId);
     }
 
-    /** Deletes a draft, voids an open invoice, and leaves a paid, a void or an unknown one as it is. */
+    /**
+     * Deletes a draft, voids an invoice that is open or was written off,
+     * and leaves a paid, a void or an unknown one as it is.
+     */
     public function discard(string $invoiceId): void
     {
         $this->called('discard', ['invoice' => $invoiceId], null);
@@ -178,7 +185,7 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         $status = $this->invoices[$invoiceId]['status'];
         if (ReloadInvoice::STATUS_DRAFT === $status) {
             $this->invoices[$invoiceId]['status'] = self::DELETED;
-        } elseif (ReloadInvoice::STATUS_OPEN === $status) {
+        } elseif (in_array($status, self::PAYABLE_ON_ITS_PAGE, true)) {
             $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_VOID;
         }
     }
@@ -196,13 +203,32 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         }
     }
 
-    /** The person pays an open invoice on its page, with whatever method they enter there. */
+    /**
+     * The person pays an invoice on its page, with whatever method they
+     * enter there. The page takes a payment for an open invoice and for one
+     * that was written off.
+     */
     public function payOnItsPage(string $invoiceId): ReloadInvoice
     {
-        $this->mustBe($invoiceId, ReloadInvoice::STATUS_OPEN, 'only an open invoice has a page to pay on');
+        $this->known($invoiceId);
+        $status = $this->invoices[$invoiceId]['status'];
+        if (!in_array($status, self::PAYABLE_ON_ITS_PAGE, true)) {
+            throw new ReloadGatewayUnavailable(sprintf('The fake provider refuses the payment: the page of an invoice that is %s takes none.', $status), ReloadGatewayUnavailable::REFUSED);
+        }
         $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_PAID;
 
         return $this->read($invoiceId);
+    }
+
+    /**
+     * Somebody at the provider writes an open invoice off as uncollectible.
+     * Nothing charges it any more, but the person can still pay it on its
+     * page until it is voided.
+     */
+    public function writeOff(string $invoiceId): void
+    {
+        $this->mustBe($invoiceId, ReloadInvoice::STATUS_OPEN, 'only an open invoice is written off');
+        $this->invoices[$invoiceId]['status'] = ReloadInvoice::STATUS_UNCOLLECTIBLE;
     }
 
     /** A discount of the customer at the provider takes the whole amount off an invoice. */

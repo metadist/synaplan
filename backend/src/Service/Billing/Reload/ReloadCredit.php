@@ -26,12 +26,22 @@ use Psr\Log\LoggerInterface;
  * one invoice pay one row, so two calls at the same moment are one credit
  * (money rule M3).
  *
+ * Money that arrived is credited, also for a reload that was given up. A
+ * reload is given up when Stripe did not answer, and the call may have been
+ * carried out all the same: the customer's balance paid the invoice when it
+ * was finalized, or the person paid it on its page before it was voided.
+ * The row of such a reload is void and holds this invoice or none. It
+ * becomes paid here, once, like an open one. It holds no open slot, so a
+ * reload the person started in the meantime stays as it is, and two
+ * payments are two credits.
+ *
  * The credit is the invoice total without tax (money rule M5), and never
  * more than the reload was started with.
  *
  * A paid invoice that is the reload's own and holds nothing to credit ends
  * that reload ({@see NOT_CREDITED}). A paid invoice can never be voided, so
  * the reload would otherwise keep the account's one open slot for good.
+ * Reported again, that invoice still holds nothing to credit.
  */
 final readonly class ReloadCredit
 {
@@ -49,7 +59,7 @@ final readonly class ReloadCredit
      * Credits the reload $invoice pays. True when that reload is paid by
      * this invoice afterwards, whether this call wrote it or an earlier one
      * did. False when nothing may be credited; the reason is logged. When
-     * the invoice is the reload's own and holds no amount in euros, the
+     * the invoice is the reload's own and holds no amount in euros, an open
      * reload is ended as well.
      */
     public function settle(ReloadInvoice $invoice): bool
@@ -61,40 +71,46 @@ final readonly class ReloadCredit
         if (null === $reload || $reload->getUserId() !== $invoice->userId) {
             return $this->refuse($invoice, 'it names no reload of that account');
         }
-        if (ReloadStatus::Paid === $reload->getStatus() && $reload->getStripeInvoiceId() === $invoice->id) {
+        $held = $reload->getStripeInvoiceId();
+        if (ReloadStatus::Paid === $reload->getStatus() && $held === $invoice->id) {
             return true;
         }
-        if (!$reload->isOpen()) {
-            return $this->refuse($invoice, 'its reload is closed, paid by another invoice or given up; the payment has to be refunded by hand');
+        if (ReloadStatus::Paid === $reload->getStatus()) {
+            return $this->refuse($invoice, 'its reload is paid by another invoice');
         }
-        $held = $reload->getStripeInvoiceId();
+        // An open reload, or one that was given up: either is credited by its own invoice only.
         if (null !== $held && $held !== $invoice->id) {
             return $this->refuse($invoice, 'its reload holds another invoice');
         }
         $now = $this->clock->now()->getTimestamp();
         if (ReloadInvoice::CURRENCY !== $invoice->currency || $invoice->netCents <= 0) {
-            // Nothing in it can become credit, and it can never be paid again.
+            // Nothing in it can become credit, and it can never be paid again. A reload that is closed stays as it is.
             $this->reloads->markUncredited($invoice->reloadId, $invoice->id, self::NOT_CREDITED, $now);
 
-            return $this->refuse($invoice, 'it holds no amount in euros; its reload was ended');
+            return $this->refuse($invoice, 'it holds no amount in euros; its reload ends without credit');
         }
 
         // Never more than was asked for, and never the tax.
         $cents = min($invoice->netCents, (int) round((float) $reload->getAmount() * 100));
         $credit = number_format($cents / 100, 2, '.', '');
         if ($this->reloads->markPaid($invoice->reloadId, $invoice->id, $now, $credit)) {
-            $this->logger->info('Reload credited', ['user_id' => $invoice->userId, 'reload_id' => $invoice->reloadId, 'invoice_id' => $invoice->id, 'credit_eur' => $credit]);
+            $context = ['user_id' => $invoice->userId, 'reload_id' => $invoice->reloadId, 'invoice_id' => $invoice->id, 'credit_eur' => $credit];
+            if ($reload->isOpen()) {
+                $this->logger->info('Reload credited', $context);
+            } else {
+                $this->logger->warning('Reload credited after it was given up: its invoice was paid all the same', $context);
+            }
 
             return true;
         }
 
-        // Another request credited it in the meantime, or the row holds another invoice.
+        // Another request credited it in the meantime, the row holds another invoice, or the invoice paid another reload.
         $after = $this->reloads->byId($invoice->reloadId);
         if ($after instanceof BillingReload && ReloadStatus::Paid === $after->getStatus() && $after->getStripeInvoiceId() === $invoice->id) {
             return true;
         }
 
-        return $this->refuse($invoice, 'its reload holds another invoice');
+        return $this->refuse($invoice, 'its reload holds another invoice, or the invoice paid another reload');
     }
 
     /** Logs a paid reload invoice that is not credited. Somebody paid, so a person has to look at it. */

@@ -94,6 +94,26 @@ final class FakeReloadChargeGatewayTest extends TestCase
         self::assertTrue($gateway->invoice($open->id)->isPaid(), 'a paid invoice cannot be voided');
     }
 
+    public function testAnInvoiceThatWasWrittenOffIsNotChargedAndCanStillBePaidOnItsPageUntilItIsVoided(): void
+    {
+        $gateway = new FakeReloadChargeGateway();
+        $paidLater = $this->open($gateway);
+        $takenBack = $this->open($gateway, 'cus_test_fake', 4);
+        $gateway->writeOff($paidLater->id);
+        $gateway->writeOff($takenBack->id);
+
+        self::assertSame(ReloadInvoice::STATUS_UNCOLLECTIBLE, $gateway->invoice($paidLater->id)->status);
+        self::assertFalse($gateway->invoice($paidLater->id)->isOpen());
+        self::assertTrue($this->refuses(fn () => $gateway->pay($paidLater->id, [], self::KEY.'-pay')), 'no card is charged for it');
+        self::assertTrue($gateway->payOnItsPage($paidLater->id)->isPaid(), 'its page still takes a payment');
+
+        $gateway->discard($takenBack->id);
+
+        self::assertSame(ReloadInvoice::STATUS_VOID, $gateway->invoice($takenBack->id)->status, 'taking it back voids it');
+        self::assertTrue($this->refuses(fn () => $gateway->payOnItsPage($takenBack->id)), 'and then nobody can pay it');
+        self::assertTrue($this->refuses(fn () => $gateway->writeOff($takenBack->id)), 'only an open invoice is written off');
+    }
+
     public function testAChargeThatRepeatsItsKeyGetsTheFirstAnswerAndChargesNothing(): void
     {
         $gateway = new FakeReloadChargeGateway();

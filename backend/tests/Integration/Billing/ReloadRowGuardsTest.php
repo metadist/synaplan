@@ -14,8 +14,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * What the row of a reload answers to the code that charges it. Each
  * answer is one statement, so the database decides a race between two
  * requests: whether an open reload took an invoice, whether it is open with
- * that invoice at the moment of a charge, and whether it is still as a
- * request read it when that request gives it up.
+ * that invoice at the moment of a charge, whether it is still as a request
+ * read it when that request gives it up, and whether a reload that was
+ * given up is paid by its own invoice after all.
  */
 final class ReloadRowGuardsTest extends KernelTestCase
 {
@@ -106,6 +107,37 @@ final class ReloadRowGuardsTest extends KernelTestCase
         self::assertTrue($this->reloads->markVoidUnlessMoved($id, $this->stored($id)->getUpdated(), self::NOW + 6));
         self::assertFalse($this->stored($id)->isOpen());
         self::assertFalse($this->reloads->markVoidUnlessMoved($id, self::NOW + 6, self::NOW + 7), 'a closed reload is not given up again');
+    }
+
+    public function testAReloadThatWasGivenUpIsPaidOnceByTheInvoiceItHoldsAndTakesNoSlot(): void
+    {
+        $givenUp = $this->openReload();
+        $this->reloads->attachInvoice($givenUp, 'in_test_given_up', null, self::NOW + 1);
+        $this->reloads->markVoid($givenUp, self::NOW + 2);
+        $next = $this->reloads->open(self::USER, '10.00', ReloadTrigger::Manual, self::NOW + 3);
+        self::assertNotNull($next, 'the person started a new reload after the give-up');
+
+        self::assertFalse($this->reloads->markPaid($givenUp, 'in_test_another', self::NOW + 4), 'another invoice than the one it holds');
+        self::assertSame('0.00', $this->reloads->totalsFor(self::USER)->paid);
+
+        self::assertTrue($this->reloads->markPaid($givenUp, 'in_test_given_up', self::NOW + 5), 'its own invoice was paid all the same');
+        self::assertFalse($this->reloads->markPaid($givenUp, 'in_test_given_up', self::NOW + 6), 'credited once');
+
+        self::assertSame('10.00', $this->reloads->totalsFor(self::USER)->paid);
+        self::assertSame(self::NOW + 5, $this->stored($givenUp)->getUpdated(), 'it counts from the second it was paid');
+        self::assertSame($next, $this->reloads->openFor(self::USER)?->getId(), 'the open reload keeps the slot');
+        self::assertTrue($this->stored($next)->isOpen());
+    }
+
+    public function testAReloadThatWasGivenUpBeforeItHeldAnInvoiceIsPaidByTheInvoiceThatNamesIt(): void
+    {
+        $givenUp = $this->openReload();
+        $this->reloads->markVoid($givenUp, self::NOW + 1);
+
+        self::assertTrue($this->reloads->markPaid($givenUp, 'in_test_never_stored', self::NOW + 2));
+        self::assertSame('in_test_never_stored', $this->stored($givenUp)->getStripeInvoiceId());
+        self::assertFalse($this->reloads->markPaid($givenUp, 'in_test_a_second_one', self::NOW + 3), 'a reload is paid by one invoice');
+        self::assertSame('10.00', $this->reloads->totalsFor(self::USER)->paid);
     }
 
     /**

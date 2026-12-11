@@ -20,7 +20,8 @@ use Symfony\Component\HttpFoundation\Response;
  * and not the flag that says the subscription's own payment failed.
  *
  * Money rule M3 is checked here from the webhook's side: the same paid
- * invoice, reported any number of times, is one credit.
+ * invoice, reported any number of times, is one credit, also for a reload
+ * that was given up before the payment was reported.
  *
  * The last test is about every Stripe event, not only a reload's: a
  * handler that writes the account's payment details does not write an
@@ -178,21 +179,44 @@ final class ReloadInvoiceWebhookTest extends WebTestCase
         self::assertSame(self::RUNNING, $this->storedDetails($user)['subscription']);
     }
 
-    public function testAVoidedInvoiceEndsItsReloadAndALatePaymentIsNotCredited(): void
+    public function testAVoidedInvoiceEndsItsReloadWithoutCredit(): void
     {
         $user = $this->subscriber();
         $reloadId = $this->openReload($user);
 
         $this->postStripeEvent($this->client, 'invoice.voided', $this->reloadInvoiceObject('in_test_voided', $user, $reloadId, 'void'));
 
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         $row = $this->reloadRows($user)[0];
         self::assertSame('void', $row['BSTATUS']);
         self::assertNull($row['BOPEN'], 'the account can start a new reload');
-
-        $this->postStripeEvent($this->client, 'invoice.paid', $this->reloadInvoiceObject('in_test_voided', $user, $reloadId, 'paid'));
-        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
-        self::assertSame('void', $this->reloadRows($user)[0]['BSTATUS']);
         self::assertSame('0.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
+
+        // A failure or a request for a confirmation that is reported late does not open it again.
+        $this->postStripeEvent($this->client, 'invoice.payment_failed', $this->reloadInvoiceObject('in_test_voided', $user, $reloadId, 'void'));
+        $this->postStripeEvent($this->client, 'invoice.payment_action_required', $this->reloadInvoiceObject('in_test_voided', $user, $reloadId, 'void'));
+        self::assertSame('void', $this->reloadRows($user)[0]['BSTATUS']);
+        self::assertNull($this->reloadRows($user)[0]['BOPEN']);
+    }
+
+    public function testAPaidInvoiceCreditsItsReloadAlsoAfterTheReloadWasGivenUp(): void
+    {
+        $user = $this->subscriber();
+        $reloadId = $this->openReload($user);
+        $this->reloads()->attachInvoice($reloadId, 'in_test_given_up', null, self::NOW);
+        // The app gave the reload up: the provider did not answer, and the invoice was paid all the same.
+        $this->reloads()->markVoid($reloadId, self::NOW + 1);
+        $paid = $this->reloadInvoiceObject('in_test_given_up', $user, $reloadId, 'paid', ['total' => 1190, 'total_excluding_tax' => 1000]);
+
+        $this->postStripeEvent($this->client, 'invoice.paid', $paid);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $this->postStripeEvent($this->client, 'invoice.payment_succeeded', $paid);
+
+        $rows = $this->reloadRows($user);
+        self::assertCount(1, $rows);
+        self::assertSame('paid', $rows[0]['BSTATUS'], 'the money arrived, so it is credited');
+        self::assertNull($rows[0]['BOPEN']);
+        self::assertSame('10.00', $this->reloads()->totalsFor((int) $user->getId())->paid, 'once, and without the tax');
     }
 
     public function testOnlyAPaidInvoiceOfTheSameAccountAndTheSameReloadIsCredit(): void
