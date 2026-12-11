@@ -43,10 +43,15 @@
         {{ copied ? $t('commands.copied') : $t('commands.copy') }}
       </button>
     </div>
-    <pre class="p-4 overflow-x-auto text-sm scroll-thin">
-      <!-- eslint-disable-next-line vue/no-v-html -- trusted HTML from syntax highlighter -->
-      <code class="hljs font-mono" v-html="highlightedCode"></code>
-    </pre>
+    <!-- No whitespace inside <pre>: it renders as blank lines around the code. -->
+    <!-- eslint-disable vue/no-v-html -- trusted HTML from syntax highlighter -->
+    <pre
+      class="p-4 text-sm scroll-thin"
+      :class="wrapsLines ? 'whitespace-pre-wrap wrap-anywhere' : 'overflow-x-auto'"
+      :data-wrap="wrapsLines"
+      data-testid="code-block-body"
+    ><code class="hljs font-mono" v-html="highlightedCode"></code></pre>
+    <!-- eslint-enable vue/no-v-html -->
   </div>
 </template>
 
@@ -69,6 +74,12 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+
+// Prose fenced as code (no language, `text`, `markdown`) wraps like text, so
+// a reader never scrolls sideways to read a sentence. Real code keeps its
+// lines and scrolls, because wrapping would break its indentation.
+const PROSE_LANGUAGES = new Set(['', 'text', 'txt', 'plain', 'plaintext', 'markdown', 'md'])
+const wrapsLines = computed(() => PROSE_LANGUAGES.has((props.language ?? '').trim().toLowerCase()))
 
 const copied = ref(false)
 const hljsReady = ref(false)
