@@ -6,9 +6,11 @@ namespace App\Service\Chat\Loop;
 
 /**
  * What a run can make or send, done by the loop itself on the services the
- * classic chat uses: a document in its chat ({@see ChatRunDocuments}) and a
- * file into a connected folder ({@see ChatRunFolders}). None of them only
- * reads, so none is answered from an earlier result.
+ * classic chat uses: a document in its chat ({@see ChatRunDocuments}), a
+ * changed copy of one ({@see ChatRunDocumentEdits}), a PDF from files of the
+ * chat ({@see ChatRunPdfs}) and a file into a connected folder
+ * ({@see ChatRunFolders}). None of them only reads, so none is answered from
+ * an earlier result.
  */
 final readonly class ChatRunActions
 {
