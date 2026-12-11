@@ -719,7 +719,10 @@ in **Settings → Inbound Channels → Dropbox**; no restart is required.
 **Dropbox app** — create a *Scoped access* / *Full Dropbox* app at
 [dropbox.com/developers/apps](https://www.dropbox.com/developers/apps), enable
 the permissions `account_info.read` and `files.content.write`, and register
-the redirect URI above. The consent flow requests
+the redirect URI above. Switch on *Allow public clients (Implicit Grant &
+PKCE)* in the app's OAuth 2 settings: the connect flow sends a PKCE
+challenge with the app secret, and Dropbox answers `PKCE disallowed for
+this app` while that option is off. The consent flow requests
 `token_access_type=offline` — without it Dropbox issues no refresh token and
 every scheduled run stops working after four hours.
 

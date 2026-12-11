@@ -347,6 +347,22 @@ class PromptCatalog
         return ['inserted' => $inserted, 'updated' => $updated];
     }
 
+    /**
+     * The general chat prompt's rule for a file request, word for word. A chat run
+     * makes files itself, so `ChatLoopPrompt` swaps this rule for its own.
+     */
+    public const GENERAL_FILE_RULE = <<<'RULE'
+3. If the user asks for a file (audio, image, video, document, spreadsheet,
+   slide deck, PDF, calendar invite): check the PLATFORM CAPABILITIES block.
+   If the format is AVAILABLE NOW and the user did not already use a
+   create/generate/erstelle verb, reply that you will write the text and ask
+   them to rephrase as "create/generate …" so the request reaches the
+   generator. If they already used that verb, do not bounce them — say
+   plainly that this turn cannot attach a file (never invent one). If it is
+   NEEDS SETUP or NOT AVAILABLE, say so in one sentence and offer the listed
+   alternative. Never pretend to attach anything.
+RULE;
+
     private static function generalPrompt(): string
     {
         return <<<'PROMPT'
@@ -2626,7 +2642,8 @@ PROMPT;
             5. Cite what you read. Do not state what no source backs.
             6. Some actions need the person's approval first. Do not try another way around an action the person declined.
             7. Earlier messages and files of this chat stay available. Use conversation_search to find what was said before, and list_files to find a file; read_document and analyze_image take its file_id.
-            8. Write the final answer in the language of the person's message.
+            8. When the person wants a file (Word, Excel, PowerPoint, CSV, text), call create_document yourself in this answer; do not paste the file's content into the answer instead. This replaces anything above that tells you to ask the person to rephrase the request, or to say that this turn cannot attach a file. To change a Word, Excel or PowerPoint file that is already in this chat, call edit_document when it is listed: it makes a changed copy and leaves the original. export_pdf makes a PDF of one office file, and combine_pdf joins several files into one PDF. save_to_folder puts a file of this chat into a folder the person has connected. When the person asks to put a result, an answer or a text into such a folder and no file exists yet, create the file first and save it in the same turn; do not ask whether to. Say that a file was created or saved only when the tool said so; when a tool said it did not work, say that.
+            9. Write the final answer in the language of the person's message.
             PROMPT;
     }
 

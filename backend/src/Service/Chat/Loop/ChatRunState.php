@@ -110,6 +110,12 @@ final class ChatRunState implements RunState
     /** @var list<int> files whose picture the vision model already looked at in this run */
     public array $analyzed = [];
 
+    /** @var list<int> files this run wrote itself; only these may be replaced by a corrected copy */
+    public array $made = [];
+
+    /** @var array<int, array{to: int, step: int}> a file this run changed: the copy the change was written to, and the step that asked for it */
+    public array $changed = [];
+
     /**
      * How many messages at the start of the transcript are the conversation
      * the run started from (the chat history and the person's question). A
