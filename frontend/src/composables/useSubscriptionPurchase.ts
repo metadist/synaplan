@@ -13,55 +13,9 @@ import {
   purchaseProduct,
   restoreNativePurchases,
 } from '@/services/nativeIap'
+import { usePlanBenefits } from '@/composables/usePlanBenefits'
+import { hasPaidOrAdminLevel, planRank } from '@/utils/accountLevels'
 import { formatPlanPrice } from '@/utils/formatPrice'
-
-/** Levels that already carry a paid (or unlimited) entitlement. */
-export const PAID_LEVELS = ['PRO', 'TEAM', 'BUSINESS', 'ADMIN'] as const
-
-/** Purchasable tiers, ordered from cheapest to most expensive. */
-export const PLAN_HIERARCHY = ['NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'] as const
-
-interface PlanBenefit {
-  key: string
-  params?: Record<string, number>
-}
-
-/**
- * Localized benefits per tier, mirroring the server-side plan catalogue. The
- * API returns English-only `features`, so every surface must translate here
- * instead of printing them — otherwise a German user reads English bullets
- * next to German headings.
- *
- * The usage factors mirror the cost budgets of the reference deployment
- * (Free €1 / Pro €15 / Team €40 / Business €80 per month). Plans are
- * budget-based, so never list absolute message/image/video/storage counts
- * here — keep in sync with `SubscriptionController::PLAN_CATALOGUE`.
- *
- * `satisfies` pins the keys to known tiers: a typo would otherwise compile and
- * silently drop that tier back to the untranslated server list. The declared
- * index signature stays wide because the lookup key is a runtime plan id.
- */
-const PLAN_BENEFITS: Record<string, PlanBenefit[]> = {
-  PRO: [
-    { key: 'usage', params: { factor: 15 } },
-    { key: 'advancedModels' },
-    { key: 'prioritySupport' },
-    { key: 'apiAccess' },
-  ],
-  TEAM: [
-    { key: 'everythingInPro' },
-    { key: 'usage', params: { factor: 40 } },
-    { key: 'teamCollaboration' },
-    { key: 'customPrompts' },
-  ],
-  BUSINESS: [
-    { key: 'everythingInTeam' },
-    { key: 'usage', params: { factor: 80 } },
-    { key: 'whiteLabel' },
-    { key: 'dedicatedSupport' },
-    { key: 'slaGuarantee' },
-  ],
-} satisfies Partial<Record<(typeof PLAN_HIERARCHY)[number], PlanBenefit[]>>
 
 interface UseSubscriptionPurchaseOptions {
   /**
@@ -86,6 +40,7 @@ export function useSubscriptionPurchase(options: UseSubscriptionPurchaseOptions 
   const authStore = useAuthStore()
   const dialog = useDialog()
   const { success } = useNotification()
+  const { planBenefits, loadAutoReload } = usePlanBenefits()
 
   const isNative = isNativeApp()
 
@@ -97,9 +52,7 @@ export function useSubscriptionPurchase(options: UseSubscriptionPurchaseOptions 
   const storePricesReady = ref(false)
 
   const currentLevel = computed(() => authStore.user?.level)
-  const hasActivePlan = computed(() =>
-    PAID_LEVELS.includes((currentLevel.value ?? '') as (typeof PAID_LEVELS)[number])
-  )
+  const hasActivePlan = computed(() => hasPaidOrAdminLevel(currentLevel.value))
 
   async function loadPlans(): Promise<void> {
     loadingPlans.value = true
@@ -108,6 +61,7 @@ export function useSubscriptionPurchase(options: UseSubscriptionPurchaseOptions 
       plans.value = response.plans
       stripeConfigured.value = response.stripeConfigured
       void loadStorePrices(response.plans)
+      void loadAutoReload()
     } catch (error) {
       console.error('Failed to load plans:', error)
     } finally {
@@ -153,32 +107,20 @@ export function useSubscriptionPurchase(options: UseSubscriptionPurchaseOptions 
     return te(key) ? t(key) : plan.name
   }
 
-  /**
-   * Falls back to the server's English list only for a tier this build has no
-   * copy for — better an untranslated benefit than an empty card.
-   */
-  function planBenefits(plan: SubscriptionPlan): string[] {
-    const mapped = PLAN_BENEFITS[plan.id]
-    if (!mapped) return plan.features
-    return mapped.map((benefit) => t(`subscription.features.${benefit.key}`, benefit.params ?? {}))
-  }
-
   function isCurrentPlan(planId: string): boolean {
     return currentLevel.value === planId
   }
 
   /**
    * Whether `planId` ranks below the tier the user already has, which the
-   * surfaces dim. A tier missing from {@link PLAN_HIERARCHY} — a new or custom
+   * surfaces dim. A tier missing from the level order — a new or custom
    * one from the backend — is deliberately not ranked: it stays fully offered
    * rather than being dimmed away as if it were a downgrade.
    */
   function isLowerPlan(planId: string): boolean {
     if (!currentLevel.value) return false
-    const currentIndex = PLAN_HIERARCHY.indexOf(
-      currentLevel.value as (typeof PLAN_HIERARCHY)[number]
-    )
-    const planIndex = PLAN_HIERARCHY.indexOf(planId as (typeof PLAN_HIERARCHY)[number])
+    const currentIndex = planRank(currentLevel.value)
+    const planIndex = planRank(planId)
     if (0 > currentIndex || 0 > planIndex) return false
     return planIndex < currentIndex
   }

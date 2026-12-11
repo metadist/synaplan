@@ -18,6 +18,7 @@ use App\Entity\User;
 use App\Repository\ModelRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
 use App\Service\Vision\VisionModelResolver;
@@ -169,7 +170,7 @@ final class MessagesGatewayChatProvidersTest extends TestCase
             $this->createMock(VisionModelResolver::class),
             $keyResolver,
             $rateLimits,
-            new PremiumFeatureGate(new BillingService('sk_live_test', 'price_1RealPro')),
+            new PremiumFeatureGate(new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro']))),
             $passthrough,
             $toolCatalog,
             $this->createMock(GatewayToolLoop::class),

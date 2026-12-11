@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Admin;
 
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Service\Email\InternalEmailService;
@@ -24,8 +25,6 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final readonly class AdminPeopleAccountService
 {
-    private const ASSIGNABLE_LEVELS = ['NEW', 'PRO', 'TEAM', 'BUSINESS'];
-
     public function __construct(
         private UserRepository $users,
         private UserLifecycleService $lifecycle,
@@ -45,8 +44,8 @@ final readonly class AdminPeopleAccountService
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new \InvalidArgumentException('A valid email is required');
         }
-        if (!in_array($level, self::ASSIGNABLE_LEVELS, true)) {
-            throw new \InvalidArgumentException('level must be one of: '.implode(', ', self::ASSIGNABLE_LEVELS));
+        if (!in_array($level, AccountLevel::ASSIGNABLE, true)) {
+            throw new \InvalidArgumentException('level must be one of: '.implode(', ', AccountLevel::ASSIGNABLE));
         }
         if (strlen($password) < 8 || strlen($password) > 64 || 1 !== preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/', $password)) {
             throw new \InvalidArgumentException('Password must be 8-64 characters and contain an uppercase letter, a lowercase letter, and a number');
@@ -132,7 +131,7 @@ final readonly class AdminPeopleAccountService
     public function changeLevel(User $actor, User $target, string $requested, string $ip): array
     {
         $requested = strtoupper(trim($requested));
-        if (!in_array($requested, ['NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'], true)) {
+        if (!AccountLevel::known($requested)) {
             throw new \InvalidArgumentException('Invalid level');
         }
 
@@ -267,9 +266,11 @@ final readonly class AdminPeopleAccountService
             $email = is_string($phone) && '' !== $phone ? $phone : null;
         }
 
+        // The row carries a level code or ANONYMOUS. Any other stored value
+        // is listed as NEW, so the response keeps to its enum.
         $level = $user->getUserLevel();
-        if (!in_array($level, ['ANONYMOUS', 'NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'], true)) {
-            $level = 'NEW';
+        if (!in_array($level, AccountLevel::WITH_ANONYMOUS, true)) {
+            $level = AccountLevel::FREE;
         }
 
         $row = [

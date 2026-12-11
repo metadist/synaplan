@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\AccountLevel;
 use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\SignupBlockedException;
 use App\Service\Auth\SignupPauseSwitch;
@@ -49,7 +50,7 @@ final class CheckoutStartController extends AbstractController
             required: ['email', 'plan'],
             properties: [
                 new OA\Property(property: 'email', type: 'string', format: 'email', maxLength: 128, example: 'ada@example.com'),
-                new OA\Property(property: 'plan', type: 'string', enum: ['PRO', 'TEAM', 'BUSINESS'], example: 'PRO'),
+                new OA\Property(property: 'plan', type: 'string', enum: AccountLevel::SELLABLE, example: 'PRO'),
                 new OA\Property(property: 'challengeToken', type: 'string', description: 'Turnstile / reCAPTCHA token when a human check is configured'),
             ]
         )),

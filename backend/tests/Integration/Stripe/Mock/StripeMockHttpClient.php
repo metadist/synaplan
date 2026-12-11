@@ -44,6 +44,10 @@ final class StripeMockHttpClient implements ClientInterface
         ['post', '#/v1/customers$#', \Stripe\Customer::class, 'create'],
         ['get', '#/v1/subscriptions$#', \Stripe\Subscription::class, 'all'],
         ['post', '#/v1/subscriptions/[^/]+$#', \Stripe\Subscription::class, 'update'],
+        ['post', '#/v1/invoices$#', \Stripe\Invoice::class, 'create'],
+        ['post', '#/v1/invoiceitems$#', \Stripe\InvoiceItem::class, 'create'],
+        ['post', '#/v1/invoices/[^/]+/finalize$#', \Stripe\Invoice::class, 'finalizeInvoice'],
+        ['post', '#/v1/invoices/[^/]+/pay$#', \Stripe\Invoice::class, 'pay'],
     ];
 
     /**

@@ -1062,6 +1062,13 @@
     "embeddingSwitch": {
       "scopes": {
         "search": "Smart Search dizini"
+      },
+      "premium": {
+        "title": "Premium özellik",
+        "body": "Embedding modelini değiştirmek ücretli bir plana dahildir. Mevcut seviyeniz: {level}.",
+        "upgradeCta": "Planınızı yükseltin",
+        "badge": "Premium",
+        "lockTooltip": "Embedding modelini değiştirmek için ücretli bir plan gerekir."
       }
     },
     "aiSettings": {

@@ -271,11 +271,11 @@ final class MessagesGatewayController extends AbstractController
     )]
     #[OA\Response(
         response: 403,
-        description: 'BYO keys require at least the Pro plan',
+        description: 'BYO keys require a paid plan',
         content: new OA\JsonContent(
             required: ['error'],
             properties: [
-                new OA\Property(property: 'error', type: 'string', example: 'Using your own provider API key requires at least the Pro plan.'),
+                new OA\Property(property: 'error', type: 'string', example: 'Using your own provider API key requires a paid plan.'),
             ],
         ),
     )]
@@ -287,7 +287,7 @@ final class MessagesGatewayController extends AbstractController
 
         if (!$this->premiumFeatureGate->isUnlockedFor($user)) {
             return $this->json(
-                ['error' => 'Using your own provider API key requires at least the Pro plan. Upgrade your Synaplan subscription to save a BYO key.'],
+                ['error' => 'Using your own provider API key requires a paid plan. Upgrade your Synaplan subscription to save a BYO key.'],
                 Response::HTTP_FORBIDDEN,
             );
         }

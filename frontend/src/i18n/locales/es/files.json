@@ -74,6 +74,9 @@
   "storage": {
     "title": "Cuota de Almacenamiento",
     "plan": "Plan",
+    "plans": {
+      "NEW": "Gratuito"
+    },
     "remaining": "Restante",
     "used": "Usado",
     "limitReached": "¡Límite de almacenamiento alcanzado! Por favor elimina algunos archivos o mejora tu plan.",

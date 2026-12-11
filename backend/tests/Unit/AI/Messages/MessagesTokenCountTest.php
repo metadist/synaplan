@@ -71,6 +71,7 @@ final class MessagesTokenCountTest extends TestCase
         self::assertFalse($result['ok']);
         self::assertSame(403, $result['status']);
         self::assertSame('permission_error', $result['error_type']);
+        self::assertStringContainsString('not included in your plan', $result['message'], 'the caller reads the sentence of the rule that refused the model');
     }
 
     public function testAnotherProviderIsA404SoTheClientEstimatesLocally(): void
@@ -169,6 +170,7 @@ final class MessagesTokenCountTest extends TestCase
         $models->method('resolve')->willReturn($resolved);
         $models->method('resolveSelected')->willReturn(self::ANTHROPIC);
         $models->method('isOutsideAllowList')->willReturn($outsideAllowList);
+        $models->method('refusalMessage')->willReturn('The model `claude-sonnet` is not included in your plan. It is available on PRO.');
         $models->method('notFoundMessage')->willReturn('Unknown model.');
 
         $keys = $this->createStub(UserProviderKeyResolver::class);

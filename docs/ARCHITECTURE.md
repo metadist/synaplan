@@ -564,7 +564,7 @@ the Doctrine mapping and proves that none is left.
 | 110 | `InboxEraser` | inbound email handlers | — |
 | 100 | `ConfigEraser` | per-user settings | — |
 | 90 | `PromptEraser` | prompts, their meta rows, saved prompts | — |
-| 80 | `AccountRecordsEraser` | plugin data, top-ups, MCP servers, re-vectorize runs | — |
+| 80 | `AccountRecordsEraser` | plugin data, top-ups, budget reloads and their credit months, MCP servers, re-vectorize runs | — |
 | 70 | `MemoryEraser` | memories, message digests, Smart Search index | Qdrant vectors |
 | 60 | `IdentityEraser` | group memberships, external identities, Telegram bot | Telegram webhook |
 | 50 | `CredentialEraser` | every secret the account still owns | — |

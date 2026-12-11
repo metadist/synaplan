@@ -10,6 +10,7 @@ use App\Entity\Model;
 use App\Entity\User;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\ThumbnailService;
 use App\Service\Media\GeneratedFileRegistrar;
@@ -262,7 +263,7 @@ final class MediaGenerationHandlerAudioEchoTest extends TestCase
             'jobDispatcher' => $this->createMock(MediaJobDispatcher::class),
             'jobSync' => $this->createMock(MediaJobMessageSync::class),
             'registrar' => $this->generatedFileRegistrar,
-            'gate' => new PremiumFeatureGate(new BillingService('', '')),
+            'gate' => new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             'catalog' => $this->createMock(ConversationFileCatalog::class),
             'uploadDir' => sys_get_temp_dir(),
             'publicBaseUrl' => 'https://app.example.test',

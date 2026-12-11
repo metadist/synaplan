@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Billing\Reload;
+
+use App\Entity\User;
+use App\Model\ReloadStatus;
+use App\Repository\BillingReloadRepository;
+use App\Service\Billing\BillingMonth;
+use App\Service\Billing\PremiumFeatureGate;
+use Psr\Clock\ClockInterface;
+
+/**
+ * Everything the plan page shows about a person's reload, as the body of
+ * `GET /api/v1/subscription/reload` ({@see \App\DTO\ReloadSettingsView}).
+ *
+ * Puts together the person's choice ({@see ReloadSettings}), the reload that
+ * is open in BBILLING_RELOADS, and the operator's switches
+ * ({@see ReloadLimits}), and says whether the limit dialog offers this
+ * account a reload ({@see ReloadAdmission}). Called by
+ * {@see \App\Controller\ReloadController}.
+ * Makes no Stripe call: the saved payment method is not known here yet and
+ * is reported as null.
+ */
+final readonly class ReloadOverview
+{
+    public function __construct(
+        private ReloadSettings $settings,
+        private ReloadLimits $limits,
+        private BillingReloadRepository $reloads,
+        private BillingMonth $billingMonth,
+        private PremiumFeatureGate $gate,
+        private ReloadAdmission $admission,
+        private ClockInterface $clock,
+    ) {
+    }
+
+    /**
+     * The reload settings and state of $user. Amounts are whole euros
+     * excluding tax; times are Unix seconds.
+     *
+     * @return array{amount_eur: int|null, auto: bool, consent_at: int|null, consent_source: string|null, state: string, reload_id: int|null, reload_amount_eur: int|null, last_error_code: string|null, hosted_invoice_url: string|null, payment_method: null, reloads_this_period: int, cap: int, auto_available: bool, payer: string, replaces_topup: bool, limits: array{min_eur: int, max_eur: int, trigger_eur: float}}
+     */
+    public function for(User $user): array
+    {
+        $userId = (int) $user->getId();
+        $choice = $this->settings->of($user);
+        $open = $this->reloads->openFor($userId);
+        [$monthStart, $monthEnd] = $this->billingMonth->containing($user, $this->clock->now()->getTimestamp());
+        [$min, $max] = $this->limits->range();
+
+        return [
+            'amount_eur' => $choice->amountEur,
+            'auto' => $choice->auto,
+            'consent_at' => $choice->consentAt,
+            'consent_source' => $choice->consentSource,
+            'state' => $open?->getStatus()->value ?? ReloadStatus::NO_RELOAD,
+            'reload_id' => $open?->getId(),
+            // What the open reload charges was fixed when it was started.
+            'reload_amount_eur' => null === $open ? null : (int) round((float) $open->getAmount()),
+            'last_error_code' => $open?->getErrorCode(),
+            'hosted_invoice_url' => $open?->getHostedUrl(),
+            'payment_method' => null,
+            'reloads_this_period' => $this->reloads->countAutomaticInPeriod($userId, $monthStart, $monthEnd),
+            'cap' => $this->limits->maxPerPeriod(),
+            // The operator's switch and the budget gate both have to be on
+            // before any account is reloaded without a click.
+            'auto_available' => $this->limits->autoReloadOn() && $this->gate->isCostBudgetEnforced(),
+            'payer' => ReloadPayer::of($user)->value,
+            // A seat reloads where the other levels buy a top-up.
+            'replaces_topup' => $this->admission->replacesTopup($user),
+            'limits' => ['min_eur' => $min, 'max_eur' => $max, 'trigger_eur' => $this->limits->triggerEur()],
+        ];
+    }
+}

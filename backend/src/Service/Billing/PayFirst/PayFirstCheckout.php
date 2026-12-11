@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service\Billing\PayFirst;
 
 use App\Service\Billing\PlanAvailability;
-use App\Service\Billing\StripeEntitlement;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
@@ -29,7 +28,6 @@ final readonly class PayFirstCheckout
 
     public function __construct(
         private CheckoutSessionGateway $gateway,
-        private StripeEntitlement $entitlement,
         private PlanAvailability $plans,
         private RateLimiterFactoryInterface $checkoutStartIpLimiter,
         private RateLimiterFactoryInterface $checkoutStartEmailLimiter,
@@ -50,8 +48,8 @@ final readonly class PayFirstCheckout
             throw PayFirstException::emailInvalid();
         }
         $plan = strtoupper(trim($plan));
-        $priceId = $this->entitlement->prices()[$plan] ?? '';
-        if ('' === $priceId || !$this->plans->isPurchasable($plan)) {
+        $priceId = $this->plans->checkoutPrice($plan);
+        if (null === $priceId) {
             throw PayFirstException::planInvalid();
         }
 

@@ -154,12 +154,12 @@ import {
   signupCodesApi,
   type SignupCode,
   type SignupCodeCreate,
-  type SignupCodeLevel,
 } from '@/services/api/signupCodesApi'
+import { NEW_CODE_LEVELS } from '@/utils/accountLevels'
 import { dateInputToUnixEndOfDay, unixToDateInput } from '@/utils/signupCodeDates'
 import { isDefiniteRefusal } from '@/utils/signupCodeOutcome'
 
-const LEVELS: SignupCodeLevel[] = ['NEW', 'PRO', 'TEAM', 'BUSINESS']
+const LEVELS: SignupCodeCreate['level'][] = NEW_CODE_LEVELS
 const VALIDITIES: SignupCodeCreate['validity'][] = ['forever', 'week', 'fiveMonths']
 
 const props = defineProps<{ open: boolean; code: SignupCode | null }>()
@@ -176,7 +176,7 @@ const { teleportTarget } = useFullscreenTeleportTarget()
 const uid = useId()
 
 const label = ref('')
-const level = ref<SignupCodeLevel>('NEW')
+const level = ref<SignupCodeCreate['level']>('NEW')
 const validity = ref<SignupCodeCreate['validity']>('forever')
 const validUntil = ref('')
 const noEnd = ref(true)

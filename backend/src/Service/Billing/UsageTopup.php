@@ -6,6 +6,7 @@ namespace App\Service\Billing;
 
 use App\Entity\Topup;
 use App\Entity\User;
+use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
 use App\Repository\UserRepository;
 use App\Service\Billing\PayFirst\CheckoutSessionGateway;
@@ -33,6 +34,7 @@ final readonly class UsageTopup
         private string $frontendUrl,
         private string $stripePaymentMethods,
         private bool $stripeAutomaticTaxEnabled,
+        private SubscriptionRepository $plans,
     ) {
     }
 
@@ -48,10 +50,27 @@ final readonly class UsageTopup
     }
 
     /**
+     * A top-up adds to the budget a plan includes for the running period.
+     * A plan that includes none has no limit, so a top-up would buy
+     * nothing there: it is refused before Stripe is asked for anything.
+     */
+    public function assertPlanHasABudget(User $user): void
+    {
+        $plan = $this->plans->findOneBy(['level' => $user->getRateLimitLevel()]);
+        if (null === $plan || (float) $plan->getCostBudgetMonthly() <= 0.0) {
+            throw new UsageTopupRejected('This plan has no usage limit, so there is nothing to top up.', 'TOPUP_PLAN_UNLIMITED', 409);
+        }
+    }
+
+    /**
+     * Opens the Stripe checkout for one top-up. Refused on a plan without
+     * an included budget ({@see assertPlanHasABudget()}).
+     *
      * @return array{sessionId: string, url: string, steps: int, total_eur: int}
      */
     public function start(User $user, string $customerId): array
     {
+        $this->assertPlanHasABudget($user);
         $paymentMethods = array_filter(array_map('trim', explode(',', $this->stripePaymentMethods)));
         $created = $this->gateway->create([
             'customer' => $customerId,

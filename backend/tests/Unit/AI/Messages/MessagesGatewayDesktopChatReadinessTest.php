@@ -19,6 +19,7 @@ use App\Repository\ModelRepository;
 use App\Security\ApiKeyScope;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Desktop\DesktopAgentConfig;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
@@ -191,7 +192,7 @@ class MessagesGatewayDesktopChatReadinessTest extends TestCase
             $this->createStub(VisionModelResolver::class),
             $this->keyResolver,
             $rateLimit,
-            new PremiumFeatureGate(new BillingService('', '')),
+            new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             $passthrough,
             $toolCatalog,
             $this->createStub(GatewayToolLoop::class),

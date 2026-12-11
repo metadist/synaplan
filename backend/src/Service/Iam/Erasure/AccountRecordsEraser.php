@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Service\Iam\Erasure;
 
+use App\Entity\BillingReload;
+use App\Entity\CreditPeriod;
 use App\Entity\McpServerConfig;
 use App\Entity\PluginData;
 use App\Entity\RevectorizeRun;
 use App\Entity\Topup;
+use App\Repository\BillingReloadRepository;
+use App\Repository\CreditPeriodRepository;
 use App\Repository\McpServerConfigRepository;
 use App\Repository\PluginDataRepository;
 use App\Repository\RevectorizeRunRepository;
@@ -17,7 +21,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
 /**
  * Per-account records with no cleanup of their own: plugin data, top-ups,
- * MCP server connections and re-vectorize runs.
+ * budget reloads with their credit months, MCP server connections and
+ * re-vectorize runs.
  */
 #[AsTaggedItem(priority: 80)]
 final readonly class AccountRecordsEraser implements UserDataEraserInterface
@@ -28,6 +33,8 @@ final readonly class AccountRecordsEraser implements UserDataEraserInterface
         private TopupRepository $topups,
         private McpServerConfigRepository $mcpServers,
         private RevectorizeRunRepository $revectorizeRuns,
+        private BillingReloadRepository $reloads,
+        private CreditPeriodRepository $creditPeriods,
     ) {
     }
 
@@ -42,10 +49,14 @@ final readonly class AccountRecordsEraser implements UserDataEraserInterface
         foreach ($rows as $row) {
             $this->em->remove($row);
         }
+
+        // The reload tables are written with plain SQL, so they are emptied the same way.
+        $this->reloads->deleteForUser($erasure->userId);
+        $this->creditPeriods->deleteForUser($erasure->userId);
     }
 
     public static function covers(): array
     {
-        return [PluginData::class, Topup::class, McpServerConfig::class, RevectorizeRun::class];
+        return [PluginData::class, Topup::class, McpServerConfig::class, RevectorizeRun::class, BillingReload::class, CreditPeriod::class];
     }
 }

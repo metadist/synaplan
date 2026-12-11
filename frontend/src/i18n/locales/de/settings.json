@@ -205,6 +205,10 @@
       "title": "Monatliches Limit Erreicht",
       "description": "Sie haben alle {limit} {action} diesen Monat verbraucht. Upgraden Sie für mehr!"
     },
+    "budget": {
+      "title": "Nutzungsguthaben aufgebraucht",
+      "description": "Dein Nutzungsguthaben von {budget} ist aufgebraucht."
+    },
     "currentUsage": "Aktuelle Nutzung",
     "remaining": "Verbleibend",
     "resetsIn": "Zurücksetzen in",
@@ -222,6 +226,22 @@
       "sentence": "€{amount} kommen bis zum Ende dieses Abrechnungszeitraums auf dein Nutzungsguthaben. Du zahlst das auf der nächsten Seite.",
       "amountLabel": "Aufladebetrag (€{step}-Schritte)",
       "error": "Aufladung konnte nicht gestartet werden. Bitte versuche es erneut."
+    },
+    "reload": {
+      "button": "€{amount} nachladen",
+      "sentence": "Du zahlst einmal. Der Betrag ohne Steuer kommt auf dein Nutzungsguthaben und bleibt dort, bis du ihn verbraucht hast.",
+      "done": "{amount} sind auf deinem Nutzungsguthaben.",
+      "failed": "Wir konnten deine Karte nicht belasten.",
+      "retry": "€{amount} erneut versuchen",
+      "actionRequired": "Bezahle die Rechnung für deine Nachladung von €{amount} auf der Rechnungsseite. Dein Guthaben wird nachgeladen, sobald die Zahlung eingegangen ist.",
+      "openInvoice": "Rechnungsseite öffnen",
+      "check": "Ich habe bezahlt",
+      "pending": "Die Zahlung für deine Nachladung von €{amount} wird noch verarbeitet.",
+      "checkAgain": "Erneut prüfen",
+      "error": "Das hat nicht geklappt. Bitte versuche es gleich noch einmal.",
+      "amountChanged": "Der Nachladebetrag hat sich geändert. Prüfe ihn und bestätige erneut.",
+      "addressNeeded": "Für die Steuer brauchen wir eine Rechnungsadresse. Es wurde nichts abgebucht. Trage deine Adresse im Rechnungsportal ein und lade danach erneut nach.",
+      "addAddress": "Rechnungsadresse eintragen"
     },
     "verifyPhone": "Telefonnummer Verifizieren",
     "footerNote": "Fragen? Kontaktieren Sie unser Support-Team.",
@@ -261,8 +281,17 @@
     "renewalNoteStore": "Abonnements verlängern sich automatisch, bis du sie kündigst. Verwalten und kündigen kannst du sie jederzeit in den Einstellungen deines Store-Kontos.",
     "renewalNoteWeb": "Abonnements verlängern sich automatisch, bis du sie kündigst. Du kannst jederzeit kündigen.",
     "plans": {
-      "pro": {
+      "edu": {
+        "tagline": "Zum Lernen und Lehren"
+      },
+      "core": {
         "tagline": "Für die tägliche Arbeit mit KI"
+      },
+      "pro": {
+        "tagline": "Für intensive Arbeit mit KI"
+      },
+      "lpro": {
+        "tagline": "Der frühere Pro-Plan"
       },
       "team": {
         "tagline": "Für kleine Teams, die zusammenarbeiten"
@@ -344,15 +373,24 @@
       "redeemBlockedExistingAndroid": "Dieses Konto hat bereits ein aktives Abo, daher wurde dein letzter Store-Kauf nicht verknüpft. Google Play erstattet nicht bestätigte Käufe innerhalb weniger Tage automatisch."
     },
     "plans": {
-      "pro": "Pro",
+      "edu": "EDU",
+      "core": "CORE",
+      "pro": "PRO",
+      "lpro": "Legacy Pro",
       "team": "Team",
       "business": "Business"
     },
     "features": {
       "usage": "{factor}× mehr Nutzung als im Free-Plan",
+      "includedUsage": "{amount} Nutzung jeden Monat inklusive",
+      "usageIncluded": "Nutzung jeden Monat inklusive",
+      "reloadsItself": "Lädt sich selbst nach, wenn die Nutzung aufgebraucht ist",
+      "everydayModels": "Modelle für den Alltag",
+      "allRounderModels": "Zusätzlich die starken Allrounder",
+      "frontierModels": "Zusätzlich die Spitzenmodelle",
+      "apiKeys": "API-Schlüssel",
       "advancedModels": "Erweiterte KI-Modelle",
       "prioritySupport": "Priority Support",
-      "everythingInPro": "Alles aus Pro",
       "everythingInTeam": "Alles aus Team",
       "teamCollaboration": "Team-Zusammenarbeit",
       "customPrompts": "Benutzerdefinierte Prompts",

@@ -47,7 +47,7 @@ final class OpenAiGatewayException extends \RuntimeException
 
     public static function modelNotAllowed(ModelNotAllowedException $e): self
     {
-        return new self($e->getMessage(), 'invalid_request_error', 'model_not_allowed', 403, 'model');
+        return new self($e->getMessage(), 'invalid_request_error', $e->errorCode(), 403, 'model');
     }
 
     public static function rateLimited(?RateLimitExceededException $e = null): self

@@ -74,7 +74,7 @@ vi.mock('@iconify/vue', () => ({
 
 import SubscriptionPaywallModal from '@/components/subscription/SubscriptionPaywallModal.vue'
 
-function plan(id: string, price: number) {
+function plan(id: string, price: number, includedBudget: number | null = null) {
   return {
     id,
     name: id,
@@ -84,9 +84,20 @@ function plan(id: string, price: number) {
     appPrice: price + 5,
     currency: 'EUR',
     interval: 'month',
+    includedBudget,
     features: ['from the server'],
   }
 }
+
+/**
+ * The three seats as an install sells them, with what each includes a month
+ * and the classes of model it may use, which pick its model line.
+ */
+const SEATS = [
+  { ...plan('EDU', 10, 3), modelClasses: ['basic'] },
+  { ...plan('CORE', 30, 10), modelClasses: ['basic', 'regular'] },
+  { ...plan('PRO', 50, 20), modelClasses: ['basic', 'regular', 'frontier'] },
+]
 
 async function mountPaywall() {
   const wrapper = mount(SubscriptionPaywallModal, {
@@ -109,25 +120,63 @@ describe('SubscriptionPaywallModal', () => {
     })
   })
 
-  it('renders one card per tier and recommends TEAM', async () => {
+  it('renders one card per plan and recommends CORE', async () => {
+    mockGetPlans.mockResolvedValue({ plans: SEATS, stripeConfigured: true })
+
     const wrapper = await mountPaywall()
 
     const cards = wrapper.findAll('[data-testid="paywall-plan-card"]')
-    expect(cards).toHaveLength(3)
-    expect(cards.map((card) => card.attributes('data-plan-id'))).toEqual([
-      'PRO',
-      'TEAM',
-      'BUSINESS',
-    ])
-    expect(wrapper.find('[data-testid="paywall-recommended"]').exists()).toBe(true)
+    expect(cards.map((card) => card.attributes('data-plan-id'))).toEqual(['EDU', 'CORE', 'PRO'])
+    const recommended = wrapper.findAll('[data-testid="paywall-recommended"]')
+    expect(recommended).toHaveLength(1)
+    expect(
+      wrapper.get('[data-plan-id="CORE"]').find('[data-testid="paywall-recommended"]').exists()
+    ).toBe(true)
+  })
+
+  it('recommends nothing when CORE is not for sale', async () => {
+    const wrapper = await mountPaywall()
+
+    expect(wrapper.findAll('[data-testid="paywall-plan-card"]')).toHaveLength(3)
+    expect(wrapper.find('[data-plan-id="CORE"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="paywall-recommended"]').exists()).toBe(false)
+  })
+
+  it('recommends nothing to an account that already has CORE or more', async () => {
+    mockAuth.isAuthenticated = true
+    mockAuth.user = { level: 'CORE' }
+    mockGetPlans.mockResolvedValue({ plans: SEATS, stripeConfigured: true })
+
+    const wrapper = await mountPaywall()
+
+    const offered = wrapper
+      .findAll('[data-testid="paywall-plan-card"]')
+      .map((card) => card.attributes('data-plan-id'))
+    expect(offered).toEqual(['PRO'])
+    expect(wrapper.find('[data-testid="paywall-recommended"]').exists()).toBe(false)
   })
 
   it('shows localized benefits instead of the English server strings', async () => {
+    mockGetPlans.mockResolvedValue({ plans: SEATS, stripeConfigured: true })
+
     const wrapper = await mountPaywall()
 
-    const proCard = wrapper.find('[data-plan-id="PRO"]')
-    expect(proCard.text()).toContain('15× more usage than the free plan')
-    expect(proCard.text()).not.toContain('from the server')
+    const eduCard = wrapper.get('[data-plan-id="EDU"]')
+    expect(eduCard.text()).toContain('€3.00 of usage included every month')
+    expect(eduCard.text()).toContain('Everyday models')
+    expect(eduCard.text()).toContain('API keys')
+    expect(eduCard.text()).not.toContain('from the server')
+    expect(wrapper.get('[data-plan-id="PRO"]').text()).toContain('Adds the frontier models')
+  })
+
+  it('keeps the lines of Team, and no card says "Everything in Pro"', async () => {
+    const wrapper = await mountPaywall()
+
+    const teamCard = wrapper.get('[data-plan-id="TEAM"]')
+    expect(teamCard.text()).toContain('40× more usage than the free plan')
+    expect(teamCard.text()).toContain('Team collaboration')
+    expect(wrapper.text()).not.toContain('Everything in Pro')
+    expect(wrapper.get('[data-plan-id="BUSINESS"]').text()).toContain('Everything in Team')
   })
 
   it('is dismissible via the close button', async () => {

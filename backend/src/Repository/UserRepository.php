@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 class UserRepository extends ServiceEntityRepository
@@ -341,5 +342,77 @@ class UserRepository extends ServiceEntityRepository
     {
         $this->getEntityManager()->persist($user);
         $this->getEntityManager()->flush();
+    }
+
+    /**
+     * Stores one key of the account's BPAYMENTDETAILS and leaves every other
+     * key as the database holds it at that moment. It is one statement, so
+     * a request that loaded the account a while ago does not write its
+     * older copy of the other keys over what a webhook stored since.
+     * Afterwards $user holds the row as the database has it.
+     *
+     * The column stays in the compact form the entity manager writes,
+     * `"key":"value"` without a space: {@see findByStripeCustomerId()} and
+     * {@see findByIapPurchaseId()} search the text of the column for exactly
+     * that, and JSON_SET alone would put a space after every colon.
+     *
+     * @param string                      $key   a top-level key, lower-case letters, digits and underscores
+     * @param array<string, mixed>|string $value an array is stored as a JSON object, a string as a JSON string
+     */
+    public function storePaymentDetail(User $user, string $key, array|string $value): void
+    {
+        $em = $this->getEntityManager();
+        // A column that holds no object yet (an empty list is what a new account has) starts as one.
+        $statement = $em->getConnection()->prepare(
+            "UPDATE BUSER
+                SET BPAYMENTDETAILS = JSON_COMPACT(JSON_SET(
+                        CASE WHEN JSON_TYPE(BPAYMENTDETAILS) = 'OBJECT' THEN BPAYMENTDETAILS ELSE '{}' END,
+                        :path,
+                        JSON_EXTRACT(:value, '$')
+                    ))
+              WHERE BID = :id"
+        );
+        $statement->bindValue('path', self::paymentDetailPath($key));
+        $statement->bindValue('value', json_encode(is_array($value) ? (object) $value : $value, \JSON_THROW_ON_ERROR));
+        $statement->bindValue('id', (int) $user->getId(), ParameterType::INTEGER);
+        $statement->executeStatement();
+
+        // Bring the loaded account in step with the row, so that nothing
+        // later in this request writes an older copy of the column back.
+        if ($em->contains($user)) {
+            $em->refresh($user);
+
+            return;
+        }
+        $user->setPaymentDetails([...$user->getPaymentDetails(), $key => $value]);
+    }
+
+    /**
+     * One key of the account's BPAYMENTDETAILS as the database holds it now,
+     * with the row locked until the transaction around this call ends. Null
+     * when the key is not stored. A write of the whole column that follows
+     * in the same transaction can so carry the stored value of a key it did
+     * not mean to change ({@see \App\Service\Billing\Reload\ReloadChoiceGuard}).
+     */
+    public function lockedPaymentDetail(int $userId, string $key): mixed
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'SELECT JSON_EXTRACT(BPAYMENTDETAILS, :path) FROM BUSER WHERE BID = :id FOR UPDATE'
+        );
+        $statement->bindValue('path', self::paymentDetailPath($key));
+        $statement->bindValue('id', $userId, ParameterType::INTEGER);
+        $stored = $statement->executeQuery()->fetchOne();
+
+        return is_string($stored) ? json_decode($stored, true) : null;
+    }
+
+    /** The JSON path of a top-level key of BPAYMENTDETAILS. Anything but a plain key is refused. */
+    private static function paymentDetailPath(string $key): string
+    {
+        if (1 !== preg_match('/^[a-z][a-z0-9_]*$/', $key)) {
+            throw new \InvalidArgumentException('A payment detail key is lower-case letters, digits and underscores.');
+        }
+
+        return '$.'.$key;
     }
 }

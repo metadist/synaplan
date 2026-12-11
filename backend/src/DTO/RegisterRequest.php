@@ -32,7 +32,7 @@ class RegisterRequest
     public ?string $language = null;
 
     /**
-     * Paid plan (PRO, TEAM, BUSINESS). Used only when registration mode is admission.
+     * Paid plan: a level this install sells, such as EDU, CORE or PRO. Used only when registration mode is admission.
      */
     public ?string $plan = null;
 

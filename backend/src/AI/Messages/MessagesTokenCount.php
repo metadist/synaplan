@@ -10,7 +10,6 @@ use App\Entity\Model;
 use App\Entity\User;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Desktop\DesktopAgentConfig;
-use App\Service\Iam\Policy\ModelNotAllowedException;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
@@ -82,7 +81,7 @@ final readonly class MessagesTokenCount
             return self::refuse(404, 'not_found_error', $this->modelResolver->notFoundMessage($requested, $userId));
         }
         if (!$selected instanceof Model && $this->modelResolver->isOutsideAllowList($userId, $resolved)) {
-            return self::refuse(403, 'permission_error', (new ModelNotAllowedException($resolved['requested']))->getMessage());
+            return self::refuse(403, 'permission_error', $this->modelResolver->refusalMessage($userId, $resolved));
         }
         if ('anthropic' !== $resolved['provider']) {
             return self::refuse(404, 'not_found_error', 'count_tokens is only available for Anthropic models. Claude Code will estimate locally.');
@@ -98,7 +97,7 @@ final readonly class MessagesTokenCount
             return self::refuse(403, 'permission_error', 'No API key available for provider `anthropic`. Save your own key under Manage → Your AI accounts, or ask an admin to allow the server key under Manage → Developer & devices → Coding clients. Nothing was sent.');
         }
         if ('user' === $credential->keySource && !$this->premiumFeatureGate->isUnlockedFor($user)) {
-            return self::refuse(403, 'permission_error', 'Using your own provider API key requires at least the Pro plan. Upgrade your Synaplan subscription to keep using BYO keys.');
+            return self::refuse(403, 'permission_error', 'Using your own provider API key requires a paid plan. Upgrade your Synaplan subscription to keep using BYO keys.');
         }
 
         $body = $decoded;

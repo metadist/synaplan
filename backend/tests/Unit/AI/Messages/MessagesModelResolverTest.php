@@ -13,6 +13,7 @@ use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
 use App\Tests\Support\CatalogKeyModels;
 use App\Tests\Support\OpenAiGatewayDoubles;
+use App\Tests\Support\SeatModelDoubles;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -22,6 +23,7 @@ use Psr\Log\LoggerInterface;
 final class MessagesModelResolverTest extends TestCase
 {
     use OpenAiGatewayDoubles;
+    use SeatModelDoubles;
 
     private ModelRepository&MockObject $modelRepository;
     private MessagesGatewayConfig&MockObject $config;
@@ -217,6 +219,32 @@ final class MessagesModelResolverTest extends TestCase
 
         self::assertFalse($resolver->isOutsideAllowList(7, $resolved));
         self::assertTrue($resolver->isOutsideAllowList(8, $resolved));
+    }
+
+    public function testTheRefusalSaysWhichRuleLeftTheModelOut(): void
+    {
+        $policy = $this->createStub(GroupPolicyService::class);
+        $policy->method('isModelAllowed')->willReturn(false);
+        $basic = self::modelRow('claude-basic', 0.5, 'chat', 'per1M', 'Anthropic');
+        $frontier = self::modelRow('claude-frontier', 25.0, 'chat', 'per1M', 'Anthropic');
+        $this->modelRepository->method('find')->willReturnMap([[41, null, null, $basic], [42, null, null, $frontier]]);
+        $resolver = new MessagesModelResolver(
+            $this->modelRepository,
+            $this->config,
+            $this->createStub(LoggerInterface::class),
+            new ModelAllowListGuard($policy, $this->createStub(ModelConfigService::class), $this->seatModelPolicy(levels: [7 => 'EDU'])),
+        );
+        $named = static fn (int $id, string $requested): array => [
+            'provider' => 'anthropic', 'providerModelId' => $requested, 'displayModel' => $requested, 'model_id' => $id, 'requested' => $requested, 'aliased_from' => null,
+        ];
+
+        self::assertSame(
+            'The model `claude-frontier` is not included in your plan. It is available on PRO.',
+            $resolver->refusalMessage(7, $named(42, 'claude-frontier')),
+            'the seat does not reach it',
+        );
+        self::assertStringContainsString('`claude-basic` is not allowed for this account', $resolver->refusalMessage(7, $named(41, 'claude-basic')), 'the seat reaches it, the allow-list does not hold it');
+        self::assertStringContainsString('`claude-gone` is not allowed for this account', $resolver->refusalMessage(7, $named(43, 'claude-gone')), 'a row that is gone');
     }
 
     private function makeModel(int $id, string $service, string $providerId, string $name): Model&MockObject

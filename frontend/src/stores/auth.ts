@@ -4,6 +4,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { authService, type AuthUser, type ImpersonatorInfo } from '@/services/authService'
 import { useConfigStore } from '@/stores/config'
+import { isPaidLevel } from '@/utils/accountLevels'
 import { clearPendingRedirect } from '@/utils/pendingAuthRedirect'
 import { beginSessionTeardown, endSessionTeardown } from '@/services/sessionTeardown'
 import { redeemPendingIapPurchaseAfterAuth } from '@/services/iapPostAuthRedemption'
@@ -161,19 +162,10 @@ export const useAuthStore = defineStore('auth', () => {
    * turn this on, and the server does not send the dump to them.
    */
   const canSeeAdminDiagnostics = computed(() => isAdmin.value || isImpersonating.value)
+  // Every paid level, every level when billing is off, and an administrator.
   const isPro = computed(() => {
     const config = useConfigStore()
-    return (
-      !config.billing.enabled ||
-      isAdmin.value ||
-      ['PRO', 'TEAM', 'BUSINESS'].includes(userLevel.value)
-    )
-  })
-  const isTeam = computed(() => {
-    const config = useConfigStore()
-    return (
-      !config.billing.enabled || isAdmin.value || ['TEAM', 'BUSINESS'].includes(userLevel.value)
-    )
+    return !config.billing.enabled || isAdmin.value || isPaidLevel(userLevel.value)
   })
 
   /**
@@ -688,7 +680,6 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     userLevel,
     isPro,
-    isTeam,
     isAdmin,
     isImpersonating,
     canSeeAdminDiagnostics,

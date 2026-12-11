@@ -8,6 +8,7 @@ use App\Repository\ConfigRepository;
 use App\Repository\FileRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,7 +38,7 @@ class StorageQuotaServiceTest extends TestCase
             static fn (User $user): string => $user->getRateLimitLevel()
         );
 
-        $billingService = new BillingService('sk_test_valid_key', 'price_1RealProId');
+        $billingService = new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId']));
 
         $this->service = new StorageQuotaService(
             $this->fileRepository,
@@ -112,7 +113,7 @@ class StorageQuotaServiceTest extends TestCase
             $this->configRepository,
             $this->em,
             $this->logger,
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId'])), $this->createStub(ConfigRepository::class)),
             $this->rateLimitService,
         );
 

@@ -13,8 +13,9 @@ use App\Service\ModelConfigService;
 /**
  * Resolves the `model` of an OpenAI-compatible request for one capability:
  * chat completions, embeddings and images. A named model must be an active
- * row with that tag (BPROVID is not unique across tags) that the group
- * allow-list accepts; an omitted model is the caller's default.
+ * row with that tag (BPROVID is not unique across tags) that the seat of
+ * the account and the group allow-list accept; an omitted model is the
+ * caller's default.
  */
 final readonly class OpenAiGatewayModels
 {
@@ -39,17 +40,18 @@ final readonly class OpenAiGatewayModels
     }
 
     /**
-     * A named model must be active, carry `$tag` and pass the group
-     * allow-list; there is no fallback to the default for a name that does
-     * not resolve. A configured default of one of `$identityCapabilities`
-     * wins on identity, because BPROVID is not unique across rows, and is
-     * never refused by the allow-list.
+     * A named model must be active, carry `$tag` and pass the seat rule and
+     * the group allow-list; there is no fallback to the default for a name
+     * that does not resolve. A configured default of one of
+     * `$identityCapabilities` wins on identity, because BPROVID is not
+     * unique across rows, and is never refused by the allow-list. The
+     * configured default is one the seat reaches.
      *
      * @param string       $tag                  BMODELS.BTAG, e.g. `vectorize`
      * @param string       $capability           DEFAULTMODEL capability, e.g. `VECTORIZE`
      * @param list<string> $identityCapabilities defaults that win on identity; empty means `[$capability]`
      *
-     * @throws OpenAiGatewayException 404 `model_not_found`, 403 `model_not_allowed`
+     * @throws OpenAiGatewayException 404 `model_not_found`, 403 `model_not_in_plan` or `model_not_allowed`
      */
     public function resolve(string $tag, string $capability, ?string $requested, int $userId, array $identityCapabilities = []): Model
     {
@@ -71,8 +73,8 @@ final readonly class OpenAiGatewayModels
             throw OpenAiGatewayException::modelNotFound($requested, $tag);
         }
 
-        // The caller's configured default already passed the allow-list, or
-        // an admin locked it; naming it must not answer 403.
+        // The caller's configured default already passed the seat rule and the
+        // allow-list, or an admin locked it; naming it must not answer 403.
         if (null !== $requested && $model !== $configured) {
             try {
                 $this->allowList->assertAllowed($userId, $model, $requested);

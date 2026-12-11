@@ -190,7 +190,13 @@ parameters:
     env(OIDC_CLIENT_SECRET): ''
     env(STRIPE_SECRET_KEY): ''
     env(STRIPE_WEBHOOK_SECRET): ''
+    # One Stripe price per paid level. An empty slot means the level has no
+    # price: it is not sold, and no payment maps to it. STRIPE_PRICE_LPRO holds
+    # the price the Pro subscribers of before the seats are on.
+    env(STRIPE_PRICE_EDU): ''
+    env(STRIPE_PRICE_CORE): ''
     env(STRIPE_PRICE_PRO): ''
+    env(STRIPE_PRICE_LPRO): ''
     env(STRIPE_PRICE_TEAM): ''
     env(STRIPE_PRICE_BUSINESS): ''
     env(STRIPE_PAYMENT_METHODS): ''
@@ -395,6 +401,8 @@ services:
             - '../src/Service/Research/Run/Source/FixtureResearchPageSource.php'
             # Answers for host names that exist only in tests.
             - '../src/Service/Security/FixtureHostResolver.php'
+            # The payment provider of the test environment for a budget reload.
+            - '../src/Service/Billing/Reload/FakeReloadChargeGateway.php'
 
     # Multi-task parallel media offload (Sprint 4): subprocess dispatcher needs
     # the project dir for Symfony Process cwd. Alias binds the interface.
@@ -1164,7 +1172,18 @@ services:
     App\Service\Billing\BillingService:
         arguments:
             $stripeSecretKey: '%env(STRIPE_SECRET_KEY)%'
-            $stripePricePro: '%env(STRIPE_PRICE_PRO)%'
+
+    # Level ⇒ Stripe price: the one place the six price slots are read. The
+    # checkout, the webhook, the sync and the plan list all ask this map.
+    App\Service\Billing\StripePriceMap:
+        arguments:
+            $slots:
+                EDU: '%env(STRIPE_PRICE_EDU)%'
+                CORE: '%env(STRIPE_PRICE_CORE)%'
+                PRO: '%env(STRIPE_PRICE_PRO)%'
+                LPRO: '%env(STRIPE_PRICE_LPRO)%'
+                TEAM: '%env(STRIPE_PRICE_TEAM)%'
+                BUSINESS: '%env(STRIPE_PRICE_BUSINESS)%'
 
     # Native IAP product ↔ tier mapping (Epic 5.5)
     App\Service\Iap\IapPricingService:
@@ -1237,19 +1256,24 @@ services:
         alias: App\Service\Billing\PayFirst\StripeCheckoutSessionGateway
         public: true
 
+    # A budget reload charges through this gateway. The test environment
+    # replaces it with a fake (see when@test below).
+    App\Service\Billing\Reload\StripeReloadChargeGateway:
+        arguments:
+            $stripeSecretKey: '%env(STRIPE_SECRET_KEY)%'
+
+    App\Service\Billing\Reload\ReloadChargeGateway:
+        alias: App\Service\Billing\Reload\StripeReloadChargeGateway
+
+    App\Service\Billing\Reload\ReloadCharger:
+        arguments:
+            $stripeAutomaticTaxEnabled: '%env(bool:STRIPE_AUTOMATIC_TAX)%'
+
     App\Controller\StripeWebhookController:
         arguments:
             $stripeWebhookSecret: '%env(STRIPE_WEBHOOK_SECRET)%'
             $stripeSecretKey: '%env(STRIPE_SECRET_KEY)%'
             $cache: '@cache.app'
-
-    # Price → tier mapping and the "paid only when settled" rule shared by the
-    # webhook, the sync endpoint and the plan catalogue.
-    App\Service\Billing\StripeEntitlement:
-        arguments:
-            $stripePricePro: '%env(STRIPE_PRICE_PRO)%'
-            $stripePriceTeam: '%env(STRIPE_PRICE_TEAM)%'
-            $stripePriceBusiness: '%env(STRIPE_PRICE_BUSINESS)%'
 
     # Operator alert for unusual account creation (mail once per hour per signal).
     App\Service\Auth\SignupAnomalyAlert:
@@ -1584,7 +1608,6 @@ services:
     App\Module\Commerce\StripeBillingModule:
         arguments:
             $stripeSecretKey: '%env(STRIPE_SECRET_KEY)%'
-            $stripePricePro: '%env(STRIPE_PRICE_PRO)%'
             $stripeWebhookSecret: '%env(STRIPE_WEBHOOK_SECRET)%'
 
     App\Module\Channel\WhatsappModule:
@@ -1897,4 +1920,10 @@ when@test:
         App\Service\Security\FixtureHostResolver: ~
         App\Service\Security\HostResolver:
             alias: App\Service\Security\FixtureHostResolver
+
+        # No test and no end-to-end run charges a card: a budget reload
+        # talks to a fake that answers from memory.
+        App\Service\Billing\Reload\FakeReloadChargeGateway: ~
+        App\Service\Billing\Reload\ReloadChargeGateway:
+            alias: App\Service\Billing\Reload\FakeReloadChargeGateway
 
