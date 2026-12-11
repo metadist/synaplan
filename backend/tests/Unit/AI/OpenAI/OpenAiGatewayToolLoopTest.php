@@ -572,7 +572,7 @@ final class OpenAiGatewayToolLoopTest extends TestCase
             ['model' => 'test-model', 'provider' => 'test', ...self::OPT_IN],
         );
 
-        self::assertSame(['[web_search:x]', SpendGuard::BUDGET_NOTE], $result['loop_notes']);
+        self::assertSame(['[web_search:x]'], $result['loop_notes'], 'The note is in the answer already; the metered text must not count it twice.');
         self::assertSame(1, $calls, 'No model round may be paid after the budget ran out.');
         self::assertArrayNotHasKey('tool_calls', $result, 'A server tool call must not reach the client as its own.');
         self::assertSame('stop', $result['finish_reason']);
@@ -599,8 +599,8 @@ final class OpenAiGatewayToolLoopTest extends TestCase
 
         self::assertSame(1, $calls, 'No model round may be paid after the budget ran out.');
         self::assertSame(['type' => 'finish', 'finish_reason' => 'stop'], end($emitted));
-        self::assertContains(SpendGuard::BUDGET_NOTE, $emitted, 'The person must read why the answer stopped.');
-        self::assertContains(SpendGuard::BUDGET_NOTE, $meta['loop_notes']);
+        self::assertContains("\n\n".SpendGuard::BUDGET_NOTE, $emitted, 'The person must read why the answer stopped, apart from the text before it.');
+        self::assertNotContains(SpendGuard::BUDGET_NOTE, $meta['loop_notes'], 'The streamed note is metered with the answer already.');
         foreach ($emitted as $chunk) {
             self::assertFalse(is_array($chunk) && 'tool_call_delta' === ($chunk['type'] ?? null), 'No server tool call may be streamed.');
         }

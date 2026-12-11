@@ -16,6 +16,12 @@ use App\Service\RateLimitService;
  * cap after the budget is gone, or after the client has hung up. The rounds
  * already taken are still charged by the caller.
  *
+ * A caller that writes its usage row only after the whole run passes the
+ * provider cost of the rounds taken so far as `$unbilledCost`, so the run's
+ * own spend counts before it reaches the usage log. A run on the person's
+ * own provider key does not spend the Synaplan budget and passes
+ * `$budgetApplies = false`.
+ *
  * PHP notices a closed connection only when it writes to it, so the
  * disconnect check works on streaming responses, which write as they go.
  */
@@ -29,12 +35,15 @@ final readonly class SpendGuard implements ToolLoopGuard
     private \Closure $clientGone;
 
     /**
-     * @param (\Closure(): bool)|null $clientGone defaults to PHP's connection_aborted()
+     * @param (\Closure(): bool)|null  $clientGone   defaults to PHP's connection_aborted()
+     * @param (\Closure(): float)|null $unbilledCost raw provider cost of the rounds taken and not yet in the usage log
      */
     public function __construct(
         private RateLimitService $rateLimits,
         private User $user,
         ?\Closure $clientGone = null,
+        private ?\Closure $unbilledCost = null,
+        private bool $budgetApplies = true,
     ) {
         $this->clientGone = $clientGone ?? static fn (): bool => 1 === connection_aborted();
     }
@@ -44,10 +53,33 @@ final readonly class SpendGuard implements ToolLoopGuard
         if (($this->clientGone)()) {
             return ToolLoopStop::Disconnected;
         }
-        if (!$this->rateLimits->checkCostBudget($this->user)['allowed']) {
+        if (!$this->budgetApplies) {
+            return null;
+        }
+
+        $budget = $this->rateLimits->checkCostBudget($this->user);
+        if (!$budget['allowed']) {
             return ToolLoopStop::Budget;
         }
 
-        return null;
+        return $this->unbilledExceeds($budget) ? ToolLoopStop::Budget : null;
+    }
+
+    /**
+     * @param array<string, mixed> $budget {@see RateLimitService::checkCostBudget()}
+     */
+    private function unbilledExceeds(array $budget): bool
+    {
+        // A plan without a monthly budget has nothing to run out of.
+        if (null === $this->unbilledCost || (float) ($budget['budget'] ?? 0) <= 0) {
+            return false;
+        }
+        $unbilled = ($this->unbilledCost)();
+        if ($unbilled <= 0) {
+            return false;
+        }
+        $charged = $unbilled * (1.0 + (float) ($budget['markup_percent'] ?? 0) / 100.0);
+
+        return $charged >= (float) ($budget['remaining'] ?? 0);
     }
 }

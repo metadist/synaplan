@@ -143,9 +143,6 @@ final readonly class OpenAiGatewayToolLoop
             $demoHourlyCapWaived,
         );
         $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter, new SpendGuard($this->rateLimitService, $user))->stop;
-        if (ToolLoopStop::Budget === $stop) {
-            $notes[] = SpendGuard::BUDGET_NOTE;
-        }
 
         // Every exit reports the usage and the facade charge of all rounds,
         // not only of the last one.
@@ -220,9 +217,6 @@ final readonly class OpenAiGatewayToolLoop
             $demoHourlyCapWaived,
         );
         $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter, new SpendGuard($this->rateLimitService, $user))->stop;
-        if (ToolLoopStop::Budget === $stop) {
-            $notes[] = SpendGuard::BUDGET_NOTE;
-        }
 
         $finish = $adapter->finishReason();
         if (ToolLoopStop::ClientTools === $stop) {
@@ -230,7 +224,7 @@ final readonly class OpenAiGatewayToolLoop
             $finish = 'tool_calls';
         } elseif ($stop->isLimit()) {
             if (ToolLoopStop::Budget === $stop) {
-                $callback(SpendGuard::BUDGET_NOTE);
+                $callback("\n\n".SpendGuard::BUDGET_NOTE);
             }
             $finish = 'stop';
         }

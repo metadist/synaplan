@@ -19,6 +19,7 @@ use App\Service\Tool\Loop\AgentToolLoop;
 use App\Service\Tool\Loop\SpendGuard;
 use App\Service\Tool\Loop\ToolLoopLimits;
 use App\Service\Tool\Loop\ToolLoopStop;
+use App\Service\Usage\CostCalculationService;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Service\Attribute\Required;
 
@@ -64,6 +65,7 @@ final readonly class GatewayToolLoop
         private RateLimitService $rateLimitService,
         LoggerInterface $logger,
         private AgentToolLoop $loop = new AgentToolLoop(),
+        private ?CostCalculationService $costs = null,
     ) {
         $this->toolInvoker = new ToolInvokerSlot();
         $this->owned = new GatewayOwnedTools($catalogAdapter, $deps, $rateLimitService, $logger, $this->toolInvoker);
@@ -154,6 +156,7 @@ final readonly class GatewayToolLoop
      * @param array<string, mixed> $translatorContext
      * @param CatalogSnapshot      $snapshot
      * @param list<string>         $replacedServerTools
+     * @param GatewayRunPayer|null $payer               who pays the rounds; null keeps the budget check without the run's own cost
      *
      * @return LoopResult
      */
@@ -164,6 +167,7 @@ final readonly class GatewayToolLoop
         User $user,
         array $snapshot,
         array $replacedServerTools = [],
+        ?GatewayRunPayer $payer = null,
     ): array {
         $body = $this->injectTools($requestBody, $snapshot, $replacedServerTools);
         // Body is mutated — never forward a stale raw_body.
@@ -180,7 +184,11 @@ final readonly class GatewayToolLoop
             new WebFetchBudget($this->config->webFetchMaxPerTurn($user->getId())),
             MessagesToolTurn::assistantFrom($translatorContext),
         );
-        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter, new SpendGuard($this->rateLimitService, $user))->stop;
+        $stop = $this->loop->run(
+            ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())),
+            $adapter,
+            $this->spendGuard($user, $payer, $adapter->usageSoFar(...)),
+        )->stop;
 
         $result = $adapter->result();
         if (ToolLoopStop::Budget === $stop && $result['status'] < 400 && \is_array($result['body'])) {
@@ -200,6 +208,7 @@ final readonly class GatewayToolLoop
      * @param callable(string|array{event: string, data: array<string, mixed>}): void $emit
      * @param list<string>                                                            $replacedServerTools
      * @param bool                                                                    $activity            the client asked for `synaplan_activity` events around Synaplan's tool calls
+     * @param GatewayRunPayer|null                                                    $payer               who pays the rounds; null keeps the budget check without the run's own cost
      */
     public function runStream(
         array $requestBody,
@@ -210,6 +219,7 @@ final readonly class GatewayToolLoop
         callable $emit,
         array $replacedServerTools = [],
         bool $activity = false,
+        ?GatewayRunPayer $payer = null,
     ): MessagesUsage {
         $body = $this->injectTools($requestBody, $snapshot, $replacedServerTools);
         $context = $translatorContext;
@@ -227,12 +237,52 @@ final readonly class GatewayToolLoop
             new WebFetchBudget($this->config->webFetchMaxPerTurn($user->getId())),
             MessagesToolTurn::assistantFrom($translatorContext),
         );
-        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter, new SpendGuard($this->rateLimitService, $user))->stop;
+        $stop = $this->loop->run(
+            ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())),
+            $adapter,
+            $this->spendGuard($user, $payer, $adapter->usageSoFar(...)),
+        )->stop;
         if (ToolLoopStop::Budget === $stop) {
             $adapter->explain(SpendGuard::BUDGET_NOTE);
         }
 
         return $adapter->usage();
+    }
+
+    /**
+     * The gateway writes its usage row after the whole run, so the guard
+     * prices the rounds taken so far itself. A run on the person's own
+     * provider key is metered at zero cost and never stops for the budget.
+     *
+     * @param \Closure(): MessagesUsage $usageSoFar
+     */
+    private function spendGuard(User $user, ?GatewayRunPayer $payer, \Closure $usageSoFar): SpendGuard
+    {
+        if (null !== $payer && !$payer->operatorPays) {
+            return new SpendGuard($this->rateLimitService, $user, budgetApplies: false);
+        }
+        $costs = $this->costs;
+        if (null === $payer || null === $costs) {
+            return new SpendGuard($this->rateLimitService, $user);
+        }
+
+        return new SpendGuard(
+            $this->rateLimitService,
+            $user,
+            unbilledCost: static function () use ($costs, $payer, $usageSoFar): float {
+                $usage = $usageSoFar()->toRateLimitUsage();
+
+                return (float) $costs->calculateCost(
+                    $usage['prompt_tokens'],
+                    $usage['completion_tokens'],
+                    $usage['cached_tokens'],
+                    $usage['cache_creation_tokens'],
+                    $payer->modelId,
+                    null,
+                    $usage['cache_creation_1h_tokens'],
+                )->totalCost;
+            },
+        );
     }
 
     /**

@@ -536,8 +536,11 @@ A tool loop checks the budget again before every further round. When the
 budget runs out between rounds, the loop stops: you get the answer so far
 with a closing note that the budget is used up, `finish_reason: "stop"`
 (`stop_reason: "end_turn"` on `/v1/messages`), and no tool call of
-Synaplan's own. The round already taken is still charged. When the client
-closes the connection, no further round starts.
+Synaplan's own. The check counts the rounds this run already took, even
+before they reach the usage log, and the round already taken is still
+charged. A `/v1/messages` run on your own provider key is not billed to the
+Synaplan budget and does not stop for it. When the client closes the
+connection of a stream, no further round starts.
 
 ## Compatibility Notes
 

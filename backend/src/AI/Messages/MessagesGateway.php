@@ -7,6 +7,7 @@ namespace App\AI\Messages;
 use App\AI\Catalog\ProviderCatalog;
 use App\AI\Credential\TurnCredentialResolver;
 use App\AI\Credential\UserProviderKeyResolver;
+use App\AI\Messages\Tools\GatewayRunPayer;
 use App\AI\Messages\Tools\GatewayToolCatalog;
 use App\AI\Messages\Tools\GatewayToolLoop;
 use App\AI\Messages\Tools\WebFetchPolicy;
@@ -459,6 +460,7 @@ final class MessagesGateway
                     $user,
                     $prepared['tool_catalog'],
                     $prepared['replaced_server_tools'],
+                    GatewayRunPayer::of($prepared['resolved']['model_id'], $prepared['key_source']),
                 );
             } else {
                 $result = $pipelined->complete($prepared['request_body'], $prepared['translator_context']);
@@ -526,6 +528,7 @@ final class MessagesGateway
                 $capture,
                 $prepared['replaced_server_tools'],
                 true === ($prepared['activity'] ?? false),
+                GatewayRunPayer::of($prepared['resolved']['model_id'], $prepared['key_source']),
             );
         } else {
             $usage = $pipelined->stream($prepared['request_body'], $prepared['translator_context'], $capture);
