@@ -351,6 +351,11 @@ class UserRepository extends ServiceEntityRepository
      * older copy of the other keys over what a webhook stored since.
      * Afterwards $user holds the row as the database has it.
      *
+     * The column stays in the compact form the entity manager writes,
+     * `"key":"value"` without a space: {@see findByStripeCustomerId()} and
+     * {@see findByIapPurchaseId()} search the text of the column for exactly
+     * that, and JSON_SET alone would put a space after every colon.
+     *
      * @param string               $key   a top-level key, lower-case letters, digits and underscores
      * @param array<string, mixed> $value stored as a JSON object
      */
@@ -364,11 +369,11 @@ class UserRepository extends ServiceEntityRepository
         // A column that holds no object yet (an empty list is what a new account has) starts as one.
         $statement = $em->getConnection()->prepare(
             "UPDATE BUSER
-                SET BPAYMENTDETAILS = JSON_SET(
+                SET BPAYMENTDETAILS = JSON_COMPACT(JSON_SET(
                         CASE WHEN JSON_TYPE(BPAYMENTDETAILS) = 'OBJECT' THEN BPAYMENTDETAILS ELSE '{}' END,
                         :path,
                         JSON_EXTRACT(:value, '$')
-                    )
+                    ))
               WHERE BID = :id"
         );
         $statement->bindValue('path', '$.'.$key);

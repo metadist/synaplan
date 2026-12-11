@@ -7,23 +7,25 @@ namespace App\Service\Tool;
 use App\Entity\Approval;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
-use App\Repository\MessageRepository;
-use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
 use App\Service\Email\InternalEmailService;
 use App\Service\Email\MailerConfig;
 use App\Service\Iam\AuditLogWriter;
+use App\Service\Tool\Source\ChatRunSendToolSource;
 
 final readonly class ApprovalService
 {
+    /** The "Always allow" key of the web chat's runs; their approvals are requested as `chat_run:<run>`. */
+    public const CHAT_RUN_KEY = 'chat_run';
+    private const CHAT_RUN_PREFIX = 'chat_run:';
+
     public function __construct(
         private ApprovalRepository $approvals,
         private ApprovalArgsRedactor $redactor,
         private ToolsConfig $toolsConfig,
         private ApprovalRealtimeNotifier $realtime,
         private AuditLogWriter $auditLogWriter,
-        private ?MessageRepository $messages = null,
-        private ?SavedTaskRunRepository $savedTaskRuns = null,
+        private ?ApprovalOrigin $origin = null,
         private ?InternalEmailService $mail = null,
         private ?ChatApprovalContinuationService $continuation = null,
         private ?MailerConfig $mailerConfig = null,
@@ -85,6 +87,10 @@ final readonly class ApprovalService
         $approval = $this->requireOwnedPending($id, $actor);
         $approval->markApproved((int) $actor->getId());
         $this->approvals->save($approval);
+        // An approval a chat run asked for is kept under the chat's own key, whatever the client sent.
+        if (str_starts_with($approval->getRequestedBy(), self::CHAT_RUN_PREFIX)) {
+            $assistantKey = self::CHAT_RUN_KEY;
+        }
         if ($alwaysAllow && $this->canAlwaysAllow($approval) && !str_starts_with($approval->getTool(), 'mcp:') && null !== $assistantKey && '' !== $assistantKey) {
             $this->toolsConfig->addAlwaysAllow((int) $actor->getId(), $assistantKey, $approval->getTool());
         }
@@ -203,7 +209,7 @@ final readonly class ApprovalService
      */
     public function toArray(Approval $approval): array
     {
-        $reference = $this->hydrateReference(ApprovalReference::parse($approval->getRequestedBy()));
+        $reference = $this->origin?->of($approval->getRequestedBy()) ?? ApprovalReference::parse($approval->getRequestedBy());
 
         return [
             'id' => $approval->getId(),
@@ -284,29 +290,12 @@ final readonly class ApprovalService
 
     /**
      * "Always allow" only ever loosens approve → auto for write-class tools;
-     * destructive calls must be confirmed one by one ({@see ApprovalPolicy}).
+     * destructive calls and a public link must be confirmed one by one
+     * ({@see ApprovalPolicy}, {@see ChatRunSendToolSource::ASKS_EVERY_TIME}).
      */
     private function canAlwaysAllow(Approval $approval): bool
     {
-        return SideEffect::Write->value === $approval->getSideEffect();
-    }
-
-    private function hydrateReference(ApprovalReference $reference): ApprovalReference
-    {
-        if (ApprovalReference::KIND_CHAT === $reference->kind && null !== $reference->messageId && null !== $this->messages) {
-            $message = $this->messages->find($reference->messageId);
-            if (null !== $message && method_exists($message, 'getChatId')) {
-                return $reference->withChatId((int) $message->getChatId());
-            }
-        }
-        if (ApprovalReference::KIND_TASK_RUN === $reference->kind && null !== $reference->runId && null !== $this->savedTaskRuns) {
-            $run = $this->savedTaskRuns->find($reference->runId);
-            if (null !== $run) {
-                return $reference->withTaskId($run->getSavedTaskId());
-            }
-        }
-
-        return $reference;
+        return SideEffect::Write->value === $approval->getSideEffect() && !ChatRunSendToolSource::asksEveryTime($approval->getTool());
     }
 
     private function requireOwnedPending(int $id, User $actor): Approval

@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
+use App\Service\Chat\Loop\ChatRunActions;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunConversationSearch;
 use App\Service\Chat\Loop\ChatRunFileTools;
@@ -19,6 +20,7 @@ use App\Service\Chat\Loop\ChatRunLookups;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
+use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\ConnectedToolCatalog;
 use App\Service\Chat\Loop\RegistryChatRunToolbox;
 use App\Service\File\ConversationFileCatalog;
@@ -103,6 +105,24 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text);
     }
 
+    public function testWhatTheRunMakesOrSendsIsDeclaredAndRunByTheLoopItself(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $actions = $this->createMock(ChatRunActions::class);
+        $actions->method('declarations')->willReturn([['type' => 'function', 'function' => ['name' => 'create_document']]]);
+        $actions->method('handles')->willReturnCallback(static fn (string $name): bool => 'create_document' === $name);
+        $actions->expects(self::once())->method('run')->with(self::anything(), self::anything(), self::anything(), 42)->willReturn(ChatToolResult::text('made'));
+        $toolbox = $this->toolbox(registry: false, invoker: $invoker, actions: $actions);
+
+        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($this->scope()));
+        $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'create_document', 'args' => []], 42);
+
+        self::assertSame([...self::LOOKUPS, 'create_document'], $names, 'also while the registry is off');
+        self::assertSame('made', $result->text);
+        self::assertFalse($toolbox->isRead('create_document'), 'a made file is never answered from an earlier result');
+    }
+
     public function testAToolThatIsNotOfferedIsNotRun(): void
     {
         $invoker = $this->createMock(ToolInvoker::class);
@@ -171,7 +191,7 @@ final class RegistryChatRunToolboxTest extends TestCase
     /**
      * @param list<ToolDescriptor> $extra
      */
-    private function toolbox(bool $registry, ?KnowledgeSearchTool $knowledge = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, array $extra = [], bool $own = true): RegistryChatRunToolbox
+    private function toolbox(bool $registry, ?KnowledgeSearchTool $knowledge = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, array $extra = [], bool $own = true, ?ChatRunActions $actions = null): RegistryChatRunToolbox
     {
         $tools = $this->createStub(ToolRegistry::class);
         $tools->method('forUser')->willReturn([
@@ -199,6 +219,7 @@ final class RegistryChatRunToolboxTest extends TestCase
                 new ChatRunConversationSearch($this->createStub(ChatMessageSearchRepository::class)),
                 new ChatRunFileTools($this->createStub(ChatFileRepository::class), $this->createStub(ConversationFileCatalog::class), $this->createStub(AnalyzeImageTool::class)),
             ),
+            $actions ?? $this->createStub(ChatRunActions::class),
         );
     }
 

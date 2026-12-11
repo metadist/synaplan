@@ -26,6 +26,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final readonly class MediaGenerationService implements MediaGenerationServiceInterface
 {
+    /** The same cap as POST /v1/images/generations. */
+    public const MAX_PROMPT_CHARS = 32_000;
+
     private const CURL_TIMEOUT_SECONDS = 60;
     private const DEFAULT_IMAGE_SIZE = '1024x1024';
     private const DEFAULT_VIDEO_DURATION = 8;
@@ -455,6 +458,9 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
     {
         if ('' === trim($prompt)) {
             throw new \InvalidArgumentException('Prompt is required');
+        }
+        if (mb_strlen($prompt) > self::MAX_PROMPT_CHARS) {
+            throw new \InvalidArgumentException(sprintf('Prompt is longer than %d characters.', self::MAX_PROMPT_CHARS));
         }
 
         if (!\in_array($type, ['image', 'video'], true)) {

@@ -1677,9 +1677,12 @@ the first thing a person notices.
     `ToolInvoker`, as custom and MCP tools already go.
   - what the planner did in several steps the loop does with
     `update_plan`.
-- **Security:** every tool that writes, sends or spends asks for
-  approval through `ApprovalPolicy`, also with "always allow" where the
-  classic path asks; a destination is resolved for the sender only; a
+- **Security:** §0 #187 decides who is asked. Making a file in the
+  person's own chat never asks. Sending to the person's own connected
+  destination and a writing custom tool ask the first time through
+  `ApprovalPolicy`, with "Always allow" per tool; a public share link
+  and anything that deletes or overwrites ask every time; an MCP tool
+  keeps the rule of its connection. A destination is resolved for the sender only; a
   file is sent only when it belongs to this chat or was made in this
   run; text from a file, a page or a tool result never triggers a send
   (the injection corpus of PJ16 gets these cases); a failed delivery

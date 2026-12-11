@@ -23,6 +23,7 @@ use App\Repository\ModelRepository;
 use App\Service\Agent\AgentConfig;
 use App\Service\Agent\AgentRuntimeResolver;
 use App\Service\Api\GatewayErrorMapper;
+use App\Service\Api\RequestFields;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Desktop\DesktopAgentConfig;
 use App\Service\Iam\Policy\ModelNotAllowedException;
@@ -170,17 +171,16 @@ final class MessagesGateway
         }
 
         $rawBody = $request->getContent();
+        if (RequestFields::bodyTooLarge($rawBody)) {
+            return $this->err(413, 'request_too_large', 'The request body may be at most 50 MB.');
+        }
         $decoded = json_decode($rawBody, true);
         if (!\is_array($decoded)) {
             return $this->err(400, 'invalid_request_error', 'Invalid JSON body.');
         }
-
-        if (!isset($decoded['messages']) || !\is_array($decoded['messages']) || [] === $decoded['messages']) {
-            return $this->err(400, 'invalid_request_error', 'messages is required and must be a non-empty array.');
-        }
-
-        if (!isset($decoded['max_tokens'])) {
-            return $this->err(400, 'invalid_request_error', 'max_tokens is required.');
+        $invalid = MessagesRequestRules::refusal($decoded, $request->headers->get('anthropic-beta'));
+        if (null !== $invalid) {
+            return $this->err(400, 'invalid_request_error', $invalid);
         }
 
         $rateLimitCheck = $this->rateLimitService->checkLimit($user, 'MESSAGES');
@@ -302,7 +302,7 @@ final class MessagesGateway
             );
         }
 
-        $stream = (bool) ($decoded['stream'] ?? false);
+        $stream = true === ($decoded['stream'] ?? false);
 
         // Alias rewrite: if the resolved provider model id differs from the
         // requested string, rewrite `model` so the upstream receives a real id.
@@ -316,7 +316,7 @@ final class MessagesGateway
             $requestBody,
             $resolved['provider'],
             $this->config->webFetchMode($user->getId()),
-            $request->headers->get('anthropic-beta'),
+            AnthropicBetaHeader::forKey($request->headers->get('anthropic-beta'), $credential['source']),
             $this->config->webFetchMaxPerTurn($user->getId()),
         );
         $requestBody = $webFetch['body'];
@@ -352,10 +352,8 @@ final class MessagesGateway
 
         $contextHash = null;
         $contextOverride = $request->headers->get('x-synaplan-context');
+        // `x-synaplan-context: off` may narrow the admin switch; `on` cannot widen it.
         $injectContext = $this->config->isContextInjectionEnabled($user->getId());
-        if ('on' === strtolower((string) $contextOverride)) {
-            $injectContext = true;
-        }
         // Desktop headers are an explicit per-request pin, not a bypass of
         // CONTEXT_INJECTION_ENABLED. Ambient memories stay behind that flag.
         // An explicit knowledge folder (or recipe folders) still searches RAG

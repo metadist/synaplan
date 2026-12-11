@@ -81,6 +81,31 @@ final class ReloadChoiceWriteTest extends KernelTestCase
         self::assertSame(self::SUBSCRIPTION, $this->stored($user)['subscription']);
     }
 
+    public function testAnAccountIsStillFoundByItsStripeCustomerAfterAChoiceWasStored(): void
+    {
+        $customer = 'cus_test_'.bin2hex(random_bytes(6));
+        $user = $this->account(['stripe_customer_id' => $customer, 'subscription' => self::SUBSCRIPTION]);
+
+        static::getContainer()->get(ReloadSettingsChange::class)->apply($user, 30, null);
+
+        // The lookup searches the text of the column, so the write must leave it in the form the lookup expects.
+        $this->em->clear();
+        $found = static::getContainer()->get(UserRepository::class)->findByStripeCustomerId($customer);
+        self::assertSame($user->getId(), $found?->getId(), 'the next Stripe event must find the account');
+    }
+
+    public function testAnAccountIsStillFoundByItsStorePurchaseAfterAChoiceWasStored(): void
+    {
+        $purchase = 'tx_test_'.bin2hex(random_bytes(6));
+        $user = $this->account(['subscription' => ['source' => 'apple', 'status' => 'active', 'original_transaction_id' => $purchase]]);
+
+        static::getContainer()->get(UserRepository::class)->storePaymentDetail($user, 'reload', ['amount_eur' => 20]);
+
+        $this->em->clear();
+        $found = static::getContainer()->get(UserRepository::class)->findByIapPurchaseId($purchase);
+        self::assertSame($user->getId(), $found?->getId(), 'the next store notification must find the account');
+    }
+
     public function testOnlyAPlainKeyIsWritten(): void
     {
         $user = $this->account(['subscription' => self::SUBSCRIPTION]);

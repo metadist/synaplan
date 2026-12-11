@@ -229,6 +229,22 @@ final class PlatformCapabilityInventoryTest extends TestCase
         $this->assertStringContainsString('AI Instructions', (string) $withoutAgents->fact('custom_topics')?->alternative);
     }
 
+    public function testAConnectedDropboxIsAFolderAndAMissingOneIsThePersonsOwnSetup(): void
+    {
+        $this->setEnv('QDRANT_URL', '');
+
+        $with = $this->inventory(chatReady: true, models: [], brave: false, billing: false, ownedConnections: [new \App\Entity\Connection(2, 'dropbox', 'Dropbox')])->build(2)->fact('save_to_folder');
+        $this->assertNotNull($with);
+        $this->assertSame(CapabilityState::Available, $with->state, 'a person with Dropbox is never told to connect a folder');
+        $this->assertFalse($with->selfService);
+
+        $without = $this->inventory(chatReady: true, models: [], brave: false, billing: false, ownedConnections: [])->build(2)->fact('save_to_folder');
+        $this->assertNotNull($without);
+        $this->assertSame(CapabilityState::NeedsSetup, $without->state);
+        $this->assertTrue($without->selfService);
+        $this->assertStringContainsString('Settings → Connections', (string) $without->detail);
+    }
+
     public function testSaveToFolderNamesOpenCloudAndWebSearchDropsTheBraveOnlyWording(): void
     {
         $this->setEnv('QDRANT_URL', '');

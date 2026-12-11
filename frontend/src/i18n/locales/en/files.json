@@ -406,6 +406,29 @@
       "done": "Added “{file}” to “{page}” in Notion. The file is still here.",
       "open": "Open in Notion",
       "failed": "The file was not added to Notion. Nothing was changed. Try again."
+    },
+    "share": {
+      "action": "Share via link",
+      "title": "Share \"{name}\"",
+      "hint": "Anyone with the link can download this file without signing in, until the link ends or you revoke it.",
+      "loading": "Loading…",
+      "loadFailed": "The link could not be loaded. Close and try again.",
+      "activeLabel": "Public link",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "copyFailed": "The link could not be copied. Select it and copy it yourself.",
+      "validUntil": "Works until {date}.",
+      "noEnd": "Works until you revoke it.",
+      "revoke": "Revoke link",
+      "revokeTitle": "Revoke the link?",
+      "revokeMessage": "Nobody can open the link to \"{name}\" afterwards. You can create a new one at any time.",
+      "revoked": "Link revoked",
+      "revokeFailed": "The link could not be revoked. Try again.",
+      "validFor": "Link works for",
+      "days": "{count} day | {count} days",
+      "create": "Create link",
+      "created": "Link created",
+      "createFailed": "The link could not be created. Try again."
     }
   },
   "vectorStorage": {

@@ -75,13 +75,23 @@ final readonly class CapabilityReportRenderer
             return '';
         }
 
+        // What the person sets up themselves stands after the administrator's part, so the hint never covers it.
         $parts = [];
+        $own = [];
         foreach ($facts as $fact) {
-            $parts[] = $this->formatFact($fact, includeAlternative: false, includeAdminHint: $report->isAdmin);
+            $text = $this->formatFact($fact, includeAlternative: false, includeAdminHint: $report->isAdmin);
+            if ($fact->selfService && !$report->isAdmin) {
+                $own[] = $text;
+            } else {
+                $parts[] = $text;
+            }
         }
         $line = implode(' · ', $parts);
-        if (!$report->isAdmin) {
+        if (!$report->isAdmin && [] !== $parts) {
             $line .= ' — ask your administrator';
+        }
+        if ([] !== $own) {
+            $line .= ('' !== $line ? ' · ' : '').implode(' · ', $own).' — the person can set this up themselves';
         }
 
         return $line;
