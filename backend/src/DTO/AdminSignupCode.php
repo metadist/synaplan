@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DTO;
 
+use App\Model\AccountLevel;
 use OpenApi\Attributes as OA;
 
 /**
@@ -17,7 +18,7 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'id', type: 'integer', example: 7),
         new OA\Property(property: 'prefix', type: 'string', description: 'The first four characters, to recognise the code', example: 'R7KQ'),
         new OA\Property(property: 'label', type: 'string', example: 'Pilot customers'),
-        new OA\Property(property: 'level', type: 'string', enum: ['NEW', 'PRO', 'TEAM', 'BUSINESS'], description: 'The tier an account gets when it signs up with this code', example: 'TEAM'),
+        new OA\Property(property: 'level', type: 'string', enum: AccountLevel::ASSIGNABLE, description: 'The tier an account gets when it signs up with this code', example: 'TEAM'),
         new OA\Property(property: 'maxUses', type: 'integer', nullable: true, description: 'Null: no limit', example: 5),
         new OA\Property(property: 'uses', type: 'integer', example: 2),
         new OA\Property(property: 'expiresAt', type: 'integer', nullable: true, description: 'Unix time the code stops working; null: never', example: 1789000000),

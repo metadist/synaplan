@@ -489,6 +489,7 @@
 </template>
 
 <script setup lang="ts">
+import { isPaidLevel } from '@/utils/accountLevels'
 import { getErrorMessage } from '@/utils/errorMessage'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Icon } from '@iconify/vue'
@@ -626,7 +627,10 @@ const getSubscriptionBadgeClass = (level: string) => {
     case 'ANONYMOUS':
       return 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
     default:
-      return 'bg-gray-500/10 text-gray-600 dark:text-gray-400'
+      // A paid level without a color of its own gets the PRO one.
+      return isPaidLevel(level)
+        ? 'bg-green-500/10 text-green-600 dark:text-green-400'
+        : 'bg-gray-500/10 text-gray-600 dark:text-gray-400'
   }
 }
 

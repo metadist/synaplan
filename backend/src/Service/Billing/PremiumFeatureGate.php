@@ -6,6 +6,7 @@ namespace App\Service\Billing;
 
 use App\Entity\User;
 use App\Exception\ApiKeyPlanRequiredException;
+use App\Model\AccountLevel;
 use App\Security\AccountAccess;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
@@ -29,8 +30,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
  */
 final readonly class PremiumFeatureGate
 {
-    /** Plan tiers that own the paid feature set once billing is configured. */
-    public const PAID_LEVELS = ['PRO', 'TEAM', 'BUSINESS', 'ADMIN'];
+    /** The levels that own the paid feature set once billing is configured: every paid level, and ADMIN. */
+    public const PAID_LEVELS = AccountLevel::ABOVE_NEW;
 
     public function __construct(
         private BillingService $billingService,
