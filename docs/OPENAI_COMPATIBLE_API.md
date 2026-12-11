@@ -164,6 +164,10 @@ left out, the way an OpenAI-compatible proxy drops what its upstream lacks:
 | Ollama | yes | yes | yes | — |
 | Other OpenAI-compatible providers | yes | yes | yes | — |
 
+Gemini takes a 32-bit seed and Mistral a non-negative one. A seed outside
+that range is folded into it (its lowest 31 bits), so the same seed still
+repeats. Empty `stop` strings are left out.
+
 `user` never leaves Synaplan as sent: the provider gets
 `syn-` plus 32 hex characters, an HMAC of your account and the value, so one
 id is stable for your account and cannot be read back or linked across

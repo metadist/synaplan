@@ -27,6 +27,9 @@ final readonly class OpenAiChatProviderOptions
 {
     private const USER_HASH_PREFIX = 'syn-';
 
+    /** Keeps this HMAC apart from every other use of the kernel secret. */
+    private const USER_HASH_CONTEXT = 'openai-chat-end-user';
+
     public function __construct(
         private OpenAiToolCallingGate $toolCallingGate,
         #[Autowire('%kernel.secret%')]
@@ -95,7 +98,7 @@ final readonly class OpenAiChatProviderOptions
         if (null !== $fields->user) {
             // Keyed per account so the same client id in two accounts never
             // links them, and the raw id (often an email) never leaves.
-            $out[ChatSamplingFields::END_USER] = self::USER_HASH_PREFIX.substr(hash_hmac('sha256', $userId.':'.$fields->user, $this->userHashKey), 0, 32);
+            $out[ChatSamplingFields::END_USER] = self::USER_HASH_PREFIX.substr(hash_hmac('sha256', self::USER_HASH_CONTEXT."\n".$userId.':'.$fields->user, $this->userHashKey), 0, 32);
         }
 
         return $out;

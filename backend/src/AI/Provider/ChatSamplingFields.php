@@ -25,6 +25,9 @@ final class ChatSamplingFields
     /** string: an opaque, already hashed id of the end user, for the provider's abuse checks */
     public const END_USER = 'end_user';
 
+    /** Gemini takes a 32-bit seed and Mistral a non-negative one. */
+    private const SEED_31_BIT_MASK = 0x7FFFFFFF;
+
     /** What the OpenAI Chat Completions dialect documents. */
     public const CHAT_COMPLETIONS = [self::STOP, self::SEED, self::PRESENCE_PENALTY, self::FREQUENCY_PENALTY];
 
@@ -50,7 +53,7 @@ final class ChatSamplingFields
     }
 
     /**
-     * Mistral names the seed `random_seed`.
+     * Mistral names the seed `random_seed` and refuses a negative one.
      *
      * @param array<string, mixed> $options
      *
@@ -60,7 +63,7 @@ final class ChatSamplingFields
     {
         $out = self::chatCompletions($options);
         if (isset($out[self::SEED])) {
-            $out['random_seed'] = $out[self::SEED];
+            $out['random_seed'] = self::seedWithin31Bits($out[self::SEED]);
             unset($out[self::SEED]);
         }
 
@@ -83,8 +86,8 @@ final class ChatSamplingFields
             $out['stopSequences'] = $stop;
         }
         $seed = self::value($options, self::SEED);
-        if (null !== $seed) {
-            $out['seed'] = $seed;
+        if (\is_int($seed)) {
+            $out['seed'] = self::seedWithin31Bits($seed);
         }
 
         return $out;
@@ -127,6 +130,15 @@ final class ChatSamplingFields
     }
 
     /**
+     * A seed the upstream's range cannot hold is folded into it rather than
+     * dropped, so the same client seed still gives the same upstream seed.
+     */
+    private static function seedWithin31Bits(int $seed): int
+    {
+        return $seed >= 0 && $seed <= self::SEED_31_BIT_MASK ? $seed : $seed & self::SEED_31_BIT_MASK;
+    }
+
+    /**
      * @param array<string, mixed> $options
      *
      * @return list<string>|int|float|string|null
@@ -136,11 +148,26 @@ final class ChatSamplingFields
         $value = $options[$field] ?? null;
 
         return match ($field) {
-            self::STOP => \is_array($value) && [] !== $value ? array_values(array_filter($value, 'is_string')) : null,
+            self::STOP => self::stopSequences($value),
             self::SEED => \is_int($value) ? $value : null,
             self::PRESENCE_PENALTY, self::FREQUENCY_PENALTY => \is_int($value) || \is_float($value) ? (float) $value : null,
             self::END_USER => \is_string($value) && '' !== $value ? $value : null,
             default => null,
         };
+    }
+
+    /**
+     * Empty strings stop nothing, and Gemini and Anthropic refuse them.
+     *
+     * @return list<string>|null
+     */
+    private static function stopSequences(mixed $value): ?array
+    {
+        if (!\is_array($value)) {
+            return null;
+        }
+        $stops = array_values(array_filter($value, static fn (mixed $stop): bool => \is_string($stop) && '' !== $stop));
+
+        return [] === $stops ? null : $stops;
     }
 }

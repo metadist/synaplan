@@ -37,7 +37,7 @@ final readonly class OpenAiChatPassThrough
         $user = $body['user'] ?? null;
 
         return new self(
-            stop: \is_string($stop) ? [$stop] : (\is_array($stop) ? array_values(array_filter($stop, 'is_string')) : []),
+            stop: array_values(array_filter(\is_string($stop) ? [$stop] : (\is_array($stop) ? $stop : []), static fn (mixed $s): bool => \is_string($s) && '' !== $s)),
             seed: self::integer($body['seed'] ?? null),
             presencePenalty: self::number($body['presence_penalty'] ?? null),
             frequencyPenalty: self::number($body['frequency_penalty'] ?? null),

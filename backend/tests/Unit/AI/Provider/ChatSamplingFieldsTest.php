@@ -70,4 +70,22 @@ final class ChatSamplingFieldsTest extends TestCase
     {
         self::assertSame(['safety_identifier' => 'syn-abc'], ChatSamplingFields::openAiResponses(self::OPTIONS));
     }
+
+    public function testEmptyStopStringsAreLeftOut(): void
+    {
+        self::assertSame(['stop' => ['END']], ChatSamplingFields::chatCompletions([ChatSamplingFields::STOP => ['', 'END']]));
+        self::assertSame([], ChatSamplingFields::anthropic([ChatSamplingFields::STOP => ['']]));
+        self::assertSame([], ChatSamplingFields::google([ChatSamplingFields::STOP => ['']]));
+    }
+
+    public function testASeedOutsideTheGeminiAndMistralRangeIsFoldedIntoItTheSameWayEachTime(): void
+    {
+        $large = ChatSamplingFields::google([ChatSamplingFields::SEED => 1 << 40 | 7]);
+        $negative = ChatSamplingFields::mistral([ChatSamplingFields::SEED => -5]);
+
+        self::assertSame(7, $large['seed']);
+        self::assertSame(0x7FFFFFFB, $negative['random_seed']);
+        self::assertSame($negative, ChatSamplingFields::mistral([ChatSamplingFields::SEED => -5]));
+        self::assertSame(['seed' => -5], ChatSamplingFields::chatCompletions([ChatSamplingFields::SEED => -5], [ChatSamplingFields::SEED]));
+    }
 }
