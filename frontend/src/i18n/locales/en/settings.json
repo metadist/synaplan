@@ -365,6 +365,20 @@
       "cancelButton": "Cancel",
       "deleting": "Deleting..."
     },
+    "alwaysAllowed": {
+      "title": "Always allowed",
+      "description": "These actions run without asking you first, because you chose \"Always allow\". Take one back and it asks again next time.",
+      "empty": "Nothing is always allowed. Every action that sends or saves something asks you first.",
+      "inChats": "In your chats",
+      "inAgent": "Agent {name}",
+      "askAgain": "Ask again",
+      "askAgainFor": "Ask again before: {action}",
+      "revoked": "Done. This action asks you first again.",
+      "revokeFailed": "That did not work. The action is still always allowed.",
+      "tool": {
+        "save_to_folder": "Save files to your connected folder"
+      }
+    },
     "privacyNotice": "All data is stored securely and used only for invoicing purposes according to German law (DSGVO).",
     "loading": "Loading your profile.",
     "loadFailed": "Your profile could not be loaded. Nothing was changed.",

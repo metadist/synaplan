@@ -12,18 +12,25 @@ namespace App\Service\Chat\Loop;
  */
 final readonly class ChatRunActions
 {
-    public const NAMES = [ChatRunDocuments::NAME, ChatRunFolders::NAME];
+    public const NAMES = [ChatRunDocuments::NAME, ChatRunFolders::NAME, ChatRunDocumentEdits::NAME, ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE];
 
     public function __construct(
         private ChatRunDocuments $documents,
         private ChatRunFolders $folders,
+        private ChatRunDocumentEdits $edits,
+        private ChatRunPdfs $pdfs,
     ) {
     }
 
     /** @return list<array<string, mixed>> */
     public function declarations(ChatRunScope $scope): array
     {
-        return [$this->documents->declaration(), $this->folders->declaration($scope)];
+        return [
+            $this->documents->declaration(),
+            ...($this->edits->offered($scope) ? [$this->edits->declaration()] : []),
+            ...$this->pdfs->declarations(),
+            $this->folders->declaration($scope),
+        ];
     }
 
     public function handles(string $name): bool
@@ -34,8 +41,11 @@ final readonly class ChatRunActions
     /** @param array{id: string, name: string, args: array<string, mixed>} $call */
     public function run(ChatRunScope $scope, ChatRunState $state, array $call, ?int $approvalId = null): ChatToolResult
     {
-        return ChatRunDocuments::NAME === $call['name']
-            ? $this->documents->run($state, $call['args'])
-            : $this->folders->run($scope, $state, $call['args'], $approvalId);
+        return match ($call['name']) {
+            ChatRunDocuments::NAME => $this->documents->run($state, $call['args']),
+            ChatRunDocumentEdits::NAME => $this->edits->run($scope, $state, $call['args']),
+            ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE => $this->pdfs->run($scope, $state, $call['name'], $call['args']),
+            default => $this->folders->run($scope, $state, $call['args'], $approvalId),
+        };
     }
 }

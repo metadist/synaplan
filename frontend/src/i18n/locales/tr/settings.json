@@ -168,6 +168,20 @@
       "cancelButton": "İptal",
       "deleting": "Siliniyor..."
     },
+    "alwaysAllowed": {
+      "title": "Her zaman izinli",
+      "description": "Bu işlemler size sormadan çalışır, çünkü “Her zaman izin ver” seçtiniz. Birini geri alırsanız bir dahaki sefere yeniden sorar.",
+      "empty": "Hiçbir şey her zaman izinli değil. Bir şey gönderen veya kaydeden her işlem önce size sorar.",
+      "inChats": "Sohbetlerinizde",
+      "inAgent": "Ajan {name}",
+      "askAgain": "Yeniden sor",
+      "askAgainFor": "Şundan önce yeniden sor: {action}",
+      "revoked": "Tamam. Bu işlem artık önce size soruyor.",
+      "revokeFailed": "Bu işe yaramadı. İşlem hâlâ her zaman izinli.",
+      "tool": {
+        "save_to_folder": "Dosyaları bağlı klasörünüze kaydet"
+      }
+    },
     "privacyNotice": "Tüm veriler güvenli bir şekilde saklanır ve yalnızca Alman yasalarına (GDPR) uygun olarak fatura amaçları için kullanılır.",
     "loading": "Profil yükleniyor.",
     "loadFailed": "Profil yüklenemedi. Hiçbir şey değiştirilmedi.",

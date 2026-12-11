@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Chat\Loop;
+
+use App\Entity\File;
+use App\Entity\Message;
+use App\Repository\MessageRepository;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * A file a tool of the run made shows under the run's answer, and later
+ * tools find it in the chat by its ID.
+ */
+final readonly class ChatRunReplyFiles
+{
+    public function __construct(
+        private MessageRepository $messages,
+        private EntityManagerInterface $em,
+    ) {
+    }
+
+    /** The message the person sent for this run, when it is theirs and in this chat. */
+    public function incoming(ChatRunState $state): ?Message
+    {
+        return $this->turnMessage($state, $state->incomingMessageId, 'IN');
+    }
+
+    /**
+     * @return bool false when the run has no message of its own in this chat to show the files under
+     */
+    public function attach(ChatRunState $state, File ...$files): bool
+    {
+        $shown = $this->turnMessage($state, $state->replyMessageId, 'OUT') ?? $this->incoming($state);
+        if (null === $shown) {
+            return false;
+        }
+        foreach ($files as $file) {
+            $shown->addFile($file);
+        }
+        $this->em->flush();
+
+        return true;
+    }
+
+    public static function line(File $file): string
+    {
+        return sprintf('- %s · file_id %d', $file->getFileName(), (int) $file->getId());
+    }
+
+    private function turnMessage(ChatRunState $state, ?int $id, string $direction): ?Message
+    {
+        $message = null === $id || $id <= 0 ? null : $this->messages->find($id);
+        if (!$message instanceof Message
+            || $message->getUserId() !== $state->userId
+            || $message->getChatId() !== $state->chatId
+            || $direction !== $message->getDirection()) {
+            return null;
+        }
+
+        return $message;
+    }
+}

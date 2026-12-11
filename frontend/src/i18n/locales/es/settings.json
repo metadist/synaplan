@@ -168,6 +168,20 @@
       "cancelButton": "Cancelar",
       "deleting": "Eliminando..."
     },
+    "alwaysAllowed": {
+      "title": "Siempre permitido",
+      "description": "Estas acciones se ejecutan sin preguntarte, porque elegiste «Permitir siempre». Si retiras una, volverá a preguntar la próxima vez.",
+      "empty": "Nada está siempre permitido. Cada acción que envía o guarda algo te pregunta antes.",
+      "inChats": "En tus chats",
+      "inAgent": "Agente {name}",
+      "askAgain": "Volver a preguntar",
+      "askAgainFor": "Volver a preguntar antes de: {action}",
+      "revoked": "Hecho. Esta acción vuelve a preguntarte antes.",
+      "revokeFailed": "No funcionó. La acción sigue estando siempre permitida.",
+      "tool": {
+        "save_to_folder": "Guardar archivos en tu carpeta conectada"
+      }
+    },
     "privacyNotice": "Todos los datos se almacenan de forma segura y se usan solo para propósitos de facturación según la ley alemana (RGPD).",
     "loading": "Cargando el perfil.",
     "loadFailed": "No se ha podido cargar el perfil. No se ha cambiado nada.",

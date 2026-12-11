@@ -4,11 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
-use App\Entity\File;
-use App\Entity\Message;
-use App\Repository\MessageRepository;
 use App\Service\File\GeneratedDocumentStore;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * A run writes an office or text file into its own chat. The file is built
@@ -35,8 +31,7 @@ final readonly class ChatRunDocuments
 
     public function __construct(
         private GeneratedDocumentStore $store,
-        private MessageRepository $messages,
-        private EntityManagerInterface $em,
+        private ChatRunReplyFiles $reply,
     ) {
     }
 
@@ -79,7 +74,7 @@ final readonly class ChatRunDocuments
         if (mb_strlen($content) > self::MAX_CHARS) {
             return ChatToolResult::failed(self::TOO_LONG);
         }
-        $incoming = $this->turnMessage($state, $state->incomingMessageId, 'IN');
+        $incoming = $this->reply->incoming($state);
         if (null === $incoming) {
             return ChatToolResult::failed(self::NOT_STORED);
         }
@@ -96,13 +91,8 @@ final readonly class ChatRunDocuments
             return ChatToolResult::failed(self::NOT_STORED);
         }
 
-        $shown = $this->turnMessage($state, $state->replyMessageId, 'OUT') ?? $incoming;
-        $lines = [];
-        foreach ($bundle->files() as $file) {
-            $shown->addFile($file);
-            $lines[] = self::line($file);
-        }
-        $this->em->flush();
+        $this->reply->attach($state, ...$bundle->files());
+        $lines = array_map(ChatRunReplyFiles::line(...), $bundle->files());
 
         $text = "Created in this chat:\n".implode("\n", $lines);
         if ($wantsPdf && null === $bundle->export) {
@@ -110,25 +100,6 @@ final readonly class ChatRunDocuments
         }
 
         return ChatToolResult::text($text)->named($bundle->source->getFileName(), 'document');
-    }
-
-    /** The message of this run's turn, when it is this person's and in this chat. */
-    private function turnMessage(ChatRunState $state, ?int $id, string $direction): ?Message
-    {
-        $message = null === $id || $id <= 0 ? null : $this->messages->find($id);
-        if (!$message instanceof Message
-            || $message->getUserId() !== $state->userId
-            || $message->getChatId() !== $state->chatId
-            || $direction !== $message->getDirection()) {
-            return null;
-        }
-
-        return $message;
-    }
-
-    private static function line(File $file): string
-    {
-        return sprintf('- %s · file_id %d', $file->getFileName(), (int) $file->getId());
     }
 
     /** One line of letters, digits, spaces, `-` and `_`; anything else never reaches a path. */

@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\MessageRepository;
 use App\Service\Chat\Loop\ChatRunDocuments;
+use App\Service\Chat\Loop\ChatRunReplyFiles;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\File\GeneratedDocumentBundle;
 use App\Service\File\GeneratedDocumentStore;
@@ -191,7 +192,7 @@ final class ChatRunDocumentsTest extends TestCase
         $repository = $this->createStub(MessageRepository::class);
         $repository->method('find')->willReturnCallback(static fn (mixed $id): ?Message => $byId[$id] ?? null);
 
-        return new ChatRunDocuments($store, $repository, $em ?? $this->createStub(EntityManagerInterface::class));
+        return new ChatRunDocuments($store, new ChatRunReplyFiles($repository, $em ?? $this->createStub(EntityManagerInterface::class)));
     }
 
     private function message(int $id, string $direction, int $user = self::USER, int $chat = self::CHAT, bool $watched = false): Message

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\SelfAware;
 
 use App\AI\Credential\ChatReadinessService;
+use App\Entity\Connection;
 use App\Entity\User;
 use App\Module\ModuleRegistry;
 use App\Plug\WebSearch\WebSearchGateway;
@@ -300,16 +301,7 @@ final readonly class PlatformCapabilityInventory implements CapabilityInventory
             'Set MAILER_DSN',
             'channels',
         );
-        $hasWebDav = $this->userHasWebDav($userId);
-        $facts[] = $this->fact(
-            'save_to_folder',
-            'Save to a folder',
-            $hasWebDav,
-            $hasWebDav ? 'WebDAV / Nextcloud / OpenCloud / ownCloud destination' : 'no folder destination connected',
-            'download the file in chat',
-            'Manage → Connections → Connected apps',
-            'using-synaplan',
-        );
+        $facts[] = $this->folderFact($userId);
         $savedTasksOn = $this->savedTaskConfig->isEnabled($userId > 0 ? $userId : null);
         $facts[] = $this->fact(
             'saved_tasks',
@@ -553,13 +545,30 @@ final readonly class PlatformCapabilityInventory implements CapabilityInventory
         return '' !== trim($value);
     }
 
-    private function userHasWebDav(int $userId): bool
+    /** A folder is the person's own connection: Dropbox counts like WebDAV, and nobody else sets it up for them. */
+    private function folderFact(int $userId): CapabilityFact
+    {
+        $connected = $this->userHasFolder($userId);
+
+        return new CapabilityFact(
+            'save_to_folder',
+            'Save to a folder',
+            $connected ? CapabilityState::Available : CapabilityState::NeedsSetup,
+            $connected ? 'Dropbox / WebDAV / Nextcloud / OpenCloud / ownCloud destination' : 'no folder connected; the person connects Dropbox or a WebDAV folder themselves under Settings → Connections',
+            $connected ? null : 'download the file in chat',
+            'Settings → Connections',
+            'using-synaplan',
+            selfService: !$connected,
+        );
+    }
+
+    private function userHasFolder(int $userId): bool
     {
         if ($userId <= 0) {
             return false;
         }
         foreach ($this->connectionRepository->findByOwner($userId) as $connection) {
-            if ('webdav' === $connection->getType()) {
+            if (\in_array($connection->getType(), ['webdav', Connection::TYPE_DROPBOX], true)) {
                 return true;
             }
         }

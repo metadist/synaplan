@@ -106,15 +106,17 @@ PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
    picture through `analyze_image` (up to three in one call) and the
    chosen model answers (§0 #184). `STATUS.md`, "2026-12-11 — PJ77".
    Merged as #3674.
-5. **PJ86** — part 1 in review on `feat/loop-creates-documents`: a run
+5. **PJ86** — parts 1 and 2 in review on `feat/loop-creates-documents`: a run
    makes a document (`create_document`) and saves files to a connected
    folder (`save_to_folder`); "Always allow" works for a run (§0 #187);
    the approval card shows in a loop chat (`ApprovalOrigin`); a run
    reads its own file rule in place of the classic "rephrase as
    create/generate" (`ChatLoopPrompt::FILE_RULE`). The ledger and the
-   walk are in `STATUS.md`, "2026-12-11 — PJ86". Next, in this order:
-   part 2 (edit a document, PDF export, PDF combine, and `officemaker`
-   turns take the loop), part 3 (calendar, mail to self, send a file,
+   walk are in `STATUS.md`, "2026-12-11 — PJ86". Part 2 in the same
+   pull request: `edit_document` (always a copy, §0 #188),
+   `export_pdf`, `combine_pdf`, `officemaker` turns on the loop, and
+   "Always allowed" under Settings → Data & privacy. Next, in this
+   order: part 3 (calendar, mail to self, send a file,
    Notion), part 4 (picture, film, speech as tools), part 5 (code,
    memory, file ingest, plugin commands, mailbox and folder reading),
    part 6 (memories after a run, if a test confirms the gap). A weaker
