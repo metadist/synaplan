@@ -15,9 +15,12 @@ use App\Service\Billing\BillingService;
  *
  * An account that an app store or a partner bills never gets a Stripe
  * invoice (money rule M7). An account whose plan has no usage limit has
- * nothing a reload could add to. And a reload charges the amount the person
- * saw on the button: when the amount that applies has changed since, the
- * click is refused instead of charging another sum.
+ * nothing a reload could add to. An account without a reload amount has
+ * nothing to reload either: the seats have a default amount, and every
+ * other level reloads only after the person chose one
+ * ({@see ReloadLimits::amountFor()}). And a reload charges the amount the
+ * person saw on the button: when the amount that applies has changed
+ * since, the click is refused instead of charging another sum.
  *
  * Used by {@see ReloadCharger} for a reload and by {@see ReloadOverview}
  * for what the limit dialog offers.
@@ -52,7 +55,7 @@ final readonly class ReloadAdmission
      *
      * @param int $confirmedEur the amount the person saw and clicked on
      *
-     * @throws ReloadRefused when the account may not reload, its plan has no limit, or the amount that applies is another one
+     * @throws ReloadRefused when the account may not reload, its plan has no limit, it has no reload amount, or the amount that applies is another one
      */
     public function amountOfANewReload(User $user, int $confirmedEur): int
     {
@@ -62,6 +65,9 @@ final readonly class ReloadAdmission
         }
 
         $amount = $this->settings->of($user)->amountEur;
+        if (null === $amount) {
+            throw ReloadRefused::amountNotSet();
+        }
         if ($confirmedEur !== $amount) {
             throw ReloadRefused::amountChanged($amount);
         }
@@ -79,7 +85,8 @@ final readonly class ReloadAdmission
         return AccountLevel::isSeat($user->getRateLimitLevel())
             && $this->billing->isEnabled()
             && ReloadPayer::Other !== ReloadPayer::of($user)
-            && $this->planHasABudget($user);
+            && $this->planHasABudget($user)
+            && null !== $this->settings->of($user)->amountEur;
     }
 
     /** Whether the plan of $user has a monthly usage budget. A plan without one is unlimited. */

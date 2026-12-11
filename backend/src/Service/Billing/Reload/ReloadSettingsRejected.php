@@ -18,6 +18,7 @@ final class ReloadSettingsRejected extends \RuntimeException
     public const AMOUNT_INVALID = 'RELOAD_AMOUNT_INVALID';
     public const PAYER_NOT_STRIPE = 'PAYER_NOT_STRIPE';
     public const NEEDS_SAVED_CARD = 'RELOAD_NEEDS_SAVED_CARD';
+    public const AMOUNT_NOT_SET = 'RELOAD_AMOUNT_NOT_SET';
 
     public function __construct(
         string $message,

@@ -115,9 +115,11 @@ final readonly class ReloadSettingsChange
 
         // What is charged without a click is an amount the person agreed to. Someone who
         // chose none agrees to the default they are shown now, so that is stored as theirs.
+        // A level without a default shows none: there the person names an amount first.
         $chosen = $stored['amount_eur'] ?? null;
         if (!is_int($chosen)) {
-            $stored['amount_eur'] = $this->limits->defaultEurFor($user->getRateLimitLevel());
+            $stored['amount_eur'] = $this->limits->defaultEurFor($user->getRateLimitLevel())
+                ?? throw new ReloadSettingsRejected('This plan has no default reload amount. Choose an amount first.', ReloadSettingsRejected::AMOUNT_NOT_SET, Response::HTTP_CONFLICT);
         } elseif (!$this->limits->mayChargeWithoutAClick($chosen)) {
             throw $this->tooLow($this->limits->range()[0]);
         }

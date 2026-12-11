@@ -40,7 +40,7 @@ final readonly class ReloadOverview
      * The reload settings and state of $user. Amounts are whole euros
      * excluding tax; times are Unix seconds.
      *
-     * @return array{amount_eur: int, auto: bool, consent_at: int|null, consent_source: string|null, state: string, reload_id: int|null, reload_amount_eur: int|null, last_error_code: string|null, hosted_invoice_url: string|null, payment_method: null, reloads_this_period: int, cap: int, auto_available: bool, payer: string, replaces_topup: bool, limits: array{min_eur: int, max_eur: int, trigger_eur: float}}
+     * @return array{amount_eur: int|null, auto: bool, consent_at: int|null, consent_source: string|null, state: string, reload_id: int|null, reload_amount_eur: int|null, last_error_code: string|null, hosted_invoice_url: string|null, payment_method: null, reloads_this_period: int, cap: int, auto_available: bool, payer: string, replaces_topup: bool, limits: array{min_eur: int, max_eur: int, trigger_eur: float}}
      */
     public function for(User $user): array
     {

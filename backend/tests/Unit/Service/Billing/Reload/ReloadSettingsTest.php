@@ -181,6 +181,20 @@ final class ReloadSettingsTest extends TestCase
         self::assertSame(self::STRIPE, $user->getPaymentDetails()['subscription'], 'the rest of the payment details is left alone');
     }
 
+    public function testALevelWithoutADefaultReloadAgreesToAnAmountItNamesItself(): void
+    {
+        $user = $this->account(['subscription' => self::STRIPE], 'TEAM');
+
+        // No amount was shown to this person, so there is none they could agree to.
+        $this->expectRefusal(ReloadSettingsRejected::AMOUNT_NOT_SET, 409, fn () => $this->change()->apply($user, null, true));
+        self::assertArrayNotHasKey('reload', $user->getPaymentDetails(), 'nothing was stored');
+
+        $choice = $this->change()->apply($user, 40, true);
+
+        self::assertSame(40, $choice->amountEur);
+        self::assertTrue($choice->auto);
+    }
+
     public function testTheAmountAgreedToDoesNotFollowALaterDefault(): void
     {
         $user = $this->account(['subscription' => self::STRIPE]);
@@ -305,7 +319,8 @@ final class ReloadSettingsTest extends TestCase
     public function testUntilThePersonChoosesTheAmountIsTheDefaultOfTheirLevel(): void
     {
         self::assertSame(50, $this->settings()->of($this->account([], 'PRO'))->amountEur);
-        self::assertSame(10, $this->settings()->of($this->account([], 'BUSINESS'))->amountEur);
+        self::assertNull($this->settings()->of($this->account([], 'BUSINESS'))->amountEur, 'a level without a default reload has no amount until its person chooses one');
+        self::assertSame(40, $this->settings()->of($this->account(['reload' => ['amount_eur' => 40]], 'BUSINESS'))->amountEur);
         self::assertSame(20, $this->settings(['CONFIG_BILLING_RELOAD_DEFAULT_EUR' => '{"PRO":20}'])->of($this->account([], 'PRO'))->amountEur);
     }
 

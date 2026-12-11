@@ -19,6 +19,7 @@ final class ReloadRefused extends \RuntimeException
     public const BILLING_OFF = 'STRIPE_NOT_CONFIGURED';
     public const PAYER_NOT_STRIPE = ReloadSettingsRejected::PAYER_NOT_STRIPE;
     public const PLAN_UNLIMITED = 'RELOAD_PLAN_UNLIMITED';
+    public const AMOUNT_NOT_SET = ReloadSettingsRejected::AMOUNT_NOT_SET;
     public const AMOUNT_CHANGED = 'RELOAD_AMOUNT_CHANGED';
     public const ALREADY_OPEN = 'RELOAD_ALREADY_OPEN';
     public const NOTHING_OPEN = 'NO_OPEN_RELOAD';
@@ -47,6 +48,11 @@ final class ReloadRefused extends \RuntimeException
     public static function planUnlimited(): self
     {
         return new self('This plan has no usage limit, so there is nothing to reload.', self::PLAN_UNLIMITED, Response::HTTP_CONFLICT);
+    }
+
+    public static function amountNotSet(): self
+    {
+        return new self('This plan has no default reload amount, and the account has chosen none. There is nothing to reload.', self::AMOUNT_NOT_SET, Response::HTTP_CONFLICT);
     }
 
     public static function amountChanged(int $amountEur): self

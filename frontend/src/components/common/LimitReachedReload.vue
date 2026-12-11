@@ -210,7 +210,8 @@ async function charge(call: () => Promise<ReloadCharge>): Promise<void> {
 
 function reload(): Promise<void> {
   const amount = settings.value?.amount_eur
-  return amount === undefined ? Promise.resolve() : charge(() => subscriptionApi.reloadNow(amount))
+  // No amount: the level has no default reload and the person chose none.
+  return amount == null ? Promise.resolve() : charge(() => subscriptionApi.reloadNow(amount))
 }
 
 /** Sends the person to the customer portal of the payment provider, where they enter their address. */

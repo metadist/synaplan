@@ -39,8 +39,20 @@ final class ReloadLimitsTest extends TestCase
         self::assertSame(10, $limits->defaultEurFor('EDU'));
         self::assertSame(30, $limits->defaultEurFor('CORE'));
         self::assertSame(50, $limits->defaultEurFor('PRO'));
-        self::assertSame(10, $limits->defaultEurFor('BUSINESS'));
-        self::assertSame(10, $limits->defaultEurFor('NEW'));
+        self::assertNull($limits->defaultEurFor('LPRO'), 'only the seats have a default reload');
+        self::assertNull($limits->defaultEurFor('TEAM'));
+        self::assertNull($limits->defaultEurFor('BUSINESS'));
+        self::assertNull($limits->defaultEurFor('NEW'));
+    }
+
+    public function testALevelWithoutADefaultReloadsOnlyTheAmountItsPersonChose(): void
+    {
+        $limits = $this->limits();
+
+        self::assertNull($limits->amountFor('TEAM', null), 'nothing chosen and no default: nothing to reload');
+        self::assertSame(40, $limits->amountFor('TEAM', 40), 'the person opted in with an amount of their own');
+        self::assertSame(10, $limits->amountFor('TEAM', 3), 'which is moved into the limits like every chosen amount');
+        self::assertNull($limits->amountFor('TEAM', '40'), 'text is not a stored amount');
     }
 
     public function testEachSwitchFollowsItsVariable(): void
@@ -61,7 +73,7 @@ final class ReloadLimitsTest extends TestCase
         self::assertSame([5, 200], $limits->range());
         self::assertSame(100, $limits->defaultEurFor('PRO'));
         self::assertSame(40, $limits->defaultEurFor('TEAM'), 'a level code is matched whatever its case');
-        self::assertSame(10, $limits->defaultEurFor('EDU'));
+        self::assertNull($limits->defaultEurFor('EDU'), 'the map is the whole list: a level it leaves out has no default');
         self::assertSame('inclusive', $limits->taxBehavior());
     }
 

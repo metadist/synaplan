@@ -135,8 +135,7 @@ final class BillingSettingsTest extends TestCase
         );
 
         self::assertSame(20, $limits->defaultEurFor('EDU'));
-        self::assertSame(ReloadLimits::OTHER_LEVELS_EUR, $limits->defaultEurFor('CORE'), 'a level the pinned map leaves out gets the amount of every other level');
-        self::assertSame(10, $limits->defaultEurFor('CORE'));
+        self::assertNull($limits->defaultEurFor('CORE'), 'a level the pinned map leaves out has no default reload, whatever is stored');
     }
 
     public function testAReloadMinimumAboveTheMaximumCountsAsNotSetForBoth(): void

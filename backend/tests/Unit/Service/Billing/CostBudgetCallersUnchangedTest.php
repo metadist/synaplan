@@ -102,7 +102,7 @@ final class CostBudgetCallersUnchangedTest extends TestCase
         self::assertSame((int) strtotime('2026-12-01 00:00:00 UTC'), $answer['period_start']);
         self::assertSame((int) strtotime('2026-12-31 23:59:59 UTC'), $answer['period_end']);
         self::assertSame('0.00', $answer['credit_balance']);
-        self::assertSame(['amount_eur' => 10, 'auto' => false, 'state' => 'none'], $answer['reload']);
+        self::assertSame(['amount_eur' => null, 'auto' => false, 'state' => 'none'], $answer['reload'], 'a level without a default reload has no amount until its person chooses one');
     }
 
     public function testAPlanWithoutABudgetAnswersAsBefore(): void

@@ -373,4 +373,14 @@ describe('LimitReachedReload', () => {
     )
     expect(wrapper.get('[data-testid="btn-reload-portal"]').attributes('disabled')).toBeUndefined()
   })
+
+  it('offers nothing to click when the server names no amount', async () => {
+    api.getReload.mockResolvedValue(settings({ amount_eur: null, replaces_topup: false }))
+
+    const wrapper = await mountOffer()
+
+    expect(wrapper.find('[data-testid="limit-reload"]').exists()).toBe(false)
+    expect(offered(wrapper)).toBe(false)
+    expect(api.reloadNow).not.toHaveBeenCalled()
+  })
 })
