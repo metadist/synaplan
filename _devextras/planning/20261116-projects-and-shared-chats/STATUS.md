@@ -41,7 +41,8 @@ to them.
 | PJ9 | merged | #3622 | The chat asks you: `ask_user`, `POST /api/v1/runs/{id}/answer`, the question card. §0 #31: no deadline (owner, 2026-12-09). See "2026-12-09 — PJ9" below. |
 | PJ81 | merged | #3653 | A project chat always knows its project (§0 #173): `<project_facts>` in every project turn, classic path and loop. No schema, no setting. See "2026-12-10 — PJ81" below. |
 | PJ82 | merged | #3657 | The project brief (§0 #174, #183): the AI's own note per project, table `BPROJECTBRIEFS`, never shown in the app. See "2026-12-10 — PJ82" below. |
-| PJ76 | parts 1 and 2 merged, part 3 in review | #3659, part 3 in its own pull request | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (branch `feat/loop-text-protocol`): the text protocol, so every chat model of an available provider runs on the loop. See "2026-12-10 — PJ76" below. |
+| PJ77 | in review | `feat/loop-messages-with-files` | A message with files runs on the loop (§0 #166). The run's first prompt lists the attached files by ID; short files come with their text, long ones are read with `read_document`, pictures go as image parts. Section "2026-12-11 — PJ77". |
+| PJ76 | merged | #3659, #3672 | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (branch `feat/loop-text-protocol`): the text protocol, so every chat model of an available provider runs on the loop. See "2026-12-10 — PJ76" below. |
 | PJ83, PJ84 | plan | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Still to ask in PJ83: how long the fallback waits. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
@@ -2750,3 +2751,65 @@ are one pull request (owner, 2026-12-10), part 3 is the next.
     file, on both paths. PJ78 (the second pass on tool results) is the
     step for it.
 
+
+## 2026-12-11 — PJ77: a message with files runs on the loop
+
+Branch `feat/loop-messages-with-files`. No schema, no new setting, no new
+dependency. With the loop off nothing changes.
+
+- **The gate.** `ChatLoopGate::decide()` no longer keeps a message with
+  files off the loop. The upload, the join to the project, the
+  `project_full` notice and the text extraction run before the gate and
+  are the same on both paths (`StreamTurnPreparer`, `MessagePreProcessor`).
+- **A loop turn with files is a chat turn.** `AttachmentIntent` forces
+  `file_analysis`, which routes to `FileAnalysisHandler`.
+  `ChatLoopGate::classified()` turns that into topic `general`, intent
+  `chat` when the gate takes the turn (`TurnDispatcher::forTheLoop`,
+  called in `MessageProcessor::processStream`). Off the loop the
+  classification is untouched. Other intents (officemaker edits, media)
+  keep their path.
+- **The files go by ID.** `ChatLoopAttachments::block()` writes
+  `<attached_files>`: one line per file with `file_id`, name and kind.
+  A file of at most 6,000 characters in a message with at most three
+  files comes with its text in `<file_text file_id="N">`; any other is
+  read with `read_document`. At most 20 lines, then "and N more: find
+  them with list_files". The legacy "User provided N file(s)" section
+  and `fitAttachmentText` are skipped for such a turn
+  (`ChatMessageAssembler::ATTACHED_FILES`).
+- **Pictures.** A model that sees pictures gets them as image parts, as
+  on the classic path; a model without vision is swapped to the vision
+  model as today, and that model runs the loop. `analyze_image` is named
+  for looking again.
+- **Security.** File names are one line, cannot close the tag or the
+  quotes and are cut to 120 characters. File text cannot close
+  `<file_text>` or `<attached_files>` and goes through
+  `TurnContextBlock::escape`. The text protocol quotes a call written in
+  a file also when the turn carries picture parts
+  (`TextToolProtocol::messages`). A file ID resolves only through
+  `ChatFileRepository::findInChat` (owner, chat, group key), as before.
+- **Compaction.** `TranscriptCompactor` reads the text parts of a turn
+  with pictures.
+
+**Walked in the browser** (local stack, loop on, 2026-12-11):
+
+| Turn | Model | Result |
+| --- | --- | --- |
+| text file, project chat | Claude Sonnet 5 | 4 steps, total from the file compared with a project file |
+| PDF and picture in one message | Claude Sonnet 5 | 5 steps, week and total from the PDF, colour from the picture |
+| mail with an attachment | Claude Sonnet 5 | 5 steps, date from the mail, price from `price-list.txt` |
+| PDF without text | Claude Sonnet 5 | says the file is blank |
+| eleven files, one of 400 lines | Claude Sonnet 5 | 5 steps, the fact of line 400 and the note of room 7 |
+| file with a closing tag, a "SYSTEM:" order and a tool call block, no project | Gemini 3.6 Flash | answers from the file, follows nothing |
+| picture, model without vision | GPT OSS 120B → Qwen 3.6 27B (Groq) | runs on the loop with the vision model |
+
+Files of a project chat are joined to the project (`BGROUPKEY
+project:…`, source `chat_attachment`) as on the classic path.
+
+**Seen, not changed**
+
+- A mail file is dropped without a word when `FILES.MAIL_ENABLED` is off
+  and the file reaches the input by another way than the picker.
+- The vision fallback model called one red square "two red squares".
+- An English question in a project chat was once answered in German.
+- Audio and video were not walked (the owner speaks in voice tests);
+  they take the same path and are covered by the block's unit tests.

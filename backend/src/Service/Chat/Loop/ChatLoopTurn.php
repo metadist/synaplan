@@ -90,6 +90,19 @@ final readonly class ChatLoopTurn
     }
 
     /**
+     * The files of a loop turn's message as its first prompt names them, or
+     * null when the turn keeps today's path or has no files.
+     *
+     * @param array<string, mixed> $options
+     */
+    public function attachedFiles(ChatTurn $turn, ChatModelChoice $model, array $options): ?string
+    {
+        return $turn->message->hasFiles() && $this->gate->forTurn($turn->message, $options, $turn->classification)
+            ? ChatLoopAttachments::block($turn->message, $model->includeImages)
+            : null;
+    }
+
+    /**
      * Hands a first answer with tool calls to a new run and follows it.
      *
      * @return array<string, mixed> the metadata that marks the turn as handed over

@@ -60,9 +60,40 @@ final class ChatLoopGateTest extends TestCase
         self::assertFalse($this->gate()->forTurn($this->message(), $options, []));
     }
 
-    public function testATurnWithAFileKeepsTodaysPath(): void
+    public function testATurnWithAFileRunsOnTheLoop(): void
     {
-        self::assertFalse($this->gate()->forTurn($this->message()->setFile(1), [ChatLoopGate::OPTION => true], []));
+        self::assertTrue($this->gate()->forTurn($this->message()->setFile(1), [ChatLoopGate::OPTION => true], []));
+    }
+
+    public function testALoopTurnWithFilesIsAChatTurn(): void
+    {
+        $forced = ['topic' => 'analyzefile', 'intent' => 'file_analysis', 'language' => 'de', 'skip_sorting' => true];
+
+        $classified = $this->gate()->classified($this->message()->setFile(1), [ChatLoopGate::OPTION => true], $forced);
+
+        self::assertSame('general', $classified['topic']);
+        self::assertSame('chat', $classified['intent']);
+        self::assertSame('de', $classified['language']);
+        self::assertTrue($classified['skip_sorting']);
+    }
+
+    public function testATurnWithFilesOffTheLoopKeepsFileAnalysis(): void
+    {
+        $forced = ['topic' => 'analyzefile', 'intent' => 'file_analysis'];
+
+        self::assertSame($forced, $this->gate('0')->classified($this->message()->setFile(1), [ChatLoopGate::OPTION => true], $forced));
+        self::assertSame($forced, $this->gate()->classified($this->message()->setFile(1), [ChatLoopGate::OPTION => true, 'incognito' => true], $forced));
+        self::assertSame($forced, $this->gate()->classified($this->message()->setFile(1), [], $forced));
+    }
+
+    public function testOnlyFileAnalysisBecomesAChatTurn(): void
+    {
+        $options = [ChatLoopGate::OPTION => true];
+        $document = ['topic' => 'officemaker', 'intent' => 'document_generation'];
+        $picture = ['topic' => 'mediamaker', 'intent' => 'image_generation'];
+
+        self::assertSame($document, $this->gate()->classified($this->message()->setFile(1), $options, $document));
+        self::assertSame($picture, $this->gate()->classified($this->message()->setFile(1), $options, $picture));
     }
 
     public function testATurnInSomeoneElsesChatKeepsTodaysPath(): void

@@ -77,6 +77,13 @@ final class TextToolProtocol
             $ownRule = 'tool' === $role && self::REJECTED === $name;
             if (\is_string($content) && !$ownRule) {
                 $content = self::quoted($content);
+            } elseif (\is_array($content)) {
+                // A turn with pictures: its text parts are quoted like any other text.
+                foreach ($content as $p => $part) {
+                    if (\is_array($part) && \is_string($part['text'] ?? null)) {
+                        $content[$p]['text'] = self::quoted($part['text']);
+                    }
+                }
             }
             if ('tool' === $role) {
                 $text = \is_string($content) ? $content : '';

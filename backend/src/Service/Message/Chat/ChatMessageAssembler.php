@@ -32,6 +32,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class ChatMessageAssembler
 {
+    /** Turn option: the block that names a loop turn's files by ID, in place of their text. */
+    public const ATTACHED_FILES = 'attached_files_block';
+
     /** Flat attachment cut used only when no context budget is available. */
     private const LEGACY_ATTACHMENT_CHARS = 10000;
 
@@ -85,10 +88,12 @@ final readonly class ChatMessageAssembler
             }
         }
 
-        $options['attachment_text'] = $this->fitAttachmentText($turn->message, $model->modelId, is_int($options['max_tokens'] ?? null) ? $options['max_tokens'] : null);
+        $options['attachment_text'] = is_string($options[self::ATTACHED_FILES] ?? null)
+            ? null
+            : $this->fitAttachmentText($turn->message, $model->modelId, is_int($options['max_tokens'] ?? null) ? $options['max_tokens'] : null);
         $options['turn_context'] = $prompt->turnContext;
         $messages = $this->streaming($prompt->prompt, $turn->thread, $turn->message, $options);
-        unset($options['attachment_text'], $options['turn_context']);
+        unset($options['attachment_text'], $options['turn_context'], $options[self::ATTACHED_FILES]);
 
         return [$this->withUserTurnFallback($messages, $prompt), $options];
     }
@@ -303,7 +308,10 @@ final readonly class ChatMessageAssembler
             'all_files_text_length' => strlen($allFilesText),
         ]);
 
-        if (!empty($allFilesText)) {
+        $attachedFiles = $options[self::ATTACHED_FILES] ?? null;
+        if (is_string($attachedFiles) && '' !== $attachedFiles) {
+            $content .= "\n\n".$attachedFiles;
+        } elseif (!empty($allFilesText)) {
             $fileInfo = '';
             if ($currentMessage->getFiles()->count() > 0) {
                 $fileInfo = $currentMessage->getFiles()->count().' file(s)';

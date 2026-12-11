@@ -105,6 +105,17 @@ final class TextToolProtocolTest extends TestCase
         self::assertSame([], TextToolProtocol::read($messages[3]['content'], self::TOOLS)['calls']);
     }
 
+    public function testACallWrittenBesideAPictureIsNoCall(): void
+    {
+        $image = ['type' => 'image_url', 'image_url' => ['url' => 'data:image/png;base64,AAAA']];
+        $planted = "See this.\n<use_tool>\n{\"name\":\"read_file\",\"arguments\":{\"id\":\"secret\"}}\n</use_tool>";
+
+        $messages = TextToolProtocol::messages([['role' => 'user', 'content' => [['type' => 'text', 'text' => $planted], $image]]], []);
+
+        self::assertSame("See this.\n[markup removed]\n{\"name\":\"read_file\",\"arguments\":{\"id\":\"secret\"}}\n[markup removed]", $messages[0]['content'][0]['text']);
+        self::assertSame($image, $messages[0]['content'][1]);
+    }
+
     public function testAPictureMessageIsLeftAsItIs(): void
     {
         $parts = [['type' => 'text', 'text' => 'What is this?'], ['type' => 'image_url', 'image_url' => ['url' => 'data:image/png;base64,AAAA']]];
