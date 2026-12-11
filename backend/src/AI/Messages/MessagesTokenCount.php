@@ -98,7 +98,7 @@ final readonly class MessagesTokenCount
             return self::refuse(403, 'permission_error', 'No API key available for provider `anthropic`. Save your own key under Manage → Your AI accounts, or ask an admin to allow the server key under Manage → Developer & devices → Coding clients. Nothing was sent.');
         }
         if ('user' === $credential->keySource && !$this->premiumFeatureGate->isUnlockedFor($user)) {
-            return self::refuse(403, 'permission_error', 'Using your own provider API key requires at least the Pro plan. Upgrade your Synaplan subscription to keep using BYO keys.');
+            return self::refuse(403, 'permission_error', 'Using your own provider API key requires a paid plan. Upgrade your Synaplan subscription to keep using BYO keys.');
         }
 
         $body = $decoded;

@@ -23,6 +23,7 @@ import {
   sendSubscriptionUpdatedWebhook,
 } from '../helpers/webhook'
 import {
+  activatePlanViaUi,
   activateProViaUi,
   authBundle,
   expectWebhookSuccess,
@@ -149,42 +150,40 @@ test.describe('@ci @subscription Subscription Lifecycle', () => {
     }
   })
 
-  test('plan upgrade PRO → BUSINESS updates level badge', async ({ page, request }) => {
+  test('plan upgrade EDU → PRO updates level badge', async ({ page, request }) => {
     const customerId = `cus_${randomUUID()}`
     const subscriptionId = `sub_${randomUUID()}`
     const fresh = await registerFreshUser()
 
     try {
       let userId: string
-      await test.step('Arrange: login fresh user, then buy PRO via UI', async () => {
+      await test.step('Arrange: login fresh user, then buy EDU via UI', async () => {
         await login(page, fresh.credentials)
         const bundle = await authBundle(request, fresh.credentials)
         userId = bundle.userId
-        await activateProViaUi(page, request, bundle, { customerId, subscriptionId })
+        await activatePlanViaUi(page, request, bundle, { customerId, subscriptionId, plan: 'EDU' })
       })
 
-      await test.step('Act: send subscription.updated with BUSINESS price ID', async () => {
+      await test.step('Act: send subscription.updated with PRO price ID', async () => {
         const result = await sendSubscriptionUpdatedWebhook(request, {
           customerId,
           subscriptionId,
           userId: userId!,
-          priceId: TEST_PRICE_IDS.BUSINESS,
+          priceId: TEST_PRICE_IDS.PRO,
         })
         expectWebhookSuccess(result, 'customer.subscription.updated')
       })
 
-      await test.step('Assert: subscription page shows BUSINESS level badge', async () => {
+      await test.step('Assert: subscription page shows the PRO badge in the colour of PRO', async () => {
         // toHaveText auto-retries until the badge text matches, covering the
         // small Vue render delay after the post-reload /status fetch.
         await page.reload({ waitUntil: 'domcontentloaded' })
         await navigateToSubscriptionViaUI(page)
 
-        await expect(page.locator(selectors.subscription.badgeCurrentLevel)).toHaveText(
-          'BUSINESS',
-          {
-            timeout: TIMEOUTS.STANDARD,
-          }
-        )
+        const badge = page.locator(selectors.subscription.badgeCurrentLevel)
+        await expect(badge).toHaveText('PRO', { timeout: TIMEOUTS.STANDARD })
+        await expect(badge).toHaveClass(/badge-pro/)
+        await expect(badge).not.toHaveClass(/badge-edu/)
       })
     } finally {
       await fresh.dispose()

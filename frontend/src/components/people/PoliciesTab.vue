@@ -227,6 +227,7 @@ import { iamApi, type IamGroup, type IamGroupConfigSetting } from '@/services/ap
 import { getModels } from '@/services/api/configApi'
 import { ApiError } from '@/services/api/httpClient'
 import type { AIModel, Capability } from '@/types/ai-models'
+import { ASSIGNABLE_LEVELS } from '@/utils/accountLevels'
 
 const { t } = useI18n()
 const { success, error } = useNotification()
@@ -275,7 +276,7 @@ const featureBuiltinOn = new Set<string>([
   'CHAT.EXPORT_ENABLED',
   'CHAT.SHARE_ENABLED',
 ])
-const tiers = ['NEW', 'PRO', 'TEAM', 'BUSINESS'] as const
+const tiers = ASSIGNABLE_LEVELS
 const lockableKeys = [
   'DEFAULTMODEL.CHAT',
   'DEFAULTMODEL.VECTORIZE',

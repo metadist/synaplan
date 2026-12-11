@@ -482,7 +482,11 @@ final readonly class GroupPolicyService
         }
         if ('RATELIMITS' === $group && 'TIER' === $setting) {
             if (!in_array(strtoupper($stored), PolicyAllowList::TIERS, true)) {
-                throw new \InvalidArgumentException('Rate-limit tier must be NEW, PRO, TEAM or BUSINESS.');
+                // The sentence names every tier: "A, B, C or D".
+                $tiers = PolicyAllowList::TIERS;
+                $last = array_pop($tiers);
+
+                throw new \InvalidArgumentException(sprintf('Rate-limit tier must be %s or %s.', implode(', ', $tiers), $last));
             }
         }
     }

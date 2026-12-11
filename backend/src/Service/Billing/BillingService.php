@@ -22,7 +22,7 @@ final readonly class BillingService
 
     public function __construct(
         private string $stripeSecretKey,
-        private string $stripePricePro,
+        private StripePriceMap $prices,
     ) {
     }
 
@@ -46,6 +46,11 @@ final readonly class BillingService
 
     /**
      * Check if billing is enabled (valid Stripe config present).
+     *
+     * A price in any slot counts, also the one of Legacy Pro alone: an
+     * install that sells nothing new but still bills its subscribers keeps
+     * its limits. Whether a plan can be bought is a second question,
+     * answered by {@see PlanAvailability}.
      */
     public function isEnabled(): bool
     {
@@ -54,12 +59,7 @@ final readonly class BillingService
             return false;
         }
 
-        // Must have real price IDs (not placeholders)
-        if (empty($this->stripePricePro)
-            || in_array($this->stripePricePro, ['price_xxx', 'price_pro', 'price_pro_monthly'], true)) {
-            return false;
-        }
-
-        return true;
+        // Must have a real price id in at least one slot (a placeholder counts as none)
+        return [] !== $this->prices->all();
     }
 }

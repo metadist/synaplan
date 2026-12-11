@@ -214,8 +214,17 @@
     "renewalNoteStore": "Abonelikler sen iptal edene kadar otomatik yenilenir. Mağaza hesabının ayarlarından istediğin zaman yönetebilir veya iptal edebilirsin.",
     "renewalNoteWeb": "Abonelikler sen iptal edene kadar otomatik yenilenir. İstediğin zaman iptal edebilirsin.",
     "plans": {
-      "pro": {
+      "edu": {
+        "tagline": "Öğrenmek ve öğretmek için"
+      },
+      "core": {
         "tagline": "Yapay zekâyla günlük çalışma için"
+      },
+      "pro": {
+        "tagline": "Yapay zekâyı yoğun kullananlar için"
+      },
+      "lpro": {
+        "tagline": "Önceki Pro planı"
       },
       "team": {
         "tagline": "Birlikte çalışan küçük ekipler için"
@@ -293,7 +302,10 @@
       "redeemBlockedExistingAndroid": "Bu hesabın zaten aktif bir aboneliği var, bu yüzden son mağaza satın alman bağlanmadı. Google Play, onaylanmayan satın almaları birkaç gün içinde otomatik olarak iade eder."
     },
     "plans": {
-      "pro": "Pro",
+      "edu": "EDU",
+      "core": "CORE",
+      "pro": "PRO",
+      "lpro": "Legacy Pro",
       "team": "Takım",
       "business": "İşletme"
     },

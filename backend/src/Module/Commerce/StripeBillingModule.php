@@ -4,19 +4,28 @@ declare(strict_types=1);
 
 namespace App\Module\Commerce;
 
+use App\Model\AccountLevel;
 use App\Module\Contract\ConfiguredBy;
 use App\Module\Contract\FeatureModuleInterface;
 use App\Module\Contract\MobileClass;
 use App\Module\Contract\ModuleStatus;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\LegacyPriceSlot;
+use App\Service\Billing\StripePriceMap;
 
 /**
  * Stripe billing — web checkout, top-ups, billing portal and the Stripe
  * webhook.
  *
- * `isConfigured()` is `BillingService::isEnabled()` (real secret key + real
- * PRO price id), the same test `subscription_plans` reports as
- * `stripeConfigured`. `status()` names missing keys, never their values.
+ * `isConfigured()` is `BillingService::isEnabled()` (real secret key + a
+ * real price id in at least one slot), the same test `subscription_plans`
+ * reports as `stripeConfigured`. `status()` names missing keys, never
+ * their values. It is healthy only when the webhook secret is set, at
+ * least one level that is sold has a price, and no price id sits in two
+ * slots: with one id in two slots a payment cannot be mapped back to its
+ * level, so nothing is sold until the slots are fixed. It is not healthy
+ * either while accounts pay for the Pro plan of before and its price has
+ * no slot ({@see LegacyPriceSlot}): then it names `STRIPE_PRICE_LPRO`.
  *
  * Never listed as routes: `subscription_plans` / `subscription_status` /
  * `subscription_budget` (shared with IAP users) and `stripe_webhook` (Stripe
@@ -27,12 +36,14 @@ final class StripeBillingModule implements FeatureModuleInterface
 {
     public const ID = 'stripe_billing';
 
-    private const REQUIRED_ENV_KEYS = ['STRIPE_SECRET_KEY', 'STRIPE_PRICE_PRO', 'STRIPE_WEBHOOK_SECRET'];
+    /** Named as missing when no level that is sold has a price: any one of their slots will do. */
+    private const A_PRICE_TO_SELL = 'STRIPE_PRICE_<LEVEL>';
 
     public function __construct(
         private readonly BillingService $billing,
+        private readonly StripePriceMap $prices,
+        private readonly LegacyPriceSlot $legacySlot,
         private readonly string $stripeSecretKey,
-        private readonly string $stripePricePro,
         private readonly string $stripeWebhookSecret,
     ) {
     }
@@ -52,11 +63,8 @@ final class StripeBillingModule implements FeatureModuleInterface
         return ConfiguredBy::env(
             'STRIPE_SECRET_KEY',
             'STRIPE_WEBHOOK_SECRET',
-            'STRIPE_PRICE_PRO',
-            'STRIPE_PRICE_TEAM',
-            'STRIPE_PRICE_BUSINESS',
-            'STRIPE_PAYMENT_METHODS',
-            'STRIPE_AUTOMATIC_TAX',
+            ...array_map(StripePriceMap::envName(...), AccountLevel::PAID),
+            ...['STRIPE_PAYMENT_METHODS', 'STRIPE_AUTOMATIC_TAX'],
         );
     }
 
@@ -77,12 +85,34 @@ final class StripeBillingModule implements FeatureModuleInterface
             return new ModuleStatus(configured: false, healthy: false, message: $message, details: ['missing' => $missing]);
         }
 
+        $twice = $this->slotsThatShareAPrice();
+        if ([] !== $twice) {
+            return new ModuleStatus(
+                configured: true,
+                healthy: false,
+                message: 'Stripe price id used twice: '.implode(', ', $twice),
+                details: ['missing' => $missing, 'priceUsedTwice' => $twice],
+            );
+        }
+
+        if ($this->legacySlot->isMissing()) {
+            $slot = LegacyPriceSlot::envName();
+            $missing[] = $slot;
+
+            return new ModuleStatus(
+                configured: true,
+                healthy: false,
+                message: 'Stripe configured but missing: '.implode(', ', $missing).'. Accounts still pay for the Pro plan of before the seats; its price belongs in '.$slot.'. PRO is not sold until it is set.',
+                details: ['missing' => $missing],
+            );
+        }
+
         $healthy = [] === $missing;
 
         return new ModuleStatus(
             configured: true,
             healthy: $healthy,
-            message: $healthy ? 'Stripe billing configured' : 'Stripe configured but webhook secret missing',
+            message: $healthy ? 'Stripe billing configured' : 'Stripe configured but missing: '.implode(', ', $missing),
             details: ['missing' => $missing],
         );
     }
@@ -124,23 +154,41 @@ final class StripeBillingModule implements FeatureModuleInterface
     }
 
     /**
+     * What the module needs and does not have: the secret key, a price for
+     * at least one level that is sold, the webhook secret.
+     *
      * @return list<string>
      */
     private function missingEnvKeys(): array
     {
-        $values = [
-            'STRIPE_SECRET_KEY' => $this->stripeSecretKey,
-            'STRIPE_PRICE_PRO' => $this->stripePricePro,
-            'STRIPE_WEBHOOK_SECRET' => $this->stripeWebhookSecret,
-        ];
-
         $missing = [];
-        foreach (self::REQUIRED_ENV_KEYS as $key) {
-            if ('' === trim($values[$key])) {
-                $missing[] = $key;
-            }
+        if ('' === trim($this->stripeSecretKey)) {
+            $missing[] = 'STRIPE_SECRET_KEY';
+        }
+        if (!$this->prices->hasSellablePrice()) {
+            $missing[] = self::A_PRICE_TO_SELL;
+        }
+        if ('' === trim($this->stripeWebhookSecret)) {
+            $missing[] = 'STRIPE_WEBHOOK_SECRET';
         }
 
         return $missing;
+    }
+
+    /**
+     * The slots that hold a price id another slot holds too, by variable name.
+     *
+     * @return list<string>
+     */
+    private function slotsThatShareAPrice(): array
+    {
+        $slots = [];
+        foreach ($this->prices->shared() as $levels) {
+            foreach ($levels as $level) {
+                $slots[] = StripePriceMap::envName($level);
+            }
+        }
+
+        return $slots;
     }
 }

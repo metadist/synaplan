@@ -25,9 +25,10 @@ the money goes to you, we are not involved in the payment and take no cut.
 
 ## What "billing off" actually means
 
-`BillingService::isEnabled()` returns `false` while `STRIPE_SECRET_KEY` or
-`STRIPE_PRICE_PRO` is empty or still a placeholder (`sk_test_your_key_here`,
-`price_pro_monthly`, …). Everything downstream reads that one flag:
+`BillingService::isEnabled()` returns `false` while `STRIPE_SECRET_KEY` is
+empty or still a placeholder (`sk_test_your_key_here`), or while no
+`STRIPE_PRICE_<LEVEL>` slot holds a price id (`price_pro_monthly` and the
+like count as empty). Everything downstream reads that one flag:
 
 | Area | Behaviour with billing off |
 |------|----------------------------|
@@ -57,10 +58,11 @@ trustworthy.
 
 ### 1. Create products and prices in Stripe
 
-In the Stripe Dashboard, create one recurring product per tier you want to sell
-(Pro, Team, Business) and copy each **price ID** (`price_…`, not the product
-ID). You do not have to offer all three; the tiers you leave unset simply cannot
-be bought.
+In the Stripe Dashboard, create one recurring product per plan you want to sell
+(the seats EDU, CORE, and PRO; Team and Business are still there for installs
+that sell them) and copy each **price ID** (`price_…`, not the product ID). You
+do not have to offer all of them; a plan whose slot you leave empty cannot be
+bought.
 
 ### 2. Put the credentials into your deployment
 
@@ -70,13 +72,25 @@ Add these to `deploy/.env` (or your platform's environment configuration):
 STRIPE_SECRET_KEY=sk_live_…
 STRIPE_PUBLISHABLE_KEY=pk_live_…
 STRIPE_WEBHOOK_SECRET=whsec_…      # from step 3
+STRIPE_PRICE_EDU=price_…
+STRIPE_PRICE_CORE=price_…
 STRIPE_PRICE_PRO=price_…
 STRIPE_PRICE_TEAM=price_…
 STRIPE_PRICE_BUSINESS=price_…
+# Only when you sold the Pro plan before the seats: the price it was sold at.
+STRIPE_PRICE_LPRO=price_…
 
 APP_URL=https://chat.example.com
 FRONTEND_URL=https://chat.example.com
 ```
+
+Each slot takes the id of one price, and no two slots may hold the same id:
+a payment is mapped back to its plan by the slot its price is in. With one id
+in two slots the billing module reports itself unhealthy, names both
+variables, and sells nothing until they differ. A payment on a price that
+maps to no plan gives none and takes none: a subscriber who already has a
+plan through Stripe keeps it, so a price id you replace in a slot does not
+cost its subscribers their plan at the next renewal.
 
 Then restart the stack so the new environment is picked up:
 
@@ -141,8 +155,61 @@ and stored in `BSUBSCRIPTIONS`. Note that the amount actually charged comes from
 the Stripe price you created, not from that table — the table drives the
 displayed price and the entitlements. Keep the two in sync.
 
-Plan names and feature lists are currently part of the application (`PLAN_CATALOGUE`
-in `SubscriptionController`) and cannot be renamed from the admin UI.
+A monthly cost budget of 0 means the plan has no budget limit. That holds
+whatever the account bought on top: a top-up or a reload credit never turns
+a plan without a limit into a limited one. Earlier releases limited such an
+account to its top-up for the month the top-up was bought in. A top-up is no
+longer sold to an account on such a plan: `POST /api/v1/subscription/topup`
+answers `409` with the code `TOPUP_PLAN_UNLIMITED`.
+
+The feature lists of the plans are part of the application (`PlanCatalogue`)
+and cannot be changed from the admin UI. The plan list offers a plan when its
+row is active and its price slot is filled.
+
+## Upgrading to the seats
+
+The release that brings the seats EDU, CORE, and PRO changes what a level code
+means. If your installation has paying users, read this before you update.
+
+- **New levels.** `EDU`, `CORE`, a new `PRO`, and Legacy Pro (`LPRO`). Every
+  account that was `PRO` is Legacy Pro after the update, with the same limits
+  and the same models. Legacy Pro is never sold again. To give someone one of
+  the new seats, assign `EDU`, `CORE`, or `PRO`.
+- **Before the update, move your Pro price.** Put the value of
+  `STRIPE_PRICE_PRO` into `STRIPE_PRICE_LPRO`. Then create a price for each
+  seat you want to sell and put it into `STRIPE_PRICE_EDU`,
+  `STRIPE_PRICE_CORE`, and `STRIPE_PRICE_PRO`. A seat without a price is not
+  sold. If you skip this step, nobody loses a plan, but PRO is not sold.
+  While an account still pays for the Pro plan of before and
+  `STRIPE_PRICE_LPRO` is empty, the billing module reports itself unhealthy
+  and names `STRIPE_PRICE_LPRO`, PRO is left out of the plan list and its
+  checkout is refused, and your Pro subscribers stay Legacy Pro at their
+  renewal. Move the price and restart to end this.
+- **Take the old Pro price out of the customer portal.** The customer portal
+  lets a subscriber switch to any price on its list of plans. Open the
+  portal settings in the Stripe Dashboard, remove the price of the Pro plan
+  of before from that list, and list the prices of the seats you sell.
+  Otherwise a subscriber of a seat can switch to the old price there and is
+  on Legacy Pro, which is never sold again.
+- **Markup.** The default drops from 10 % to 2.5 %. If you relied on 10 %,
+  set `CONFIG_BILLING_MARKUP_PERCENT=10` before the update. An installation
+  that sets no variables stores `10` in the setting `BILLING.MARKUP_PERCENT`
+  instead. A value that is already stored is kept.
+- **App stores.** `IAP_PRODUCT_PRO` now grants Legacy Pro.
+- **Budgets.** The rows of the three seats come with a monthly budget of €3
+  (EDU), €10 (CORE), and €20 (PRO). The Legacy Pro row keeps the price and
+  the budget your Pro row had. API calls and tool loops stop when an
+  account's budget is used up, as they did for Pro.
+- **A budget of 0 means no limit, and it stays 0.** Until this release the
+  next start wrote the default budget back into a plan row whose budget was
+  0. The seeder now inserts a row that is missing and never changes one that
+  exists.
+- **A top-up no longer limits a plan without a limit** (see above).
+- **An integration that creates accounts with the level `PRO`** creates them
+  on the PRO seat from this release on. Send `LPRO` to give what `PRO` gave
+  before.
+- **Without Stripe nothing else changes**: no chat turn is refused and
+  nothing is charged.
 
 ## Branding
 

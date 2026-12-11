@@ -6,9 +6,9 @@ namespace App\Service\Auth;
 
 use App\Entity\SignupCode;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\SignupCodeRepository;
 use App\Service\Billing\PlanAvailability;
-use App\Service\Iam\AccountLevel;
 use App\Service\Iam\LevelGrantService;
 use App\Service\Iam\LevelGrantSource;
 use Doctrine\ORM\EntityManagerInterface;
@@ -21,8 +21,6 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final readonly class SignupAdmission
 {
-    public const PLANS = ['PRO', 'TEAM', 'BUSINESS'];
-
     public function __construct(
         private RegistrationConfig $registration,
         private SignupCodeRepository $codes,
@@ -78,7 +76,7 @@ final readonly class SignupAdmission
             throw SignupBlockedException::admissionRequired();
         }
         if ($hasPlan) {
-            if (!in_array($plan, self::PLANS, true) || !$this->plans->isPurchasable($plan)) {
+            if (!AccountLevel::isSellable($plan) || !$this->plans->isPurchasable($plan)) {
                 throw SignupBlockedException::planInvalid();
             }
 

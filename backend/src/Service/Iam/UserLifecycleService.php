@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Iam;
 
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\UserRepository;
 use App\Service\Auth\RegistrationConfig;
 use App\Service\Auth\SignupAdmission;

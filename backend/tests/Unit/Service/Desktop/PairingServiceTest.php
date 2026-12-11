@@ -13,6 +13,7 @@ use App\Repository\UserRepository;
 use App\Security\ApiKeyScope;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Desktop\PairingService;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -34,7 +35,7 @@ final class PairingServiceTest extends TestCase
             $this->deviceRepository,
             $this->userRepository,
             'https://web.synaplan.com/',
-            new PremiumFeatureGate(new BillingService('', '')),
+            new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
         );
     }
 

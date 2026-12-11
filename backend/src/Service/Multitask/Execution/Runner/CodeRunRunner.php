@@ -8,6 +8,7 @@ use App\Entity\ComputeRun;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\ComputeRunRepository;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
@@ -1000,21 +1001,27 @@ final readonly class CodeRunRunner implements TaskRunner
 
     private function defaultConcurrentCap(User $user): int
     {
-        return match (strtoupper($this->rateLimits->resolveRateLimitLevel($user))) {
+        $level = strtoupper($this->rateLimits->resolveRateLimitLevel($user));
+
+        return match ($level) {
             'PRO' => 2,
             'TEAM', 'BUSINESS', 'ADMIN' => 4,
-            default => 1,
+            // A paid level without an arm of its own gets the PRO cap.
+            default => AccountLevel::isPaid($level) ? 2 : 1,
         };
     }
 
     private function defaultCpuCap(User $user): int
     {
-        return match (strtoupper($this->rateLimits->resolveRateLimitLevel($user))) {
+        $level = strtoupper($this->rateLimits->resolveRateLimitLevel($user));
+
+        return match ($level) {
             'PRO' => 300,
             'TEAM' => 900,
             'BUSINESS', 'ADMIN' => 3600,
             'ANONYMOUS' => 0,
-            default => 60,
+            // A paid level without an arm of its own gets the PRO cap.
+            default => AccountLevel::isPaid($level) ? 300 : 60,
         };
     }
 

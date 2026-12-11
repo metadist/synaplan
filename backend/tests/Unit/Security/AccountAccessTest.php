@@ -36,6 +36,7 @@ use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\TokenService;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Desktop\Exception\PairingException;
 use App\Service\Desktop\PairingService;
 use App\Service\Iam\AuditLogWriter;
@@ -307,7 +308,7 @@ final class AccountAccessTest extends TestCase
         $isActive = User::ACCOUNT_STATUS_ACTIVE === $status;
 
         // 1. PremiumFeatureGate::assertApiKeysAllowed (even in open-source mode without billing)
-        $openGate = new PremiumFeatureGate(new BillingService('', ''));
+        $openGate = new PremiumFeatureGate(new BillingService('', new StripePriceMap([])));
         if ($isActive) {
             $openGate->assertApiKeysAllowed($user);
         } else {

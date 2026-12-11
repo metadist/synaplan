@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Billing;
 
+use App\Entity\Subscription;
 use App\Entity\Topup;
 use App\Entity\User;
+use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
 use App\Repository\UserRepository;
 use App\Service\Billing\UsageTopup;
 use App\Service\Billing\UsageTopupRejected;
 use App\Tests\Unit\Service\Billing\PayFirst\RecordingGateway;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Stripe\StripeObject;
@@ -43,6 +46,30 @@ final class UsageTopupTest extends TestCase
         self::assertSame(10000, $gateway->created[0]['line_items'][0]['price_data']['unit_amount']);
         self::assertSame('100', $gateway->created[0]['metadata']['topup_eur']);
         self::assertSame('topup', $gateway->created[0]['metadata']['type']);
+    }
+
+    /** @return iterable<string, array{string|null}> */
+    public static function plansWithoutABudget(): iterable
+    {
+        yield 'a plan that includes 0.00' => ['0.00'];
+        yield 'a level without a plan row' => [null];
+    }
+
+    #[DataProvider('plansWithoutABudget')]
+    public function testAPlanWithoutABudgetIsNotSoldATopup(?string $included): void
+    {
+        $gateway = new RecordingGateway();
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(7);
+
+        try {
+            $this->topup($gateway, included: $included)->start($user, 'cus_7');
+            self::fail('The top-up was sold.');
+        } catch (UsageTopupRejected $refusal) {
+            self::assertSame('TOPUP_PLAN_UNLIMITED', $refusal->errorCode);
+            self::assertSame(409, $refusal->httpStatus);
+        }
+        self::assertSame([], $gateway->created, 'Stripe is not asked for a checkout');
     }
 
     public function testAPaidSessionIsCreditedOnce(): void
@@ -108,7 +135,13 @@ final class UsageTopupTest extends TestCase
         ?TopupRepository $topups = null,
         ?EntityManagerInterface $em = null,
         ?UserRepository $users = null,
+        ?string $included = '10.00',
     ): UsageTopup {
+        // The plan of the account: its included budget in euros, or no plan row at all.
+        $plan = null === $included ? null : (new Subscription())->setCostBudgetMonthly($included);
+        $plans = $this->createStub(SubscriptionRepository::class);
+        $plans->method('findOneBy')->willReturn($plan);
+
         return new UsageTopup(
             $gateway ?? new RecordingGateway(),
             $topups ?? $this->createStub(TopupRepository::class),
@@ -118,6 +151,7 @@ final class UsageTopupTest extends TestCase
             'https://app.test',
             'card',
             false,
+            $plans,
         );
     }
 

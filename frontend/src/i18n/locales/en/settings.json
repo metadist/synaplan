@@ -84,8 +84,17 @@
     "renewalNoteStore": "Subscriptions renew automatically until you cancel them. Manage or cancel any time in your store account settings.",
     "renewalNoteWeb": "Subscriptions renew automatically until you cancel them. You can cancel any time.",
     "plans": {
-      "pro": {
+      "edu": {
+        "tagline": "For learning and teaching"
+      },
+      "core": {
         "tagline": "For everyday work with AI"
+      },
+      "pro": {
+        "tagline": "For heavy use of AI"
+      },
+      "lpro": {
+        "tagline": "The Pro plan from before"
       },
       "team": {
         "tagline": "For small teams working together"
@@ -167,7 +176,10 @@
       "redeemBlockedExistingAndroid": "This account already has an active subscription, so your recent store purchase was not linked. Google Play automatically refunds unacknowledged purchases within a few days."
     },
     "plans": {
-      "pro": "Pro",
+      "edu": "EDU",
+      "core": "CORE",
+      "pro": "PRO",
+      "lpro": "Legacy Pro",
       "team": "Team",
       "business": "Business"
     },
