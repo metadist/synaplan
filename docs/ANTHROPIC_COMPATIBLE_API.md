@@ -262,7 +262,13 @@ Applied handling is reported in the `x-synaplan-vision` response header: `synapl
 
 ## Errors
 
-Provider rejections keep their status instead of collapsing into `500`: an unreadable image stays `400`, a bad provider key `401`, a provider rate limit `429`. This applies to the Messages gateway and the OpenAI-compatible endpoint alike, so clients can tell a retryable failure from a request that can never succeed.
+Provider rejections keep their status instead of collapsing into `500`: an unreadable image stays `400` and a provider rate limit `429`, so clients can tell a retryable failure from a request that can never succeed. These relay the provider's error body.
+
+A provider refusing the provider key the instance configured (`401` or `403`) is the exception: it answers `502` `api_error` with a fixed message that your Synaplan key is valid and the administrator should check the provider key. The same replacement applies to an `authentication_error` or `permission_error` event in a stream. A `401` would make Claude Code and the desktop app throw away a key that works.
+
+A request that fails before any provider answers (Synaplan itself, or the provider unreachable) gets `500` or `502` `api_error` with a short message and a request id; the full cause is in the logs under the same id, which every response also carries as `X-Request-Id`.
+
+A wrong or missing Synaplan key is `401` `authentication_error`. A plan without API access or a paused platform link is `403` `permission_error`: the key itself is fine, so Claude Code does not ask you to log in again.
 
 ## Metering
 

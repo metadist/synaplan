@@ -14,11 +14,13 @@ use App\Security\ApiKeyAuthenticator;
 use App\Security\ApiKeyPlanDeniedException;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\PlatformLink\Exception\PlatformDisconnectedException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
+use Symfony\Component\Security\Core\Exception\CustomUserMessageAuthenticationException;
 
 class ApiKeyAuthenticatorTest extends TestCase
 {
@@ -432,8 +434,41 @@ class ApiKeyAuthenticatorTest extends TestCase
 
         $this->assertSame(403, $response->getStatusCode());
         $content = json_decode((string) $response->getContent(), true);
+        $this->assertSame(ApiKeyPlanRequiredException::CODE, $content['error']['code']);
+        $this->assertSame(ApiKeyPlanRequiredException::MESSAGE, $content['error']['message']);
+        $this->assertSame('permission_error', $content['error']['type']);
+    }
+
+    public function testPlanDenialOnApiRoutesKeepsTheSynaplanShape(): void
+    {
+        $request = Request::create('/api/v1/chats', 'GET');
+        $response = $this->authenticator->onAuthenticationFailure($request, new ApiKeyPlanDeniedException());
+
+        $this->assertSame(403, $response->getStatusCode());
+        $content = json_decode((string) $response->getContent(), true);
         $this->assertSame(ApiKeyPlanRequiredException::CODE, $content['code']);
         $this->assertSame(ApiKeyPlanRequiredException::MESSAGE, $content['message']);
+    }
+
+    public function testBadKeyOnOpenAiRoutesUsesTheOpenAiEnvelope(): void
+    {
+        $request = Request::create('/v1/models', 'GET');
+        $response = $this->authenticator->onAuthenticationFailure($request, new CustomUserMessageAuthenticationException('Invalid API key'));
+
+        $this->assertSame(401, $response->getStatusCode());
+        $content = json_decode((string) $response->getContent(), true);
+        $this->assertSame(['message' => 'Invalid API key', 'type' => 'authentication_error', 'param' => null, 'code' => 'invalid_api_key'], $content['error']);
+    }
+
+    public function testPausedPlatformOnMessagesIsAPermissionErrorNotABadKey(): void
+    {
+        $request = Request::create('/v1/messages', 'POST');
+        $response = $this->authenticator->onAuthenticationFailure($request, new PlatformDisconnectedException());
+
+        $this->assertSame(403, $response->getStatusCode());
+        $content = json_decode((string) $response->getContent(), true);
+        $this->assertSame('permission_error', $content['error']['type']);
+        $this->assertSame(PlatformDisconnectedException::MESSAGE, $content['error']['message']);
     }
 
     public function testPlanDenialOnMessagesUsesPermissionError(): void

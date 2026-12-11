@@ -22,6 +22,7 @@ use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
 use App\Service\Agent\AgentConfig;
 use App\Service\Agent\AgentRuntimeResolver;
+use App\Service\Api\GatewayErrorMapper;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Desktop\DesktopAgentConfig;
 use App\Service\Iam\Policy\ModelNotAllowedException;
@@ -441,7 +442,7 @@ final class MessagesGateway
      *
      * @return GatewaySuccess|GatewayError
      */
-    public function executeComplete(array $prepared, User $user): array
+    public function executeComplete(array $prepared, User $user, ?string $requestId = null): array
     {
         $translator = $this->pickTranslator($prepared['resolved']['provider']);
         if (null === $translator) {
@@ -470,8 +471,9 @@ final class MessagesGateway
                 'error' => $e->getMessage(),
                 'user_id' => $user->getId(),
             ]);
+            $error = GatewayErrorMapper::fromThrowable($e, $requestId);
 
-            return $this->err(502, 'api_error', 'Upstream request failed: '.$e->getMessage());
+            return $this->err($error->status, $error->anthropicType(), $error->message, $error->headers);
         }
 
         $status = $result['status'];

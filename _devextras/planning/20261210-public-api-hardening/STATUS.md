@@ -23,8 +23,8 @@ D3, D4, D6, D7, D8 are open.
 | PA1 | backend-only, migration | merged (#3642), legacy-key route log (#3652) |
 | PA2 | backend-only | merged (#3660) |
 | PA3 | backend-only | merged (#3665) |
-| PA4 | backend-only | part 1 merged (#3673: admission on every paid route, Retry-After); part 2 merged (#3676: in-flight cap of 4 per account, budget check before every further tool round, stop on client disconnect); part 3 in review — branch `fix/api-count-tokens-stt-limits` (count_tokens without MCP/RAG/memory and with its own 120/min limiter, generic 502 instead of leaked errors; STT upload cap 25 MB → 413, prompt ≤ 4000 chars, language code validated; at most 2 open transcript streams per key). Weighted units for embeddings/images (F47) still open: needs a usage-units column |
-| PA5 | backend-only | not started |
+| PA4 | backend-only | part 1 merged (#3673: admission on every paid route, Retry-After); part 2 merged (#3676: in-flight cap of 4 per account, budget check before every further tool round, stop on client disconnect); part 3 merged (#3678: count_tokens without MCP/RAG/memory, own 120/min limiter; STT upload cap 25 MB, prompt ≤ 4000 chars, language code validated; at most 2 open transcript streams per key). Weighted units for embeddings/images (F47) still open: needs a usage-units column |
+| PA5 | backend-only | in review — branch `fix/api-honest-errors` (one `GatewayErrorMapper` for chat, messages, STT and desktop media; upstream 401/403 → 502 `upstream_authentication_error`, also inside relayed `/v1/messages` bodies and stream events; 5xx bodies carry the request id and no internal text; OpenAI envelope for `/v1` auth failures, research and the assistant 404; `oneRunnable` catches only not-found and skips unpublished shared assistants) |
 | PA6 | backend-only | not started — needs D7 |
 | PA7 | backend-only | not started — needs D3 |
 | PA8 | backend-only, schema | not started — needs D4, D8; ask first |

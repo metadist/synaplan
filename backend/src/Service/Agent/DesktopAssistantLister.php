@@ -6,6 +6,7 @@ namespace App\Service\Agent;
 
 use App\Entity\Agent;
 use App\Entity\User;
+use App\Service\Agent\Exception\AgentNotAccessibleException;
 use App\Service\Iam\Permission;
 use App\Service\Iam\ResourceKind\AgentKind;
 use App\Service\Iam\ShareService;
@@ -63,9 +64,11 @@ final readonly class DesktopAssistantLister
      */
     public function oneRunnable(User $user, int $id): ?array
     {
+        // Only "not there or not yours" means 404. A database or wiring
+        // failure must surface as an error, not hide behind a not found.
         try {
             $agent = $this->access->require($user, $id, Permission::Use);
-        } catch (\Throwable) {
+        } catch (AgentNotAccessibleException) {
             return null;
         }
         if ($agent->isArchived() || $agent->isPaused()) {
@@ -73,6 +76,11 @@ final readonly class DesktopAssistantLister
         }
 
         $owner = $agent->getOwnerId() === (int) $user->getId();
+        // Same rule as the list: a shared assistant runs its published
+        // version, so one that was never published is not runnable.
+        if (!$owner && !$agent->hasPublishedVersion()) {
+            return null;
+        }
 
         return $this->view($agent, $owner);
     }

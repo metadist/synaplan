@@ -194,10 +194,33 @@ class ApiKeyAuthenticator extends AbstractAuthenticator
             return new JsonResponse([
                 'type' => 'error',
                 'error' => [
-                    'type' => $planDenied ? 'permission_error' : 'authentication_error',
-                    'message' => $exception->getMessage(),
+                    // A paused platform is not a bad key: `authentication_error`
+                    // would make Claude Code ask to log in again.
+                    'type' => $planDenied || $paused ? 'permission_error' : 'authentication_error',
+                    'message' => $paused ? PlatformDisconnectedException::MESSAGE : $exception->getMessage(),
                 ],
             ], $status);
+        }
+
+        // OpenAI clients read {error: {message, type, code}}. The /api routes
+        // keep the Synaplan shape the web app and the integrations parse.
+        if (str_starts_with($request->getPathInfo(), '/v1/')) {
+            return new JsonResponse(['error' => [
+                'message' => match (true) {
+                    $planDenied => ApiKeyPlanRequiredException::MESSAGE,
+                    $paused => PlatformDisconnectedException::MESSAGE,
+                    default => $exception->getMessage(),
+                },
+                // Same type as ApiAuthenticationEntryPoint, so a missing key
+                // and a wrong key read alike.
+                'type' => Response::HTTP_FORBIDDEN === $status ? 'permission_error' : 'authentication_error',
+                'param' => null,
+                'code' => match (true) {
+                    $planDenied => ApiKeyPlanRequiredException::CODE,
+                    $paused => PlatformDisconnectedException::CODE,
+                    default => 'invalid_api_key',
+                },
+            ]], $status);
         }
 
         if ($planDenied) {

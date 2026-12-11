@@ -101,4 +101,21 @@ final class DesktopAssistantControllerTest extends TestCase
         $data = json_decode((string) $response->getContent(), true);
         $this->assertSame($row, $data);
     }
+
+    public function testAMissingAssistantIsAnOpenAiNotFound(): void
+    {
+        $user = $this->createMock(User::class);
+        $user->method('getId')->willReturn(4);
+        $config = $this->createMock(AgentConfig::class);
+        $config->method('isEnabled')->willReturn(true);
+        $lister = $this->createMock(DesktopAssistantLister::class);
+        $lister->method('oneRunnable')->willReturn(null);
+
+        $response = (new DesktopAssistantController($config, $lister))->get(99, $user);
+
+        $this->assertSame(404, $response->getStatusCode());
+        $data = json_decode((string) $response->getContent(), true);
+        $this->assertSame('not_found', $data['error']['code']);
+        $this->assertSame('invalid_request_error', $data['error']['type']);
+    }
 }

@@ -361,7 +361,7 @@ final class ResearchController extends AbstractController
 
     private function error(int $status, string $code, string $message): JsonResponse
     {
-        return new JsonResponse(['error' => ['code' => $code, 'field' => null, 'message' => $message]], $status);
+        return new JsonResponse(ResearchRejected::envelope($status, $code, null, $message), $status);
     }
 
     /**

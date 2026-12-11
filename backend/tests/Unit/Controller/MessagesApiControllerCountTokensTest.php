@@ -60,6 +60,18 @@ final class MessagesApiControllerCountTokensTest extends TestCase
         self::assertStringNotContainsString('internal-proxy', (string) $response->getContent());
     }
 
+    public function testAProviderRefusingItsKeyIsA502NotA401(): void
+    {
+        $client = new MockHttpClient(new MockResponse('{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key sk-ant-test-fake"}}', ['http_code' => 401]));
+
+        $response = $this->controller($client, ['ok' => true, 'api_key' => 'sk-ant-test-fake', 'body' => ['messages' => []]])
+            ->countTokens(Request::create('/v1/messages/count_tokens', 'POST'), $this->createStub(User::class));
+
+        self::assertSame(502, $response->getStatusCode());
+        self::assertStringNotContainsString('sk-ant', (string) $response->getContent());
+        self::assertStringContainsString('api_error', (string) $response->getContent());
+    }
+
     /**
      * @param array<string, mixed> $prepared
      */

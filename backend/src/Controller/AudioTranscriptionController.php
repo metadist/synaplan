@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\ApiKey;
 use App\Entity\User;
 use App\Service\Api\ApiInFlightSlots;
+use App\Service\Api\GatewayErrorMapper;
 use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\Iam\Policy\ModelNotAllowedException;
@@ -41,6 +42,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 #[OA\Tag(name: 'Audio Transcription', description: 'External speech-to-text (one-shot and streaming sessions)')]
 class AudioTranscriptionController extends AbstractController
 {
+    use ReadsRequestId;
+
     /** Each open stream holds a PHP worker for up to 600 s. */
     private const MAX_STREAMS_PER_KEY = 2;
     private const STREAM_SLOT_TTL = 660;
@@ -653,7 +656,9 @@ class AudioTranscriptionController extends AbstractController
             'exception' => $e::class,
         ]);
 
-        return $this->openAiError('Transcription failed', 'server_error', 'internal_error', 500);
+        $error = GatewayErrorMapper::fromThrowable($e, $this->currentRequestId());
+
+        return new JsonResponse($error->openAiBody(), $error->status, $error->headers);
     }
 
     /**

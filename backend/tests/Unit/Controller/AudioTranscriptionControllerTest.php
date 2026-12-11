@@ -288,6 +288,20 @@ final class AudioTranscriptionControllerTest extends TestCase
         $this->assertSame($retryAfter, $response->headers->has('Retry-After'));
     }
 
+    public function testOneShotInternalFailureHidesItsMessage(): void
+    {
+        $request = Request::create('/v1/audio/transcriptions', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/octet-stream'], 'RIFF....WAVE');
+        $request->attributes->set('api_key', $this->apiKey(1));
+        $this->service->method('transcribeFile')->willThrowException(new \RuntimeException('whisper-cli exited 139 at /opt/whisper/models/ggml-large.bin'));
+
+        $response = $this->controller->transcribe($request, $this->user);
+        $data = json_decode((string) $response->getContent(), true);
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame('internal_error', $data['error']['code']);
+        $this->assertStringNotContainsString('whisper', (string) $response->getContent());
+    }
+
     public function testOneShotStreamReturnsSse(): void
     {
         $request = Request::create(
