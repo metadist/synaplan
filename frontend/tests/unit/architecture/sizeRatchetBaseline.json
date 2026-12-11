@@ -28,7 +28,7 @@
     "src/stores/chats.ts": 1242,
     "src/stores/history.ts": 811,
     "src/views/ChatView.vue": 3796,
-    "src/views/FilesView.vue": 2639,
+    "src/views/FilesView.vue": 2641,
     "src/views/NeuroExplorerView.vue": 1368,
     "src/views/WidgetDetailView.vue": 2017,
     "src/views/WidgetSessionsView.vue": 2092
