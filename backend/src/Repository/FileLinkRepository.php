@@ -38,6 +38,17 @@ class FileLinkRepository extends ServiceEntityRepository
         $this->getEntityManager()->flush();
     }
 
+    /** Every public link the account made; its files go with it. */
+    public function deleteForUser(int $userId): void
+    {
+        $this->getEntityManager()->createQueryBuilder()
+            ->delete(FileLink::class, 'l')
+            ->where('l.userId = :user')
+            ->setParameter('user', $userId)
+            ->getQuery()
+            ->execute();
+    }
+
     public function removeForFile(int $fileId): void
     {
         $this->getEntityManager()->createQueryBuilder()
