@@ -9,6 +9,7 @@ use App\Model\ConfigEnvOverride;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\Persistence\ManagerRegistry;
@@ -51,7 +52,7 @@ final class CostBudgetGateFromEnvTest extends TestCase
 
     public function testThePinDoesNotTurnTheGateOnWithoutBilling(): void
     {
-        $gate = new PremiumFeatureGate(new BillingService('', ''), false, null, $this->pinnedRepository([self::PIN => 'true']));
+        $gate = new PremiumFeatureGate(new BillingService('', new StripePriceMap([])), false, null, $this->pinnedRepository([self::PIN => 'true']));
 
         self::assertFalse($gate->isCostBudgetEnforced());
     }
@@ -62,7 +63,7 @@ final class CostBudgetGateFromEnvTest extends TestCase
     private function gate(bool $olderVariable, array $env): PremiumFeatureGate
     {
         return new PremiumFeatureGate(
-            new BillingService('sk_live_test', 'price_1RealPro'),
+            new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro'])),
             $olderVariable,
             null,
             $this->pinnedRepository($env),
