@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
-use App\AI\ToolCalling\ToolCallingCapability;
 use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\Run;
 use App\Repository\ConfigRepository;
+use App\Repository\ModelRepository;
 use App\Repository\RunRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Loop\ChatLoopConfig;
 use App\Service\Chat\Loop\ChatLoopGate;
+use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatLoopPrompt;
 use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Loop\ChatRunDelivery;
@@ -286,9 +287,9 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $config = new ChatLoopConfig($this->createStub(ConfigRepository::class), $env);
         $models = $this->createStub(ModelConfigService::class);
         $models->method('getDefaultModel')->willReturn(3);
-        $models->method('getProviderForModel')->willReturn('test');
-        $capability = $this->createStub(ToolCallingCapability::class);
-        $capability->method('supports')->willReturn(true);
+        $loopModels = $this->createStub(ChatLoopModels::class);
+        $loopModels->method('loops')->willReturn(true);
+        $loopModels->method('sendsTools')->willReturn(true);
         $projects = $this->createStub(ProjectChatScope::class);
         $projects->method('forChat')->willReturn($project);
 
@@ -321,8 +322,8 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         });
 
         return new ChatLoopTurn(
-            new ChatLoopGate($config, $models, $capability, new ChatRunStartBudget($this->budget, $this->rates(), new ChatRunLoopLimits())),
-            $capability,
+            new ChatLoopGate($config, $models, $loopModels, $this->createStub(ModelRepository::class), new ChatRunStartBudget($this->budget, $this->rates(), new ChatRunLoopLimits())),
+            $loopModels,
             new ToolCallParser(),
             $this->createStub(UserRepository::class),
             $projects,

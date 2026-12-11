@@ -3,8 +3,9 @@
 **Last updated 2026-12-10. Section 0 is the current state and wins over
 everything below it; inside it, "Update 2026-12-10" wins. PJ8, PJ9 and
 PJ81 (a project chat knows its project) are merged, PJ82 (the project
-brief) is in review on `feat/project-brief`. The next step after that is
-PJ76.**
+brief) is merged too. PJ76 (the loop with every provider) is built in
+three parts; parts 1 and 2 (every model that calls tools) are in review
+in #3659.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -85,13 +86,16 @@ PJ53. Briefs: `04_sprints.md`, "Lane B, 2026-12-09".
    count, groups, newest file names, latest other chat titles, as marked
    data with fixed caps. `STATUS.md`, "2026-12-10 — PJ81". When projects
    get members (PJ20), the block must read as the member, not the owner.
-2. **PJ82** — in review, branch `feat/project-brief`. Owner, 2026-12-10
+2. **PJ82** — merged (#3657). Owner, 2026-12-10
    (§0 #183): own table `BPROJECTBRIEFS`, nobody reads or edits it in the
    app. `STATUS.md`, "2026-12-10 — PJ82". For PJ20: the brief learns from
    shared chats only. For the board (Phase C): the board is the truth.
-3. **PJ76** — until it is built the loop takes Anthropic and Groq models
-   only; every other provider runs the classic path and shows the old
-   research card.
+3. **PJ76** — three parts. Parts 1 and 2 in review (#3659): every model
+   that calls tools runs on the loop (`ChatLoopModels`; streamed calls
+   are folded by `StreamedToolCalls` in `AiFacade::chatStream`). Part 3,
+   the next pull request: the text protocol for Perplexity, Ollama and
+   Triton, which keep the classic path until then. The measured table is in `STATUS.md`, "2026-12-10 —
+   PJ76".
 
 **What to watch**
 

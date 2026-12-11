@@ -6,12 +6,12 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
-use App\AI\ToolCalling\ToolCallingCapability;
 use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Run;
 use App\Repository\ConfigRepository;
 use App\Repository\RunRepository;
 use App\Service\Chat\Loop\ChatLoopConfig;
+use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatLoopOff;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunModelFailed;
@@ -194,10 +194,10 @@ final class ChatRunEdgesTest extends TestCase
 
     private function model(AiFacade $ai, bool $tools): FacadeChatRunModel
     {
-        $capability = $this->createStub(ToolCallingCapability::class);
-        $capability->method('supports')->willReturn($tools);
+        $loopModels = $this->createStub(ChatLoopModels::class);
+        $loopModels->method('sendsTools')->willReturn($tools);
 
-        return new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $capability, new ToolCallParser(), new NullLogger());
+        return new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger());
     }
 
     private function state(string $provider): ChatRunState

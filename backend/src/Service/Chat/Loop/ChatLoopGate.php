@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
-use App\AI\ToolCalling\ToolCallingCapability;
 use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\User;
+use App\Repository\ModelRepository;
 use App\Service\Message\Routing\RoutingHandoffResolver;
 use App\Service\ModelConfigService;
 
@@ -15,7 +15,7 @@ use App\Service\ModelConfigService;
  * Whether one streamed web chat turn runs on the loop.
  *
  * Only a plain turn of a signed-in person in their own chat, whose chat
- * model calls tools while streaming, does. Incognito, guests, the widget,
+ * model calls tools ({@see ChatLoopModels}), does. Incognito, guests, the widget,
  * agents, saved tasks, "Again", "Continue", turns with files, document
  * replies and a deferred routing decision keep today's path, as does every
  * turn while the loop is off. The answer does not change within a turn: the
@@ -38,7 +38,8 @@ final readonly class ChatLoopGate
     public function __construct(
         private ChatLoopConfig $config,
         private ModelConfigService $models,
-        private ToolCallingCapability $capability,
+        private ChatLoopModels $loopModels,
+        private ModelRepository $modelRows,
         private ChatRunStartBudget $budget,
     ) {
         $this->decided = new \WeakMap();
@@ -89,21 +90,20 @@ final readonly class ChatLoopGate
         if (!$this->config->allows($message->getUserId())) {
             return false;
         }
-        $provider = $this->provider($message, $options);
 
-        return null !== $provider && $this->capability->supports($provider, null, true);
+        return $this->loopModels->loops($this->model($message, $options));
     }
 
     /**
      * @param array<string, mixed> $options
      */
-    private function provider(Message $message, array $options): ?string
+    private function model(Message $message, array $options): ?Model
     {
         $modelId = $options['override_model_id'] ?? $options['model_id'] ?? null;
         if (!\is_int($modelId) || $modelId < 1) {
             $modelId = $this->models->getDefaultModel('CHAT', $this->models->getEffectiveUserIdForMessage($message));
         }
 
-        return null === $modelId ? null : $this->models->getProviderForModel($modelId);
+        return null === $modelId ? null : $this->modelRows->find($modelId);
     }
 }

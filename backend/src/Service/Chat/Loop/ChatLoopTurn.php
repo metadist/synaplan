@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
-use App\AI\ToolCalling\ToolCallingCapability;
 use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Chat;
 use App\Entity\Message;
@@ -36,7 +35,7 @@ final readonly class ChatLoopTurn
 
     public function __construct(
         private ChatLoopGate $gate,
-        private ToolCallingCapability $capability,
+        private ChatLoopModels $loopModels,
         private ToolCallParser $parser,
         private UserRepository $users,
         private ProjectChatScope $projects,
@@ -59,7 +58,7 @@ final readonly class ChatLoopTurn
     {
         $system = $messages[0] ?? null;
         if (!$this->gate->forTurn($turn->message, $options, $turn->classification)
-            || null === $model->provider || !$this->capability->supports($model->provider, $model->modelName, true)
+            || null === $model->provider || !$this->loopModels->sendsTools($model->provider, $model->modelName)
             || 'system' !== ($system['role'] ?? null) || !\is_string($system['content'] ?? null)) {
             return null;
         }
