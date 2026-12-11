@@ -185,7 +185,7 @@ class GoogleProvider implements ChatProviderInterface, ToolCallingChatProviderIn
 
     public function getDefaultModels(): array
     {
-        return [];
+        return ['vision' => GoogleVision::DEFAULT_MODEL];
     }
 
     public function getStatus(): array

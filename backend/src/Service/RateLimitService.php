@@ -5,6 +5,7 @@ namespace App\Service;
 use App\DTO\CostResult;
 use App\Entity\User;
 use App\Model\ProviderReportedCost;
+use App\Model\UnpricedCall;
 use App\Repository\ConfigRepository;
 use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
@@ -409,6 +410,16 @@ final class RateLimitService implements ResetInterface
                 $timestamp,
                 $cacheCreation1hTokens,
             ), \is_array($usage) ? $usage : []);
+        }
+
+        if (UnpricedCall::isUnpriced($costResult, $metadata, $action)) {
+            $costResult = UnpricedCall::mark($costResult);
+            $this->logger->warning('Usage recorded without a catalog price', [
+                'action' => $action,
+                'provider' => $metadata['provider'] ?? '',
+                'model' => $metadata['model'] ?? '',
+                'model_id' => $modelId,
+            ]);
         }
 
         $storedMetadata = self::storableMetadata($metadata);

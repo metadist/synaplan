@@ -1103,7 +1103,9 @@
                 "speech_to_text",
                 "text_to_speech"
             ],
-            "default_models": [],
+            "default_models": {
+                "vision": "gpt-6-luna"
+            },
             "description": "GPT models for chat, vision, and content generation",
             "display_name": "OpenAI",
             "name": "openai",
@@ -1176,7 +1178,9 @@
                 "speech_to_text",
                 "text_to_speech"
             ],
-            "default_models": [],
+            "default_models": {
+                "vision": "gpt-6-luna"
+            },
             "description": "GPT models for chat, vision, and content generation",
             "display_name": "OpenAI",
             "name": "openai",
@@ -1931,39 +1935,41 @@
                     "Host: api.openai.com"
                 ],
                 "method": "GET",
-                "url": "https://api.openai.com/v1/models/gpt-4o"
+                "url": "https://api.openai.com/v1/models/gpt-6-luna"
             },
             {
                 "body": {
-                    "max_tokens": 1000,
-                    "messages": [
+                    "input": [
                         {
                             "content": [
                                 {
                                     "text": "Describe what you see in this image in detail.",
-                                    "type": "text"
+                                    "type": "input_text"
                                 },
                                 {
-                                    "image_url": {
-                                        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg=="
-                                    },
-                                    "type": "image_url"
+                                    "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==",
+                                    "type": "input_image"
                                 }
                             ],
                             "role": "user"
                         }
                     ],
-                    "model": "gpt-4o"
+                    "max_output_tokens": 4096,
+                    "model": "gpt-6-luna",
+                    "reasoning": {
+                        "effort": "none"
+                    },
+                    "store": false
                 },
-                "body_sha1": "aa655fe1f1c0bb479b6384538a37963b9042f0af",
+                "body_sha1": "1e27235f351adf05fc630ab079c60830bbd2bff3",
                 "headers": [
                     "Authorization: Bearer <secret>",
-                    "Content-Length: 308",
+                    "Content-Length: 360",
                     "Content-Type: application/json",
                     "Host: api.openai.com"
                 ],
                 "method": "POST",
-                "url": "https://api.openai.com/v1/chat/completions"
+                "url": "https://api.openai.com/v1/responses"
             }
         ]
     },
@@ -1977,39 +1983,41 @@
                     "Host: api.openai.com"
                 ],
                 "method": "GET",
-                "url": "https://api.openai.com/v1/models/gpt-4o"
+                "url": "https://api.openai.com/v1/models/gpt-6-luna"
             },
             {
                 "body": {
-                    "max_tokens": 1000,
-                    "messages": [
+                    "input": [
                         {
                             "content": [
                                 {
                                     "text": "Extract all text from this image. Return only the text, nothing else.",
-                                    "type": "text"
+                                    "type": "input_text"
                                 },
                                 {
-                                    "image_url": {
-                                        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg=="
-                                    },
-                                    "type": "image_url"
+                                    "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==",
+                                    "type": "input_image"
                                 }
                             ],
                             "role": "user"
                         }
                     ],
-                    "model": "gpt-4o"
+                    "max_output_tokens": 4096,
+                    "model": "gpt-6-luna",
+                    "reasoning": {
+                        "effort": "none"
+                    },
+                    "store": false
                 },
-                "body_sha1": "85fab5cf47d26bb8431d0424f11ebfa9a4f6381c",
+                "body_sha1": "37edcb567499164428162599fd3c271aea3b3acd",
                 "headers": [
                     "Authorization: Bearer <secret>",
-                    "Content-Length: 331",
+                    "Content-Length: 383",
                     "Content-Type: application/json",
                     "Host: api.openai.com"
                 ],
                 "method": "POST",
-                "url": "https://api.openai.com/v1/chat/completions"
+                "url": "https://api.openai.com/v1/responses"
             }
         ]
     },

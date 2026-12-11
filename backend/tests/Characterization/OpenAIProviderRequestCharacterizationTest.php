@@ -343,14 +343,14 @@ final class OpenAIProviderRequestCharacterizationTest extends TestCase
         return [
             'vision.chat_completions' => [
                 'sdk' => [OpenAIFixtures::model('gpt-4o'), $chatAnswer('A single pixel.')],
-                'call' => static fn (OpenAIProvider $p): string => $p->analyzeImage('photo.png', 'What is this?', ['max_tokens' => 300]),
+                'call' => static fn (OpenAIProvider $p): string => $p->analyzeImage('photo.png', 'What is this?', ['model' => 'gpt-4o', 'max_tokens' => 300]),
             ],
             'vision.explain_default_prompt' => [
-                'sdk' => [OpenAIFixtures::model('gpt-4o'), $chatAnswer('A tiny image.')],
+                'sdk' => [OpenAIFixtures::model('gpt-6-luna'), OpenAIFixtures::response([OpenAIFixtures::message('A tiny image.')])],
                 'call' => static fn (OpenAIProvider $p): string => $p->explainImage('/photo.png'),
             ],
             'vision.extract_text' => [
-                'sdk' => [OpenAIFixtures::model('gpt-4o'), $chatAnswer('')],
+                'sdk' => [OpenAIFixtures::model('gpt-6-luna'), OpenAIFixtures::response([OpenAIFixtures::message('')])],
                 'call' => static fn (OpenAIProvider $p): string => $p->extractTextFromImage('photo.png'),
             ],
             'vision.responses_for_reasoning_models' => [

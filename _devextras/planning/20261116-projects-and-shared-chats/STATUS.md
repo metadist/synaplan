@@ -40,7 +40,8 @@ to them.
 | "Keep going" (PJ8 part 3) | merged | #3609 | Owner, 2026-12-09: §0 #172. One fresh start in the run, then the button; `POST /api/v1/runs` with `continueFrom`. See "2026-12-09 — An ended answer can keep going" below. |
 | PJ9 | merged | #3622 | The chat asks you: `ask_user`, `POST /api/v1/runs/{id}/answer`, the question card. §0 #31: no deadline (owner, 2026-12-09). See "2026-12-09 — PJ9" below. |
 | PJ81 | merged | #3653 | A project chat always knows its project (§0 #173): `<project_facts>` in every project turn, classic path and loop. No schema, no setting. See "2026-12-10 — PJ81" below. |
-| PJ82 | in review | — | The project brief (§0 #174, #183): the AI's own note per project, table `BPROJECTBRIEFS`, never shown in the app. See "2026-12-10 — PJ82" below. |
+| PJ82 | merged | #3657 | The project brief (§0 #174, #183): the AI's own note per project, table `BPROJECTBRIEFS`, never shown in the app. See "2026-12-10 — PJ82" below. |
+| PJ76 | parts 1 and 2 of 3 in review | #3659 | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (next pull request): the text protocol. See "2026-12-10 — PJ76" below. |
 | PJ83, PJ84 | plan | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Still to ask in PJ83: how long the fallback waits. |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
@@ -2593,3 +2594,66 @@ approved by the owner. No route, no screen, no locale key, no new flag.
 - **For later.** PJ20: the brief learns from shared chats only and is
   read as the member. Phase C: the board is the truth and the brief
   never contradicts it.
+
+## 2026-12-10 — PJ76: the loop runs with every provider
+
+§0 #165. Built in three parts, in the order of the card. Parts 1 and 2
+are one pull request (owner, 2026-12-10), part 3 is the next.
+
+- **Measured first** (dev stack, one model per provider, three streamed
+  steps with two tools: search, read, answer; the tool results sent
+  back):
+
+  | Provider | Model | Three steps | Stream returns the calls | Carried along |
+  | --- | --- | --- | --- | --- |
+  | Anthropic | claude-haiku-5-5 | yes | yes | — |
+  | Groq | openai/gpt-oss-120b | yes | yes | — |
+  | OpenAI | gpt-6.2-sol | yes | yes | — |
+  | Google | gemini-3.6-flash | yes | yes | `thought_signature` |
+  | Mistral | mistral-medium-latest | yes | no, deltas only | ids of 9 characters |
+  | xAI | grok-4.7 | yes | no, deltas only | — |
+  | HuggingFace | Kimi-K3 (deepinfra) | yes | no, deltas only | — |
+  | Meta | muse-spark-1.3 | yes | no, deltas only | — |
+  | OpenRouter | deepseek-v4.1-flash | yes, two calls in step one | no, deltas only | — |
+  | TensorX | glm-5.3-flash | yes | no, deltas only | — |
+  | A2Agent | deepseek-v4-flash | called a tool again in step three | no, deltas only | — |
+  | Cerebras | gpt-oss-120b | yes | no, deltas only | — |
+  | Scaleway | qwen3.8-27b | yes | no, deltas only | — |
+  | TrustedTokens | GLM-5.3-Flash | yes | no, deltas only | — |
+  | LLMTR | gemma-4, muse-glimmer-30b-tr | yes; muse-glimmer made three calls in step one | no, deltas only | — |
+  | LLMTR | qwen3-8-27b | not measured: the provider answered "under maintenance" | — | — |
+  | Perplexity, Ollama, Triton | — | not measured: not reachable on the dev stack | no tools in the request | text protocol (part 3) |
+
+  Every provider that was reached took the tool results. "Deltas only":
+  the calls arrive as stream chunks and the provider's `chatStream` does
+  not return them; part 2 folds them in one place.
+- **Part 1.** OpenAI and Google run on the loop.
+  `ToolCallingCapability::loops()` is the loop's own question;
+  `supports()` and the routing flag are unchanged, so the classic path,
+  the routing hand-off and the research lead do the same as before.
+  Walked: GPT-6.2 Sol answered from two project files in four steps with
+  sources; Gemini 3.8 Flash read the files, asked a question with the
+  card of PJ9 and went on after the answer.
+- **Part 2.** Every model that calls tools runs on the loop.
+  `StreamedToolCalls` folds the `tool_call_delta` chunks of a call that
+  declared tools inside `AiFacade::chatStream`, so `tool_calls` comes
+  back the same way for every provider; calls a provider returns itself
+  win, and a call without tools is left alone. `ChatLoopModels` is the
+  loop's question per model: a provider of part 1 with all its models,
+  every other model when its row carries `tool_use` and its provider
+  sends tools and honours them for that model
+  (`ToolCallingChatProviderInterface::supportsToolCalling`). A model
+  without the flag, a provider without a key and Perplexity, Ollama and
+  Triton keep the classic path. `supports()`, `handsOff()` and the
+  routing flag are unchanged. Measured again after the fold: Mistral,
+  xAI and Scaleway return the calls from `chatStream`. Walked: Mistral
+  Medium 3.5 answered from a project file in four steps with sources;
+  Grok 4.7 read the files, asked with the card of PJ9, went on after the
+  answer with a file read and a web search and asked again; Qwen 3.8 27B
+  on Cerebras answered from two project files in five steps.
+- **Seen, not changed.** The text a model says between two steps shows
+  its Markdown unrendered (`**Wall A:**`) while the run is open. A2Agent
+  and Scaleway called a tool again in the third step of the probe; the
+  loop's stall detector and step limit are the brake.
+- **Left.** Part 3: the text protocol for a model without tool calls
+  (Perplexity, Ollama, Triton), with the safety tests of the card.

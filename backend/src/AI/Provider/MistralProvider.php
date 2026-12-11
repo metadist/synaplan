@@ -135,6 +135,7 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
     {
         return [
             'chat' => 'mistral-medium-latest',
+            'vision' => self::DEFAULT_VISION_MODEL,
             'speech_to_text' => self::DEFAULT_TRANSCRIBE_MODEL,
             'text_to_speech' => self::DEFAULT_TTS_MODEL,
         ];
