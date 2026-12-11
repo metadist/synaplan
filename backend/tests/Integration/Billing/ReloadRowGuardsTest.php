@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Billing;
 
+use App\Entity\BillingReload;
 use App\Model\ReloadTrigger;
 use App\Repository\BillingReloadRepository;
 use Doctrine\DBAL\Connection;
@@ -68,18 +69,18 @@ final class ReloadRowGuardsTest extends KernelTestCase
     {
         $id = $this->openReload();
 
-        self::assertNull($this->reloads->openHolding($id, 'in_test_charge'), 'it holds no invoice yet');
+        self::assertNull($this->readForACharge($id, 'in_test_charge'), 'it holds no invoice yet');
 
         $this->reloads->attachInvoice($id, 'in_test_charge', 'https://invoice.example.test/in_test_charge', self::NOW + 1);
 
-        self::assertSame($id, $this->reloads->openHolding($id, 'in_test_charge')?->getId());
-        self::assertNull($this->reloads->openHolding($id, 'in_test_another'), 'another invoice');
+        self::assertSame($id, $this->readForACharge($id, 'in_test_charge'));
+        self::assertNull($this->readForACharge($id, 'in_test_another'), 'another invoice');
 
         $this->reloads->markFailed($id, 'card_declined', self::NOW + 2);
-        self::assertSame($id, $this->reloads->openHolding($id, 'in_test_charge')?->getId(), 'a failed reload is open and can be charged again');
+        self::assertSame($id, $this->readForACharge($id, 'in_test_charge'), 'a failed reload is open and can be charged again');
 
         $this->reloads->markVoid($id, self::NOW + 3);
-        self::assertNull($this->reloads->openHolding($id, 'in_test_charge'), 'given up');
+        self::assertNull($this->readForACharge($id, 'in_test_charge'), 'given up');
     }
 
     public function testAPaidReloadIsNotReadForACharge(): void
@@ -88,26 +89,47 @@ final class ReloadRowGuardsTest extends KernelTestCase
         $this->reloads->attachInvoice($id, 'in_test_paid_once', null, self::NOW + 1);
         $this->reloads->markPaid($id, 'in_test_paid_once', self::NOW + 2);
 
-        self::assertNull($this->reloads->openHolding($id, 'in_test_paid_once'));
+        self::assertNull($this->readForACharge($id, 'in_test_paid_once'));
     }
 
     public function testAReloadIsGivenUpOnlyAsItWasRead(): void
     {
         $id = $this->openReload();
-        $read = $this->reloads->byId($id);
-        self::assertNotNull($read);
+        $read = $this->stored($id);
 
         // Another request went on with it in the meantime.
         $this->reloads->attachInvoice($id, 'in_test_moved', null, self::NOW);
 
         self::assertFalse($this->reloads->markVoidUnlessMoved($id, $read->getUpdated(), self::NOW + 5), 'the row moved after it was read');
-        self::assertTrue($this->reloads->byId($id)?->isOpen());
+        self::assertTrue($this->stored($id)->isOpen());
 
-        $now = $this->reloads->byId($id);
-        self::assertNotNull($now);
-        self::assertTrue($this->reloads->markVoidUnlessMoved($id, $now->getUpdated(), self::NOW + 6));
-        self::assertFalse($this->reloads->byId($id)?->isOpen());
+        self::assertTrue($this->reloads->markVoidUnlessMoved($id, $this->stored($id)->getUpdated(), self::NOW + 6));
+        self::assertFalse($this->stored($id)->isOpen());
         self::assertFalse($this->reloads->markVoidUnlessMoved($id, self::NOW + 6, self::NOW + 7), 'a closed reload is not given up again');
+    }
+
+    /**
+     * The id of the reload a charge would read for this invoice, or null
+     * when the row is not open with it.
+     *
+     * @phpstan-impure the answer changes with every write to the row
+     */
+    private function readForACharge(int $id, string $invoiceId): ?int
+    {
+        return $this->reloads->openHolding($id, $invoiceId)?->getId();
+    }
+
+    /**
+     * The row as it is stored now.
+     *
+     * @phpstan-impure every call reads the table again
+     */
+    private function stored(int $id): BillingReload
+    {
+        $row = $this->reloads->byId($id);
+        self::assertInstanceOf(BillingReload::class, $row);
+
+        return $row;
     }
 
     private function openReload(): int
