@@ -101,6 +101,17 @@ class SubscriptionControllerEndpointTest extends WebTestCase
         $this->assertSame(['EDU', 'CORE', 'PRO', 'Team', 'Business'], array_column($body['plans'], 'name'));
         $this->assertSame([10.0, 30.0, 50.0, 49.95, 99.95], array_map('floatval', array_column($body['plans'], 'price')));
 
+        // What each plan includes a month is the budget of its seeded row, sent as a number: a card shows no amount of its own.
+        $this->assertSame([3.0, 10.0, 20.0], array_map(static fn (string $seat): float => (float) $byId[$seat]['includedBudget'], ['EDU', 'CORE', 'PRO']));
+        foreach ($byId as $plan) {
+            $this->assertArrayHasKey('includedBudget', $plan);
+            $this->assertIsNumeric($plan['includedBudget']);
+        }
+
+        // No card says "Everything in Pro": Pro is Legacy Pro now and is not sold, and PRO is a seat.
+        $this->assertNotContains('Everything in Pro', $byId['TEAM']['features']);
+        $this->assertContains('API Access', $byId['TEAM']['features']);
+
         // API keys come with every paid level (PremiumFeatureGate), so each seat says so.
         foreach (['EDU', 'CORE', 'PRO'] as $seat) {
             $this->assertContains('API Access', $byId[$seat]['features']);
