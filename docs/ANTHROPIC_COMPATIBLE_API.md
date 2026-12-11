@@ -268,6 +268,8 @@ A provider refusing the provider key the instance configured (`401` or `403`) is
 
 A request that fails before any provider answers (Synaplan itself, or the provider unreachable) gets `500` or `502` `api_error` with a short message and a request id; the full cause is in the logs under the same id, which every response also carries as `X-Request-Id`.
 
+A wrong or missing Synaplan key is `401` `authentication_error`. A plan without API access or a paused platform link is `403` `permission_error`: the key itself is fine, so Claude Code does not ask you to log in again.
+
 ## Metering
 
 Usage is recorded as `API_CHAT` with `source: MESSAGES_API`, including Anthropic cache token fields. Outbound MCP tool calls record `source: MCP_TOOL`, Synaplan’s own search records `source: WEB_SEARCH`, and Synaplan vision tool calls record `source: VISION`. Rate limits use the `MESSAGES` action. Metering never fails a completed request.

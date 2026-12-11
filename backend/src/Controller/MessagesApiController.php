@@ -125,7 +125,7 @@ final class MessagesApiController extends AbstractController
             return $this->streamResponse($prepared, $user);
         }
 
-        $result = $this->gateway->executeComplete($prepared, $user);
+        $result = $this->gateway->executeComplete($prepared, $user, $this->currentRequestId());
         if (false === $result['ok']) {
             return $this->anthropicError(
                 $result['message'],

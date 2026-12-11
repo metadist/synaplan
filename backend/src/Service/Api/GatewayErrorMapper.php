@@ -65,12 +65,16 @@ final class GatewayErrorMapper
      */
     public static function fromUpstreamStatus(int $status, string $detail = '', ?string $requestId = null): GatewayError
     {
+        // A refused provider key wins over the tools heuristic: a 403 that
+        // happens to mention tools is still the instance's key problem.
+        if (401 === $status || 403 === $status) {
+            return self::withId(new GatewayError(502, 'server_error', 'upstream_authentication_error', self::UPSTREAM_AUTH_MESSAGE), $requestId);
+        }
         if ($status < 500 && self::mentionsTools($detail)) {
             return new GatewayError(400, 'invalid_request_error', 'tools_not_supported', 'The selected model does not support tool calling.');
         }
 
         return match (true) {
-            401 === $status, 403 === $status => self::withId(new GatewayError(502, 'server_error', 'upstream_authentication_error', self::UPSTREAM_AUTH_MESSAGE), $requestId),
             429 === $status => new GatewayError(429, 'rate_limit_error', 'rate_limit_exceeded', 'The model provider is rate limiting requests. Try again shortly.'),
             400 === $status, 413 === $status, 422 === $status => new GatewayError($status, 'invalid_request_error', 'upstream_error', self::rejection($status, $detail)),
             default => self::withId(new GatewayError(502, 'server_error', 'upstream_error', sprintf('The model provider returned an error (HTTP %dxx).', intdiv($status, 100))), $requestId),

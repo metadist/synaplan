@@ -194,8 +194,10 @@ class ApiKeyAuthenticator extends AbstractAuthenticator
             return new JsonResponse([
                 'type' => 'error',
                 'error' => [
-                    'type' => $planDenied ? 'permission_error' : 'authentication_error',
-                    'message' => $exception->getMessage(),
+                    // A paused platform is not a bad key: `authentication_error`
+                    // would make Claude Code ask to log in again.
+                    'type' => $planDenied || $paused ? 'permission_error' : 'authentication_error',
+                    'message' => $paused ? PlatformDisconnectedException::MESSAGE : $exception->getMessage(),
                 ],
             ], $status);
         }
@@ -209,7 +211,9 @@ class ApiKeyAuthenticator extends AbstractAuthenticator
                     $paused => PlatformDisconnectedException::MESSAGE,
                     default => $exception->getMessage(),
                 },
-                'type' => Response::HTTP_FORBIDDEN === $status ? 'permission_error' : 'invalid_request_error',
+                // Same type as ApiAuthenticationEntryPoint, so a missing key
+                // and a wrong key read alike.
+                'type' => Response::HTTP_FORBIDDEN === $status ? 'permission_error' : 'authentication_error',
                 'param' => null,
                 'code' => match (true) {
                     $planDenied => ApiKeyPlanRequiredException::CODE,

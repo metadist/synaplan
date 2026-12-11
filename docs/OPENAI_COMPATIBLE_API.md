@@ -534,8 +534,10 @@ cut at 300 characters. A provider rate limit stays `429`
 `upstream_authentication_error`, never `401`: clients drop a stored key on
 `401`, and the key at fault is the instance's, not yours.
 
-Auth failures on `/v1/*` use this envelope too (`invalid_api_key`,
-`API_PLAN_REQUIRED` with type `permission_error`, `platform_disconnected`).
+API key failures on `/v1/*` use this envelope too: a missing or wrong key
+is `401` `authentication_error` `invalid_api_key`; a plan without API access
+(`API_PLAN_REQUIRED`) and a paused platform link (`platform_disconnected`)
+are `403` `permission_error`.
 `/api/*` keeps the Synaplan shape `{"error": …, "code": …, "message": …}`.
 Research errors on `/v1/research` keep `code`, `field` and `message` and add
 `type` and `param`, so OpenAI clients read them as well.

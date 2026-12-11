@@ -150,6 +150,25 @@ final class MessagesStreamConnectionReleaseTest extends TestCase
             ->executeComplete($this->prepared(toolLoop: false), $this->user());
     }
 
+    public function testAFailedCompletionShowsTheRequestIdAndNoInternalText(): void
+    {
+        $translator = $this->createStub(AnthropicPassthroughTranslator::class);
+        $translator->method('supports')->willReturn(true);
+        $translator->method('complete')->willThrowException(new \RuntimeException('SQLSTATE[42S02]: table secret_internal missing'));
+
+        $rateLimits = $this->createStub(RateLimitService::class);
+        $rateLimits->method('checkCostBudget')->willReturn(['allowed' => true]);
+
+        $result = $this->gateway($translator, $this->toolLoop($rateLimits), $rateLimits, $this->pipeline($this->connection(0)))
+            ->executeComplete($this->prepared(toolLoop: false), $this->user(), 'req-7');
+
+        self::assertFalse($result['ok']);
+        self::assertSame(500, $result['status']);
+        self::assertSame('api_error', $result['error_type']);
+        self::assertStringNotContainsString('SQLSTATE', $result['message']);
+        self::assertStringEndsWith('Request id: req-7.', $result['message']);
+    }
+
     public function testAConnectionInsideATransactionStaysOpen(): void
     {
         $translator = $this->createMock(AnthropicPassthroughTranslator::class);

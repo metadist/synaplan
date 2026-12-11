@@ -62,6 +62,8 @@ final class DesktopMediaController extends AbstractController
     #[OA\Response(response: 422, description: 'Model not available')]
     #[OA\Response(response: 403, description: 'The group allow-list does not contain the model')]
     #[OA\Response(response: 429, description: 'Rate limit exceeded')]
+    #[OA\Response(response: 500, description: 'Internal error; the message carries the request id')]
+    #[OA\Response(response: 502, description: 'The model provider failed or refused the instance provider key; the message carries the request id')]
     public function generate(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
         if (!$user) {
@@ -117,6 +119,8 @@ final class DesktopMediaController extends AbstractController
     #[OA\Response(response: 422, description: 'Model not available')]
     #[OA\Response(response: 403, description: 'The group allow-list does not contain the model')]
     #[OA\Response(response: 429, description: 'Rate limit exceeded')]
+    #[OA\Response(response: 500, description: 'Internal error; the message carries the request id')]
+    #[OA\Response(response: 502, description: 'The model provider failed or refused the instance provider key; the message carries the request id')]
     public function speech(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
         if (!$user) {
@@ -169,7 +173,7 @@ final class DesktopMediaController extends AbstractController
         ] + $context + ($e instanceof ProviderException ? $e->logContext() : []));
         $error = GatewayErrorMapper::fromThrowable($e, GatewayErrorMapper::requestId($request));
 
-        return new JsonResponse(['error' => $error->message], $error->status);
+        return new JsonResponse(['error' => $error->message], $error->status, $error->headers);
     }
 
     private function authRequired(): JsonResponse

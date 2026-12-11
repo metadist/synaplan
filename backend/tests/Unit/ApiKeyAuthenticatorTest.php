@@ -14,6 +14,7 @@ use App\Security\ApiKeyAuthenticator;
 use App\Security\ApiKeyPlanDeniedException;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\PlatformLink\Exception\PlatformDisconnectedException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -456,7 +457,18 @@ class ApiKeyAuthenticatorTest extends TestCase
 
         $this->assertSame(401, $response->getStatusCode());
         $content = json_decode((string) $response->getContent(), true);
-        $this->assertSame(['message' => 'Invalid API key', 'type' => 'invalid_request_error', 'param' => null, 'code' => 'invalid_api_key'], $content['error']);
+        $this->assertSame(['message' => 'Invalid API key', 'type' => 'authentication_error', 'param' => null, 'code' => 'invalid_api_key'], $content['error']);
+    }
+
+    public function testPausedPlatformOnMessagesIsAPermissionErrorNotABadKey(): void
+    {
+        $request = Request::create('/v1/messages', 'POST');
+        $response = $this->authenticator->onAuthenticationFailure($request, new PlatformDisconnectedException());
+
+        $this->assertSame(403, $response->getStatusCode());
+        $content = json_decode((string) $response->getContent(), true);
+        $this->assertSame('permission_error', $content['error']['type']);
+        $this->assertSame(PlatformDisconnectedException::MESSAGE, $content['error']['message']);
     }
 
     public function testPlanDenialOnMessagesUsesPermissionError(): void

@@ -92,6 +92,14 @@ final class GatewayErrorMapperTest extends TestCase
         self::assertSame('tools_not_supported', $error->code);
     }
 
+    public function testARefusedKeyWinsOverTheToolsHeuristic(): void
+    {
+        $error = GatewayErrorMapper::fromUpstreamStatus(403, 'Your organization must be verified to use tools with this model');
+
+        self::assertSame(502, $error->status);
+        self::assertSame('upstream_authentication_error', $error->code);
+    }
+
     public function testAProviderRateLimitIsA429(): void
     {
         $error = GatewayErrorMapper::fromUpstreamStatus(429);

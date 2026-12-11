@@ -442,7 +442,7 @@ final class MessagesGateway
      *
      * @return GatewaySuccess|GatewayError
      */
-    public function executeComplete(array $prepared, User $user): array
+    public function executeComplete(array $prepared, User $user, ?string $requestId = null): array
     {
         $translator = $this->pickTranslator($prepared['resolved']['provider']);
         if (null === $translator) {
@@ -471,9 +471,9 @@ final class MessagesGateway
                 'error' => $e->getMessage(),
                 'user_id' => $user->getId(),
             ]);
-            $error = GatewayErrorMapper::fromThrowable($e);
+            $error = GatewayErrorMapper::fromThrowable($e, $requestId);
 
-            return $this->err($error->status, $error->anthropicType(), $error->message);
+            return $this->err($error->status, $error->anthropicType(), $error->message, $error->headers);
         }
 
         $status = $result['status'];
