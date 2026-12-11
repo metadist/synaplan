@@ -75,8 +75,11 @@ a deptrac layer: `AiFacade` is application code the entry layer may use.
 ## Size limits
 
 A file has at most 800 lines, a constructor at most 10 parameters, a method
-body at most 100 lines. `make -C backend metrics` prints how many files,
-constructors and methods exceed that, with the largest of each kind.
+body at most 100 lines. Lines are lines of code: a line that holds only a
+comment is not counted, here and in the thin-controller gate, so a note
+([Code Notes](CODE_NOTES.md)) never pushes code over a limit. `make -C
+backend metrics` prints how many files, constructors and methods exceed the
+limits, with the largest of each kind.
 
 `tests/Architecture/SizeRatchetTest.php` freezes every offender that existed
 when the limits came in (`sizeRatchetBaseline.json`). A frozen entry may

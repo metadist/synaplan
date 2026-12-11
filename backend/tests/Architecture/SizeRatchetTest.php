@@ -13,6 +13,8 @@ use PHPUnit\Framework\TestCase;
  *
  * Three limits for everything under src/: a file has at most 800 lines, a
  * constructor at most 10 parameters, a method body at most 100 lines.
+ * Lines are lines of code: a line that holds only a comment is not counted,
+ * so a note (docs/CODE_NOTES.md) never pushes code over a limit.
  * Every offender that existed when the gate was introduced is frozen at its
  * value in sizeRatchetBaseline.json. A listed entry may shrink or
  * disappear, never grow; an unlisted offender fails. So the numbers can only
@@ -164,6 +166,38 @@ final class SizeRatchetTest extends TestCase
         $this->assertSame(1, $metrics->methodLines['Square::__construct']);
         $this->assertSame(9, $metrics->methodLines['Square::area']);
         $this->assertSame(1, $metrics->methodLines[SourceMetrics::ANONYMOUS.'::noop']);
+    }
+
+    public function testALineThatHoldsOnlyACommentIsNotCounted(): void
+    {
+        $metrics = SourceMetrics::ofCode(<<<'PHP'
+            <?php
+
+            /**
+             * An intro of three lines.
+             */
+            final class Sample
+            {
+                /** A method note. */
+                public function total(): string
+                {
+                    // A block note.
+                    $sum = 1 + 2; // a line with code and a comment counts
+
+                    /* A comment
+                       of two lines. */
+                    # A hash comment.
+                    return <<<TXT
+                        // text inside a string is code
+                        TXT.$sum;
+                }
+            }
+            PHP);
+
+        $this->assertSame(13, $metrics->lines, 'Of 21 lines, 8 hold only a comment. The two blank lines count.');
+        $this->assertSame(8, $metrics->methodLines['Sample::total'], 'Of the 12 lines from `function` to the closing brace, 4 hold only a comment.');
+        $this->assertSame(1, $metrics->codeLinesBetween(11, 12));
+        $this->assertSame(0, $metrics->codeLinesBetween(12, 11));
     }
 
     /**

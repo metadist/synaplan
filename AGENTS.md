@@ -238,6 +238,13 @@ These ledgers only shrink. Do not add a row to hide a new violation.
 
 ## Source stays clean
 
+Code carries notes (`docs/CODE_NOTES.md`): an intro on each class, module,
+and component, a note on each method that is not obvious, and a `//` line
+above each loop or block. New code has them. `codeNotesBaseline.json`, in
+the backend and in the frontend, lists the files that do not yet, and only
+shrinks. A size limit counts lines of code, so a note never counts against
+it.
+
 ### PHP
 
 PSR-12, `declare(strict_types=1)`, and a type on every parameter and return.

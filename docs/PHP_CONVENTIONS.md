@@ -15,6 +15,7 @@
 - **Named constants** instead of magic numbers or repeated strings; **specific exceptions** (`\InvalidArgumentException`, domain exceptions in `App\Exception\`) instead of generic `throw new \Exception(...)`.
 - **Alphabetically sorted `use` statements** and no spaces around string concatenation (`$a.$b`, not `$a . $b`).
 - **No comments about deleted code**—explain *why* a constraint exists today, not what used to be there.
+- **Notes** on every class, on every method that is not obvious, and above every loop or block: [Code Notes](CODE_NOTES.md). `CodeNotesTest` keeps the rule, and `codeNotesBaseline.json` only shrinks.
 - **PHPStan** (`make -C backend phpstan`) analyzes both `src/` and `tests/` and must pass with zero errors.
 
 ---

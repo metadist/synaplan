@@ -12,9 +12,14 @@ namespace App\Tests\Architecture\Support;
  * - lines of every function or method body, from the `function` keyword to
  *   the closing brace
  *
+ * Lines are lines of code. A line that holds only a comment is left out, in
+ * the file and in a method, so a note never counts against a size limit. A
+ * blank line counts, and so does a line with code and a comment.
+ *
  * Pure PHP (`PhpToken`), no dependency. Used by {@see \App\Tests\Architecture\SizeRatchetTest}
- * and by `make metrics`. A closure is not a method and is not counted;
- * an abstract or interface method has no body and is not counted.
+ * and by `make metrics`. {@see SourceNotes} reads the declarations found here
+ * to check their notes. A closure is not a method and is not counted; an
+ * abstract or interface method has no body and is not counted.
  */
 final class SourceMetrics
 {
@@ -22,14 +27,31 @@ final class SourceMetrics
     public const ANONYMOUS = '{anonymous}';
 
     /**
-     * @param array<string, int> $constructorParams "Class" => parameter count
-     * @param array<string, int> $methodLines       "Class::method" => lines; "::function" for a free function
+     * @param array<string, int>                                                              $constructorParams "Class" => parameter count
+     * @param array<string, int>                                                              $methodLines       "Class::method" => lines; "::function" for a free function
+     * @param list<\PhpToken>                                                                 $tokens            the token stream the numbers were read from
+     * @param list<array{name: string, index: int}>                                           $classes           every named class, interface, trait and enum, with the index of its keyword token
+     * @param list<array{name: string, index: int, bodyStart: int, bodyEnd: int, lines: int}> $methods           every function with a body: its "Class::method" name, the indexes of its `function` keyword and of its braces, and its lines
+     * @param array<int, true>                                                                $commentOnlyLines  the numbers of the lines that hold only a comment
      */
     private function __construct(
         public readonly int $lines,
         public readonly array $constructorParams,
         public readonly array $methodLines,
+        public readonly array $tokens,
+        public readonly array $classes,
+        public readonly array $methods,
+        private readonly array $commentOnlyLines,
     ) {
+    }
+
+    /**
+     * The lines of code from line $first to line $last, both included: every
+     * line but the ones that hold only a comment. 0 when $last is before $first.
+     */
+    public function codeLinesBetween(int $first, int $last): int
+    {
+        return self::countCodeLines($first, $last, $this->commentOnlyLines);
     }
 
     public static function ofFile(string $path): self
@@ -42,13 +64,21 @@ final class SourceMetrics
         return self::ofCode($code);
     }
 
+    /**
+     * Measures $code in one walk over its tokens: every class with its
+     * constructor, and every function with a body from its `function`
+     * keyword to its closing brace.
+     */
     public static function ofCode(string $code): self
     {
         $tokens = \PhpToken::tokenize($code);
         $count = count($tokens);
+        $commentOnlyLines = self::commentOnlyLines($tokens);
 
         $constructorParams = [];
         $methodLines = [];
+        $classes = [];
+        $methods = [];
         $depth = 0;
         /** @var list<array{0: string, 1: int}> $classStack name and the brace depth outside the class body */
         $classStack = [];
@@ -71,6 +101,7 @@ final class SourceMetrics
                 if (null !== $name && $name->is(T_STRING)) {
                     $classStack[] = [$name->text, $depth];
                     $currentClass = $name->text;
+                    $classes[] = ['name' => $name->text, 'index' => $i];
                 }
                 continue;
             }
@@ -127,7 +158,7 @@ final class SourceMetrics
             }
 
             $bodyDepth = 0;
-            $endLine = $tokens[$bodyStart]->line;
+            $bodyEnd = $bodyStart;
             for ($j = $bodyStart; $j < $count; ++$j) {
                 $t = $tokens[$j];
                 if ($t->is('{') || $t->is([T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES])) {
@@ -135,16 +166,67 @@ final class SourceMetrics
                 } elseif ($t->is('}')) {
                     --$bodyDepth;
                     if (0 === $bodyDepth) {
-                        $endLine = $t->line;
+                        $bodyEnd = $j;
                         break;
                     }
                 }
             }
 
-            $methodLines[$currentClass.'::'.$method] = $endLine - $startLine + 1;
+            $lines = self::countCodeLines($startLine, $tokens[$bodyEnd]->line, $commentOnlyLines);
+            $methodLines[$currentClass.'::'.$method] = $lines;
+            $methods[] = ['name' => $currentClass.'::'.$method, 'index' => $i, 'bodyStart' => $bodyStart, 'bodyEnd' => $bodyEnd, 'lines' => $lines];
         }
 
-        return new self(substr_count($code, "\n") + ('' === $code || str_ends_with($code, "\n") ? 0 : 1), $constructorParams, $methodLines);
+        $fileLines = substr_count($code, "\n") + ('' === $code || str_ends_with($code, "\n") ? 0 : 1);
+
+        return new self($fileLines - count($commentOnlyLines), $constructorParams, $methodLines, $tokens, $classes, $methods, $commentOnlyLines);
+    }
+
+    /**
+     * The lines that hold a comment and nothing else. A comment of several
+     * lines counts on each of them; a line it shares with code does not count.
+     *
+     * @param list<\PhpToken> $tokens
+     *
+     * @return array<int, true> line number => true
+     */
+    private static function commentOnlyLines(array $tokens): array
+    {
+        $comment = [];
+        $code = [];
+
+        // Sort every line a token reaches into "holds a comment" or "holds
+        // code". A token that ends with its line break ends on that line.
+        foreach ($tokens as $token) {
+            if ($token->is(T_WHITESPACE)) {
+                continue;
+            }
+            $last = $token->line + substr_count($token->text, "\n") - (str_ends_with($token->text, "\n") ? 1 : 0);
+            for ($line = $token->line; $line <= $last; ++$line) {
+                if ($token->is([T_COMMENT, T_DOC_COMMENT])) {
+                    $comment[$line] = true;
+                } else {
+                    $code[$line] = true;
+                }
+            }
+        }
+
+        return array_diff_key($comment, $code);
+    }
+
+    /**
+     * @param array<int, true> $commentOnlyLines
+     */
+    private static function countCodeLines(int $first, int $last, array $commentOnlyLines): int
+    {
+        $lines = 0;
+        for ($line = $first; $line <= $last; ++$line) {
+            if (!isset($commentOnlyLines[$line])) {
+                ++$lines;
+            }
+        }
+
+        return $lines;
     }
 
     /**
