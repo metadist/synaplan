@@ -30,7 +30,7 @@ FROM ghcr.io/metadist/synaplan-base-php:1.2.2@sha256:6badc3435e2b22e7952c1235ea5
 # into `dev` below, so the dev and prod images both carry it. A stage has to
 # be declared before COPY --from can name it, which is why it sits here and
 # not at the top.
-FROM golang:1.27-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS watchdog
+FROM golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS watchdog
 WORKDIR /src
 COPY sidecars/synaplan-watchdog/go.mod sidecars/synaplan-watchdog/go.sum ./
 RUN go mod download
