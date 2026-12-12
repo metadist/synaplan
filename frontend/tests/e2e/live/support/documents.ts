@@ -2,6 +2,7 @@
  * The file formats the live checks read and write, with Node's own modules:
  * a docx is a ZIP, an .ics is text, and a one-page PDF is a few objects.
  */
+import { randomInt } from 'crypto'
 import zlib from 'zlib'
 import { LiveStop } from './results'
 
@@ -79,9 +80,14 @@ export function unzip(archive: Buffer): Map<string, Buffer> {
   return entries
 }
 
-function decodeXmlText(xml: string): string {
-  return xml
-    .replace(/<[^>]+>/g, '')
+/**
+ * The text of a WordprocessingML part: what its text runs hold, joined. Word
+ * splits a word over several runs; joining them makes it whole again.
+ */
+function wordText(xml: string): string {
+  return [...xml.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)]
+    .map((run) => run[1])
+    .join('')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
@@ -104,8 +110,7 @@ export function docxText(file: Buffer): string {
   if (!entries.has('[Content_Types].xml') || !main) {
     throw new LiveStop('fail', 'wrong_content', 'the download is a ZIP without a Word document')
   }
-  // Word splits a word over several runs; dropping the tags joins it again.
-  return decodeXmlText(main.toString('utf8'))
+  return wordText(main.toString('utf8'))
 }
 
 interface WallTime {
@@ -225,12 +230,12 @@ export function plantedWord(): string {
   const letters = 'bcdfghjkmnpqrstvwxz'
   let word = ''
   for (let index = 0; index < 8; index++) {
-    word += letters[Math.floor(Math.random() * letters.length)]
+    word += letters[randomInt(letters.length)]
   }
   return word
 }
 
 /** A random six-digit number, never starting with zero. */
 export function plantedNumber(): string {
-  return String(100000 + Math.floor(Math.random() * 900000))
+  return String(randomInt(100000, 1000000))
 }
