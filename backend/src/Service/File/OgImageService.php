@@ -6,6 +6,7 @@ namespace App\Service\File;
 
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Model\FileTypes;
 use App\Repository\MessageRepository;
 use Psr\Log\LoggerInterface;
 
@@ -25,8 +26,6 @@ final readonly class OgImageService
     private const DEFAULT_OG_IMAGE = '/og-image.png';
     private const VIDEO_FRAME_TIMESTAMP = '00:00:02'; // 2 seconds into video
     private const VIDEO_FRAME_FALLBACK = '00:00:00'; // 0 seconds for short videos
-    private const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
-    private const VIDEO_EXTENSIONS = ['mp4', 'webm'];
 
     public function __construct(
         private MessageRepository $messageRepository,
@@ -162,7 +161,7 @@ final readonly class OgImageService
             }
 
             $extension = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
-            if (in_array($extension, self::IMAGE_EXTENSIONS, true)) {
+            if ('image' === FileTypes::previewKind($extension)) {
                 // Verify image exists before returning
                 $absolutePath = $this->getAbsolutePathFromApiPath($filePath);
                 if (FileHelper::fileExistsNfs($absolutePath)) {
@@ -186,7 +185,7 @@ final readonly class OgImageService
             }
 
             $extension = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
-            if (in_array($extension, self::VIDEO_EXTENSIONS, true)) {
+            if ('video' === FileTypes::previewKind($extension)) {
                 // Verify video exists before returning
                 $absolutePath = $this->getAbsolutePathFromApiPath($filePath);
                 if (FileHelper::fileExistsNfs($absolutePath)) {

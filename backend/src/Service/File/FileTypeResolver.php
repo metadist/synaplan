@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\File;
 
-use App\Service\Message\MessagePreProcessor;
+use App\Model\FileCategory;
+use App\Model\FileTypes;
 
 /**
  * Single canonical resolver from a stored file type + name/path to a concrete
@@ -73,19 +74,11 @@ final class FileTypeResolver
     }
 
     /**
-     * Coarse media category for the resolved extension: 'image', 'audio',
-     * 'video', 'document', or '' when it matches none of the known lists.
+     * Routing category of the resolved extension. Null when the extension is
+     * not a kind the chat routes (unknown, HEIC, a store-only archive).
      */
-    public static function resolveCategory(string $type, string $name = '', string $path = ''): string
+    public static function resolveCategory(string $type, string $name = '', string $path = ''): ?FileCategory
     {
-        $ext = self::resolveExtension($type, $name, $path);
-
-        return match (true) {
-            in_array($ext, MessagePreProcessor::IMAGE_EXTENSIONS, true) => 'image',
-            in_array($ext, MessagePreProcessor::AUDIO_EXTENSIONS, true) => 'audio',
-            in_array($ext, MessagePreProcessor::VIDEO_EXTENSIONS, true) => 'video',
-            in_array($ext, MessagePreProcessor::DOCUMENT_EXTENSIONS, true) => 'document',
-            default => '',
-        };
+        return FileTypes::routingCategory(self::resolveExtension($type, $name, $path));
     }
 }

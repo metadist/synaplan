@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\TelegramBot;
+use App\Model\FileCategory;
 use App\Realtime\Notifier\ChatActivityNotifier;
 use App\Service\Digest\MessageReferenceResolver;
 use App\Service\File\FileTypeResolver;
@@ -271,7 +272,7 @@ final readonly class TelegramConversation
                 continue;
             }
             $category = FileTypeResolver::resolveCategory($file->getFileType() ?: '', $file->getFileName());
-            if ('audio' === $category) {
+            if (FileCategory::Audio === $category) {
                 return true;
             }
         }

@@ -6,6 +6,7 @@ namespace App\Service\Message\Classification;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Model\FileCategory;
 use App\Service\File\FileGenerationEnvelope;
 use App\Service\File\FileTypeResolver;
 
@@ -167,6 +168,6 @@ final class AttachedDocumentRequest
 
     private static function extensionIsDocument(string $extension): bool
     {
-        return 'document' === FileTypeResolver::resolveCategory($extension);
+        return FileCategory::Document === FileTypeResolver::resolveCategory($extension);
     }
 }

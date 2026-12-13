@@ -7,8 +7,9 @@ namespace App\Service\Telegram;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Model\FileCategory;
+use App\Model\FileTypes;
 use App\Service\File\FileStorageService;
-use App\Service\Message\MessagePreProcessor;
 use App\Service\Usage\StorageQuotaService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -167,10 +168,10 @@ final readonly class TelegramMediaDownloader
 
     private function family(string $extension): string
     {
-        if (in_array($extension, [...MessagePreProcessor::IMAGE_EXTENSIONS, 'heic', 'heif'], true)) {
+        if (FileTypes::is($extension, FileCategory::Image) || FileTypes::isHeic($extension)) {
             return 'image';
         }
-        if (in_array($extension, [...MessagePreProcessor::AUDIO_EXTENSIONS, ...MessagePreProcessor::VIDEO_EXTENSIONS], true)) {
+        if (FileTypes::is($extension, FileCategory::Audio) || FileTypes::is($extension, FileCategory::Video)) {
             return 'media';
         }
 

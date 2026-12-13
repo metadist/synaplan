@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\File;
 
+use App\Model\FileTypes;
+
 use Psr\Log\LoggerInterface;
 
 /**
@@ -20,11 +22,6 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class HeicConverter
 {
-    /**
-     * Extensions handled by this converter (lowercase, no leading dot).
-     */
-    private const HEIC_EXTENSIONS = ['heic', 'heif'];
-
     /**
      * MIME types reported for HEIC/HEIF containers.
      */
@@ -52,7 +49,7 @@ final readonly class HeicConverter
      */
     public function isHeic(string $extension, ?string $mime = null): bool
     {
-        if (in_array(strtolower($extension), self::HEIC_EXTENSIONS, true)) {
+        if (FileTypes::isHeic($extension)) {
             return true;
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Service\File;
 
+use App\Model\FileTypes;
 use App\Service\File\Mail\MailFilesConfig;
 use App\Service\File\Office\DocumentExportService;
 use Psr\Log\LoggerInterface;
@@ -17,29 +18,6 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 final readonly class FileStorageService
 {
     public const MAX_FILE_SIZE = 128 * 1024 * 1024; // 128 MB
-    public const ALLOWED_EXTENSIONS = [
-        'pdf', 'docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'txt', 'md', 'csv', 'ocnote',
-        'odt', 'ods', 'odp', 'odg', 'odf', 'rtf', 'pages', 'numbers', 'key', 'ics',
-        'jpg', 'jpeg', 'png', 'gif', 'webp',
-        // Apple HEIC/HEIF photos — transcoded to JPEG on store so browsers and
-        // vision providers (which reject HEIC) can consume them.
-        'heic', 'heif',
-        'mp3', 'mp4', 'wav', 'ogg', 'm4a', 'webm',
-        // Video formats analysable via audio transcription + key-frame vision (#983)
-        'mov', 'avi', 'mkv',
-        // Minecraft / Java archives: store and attach, never extract (Tika would unzip).
-        'jar',
-    ];
-
-    /**
-     * Uploads that may be stored and attached to a chat, but must never be
-     * unpacked or sent through Tika / Whisper / Vision.
-     *
-     * @var list<string>
-     */
-    public const STORE_ONLY_EXTENSIONS = [
-        'jar',
-    ];
 
     /**
      * Maximum file size for a single upload, in bytes.
@@ -56,12 +34,12 @@ final readonly class FileStorageService
      */
     public static function getAllowedExtensions(): array
     {
-        return self::ALLOWED_EXTENSIONS;
+        return FileTypes::storedExtensions();
     }
 
     public static function skipsExtraction(string $extension): bool
     {
-        return in_array(strtolower($extension), self::STORE_ONLY_EXTENSIONS, true);
+        return FileTypes::isStoreOnly($extension);
     }
 
     public function __construct(
@@ -83,8 +61,8 @@ final readonly class FileStorageService
     public function allowedExtensions(): array
     {
         return true === $this->mailFiles?->isEnabled()
-            ? [...self::ALLOWED_EXTENSIONS, ...MailFilesConfig::EXTENSIONS]
-            : self::ALLOWED_EXTENSIONS;
+            ? [...FileTypes::storedExtensions(), ...FileTypes::mailExtensions()]
+            : FileTypes::storedExtensions();
     }
 
     /**

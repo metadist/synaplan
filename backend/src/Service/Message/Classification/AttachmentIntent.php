@@ -4,6 +4,7 @@ namespace App\Service\Message\Classification;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Model\FileCategory;
 use App\Service\Document\DocumentKind;
 use App\Service\Document\DocumentToolsConfig;
 use App\Service\File\FileTypeResolver;
@@ -328,7 +329,7 @@ final readonly class AttachmentIntent
                 (string) $message->getFilePath(),
             );
 
-            return in_array($category, ['document', 'audio', 'video'], true);
+            return in_array($category, [FileCategory::Document, FileCategory::Audio, FileCategory::Video], true);
         }
 
         return false;
@@ -424,7 +425,7 @@ final readonly class AttachmentIntent
     {
         foreach ($message->getFiles() as $file) {
             $category = FileTypeResolver::resolveCategory($file->getFileType() ?: '', $file->getFileName());
-            if (in_array($category, ['document', 'image', ''], true)) {
+            if (in_array($category, [FileCategory::Document, FileCategory::Image, null], true)) {
                 return true;
             }
         }
@@ -436,7 +437,7 @@ final readonly class AttachmentIntent
                 (string) $message->getFilePath(),
             );
 
-            return in_array($category, ['document', 'image', ''], true);
+            return in_array($category, [FileCategory::Document, FileCategory::Image, null], true);
         }
 
         return false;
@@ -451,13 +452,13 @@ final readonly class AttachmentIntent
     public function hasImageAttachment(Message $message): bool
     {
         foreach ($message->getFiles() as $file) {
-            if ('image' === FileTypeResolver::resolveCategory($file->getFileType() ?: '', $file->getFileName())) {
+            if (FileCategory::Image === FileTypeResolver::resolveCategory($file->getFileType() ?: '', $file->getFileName())) {
                 return true;
             }
         }
 
         if ($message->getFile() > 0) {
-            return 'image' === FileTypeResolver::resolveCategory(
+            return FileCategory::Image === FileTypeResolver::resolveCategory(
                 $message->getFileType() ?: '',
                 '',
                 (string) $message->getFilePath(),
@@ -474,6 +475,6 @@ final readonly class AttachmentIntent
         // is routed to file_analysis, not silently sent to the AI sorter + RAG.
         $category = FileTypeResolver::resolveCategory($file->getFileType() ?: '', $file->getFileName());
 
-        return in_array($category, ['document', 'audio', 'video'], true);
+        return in_array($category, [FileCategory::Document, FileCategory::Audio, FileCategory::Video], true);
     }
 }

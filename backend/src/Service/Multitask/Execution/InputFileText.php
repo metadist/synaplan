@@ -6,10 +6,11 @@ namespace App\Service\Multitask\Execution;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Model\FileCategory;
+use App\Model\FileTypes;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
 use App\Service\File\FileProcessor;
-use App\Service\Message\MessagePreProcessor;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -146,7 +147,7 @@ final readonly class InputFileText
 
     private static function isImage(File $file): bool
     {
-        return in_array(strtolower($file->getFileType()), MessagePreProcessor::IMAGE_EXTENSIONS, true);
+        return FileTypes::is($file->getFileType(), FileCategory::Image);
     }
 
     private function bill(File $file): void

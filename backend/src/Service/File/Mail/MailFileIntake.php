@@ -6,11 +6,12 @@ namespace App\Service\File\Mail;
 
 use App\Entity\File;
 use App\Entity\User;
+use App\Model\FileCategory;
+use App\Model\FileTypes;
 use App\Repository\FileRepository;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileUploadService;
 use App\Service\File\UploadOptions;
-use App\Service\Message\MessagePreProcessor;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -130,7 +131,7 @@ final readonly class MailFileIntake
     private static function readableInChat(File $file): bool
     {
         return '' !== trim($file->getFileText())
-            || \in_array(strtolower($file->getFileType()), MessagePreProcessor::IMAGE_EXTENSIONS, true);
+            || FileTypes::is($file->getFileType(), FileCategory::Image);
     }
 
     /**

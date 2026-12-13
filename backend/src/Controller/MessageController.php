@@ -7,6 +7,8 @@ use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Model\FileCategory;
+use App\Model\FileTypes;
 use App\Repository\MessageRepository;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Exception\EnhancePromptMissingException;
@@ -21,7 +23,6 @@ use App\Service\Message\InputEnhancer;
 use App\Service\Message\MediaMarkerReader;
 use App\Service\Message\MessageApiFormatter;
 use App\Service\Message\MessageEnqueueService;
-use App\Service\Message\MessagePreProcessor;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Stt\SpeechFailure;
@@ -732,9 +733,9 @@ class MessageController extends AbstractController
             // ignored the extraction chain (issue #1792). Empty OCR on a photo
             // is legitimate — only audio/documents treat empty text as failure.
             $extractMeta = [];
-            $isAudio = in_array($fileExtension, MessagePreProcessor::AUDIO_EXTENSIONS, true);
-            $isDocument = in_array($fileExtension, MessagePreProcessor::DOCUMENT_EXTENSIONS, true);
-            $isImage = in_array($fileExtension, MessagePreProcessor::IMAGE_EXTENSIONS, true);
+            $isAudio = FileTypes::is($fileExtension, FileCategory::Audio);
+            $isDocument = FileTypes::is($fileExtension, FileCategory::Document);
+            $isImage = FileTypes::is($fileExtension, FileCategory::Image);
 
             if ($isAudio || $isDocument || $isImage) {
                 $kind = $isAudio ? 'audio' : ($isImage ? 'image' : 'document');
@@ -863,11 +864,11 @@ class MessageController extends AbstractController
     /**
      * True when a dictation upload is supported audio (extension or MIME).
      * Browser MediaRecorder often labels webm as video/webm; the extension
-     * still matches {@see MessagePreProcessor::AUDIO_EXTENSIONS}.
+     * still matches an audio extension ({@see FileTypes}).
      */
     private function isAudioDictationUpload(string $extension, ?string $mime): bool
     {
-        if (in_array($extension, MessagePreProcessor::AUDIO_EXTENSIONS, true)) {
+        if (FileTypes::is($extension, FileCategory::Audio)) {
             return true;
         }
 
