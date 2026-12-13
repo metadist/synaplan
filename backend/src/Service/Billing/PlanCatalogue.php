@@ -204,12 +204,17 @@ final readonly class PlanCatalogue
      * Whether the app may offer $account a store plan. An account has one
      * payer, as {@see ReloadPayer} reads it: one that Stripe or a partner
      * bills is offered nothing. A guest, an account nobody bills, and one an
-     * app store bills are offered the store's plans.
+     * app store bills are offered the store's plans. A Stripe subscription
+     * whose invoice is still open counts as Stripe here
+     * ({@see StripeSubscriptionHold}).
      */
     private static function storeMaySellTo(?User $account): bool
     {
         if (!$account instanceof User) {
             return true;
+        }
+        if (StripeSubscriptionHold::holds($account)) {
+            return false;
         }
 
         return match (ReloadPayer::of($account)) {

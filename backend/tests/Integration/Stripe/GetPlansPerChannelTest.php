@@ -119,6 +119,19 @@ final class GetPlansPerChannelTest extends WebTestCase
         self::assertTrue($plans['iapConfigured'], 'The channel is still set up');
     }
 
+    /** Stripe still collects the open invoice: the store must not sell a second subscription. */
+    public function testTheAppOffersNothingWhileStripeCollectsAnOpenInvoice(): void
+    {
+        $plans = $this->plans(self::APP_V62, account: [
+            'source' => 'stripe',
+            'stripe_subscription_id' => 'sub_test_plans_channel_past_due',
+            'status' => 'past_due',
+            'plan' => 'TEAM',
+        ]);
+
+        self::assertSame([], $plans['plans']);
+    }
+
     public function testTheAppOffersNothingToAnAccountThatAPartnerBills(): void
     {
         $plans = $this->plans(self::APP_V62, account: [

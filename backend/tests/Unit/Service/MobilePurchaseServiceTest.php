@@ -114,6 +114,61 @@ final class MobilePurchaseServiceTest extends TestCase
         $service->redeem($user, IapPlatform::APPLE, 'signed-jws');
     }
 
+    /**
+     * Stripe still collects the invoice of a subscription in these states, or
+     * can still resume it, so a store purchase would be a second payer.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function stripeStatesThatStillHoldTheAccount(): iterable
+    {
+        yield 'trialing' => ['trialing'];
+        yield 'past_due' => ['past_due'];
+        yield 'unpaid' => ['unpaid'];
+        yield 'incomplete' => ['incomplete'];
+        yield 'paused' => ['paused'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('stripeStatesThatStillHoldTheAccount')]
+    public function testBlockCrossWhileStripeStillHoldsTheSubscription(string $status): void
+    {
+        $apple = new FakeAppleVerifier($this->entitlement(IapPlatform::APPLE, 'app.pro', self::APPLE_TX));
+        $service = $this->service(apple: $apple);
+        $user = $this->makeUser(4, 'PRO', [
+            'subscription' => [
+                'source' => 'stripe',
+                'status' => $status,
+                'subscription_end' => time() + 3600,
+                'stripe_subscription_id' => 'sub_open_invoice',
+            ],
+        ]);
+
+        try {
+            $service->redeem($user, IapPlatform::APPLE, 'signed-jws');
+            $this->fail('Expected IapConflictException');
+        } catch (IapConflictException) {
+        }
+        $this->assertSame('sub_open_invoice', $user->getSubscriptionData()['stripe_subscription_id'] ?? null, 'the Stripe record must stay');
+    }
+
+    public function testAnEndedStripeSubscriptionLetsTheStoreSell(): void
+    {
+        $apple = new FakeAppleVerifier($this->entitlement(IapPlatform::APPLE, 'app.pro', self::APPLE_TX));
+        $service = $this->service(apple: $apple);
+        $user = $this->makeUser(4, 'NEW', [
+            'subscription' => [
+                'source' => 'stripe',
+                'status' => 'canceled',
+                'subscription_end' => time() - 3600,
+                'stripe_subscription_id' => 'sub_ended',
+            ],
+        ]);
+
+        $service->redeem($user, IapPlatform::APPLE, 'signed-jws');
+
+        $this->assertSame('apple', $user->getSubscriptionSource());
+    }
+
     public function testSameChannelParallelSubscriptionIsRejected(): void
     {
         // The account already has an ACTIVE Apple subscription under a
