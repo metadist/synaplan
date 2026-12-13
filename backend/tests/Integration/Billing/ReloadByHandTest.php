@@ -15,6 +15,7 @@ use App\Service\Billing\Reload\ReloadInvoiceHandler;
 use App\Tests\Support\HookedReloadGateway;
 use App\Tests\Support\ReloadScene;
 use App\Tests\Trait\AuthenticatedTestTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -355,18 +356,30 @@ final class ReloadByHandTest extends WebTestCase
     }
 
     /**
+     * The two states a person retries from: a declined card, and a payment
+     * the bank wanted confirmed.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function statesARetryStartsFrom(): iterable
+    {
+        yield 'declined' => ['cus_test_decline_then_processing', 'failed'];
+        yield 'waiting for the person' => ['cus_test_confirm_then_processing', 'action_required'];
+    }
+
+    /**
      * A reload ends in one known state, and the person can always act
      * again. A retry that Stripe accepts and settles later makes the reload
      * pending again, without the old error. So Stripe's report that this
      * payment failed shows on the reload, and the next retry is a new
      * attempt, not the stored answer of the one that failed.
      */
-    public function testARetryThatStripeAcceptedAndThatFailedLaterShowsTheFailureAndCanBeRetried(): void
+    #[DataProvider('statesARetryStartsFrom')]
+    public function testARetryThatStripeAcceptedAndThatFailedLaterShowsTheFailureAndCanBeRetried(string $customer, string $before): void
     {
-        $customer = 'cus_test_decline_then_processing';
         $user = $this->subscriber($customer);
         $this->post(self::NOW_URL, ['amount_eur' => 10]);
-        self::assertSame('failed', $this->reloadRows($user)[0]['BSTATUS']);
+        self::assertSame($before, $this->reloadRows($user)[0]['BSTATUS']);
 
         // The person puts another card on the subscription, whose payment settles later.
         $this->gateway->useCard($customer, FakeReloadChargeGateway::CARD_PROCESSING);
@@ -375,7 +388,7 @@ final class ReloadByHandTest extends WebTestCase
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         $row = $this->reloadRows($user)[0];
         self::assertSame('pending', $row['BSTATUS'], 'the accepted retry is the attempt that runs now');
-        self::assertNull($row['BERROR_CODE'], 'the reason of the declined attempt is gone');
+        self::assertNull($row['BERROR_CODE'], 'no reason of the earlier attempt is left');
         self::assertSame('pending', $this->json()['state'] ?? null);
 
         // Stripe reports that this payment failed.
