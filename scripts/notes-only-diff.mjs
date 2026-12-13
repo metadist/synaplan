@@ -20,10 +20,20 @@
 // - nothing else: any other file that differs is a problem
 //
 // A comment line is decided line by line, and strictly, so code cannot pass
-// as one: see `codeLines`. What these rules cannot see is a line inside a
-// string of several lines. A PHP heredoc is followed for that reason; a
-// template literal and a quoted PHP string of several lines are not. The pull
-// request still runs the full CI.
+// as one: see `codeLines`. A line inside a string of several lines is text
+// of the string, so the strings are followed too: a PHP heredoc, a quoted
+// PHP string, and a template literal or a continued quoted string in
+// TypeScript (see `stringScanner`). Where the scanner cannot tell what it
+// read, every later line of that script counts as code, so the answer is
+// "not notes only" rather than a guess.
+//
+// What it cannot see: a `/` after a name, a number, a closing bracket or a
+// string is read as a division, unless a keyword such as `return` stands
+// right before it on the same line; anywhere else it starts a regular
+// expression. So a regular expression after `if (…)`, or at the start of a
+// line below `return`, is read as a division. And a `<!--` line inside a
+// quoted attribute value of several lines in the markup of a `.vue` file
+// counts as a comment. The pull request still runs the full CI.
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -63,15 +73,145 @@ const HEREDOC = /<<<[ \t]*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1$/
 const USAGE = 'usage: node scripts/notes-only-diff.mjs BASE'
 const MAX_QUOTED = 80
 
-/** The part of a `.vue` file the lines after `line` belong to. */
-const partAfter = (part, line) => {
-  if (part !== 'markup') {
-    return line.startsWith(`</${part}>`) ? 'markup' : part
+/**
+ * Whether `line` ends the script or style part of a `.vue` file. The part
+ * ends at its closing tag wherever that stands, inside a comment or a string
+ * too: the component compiler reads it as raw text.
+ */
+const closesPart = (part, line) => part !== 'markup' && line.includes(`</${part}`)
+
+/** The part of the markup of a `.vue` file that `line` opens, or null. */
+const partOpenedBy = (line) =>
+  Object.keys(PART_TAGS).find((tag) => PART_TAGS[tag].test(line) && !line.includes(`</${tag}>`)) ??
+  null
+
+/** Words after which a `/` starts a regular expression, not a division. */
+const KEYWORD_BEFORE_REGEX =
+  /(?:^|[^\w$])(?:return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/
+
+/** The index after the regular expression that starts at `start`, or -1 when the line ends first. */
+const regexEnd = (text, start) => {
+  let inClass = false
+  for (let index = start + 1; index < text.length; index++) {
+    const char = text[index]
+    if (char === '\\') {
+      index++
+    } else if (char === '[') {
+      inClass = true
+    } else if (char === ']') {
+      inClass = false
+    } else if (char === '/' && !inClass) {
+      return index + 1
+    }
   }
-  const opened = Object.keys(PART_TAGS).find(
-    (tag) => PART_TAGS[tag].test(line) && !line.includes(`</${tag}>`)
-  )
-  return opened ?? part
+  return -1
+}
+
+/**
+ * Follows the strings of one script from line to line, so that a line inside
+ * a string of several lines reads as text of the string. `php` picks the
+ * language: in PHP a quoted string may run over lines and `#` starts a
+ * comment (`#[` an attribute); in TypeScript a template literal runs over
+ * lines (with code in its `${}`), a quoted string only after a `\` at the
+ * end of its line, and a `/` may start a regular expression.
+ *
+ * `holdsText()` says whether the next line starts inside a string. It also
+ * says yes for good once the scanner lost track: after a TypeScript quote or
+ * regular expression still open at the end of its line, and after a PHP
+ * closing tag `?>` outside a string, which ends PHP and starts output.
+ */
+const stringScanner = (php) => {
+  const frames = [{ kind: 'code', depth: 0 }]
+  let inComment = false
+  let lost = false
+  let previous = ''
+
+  /** Whether a `/` after `before` on its line starts a regular expression. */
+  const startsRegex = (before) => {
+    const lead = before.trimEnd()
+    const last = lead === '' ? previous : lead.at(-1)
+    if (/[\w$]/.test(last)) {
+      return KEYWORD_BEFORE_REGEX.test(lead)
+    }
+    return !(lead.endsWith('++') || lead.endsWith('--') || /[)\]}'"`]/.test(last))
+  }
+
+  /** Reads one character at code level and returns the index to go on from. */
+  const readCode = (text, index, frame) => {
+    const char = text[index]
+    if (text.startsWith('//', index) || (php && char === '#' && text[index + 1] !== '[')) {
+      // The rest of the line is a comment; in PHP a `?>` ends it.
+      lost = php && text.includes('?>', index)
+      return text.length
+    }
+    if (text.startsWith('/*', index)) {
+      inComment = true
+      return index + 2
+    }
+    if (php && text.startsWith('?>', index)) {
+      lost = true
+      return text.length
+    }
+    if (char === "'" || char === '"' || (php && char === '`')) {
+      frames.push({ kind: 'quote', quote: char })
+    } else if (char === '`') {
+      frames.push({ kind: 'template' })
+    } else if (!php && char === '/' && startsRegex(text.slice(0, index))) {
+      const end = regexEnd(text, index)
+      lost = end === -1
+      previous = ')'
+      return end === -1 ? text.length : end
+    } else if (char === '{') {
+      frame.depth++
+    } else if (char === '}' && frame.depth === 0 && frames.length > 1) {
+      frames.pop()
+    } else if (char === '}') {
+      frame.depth--
+    }
+    if (!/\s/.test(char)) {
+      previous = char
+    }
+    return index + 1
+  }
+
+  /** Reads one character inside a string and returns the index to go on from. */
+  const readString = (text, index, frame) => {
+    const char = text[index]
+    if (char === '\\') {
+      return index + 2
+    }
+    if (char === (frame.kind === 'template' ? '`' : frame.quote)) {
+      frames.pop()
+      previous = char
+    } else if (frame.kind === 'template' && text.startsWith('${', index)) {
+      frames.push({ kind: 'code', depth: 0 })
+      return index + 2
+    }
+    return index + 1
+  }
+
+  const read = (raw) => {
+    const text = raw.endsWith('\r') ? raw.slice(0, -1) : raw
+    let index = 0
+    while (index < text.length && !lost) {
+      const frame = frames.at(-1)
+      if (inComment) {
+        const close = text.indexOf('*/', index)
+        inComment = close === -1
+        index = close === -1 ? text.length : close + 2
+      } else {
+        index =
+          frame.kind === 'code' ? readCode(text, index, frame) : readString(text, index, frame)
+      }
+    }
+    // A TypeScript quote runs on only after a `\` at the very end of its line.
+    const frame = frames.at(-1)
+    if (!php && frame.kind === 'quote' && !(text.endsWith('\\') && index > text.length)) {
+      lost = true
+    }
+  }
+
+  return { read, holdsText: () => lost || frames.at(-1).kind !== 'code' }
 }
 
 /** The name of the heredoc that `line` opens, or null when it opens none. */
@@ -86,39 +226,57 @@ const closesHeredoc = (line, name) =>
  * with its number (from 1) and its exact text.
  *
  * A comment line is one of these, and nothing else:
- * - a line whose first characters are `//`
+ * - a line whose first characters are `//`; in a `.php` file not when it
+ *   holds `?>`, which ends the comment and starts output
  * - a line inside a block that a line starting with `/*` or `<!--` opened.
  *   An opener in the middle of a line opens nothing.
  * - the line that closes such a block, unless text follows the closer
  *
  * So a line that starts with `*` is a comment only inside a block. In a
  * `.vue` file `<!--` counts in the markup, `//` and `/*` in the script, and
- * `/*` in the style; in a `.php` and a `.ts` file `<!--` opens nothing. In a
- * `.php` file every line of a heredoc is code, a blank one too: it is text
- * of the string.
+ * `/*` in the style; in a `.php` and a `.ts` file `<!--` opens nothing. A
+ * line that starts inside a string of several lines is code, a blank one
+ * too: it is text of the string. That is every line of a PHP heredoc, and
+ * every line `stringScanner` finds inside a string.
  */
 export const codeLines = (text, path) => {
   const component = path.endsWith('.vue')
   const php = path.endsWith('.php')
   const code = []
   let part = component ? 'markup' : 'script'
+  let strings = component ? null : stringScanner(php)
   let closer = null
   let heredoc = null
 
-  // Walk the file once, top to bottom: the open block, the open heredoc and
-  // the part of a component carry over from line to line.
+  // Walk the file once, top to bottom: the open block, the open heredoc, the
+  // open string and the part of a component carry over from line to line.
   text.split('\n').forEach((raw, index) => {
     const line = raw.trim()
+    const push = () => code.push({ number: index + 1, text: raw })
     const keep = () => {
-      code.push({ number: index + 1, text: raw })
+      push()
       heredoc = php ? heredocOpenedBy(line) : null
     }
 
     if (heredoc !== null) {
-      code.push({ number: index + 1, text: raw })
+      push()
       if (closesHeredoc(line, heredoc)) {
         heredoc = null
+        strings.read(raw)
       }
+      return
+    }
+    if (component && closesPart(part, line)) {
+      part = 'markup'
+      strings = null
+      closer = null
+      push()
+      return
+    }
+    const inString = strings?.holdsText() ?? false
+    strings?.read(raw)
+    if (inString) {
+      push()
       return
     }
     if (closer !== null) {
@@ -137,14 +295,16 @@ export const codeLines = (text, path) => {
       return
     }
 
-    if (component && partAfter(part, line) !== part) {
-      part = partAfter(part, line)
-      keep()
+    const opened = component && part === 'markup' ? partOpenedBy(line) : null
+    if (opened !== null) {
+      part = opened
+      strings = opened === 'script' ? stringScanner(false) : null
+      push()
       return
     }
 
     const syntax = SYNTAX[part]
-    if (syntax.line !== null && line.startsWith(syntax.line)) {
+    if (syntax.line !== null && line.startsWith(syntax.line) && !(php && line.includes('?>'))) {
       return
     }
     const block = syntax.blocks.find(([open]) => line.startsWith(open))

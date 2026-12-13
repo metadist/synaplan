@@ -104,6 +104,72 @@ test('every line of a PHP heredoc is code, a blank one and one that looks like a
   assert.deepEqual(codeAt(['const a = b <<<TXT', '', '// a note'], 'src/a.ts'), [1])
 })
 
+test('a PHP line comment that holds ?> is code, and so is every line after it', () => {
+  const lines = ['<?php', '// A note. ?>EXPOSED<?php', '// a note', '$a = 1;', "$xml = '<?xml ?>';"]
+
+  assert.deepEqual(codeAt(lines, 'src/A.php'), [1, 2, 3, 4, 5])
+  assert.deepEqual(codeAt(['<?php', "$xml = '<?xml ?>';", '// a note'], 'src/A.php'), [1, 2])
+  assert.deepEqual(codeAt(['<?php', '/* ?> */', '// a note'], 'src/A.php'), [1])
+  assert.notEqual(
+    codeChange(
+      '<?php\n// A note.\n$a = 1;\n',
+      '<?php\n// A note. ?>EXPOSED<?php\n$a = 1;\n',
+      'A.php'
+    ),
+    null
+  )
+})
+
+test('every line inside a template literal is code, a blank one and one that looks like a note too', () => {
+  const lines = [
+    'const page = `',
+    '// Not a note: the page shows this line.',
+    '',
+    '  /* nor this */',
+    '${total(',
+    '  // a note inside the code of the template',
+    '  items,',
+    ')}`',
+    '// a note again',
+    "const tick = '`' // a quoted backtick opens nothing",
+    '// a note',
+    'const re = /[`\'"]/g // nor does one in a regular expression',
+    '// a note',
+    'const half = total / 2 + `${a / b}` / 3',
+    '// a note',
+  ]
+
+  assert.deepEqual(codeAt(lines, 'src/a.ts'), [1, 2, 3, 4, 5, 7, 8, 10, 12, 14])
+  assert.notEqual(
+    codeChange('const a = `\n// one\n`\n', 'const a = `\n// two\n`\n', 'src/a.ts'),
+    null
+  )
+  assert.notEqual(codeChange('const a = `\nx\n`\n', 'const a = `\n\nx\n`\n', 'src/a.ts'), null)
+})
+
+test('a line inside a quoted string of several lines is code', () => {
+  assert.deepEqual(
+    codeAt(['<?php', "$sql = 'SELECT 1", '', '// not a note', "FROM t';", '// a note'], 'a.php'),
+    [1, 2, 3, 4, 5]
+  )
+  assert.deepEqual(
+    codeAt(["const a = 'one \\", '// not a note \\', "two'", '// a note'], 'a.ts'),
+    [1, 2, 3]
+  )
+  assert.deepEqual(
+    codeAt(['<?php', '#[Attribute]', "# it's a note", '// a note'], 'a.php'),
+    [1, 2, 3]
+  )
+})
+
+test('where the strings cannot be followed, every later line is code', () => {
+  assert.deepEqual(
+    codeAt(["const a = 'open", '// a note', '', 'const b = 1'], 'src/a.ts'),
+    [1, 2, 3, 4]
+  )
+  assert.deepEqual(codeAt(['const re = /open', '// a note'], 'src/a.ts'), [1, 2])
+})
+
 test('a component reads <!-- in its markup, // and /* in its script, /* in its style', () => {
   const lines = [
     '<!-- a note above the template -->',
@@ -146,6 +212,20 @@ test('a script that opens and closes on one line does not change what the next l
   ]
 
   assert.deepEqual(codeAt(lines, 'src/A.vue'), [1, 2])
+})
+
+test('a closing script tag ends the script part wherever it stands', () => {
+  const lines = [
+    '<script setup lang="ts">',
+    '// a note </script>',
+    '// text a visitor reads',
+    '<script setup lang="ts">',
+    'const a = `',
+    '</script>',
+    '<!-- a note -->',
+  ]
+
+  assert.deepEqual(codeAt(lines, 'src/A.vue'), [1, 2, 3, 4, 5, 6])
 })
 
 test('<!-- opens no comment in a .php or a .ts file', () => {

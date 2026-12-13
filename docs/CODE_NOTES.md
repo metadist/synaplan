@@ -159,14 +159,14 @@ Otherwise it prints `not notes only: …` with one line per problem, and exits 1
 
 A comment line is decided strictly, so code cannot pass as one:
 
-- A line whose first characters are `//`.
+- A line whose first characters are `//`. In a `.php` file not when it holds `?>`: that ends the comment and starts output.
 - A line inside a block that was opened by a line **starting** with `/*` or `<!--`. An opener in the middle of a line opens nothing: `glob($dir.'/*.php')`.
 - A line that starts with `*` only inside such a block. Outside it may be a multiplication that continues on the next line.
 - Text after the closing `*/` or `-->` on the same line makes that line code.
-- In a `.vue` file `<!--` counts in the markup, `//` and `/*` in the script, `/*` in the style. In a `.php` and a `.ts` file `<!--` opens nothing.
-- In a `.php` file every line of a heredoc is code, a blank one too.
+- In a `.vue` file `<!--` counts in the markup, `//` and `/*` in the script, `/*` in the style. In a `.php` and a `.ts` file `<!--` opens nothing. A `</script>` or `</style>` ends its part wherever it stands, in a comment too.
+- A line inside a string of several lines is code, a blank one too: every line of a PHP heredoc or of a quoted PHP string, and every line of a template literal or of a quoted string continued with `\` in TypeScript.
 
-The script reads lines, not syntax. It does not see that a line stands inside a template literal or inside a quoted string of several lines.
+The script reads lines and follows the strings; it does not parse the code. Where it cannot tell what it read (a quote or a regular expression left open at the end of a line, a PHP `?>` outside a string), every later line of that script counts as code, so the answer is `not notes only`. It reads a regular expression after `if (…)`, or at the start of a line after `return`, as a division, and a `<!--` line inside a quoted attribute value of several lines in a component's markup as a comment.
 
 ---
 
