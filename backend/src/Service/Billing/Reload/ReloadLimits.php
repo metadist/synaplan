@@ -29,9 +29,6 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class ReloadLimits
 {
-    /** The reload amount in euros of a level the default map does not name. */
-    public const OTHER_LEVELS_EUR = 10;
-
     public const TAX_EXCLUSIVE = 'exclusive';
     public const TAX_INCLUSIVE = 'inclusive';
 
@@ -107,8 +104,13 @@ final readonly class ReloadLimits
      * minimum, and never as the default of the level. A person who chose
      * none gets that default, moved into the range. So every amount this
      * returns is one the API would accept too.
+     *
+     * Null when the person chose none and the default map does not name
+     * their level. Such an account has nothing to reload until it chooses
+     * an amount: the seats have a default reload, the other levels reload
+     * only when the person asked for it.
      */
-    public function amountFor(string $level, mixed $chosen): int
+    public function amountFor(string $level, mixed $chosen): ?int
     {
         [$min, $max] = $this->range();
         if (is_int($chosen)) {
@@ -121,7 +123,9 @@ final readonly class ReloadLimits
             $map = $this->defaultMap((array) json_decode(BillingSetting::RELOAD_DEFAULT_EUR->default(), true)) ?? [];
         }
 
-        return max($min, min($max, $map[strtoupper($level)] ?? self::OTHER_LEVELS_EUR));
+        $default = $map[strtoupper($level)] ?? null;
+
+        return null === $default ? null : max($min, min($max, $default));
     }
 
     /**
@@ -135,8 +139,8 @@ final readonly class ReloadLimits
         return is_int($chosen) && $chosen >= $this->range()[0];
     }
 
-    /** The reload amount in whole euros of a person on $level who chose none. */
-    public function defaultEurFor(string $level): int
+    /** The reload amount in whole euros of a person on $level who chose none. Null when the level has no default reload. */
+    public function defaultEurFor(string $level): ?int
     {
         return $this->amountFor($level, null);
     }

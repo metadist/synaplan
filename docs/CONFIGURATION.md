@@ -1124,7 +1124,7 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `CONFIG_BILLING_RELOAD_MAX_PER_PERIOD` | `3` | How many automatic reloads one account may start in one billing month. `0` means none. A reload by hand does not count. A value that cannot be read, or is below zero, gives the default of 3 |
 | `CONFIG_BILLING_RELOAD_MIN_EUR` | `10` | The smallest reload a person can choose, in whole euros. Under 1, or above `RELOAD_MAX_EUR`, counts as not set |
 | `CONFIG_BILLING_RELOAD_MAX_EUR` | `500` | The largest reload a person can choose, in whole euros. Under 1, or below `RELOAD_MIN_EUR`, counts as not set. When the two contradict each other, both defaults apply. So a maximum that cannot be read, is under 1, or is below the minimum means 500, not a stricter limit |
-| `CONFIG_BILLING_RELOAD_DEFAULT_EUR` | `{"EDU":10,"CORE":30,"PRO":50}` | The reload amount of a person who chose none: a JSON object, level code → whole euros. A level the object leaves out gets 10. The value replaces the whole object: `{"EDU":20}` gives EDU 20 and every other level 10. A default outside the two limits is moved to the nearer limit |
+| `CONFIG_BILLING_RELOAD_DEFAULT_EUR` | `{"EDU":10,"CORE":30,"PRO":50}` | The reload amount of a person who chose none: a JSON object, level code → whole euros. A level the object leaves out has no default: its accounts reload only after they stored an amount of their own. The value replaces the whole object: `{"EDU":20}` gives EDU 20 and no other level a default. A default outside the two limits is moved to the nearer limit |
 | `CONFIG_BILLING_RELOAD_TAX_BEHAVIOR` | `exclusive` | `exclusive`: tax comes on top of the reload amount. `inclusive`: tax is part of it. Any other text gives the default |
 
 **How a billing setting is read.** Every setting stored in the `BILLING`
@@ -1202,6 +1202,68 @@ payment is settled and did not fail, and for the amount they chose: an amount ab
 again. An account that a partner or an app store bills has no reload
 settings. A field sent with the value `null` is refused, not read as left
 out.
+
+**Reload by hand.** Where the limit dialog offers a top-up, an account on
+EDU, CORE or PRO is offered "Reload" with its reload amount. The click calls
+`POST /api/v1/subscription/reload/now`; `POST /api/v1/subscription/reload/retry`
+tries an open reload once more. Both take the signed-in person only: an API
+key is refused, and so are the mobile app and an administrator acting as the
+person (`403`, code `IMPERSONATION`). A reload is one Stripe invoice
+over the reload amount. Stripe never collects, retries or reminds for it by
+itself: the app pays it once with the card of the subscription, and a
+declined card is tried again only when the person retries. Without a saved
+card, or when the bank asks for a confirmation, the person pays on the page
+of the invoice. The budget gets the invoice amount excluding tax, once,
+after Stripe reports the invoice as paid. `RELOAD_TAX_BEHAVIOR` decides
+whether tax comes on top of the amount or is part of it, and
+`STRIPE_AUTOMATIC_TAX` whether Stripe computes it, as for a subscription. An
+account that never paid through Stripe gets its Stripe customer at its first
+reload. An account an app store or a partner bills is refused with `409`
+and the code `PAYER_NOT_STRIPE`, and a plan without a limit with
+`RELOAD_PLAN_UNLIMITED`. A reload by hand has no setting of its own and
+does not count against `RELOAD_MAX_PER_PERIOD`.
+
+Only a level that `RELOAD_DEFAULT_EUR` names has a reload amount from the start.
+An account on any other level (Legacy Pro, Team, Business) reloads after it
+stored an amount with `PUT /api/v1/subscription/reload`; until then
+`reload/now` answers `409` with `RELOAD_AMOUNT_NOT_SET`, and no customer and
+no invoice is created at Stripe.
+
+The invoice of a reload is created without the customer's discount: a
+coupon on the customer does not lower it, so the person pays the amount on
+the button. An invoice counts as paid when Stripe reports its status as
+`paid`, whoever paid it: the charge of the click, the person on the page of
+the invoice, the customer's balance at Stripe, or an operator who marks it
+as paid in the Dashboard. The credit is the invoice total excluding tax, and
+never more than the amount of the reload. A paid invoice that carries
+nothing to credit (a total of 0, or another currency) ends its reload
+without credit and logs a critical line.
+
+Money that arrives is credited, also for a reload the app gave up. A reload
+is given up when Stripe does not answer, and its invoice is taken back. An
+invoice that was paid by then stays paid: the customer's balance paid it
+when it was finalized, or the person paid it on its page first. When Stripe
+reports it as `paid`, that reload is credited once. It takes no open slot,
+so a reload the person started in the meantime is not touched, and two
+payments are two credits. A call that would answer that nothing was charged
+reads the reload once more and answers `paid` when it is.
+
+With `STRIPE_AUTOMATIC_TAX=true` Stripe needs to know where the customer
+is. An account that never went through the checkout has no address at
+Stripe. Its reload ends, the invoice is taken back, and the route answers
+`409` with `RELOAD_TAX_LOCATION_MISSING`; the dialog asks for a billing
+address and opens the customer portal. The portal has to allow customers to
+change their billing address (Stripe Dashboard, customer portal settings).
+
+A click that asks about a reload names it: `reload/retry` takes `reload_id`
+and `amount_eur`. A reload that was paid in the meantime answers `paid`
+with its credit and charges nothing. An open reload is charged the amount
+it was started with, and a click that confirms another amount is refused
+with `RELOAD_AMOUNT_CHANGED`.
+
+A refund or a lost dispute of a reload invoice does not take the credit
+back: the app does not act on those events. Correct the budget of that
+account by hand with the command below.
 
 **Adjusting one account.** Support moves what an account is charged in its
 running billing month with

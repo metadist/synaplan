@@ -69,19 +69,21 @@ final class SeatMatrixTest extends TestCase
      * - name: what people read
      * - budget: the included budget a month, in euros, of the plan row a new
      *   install gets, null when no row is created for it
-     * - reload: the reload amount in whole euros of a person who chose none
+     * - reload: the reload amount in whole euros of a person who chose none,
+     *   null when the level has no default reload: its accounts reload only
+     *   an amount they chose themselves
      *
-     * @var array<string, array{limits: string, paid: bool, keys: bool, tier: bool, give: bool, sold: bool, group: bool, name: string, budget: ?string, reload: int}>
+     * @var array<string, array{limits: string, paid: bool, keys: bool, tier: bool, give: bool, sold: bool, group: bool, name: string, budget: ?string, reload: ?int}>
      */
     private const SEATS = [
-        'NEW' => ['limits' => 'NEW', 'paid' => false, 'keys' => false, 'tier' => true, 'give' => true, 'sold' => false, 'group' => true, 'name' => 'New', 'budget' => null, 'reload' => 10],
+        'NEW' => ['limits' => 'NEW', 'paid' => false, 'keys' => false, 'tier' => true, 'give' => true, 'sold' => false, 'group' => true, 'name' => 'New', 'budget' => null, 'reload' => null],
         'EDU' => ['limits' => 'EDU', 'paid' => true, 'keys' => true, 'tier' => true, 'give' => true, 'sold' => true, 'group' => true, 'name' => 'EDU', 'budget' => '3.00', 'reload' => 10],
         'CORE' => ['limits' => 'CORE', 'paid' => true, 'keys' => true, 'tier' => true, 'give' => true, 'sold' => true, 'group' => true, 'name' => 'CORE', 'budget' => '10.00', 'reload' => 30],
         'PRO' => ['limits' => 'PRO', 'paid' => true, 'keys' => true, 'tier' => true, 'give' => true, 'sold' => true, 'group' => true, 'name' => 'PRO', 'budget' => '20.00', 'reload' => 50],
-        'LPRO' => ['limits' => 'LPRO', 'paid' => true, 'keys' => true, 'tier' => true, 'give' => true, 'sold' => false, 'group' => true, 'name' => 'Legacy Pro', 'budget' => null, 'reload' => 10],
-        'TEAM' => ['limits' => 'TEAM', 'paid' => true, 'keys' => true, 'tier' => true, 'give' => true, 'sold' => true, 'group' => true, 'name' => 'Team', 'budget' => '30.00', 'reload' => 10],
-        'BUSINESS' => ['limits' => 'BUSINESS', 'paid' => true, 'keys' => true, 'tier' => true, 'give' => true, 'sold' => true, 'group' => true, 'name' => 'Business', 'budget' => '60.00', 'reload' => 10],
-        'ADMIN' => ['limits' => 'ADMIN', 'paid' => true, 'keys' => true, 'tier' => false, 'give' => false, 'sold' => false, 'group' => false, 'name' => 'Admin', 'budget' => null, 'reload' => 10],
+        'LPRO' => ['limits' => 'LPRO', 'paid' => true, 'keys' => true, 'tier' => true, 'give' => true, 'sold' => false, 'group' => true, 'name' => 'Legacy Pro', 'budget' => null, 'reload' => null],
+        'TEAM' => ['limits' => 'TEAM', 'paid' => true, 'keys' => true, 'tier' => true, 'give' => true, 'sold' => true, 'group' => true, 'name' => 'Team', 'budget' => '30.00', 'reload' => null],
+        'BUSINESS' => ['limits' => 'BUSINESS', 'paid' => true, 'keys' => true, 'tier' => true, 'give' => true, 'sold' => true, 'group' => true, 'name' => 'Business', 'budget' => '60.00', 'reload' => null],
+        'ADMIN' => ['limits' => 'ADMIN', 'paid' => true, 'keys' => true, 'tier' => false, 'give' => false, 'sold' => false, 'group' => false, 'name' => 'Admin', 'budget' => null, 'reload' => null],
     ];
 
     public function testTheTableHasOneRowPerLevelInTheOrderOfTheRegistry(): void

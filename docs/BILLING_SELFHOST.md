@@ -117,7 +117,17 @@ customer.subscription.paused
 customer.subscription.resumed
 invoice.payment_succeeded
 invoice.payment_failed
+invoice.paid
+invoice.payment_action_required
+invoice.voided
 ```
+
+The last three belong to the reload invoice. `invoice.paid` reports a
+reload invoice that was marked as paid without a payment through Stripe
+(in the Dashboard, for money that arrived another way). This event
+credits such a reload; for one the app had already given up, nothing else
+does. The other two tell the app that a person has to confirm a payment,
+or that an invoice was voided in the Dashboard.
 
 Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
 
@@ -166,6 +176,39 @@ The feature lists of the plans are part of the application (`PlanCatalogue`)
 and cannot be changed from the admin UI. The plan list offers a plan when its
 row is active and its price slot is filled.
 
+## Reload invoices
+
+A reload is one Stripe invoice that the app creates and charges itself
+(`docs/CONFIGURATION.md`, "Reload by hand"). What an operator should know
+about it in the Dashboard:
+
+- **What counts as paid.** The budget is credited when Stripe reports the
+  invoice as `paid`, whoever paid it. That includes an invoice you mark as
+  paid by hand in the Dashboard: do that only when the money arrived another
+  way. The credit is the invoice total excluding tax, at most the amount of
+  the reload.
+- **A payment that arrives after a reload was given up is credited.** The
+  app gives a reload up when Stripe does not answer, and takes the invoice
+  back. An invoice that was paid by then cannot be taken back: the
+  customer's balance paid it, or the person paid it on its page. When Stripe
+  reports that invoice as `paid`, the credit goes to the reload it was made
+  for, once. A reload the person started in the meantime is a reload of its
+  own, with its own payment and its own credit. Nothing has to be refunded
+  by hand.
+- **No discount.** The invoice does not inherit a coupon of the customer.
+  The person pays the amount the dialog shows.
+- **A refund or a dispute does not take the credit back.** When you refund a
+  reload invoice, or a customer wins a dispute over one, the credit stays on
+  the account. Take it back yourself with
+  `php bin/console app:billing:usage-adjust --user=ID --eur=X --reason=TEXT --operator=NAME`
+  (a positive amount lowers what is left of the budget).
+- **Voiding an open reload invoice** in the Dashboard ends that reload
+  without credit, and the person can start a new one.
+- **Stripe Tax.** With `STRIPE_AUTOMATIC_TAX=true`, a customer without an
+  address cannot be invoiced. The reload ends without a charge and the
+  dialog sends the person to the customer portal to enter a billing address.
+  Allow customers to update their billing address in the portal settings.
+
 ## Upgrading to the seats
 
 The release that brings the seats EDU, CORE, and PRO changes what a level code
@@ -205,6 +248,13 @@ means. If your installation has paying users, read this before you update.
   0. The seeder now inserts a row that is missing and never changes one that
   exists.
 - **A top-up no longer limits a plan without a limit** (see above).
+- **Seats reload instead of topping up.** When the budget of an account on
+  EDU, CORE or PRO is used up, the dialog offers "Reload" with the account's
+  reload amount where it offered the top-up. The click creates one Stripe
+  invoice and pays it with the card of the subscription
+  (`docs/CONFIGURATION.md`, "Reload by hand"). Add `invoice.paid`,
+  `invoice.payment_action_required` and `invoice.voided` to your webhook
+  endpoint. Every other level keeps the top-up.
 - **An integration that creates accounts with the level `PRO`** creates them
   on the PRO seat from this release on. Send `LPRO` to give what `PRO` gave
   before.

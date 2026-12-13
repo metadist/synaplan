@@ -105,7 +105,7 @@ final class UnlimitedBudgetTest extends TestCase
         self::assertSame('2500.00', $over['included_budget']);
         self::assertSame('0.00', $over['credit_balance']);
         self::assertSame('0.00', $over['remaining']);
-        self::assertSame(['amount_eur' => 10, 'auto' => false, 'state' => 'none'], $over['reload'], 'no payer: nothing reloads by itself');
+        self::assertSame(['amount_eur' => null, 'auto' => false, 'state' => 'none'], $over['reload'], 'no payer and no reload amount: nothing reloads by itself');
     }
 
     public function testAnAccountWithoutAPayerDoesNotReloadEvenWhenItsStoredSettingSaysSo(): void

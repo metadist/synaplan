@@ -31,7 +31,8 @@ final readonly class ReloadSettings
     /**
      * The person's reload as it applies now. The amount is the one they
      * chose, moved into the operator's limits, or the default of their
-     * level until they choose. `auto` is true only when all of this holds:
+     * level until they choose. A level without a default has no amount
+     * until then. `auto` is true only when all of this holds:
      * they switched it on, their consent counts ({@see consentCounts()}),
      * and the amount they chose is not under the minimum.
      */

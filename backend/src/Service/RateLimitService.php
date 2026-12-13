@@ -488,7 +488,7 @@ final class RateLimitService implements ResetInterface
      * {@see CostBudgetCalculator::status()}; this method adds the markup the
      * operator set.
      *
-     * @return array{allowed: bool, used_cost: string, raw_cost: string, markup_percent: float, base_budget: string, topups: string, budget: string, remaining: string, percent: float, period_start: int, period_end: int, included_budget: string, credit_balance: string, reload: array{amount_eur: int, auto: bool, state: string}|null}
+     * @return array{allowed: bool, used_cost: string, raw_cost: string, markup_percent: float, base_budget: string, topups: string, budget: string, remaining: string, percent: float, period_start: int, period_end: int, included_budget: string, credit_balance: string, reload: array{amount_eur: int|null, auto: bool, state: string}|null}
      */
     public function checkCostBudget(User $user): array
     {

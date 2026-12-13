@@ -91,6 +91,15 @@ final class AccountLevel
     public const SELLABLE = ['EDU', 'CORE', 'PRO', 'TEAM', 'BUSINESS'];
 
     /**
+     * The seats: the plans one person buys for themselves. An account on
+     * one of them reloads its usage budget where the other levels buy a
+     * top-up ({@see \App\Service\Billing\Reload\ReloadOverview}).
+     *
+     * @var list<string>
+     */
+    public const SEATS = ['EDU', 'CORE', 'PRO'];
+
+    /**
      * What a new sign-up code may promise: NEW and the levels that are
      * sold. A code written before the seats may still hold Legacy Pro, and
      * it is honoured.
@@ -175,6 +184,11 @@ final class AccountLevel
     public static function isSellable(string $level): bool
     {
         return in_array(strtoupper($level), self::SELLABLE, true);
+    }
+
+    public static function isSeat(string $level): bool
+    {
+        return in_array(strtoupper($level), self::SEATS, true);
     }
 
     /**

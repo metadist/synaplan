@@ -409,7 +409,9 @@ class UserRepository extends ServiceEntityRepository
     /**
      * One key of the account's BPAYMENTDETAILS as the database holds it now,
      * with the row locked until the transaction around this call ends. Null
-     * when the key is not stored.
+     * when the key is not stored. A write of the whole column that follows
+     * in the same transaction can so carry the stored value of a key it did
+     * not mean to change ({@see \App\Service\Billing\Reload\ReloadChoiceGuard}).
      */
     public function lockedPaymentDetail(int $userId, string $key): mixed
     {
