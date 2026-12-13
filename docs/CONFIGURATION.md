@@ -1153,10 +1153,13 @@ a click) is their own data. It is stored with the account through
 `PUT /api/v1/subscription/reload` and has no variable. Only the signed-in
 person can call that route; an API key is refused. Switching the automatic
 reload on is the person's consent. It counts for the Stripe subscription it
-was given under, while that subscription runs, and for the amount they
-chose: an amount above `RELOAD_MAX_EUR` is charged as the maximum, and an
-amount below a raised `RELOAD_MIN_EUR` is not charged without a click until
-the person chooses again.
+was given under, while that subscription runs and its payment is settled and
+did not fail, and for the amount they chose: an amount above
+`RELOAD_MAX_EUR` is charged as the maximum, and an amount below a raised
+`RELOAD_MIN_EUR` is not charged without a click until the person chooses
+again. An account that a partner or an app store bills has no reload
+settings. A field sent with the value `null` is refused, not read as left
+out.
 
 **Adjusting one account.** Support moves what an account is charged in its
 running billing month with
