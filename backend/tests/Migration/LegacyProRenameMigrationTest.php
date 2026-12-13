@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Migration;
 
+use App\Repository\UserRepository;
 use App\Seed\RateLimitConfigSeeder;
 use App\Seed\SubscriptionPlanSeeder;
 use Doctrine\DBAL\Connection;
@@ -38,6 +39,10 @@ final class LegacyProRenameMigrationTest extends KernelTestCase
 
     /** The limit groups that start from the limits of Pro. */
     private const NEW_GROUPS = ['RATELIMITS_LPRO', 'RATELIMITS_EDU', 'RATELIMITS_CORE'];
+
+    /** The ids the next Stripe event and the next store notification look the Pro subscribers up by. */
+    private const STRIPE_CUSTOMER = 'cus_test_legacy_pro_rename';
+    private const STORE_PURCHASE = 'tx_test_legacy_pro_rename';
 
     private Connection $connection;
 
@@ -96,6 +101,20 @@ final class LegacyProRenameMigrationTest extends KernelTestCase
         self::assertSame('LPRO', $this->paymentDetails($this->storeUser)['subscription']['plan']);
         self::assertSame([], $this->paymentDetails($this->codeUser), 'An account without a subscription record keeps none');
         self::assertSame('TEAM', $this->paymentDetails($this->teamUser)['subscription']['plan']);
+    }
+
+    /**
+     * The lookups search the text of the column for the compact
+     * `"key":"value"` the entity manager writes, so the rename leaves the
+     * record in that form.
+     */
+    public function testAMigratedSubscriberIsStillFoundByItsStripeCustomerAndItsStorePurchase(): void
+    {
+        $this->runMigration();
+
+        $users = self::getContainer()->get(UserRepository::class);
+        self::assertSame($this->stripeUser, $users->findByStripeCustomerId(self::STRIPE_CUSTOMER)?->getId(), 'the next Stripe event must find the account');
+        self::assertSame($this->storeUser, $users->findByIapPurchaseId(self::STORE_PURCHASE)?->getId(), 'the next store notification must find the account');
     }
 
     public function testAnUnusedProCodeKeepsItsPromise(): void
@@ -343,11 +362,11 @@ final class LegacyProRenameMigrationTest extends KernelTestCase
         $this->insertPlan('Business', 'BUSINESS', '99.95', '999.50', '2500.00', '30000.00', 0);
 
         $this->stripeUser = $this->insertUser('PRO', [
-            'stripe_customer_id' => 'cus_test_legacy',
+            'stripe_customer_id' => self::STRIPE_CUSTOMER,
             'subscription' => ['source' => 'stripe', 'plan' => 'PRO', 'status' => 'active', 'stripe_subscription_id' => 'sub_test_legacy', 'settled' => true],
         ]);
         $this->insertGrant($this->stripeUser, 'stripe', 'PRO', 'sub_test_legacy');
-        $this->storeUser = $this->insertUser('PRO', ['subscription' => ['source' => 'apple', 'plan' => 'PRO', 'status' => 'active', 'product_id' => 'app.test.pro']]);
+        $this->storeUser = $this->insertUser('PRO', ['subscription' => ['source' => 'apple', 'plan' => 'PRO', 'status' => 'active', 'product_id' => 'app.test.pro', 'original_transaction_id' => self::STORE_PURCHASE]]);
         $this->insertGrant($this->storeUser, 'iap', 'PRO', null);
         $this->codeUser = $this->insertUser('PRO', []);
         $this->insertGrant($this->codeUser, 'code', 'PRO', null);
