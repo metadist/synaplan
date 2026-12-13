@@ -1146,8 +1146,9 @@ variables after you edit them.
 
 **Price slots.** Each paid level has one slot, `STRIPE_PRICE_<LEVEL>`. A
 level is offered when its slot holds a price id; a slot that is empty, or
-still holds the placeholder of an env template, sells nothing. A payment is
-mapped back to its level by the same slots, on every webhook, every renewal
+still holds the placeholder of an env template (`price_xxx`, or
+`price_<level>` with or without `_monthly`, of any level), sells nothing. A
+payment is mapped back to its level by the same slots, on every webhook, every renewal
 and every sync. The same price id in two slots is a configuration error: the
 billing module reports itself unhealthy and names both variables, and no
 plan is offered until the slots are fixed. There is no stored setting behind

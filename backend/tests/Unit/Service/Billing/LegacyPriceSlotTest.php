@@ -49,6 +49,16 @@ final class LegacyPriceSlotTest extends TestCase
         self::assertTrue($this->slot(['LPRO' => 'price_xxx'] + self::UNCHANGED, paidFor: true)->isMissing());
     }
 
+    /** An operator who moves the value of the PRO slot may move the placeholder of an older template. */
+    public function testThePlaceholderOfAnotherSlotLeavesTheSlotEmptyToo(): void
+    {
+        foreach (['price_pro_monthly', 'price_pro', 'price_team_monthly'] as $copied) {
+            self::assertTrue($this->slot(['LPRO' => $copied] + self::UNCHANGED, paidFor: true)->isMissing(), $copied);
+            self::assertNull(new StripePriceMap(['LPRO' => $copied])->priceOf('LPRO'), $copied);
+        }
+        self::assertSame([], new StripePriceMap(['TEAM' => 'price_edu_monthly', 'BUSINESS' => 'price_core'])->all(), 'no slot sells a placeholder');
+    }
+
     public function testOnlyProIsKeptFromSale(): void
     {
         $slot = $this->slot(self::UNCHANGED, paidFor: true);
