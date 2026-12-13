@@ -32,7 +32,7 @@ final class LedgerWritesOnAClusterTest extends TestCase
     {
         $periods = new CreditPeriodRepository($this->registryWhoseWriteFailsWith(DeadlockException::class, CreditPeriod::class));
 
-        self::assertFalse($periods->close(7, 1_796_083_200, 1_798_761_599, '7.500000', '4.500000'));
+        self::assertFalse($periods->close(7, 1_796_083_200, '7.500000', '4.500000'));
         self::assertFalse($periods->addClosed(7, 1_796_083_200, 1_798_761_599, '3.00', '7.500000', '4.500000', 1_799_000_000));
         self::assertFalse($periods->open(7, 1_796_083_200, 1_798_761_599, '3.00', 1_799_000_000));
     }
@@ -76,7 +76,7 @@ final class LedgerWritesOnAClusterTest extends TestCase
         yield 'keeping its budget' => [static function (CreditPeriodRepository $periods): void {
             $periods->follow(7, 1_796_083_200, '50.00');
         }];
-        yield 'closing it' => [static fn (CreditPeriodRepository $periods): bool => $periods->close(7, 1_796_083_200, 1_798_761_599, '7.500000', '4.500000')];
+        yield 'closing it' => [static fn (CreditPeriodRepository $periods): bool => $periods->close(7, 1_796_083_200, '7.500000', '4.500000')];
         yield 'closing a month without a row' => [static fn (CreditPeriodRepository $periods): bool => $periods->addClosed(7, 1_796_083_200, 1_798_761_599, '3.00', '7.500000', '4.500000', 1_799_000_000)];
     }
 

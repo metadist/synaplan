@@ -1176,10 +1176,16 @@ when the slot is filled.
 their plan includes. The credit is the amount excluding tax, and it does not
 end with the billing month: a month takes from it only what its usage went
 over the budget that month included. A plan change at the turn of the month
-does not change what the ended month used. The seven `RELOAD` settings above
-are the operator's limits. A plan with an included budget of 0 has no limit
-and no reload, whatever was topped up or reloaded. These settings have no
-admin page: set them by variable or as a stored `BILLING` setting.
+does not change what the ended month used. A usage row stored after its
+month was closed is not counted by that close. The window is the time
+between stamping one usage row and storing it, at the moment a month ends,
+so at most the cost of the requests in flight then. When the close of a
+month is lost, that budget read counts no credit and logs a warning with
+the account id; the next read closes the month. The seven `RELOAD`
+settings above are the operator's limits. A plan with an included budget of
+0 has no limit and no reload, whatever was topped up or reloaded. These
+settings have no admin page: set them by variable or as a stored `BILLING`
+setting.
 
 What a person chooses (the amount, and whether the budget may reload without
 a click) is their own data. It is stored with the account through
