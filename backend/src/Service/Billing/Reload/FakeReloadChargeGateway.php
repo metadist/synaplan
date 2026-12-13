@@ -41,6 +41,9 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     public const CARD_NEEDS_THE_PERSON = 'confirm';
     public const NO_METHOD = 'nomethod';
 
+    /** A card whose payment the provider accepts and settles later: the invoice stays open. Set with {@see useCard()} only. */
+    public const CARD_PROCESSING = 'processing';
+
     public const METHOD_ID = 'pm_fake_card';
 
     /** What a draft becomes when it is taken back: Stripe deletes it and knows it no more. */
@@ -147,9 +150,10 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
     }
 
     /**
-     * Charges the card of the invoice's customer: it pays, is declined, or
-     * its bank asks the person. Only an open invoice is charged, and a key
-     * that was sent before gets the answer it got then.
+     * Charges the card of the invoice's customer: it pays, is declined, its
+     * bank asks the person, or the payment is accepted and settles later.
+     * Only an open invoice is charged, and a key that was sent before gets
+     * the answer it got then.
      */
     public function pay(string $invoiceId, array $params, string $idempotencyKey): ReloadPayment
     {
@@ -312,6 +316,9 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         }
         if (self::CARD_NEEDS_THE_PERSON === $card) {
             return ReloadPayment::needsThePerson();
+        }
+        if (self::CARD_PROCESSING === $card) {
+            return ReloadPayment::accepted($this->read($invoiceId));
         }
         if ($this->invoices[$invoiceId]['rebuilt']) {
             throw new ReloadGatewayUnavailable('The fake provider does not know the amount of an invoice another process created.', ReloadGatewayUnavailable::REFUSED);

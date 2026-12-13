@@ -292,6 +292,11 @@ final readonly class ReloadCharger
             $this->reloads->markActionRequired($reloadId, $invoice->hostedUrl, $this->time());
         } elseif (ReloadPayment::DECLINED === $payment->kind) {
             $this->reloads->markFailed($reloadId, (string) $payment->errorCode, $this->time());
+        } elseif (ReloadPayment::PROCESSING === $payment->kind) {
+            // Accepted and not settled yet. A retry of a reload that failed or waited for the
+            // person is pending again, so Stripe's event about this payment moves it, and the
+            // next attempt does not get the answer of this one.
+            $this->reloads->markProcessing($reloadId, $this->time());
         }
 
         return $this->outcome($reloadId, $amount);

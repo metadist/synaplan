@@ -129,9 +129,11 @@ final class Version20261211150000 extends AbstractMigration
     private function renameProToLegacyPro(): void
     {
         $this->addSql("UPDATE BUSER SET BUSERLEVEL = 'LPRO' WHERE BUSERLEVEL = 'PRO'");
+        // JSON_SET writes a space after every colon. The lookups by Stripe customer and by store
+        // purchase search the compact text the entity manager writes, so the record stays compact.
         $this->addSql(
             "UPDATE BUSER
-             SET BPAYMENTDETAILS = JSON_SET(BPAYMENTDETAILS, '$.subscription.plan', 'LPRO')
+             SET BPAYMENTDETAILS = JSON_COMPACT(JSON_SET(BPAYMENTDETAILS, '$.subscription.plan', 'LPRO'))
              WHERE CASE WHEN JSON_VALID(BPAYMENTDETAILS) THEN JSON_VALUE(BPAYMENTDETAILS, '$.subscription.plan') END = 'PRO'",
         );
         $this->addSql("UPDATE BUSER_LEVEL_GRANTS SET BLEVEL = 'LPRO' WHERE BLEVEL = 'PRO'");
