@@ -50,6 +50,14 @@
       <Icon v-if="busy" icon="heroicons:arrow-path" class="w-5 h-5 animate-spin" />
       {{ buttonLabel }}
     </button>
+    <!-- The amount on the button is usage: where the install adds tax, it comes on top. -->
+    <p
+      v-if="amountOnButton !== null"
+      class="text-sm txt-secondary text-center"
+      data-testid="reload-tax-line"
+    >
+      {{ $t('limitReached.reload.taxLine', { amount: amountOnButton }) }}
+    </p>
 
     <p
       v-if="error"
@@ -104,6 +112,10 @@
  *
  * An administrator who acts as the person is refused every charge
  * (`IMPERSONATION`): only the person can agree to pay. The dialog says so.
+ *
+ * The amount on the button is usage. Where the install adds tax, the card
+ * is charged more, so the line under the button says "plus VAT where it
+ * applies".
  */
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -160,6 +172,16 @@ const buttonLabel = computed(() => {
     default:
       return t('limitReached.reload.button', { amount: settings.value?.amount_eur })
   }
+})
+
+/**
+ * The amount the button names, or null when it names none. The line under
+ * the button says that it is usage: the server does not tell whether tax
+ * comes on top on this install, so the line is shown whenever an amount is.
+ */
+const amountOnButton = computed<number | null>(() => {
+  if (state.value === 'none') return settings.value?.amount_eur ?? null
+  return state.value === 'failed' ? openAmount.value : null
 })
 
 /**

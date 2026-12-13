@@ -48,6 +48,7 @@
     },
     "reload": {
       "button": "Recharger {amount} €",
+      "taxLine": "{amount} € d'utilisation, plus la TVA le cas échéant.",
       "sentence": "Vous payez une seule fois. Le montant hors taxes s'ajoute à votre budget d'utilisation et y reste jusqu'à ce que vous l'ayez utilisé.",
       "done": "{amount} ajoutés à votre budget d'utilisation.",
       "failed": "Nous n'avons pas pu débiter votre carte.",

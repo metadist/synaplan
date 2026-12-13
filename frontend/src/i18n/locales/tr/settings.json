@@ -383,6 +383,7 @@
     },
     "reload": {
       "button": "€{amount} yükle",
+      "taxLine": "€{amount} kullanım, geçerli olduğunda KDV eklenir.",
       "sentence": "Bir kez ödersin. Vergisiz tutar kullanım bütçene eklenir ve sen kullanana kadar orada kalır.",
       "done": "{amount} kullanım bütçene eklendi.",
       "failed": "Kartından ödeme alamadık.",

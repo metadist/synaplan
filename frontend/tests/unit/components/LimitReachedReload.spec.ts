@@ -98,6 +98,24 @@ describe('LimitReachedReload', () => {
     expect(wrapper.find('[data-testid="reload-failed"]').exists()).toBe(false)
   })
 
+  it('says under the button that its amount is usage, plus VAT where it applies', async () => {
+    const offer = await mountOffer()
+    expect(offer.get('[data-testid="reload-tax-line"]').text()).toBe(
+      '€10 of usage, plus VAT where it applies.'
+    )
+
+    api.getReload.mockResolvedValue(open('failed', 30, { amount_eur: 10 }))
+    const retry = await mountOffer()
+    expect(retry.get('[data-testid="reload-tax-line"]').text()).toBe(
+      '€30 of usage, plus VAT where it applies.'
+    )
+
+    // A button that names no amount needs no line.
+    api.getReload.mockResolvedValue(open('pending'))
+    const pending = await mountOffer()
+    expect(pending.find('[data-testid="reload-tax-line"]').exists()).toBe(false)
+  })
+
   it('shows nothing and leaves the top-up to the dialog on the other levels', async () => {
     api.getReload.mockResolvedValue(settings({ replaces_topup: false }))
 

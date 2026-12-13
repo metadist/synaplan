@@ -48,6 +48,7 @@
     },
     "reload": {
       "button": "Reload €{amount}",
+      "taxLine": "€{amount} of usage, plus VAT where it applies.",
       "sentence": "You pay once. The amount excluding tax is added to your usage budget and stays there until you have used it.",
       "done": "{amount} added to your usage budget.",
       "failed": "We could not charge your card.",
