@@ -282,6 +282,26 @@ final class CreditLedgerTest extends KernelTestCase
         self::assertSame('5.50', $next['credit_balance']);
     }
 
+    public function testAMonthAboveWhatTheLedgerStoresTakesAllItsCredit(): void
+    {
+        $this->plans['PRO'] = '1000000.00';
+        $this->payReload('10.00', 'in_test_ledger_22');
+        // 800,008.00 raw is 1,000,010.00 charged with the markup.
+        $this->rawCost['2026-12-01'] = 800_008.00;
+        $this->budget();
+
+        $this->clock->modify(self::JANUARY_15);
+        $january = $this->budget();
+
+        self::assertSame('10.000000', $this->closedRows()[0]['BCREDIT_USED'], 'a charge cut to what the row holds would stay under the budget and take nothing');
+        self::assertSame('999999.999999', $this->closedRows()[0]['BCHARGED'], 'the row keeps the largest figure it holds');
+        self::assertSame('0.00', $january['credit_balance']);
+        self::assertSame(
+            [['warning', self::USER]],
+            array_map(static fn (array $record): array => [$record['level'], $record['context']['user_id'] ?? null], $this->logRecords),
+        );
+    }
+
     public function testCreditPaidAfterAMonthEndedIsNotSpentOnThatMonth(): void
     {
         $this->payReload('10.00', 'in_test_ledger_7');

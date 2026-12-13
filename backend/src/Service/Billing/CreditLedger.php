@@ -50,6 +50,11 @@ use Psr\Log\LoggerInterface;
  * warning with the account id and answers no credit, and the next read
  * tries the close again.
  *
+ * A month whose charged usage or included budget is above what a row of
+ * BUSER_CREDIT_PERIODS stores counts all the credit it could take as used,
+ * and logs a warning: its figures would be cut, and a cut figure could take
+ * less credit than the month used.
+ *
  * A usage row stored after its month was closed is not counted by that
  * close. The window is the time between stamping one usage row and storing
  * it, at the moment a month ends, so at most the cost of the requests in
@@ -197,7 +202,6 @@ final readonly class CreditLedger
     {
         $userId = (int) $user->getId();
         $charged = MicroEuro::fromFloat($this->useLog->getTotalCostByUser($userId, $start, $end) * (1.0 + $markupPercent / 100.0));
-        $charged = max(-self::LARGEST_STORED, min(self::LARGEST_STORED, $charged));
         $includedBudget = MicroEuro::fromDecimal($included);
 
         $creditUsed = 0;
@@ -206,16 +210,28 @@ final readonly class CreditLedger
         // month takes no more credit than was paid for by its end.
         if ($includedBudget > 0) {
             $heldThen = max(0, MicroEuro::fromDecimal($this->reloads->paidUntil($userId, $end)) - $usedBefore);
-            $topups = MicroEuro::fromFloat($this->topups->sumForUserInPeriod($userId, $start, $end));
-            $creditUsed = min($heldThen, max(0, $charged - $includedBudget - $topups));
+            if ($charged > self::LARGEST_STORED || $includedBudget > self::LARGEST_STORED) {
+                // A figure the ledger cannot store is not worked out on a cut
+                // copy: the month takes all the credit it could.
+                $this->logger->warning('A billing month of the reload credit is above what the ledger stores; it counts all credit as used.', [
+                    'user_id' => $userId,
+                    'period_start' => $start,
+                ]);
+                $creditUsed = $heldThen;
+            } else {
+                $topups = MicroEuro::fromFloat($this->topups->sumForUserInPeriod($userId, $start, $end));
+                $creditUsed = min($heldThen, max(0, $charged - $includedBudget - $topups));
+            }
         }
 
+        // The row keeps what was charged up to the largest figure its column holds.
+        $chargedStored = MicroEuro::toDecimal(max(-self::LARGEST_STORED, min(self::LARGEST_STORED, $charged)));
         // A month that was read while it ran has its row; one that was not gets it now.
         if (null === $kept) {
-            $this->periods->addClosed($userId, $start, $end, $included, MicroEuro::toDecimal($charged), MicroEuro::toDecimal($creditUsed), $now);
+            $this->periods->addClosed($userId, $start, $end, $included, $chargedStored, MicroEuro::toDecimal($creditUsed), $now);
 
             return;
         }
-        $this->periods->close($userId, $start, MicroEuro::toDecimal($charged), MicroEuro::toDecimal($creditUsed));
+        $this->periods->close($userId, $start, $chargedStored, MicroEuro::toDecimal($creditUsed));
     }
 }
