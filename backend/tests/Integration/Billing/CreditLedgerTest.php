@@ -20,6 +20,7 @@ use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\CreditLedger;
 use App\Service\Billing\Reload\ReloadLimits;
 use App\Service\Billing\Reload\ReloadSettings;
+use App\Service\Billing\StripeEntitlement;
 use App\Service\Iam\LevelGrantService;
 use Doctrine\DBAL\Connection;
 use Doctrine\Persistence\ManagerRegistry;
@@ -568,6 +569,31 @@ final class CreditLedgerTest extends KernelTestCase
         self::assertSame('5.50', $status['credit_balance']);
         self::assertSame('8.50', $status['remaining']);
         self::assertTrue($status['allowed']);
+    }
+
+    public function testAMonthWithoutARowAfterTheFirstStartOfARenewedSubscriptionHasThePlanBudget(): void
+    {
+        $this->plans = ['NEW' => '1.00', 'PRO' => '3.00'];
+        $this->clock->modify('2026-10-10 12:00:00 UTC');
+        $this->payReload('10.00', 'in_test_ledger_23');
+        $this->rawCost = ['2026-10-05' => 2.40, '2026-11-05' => 2.40];
+
+        // Nobody read the budget for two months, and the subscription was renewed twice meanwhile.
+        $renewed = $this->account(['subscription' => [
+            'source' => 'stripe',
+            'stripe_subscription_id' => 'sub_test_renewed_twice',
+            'status' => 'active',
+            'plan' => 'PRO',
+            'subscription_start' => strtotime('2026-12-05 08:00:00 UTC'),
+            StripeEntitlement::FIRST_START_KEY => strtotime('2026-10-05 08:00:00 UTC'),
+        ]]);
+        $this->clock->modify('2026-12-10 12:00:00 UTC');
+        $status = $this->budget(user: $renewed);
+
+        self::assertSame(['2026-10-05' => '2026-11-04', '2026-11-05' => '2026-12-04'], $this->spans($this->closedRows()));
+        self::assertSame(['3.00', '3.00'], array_column($this->closedRows(), 'BINCLUDED'), 'both months ran on the subscription');
+        self::assertSame(['0.000000', '0.000000'], array_column($this->closedRows(), 'BCREDIT_USED'));
+        self::assertSame('10.00', $status['credit_balance']);
     }
 
     public function testAnAccountThatNeverPaidAReloadWritesNoRows(): void

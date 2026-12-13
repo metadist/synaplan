@@ -35,6 +35,13 @@ final readonly class StripeEntitlement
 {
     public const LEVEL_FREE = AccountLevel::FREE;
 
+    /**
+     * The key of the subscription record that keeps when the subscription
+     * first began. `subscription_start` is the start of the running period
+     * and moves forward with every renewal; this one does not.
+     */
+    public const FIRST_START_KEY = 'subscription_first_start';
+
     public function __construct(
         private SignupAnomalyAlert $anomalyAlert,
         private LoggerInterface $logger,
@@ -253,12 +260,15 @@ final readonly class StripeEntitlement
         $write($user, static function (mixed $previous) use ($subscription, $firstItem, $level, $settled): array {
             $previous = is_array($previous) ? $previous : [];
             $sameSubscription = ($previous['stripe_subscription_id'] ?? null) === ($subscription->id ?? null);
+            $kept = $sameSubscription ? $previous : [];
+            $periodStart = $firstItem instanceof StripeObject ? ($firstItem['current_period_start'] ?? null) : null;
 
-            return array_merge($sameSubscription ? $previous : [], [
+            return array_merge($kept, [
                 'source' => BillingService::SOURCE_STRIPE,
                 'stripe_subscription_id' => $subscription->id,
                 'status' => $subscription->status ?? null,
-                'subscription_start' => $firstItem instanceof StripeObject ? ($firstItem['current_period_start'] ?? null) : null,
+                'subscription_start' => $periodStart,
+                self::FIRST_START_KEY => self::firstStart($subscription, $kept, $periodStart),
                 'subscription_end' => $firstItem instanceof StripeObject ? ($firstItem['current_period_end'] ?? null) : null,
                 'plan' => $level,
                 'settled' => $settled,
@@ -301,6 +311,28 @@ final readonly class StripeEntitlement
         $this->anomalyAlert->paidTierGranted($user, $level);
 
         return true;
+    }
+
+    /**
+     * When the subscription first began (Unix seconds): Stripe's
+     * `start_date`, else the earliest start the record of this subscription
+     * has kept, else the start of its running period. A renewal moves only
+     * the period start, so this stays where it is.
+     *
+     * @param array<string, mixed> $kept the stored record of the same subscription; empty for another one
+     */
+    private static function firstStart(StripeObject $subscription, array $kept, mixed $periodStart): ?int
+    {
+        $startDate = $subscription['start_date'] ?? null;
+        if (is_numeric($startDate)) {
+            return (int) $startDate;
+        }
+        $known = array_map(intval(...), array_filter(
+            [$kept[self::FIRST_START_KEY] ?? null, $kept['subscription_start'] ?? null, $periodStart],
+            is_numeric(...),
+        ));
+
+        return [] === $known ? null : min($known);
     }
 
     /**

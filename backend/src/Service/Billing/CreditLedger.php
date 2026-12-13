@@ -178,14 +178,17 @@ final readonly class CreditLedger
      * The included budget an ended month without a row is closed with: the
      * one of today, or, when the month ended before the account's
      * subscription began, the one of the level the account has without that
-     * subscription. A level without a plan row has none.
+     * subscription. A level without a plan row has none. The subscription
+     * began at its first start, which a renewal does not move; a record
+     * written before that was kept has only the start of its running period.
      *
      * @param string $includedToday the included budget of the account's plan today, in euros
      */
     private function includedOfAMonthWithoutRow(User $user, int $end, string $includedToday): string
     {
-        $subscriptionStart = $user->getSubscriptionData()['subscription_start'] ?? null;
-        if (!is_numeric($subscriptionStart) || $end >= (int) $subscriptionStart) {
+        $subscription = $user->getSubscriptionData();
+        $began = $subscription[StripeEntitlement::FIRST_START_KEY] ?? $subscription['subscription_start'] ?? null;
+        if (!is_numeric($began) || $end >= (int) $began) {
             return $includedToday;
         }
 
