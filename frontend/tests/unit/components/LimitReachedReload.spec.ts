@@ -98,6 +98,24 @@ describe('LimitReachedReload', () => {
     expect(wrapper.find('[data-testid="reload-failed"]').exists()).toBe(false)
   })
 
+  it('says under the button that its amount is usage, plus VAT where it applies', async () => {
+    const offer = await mountOffer()
+    expect(offer.get('[data-testid="reload-tax-line"]').text()).toBe(
+      '€10 of usage, plus VAT where it applies.'
+    )
+
+    api.getReload.mockResolvedValue(open('failed', 30, { amount_eur: 10 }))
+    const retry = await mountOffer()
+    expect(retry.get('[data-testid="reload-tax-line"]').text()).toBe(
+      '€30 of usage, plus VAT where it applies.'
+    )
+
+    // A button that names no amount needs no line.
+    api.getReload.mockResolvedValue(open('pending'))
+    const pending = await mountOffer()
+    expect(pending.find('[data-testid="reload-tax-line"]').exists()).toBe(false)
+  })
+
   it('shows nothing and leaves the top-up to the dialog on the other levels', async () => {
     api.getReload.mockResolvedValue(settings({ replaces_topup: false }))
 
@@ -324,6 +342,45 @@ describe('LimitReachedReload', () => {
     expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('Check again')
     expect(notify.success).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="btn-reload-portal"]').exists()).toBe(false)
+  })
+
+  it('keeps the offer and its error when the read after a failed charge fails too', async () => {
+    api.reloadNow.mockRejectedValue(new http.ApiError('gateway', 502, 'RELOAD_GATEWAY_UNAVAILABLE'))
+    const wrapper = await mountOffer()
+    api.getReload.mockRejectedValue(new Error('offline'))
+
+    await wrapper.get('[data-testid="btn-reload"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="reload-error"]').text()).toBe(
+      'That did not work. Please try again in a moment.'
+    )
+    expect(wrapper.get('[data-testid="btn-reload"]').text()).toBe('Reload €10')
+    expect(offered(wrapper)).toBe(true)
+  })
+
+  it('keeps an open reload with its retry and invoice page when the read after a retry fails', async () => {
+    api.getReload.mockResolvedValue(
+      open('failed', 10, { hosted_invoice_url: 'https://invoice.example.test/in_3' })
+    )
+    api.retryReload.mockRejectedValue(
+      new http.ApiError('gateway', 502, 'RELOAD_GATEWAY_UNAVAILABLE')
+    )
+    const wrapper = await mountOffer()
+    api.getReload.mockRejectedValue(new Error('offline'))
+
+    await wrapper.get('[data-testid="btn-reload-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="reload-error"]').text()).toBe(
+      'That did not work. Please try again in a moment.'
+    )
+    expect(wrapper.find('[data-testid="reload-failed"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('Try €10 again')
+    expect(wrapper.get('[data-testid="link-reload-invoice"]').attributes('href')).toBe(
+      'https://invoice.example.test/in_3'
+    )
+    expect(offered(wrapper)).toBe(true)
   })
 
   it('says that an administrator acting as the person cannot charge their reload', async () => {

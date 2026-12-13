@@ -1275,7 +1275,9 @@ when the slot is filled.
 their plan includes. The credit is the amount excluding tax, and it does not
 end with the billing month: a month takes from it only what its usage went
 over the budget that month included. A plan change at the turn of the month
-does not change what the ended month used. A usage row stored after its
+does not change what the ended month used. When the billing day moves, a
+month that was already recorded keeps its own end, and the running month
+starts after it, so no usage counts twice. A usage row stored after its
 month was closed is not counted by that close. The window is the time
 between stamping one usage row and storing it, at the moment a month ends,
 so at most the cost of the requests in flight then. When the close of a

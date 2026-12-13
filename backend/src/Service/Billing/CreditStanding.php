@@ -13,12 +13,14 @@ use App\Model\ReloadStatus;
 final readonly class CreditStanding
 {
     /**
-     * @param int               $balance the credit the account holds, in millionths of a euro ({@see MicroEuro}); never negative
-     * @param ReloadStatus|null $open    the state of the reload that is in flight; null when none is
+     * @param int               $balance     the credit the account holds, in millionths of a euro ({@see MicroEuro}); never negative
+     * @param ReloadStatus|null $open        the state of the reload that is in flight; null when none is
+     * @param int|null          $closedUntil the last second of the last billing month the ledger has closed; null when it closed none
      */
     public function __construct(
         public int $balance,
         public ?ReloadStatus $open,
+        public ?int $closedUntil = null,
     ) {
     }
 }
