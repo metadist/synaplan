@@ -76,6 +76,7 @@ describe('frontend code notes', () => {
       for (const start of [
         ["import { ref } from 'vue'", ...intro],
         ['// An intro is a doc comment.', 'export {}'],
+        ['// /** A doc comment inside a line comment is none. */', 'export {}'],
         ['/** @vitest-environment node */', 'export {}'],
         ['/* eslint-disable no-console */', 'export {}'],
         [''],
@@ -109,9 +110,14 @@ describe('frontend code notes', () => {
       expect(missingNotes(component(['const total = 1']), 'A.vue')).toEqual([
         'line 9: no intro first thing inside <script setup>',
       ])
-      expect(missingNotes('<template>\n  <p />\n</template>', 'A.vue')).toEqual([
-        'line 1: no <script setup> to hold the intro',
-      ])
+      for (const withoutSetup of [
+        '<template>\n  <p />\n</template>',
+        '<script lang="ts">/** An intro. */ export default {}</script>',
+      ]) {
+        expect(missingNotes(withoutSetup, 'A.vue')).toEqual([
+          'line 1: no <script setup> to hold the intro',
+        ])
+      }
     })
 
     it('wants a note above a function of 30 lines, on the statement or property that holds it', () => {

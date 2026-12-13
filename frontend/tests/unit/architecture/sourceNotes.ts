@@ -50,8 +50,10 @@ export function missingNotes(code: string, fileName: string): string[] {
   const missing: string[] = []
 
   // Rule 1: a doc comment before the first line of code of the module, or
-  // of the script a component keeps its intro in.
-  const home = source.blocks.find((block) => block.setup) ?? source.blocks.at(0)
+  // of the `<script setup>` of a component; its plain `<script>` does not count.
+  const home = fileName.endsWith('.vue')
+    ? source.blocks.find((block) => block.setup)
+    : source.blocks.at(0)
   if (home === undefined) {
     missing.push('line 1: no <script setup> to hold the intro')
   } else if (!hasIntro(home)) {
@@ -102,12 +104,20 @@ export function saysSomething(comment: string): boolean {
   })
 }
 
-/** Whether a doc comment that says something stands before the first line of code of the script. */
+/**
+ * Whether a doc comment that says something stands before the first line of
+ * code of the script. The comments are read by the TypeScript scanner, so a
+ * `/**` written inside a `//` line is no doc comment.
+ */
 function hasIntro(block: ScriptBlock): boolean {
-  const { source } = block
-  const firstCode = source.statements.at(0)?.getStart(source) ?? source.text.length
-  const docComments = source.text.slice(0, firstCode).match(/\/\*\*[\s\S]*?\*\//g) ?? []
-  return docComments.some(saysSomething)
+  const { text } = block.source
+  return (ts.getLeadingCommentRanges(text, 0) ?? []).some(
+    ({ kind, pos, end }) =>
+      kind === ts.SyntaxKind.MultiLineCommentTrivia &&
+      text.startsWith('/**', pos) &&
+      !text.startsWith('/**/', pos) &&
+      saysSomething(text.slice(pos, end))
+  )
 }
 
 /**
