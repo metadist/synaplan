@@ -18,6 +18,7 @@ use App\Repository\ModelRepository;
 use App\Repository\UserRepository;
 use App\Service\Digest\MessageReferenceResolver;
 use App\Service\Feedback\FeedbackExampleService;
+use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Media\MediaJob;
 use App\Service\Media\MediaJobCanceller;
 use App\Service\Media\MediaJobMessageSync;
@@ -33,6 +34,7 @@ use App\Service\Telegram\TelegramAlbumBuffer;
 use App\Service\Telegram\TelegramBotApi;
 use App\Service\Telegram\TelegramCallbackService;
 use App\Service\Telegram\TelegramChannelException;
+use App\Service\Telegram\TelegramChatModels;
 use App\Service\Telegram\TelegramConnectionService;
 use App\Service\Telegram\TelegramConversation;
 use App\Service\Telegram\TelegramCopy;
@@ -1019,9 +1021,12 @@ final class TelegramInboundServiceTest extends TestCase
         $cache = new ArrayAdapter();
         $locks = $this->locks = new LockFactory($this->chatBusyStore());
         $state = new TelegramState($cache);
+        // The account may use every model: the list of the picker is the list of the catalog.
+        $everyModel = $this->createStub(GroupPolicyService::class);
+        $everyModel->method('filterModelsByAllowList')->willReturnArgument(1);
         $callbacks = new TelegramCallbackService(
             $repository,
-            $models,
+            new TelegramChatModels($models, $everyModel),
             $conversation,
             $store,
             $state,

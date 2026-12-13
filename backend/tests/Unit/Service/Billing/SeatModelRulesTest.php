@@ -177,6 +177,8 @@ final class SeatModelRulesTest extends TestCase
     public static function startingModelsThatDoNotCount(): iterable
     {
         yield 'a level that does not exist' => ['{"GOLD":"test:some-model:chat"}'];
+        yield 'ADMIN, which starts on the default of the installation' => ['{"ADMIN":"test:some-model:chat"}'];
+        yield 'ADMIN beside a level that can be named' => ['{"CORE":"test:some-model:chat","admin":"test:some-model:chat"}'];
         yield 'a key that is no catalog key' => ['{"EDU":"some-model"}'];
         yield 'an empty key' => ['{"EDU":""}'];
         yield 'a key that is no text' => ['{"EDU":["test:some-model:chat"]}'];
@@ -192,15 +194,17 @@ final class SeatModelRulesTest extends TestCase
         );
 
         self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultChatKey('EDU'));
-        self::assertNull($rules->defaultChatKey('CORE'));
+        self::assertNull($rules->defaultChatKey('CORE'), 'the readable half of a broken map is not used either');
+        self::assertNull($rules->defaultChatKey('ADMIN'), 'no value gives an administrator a starting model of the seat rule');
     }
 
-    public function testAMapOfStartingModelsNamesAnyLevelAndAnEmptyMapNamesNone(): void
+    public function testAMapOfStartingModelsNamesAnyLevelAnAccountCanBeGivenAndAnEmptyMapNamesNone(): void
     {
-        $named = $this->seatModelRules(stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"core":" Test:Some-Model:chat "}']);
+        $named = $this->seatModelRules(stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"core":" Test:Some-Model:chat ","NEW":"test:other:chat"}']);
         $none = $this->seatModelRules(stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => '{}'], logger: $this->loggerNeverWarned());
 
         self::assertSame('test:some-model:chat', $named->defaultChatKey('CORE'));
+        self::assertSame('test:other:chat', $named->defaultChatKey('new'), 'NEW can be named, as in the class map');
         self::assertNull($named->defaultChatKey('EDU'), 'the map is the whole map');
         self::assertNull($none->defaultChatKey('EDU'));
     }

@@ -202,7 +202,8 @@ before the allowed-models list is asked. The message reads
 default an admin locked does not get around the plan, and `GET /v1/models`
 lists only what your plan includes. A `model` that names a published
 assistant (`assistant:<slug>`) runs the chat model of that assistant, so it
-answers the same `403` when your plan does not include that model.
+answers the same `403` when your plan does not include that model, and
+`GET /v1/models` does not list that assistant for you.
 
 Use `GET /v1/models` to see available model IDs. Models that pass the dual
 tool-calling gate (provider implements tool calling **and** the catalog row

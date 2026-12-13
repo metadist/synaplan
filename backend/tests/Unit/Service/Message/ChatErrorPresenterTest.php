@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Service\Message;
 use App\AI\Exception\ChatFailureClassifier;
 use App\AI\Exception\ChatFailureReason;
 use App\AI\Exception\ProviderException;
+use App\AI\Pipeline\AiCallRefusedException;
+use App\Service\Iam\Policy\NoModelInPlanException;
 use App\Service\Message\ChatErrorPresenter;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Authorization\AccessDecision;
@@ -120,6 +122,45 @@ final class ChatErrorPresenterTest extends TestCase
             }
             self::assertNotEmpty($catalog['freeapi']['recovery']['admin'] ?? null, "ai_errors.$locale freeapi.recovery.admin");
             self::assertNotEmpty($catalog['freeapi']['recovery']['user'] ?? null, "ai_errors.$locale freeapi.recovery.user");
+        }
+    }
+
+    public function testATurnStoppedBecauseThePlanHasNoUsableModelSaysSoAndOffersNoOtherModel(): void
+    {
+        $cause = new NoModelInPlanException('house-model');
+        $stopped = new AiCallRefusedException('policy', $cause->getMessage(), 'test', $cause);
+
+        $view = $this->presenter->present($stopped, 'en', false);
+
+        self::assertSame('plan.no_model', $view->userText, 'the sentence of the plan and nothing after it');
+        self::assertSame(ChatFailureReason::ModelUnavailable, $view->reason);
+        self::assertFalse($view->canRetryWithOtherModel, 'another model would be stopped the same way');
+        self::assertNull($view->adminDetail);
+        // The same call refused for another reason keeps the sentence it had.
+        self::assertSame(
+            "reason.unknown\n\nhint.retry_other_model",
+            $this->presenter->present(new AiCallRefusedException('policy', 'AI request refused by policy.', 'test'), 'en', false)->userText,
+        );
+    }
+
+    public function testTheSentenceOfThePlanReachesTheTurnThroughAResultAndUnderAnotherError(): void
+    {
+        $cause = new NoModelInPlanException('house-model');
+        $stopped = new AiCallRefusedException('policy', $cause->getMessage(), 'test', $cause);
+        $wrapped = new \RuntimeException('turn failed', 0, $stopped);
+
+        self::assertSame('plan.no_model', $this->presenter->present($wrapped, 'de', false)->userText);
+        self::assertSame('plan.no_model', $this->presenter->presentFromResult(['success' => false, 'error' => 'x', 'exception' => $wrapped], 'en')->userText);
+        self::assertStringContainsString('Provider: test', (string) $this->presenter->present($stopped, 'en', true)->adminDetail, 'an admin reads which provider it was');
+    }
+
+    public function testTheSentenceOfThePlanExistsInEveryLocaleAndSaysThatNoAnswerWasGenerated(): void
+    {
+        $noAnswer = ['en' => 'no answer was generated', 'de' => 'keine Antwort erzeugt', 'es' => 'no se generó ninguna respuesta', 'fr' => 'aucune réponse n’a été générée', 'tr' => 'yanıt oluşturulmadı'];
+        foreach ($noAnswer as $locale => $words) {
+            $catalog = Yaml::parseFile(\dirname(__DIR__, 4).'/translations/ai_errors.'.$locale.'.yaml');
+
+            self::assertStringContainsString($words, (string) ($catalog['plan']['no_model'] ?? ''), "ai_errors.$locale plan.no_model");
         }
     }
 

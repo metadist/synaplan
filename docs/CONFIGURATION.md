@@ -1131,7 +1131,7 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `CONFIG_BILLING_MODEL_CLASS_OVERRIDES` | `{"google:gemini-3.8-flash":"basic"}` | The class of single models, whatever they cost: a JSON object, catalog key (`service:providerid`, or `service:providerid:tag` for one tag) → class. A key is written the way the catalog writes it: the service, a colon, the provider id; upper and lower case are the same. The last part is read as the tag only when it is a tag of the catalog, such as `chat` or `pic2text`. A colon inside the provider id may stay or be written as a dash: `ollama:gpt-oss:120b` and `ollama:gpt-oss-120b` are the same key. `{}` means no override. JSON that does not parse is skipped. A value that parses and holds a class that does not exist, a key that is no catalog key, or a list, gives the default as a whole |
 | `CONFIG_BILLING_FRONTIER_MIN_OUT_USD` | `20` | The output price in US dollars per million tokens at or above which a chat or vision model is frontier. Text that is not a number is skipped. Zero or below gives the default. When it is not above `BASIC_MAX_OUT_USD`, both limits give their defaults |
 | `CONFIG_BILLING_BASIC_MAX_OUT_USD` | `1.0` | The output price in US dollars per million tokens at or under which a chat or vision model is basic. Text that is not a number is skipped. Zero or below gives the default. When it is not below `FRONTIER_MIN_OUT_USD`, both limits give their defaults |
-| `CONFIG_BILLING_SEAT_DEFAULT_CHAT` | `{"EDU":"groq:openai/gpt-oss-120b:chat"}` | The chat model a level starts on: a JSON object, level code → catalog key, written as in `MODEL_CLASS_OVERRIDES` (a colon inside the provider id may stay or be a dash). A level the object leaves out starts on the default of the installation; `{}` gives no level a model of its own. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, a key that is no catalog key, or a list, gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed |
+| `CONFIG_BILLING_SEAT_DEFAULT_CHAT` | `{"EDU":"groq:openai/gpt-oss-120b:chat"}` | The chat model a level starts on: a JSON object, level code → catalog key, written as in `MODEL_CLASS_OVERRIDES` (a colon inside the provider id may stay or be a dash). A level the object leaves out starts on the default of the installation; `{}` gives no level a model of its own. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, `ADMIN`, a key that is no catalog key, or a list, gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed |
 
 **How a billing setting is read.** Every setting stored in the `BILLING`
 group has a variable named `CONFIG_BILLING_<SETTING>`. The order is: the
@@ -1163,7 +1163,9 @@ to have it classified.
 With `SEAT_MODEL_RULES` on and Stripe billing on, an account reaches only
 the classes `SEAT_MODEL_CLASSES` gives its level: EDU basic, CORE basic and
 regular, every other level everything, by default. The picker, the desktop
-app and `GET /v1/models` list only those models. A chat that asks for
+app, the model buttons of the Telegram bot and `GET /v1/models` list only
+those models, and `GET /v1/models` leaves out an `assistant:<slug>` whose
+chat model the seat of the caller does not reach. A chat that asks for
 another model (a model picked earlier, a widget's model, an assistant's, a
 prompt's) answers with the default of the seat, the same way it does for a
 model outside a group's allowed-models list. An API request that names
@@ -1171,7 +1173,11 @@ another model answers `403` `model_not_in_plan`, and so does one that
 names a published assistant whose chat model the plan of the caller does
 not include. A save that names such a model answers the same `403` and
 stores nothing: a personal default, a planner or research model, the model
-of a widget's setup interview or chat summary. A model id that was stored
+of a widget's setup interview or chat summary, the model of a task prompt.
+Applying the recommended models
+(`POST /api/v1/config/models/defaults/reset`) stores them as before and
+answers with the model each capability will run on for the account, which
+is what the defaults page shows afterwards. A model id that was stored
 before the account changed its plan is not used; the step runs on the model
 the account would get without it. Picture analysis asks about the model of
 every provider it would try, and ends as a refused call when the seat
@@ -1185,12 +1191,30 @@ them gets the best model of its seat for that step. The plans answer
 `modelClasses`, and the plan page shows its model line from them; while the
 rule does not act it names none and the page shows none.
 
+An installation can hold no usable chat model in the classes of a seat: an
+EDU seat where every chat model with a provider key is regular or frontier.
+The account then has no default, and a chat call that names no model would
+run on the model the provider picks by itself. Such a call is sent only
+when the seat reaches the class of that model; a model the catalog does not
+list as a chat model counts as regular. Otherwise it ends before the
+provider: no request is sent and nothing is charged. The chat answers with
+one sentence, "No model of your plan is available on this installation
+right now", in the language of the person. A sorting, tool or summary step
+ends the way a refused model ends in that step, and the turn goes on where
+it can. One warning per request names the seat and its classes. The fix is
+a basic chat model with a provider key, or `MODEL_CLASS_OVERRIDES`.
+
 The chat model an account starts on is resolved when a model is needed, in
 this order: the model the person chose, if their seat reaches it; the model
 `SEAT_DEFAULT_CHAT` names for the level, if its provider key is set; the
 default of the installation, if the seat reaches it; the cheapest chat
 model the seat reaches. Nothing is stored for the account at sign-up, so an
-account that changes its plan gets the default of the new level at once.
+account that changes its plan gets the default of the new level at once. A
+default an admin locked comes first, in the place of the person's choice,
+and only the seat can refuse it. The default of the installation is the
+stored `DEFAULTMODEL.CHAT` setting. No variable sets it, so
+`SEAT_DEFAULT_CHAT` is how a level gets its chat model from the
+environment.
 
 With `SEAT_MODEL_RULES` off, or without Stripe billing, none of this
 applies and every level reaches every model. These six settings have no

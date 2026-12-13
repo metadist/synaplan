@@ -51,7 +51,7 @@ final readonly class ApiModelDirectory
                 'id' => AssistantAliasResolver::PREFIX.$assistant['slug'],
                 'name' => $assistant['name'],
             ],
-            $this->assistants->listAssistants($user, [AssistantAliasResolver::EVENT_API]),
+            $this->assistants->listAssistants($user, [AssistantAliasResolver::EVENT_API], true),
         );
 
         return ['models' => $models, 'assistants' => $assistants];

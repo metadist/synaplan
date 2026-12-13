@@ -97,6 +97,28 @@ final class SeatDefaultModelTest extends TestCase
         self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::FRONTIER], locked: true), 'a lock does not reach past the seat');
     }
 
+    public function testAPinnedDefaultOfTheInstallationComesFirstWhenTheSeatReachesIt(): void
+    {
+        // A pin is the one configured value: nothing of the person or of an admin stands beside it.
+        self::assertSame(self::BASIC_DEAR, $this->pick('EDU', configured: [(string) self::BASIC_DEAR], source: 'environment'), 'the operator pinned it, so it is used before the model of the level');
+        self::assertSame(self::REGULAR, $this->pick('CORE', configured: [(string) self::REGULAR], source: 'environment'));
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::BASIC_DEAR], source: 'admin'), 'a stored default of the installation still comes after the model of the level');
+    }
+
+    public function testAPinnedDefaultTheSeatDoesNotReachGivesWayToTheModelOfTheSeat(): void
+    {
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::FRONTIER], source: 'environment'), 'a pin does not reach past the seat');
+        self::assertSame(self::BASIC_CHEAP, $this->pick('EDU', configured: [(string) self::FRONTIER], source: 'environment', unusable: [self::SEAT_DEFAULT]), 'and the order goes on as without the pin');
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::BASIC_DEAR], source: 'environment', unusable: [self::BASIC_DEAR]), 'a pinned model without a usable provider is passed over too');
+    }
+
+    public function testAPinChangesNothingWhileTheRuleDoesNotAct(): void
+    {
+        self::assertNull($this->pick('EDU', configured: [(string) self::FRONTIER], source: 'environment', stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false']));
+        self::assertNull($this->pick('EDU', configured: [(string) self::FRONTIER], source: 'environment', billing: false));
+        self::assertNull($this->pick('PRO', configured: [(string) self::FRONTIER], source: 'environment'), 'a plan without a limit is left to the caller, which uses the pin as before');
+    }
+
     public function testAGroupAllowListNarrowsEveryStep(): void
     {
         self::assertSame(self::BASIC_CHEAP, $this->pick('EDU', configured: [(string) self::BASIC_DEAR], allowList: [self::BASIC_CHEAP, self::FRONTIER]), 'neither the model of the seat nor the default of the installation is on the list');

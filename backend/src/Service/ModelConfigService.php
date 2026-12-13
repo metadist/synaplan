@@ -456,9 +456,9 @@ final readonly class ModelConfigService
             return $fallback;
         }
 
-        // Nothing usable anywhere — hand back the configured binding rather than
-        // null, so an install without a single reachable provider behaves as it
-        // always did and the caller can report the model it was meant to use.
+        // Nothing usable anywhere: the first configured binding the account may use,
+        // so the caller can report the model it was meant to use. Null when it may
+        // use none; a call sent without a model then asks the seat (SeatModelHook).
         return $preferred;
     }
 

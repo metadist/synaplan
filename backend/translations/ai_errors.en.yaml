@@ -37,3 +37,6 @@ freeapi:
   recovery:
     admin: 'To keep chatting now, add your own AI provider under AI provider setup.'
     user: 'To keep chatting now, ask your administrator to add an AI provider.'
+
+plan:
+  no_model: 'No model of your plan is available on this installation right now, so no answer was generated.'

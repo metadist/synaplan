@@ -45,7 +45,6 @@ final class SeatModelTakersTest extends TestCase
     private const SEARCH_VECTOR = 'Reads the embedding model a search vector was made with; embedding has no model class.';
     private const PRICE = 'Looks up the row of a model that has answered, for its price.';
     private const TURN_ASKS = 'Carries the model a turn names; ChatModelSelector asks before the turn uses it.';
-    private const PROMPT_USE = 'Stores or checks the model of a prompt for its owner; the chat turn asks when the prompt is used.';
     private const RERANK = 'The reranking model of the installation: no account names it, and a reranking row has no model class.';
     private const VOICE = 'A live voice session runs on a row tagged voice2voice only; a voice row has no model class.';
 
@@ -101,7 +100,7 @@ final class SeatModelTakersTest extends TestCase
         'AI/Messages/MessagesModelResolver.php#row' => [1, 'ModelAllowListGuard::assertAllowed'],
         'AI/Provider/AbstractChatCompletionsCloudProvider.php#builtin' => [1, 'The model a provider reads a picture with when the call names none; AiVisionExecutor asks the seat about it before the call.'],
         'AI/Service/AiEmbeddingExecutor.php#builtin' => [4, self::EMBEDDING],
-        'AI/Service/AiFacade.php#builtin' => [3, self::REPORTS],
+        'AI/Service/AiFacade.php#builtin' => [3, 'Names the model a provider answers with when a call names none, for the reply and the usage record; SeatModelHook asks the seat about it before a chat call.'],
         'AI/Service/AiFacade.php#provider' => [3, self::SPEECH],
         'AI/Service/AiVisionExecutor.php#builtin' => [2, 'SeatVisionCall::refusal'],
         'Bundle/Section/PromptBundleSection.php#named' => [1, 'Writes the model of a prompt into an export as a catalog key; the chat turn asks when the prompt is used.'],
@@ -110,7 +109,7 @@ final class SeatModelTakersTest extends TestCase
         'Controller/AdminEmbeddingController.php#provider' => [1, self::INSTALLATION],
         'Controller/AdminSearchConfigController.php#named' => [1, self::INSTALLATION],
         'Controller/ConfigController.php#named' => [1, self::INSTALLATION],
-        'Controller/LegacyApiController.php#named' => [2, self::PROMPT_USE],
+        'Controller/LegacyApiController.php#named' => [2, 'Reads the model of a prompt from the request; PromptModelEligibilityValidator asks before it is stored.'],
         'Controller/MediaController.php#named' => [4, 'Hands the named model to MediaGenerationService, which asks MediaModelGate.'],
         'Controller/MessageController.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Controller/OpenAICompatibleController.php#named' => [2, 'OpenAiGatewayModels::ofAssistant'],
@@ -127,7 +126,7 @@ final class SeatModelTakersTest extends TestCase
         'Repository/ModelRepository.php#row' => [1, 'Defines the lookups; this call is a part of one.'],
         'Service/Admin/ModelImportService.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Agent/AgentRuntimeResolver.php#row' => [1, 'Translates the model keys of an agent into ids; ChatModelSelector asks before the turn uses one.'],
-        'Service/Agent/AssistantAliasResolver.php#row' => [1, 'Finds the chat model a published assistant names; OpenAiGatewayModels::ofAssistant() asks before a caller runs it.'],
+        'Service/Agent/AssistantAliasResolver.php#row' => [1, 'ModelAllowListGuard::assertInPlan'],
         'Service/AgentTemplate/AgentTemplateModelBinder.php#row' => [1, 'Translates between the id and the catalog key of a model for an agent template; the chat turn asks when the agent runs.'],
         'Service/AgentTemplate/AgentTemplateRequirementChecker.php#list' => [1, 'Tells whether the installation has an active model of a tag; it picks none.'],
         'Service/Api/OpenAiGatewayModels.php#row' => [1, 'ModelAllowListGuard::assertAllowed'],
@@ -177,7 +176,7 @@ final class SeatModelTakersTest extends TestCase
         'Service/Message/Routing/EmbeddingRouterService.php#provider' => [1, self::EMBEDDING],
         'Service/Message/SearchQueryGenerator.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Model/ModelDefaultsService.php#stores' => [1, 'ModelAllowListGuard::assertIdInPlan'],
-        'Service/Model/PromptModelEligibilityValidator.php#named' => [2, self::PROMPT_USE],
+        'Service/Model/PromptModelEligibilityValidator.php#named' => [2, 'ModelAllowListGuard::assertIdInPlan'],
         'Service/Model/RoutingModelsService.php#named' => [1, 'ModelAllowListGuard::assertIdInPlan'],
         'Service/Model/RoutingModelsService.php#stores' => [1, 'ModelAllowListGuard::assertIdInPlan'],
         'Service/ModelConfigService.php#list' => [2, 'GroupPolicyService::isModelAllowed'],
@@ -203,8 +202,8 @@ final class SeatModelTakersTest extends TestCase
         'Service/SmartSearch/SearchModelConfigService.php#list' => [1, self::INSTALLATION],
         'Service/Stt/SttModelResolver.php#list' => [2, 'ModelAllowListGuard::filterAllowed'],
         'Service/Stt/SttModelResolver.php#row' => [1, 'ModelAllowListGuard::assertAllowed'],
-        'Service/Telegram/TelegramCallbackService.php#list' => [1, 'Lists the chat models to pick Again from; the one picked goes to the chat turn, where ChatModelSelector asks.'],
         'Service/Telegram/TelegramCallbackService.php#named' => [2, self::TURN_ASKS],
+        'Service/Telegram/TelegramChatModels.php#list' => [1, 'GroupPolicyService::filterModelsByAllowList'],
         'Service/Tool/ChatApprovalAnswer.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Usage/AiChatUsageMeter.php#row' => [1, self::PRICE],
         'Service/Usage/AiUsageSpecBuilder.php#row' => [1, self::PRICE],
@@ -229,6 +228,7 @@ final class SeatModelTakersTest extends TestCase
         'Service/Iam/Policy/ModelAllowListGuard.php' => [2, 'The rows come from a route of the API that takes one tag, so each is asked about as what it is; assertAllowed() has asked with the capability before.'],
         'Service/Message/Handler/Media/MediaModelResolver.php' => [1, 'A media turn names a media row, which is asked about as what it is; a named chat or vision row has a class with or without the capability.'],
         'Service/Model/ModelDefaultsService.php' => [1, 'assertSeatReaches() asks with the capability before this line.'],
+        'Service/Model/PromptModelEligibilityValidator.php' => [1, 'A task prompt names a chat row or a media row, each asked about as what it is; the chat turn asks with the capability when the prompt is used.'],
         'Service/Model/RoutingModelsService.php' => [1, 'assertSeatReaches() asks with the slot before this line, and only a chat row gets this far.'],
         'Service/Research/Run/ConfigResearchModelLookup.php' => [1, 'Only a chat row gets this far, and a chat row has a class with or without the capability.'],
     ];

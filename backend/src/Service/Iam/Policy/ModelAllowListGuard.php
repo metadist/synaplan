@@ -86,6 +86,16 @@ final readonly class ModelAllowListGuard
         }
     }
 
+    /**
+     * Whether the seat rule limits this account to some classes. A list
+     * that names models by another id asks this first, so an account
+     * without a limit costs no lookup per entry.
+     */
+    public function limitsAccount(int $userId): bool
+    {
+        return null !== $this->seatModels?->limitedSeatOf($userId);
+    }
+
     public function isAllowed(int $userId, int $modelId, ?string $capability = null): bool
     {
         if ($this->policy->isModelAllowed($userId, $modelId)) {

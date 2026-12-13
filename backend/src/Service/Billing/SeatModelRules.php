@@ -315,9 +315,11 @@ final class SeatModelRules implements ResetInterface
     /**
      * The decoded map of starting chat models with upper-case level codes
      * and catalog keys in their normal form ({@see normalKey()}), or null
-     * when it is a list, names a level that does not exist, or holds
-     * anything but a catalog key. An empty map is a value: no level has a
-     * starting model of its own.
+     * when it is a list, names a level no account can be given, or holds
+     * anything but a catalog key. ADMIN is not a level this map can name,
+     * as in {@see classMap()}: an administrator starts on the default of
+     * the installation. An empty map is a value: no level has a starting
+     * model of its own.
      *
      * @param array<array-key, mixed> $decoded
      *
@@ -327,7 +329,7 @@ final class SeatModelRules implements ResetInterface
     {
         $map = [];
         foreach ($decoded as $level => $key) {
-            if (!is_string($level) || !AccountLevel::known($level) || !is_string($key) || !self::isCatalogKey($key)) {
+            if (!is_string($level) || !in_array(strtoupper($level), AccountLevel::ASSIGNABLE, true) || !is_string($key) || !self::isCatalogKey($key)) {
                 return null;
             }
             $map[strtoupper($level)] = self::normalKey($key);

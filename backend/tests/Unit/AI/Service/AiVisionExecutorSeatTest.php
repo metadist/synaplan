@@ -125,6 +125,38 @@ final class AiVisionExecutorSeatTest extends TestCase
         $executor->analyzeImage('photo.png', 'x', self::CORE);
     }
 
+    /** @return iterable<string, array{float, float, int, bool}> */
+    public static function twoRowsOfOneModel(): iterable
+    {
+        yield 'a basic vision row beside a frontier chat row: inside EDU' => [0.5, 25.0, self::EDU, true];
+        yield 'a frontier vision row beside a basic chat row: above EDU' => [25.0, 0.5, self::EDU, false];
+        yield 'a regular vision row beside a frontier chat row: inside CORE' => [5.0, 25.0, self::CORE, true];
+        yield 'a frontier vision row beside a regular chat row: above CORE' => [25.0, 5.0, self::CORE, false];
+    }
+
+    #[DataProvider('twoRowsOfOneModel')]
+    public function testOfTwoRowsOfOneModelTheVisionRowDecidesTheClass(float $visionPrice, float $chatPrice, int $userId, bool $reached): void
+    {
+        // One model, listed once to read pictures and once to chat, at two prices.
+        $executor = $this->executor(
+            providers: ['dual' => ['model' => 'dual-model']],
+            rows: ['dual:dual-model' => $visionPrice],
+            default: ['provider' => 'dual', 'model' => 'dual-model', 'model_id' => 1],
+            chatRows: ['dual:dual-model' => $chatPrice],
+        );
+
+        try {
+            $result = $executor->analyzeImage('photo.png', 'What is on the picture?', $userId);
+            self::assertTrue($reached, 'the provider answered');
+            self::assertSame('dual-model', $result['model']);
+        } catch (AiCallRefusedException $refused) {
+            self::assertFalse($reached, $refused->getMessage());
+            self::assertInstanceOf(ModelNotInPlanException::class, $refused->getPrevious());
+        }
+
+        self::assertSame($reached ? ['dual' => 1] : [], $this->calls);
+    }
+
     /** @return iterable<string, array{array<string, string>, bool, ?int}> */
     public static function whereTheRuleDoesNotAct(): iterable
     {

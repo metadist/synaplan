@@ -22,7 +22,12 @@ use App\Service\Config\LayeredConfigResolver;
  * 4. the cheapest chat model the seat reaches
  *
  * A default an admin locked takes the place of the person's choice: it
- * comes first, and only the seat rule can refuse it.
+ * comes first, and only the seat rule can refuse it. A chat default the
+ * settings report as pinned in the environment comes first in the same
+ * way: it is the one configured value there is, the seat uses it when it
+ * reaches it, and the order goes on with the model of the level when it
+ * does not. No variable pins a default model today: `DEFAULTMODEL` is not
+ * a group {@see \App\Model\ConfigEnvOverride} lets a variable set.
  *
  * {@see pick()} answers only for a chat default and only for a level the
  * seat rule names, in its classes or in its starting models. For every
@@ -41,6 +46,9 @@ final readonly class SeatDefaultModel
     private const CONFIG_GROUP = 'DEFAULTMODEL';
     private const CAPABILITY = 'CHAT';
     private const CHAT_TAG = 'chat';
+
+    /** Where a chat default comes from when it goes before the model of the level: the person, or a pin of the operator. */
+    private const DECIDING_SOURCES = ['user', 'environment'];
 
     public function __construct(
         private SeatModelPolicy $policy,
@@ -94,17 +102,18 @@ final readonly class SeatDefaultModel
     {
         $configured = $this->configuredIds($stored);
         $locked = $this->layers->isLocked(self::CONFIG_GROUP, self::CAPABILITY, $userId);
-        // The first configured value is the person's own, or the one value an admin locked.
-        $ownOrLocked = $locked || 'user' === $this->layers->source($userId, self::CONFIG_GROUP, self::CAPABILITY);
+        // The first configured value comes before the model of the level when somebody decided it
+        // for this account: the person, an admin with a lock, or the operator with a pin.
+        $decided = $locked || in_array($this->layers->source($userId, self::CONFIG_GROUP, self::CAPABILITY), self::DECIDING_SOURCES, true);
         $candidates = [];
-        if ($ownOrLocked && isset($configured[0])) {
+        if ($decided && isset($configured[0])) {
             $candidates[] = [$configured[0], $locked];
         }
         $seatDefault = null === $seatKey ? null : $this->idOfKey($seatKey);
         if (null !== $seatDefault) {
             $candidates[] = [$seatDefault, false];
         }
-        foreach (array_slice($configured, $ownOrLocked ? 1 : 0) as $modelId) {
+        foreach (array_slice($configured, $decided ? 1 : 0) as $modelId) {
             if (null !== $modelId) {
                 $candidates[] = [$modelId, false];
             }

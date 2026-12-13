@@ -59,6 +59,8 @@ final class SeatModelCallersTest extends TestCase
         'Service/ModelConfigService.php' => ['isModelAllowed'],
         // The models of a research run.
         'Service/Research/Run/ConfigResearchModelLookup.php' => ['isModelAllowed'],
+        // The model buttons of the Telegram bot.
+        'Service/Telegram/TelegramChatModels.php' => ['filterModelsByAllowList'],
     ];
 
     /**
@@ -67,6 +69,8 @@ final class SeatModelCallersTest extends TestCase
      * @var array<string, list<string>>
      */
     private const CALLERS_OF_THE_SEAT_ALONE = [
+        // The published assistants the API lists for a caller, each by its chat model.
+        'Service/Agent/AssistantAliasResolver.php' => ['assertInPlan'],
         // The chat model a published assistant brings to the caller of the API.
         'Service/Api/OpenAiGatewayModels.php' => ['assertInPlan'],
         // Its own two steps: `assertAllowed()` asks the seat first, and an id is asked about as its row.
@@ -77,6 +81,8 @@ final class SeatModelCallersTest extends TestCase
         'Service/Message/Handler/Media/MediaModelResolver.php' => ['seatReaches'],
         // A default a person saves.
         'Service/Model/ModelDefaultsService.php' => ['assertIdInPlan'],
+        // The model a task prompt is saved with.
+        'Service/Model/PromptModelEligibilityValidator.php' => ['assertIdInPlan'],
         // The planner and research models a person saves.
         'Service/Model/RoutingModelsService.php' => ['assertIdInPlan'],
         // The last resort of picture analysis.
@@ -93,11 +99,13 @@ final class SeatModelCallersTest extends TestCase
      */
     private const HOLD_THE_GUARD = [
         'AI/Messages/MessagesModelResolver.php',
+        'Service/Agent/AssistantAliasResolver.php',
         'Service/Api/OpenAiGatewayModels.php',
         'Service/Api/OpenAiModelList.php',
         'Service/Desktop/DesktopGeneratedMediaService.php',
         'Service/Media/MediaModelGate.php',
         'Service/Model/ModelDefaultsService.php',
+        'Service/Model/PromptModelEligibilityValidator.php',
         'Service/Model/RoutingModelsService.php',
         'Service/Stt/SttModelResolver.php',
         'Service/Widget/WidgetStepModel.php',
@@ -105,8 +113,8 @@ final class SeatModelCallersTest extends TestCase
 
     /**
      * The files that hold the seat rule, and whether they may ask it if a
-     * model is allowed. The two that give the answer may, and the one that
-     * is asked about a model by its name, before a provider is called with
+     * model is allowed. The two that give the answer may, and the two that
+     * are asked about a model by its name, before a provider is called with
      * it. The others read the level of an account or the classes of a plan.
      *
      * @var array<string, bool>
@@ -116,6 +124,8 @@ final class SeatModelCallersTest extends TestCase
         'Service/Iam/Policy/ModelAllowListGuard.php' => true,
         // The classes of each plan, for the plans answer.
         'Service/Billing/PlanCatalogue.php' => false,
+        // The model a provider would answer with when a chat call names none, which has a name and no id.
+        'Service/Billing/SeatChatCall.php' => true,
         // The level of the account, for the model it starts on.
         'Service/Billing/SeatDefaultModel.php' => false,
         // The model a provider would read a picture with, which has a name and no id.
