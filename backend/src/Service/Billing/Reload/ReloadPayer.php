@@ -17,6 +17,11 @@ use App\Entity\User;
  * or whose last invoice is not paid, leaves the account with no payer: it
  * can still reload by hand, and nothing is charged without a click.
  *
+ * Two answers say which reload a Stripe account may have. A reload by hand
+ * needs a running subscription ({@see self::stripeSubscriptionId()}). A
+ * reload without a click needs more: the subscription's payment is settled
+ * and its last payment did not fail ({@see self::automaticSubscriptionId()}).
+ *
  * Read from `subscription` in BPAYMENTDETAILS by {@see ReloadSettings} and
  * {@see ReloadSettingsChange}.
  */
@@ -51,10 +56,7 @@ enum ReloadPayer: string
             return self::None;
         }
 
-        // A source that is named and is not Stripe is another payer, also one
-        // the user entity does not know yet.
-        $named = $subscription['source'] ?? null;
-        if (null !== $named && '' !== $named && self::STRIPE_SOURCE !== $named) {
+        if (self::namesAnotherSource($subscription)) {
             return self::Other;
         }
 
@@ -63,20 +65,51 @@ enum ReloadPayer: string
 
     /**
      * The id of the Stripe subscription that pays for $user now, or null
-     * when no Stripe subscription of theirs runs. A consent to automatic
-     * reloads is stored with this id and counts for this subscription only.
+     * when no Stripe subscription of theirs runs. A reload by hand may be
+     * charged to the card saved with it.
      */
     public static function stripeSubscriptionId(User $user): ?string
     {
         // A subscription from before the source was stored reads as Stripe there.
-        if (self::STRIPE_SOURCE !== $user->getSubscriptionSource()) {
+        // One that names a source the user entity does not know is not Stripe.
+        $subscription = $user->getSubscriptionData();
+        if (self::STRIPE_SOURCE !== $user->getSubscriptionSource() || self::namesAnotherSource($subscription)) {
             return null;
         }
 
-        $subscription = $user->getSubscriptionData();
         $id = $subscription['stripe_subscription_id'] ?? null;
         $running = in_array($subscription['status'] ?? null, self::RUNNING, true);
 
         return $running && is_string($id) && '' !== $id ? $id : null;
+    }
+
+    /**
+     * The id of the Stripe subscription that a reload without a click may
+     * be charged under, or null. It is {@see self::stripeSubscriptionId()}
+     * while the subscription's payment is settled and its last payment did
+     * not fail; a record from before those flags were stored has neither.
+     * A consent to automatic reloads is stored with this id and counts only
+     * while this is its subscription's id.
+     */
+    public static function automaticSubscriptionId(User $user): ?string
+    {
+        $subscription = $user->getSubscriptionData();
+        $settled = false !== ($subscription['settled'] ?? true);
+        $failed = !in_array($subscription['payment_failed'] ?? null, [null, false], true);
+
+        return $settled && !$failed ? self::stripeSubscriptionId($user) : null;
+    }
+
+    /**
+     * Whether $subscription names a source other than Stripe, also one the
+     * user entity does not know yet.
+     *
+     * @param array<string, mixed> $subscription
+     */
+    private static function namesAnotherSource(array $subscription): bool
+    {
+        $named = $subscription['source'] ?? null;
+
+        return null !== $named && '' !== $named && self::STRIPE_SOURCE !== $named;
     }
 }

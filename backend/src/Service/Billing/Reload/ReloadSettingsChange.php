@@ -95,9 +95,10 @@ final readonly class ReloadSettingsChange
     }
 
     /**
-     * The stored choice with the automatic reload switched on. That needs
-     * a running Stripe subscription and an amount the person has seen, and
-     * it records their consent for that subscription.
+     * The stored choice with the automatic reload switched on. That needs a
+     * running Stripe subscription whose payment is settled and did not fail
+     * ({@see ReloadPayer::automaticSubscriptionId()}) and an amount the
+     * person has seen, and it records their consent for that subscription.
      *
      * @param array<string, mixed> $stored
      *
@@ -107,8 +108,8 @@ final readonly class ReloadSettingsChange
      */
     private function withAutoOn(User $user, array $stored): array
     {
-        // Only a card saved with a running Stripe subscription can be charged without a click.
-        $subscriptionId = ReloadPayer::stripeSubscriptionId($user);
+        // Only a card saved with a running, paid Stripe subscription can be charged without a click.
+        $subscriptionId = ReloadPayer::automaticSubscriptionId($user);
         if (null === $subscriptionId) {
             throw new ReloadSettingsRejected('An automatic reload needs a saved card. Without one the budget can be reloaded by hand.', ReloadSettingsRejected::NEEDS_SAVED_CARD, Response::HTTP_CONFLICT);
         }
