@@ -1167,7 +1167,8 @@ running billing month with
 `php bin/console app:billing:usage-adjust --user=ID --eur=X --reason=TEXT --operator=NAME`.
 A negative amount gives budget back. The command refuses to run without a
 reason or without the name of the person who runs it, and logs both. The
-row counts for the budget only: the admin usage totals leave it out.
+row counts for the budget only: the admin usage figures leave it out, the
+cost board with its breakdown and its list of requests included.
 
 What a plan costs, what it includes and whether it is offered are rows of
 the plan table, edited under **Admin → Subscriptions**
