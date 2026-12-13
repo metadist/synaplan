@@ -30,6 +30,39 @@ and the product mapping that powers it. It is the human-readable companion to
   endpoint (HTTP 409 `IAP_OWNERSHIP_CONFLICT`). The UI explains where to manage the existing
   subscription.
 
+## What each channel lists
+
+`GET /api/v1/subscription/plans` answers for the channel the request comes from
+(`App\Service\Billing\PlanCatalogue`). The app adds `Synaplan Mobile V<major>.<minor>[.<patch>]`
+to its User-Agent (`ClientContextResolver`), so the server fixes the list for every build of
+the app, the builds already in the stores included.
+
+| Caller | Lists | Never lists |
+|--------|-------|-------------|
+| The app | The plans with a store product (`iapProductId`): Legacy Pro, Team and Business, each where its `IAP_PRODUCT_*` is set | A plan without a store product, so the seats EDU, CORE and PRO |
+| Every other caller (web, API) | The plans with a Stripe price (`stripePriceId`) | A plan without a Stripe price, and Legacy Pro |
+
+- **The store's Pro is Legacy Pro.** The store product `IAP_PRODUCT_PRO` was created before the
+  seats. A purchase or a renewal of it grants Legacy Pro (`LPRO`), so the app lists Legacy Pro
+  with that product and `IAP_STORE_PRICE_PRO` as its `appPrice`. Its `name` is the name of its
+  plan row, as for every plan. It never carries a Stripe price: no Stripe checkout may buy
+  Legacy Pro.
+- **The seats have no store product yet.** EDU, CORE and PRO are sold through Stripe only, and
+  the app does not list them.
+- **An account has one payer.** When the app asks for a signed-in account that Stripe or a
+  partner bills, `plans` is empty: there is nothing to buy in the app. A guest, an account
+  that nobody bills, and an account that an app store bills get the store's list. The payer is
+  the one the reload reads (`ReloadPayer`): a running Stripe subscription is Stripe, an ended
+  one is nobody. The route stays public; the account is read only when the request is signed in.
+- A plan whose row an operator deactivated is in neither list. `stripeConfigured` and
+  `iapConfigured` keep their meaning: whether each channel is set up at all.
+- The web page and the app filter the answer once more (`useSubscriptionPurchase`): the app
+  keeps the plans with an `iapProductId`, the web the plans with a `stripePriceId`. So a newer
+  app against an older server lists no plan it cannot buy.
+
+The User-Agent picks the list a client is shown, never what may be bought: the Stripe checkout
+and the store receipt check keep their own rules.
+
 ## Stripe payment methods — SEPA is off
 
 `STRIPE_PAYMENT_METHODS` (default `card,link,klarna`) is the allow-list forwarded to
@@ -132,7 +165,7 @@ price point, never below the web price:
 
 | Tier | Web reference price (Stripe) | App / ASC price (EUR, DE) |
 |------|------------------------------|---------------------------|
-| PRO | €19.95 | **€24.99** (decided 2026-07-20; slightly under pure 30 % pass-through) |
+| Legacy Pro (store product "Pro") | €19.95 (no longer sold on the web) | **€24.99** (decided 2026-07-20; slightly under pure 30 % pass-through) |
 | TEAM | €49.95 | €64.99 |
 | BUSINESS | €99.95 | €129.99 |
 
@@ -155,9 +188,11 @@ app shows once loaded.
 IAP product IDs are configured via env (`IAP_PRODUCT_PRO` / `_TEAM` / `_BUSINESS`) and default to
 **empty**, so web-only / open-source deployments keep IAP **off**
 (`IapPricingService::isConfigured()` is false, mirroring `BillingService::isEnabled()` for Stripe).
-A deployment that sells through the stores must set all three explicitly.
+A deployment that sells through the stores must set all three explicitly. `IAP_PRODUCT_PRO`
+grants Legacy Pro; the seats have no store product yet.
 `GET /api/v1/subscription/plans` exposes the resolved `iapProductId` per tier (null for a tier
 without a product) plus an `iapConfigured` flag so the app knows whether to offer a purchase.
+The app's list holds only the tiers with a product (see "What each channel lists").
 
 > Do not reintroduce sample product IDs as defaults. The previous
 > `com.synaplan.app.<tier>.monthly` "placeholder convention" collided with the real App Store

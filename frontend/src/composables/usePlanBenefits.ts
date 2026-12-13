@@ -20,10 +20,10 @@
  * install holds no seat to a class the answer says nothing, and the card
  * prints no model line: every seat reaches the same models there.
  *
- * Team and Business keep their lines for the installs that sell them. Their
- * usage factors mirror the cost budgets of the reference deployment (Free
- * €1, Team €40, Business €80 a month): keep them in step with
- * `PlanCatalogue::REFERENCE` in the backend.
+ * Legacy Pro, Team and Business keep their lines for the installs that sell
+ * them. Their usage factors mirror the cost budgets of the reference
+ * deployment (Free €1, Pro of before €15, Team €40, Business €80 a month):
+ * keep them in step with `PlanCatalogue::REFERENCE` in the backend.
  */
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -59,8 +59,18 @@ const MODEL_LINES: readonly [ModelClass, string][] = [
   ['basic', 'everydayModels'],
 ]
 
-/** Team spells out what it includes; "everything in Pro" would point at a seat now. */
-const TEAM_PLAN_BENEFITS: Record<string, PlanBenefit[]> = {
+/**
+ * The plans that are not seats spell out what they include. Team says no
+ * "everything in Pro": that would point at a seat now. Legacy Pro keeps the
+ * lines of the Pro plan of before; only the app sells it, as the store's Pro.
+ */
+const FIXED_PLAN_BENEFITS: Record<string, PlanBenefit[]> = {
+  LPRO: [
+    { key: 'usage', params: { factor: 15 } },
+    { key: 'advancedModels' },
+    { key: 'prioritySupport' },
+    { key: 'apiAccess' },
+  ],
   TEAM: [
     { key: 'advancedModels' },
     { key: 'prioritySupport' },
@@ -135,7 +145,7 @@ export function usePlanBenefits() {
 
   function planBenefits(plan: SubscriptionPlan): string[] {
     if (plan.seat) return seatBenefits(plan)
-    const fixed = TEAM_PLAN_BENEFITS[plan.id]
+    const fixed = FIXED_PLAN_BENEFITS[plan.id]
     return fixed ? fixed.map((benefit) => line(benefit.key, benefit.params)) : plan.features
   }
 

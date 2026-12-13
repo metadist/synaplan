@@ -99,7 +99,8 @@ class SubscriptionController extends AbstractController
     }
 
     /**
-     * Get available subscription plans.
+     * The plans the calling channel can sell. Public: a signed-in request
+     * is read for its account, a guest gets the list of its channel.
      */
     #[Route('/plans', name: 'subscription_plans', methods: ['GET'])]
     #[OA\Get(
@@ -109,8 +110,10 @@ class SubscriptionController extends AbstractController
     )]
     #[OA\Response(
         response: 200,
-        description: 'The plans that can be bought on this install, lowest first. A plan without a price '
-            .'on any channel, a plan an operator deactivated, and Legacy Pro are not listed.',
+        description: 'The plans the calling channel can sell on this install, lowest first. The app (its '
+            .'`Synaplan Mobile` User-Agent token) gets the plans with a store product, Legacy Pro included '
+            .'when the store sells it, and nothing for a signed-in account that Stripe or a partner bills. '
+            .'Every other caller gets the plans with a Stripe price. A plan an operator deactivated is not listed.',
         content: new OA\JsonContent(
             required: ['plans', 'stripeConfigured', 'iapConfigured'],
             properties: [
@@ -128,9 +131,9 @@ class SubscriptionController extends AbstractController
             ]
         )
     )]
-    public function getPlans(): JsonResponse
+    public function getPlans(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        return $this->json($this->planCatalogue->response());
+        return $this->json($this->planCatalogue->response($this->clientContextResolver->fromRequest($request), $user));
     }
 
     /**

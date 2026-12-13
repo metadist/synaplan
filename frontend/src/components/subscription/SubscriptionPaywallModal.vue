@@ -275,6 +275,12 @@ let previouslyFocused: HTMLElement | null = null
 /** False until the plan request has come back once — see the loading branch. */
 const catalogueSettled = ref(false)
 
+/**
+ * The account the catalogue was loaded for, null for a guest. In the app the
+ * list depends on who pays for the account, so another account loads it again.
+ */
+let catalogueAccount: number | null | undefined
+
 const isGuest = computed(() => !authStore.isAuthenticated)
 
 /**
@@ -377,7 +383,14 @@ async function onOpen(): Promise<void> {
   await nextTick()
   closeButtonRef.value?.focus()
 
-  if (0 === plans.value.length) await loadPlans()
+  const account = authStore.user?.id ?? null
+  // Another account's offers must not stay on screen when its own request fails.
+  if (account !== catalogueAccount) plans.value = []
+  if (0 === plans.value.length) {
+    await loadPlans()
+    // Remembered only once a list came back, so a failed request is tried again.
+    if (0 < plans.value.length) catalogueAccount = account
+  }
   catalogueSettled.value = true
   if (props.isOpen && 0 === offeredPlans.value.length) emit('unavailable')
 }

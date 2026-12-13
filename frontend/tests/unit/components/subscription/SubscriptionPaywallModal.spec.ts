@@ -16,7 +16,7 @@ const mockSetPendingRedirect = vi.fn()
 const mockRestore = vi.fn().mockResolvedValue(true)
 const mockAuth = {
   isAuthenticated: false,
-  user: null as { level: string } | null,
+  user: null as { id?: number; level: string } | null,
   refreshUser: vi.fn().mockResolvedValue(undefined),
 }
 
@@ -260,6 +260,46 @@ describe('SubscriptionPaywallModal', () => {
     const wrapper = await mountPaywall()
 
     expect(wrapper.emitted('unavailable')).toHaveLength(1)
+  })
+
+  it('keeps its catalogue for the same account and loads it again for another one', async () => {
+    const wrapper = await mountPaywall()
+    expect(mockGetPlans).toHaveBeenCalledTimes(1)
+
+    await wrapper.setProps({ isOpen: false })
+    await wrapper.setProps({ isOpen: true })
+    await flushPromises()
+    expect(mockGetPlans).toHaveBeenCalledTimes(1)
+
+    // In the app the list depends on who pays for the account that is signed in.
+    await wrapper.setProps({ isOpen: false })
+    mockAuth.isAuthenticated = true
+    mockAuth.user = { id: 7, level: 'NEW' }
+    await wrapper.setProps({ isOpen: true })
+    await flushPromises()
+    expect(mockGetPlans).toHaveBeenCalledTimes(2)
+  })
+
+  it('drops the offers of another account when its own list fails, and asks again on the next open', async () => {
+    const wrapper = await mountPaywall()
+    expect(wrapper.findAll('[data-testid="paywall-plan-card"]')).toHaveLength(3)
+
+    await wrapper.setProps({ isOpen: false })
+    mockAuth.isAuthenticated = true
+    mockAuth.user = { id: 7, level: 'NEW' }
+    mockGetPlans.mockRejectedValueOnce(new Error('offline'))
+    await wrapper.setProps({ isOpen: true })
+    await flushPromises()
+
+    expect(mockGetPlans).toHaveBeenCalledTimes(2)
+    expect(wrapper.findAll('[data-testid="paywall-plan-card"]')).toHaveLength(0)
+
+    await wrapper.setProps({ isOpen: false })
+    await wrapper.setProps({ isOpen: true })
+    await flushPromises()
+
+    expect(mockGetPlans).toHaveBeenCalledTimes(3)
+    expect(wrapper.findAll('[data-testid="paywall-plan-card"]')).toHaveLength(3)
   })
 
   it('stays quiet while it has something to offer', async () => {
