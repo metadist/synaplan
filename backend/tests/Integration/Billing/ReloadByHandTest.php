@@ -18,6 +18,7 @@ use App\Tests\Support\HookedReloadGateway;
 use App\Tests\Support\ReloadScene;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Stripe\StripeObject;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\Cookie;
@@ -433,6 +434,86 @@ final class ReloadByHandTest extends WebTestCase
         $keys = array_column($this->gateway->callsOf('pay'), 'key');
         self::assertCount(3, $keys);
         self::assertCount(3, array_unique($keys), 'every attempt was sent under a key of its own');
+    }
+
+    /**
+     * Stripe's report about a retry can arrive before its answer to the
+     * charge: a failed payment, or a bank that wants the payment confirmed.
+     * Each from both states a person retries from.
+     *
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function reportsBeforeTheAnswer(): iterable
+    {
+        foreach (self::statesARetryStartsFrom() as $from => [$customer, $before]) {
+            yield $from.', the payment failed' => [$customer, $before, 'invoice.payment_failed'];
+            yield $from.', the bank asks the person' => [$customer, $before, 'invoice.payment_action_required'];
+        }
+    }
+
+    /**
+     * A retry is pending before its charge is sent, so Stripe's report about
+     * it moves the reload even when it arrives before the answer. The answer
+     * that the payment is accepted and not settled yet then leaves the
+     * reload where the report put it, and the dialog shows the person the
+     * next step.
+     */
+    #[DataProvider('reportsBeforeTheAnswer')]
+    public function testAReportThatArrivesBeforeTheAnswerToARetryIsKept(string $customer, string $before, string $event): void
+    {
+        $user = $this->subscriber($customer);
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+        $row = $this->reloadRows($user)[0];
+        self::assertSame($before, $row['BSTATUS']);
+        $invoice = $this->reloadInvoiceObject((string) $row['BSTRIPE_INVOICE_ID'], $user, (int) $row['BID'], 'open');
+
+        $this->gateway->useCard($customer, FakeReloadChargeGateway::CARD_PROCESSING);
+        // Stripe has charged the card and sends its report before the charge's answer is read.
+        $this->provider->after['pay'] = static function () use ($event, $invoice): void {
+            self::assertTrue(static::getContainer()->get(ReloadInvoiceHandler::class)->handle($event, StripeObject::constructFrom($invoice)));
+        };
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $expected = 'invoice.payment_failed' === $event ? 'failed' : 'action_required';
+        $row = $this->reloadRows($user)[0];
+        self::assertSame($expected, $row['BSTATUS'], 'the reload keeps what Stripe reported');
+        self::assertSame('failed' === $expected ? ReloadInvoiceHandler::PAYMENT_FAILED : null, $row['BERROR_CODE']);
+        self::assertSame($expected, $this->json()['state'] ?? null, 'the dialog shows the next step');
+        self::assertNotNull($this->json()['hosted_invoice_url'] ?? null);
+        self::assertCount(2, $this->gateway->callsOf('pay'));
+        self::assertSame('0.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
+    }
+
+    /**
+     * A retry that Stripe answers with an error of its own never ran. The
+     * reload goes back to where it stood, with its reason, and is not shown
+     * as a payment in progress. The next retry is a new request.
+     */
+    public function testARetryTheProviderRefusesLeavesTheReloadWhereItStood(): void
+    {
+        $user = $this->subscriber('cus_test_decline_refused_retry');
+        $this->post(self::NOW_URL, ['amount_eur' => 10]);
+        self::assertSame('failed', $this->json()['state']);
+
+        $this->gateway->refusedAt = 'pay';
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
+
+        self::assertSame(Response::HTTP_BAD_GATEWAY, $this->client->getResponse()->getStatusCode());
+        self::assertSame('RELOAD_GATEWAY_UNAVAILABLE', $this->json()['code']);
+        $row = $this->reloadRows($user)[0];
+        self::assertSame('failed', $row['BSTATUS']);
+        self::assertSame('card_declined', $row['BERROR_CODE']);
+
+        $this->gateway->refusedAt = null;
+        $this->gateway->useCard('cus_test_decline_refused_retry', FakeReloadChargeGateway::CARD_PAYS);
+        $this->post(self::RETRY_URL, ['amount_eur' => 10]);
+
+        self::assertSame('paid', $this->json()['state']);
+        $keys = array_column($this->gateway->callsOf('pay'), 'key');
+        self::assertCount(3, $keys);
+        self::assertCount(3, array_unique($keys), 'Stripe would answer the refused key with its error');
+        self::assertSame(1, $this->gateway->payments());
     }
 
     public function testACardTheBankWantsConfirmedSendsThePersonToThePageOfTheInvoice(): void

@@ -69,10 +69,11 @@ final class ReloadChargeKeyTest extends KernelTestCase
         $keys = $this->keys();
         self::assertCount(3, $keys);
         self::assertCount(3, array_unique($keys), 'three attempts, three keys');
+        // A retry is pending again when it is sent, so every key names that state.
         $start = sprintf('reload-%d-%d-pay-', $this->user->getId(), $this->reloadRows($this->user)[0]['BID']);
         self::assertStringStartsWith($start.FakeReloadChargeGateway::METHOD_ID.'-pending-', $keys[0]);
-        self::assertStringStartsWith($start.FakeReloadChargeGateway::METHOD_ID.'-failed-', $keys[1]);
-        self::assertStringStartsWith($start.'pm_fake_second_card-failed-', $keys[2], 'the key names the method that is charged');
+        self::assertStringStartsWith($start.FakeReloadChargeGateway::METHOD_ID.'-pending-', $keys[1]);
+        self::assertStringStartsWith($start.'pm_fake_second_card-pending-', $keys[2], 'the key names the method that is charged');
 
         // The card pays now. The fourth attempt is a new request and is charged for real.
         $this->fake->useCard(self::CUSTOMER, FakeReloadChargeGateway::CARD_PAYS);
