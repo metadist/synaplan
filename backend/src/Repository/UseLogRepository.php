@@ -193,6 +193,7 @@ class UseLogRepository extends ServiceEntityRepository
     /**
      * Per-action totals for a page of users, with the agent flag the kind
      * mapping needs (an agent id or an agent-only channel in BMETADATA).
+     * A support adjustment is left out, as in {@see topUsersByUsage()}.
      *
      * @param list<int> $userIds
      *
@@ -206,7 +207,8 @@ class UseLogRepository extends ServiceEntityRepository
 
         $conn = $this->getEntityManager()->getConnection();
         $params = ['ids' => $userIds];
-        $where = 'l.BUSERID IN (:ids)';
+        // A support adjustment is no request and no provider cost, as on the board itself.
+        $where = "l.BUSERID IN (:ids) AND l.BACTION <> 'ADJUSTMENT'";
         if ($since > 0) {
             $where .= ' AND l.BUNIXTIMES >= :since';
             $params['since'] = $since;
@@ -230,15 +232,17 @@ class UseLogRepository extends ServiceEntityRepository
 
     /**
      * One page of a user's individual model requests, newest first — the
-     * drill-down behind a cost-board row. Metadata stays a string here;
-     * the caller decodes the few fields the board shows.
+     * drill-down behind a cost-board row. A support adjustment is no
+     * request and is left out, as on the board. Metadata stays a string
+     * here; the caller decodes the few fields the board shows.
      *
      * @return array{rows: list<array<string, mixed>>, total: int}
      */
     public function requestsForUser(int $userId, int $since, int $limit, int $offset): array
     {
         $conn = $this->getEntityManager()->getConnection();
-        $where = 'BUSERID = :user_id';
+        // A support adjustment is no model request; the count below leaves it out too.
+        $where = "BUSERID = :user_id AND BACTION <> 'ADJUSTMENT'";
         $params = ['user_id' => $userId];
         if ($since > 0) {
             $where .= ' AND BUNIXTIMES >= :since';
@@ -269,8 +273,10 @@ class UseLogRepository extends ServiceEntityRepository
      *
      * The row is part of the cost the budget charges ({@see getTotalCostByUser()}).
      * It is no call for the rate limits, which count by action, and it has
-     * no tokens. The admin totals leave it out as well: {@see topUsersByUsage()}
-     * and `UsageStatsService::getOverallStats()` skip the action. Any other
+     * no tokens. The admin figures leave it out as well: the cost board
+     * ({@see topUsersByUsage()}, {@see actionTotalsForUsers()} and the
+     * drill-down {@see requestsForUser()}) and
+     * `UsageStatsService::getOverallStats()` skip the action. Any other
      * query over BUSELOG that does not name its actions sees the row, as a
      * line of the action ADJUSTMENT.
      *
