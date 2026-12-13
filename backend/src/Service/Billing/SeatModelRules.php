@@ -256,21 +256,23 @@ final class SeatModelRules implements ResetInterface
      * is empty or a list, names a level no account can be given, or holds
      * anything but a non-empty list of classes. An empty map would open
      * every model to every seat, which is what the switch is for. ADMIN is
-     * not a level this map can name: it always reaches every model.
+     * not a level this map can name: it always reaches every model. The
+     * classes of a level are a JSON list: an object in that place is no
+     * list, whatever its keys are.
      *
-     * @param array<array-key, mixed> $decoded
+     * @param array<array-key, mixed>|null $decoded the entries of the JSON object, null for a JSON list
      *
      * @return array<string, list<ModelClass>>|null
      */
-    private static function classMap(array $decoded): ?array
+    private static function classMap(?array $decoded): ?array
     {
-        if ([] === $decoded) {
+        if (null === $decoded || [] === $decoded) {
             return null;
         }
         $map = [];
         // Every entry has to be a level with at least one class.
         foreach ($decoded as $level => $names) {
-            if (!is_string($level) || !in_array(strtoupper($level), AccountLevel::ASSIGNABLE, true) || !is_array($names) || [] === $names) {
+            if (!is_string($level) || !in_array(strtoupper($level), AccountLevel::ASSIGNABLE, true) || !is_array($names) || !array_is_list($names) || [] === $names) {
                 return null;
             }
             $named = [];
@@ -292,14 +294,18 @@ final class SeatModelRules implements ResetInterface
      * The decoded override map with catalog keys in their normal form
      * ({@see normalKey()}), or null when it is a list or holds anything
      * but a class under a catalog key (`service:providerid`, with or
-     * without `:tag`). An empty map is a value: no model has an override.
+     * without `:tag`). An empty map (`{}`) is a value: no model has an
+     * override. An empty list (`[]`) is a list.
      *
-     * @param array<array-key, mixed> $decoded
+     * @param array<array-key, mixed>|null $decoded the entries of the JSON object, null for a JSON list
      *
      * @return array<string, ModelClass>|null
      */
-    private static function overrideMap(array $decoded): ?array
+    private static function overrideMap(?array $decoded): ?array
     {
+        if (null === $decoded) {
+            return null;
+        }
         $map = [];
         foreach ($decoded as $key => $name) {
             $class = self::classNamed($name);
@@ -318,15 +324,18 @@ final class SeatModelRules implements ResetInterface
      * when it is a list, names a level no account can be given, or holds
      * anything but a catalog key. ADMIN is not a level this map can name,
      * as in {@see classMap()}: an administrator starts on the default of
-     * the installation. An empty map is a value: no level has a starting
-     * model of its own.
+     * the installation. An empty map (`{}`) is a value: no level has a
+     * starting model of its own. An empty list (`[]`) is a list.
      *
-     * @param array<array-key, mixed> $decoded
+     * @param array<array-key, mixed>|null $decoded the entries of the JSON object, null for a JSON list
      *
      * @return array<string, string>|null
      */
-    private static function defaultChatMap(array $decoded): ?array
+    private static function defaultChatMap(?array $decoded): ?array
     {
+        if (null === $decoded) {
+            return null;
+        }
         $map = [];
         foreach ($decoded as $level => $key) {
             if (!is_string($level) || !in_array(strtoupper($level), AccountLevel::ASSIGNABLE, true) || !is_string($key) || !self::isCatalogKey($key)) {

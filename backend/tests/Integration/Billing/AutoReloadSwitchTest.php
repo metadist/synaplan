@@ -15,9 +15,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * automatic reloads goes off, the next request reads "off".
  *
  * A request, and a worker between two messages, starts with an empty entity
- * manager; the test stands for that with `clear()`. Inside one request the
- * entity manager may still hand out the row it read first, which is why the
- * code that charges reads the switch once per message, at charge time.
+ * manager; the test stands for that with `clear()`. A process that keeps
+ * its entity manager reads the switch as it is stored too:
+ * {@see StoredSettingReadTest} holds that.
  */
 final class AutoReloadSwitchTest extends KernelTestCase
 {

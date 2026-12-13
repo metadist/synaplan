@@ -43,10 +43,10 @@ final readonly class ReloadLimits
      * switch that stops charges, so it fails closed: a pin that is set and
      * is no boolean reads as off, whatever is stored.
      *
-     * Nothing is remembered here, so switching it off holds from the next
-     * request on. Inside one request or one worker job the entity manager
-     * can hand out the stored row it read first. The code that charges
-     * therefore reads this at the moment of the charge, once per message.
+     * Nothing is remembered here, and the stored row is read from the
+     * database at every question, so switching it off holds from the next
+     * question on, also in a worker that runs for hours. The code that
+     * charges reads this at the moment of the charge, once per message.
      */
     public function autoReloadOn(): bool
     {
@@ -171,14 +171,19 @@ final readonly class ReloadLimits
 
     /**
      * The decoded default map with upper-case level codes, or null when it
-     * is a list or holds anything but whole euros of at least one.
+     * is a list or holds anything but whole euros of at least one. An
+     * empty map (`{}`) is a value: no level has a default reload. An empty
+     * list (`[]`) is a list.
      *
-     * @param array<array-key, mixed> $decoded
+     * @param array<array-key, mixed>|null $decoded the entries of the JSON object, null for a JSON list
      *
      * @return array<string, int>|null
      */
-    private function defaultMap(array $decoded): ?array
+    private function defaultMap(?array $decoded): ?array
     {
+        if (null === $decoded) {
+            return null;
+        }
         $map = [];
         // Every entry has to be a level code with a whole, positive amount.
         foreach ($decoded as $level => $euros) {

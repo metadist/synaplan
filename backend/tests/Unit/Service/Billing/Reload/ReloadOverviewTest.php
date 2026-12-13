@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Billing\Reload;
 
-use App\Entity\Config;
 use App\Entity\Subscription;
 use App\Entity\User;
 use App\Model\AccountLevel;
@@ -110,14 +109,8 @@ final class ReloadOverviewTest extends TestCase
     private function overview(bool $gateOn = true, bool $billingOn = true): ReloadOverview
     {
         $config = $this->createStub(ConfigRepository::class);
-        $config->method('findByOwnerGroupAndSetting')->willReturnCallback(
-            function (int $ownerId, string $group, string $setting): ?Config {
-                if ('AUTO_RELOAD' !== $setting || null === $this->storedSwitch) {
-                    return null;
-                }
-
-                return (new Config())->setOwnerId(0)->setGroup($group)->setSetting($setting)->setValue($this->storedSwitch);
-            }
+        $config->method('ownValues')->willReturnCallback(
+            fn (): array => null === $this->storedSwitch ? [] : ['AUTO_RELOAD' => $this->storedSwitch]
         );
         $limits = new ReloadLimits(new BillingSettings($config, new NullLogger()), new NullLogger());
 
