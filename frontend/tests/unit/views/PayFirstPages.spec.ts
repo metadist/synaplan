@@ -8,10 +8,17 @@ const { start, claim, replace, config } = vi.hoisted(() => ({
   config: { payFirst: true },
 }))
 
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: { plan: 'PRO', session_id: 'cs_test_1' } }),
-  useRouter: () => ({ replace }),
+// The address can change while a page stays open, so the route is reactive.
+const { route, FIRST_ADDRESS } = vi.hoisted(() => ({
+  route: { current: { query: {} as Record<string, string> } },
+  FIRST_ADDRESS: { plan: 'PRO', session_id: 'cs_test_1' },
 }))
+
+vi.mock('vue-router', async () => {
+  const { reactive } = await import('vue')
+  route.current = reactive({ query: { ...FIRST_ADDRESS } })
+  return { useRoute: () => route.current, useRouter: () => ({ replace }) }
+})
 
 vi.mock('@/services/api/httpClient', () => ({
   getConfigSync: () => ({ auth: { payFirst: config.payFirst } }),
@@ -56,6 +63,7 @@ import { payFirstStartGuard } from '@/router/payFirstRoutes'
 
 describe('Start page', () => {
   beforeEach(() => {
+    route.current.query = { ...FIRST_ADDRESS }
     config.payFirst = true
     start.mockReset()
     replace.mockReset()
@@ -92,6 +100,27 @@ describe('Start page', () => {
     await flushPromises()
     expect(page.get('h1').text()).toBe('Start with PRO seat')
     expect(page.text()).toContain('50 EUR / month')
+  })
+
+  it('names and prices the plan in the address when only the address changes', async () => {
+    getPlans.mockResolvedValue({
+      plans: [
+        { id: 'EDU', name: 'EDU seat', price: 10, currency: 'EUR' },
+        { id: 'CORE', name: 'CORE seat', price: 30, currency: 'EUR' },
+      ],
+    })
+    route.current.query = { plan: 'EDU' }
+    const page = mount(StartView)
+    await flushPromises()
+    expect(page.get('h1').text()).toBe('Start with EDU seat')
+
+    route.current.query = { plan: 'CORE' }
+    await flushPromises()
+
+    expect(page.get('h1').text()).toBe('Start with CORE seat')
+    expect(page.text()).toContain('30 EUR / month')
+    expect(page.text()).not.toContain('10 EUR')
+    expect(getPlans).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the code as the name when the plan list does not come', async () => {
