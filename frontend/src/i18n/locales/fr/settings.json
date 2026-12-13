@@ -64,6 +64,7 @@
       "error": "Cela n'a pas fonctionné. Veuillez réessayer dans un instant.",
       "amountChanged": "Le montant de la recharge a changé. Vérifiez-le et confirmez à nouveau.",
       "addressNeeded": "Il nous faut une adresse de facturation pour calculer les taxes. Rien n'a été débité. Ajoutez votre adresse dans le portail de facturation, puis rechargez à nouveau.",
+      "impersonation": "Un administrateur qui agit en tant que cette personne ne peut ni modifier ni débiter sa recharge.",
       "addAddress": "Ajouter une adresse de facturation"
     },
     "verifyPhone": "Vérifier le numéro de téléphone",

@@ -6,18 +6,23 @@ namespace App\Tests\Support;
 
 use App\Model\CreditPeriodTotals;
 use App\Model\ReloadTotals;
+use App\Repository\AuditLogEntryRepository;
 use App\Repository\BillingReloadRepository;
 use App\Repository\ConfigRepository;
 use App\Repository\CreditPeriodRepository;
 use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
 use App\Repository\UseLogRepository;
+use App\Repository\UserLevelGrantRepository;
 use App\Service\Billing\BillingMonth;
 use App\Service\Billing\BillingSettings;
 use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\CreditLedger;
 use App\Service\Billing\Reload\ReloadLimits;
 use App\Service\Billing\Reload\ReloadSettings;
+use App\Service\Iam\LegacyLevelGrants;
+use App\Service\Iam\LevelGrantService;
+use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\Clock;
@@ -62,7 +67,20 @@ trait CostBudgetDoubles
             $subscriptions,
             $topups,
             $useLog,
-            new CreditLedger($reloadRows, $periods, $useLog, $topups, $month),
+            new CreditLedger(
+                $reloadRows,
+                $periods,
+                $useLog,
+                $topups,
+                $month,
+                $subscriptions,
+                new LevelGrantService(
+                    $this->createStub(EntityManagerInterface::class),
+                    $this->createStub(UserLevelGrantRepository::class),
+                    new LegacyLevelGrants($this->createStub(AuditLogEntryRepository::class)),
+                ),
+                new NullLogger(),
+            ),
             $month,
             new ReloadSettings($limits),
             $clock ?? new Clock(),

@@ -326,6 +326,30 @@ describe('LimitReachedReload', () => {
     expect(wrapper.find('[data-testid="btn-reload-portal"]').exists()).toBe(false)
   })
 
+  it('says that an administrator acting as the person cannot charge their reload', async () => {
+    api.reloadNow.mockRejectedValue(new http.ApiError('acting as', 403, 'IMPERSONATION'))
+    api.retryReload.mockRejectedValue(new http.ApiError('acting as', 403, 'IMPERSONATION'))
+    const wrapper = await mountOffer()
+
+    await wrapper.get('[data-testid="btn-reload"]').trigger('click')
+    await flushPromises()
+
+    const sentence = 'An administrator acting as this person cannot change or charge their reload.'
+    expect(wrapper.get('[data-testid="reload-error"]').text()).toBe(sentence)
+    expect(wrapper.get('[data-testid="btn-reload"]').text()).toBe('Reload €10')
+    expect(wrapper.find('[data-testid="btn-reload-portal"]').exists()).toBe(false)
+    expect(wrapper.emitted('reloaded')).toBeUndefined()
+
+    // The same sentence for a reload that is open and is retried.
+    api.getReload.mockResolvedValue(open('failed'))
+    const reopened = await mountOffer()
+    await reopened.get('[data-testid="btn-reload-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(api.retryReload).toHaveBeenCalledExactlyOnceWith(10, 7)
+    expect(reopened.get('[data-testid="reload-error"]').text()).toBe(sentence)
+  })
+
   it('asks for a billing address and offers the portal when the tax cannot be worked out', async () => {
     api.reloadNow.mockRejectedValue(
       new http.ApiError('no address', 409, 'RELOAD_TAX_LOCATION_MISSING')

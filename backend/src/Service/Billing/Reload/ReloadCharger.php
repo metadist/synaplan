@@ -260,7 +260,12 @@ final readonly class ReloadCharger
 
         // Only a reload that is open and holds this invoice is charged. The
         // row is read for that by one statement, directly before the charge.
-        $attempt = $this->reloads->openHolding($reloadId, $invoice->id);
+        $read = $this->reloads->openHolding($reloadId, $invoice->id);
+        // Every later reading of the reload refreshes the one entity Doctrine
+        // holds for it. So what the attempt starts from is kept as values.
+        $stood = $read?->getStatus();
+        $stoodError = $read?->getErrorCode();
+        $attempt = null === $read ? null : $this->attemptOf($read, $invoice->id);
         if (null === $attempt) {
             $this->logger->warning('Reload: not charged, the reload is no longer open with this invoice', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'invoice_id' => $invoice->id]);
 
@@ -268,18 +273,19 @@ final readonly class ReloadCharger
         }
 
         $key = $this->chargeKey($user, $attempt, $method);
+        $seen = $attempt->getUpdated();
         try {
             // The person is present: their bank may ask them to confirm.
             $payment = $this->gateway->pay($invoice->id, ['payment_method' => $method, 'off_session' => false], $key);
         } catch (ReloadGatewayUnavailable $e) {
             // Without an answer it is not known whether the charge went
-            // through. The reload stays as it is, so a retry repeats this
+            // through. The reload stays pending, so a retry repeats this
             // request under the same key, and Stripe's event or that retry
             // settles it. An error Stripe answered with is kept under the
             // key: that attempt is over, and the next one needs a new key.
             $answered = ReloadGatewayUnavailable::NO_ANSWER !== $e->kind;
             if ($answered) {
-                $this->reloads->noteAttempt($reloadId, $this->time());
+                $this->endRefusedAttempt($reloadId, $stood, $stoodError);
             }
             $this->logger->error('Reload charge: Stripe did not carry it out', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'invoice_id' => $invoice->id, 'answered' => $answered, 'error' => $e->getMessage()]);
 
@@ -293,13 +299,49 @@ final readonly class ReloadCharger
         } elseif (ReloadPayment::DECLINED === $payment->kind) {
             $this->reloads->markFailed($reloadId, (string) $payment->errorCode, $this->time());
         } elseif (ReloadPayment::PROCESSING === $payment->kind) {
-            // Accepted and not settled yet. A retry of a reload that failed or waited for the
-            // person is pending again, so Stripe's event about this payment moves it, and the
-            // next attempt does not get the answer of this one.
-            $this->reloads->markProcessing($reloadId, $this->time());
+            // Accepted and not settled yet. Stripe's event about this payment may have
+            // arrived before this answer and moved the reload: then the row keeps it.
+            $this->reloads->markProcessing($reloadId, $seen, $this->time());
         }
 
         return $this->outcome($reloadId, $amount);
+    }
+
+    /**
+     * The row a charge is sent on. A reload that failed or waited for the
+     * person is made pending first ({@see BillingReloadRepository::markRetrying()}),
+     * so that Stripe's report about this attempt moves it, also when the
+     * report arrives before the answer to the charge. The row is read again
+     * after that, so two clicks on one attempt read the same row and share
+     * its key. Null when the reload was closed in the meantime.
+     */
+    private function attemptOf(BillingReload $read, string $invoiceId): ?BillingReload
+    {
+        if (ReloadStatus::Pending === $read->getStatus()) {
+            return $read;
+        }
+        $this->reloads->markRetrying((int) $read->getId(), $this->time());
+
+        return $this->reloads->openHolding((int) $read->getId(), $invoiceId);
+    }
+
+    /**
+     * Ends an attempt that Stripe answered with an error of its own: the
+     * charge never ran. A retry goes back to where the reload stood before
+     * it, with its error, so the person is not shown a payment in progress.
+     * BUPDATED moves forward in every case, so the next attempt is sent
+     * under a new key.
+     *
+     * @param ReloadStatus|null $stood      the state the reload was read in before the charge
+     * @param string|null       $stoodError the reason it had then
+     */
+    private function endRefusedAttempt(int $reloadId, ?ReloadStatus $stood, ?string $stoodError): void
+    {
+        match ($stood) {
+            ReloadStatus::Failed => $this->reloads->markFailed($reloadId, (string) $stoodError, $this->time()),
+            ReloadStatus::ActionRequired => $this->reloads->markActionRequired($reloadId, null, $this->time()),
+            default => $this->reloads->noteAttempt($reloadId, $this->time()),
+        };
     }
 
     /**
@@ -454,9 +496,11 @@ final readonly class ReloadCharger
      *
      * Every answer to a charge moves that second forward
      * ({@see BillingReloadRepository::markFailed()} and its siblings), so
-     * an attempt after a known answer has a new key. Until the answer is
-     * stored the row stands still, so two clicks on one attempt share the
-     * key and Stripe charges once. The payment method is in it because
+     * an attempt after a known answer has a new key. The key is taken from
+     * the row as the charge is sent, after a retry was made pending
+     * ({@see attemptOf()}). From then until the answer is stored the row
+     * stands still, so two clicks on one attempt share the key and Stripe
+     * charges once. The payment method is in it because
      * Stripe refuses a key that comes back with other parameters, and the
      * person may have replaced their card after an answer that was lost.
      */

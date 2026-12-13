@@ -60,20 +60,32 @@ class CreditPeriodRepository extends ServiceEntityRepository
     }
 
     /**
-     * The included budget the open row of the month that starts at
-     * $periodStart holds, in euros with two decimals. Null when the month
-     * has no row, or its row is closed.
+     * The first open month of the account that starts at $from or later:
+     * its start, the end stored with it, and the included budget it holds in
+     * euros with two decimals. Null when there is none.
+     *
+     * @return array{start: int, end: int, included: string}|null
      */
-    public function includedOfOpenMonth(int $userId, int $periodStart): ?string
+    public function openMonthFrom(int $userId, int $from): ?array
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
-            'SELECT BINCLUDED FROM BUSER_CREDIT_PERIODS WHERE BUSERID = :user AND BPERIOD_START = :start AND BCREDIT_USED IS NULL'
+            'SELECT BPERIOD_START, BPERIOD_END, BINCLUDED FROM BUSER_CREDIT_PERIODS
+              WHERE BUSERID = :user AND BPERIOD_START >= :from AND BCREDIT_USED IS NULL
+              ORDER BY BPERIOD_START
+              LIMIT 1'
         );
         $statement->bindValue('user', $userId, ParameterType::INTEGER);
-        $statement->bindValue('start', $periodStart, ParameterType::INTEGER);
-        $included = $statement->executeQuery()->fetchOne();
+        $statement->bindValue('from', $from, ParameterType::INTEGER);
+        $row = $statement->executeQuery()->fetchAssociative();
+        if (false === $row) {
+            return null;
+        }
 
-        return false === $included || null === $included ? null : (string) $included;
+        return [
+            'start' => (int) $row['BPERIOD_START'],
+            'end' => (int) $row['BPERIOD_END'],
+            'included' => (string) $row['BINCLUDED'],
+        ];
     }
 
     /**
@@ -116,19 +128,19 @@ class CreditPeriodRepository extends ServiceEntityRepository
 
     /**
      * Closes the open row of a month that has ended: fills in what was
-     * charged and the credit that used. True when this call closed it.
-     * False when another request closed it first; its figures stand.
+     * charged and the credit that used. The month keeps the end it was
+     * written with. True when this call closed it. False when another
+     * request closed it first; its figures stand.
      *
      * @param string $charged    the charged usage of the month in euros, six decimals
      * @param string $creditUsed the credit the month used in euros, six decimals
      */
-    public function close(int $userId, int $periodStart, int $periodEnd, string $charged, string $creditUsed): bool
+    public function close(int $userId, int $periodStart, string $charged, string $creditUsed): bool
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
-            'UPDATE BUSER_CREDIT_PERIODS SET BPERIOD_END = :end, BCHARGED = :charged, BCREDIT_USED = :credit_used
+            'UPDATE BUSER_CREDIT_PERIODS SET BCHARGED = :charged, BCREDIT_USED = :credit_used
               WHERE BUSERID = :user AND BPERIOD_START = :start AND BCREDIT_USED IS NULL'
         );
-        $statement->bindValue('end', $periodEnd, ParameterType::INTEGER);
         $statement->bindValue('charged', $charged);
         $statement->bindValue('credit_used', $creditUsed);
         $statement->bindValue('user', $userId, ParameterType::INTEGER);

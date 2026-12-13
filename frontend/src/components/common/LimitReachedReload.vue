@@ -101,6 +101,9 @@
  * address of the customer, the reload was ended and nothing was charged.
  * The dialog says that a billing address is needed and offers the customer
  * portal, where the person enters one.
+ *
+ * An administrator who acts as the person is refused every charge
+ * (`IMPERSONATION`): only the person can agree to pay. The dialog says so.
  */
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -143,6 +146,7 @@ const needsAddress = ref(false)
 const REFUSALS: Record<string, string> = {
   RELOAD_AMOUNT_CHANGED: 'limitReached.reload.amountChanged',
   RELOAD_TAX_LOCATION_MISSING: 'limitReached.reload.addressNeeded',
+  IMPERSONATION: 'limitReached.reload.impersonation',
 }
 
 const buttonLabel = computed(() => {
