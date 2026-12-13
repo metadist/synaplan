@@ -775,6 +775,7 @@ import {
   MASKED_MAIL_PASSWORD_PLACEHOLDER,
 } from '@/services/api/inboundEmailHandlersApi'
 import { useAuthStore } from '@/stores/auth'
+import { hasPaidOrAdminLevel } from '@/utils/accountLevels'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -782,10 +783,7 @@ const { t } = useI18n()
 const authStore = useAuthStore()
 
 // Historical email processing available for PRO and above
-const hasProFeatures = computed(() => {
-  const level = authStore.user?.level
-  return level && ['PRO', 'TEAM', 'BUSINESS', 'ADMIN'].includes(level)
-})
+const hasProFeatures = computed(() => hasPaidOrAdminLevel(authStore.user?.level))
 
 interface Props {
   handler?: SavedMailHandler

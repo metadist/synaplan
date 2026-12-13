@@ -76,10 +76,9 @@
             class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
             data-testid="select-add-user-level"
           >
-            <option value="NEW">NEW</option>
-            <option value="PRO">PRO</option>
-            <option value="TEAM">TEAM</option>
-            <option value="BUSINESS">BUSINESS</option>
+            <option v-for="level in ASSIGNABLE_LEVELS" :key="level" :value="level">
+              {{ level }}
+            </option>
           </select>
         </label>
         <button
@@ -381,6 +380,7 @@ import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
 import { useEscapeKey } from '@/composables/useEscapeKey'
 import { isIamImpersonationDisabled } from '@/composables/useIamFeature'
+import { ASSIGNABLE_LEVELS } from '@/utils/accountLevels'
 import { isMailerConfigured } from '@/utils/mailerConfigured'
 
 withDefaults(

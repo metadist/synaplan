@@ -64,8 +64,7 @@ import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { ApiError } from '@/services/api/httpClient'
 import { useSignupChallenge } from '@/composables/useSignupChallenge'
 import { getConfigSync } from '@/services/api/httpClient'
-
-const PLANS = ['PRO', 'TEAM', 'BUSINESS']
+import { isSellableLevel } from '@/utils/accountLevels'
 
 const route = useRoute()
 const router = useRouter()
@@ -73,7 +72,7 @@ const { t } = useI18n()
 const { getToken } = useSignupChallenge()
 
 const plan = computed(() => String(route.query.plan || '').toUpperCase())
-const knownPlan = computed(() => PLANS.includes(plan.value))
+const knownPlan = computed(() => isSellableLevel(plan.value))
 const planName = computed(() => plan.value.charAt(0) + plan.value.slice(1).toLowerCase())
 const cancelled = computed(() => route.query.cancelled === '1')
 

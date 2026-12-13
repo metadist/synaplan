@@ -3,6 +3,7 @@
 namespace App\Service\Usage;
 
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\ConfigRepository;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -530,7 +531,8 @@ final readonly class UsageStatsService
             'PRO' => 'Pro Plan',
             'TEAM' => 'Team Plan',
             'BUSINESS' => 'Business Plan',
-            default => 'Unknown',
+            // A paid level without an arm of its own is named like the PRO arm.
+            default => in_array($level, AccountLevel::PAID, true) ? AccountLevel::displayName($level).' Plan' : 'Unknown',
         };
     }
 

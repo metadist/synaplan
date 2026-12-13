@@ -156,10 +156,11 @@ import {
   type SignupCodeCreate,
   type SignupCodeLevel,
 } from '@/services/api/signupCodesApi'
+import { ASSIGNABLE_LEVELS } from '@/utils/accountLevels'
 import { dateInputToUnixEndOfDay, unixToDateInput } from '@/utils/signupCodeDates'
 import { isDefiniteRefusal } from '@/utils/signupCodeOutcome'
 
-const LEVELS: SignupCodeLevel[] = ['NEW', 'PRO', 'TEAM', 'BUSINESS']
+const LEVELS: SignupCodeLevel[] = ASSIGNABLE_LEVELS
 const VALIDITIES: SignupCodeCreate['validity'][] = ['forever', 'week', 'fiveMonths']
 
 const props = defineProps<{ open: boolean; code: SignupCode | null }>()

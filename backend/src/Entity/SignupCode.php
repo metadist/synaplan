@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Model\AccountLevel;
 use App\Repository\SignupCodeRepository;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -27,8 +28,10 @@ class SignupCode
     public const LENGTH = 12;
     public const PREFIX_LENGTH = 4;
 
-    public const LEVEL_MEMBER = 'NEW';
-    public const LEVELS = [self::LEVEL_MEMBER, 'PRO', 'TEAM', 'BUSINESS'];
+    public const LEVEL_MEMBER = AccountLevel::FREE;
+
+    /** The levels a code may carry. */
+    public const LEVELS = AccountLevel::ASSIGNABLE;
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
