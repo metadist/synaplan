@@ -89,12 +89,12 @@ final class ReloadController extends AbstractController
         description: 'The settings as they apply now',
         content: new OA\JsonContent(ref: new Model(type: ReloadSettingsView::class))
     )]
-    #[OA\Response(response: 400, description: 'The body is not a JSON object, or auto is not a boolean')]
+    #[OA\Response(response: 400, description: 'The body is not a JSON object, or auto is sent and is not a boolean (null included)')]
     #[OA\Response(response: 401, description: 'Authentication required')]
     #[OA\Response(response: 403, description: 'Called with an API key. The reload settings need the signed-in person')]
     #[OA\Response(
         response: 409,
-        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account; it can only switch auto off. RELOAD_NEEDS_SAVED_CARD: the automatic reload needs a Stripe subscription that is running',
+        description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account; it can only switch auto off. RELOAD_NEEDS_SAVED_CARD: the automatic reload needs a running Stripe subscription whose payment is settled and did not fail',
         content: new OA\JsonContent(
             required: ['error', 'code'],
             properties: [
@@ -106,7 +106,7 @@ final class ReloadController extends AbstractController
     )]
     #[OA\Response(
         response: 422,
-        description: 'RELOAD_AMOUNT_TOO_LOW: under the smallest amount, also when auto is switched on over a stored amount that is. RELOAD_AMOUNT_INVALID: over the largest amount, or not a whole number',
+        description: 'RELOAD_AMOUNT_TOO_LOW: under the smallest amount, also when auto is switched on over a stored amount that is. RELOAD_AMOUNT_INVALID: over the largest amount, or not a whole number (null included)',
         content: new OA\JsonContent(
             required: ['error', 'code'],
             properties: [
@@ -126,8 +126,12 @@ final class ReloadController extends AbstractController
         } catch (\JsonException) {
             $data = null;
         }
-        if (!\is_array($data) || ([] !== $data && array_is_list($data)) || !\is_bool($data['auto'] ?? false)) {
+        // A field that is sent has its type: `"auto": null` is no boolean, and is not "left out".
+        if (!\is_array($data) || ([] !== $data && array_is_list($data)) || (\array_key_exists('auto', $data) && !\is_bool($data['auto']))) {
             return $this->json(['error' => 'Send a JSON object with amount_eur (a whole number), auto (true or false), or both'], Response::HTTP_BAD_REQUEST);
+        }
+        if (\array_key_exists('amount_eur', $data) && null === $data['amount_eur']) {
+            return $this->json(['error' => 'The reload amount must be a whole number of euros.', 'code' => ReloadSettingsRejected::AMOUNT_INVALID], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
         try {
             $this->change->apply($user, $data['amount_eur'] ?? null, $data['auto'] ?? null);
