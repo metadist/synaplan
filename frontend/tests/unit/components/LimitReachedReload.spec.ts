@@ -326,6 +326,45 @@ describe('LimitReachedReload', () => {
     expect(wrapper.find('[data-testid="btn-reload-portal"]').exists()).toBe(false)
   })
 
+  it('keeps the offer and its error when the read after a failed charge fails too', async () => {
+    api.reloadNow.mockRejectedValue(new http.ApiError('gateway', 502, 'RELOAD_GATEWAY_UNAVAILABLE'))
+    const wrapper = await mountOffer()
+    api.getReload.mockRejectedValue(new Error('offline'))
+
+    await wrapper.get('[data-testid="btn-reload"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="reload-error"]').text()).toBe(
+      'That did not work. Please try again in a moment.'
+    )
+    expect(wrapper.get('[data-testid="btn-reload"]').text()).toBe('Reload €10')
+    expect(offered(wrapper)).toBe(true)
+  })
+
+  it('keeps an open reload with its retry and invoice page when the read after a retry fails', async () => {
+    api.getReload.mockResolvedValue(
+      open('failed', 10, { hosted_invoice_url: 'https://invoice.example.test/in_3' })
+    )
+    api.retryReload.mockRejectedValue(
+      new http.ApiError('gateway', 502, 'RELOAD_GATEWAY_UNAVAILABLE')
+    )
+    const wrapper = await mountOffer()
+    api.getReload.mockRejectedValue(new Error('offline'))
+
+    await wrapper.get('[data-testid="btn-reload-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="reload-error"]').text()).toBe(
+      'That did not work. Please try again in a moment.'
+    )
+    expect(wrapper.find('[data-testid="reload-failed"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="btn-reload-retry"]').text()).toBe('Try €10 again')
+    expect(wrapper.get('[data-testid="link-reload-invoice"]').attributes('href')).toBe(
+      'https://invoice.example.test/in_3'
+    )
+    expect(offered(wrapper)).toBe(true)
+  })
+
   it('says that an administrator acting as the person cannot charge their reload', async () => {
     api.reloadNow.mockRejectedValue(new http.ApiError('acting as', 403, 'IMPERSONATION'))
     api.retryReload.mockRejectedValue(new http.ApiError('acting as', 403, 'IMPERSONATION'))

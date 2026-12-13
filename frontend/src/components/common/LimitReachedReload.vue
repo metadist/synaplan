@@ -162,7 +162,11 @@ const buttonLabel = computed(() => {
   }
 })
 
-/** Reads the reload as the server holds it. Without an answer the dialog keeps its top-up. */
+/**
+ * Reads the reload as the server holds it. A read that fails keeps the
+ * last answer, with its error and its buttons. Only a dialog that never had
+ * an answer leaves the offer to its top-up.
+ */
 async function load(): Promise<void> {
   try {
     const loaded = await subscriptionApi.getReload()
@@ -173,8 +177,7 @@ async function load(): Promise<void> {
     hostedUrl.value = loaded.hosted_invoice_url
     offered.value = loaded.replaces_topup
   } catch {
-    settings.value = null
-    offered.value = false
+    if (settings.value === null) offered.value = false
   }
 }
 
