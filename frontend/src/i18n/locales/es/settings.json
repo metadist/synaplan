@@ -394,6 +394,7 @@
       "error": "No ha funcionado. Inténtalo de nuevo en un momento.",
       "amountChanged": "El importe de la recarga ha cambiado. Revísalo y confirma de nuevo.",
       "addressNeeded": "Necesitamos una dirección de facturación para calcular los impuestos. No se ha cobrado nada. Añade tu dirección en el portal de facturación y vuelve a recargar.",
+      "impersonation": "Un administrador que actúa como esta persona no puede cambiar ni cobrar su recarga.",
       "addAddress": "Añadir dirección de facturación"
     },
     "verifyPhone": "Verificar Número de Teléfono",
