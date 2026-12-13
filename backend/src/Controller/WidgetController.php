@@ -1022,6 +1022,7 @@ class WidgetController extends AbstractController
             ),
             new OA\Response(response: 400, description: 'Invalid request'),
             new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 403, description: 'The plan of the account does not include the named model (code model_not_in_plan). Nothing is stored.'),
             new OA\Response(response: 404, description: 'Widget not found'),
         ]
     )]
@@ -1045,8 +1046,7 @@ class WidgetController extends AbstractController
             return $this->json(['error' => 'Prompt text is required'], Response::HTTP_BAD_REQUEST);
         }
 
-        $modelId = isset($data['modelId']) ? (int) $data['modelId'] : -1;
-
+        $modelId = $this->setupService->storableModelId($user, $data['modelId'] ?? null);
         $customTopic = WidgetSetupService::getSetupTopicForWidget($widget);
         $prompt = $this->promptRepository->findOneBy([
             'topic' => $customTopic,

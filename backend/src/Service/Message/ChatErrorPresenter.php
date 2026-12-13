@@ -9,6 +9,7 @@ use App\AI\Exception\ChatFailureReason;
 use App\AI\Exception\ProviderException;
 use App\AI\Exception\UpstreamRefusal;
 use App\Model\AccountLanguage;
+use App\Service\Iam\Policy\NoModelInPlanException;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -32,6 +33,9 @@ final readonly class ChatErrorPresenter
         'freeapi_not_included' => 'freeapi.not_included',
     ];
 
+    /** The sentence for a turn that was stopped because the plan of the account has no usable model here. */
+    private const NO_MODEL_IN_PLAN = 'plan.no_model';
+
     public function __construct(
         private TranslatorInterface $translator,
         private ChatFailureClassifier $classifier,
@@ -44,6 +48,17 @@ final readonly class ChatErrorPresenter
         $locale = $this->normalizeLocale($lang);
         $reason = $this->classifier->classify($e);
         $adminDetail = $includeDiagnostics ? $this->buildAdminDiagnostics($e, $locale) : null;
+
+        if (self::isNoModelInPlan($e)) {
+            // Another model would be stopped the same way: the turn names the cause and offers no retry.
+            return new ChatErrorView(
+                ChatFailureReason::ModelUnavailable,
+                $this->translator->trans(self::NO_MODEL_IN_PLAN, [], self::DOMAIN, $locale),
+                $adminDetail,
+                false,
+                $e->getMessage(),
+            );
+        }
 
         $refusal = UpstreamRefusal::codeOf($e);
         if (null !== $refusal) {
@@ -71,6 +86,18 @@ final readonly class ChatErrorPresenter
             $reason->suggestsOtherModel(),
             $e->getMessage(),
         );
+    }
+
+    /** Whether the call was stopped because the seat of the account reaches no usable model: the refusal itself, or its cause. */
+    private static function isNoModelInPlan(\Throwable $e): bool
+    {
+        for ($cause = $e; null !== $cause; $cause = $cause->getPrevious()) {
+            if ($cause instanceof NoModelInPlanException) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

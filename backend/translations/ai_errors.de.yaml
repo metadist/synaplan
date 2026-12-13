@@ -37,3 +37,6 @@ freeapi:
   recovery:
     admin: 'Um jetzt weiterzuchatten, richte unter „KI-Anbieter einrichten“ deinen eigenen KI-Anbieter ein.'
     user: 'Um jetzt weiterzuchatten, bitte deinen Administrator, einen KI-Anbieter einzurichten.'
+
+plan:
+  no_model: 'Auf dieser Installation ist gerade kein Modell deines Plans verfügbar, deshalb wurde keine Antwort erzeugt.'

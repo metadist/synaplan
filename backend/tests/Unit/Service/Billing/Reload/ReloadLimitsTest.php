@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Billing\Reload;
 
-use App\Entity\Config;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\BillingSetting;
 use App\Service\Billing\BillingSettings;
@@ -115,13 +114,13 @@ final class ReloadLimitsTest extends TestCase
 
     public function testNothingIsRememberedBetweenTwoCalls(): void
     {
-        // The double hands out a new row object per call. What the real
-        // repository does inside one request is in AutoReloadSwitchTest.
+        // The double answers with the row as it is stored at each call. What
+        // the real repository does inside one process is in AutoReloadSwitchTest.
         $stored = 'true';
         $repository = $this->createStub(ConfigRepository::class);
-        $repository->method('findByOwnerGroupAndSetting')->willReturnCallback(
-            static function (int $ownerId, string $group, string $setting) use (&$stored): Config {
-                return (new Config())->setOwnerId(0)->setGroup($group)->setSetting($setting)->setValue($stored);
+        $repository->method('ownValues')->willReturnCallback(
+            static function () use (&$stored): array {
+                return ['AUTO_RELOAD' => $stored];
             }
         );
         $limits = new ReloadLimits(new BillingSettings($repository, new NullLogger()), new NullLogger());
@@ -199,6 +198,7 @@ final class ReloadLimitsTest extends TestCase
     public static function defaultMapsThatAreNoMap(): iterable
     {
         yield 'a list' => ['[10,30,50]'];
+        yield 'an empty list, which is no empty map' => ['[]'];
         yield 'an amount that is not whole' => ['{"EDU":10.5}'];
         yield 'an amount of zero' => ['{"EDU":0}'];
         yield 'an amount that is text' => ['{"EDU":"ten"}'];
@@ -213,6 +213,28 @@ final class ReloadLimitsTest extends TestCase
         $limits = $this->limits(env: ['CONFIG_BILLING_RELOAD_DEFAULT_EUR' => $json], logger: $logger);
 
         self::assertSame(30, $limits->defaultEurFor('CORE'));
+    }
+
+    #[DataProvider('defaultMapsThatAreNoMap')]
+    public function testAStoredDefaultMapThatIsNoMapGivesTheDefaultsInCodeToo(string $json): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::atLeastOnce())->method('warning');
+        $limits = $this->limits(stored: ['RELOAD_DEFAULT_EUR' => $json], logger: $logger);
+
+        self::assertSame(30, $limits->defaultEurFor('CORE'));
+    }
+
+    public function testAnEmptyObjectIsAMapThatGivesNoLevelADefault(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('warning');
+
+        foreach ([$this->limits(env: ['CONFIG_BILLING_RELOAD_DEFAULT_EUR' => '{}'], logger: $logger), $this->limits(stored: ['RELOAD_DEFAULT_EUR' => '{}'], logger: $logger)] as $limits) {
+            self::assertNull($limits->defaultEurFor('EDU'));
+            self::assertNull($limits->defaultEurFor('CORE'));
+            self::assertSame(25, $limits->amountFor('EDU', 25), 'an amount the person chose still applies');
+        }
     }
 
     public function testADefaultIsAlwaysAnAmountThePersonCouldChoose(): void

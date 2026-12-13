@@ -37,3 +37,6 @@ freeapi:
   recovery:
     admin: 'Şimdi sohbete devam etmek için AI sağlayıcı kurulumundan kendi AI sağlayıcını ekle.'
     user: 'Şimdi sohbete devam etmek için yöneticinden bir AI sağlayıcısı eklemesini iste.'
+
+plan:
+  no_model: 'Bu kurulumda şu anda planına dahil hiçbir model kullanılamıyor, bu yüzden yanıt oluşturulmadı.'

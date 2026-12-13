@@ -9,7 +9,7 @@ use App\Service\Billing\BillingSetting;
 use App\Service\Billing\BillingSettingKind;
 use App\Service\Billing\BillingSettings;
 use App\Service\Billing\Reload\ReloadLimits;
-use App\Tests\Support\BillingSettingsDoubles;
+use App\Tests\Support\SeatModelDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -26,7 +26,7 @@ use Psr\Log\NullLogger;
  */
 final class BillingSettingsTest extends TestCase
 {
-    use BillingSettingsDoubles;
+    use SeatModelDoubles;
 
     /** @return iterable<string, array{BillingSetting}> */
     public static function settings(): iterable
@@ -151,6 +151,106 @@ final class BillingSettingsTest extends TestCase
         );
 
         self::assertSame([10, 500], $limits->range());
+    }
+
+    public function testThePinnedSeatClassesLetEduUseARegularRowWhileTheStoredRowSaysBasicOnly(): void
+    {
+        $policy = $this->seatModelPolicy(
+            env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => '{"EDU":["basic","regular"]}'],
+            stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":["basic"]}'],
+        );
+        $stored = $this->seatModelPolicy(stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":["basic"]}']);
+        $regular = self::modelRow('regular-one', 5.0);
+
+        self::assertFalse($stored->allows(self::accountOn('EDU'), $regular), 'the stored row alone keeps EDU on basic');
+        self::assertTrue($policy->allows(self::accountOn('EDU'), $regular), 'the variable wins');
+        self::assertFalse($policy->allows(self::accountOn('EDU'), self::modelRow('frontier-one', 25.0)));
+    }
+
+    public function testSeatClassesThatDoNotParseGiveTheCodeDefault(): void
+    {
+        $policy = $this->seatModelPolicy(
+            env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => '{broken'],
+            stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{broken'],
+        );
+
+        // EDU basic only: not every model is open, and not every model is closed.
+        self::assertTrue($policy->allows(self::accountOn('EDU'), self::modelRow('basic-one', 0.5)));
+        self::assertFalse($policy->allows(self::accountOn('EDU'), self::modelRow('regular-one', 5.0)));
+        self::assertFalse($policy->allows(self::accountOn('EDU'), self::modelRow('frontier-one', 25.0)));
+        self::assertTrue($policy->allows(self::accountOn('CORE'), self::modelRow('regular-one', 5.0)));
+        self::assertFalse($policy->allows(self::accountOn('CORE'), self::modelRow('frontier-one', 25.0)));
+    }
+
+    /** @return iterable<string, array{BillingSetting}> */
+    public static function mapSettings(): iterable
+    {
+        foreach (BillingSetting::cases() as $setting) {
+            if (BillingSettingKind::Json === $setting->kind()) {
+                yield $setting->name => [$setting];
+            }
+        }
+    }
+
+    #[DataProvider('mapSettings')]
+    public function testAnEmptyObjectIsAMapWithoutEntriesAndAnEmptyListIsNoMap(BillingSetting $setting): void
+    {
+        $never = $this->createMock(LoggerInterface::class);
+        // An object and a list are both readable JSON, so neither is skipped.
+        $never->expects(self::never())->method('warning');
+
+        self::assertSame([], $this->billingSettings(env: [$setting->envVar() => '{}'], logger: $never)->json($setting), 'an empty object from the variable');
+        self::assertSame([], $this->billingSettings(stored: [$setting->value => '{}'], logger: $never)->json($setting), 'an empty object from the stored row');
+        self::assertNull($this->billingSettings(env: [$setting->envVar() => '[]'], logger: $never)->json($setting), 'an empty list from the variable');
+        self::assertNull($this->billingSettings(stored: [$setting->value => '[]'], logger: $never)->json($setting), 'an empty list from the stored row');
+        self::assertNull($this->billingSettings(stored: [$setting->value => '["TEST_ONLY"]'], logger: $never)->json($setting), 'a list with entries');
+    }
+
+    #[DataProvider('mapSettings')]
+    public function testAListInTheVariableIsTheValueSoTheStoredMapIsNotRead(BillingSetting $setting): void
+    {
+        $settings = $this->billingSettings(env: [$setting->envVar() => '[]'], stored: [$setting->value => '{"TEST_ONLY":1}']);
+
+        self::assertNull($settings->json($setting), 'a list is readable JSON: the reader of the setting gives its default, not the stored map');
+    }
+
+    public function testBelowTheRootAnObjectStaysAnObjectAndAListAList(): void
+    {
+        $entries = $this->billingSettings(stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":{"0":"frontier"},"CORE":["basic"],"PRO":{},"NEW":[]}'])
+            ->json(BillingSetting::SEAT_MODEL_CLASSES);
+
+        self::assertIsArray($entries);
+        self::assertInstanceOf(\stdClass::class, $entries['EDU'], 'an object with the keys of a list is still an object');
+        self::assertSame(['basic'], $entries['CORE']);
+        self::assertInstanceOf(\stdClass::class, $entries['PRO']);
+        self::assertSame([], $entries['NEW']);
+    }
+
+    public function testAScalarIsNoJsonSettingAndTheNextSourceApplies(): void
+    {
+        foreach (['5', '"text"', 'true', 'null'] as $scalar) {
+            $settings = $this->billingSettings(
+                env: [BillingSetting::RELOAD_DEFAULT_EUR->envVar() => $scalar],
+                stored: [BillingSetting::RELOAD_DEFAULT_EUR->value => '{"TEST_ONLY":1}'],
+                logger: $this->loggerExpectingWarnings(1, $scalar),
+            );
+
+            self::assertSame(['TEST_ONLY' => 1], $settings->json(BillingSetting::RELOAD_DEFAULT_EUR), $scalar);
+        }
+    }
+
+    public function testAnObjectWithANameThatCannotBeHeldIsSkippedLikeBrokenJson(): void
+    {
+        // A name that starts with a NUL character is JSON, and PHP cannot hold it as the name of an entry.
+        foreach (['{"\u0000EDU":["frontier"]}', '{"EDU":{"\u0000":"frontier"}}'] as $raw) {
+            $settings = $this->billingSettings(
+                env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => $raw],
+                stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"TEST_ONLY":1}'],
+                logger: $this->loggerExpectingWarnings(1, $raw),
+            );
+
+            self::assertSame(['TEST_ONLY' => 1], $settings->json(BillingSetting::SEAT_MODEL_CLASSES), 'the value is not used and the next source applies');
+        }
     }
 
     public function testASettingIsReadOnlyAsItsOwnKind(): void

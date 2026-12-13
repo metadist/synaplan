@@ -389,6 +389,7 @@ Hooks implement `AiCallHookInterface` (or `StreamingAiCallHookInterface` to obse
 | Priority | Hook | Before | After |
 | -------: | ---- | ------ | ----- |
 | 900 | `RequestContextHook` | stamps `X-Request-Id`, `runId`, and `hrtime` start | — |
+| 850 | `SeatModelHook` | refuses a chat call that names no model when the seat of the account does not reach the model the provider would pick (`SEAT_MODEL_RULES`) | — |
 | 700 | `CircuitBreakerHook` | refuses with `AiCallRefusal` when the provider's circuit is open | records failure on the circuit breaker |
 | 600 | `ModelHealthHook` | — | records model health success or failure on `ModelHealthRecorder` |
 

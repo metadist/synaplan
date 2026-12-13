@@ -78,6 +78,8 @@ function plan(id: string, price: number, includedBudget: number | null = null) {
   return {
     id,
     name: id,
+    // What the server sends for the plan: `AccountLevel::isSeat()`.
+    seat: ['EDU', 'CORE', 'PRO'].includes(id),
     stripePriceId: `price_${id.toLowerCase()}`,
     iapProductId: `com.synaplan.app.${id.toLowerCase()}.monthly`,
     price,
@@ -89,8 +91,15 @@ function plan(id: string, price: number, includedBudget: number | null = null) {
   }
 }
 
-/** The three seats as an install sells them, with what each includes a month. */
-const SEATS = [plan('EDU', 10, 3), plan('CORE', 30, 10), plan('PRO', 50, 20)]
+/**
+ * The three seats as an install sells them, with what each includes a month
+ * and the classes of model it may use, which pick its model line.
+ */
+const SEATS = [
+  { ...plan('EDU', 10, 3), modelClasses: ['basic'] },
+  { ...plan('CORE', 30, 10), modelClasses: ['basic', 'regular'] },
+  { ...plan('PRO', 50, 20), modelClasses: ['basic', 'regular', 'frontier'] },
+]
 
 async function mountPaywall() {
   const wrapper = mount(SubscriptionPaywallModal, {

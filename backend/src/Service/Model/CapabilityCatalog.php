@@ -110,7 +110,7 @@ final readonly class CapabilityCatalog
 
         if (null !== $this->groupPolicyService) {
             foreach ($grouped as $capability => $rows) {
-                $grouped[$capability] = $this->groupPolicyService->filterModelsByAllowList($user->getId(), $rows);
+                $grouped[$capability] = $this->groupPolicyService->filterModelsByAllowList($user->getId(), $rows, $capability);
             }
         }
 

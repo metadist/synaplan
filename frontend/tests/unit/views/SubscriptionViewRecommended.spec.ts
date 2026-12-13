@@ -76,6 +76,8 @@ function plan(id: string) {
   return {
     id,
     name: id,
+    // What the server sends for the plan: `AccountLevel::isSeat()`.
+    seat: ['EDU', 'CORE', 'PRO'].includes(id),
     stripePriceId: `price_test_${id.toLowerCase()}`,
     price: 10,
     appPrice: 12.99,

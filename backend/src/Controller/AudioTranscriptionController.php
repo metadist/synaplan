@@ -642,7 +642,7 @@ class AudioTranscriptionController extends AbstractController
             $e instanceof RateLimitExceededException => $this->openAiError($e->getMessage(), 'rate_limit_error', 'rate_limit_exceeded', 429, $e->headers()),
             $e instanceof BudgetExhaustedException => $this->openAiError($e->getMessage(), 'insufficient_quota', 'insufficient_quota', 429),
             $e instanceof SttSessionNotFoundException, $e instanceof SttModelNotFoundException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'not_found', 404),
-            $e instanceof ModelNotAllowedException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'model_not_allowed', 403),
+            $e instanceof ModelNotAllowedException => $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode(), 403),
             $e instanceof SttSessionClosedException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'session_closed', 409),
             $e instanceof SttUploadTooLargeException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'file_too_large', 413),
             $e instanceof \InvalidArgumentException => $this->openAiError($e->getMessage(), 'invalid_request_error', 'invalid_request', 400),

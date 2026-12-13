@@ -4633,7 +4633,7 @@ class ModelCatalog
                 // Pinned to DeepInfra via HF router (:deepinfra suffix) so the
                 // billed price is deterministic and matches this catalog rate.
                 // Auto-routing (:fastest) would pick a variable provider and
-                // break resale billing (raw cost + 10% markup). DeepInfra runs
+                // break resale billing (raw cost + markup). DeepInfra runs
                 // the model's native FP4 weights, so no quality loss.
                 'description' => 'Kimi K2.5 via HuggingFace - multimodal MoE model with 256K context, native vision, and thinking/non-thinking modes. Pinned to DeepInfra.',
                 'max_tokens' => 16384,

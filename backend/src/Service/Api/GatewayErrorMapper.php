@@ -118,7 +118,7 @@ final class GatewayErrorMapper
             $e instanceof OpenAiGatewayException => new GatewayError($e->httpStatus, $e->type, $e->errorCode, $e->getMessage(), $e->headers),
             $e instanceof BudgetExhaustedException => new GatewayError(429, 'insufficient_quota', 'insufficient_quota', BudgetExhaustedException::MESSAGE),
             $e instanceof RateLimitExceededException => new GatewayError(429, 'rate_limit_error', 'rate_limit_exceeded', 'Rate limit exceeded', $e->headers()),
-            $e instanceof ModelNotAllowedException => new GatewayError(403, 'invalid_request_error', 'model_not_allowed', $e->getMessage()),
+            $e instanceof ModelNotAllowedException => new GatewayError(403, 'invalid_request_error', $e->errorCode(), $e->getMessage()),
             default => null,
         };
     }

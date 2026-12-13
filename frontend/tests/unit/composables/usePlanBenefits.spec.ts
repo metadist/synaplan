@@ -8,6 +8,10 @@ import { i18n } from '@/i18n'
  * The pages cover what a signed-in person on the web reads. These cases hold
  * the two the pages do not reach: a guest and the native app never ask for
  * the reload settings, which only a signed-in web session may read.
+ *
+ * They also hold the model line of a seat. It follows `modelClasses` of the
+ * plans answer, the classes of model the seat may use on this install, and
+ * not the name of the seat. An answer without them prints no model line.
  */
 
 const session = vi.hoisted(() => ({ user: null as { level: string } | null, native: false }))
@@ -34,10 +38,26 @@ vi.mock('vue-i18n', async (importOriginal) => {
 
 import { usePlanBenefits } from '@/composables/usePlanBenefits'
 
-function plan(id: string, includedBudget: number | null = null, currency = 'EUR') {
+type ModelClass = 'basic' | 'regular' | 'frontier'
+
+const EVERYDAY = 'Everyday models'
+const ALL_ROUNDERS = 'Adds the strong all-rounders'
+const FRONTIER = 'Adds the frontier models'
+const MODEL_LINES = [EVERYDAY, ALL_ROUNDERS, FRONTIER]
+
+/** The plans the server calls a seat, as `AccountLevel::isSeat()` answers. */
+const SEATS = ['EDU', 'CORE', 'PRO']
+
+function plan(
+  id: string,
+  includedBudget: number | null = null,
+  modelClasses?: ModelClass[] | null,
+  currency = 'EUR'
+) {
   return {
     id,
     name: id,
+    seat: SEATS.includes(id),
     stripePriceId: null,
     price: 10,
     appPrice: 12.99,
@@ -45,6 +65,8 @@ function plan(id: string, includedBudget: number | null = null, currency = 'EUR'
     interval: 'month',
     includedBudget,
     features: ['from the server'],
+    // Left out of the answer when the case gives none, as an older server does.
+    ...(modelClasses === undefined ? {} : { modelClasses }),
   }
 }
 
@@ -59,26 +81,72 @@ describe('usePlanBenefits', () => {
   it('lists a seat: its usage, its models, API keys, and the reload once it is known to be on', async () => {
     const { planBenefits, loadAutoReload } = usePlanBenefits()
 
-    expect(planBenefits(plan('CORE', 10))).toEqual([
+    const core = plan('CORE', 10, ['basic', 'regular'])
+
+    expect(planBenefits(core)).toEqual([
       '€10.00 of usage included every month',
-      'Adds the strong all-rounders',
+      ALL_ROUNDERS,
       'API keys',
     ])
 
     await loadAutoReload()
-    expect(planBenefits(plan('CORE', 10))).toEqual([
+    expect(planBenefits(core)).toEqual([
       '€10.00 of usage included every month',
       'Reloads itself when the usage is used up',
-      'Adds the strong all-rounders',
+      ALL_ROUNDERS,
       'API keys',
     ])
+  })
+
+  it('takes the model line of a seat from the highest class the plans answer gives it', () => {
+    const { planBenefits } = usePlanBenefits()
+
+    expect(planBenefits(plan('EDU', 3, ['basic']))).toContain(EVERYDAY)
+    expect(planBenefits(plan('CORE', 10, ['basic', 'regular']))).toContain(ALL_ROUNDERS)
+    expect(planBenefits(plan('PRO', 20, ['basic', 'regular', 'frontier']))).toContain(FRONTIER)
+    // The highest class decides, in whatever order the answer lists them.
+    expect(planBenefits(plan('PRO', 20, ['frontier', 'basic']))).toContain(FRONTIER)
+    expect(planBenefits(plan('CORE', 10, ['regular']))).toContain(ALL_ROUNDERS)
+  })
+
+  it('does not say "Everyday models" on an EDU seat the install lets use the regular class', () => {
+    const { planBenefits } = usePlanBenefits()
+
+    const lines = planBenefits(plan('EDU', 3, ['basic', 'regular']))
+
+    expect(lines).toContain(ALL_ROUNDERS)
+    expect(lines).not.toContain(EVERYDAY)
+    expect(lines.filter((line) => MODEL_LINES.includes(line))).toHaveLength(1)
+  })
+
+  it.each([
+    ['says nothing', undefined],
+    ['says null', null],
+    ['gives an empty list', []],
+  ] as const)('prints no model line when the plans answer %s', (_, modelClasses) => {
+    const { planBenefits } = usePlanBenefits()
+
+    for (const seat of SEATS) {
+      const lines = planBenefits(plan(seat, 3, modelClasses ? [...modelClasses] : modelClasses))
+
+      expect(lines).toEqual(['€3.00 of usage included every month', 'API keys'])
+    }
+  })
+
+  it('gives a seat one line only: a class it does not know prints none', () => {
+    const { planBenefits } = usePlanBenefits()
+    const unknown = { ...plan('EDU', 3), modelClasses: ['premium'] as unknown as ModelClass[] }
+
+    expect(planBenefits(unknown)).toEqual(['€3.00 of usage included every month', 'API keys'])
   })
 
   it('names the included usage in euros when the price is set in another currency', () => {
     const { planBenefits } = usePlanBenefits()
 
     // The usage budget is counted in euros; only the price follows `currency`.
-    expect(planBenefits(plan('CORE', 10, 'USD'))[0]).toBe('€10.00 of usage included every month')
+    expect(planBenefits(plan('CORE', 10, undefined, 'USD'))[0]).toBe(
+      '€10.00 of usage included every month'
+    )
   })
 
   it('promises no reload on a seat without a usage limit, even where reloads are on', async () => {
@@ -108,7 +176,11 @@ describe('usePlanBenefits', () => {
     await loadAutoReload()
 
     expect(getReload).not.toHaveBeenCalled()
-    expect(planBenefits(plan('EDU', 3))).toHaveLength(3)
+    expect(planBenefits(plan('EDU', 3, ['basic']))).toEqual([
+      '€3.00 of usage included every month',
+      EVERYDAY,
+      'API keys',
+    ])
   })
 
   it('keeps the lines of Team and Business, without a reload', async () => {
@@ -126,10 +198,31 @@ describe('usePlanBenefits', () => {
     expect(planBenefits(plan('BUSINESS'))[0]).toBe('Everything in Team')
   })
 
+  it('leaves the lines of Team as they are when the answer gives it every class', () => {
+    const { planBenefits } = usePlanBenefits()
+    const team = planBenefits(plan('TEAM', null, ['basic', 'regular', 'frontier']))
+
+    expect(team).toEqual(planBenefits(plan('TEAM')))
+    expect(team.filter((line) => MODEL_LINES.includes(line))).toEqual([])
+  })
+
   it('gives the list of the server for a plan it has no lines for', () => {
     const { planBenefits } = usePlanBenefits()
 
     expect(planBenefits(plan('STUDIO'))).toEqual(['from the server'])
     expect(planBenefits(plan('LPRO'))).toEqual(['from the server'])
+  })
+
+  it('takes "this plan is a seat" from the plans answer, not from the code of the plan', () => {
+    const { planBenefits } = usePlanBenefits()
+    const seatLines = ['€3.00 of usage included every month', EVERYDAY, 'API keys']
+
+    // A seat this build has never heard of lists what it includes.
+    expect(planBenefits({ ...plan('STUDIO', 3, ['basic']), seat: true })).toEqual(seatLines)
+    // A plan the answer does not call a seat gets no seat line, whatever its code.
+    expect(planBenefits({ ...plan('EDU', 3, ['basic']), seat: false })).toEqual(['from the server'])
+    // An older server says nothing: the list it sends is printed.
+    const older = { ...plan('EDU', 3, ['basic']), seat: undefined }
+    expect(planBenefits(older)).toEqual(['from the server'])
   })
 })

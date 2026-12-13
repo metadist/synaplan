@@ -191,6 +191,21 @@ Your configured default model is never refused, even when an admin locked
 it outside the allowed-models list: naming it runs the same model as leaving
 `model` out.
 
+On an installation that limits its seats to model classes
+(`BILLING/SEAT_MODEL_RULES`, see
+[Configuration](CONFIGURATION.md#seats-and-billing-billing)), a chat or
+vision model your plan does not include answers `403` `model_not_in_plan`
+before the allowed-models list is asked. The message reads
+"The model `<id>` is not included in your plan. It is available on
+<plan>." and always holds the words "not included in your plan".
+`/v1/messages` answers `403` `permission_error` with the same sentence. The
+plan decides this whichever key pays the provider, your own key included. A
+default an admin locked does not get around the plan, and `GET /v1/models`
+lists only what your plan includes. A `model` that names a published
+assistant (`assistant:<slug>`) runs the chat model of that assistant, so it
+answers the same `403` when your plan does not include that model, and
+`GET /v1/models` does not list that assistant for you.
+
 Use `GET /v1/models` to see available model IDs. Models that pass the dual
 tool-calling gate (provider implements tool calling **and** the catalog row
 has `tool_use`) include `capabilities: ["synaplan:tool_use"]`.
@@ -591,7 +606,7 @@ Errors follow the OpenAI error format:
 |-------------|---------|
 | 400 | Bad request: invalid JSON, missing messages or audio, or a field with a value it does not accept (`param` names it) |
 | 401 | Authentication required or invalid API key |
-| 403 | The key's scopes do not reach the route, or the model is not in the group's allowed-models list (`model_not_allowed`) |
+| 403 | The key's scopes do not reach the route, the plan of the account does not include the model (`model_not_in_plan`), or the model is not in the group's allowed-models list (`model_not_allowed`) |
 | 404 | Model or session not found (`model_not_found` for an unknown model or one of another kind) |
 | 409 | Transcription session is closed |
 | 413 | The request body or audio upload is too large (`request_too_large` on chat completions) |

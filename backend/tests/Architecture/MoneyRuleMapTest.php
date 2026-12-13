@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Architecture;
 
 use App\Tests\Controller\ReloadControllerTest;
+use App\Tests\Integration\Billing\ApiKeySeatTest;
 use App\Tests\Integration\Billing\AutoReloadSwitchTest;
 use App\Tests\Integration\Billing\CreditLedgerTest;
 use App\Tests\Integration\Billing\OneOpenReloadTest;
@@ -16,6 +17,7 @@ use App\Tests\Integration\Billing\ReloadRaceTest;
 use App\Tests\Integration\Billing\ReloadRefusalsTest;
 use App\Tests\Integration\Billing\ReloadRowGuardsTest;
 use App\Tests\Integration\Billing\ReloadTaxTest;
+use App\Tests\Integration\Billing\SeatModelEnforcementTest;
 use App\Tests\Integration\Stripe\GetPlansMissingPriceTest;
 use App\Tests\Integration\Stripe\ReloadInvoiceWebhookTest;
 use App\Tests\Integration\Stripe\StripeEntitlementPriceMapTest;
@@ -35,6 +37,8 @@ use App\Tests\Unit\Service\Billing\Reload\ReloadLimitsTest;
 use App\Tests\Unit\Service\Billing\Reload\ReloadOverviewTest;
 use App\Tests\Unit\Service\Billing\Reload\ReloadSettingsTest;
 use App\Tests\Unit\Service\Billing\SeatMatrixTest;
+use App\Tests\Unit\Service\Billing\SeatModelPolicyTest;
+use App\Tests\Unit\Service\Billing\SeatModelRulesTest;
 use App\Tests\Unit\Service\Billing\UnlimitedBudgetTest;
 use App\Tests\Unit\Service\Iap\IapProductMapTest;
 use App\Tests\Unit\Service\PremiumFeatureGateTest;
@@ -65,9 +69,10 @@ use PHPUnit\Framework\TestCase;
  *   does not.
  * - M7: nobody is charged through a channel that is not their payer.
  * - M8: every automatic charge is visible to the person.
- * - M9: without Stripe billing there is no charge and no refusal, and a
- *   budget of 0 means no limit.
- * - M10: switching automatic reloads off holds from the next request on.
+ * - M9: without Stripe billing there is no charge, no refusal and no
+ *   limit on the models of a level, and a budget of 0 means no limit.
+ * - M10: switching automatic reloads off holds from the next request on,
+ *   and so does switching the model classes of the seats off.
  * - M11: every setting can be set from the environment, and the
  *   environment wins.
  *
@@ -111,8 +116,10 @@ final class MoneyRuleMapTest extends TestCase
             PremiumFeatureGateTest::class,
             PlanLimitEnforcementTest::class,
             GetPlansMissingPriceTest::class,
+            SeatModelPolicyTest::class,
+            ApiKeySeatTest::class,
         ],
-        'M10' => [AutoReloadSwitchTest::class, ReloadLimitsTest::class],
+        'M10' => [AutoReloadSwitchTest::class, ReloadLimitsTest::class, SeatModelEnforcementTest::class, SeatModelPolicyTest::class],
         'M11' => [
             BillingSettingsTest::class,
             MarkupFromEnvTest::class,
@@ -121,6 +128,8 @@ final class MoneyRuleMapTest extends TestCase
             BillingGroupReadersTest::class,
             ReloadLimitsTest::class,
             ReloadTaxTest::class,
+            SeatModelRulesTest::class,
+            SeatModelEnforcementTest::class,
         ],
     ];
 

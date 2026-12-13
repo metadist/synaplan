@@ -78,6 +78,8 @@ function plan(id: string, includedBudget: number | null = null) {
   return {
     id,
     name: id,
+    // What the server sends for the plan: `AccountLevel::isSeat()`.
+    seat: ['EDU', 'CORE', 'PRO'].includes(id),
     stripePriceId: `price_${id.toLowerCase()}`,
     price: 19.95,
     appPrice: 24.99,
@@ -127,8 +129,13 @@ describe('SubscriptionView — plan benefits', () => {
 
   it('shows on each seat what it includes, with the amount the server sends', async () => {
     i18n.global.locale.value = 'en'
+    // The model line of a seat follows the classes the plans answer gives it.
     mockGetPlans.mockResolvedValue({
-      plans: [plan('EDU', 3), plan('CORE', 10), plan('PRO', 20)],
+      plans: [
+        { ...plan('EDU', 3), modelClasses: ['basic'] },
+        { ...plan('CORE', 10), modelClasses: ['basic', 'regular'] },
+        { ...plan('PRO', 20), modelClasses: ['basic', 'regular', 'frontier'] },
+      ],
       stripeConfigured: true,
     })
 

@@ -18,6 +18,12 @@ use Psr\Log\LoggerInterface;
  * A value that cannot be read as the setting's kind is skipped and logged, and
  * the next source applies. A typo in a values file then never switches a
  * charge on or lifts a limit by accident.
+ *
+ * The stored row is read from the database each time, as text and not as an
+ * entity. A process that runs for hours keeps its entities, and an entity
+ * read once keeps the value it was loaded with, whatever another process
+ * stored since. Whoever wants to keep a value keeps it itself and says for
+ * how long ({@see SeatModelRules}).
  */
 final readonly class BillingSettings
 {
@@ -96,22 +102,35 @@ final readonly class BillingSettings
     }
 
     /**
-     * A JSON object or list, decoded. A scalar (`5`, `"x"`, `true`) is not a
-     * readable value for a JSON setting.
+     * The entries of a JSON object, by name. Every JSON setting is a map,
+     * so an object is the only shape that counts: `{}` is a map without
+     * entries, and a JSON list is no map, `[]` included.
      *
-     * @return array<array-key, mixed>
+     * Null for a list. A list is readable JSON, so it is the value of its
+     * source and the next source is not asked; the caller treats it like
+     * any other value that breaks its rule. A scalar (`5`, `"x"`, `true`)
+     * is not a readable value for a JSON setting and is skipped, and so is
+     * an object PHP cannot hold (a name that starts with a NUL character).
+     *
+     * Below the root the JSON types are kept as well: an object is a
+     * `stdClass` and a list is an array, so a reader that wants a list is
+     * not handed an object with the keys `0` and `1`.
+     *
+     * @return array<array-key, mixed>|null
      */
-    public function json(BillingSetting $setting): array
+    public function json(BillingSetting $setting): ?array
     {
-        return $this->resolve(
+        $decoded = $this->resolve(
             $setting,
             BillingSettingKind::Json,
-            static function (string $raw): ?array {
-                $decoded = json_decode($raw, true);
+            static function (string $raw): array|\stdClass|null {
+                $decoded = json_decode($raw);
 
-                return is_array($decoded) ? $decoded : null;
+                return is_array($decoded) || $decoded instanceof \stdClass ? $decoded : null;
             },
         );
+
+        return $decoded instanceof \stdClass ? get_object_vars($decoded) : null;
     }
 
     /** The text as a boolean (`true`, `1`, `on`, `yes` and their opposites), or null when it is none. */
@@ -140,13 +159,13 @@ final readonly class BillingSettings
             return $pinned;
         }
 
-        // The stored row is only looked up when the environment does not decide.
+        // The stored row is only looked up when the environment does not decide, and as it is now.
         $stored = $this->readable(
             $setting,
             $kind,
             $parse,
             'the stored setting',
-            $this->configRepository->findByOwnerGroupAndSetting(self::INSTALLATION_OWNER, BillingSetting::GROUP, $setting->value)?->getValue(),
+            $this->configRepository->ownValues(self::INSTALLATION_OWNER, BillingSetting::GROUP)[$setting->value] ?? null,
         );
         if (null !== $stored) {
             return $stored;

@@ -9,6 +9,7 @@ use App\Entity\Prompt;
 use App\Entity\User;
 use App\Repository\PromptRepository;
 use App\Repository\WidgetRepository;
+use App\Service\Widget\WidgetStepModel;
 use App\Service\Widget\WidgetSummaryService;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
@@ -33,6 +34,7 @@ class WidgetSummaryController extends AbstractController
         private WidgetSummaryService $summaryService,
         private PromptRepository $promptRepository,
         private LoggerInterface $logger,
+        private WidgetStepModel $stepModel,
     ) {
     }
 
@@ -498,6 +500,7 @@ class WidgetSummaryController extends AbstractController
             ),
             new OA\Response(response: 400, description: 'Invalid request'),
             new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 403, description: 'The plan of the account does not include the named model (code model_not_in_plan). Nothing is stored.'),
             new OA\Response(response: 404, description: 'Widget not found'),
         ]
     )]
@@ -521,7 +524,7 @@ class WidgetSummaryController extends AbstractController
             return $this->json(['error' => 'Prompt text is required'], Response::HTTP_BAD_REQUEST);
         }
 
-        $modelId = isset($data['modelId']) ? (int) $data['modelId'] : -1;
+        $modelId = $this->stepModel->storable((int) $user->getId(), $data['modelId'] ?? null);
 
         $customTopic = WidgetSummaryService::getSummaryTopicForWidget($widget);
         $prompt = $this->promptRepository->findOneBy([

@@ -26,7 +26,6 @@ use App\Service\Api\GatewayErrorMapper;
 use App\Service\Api\RequestFields;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Desktop\DesktopAgentConfig;
-use App\Service\Iam\Policy\ModelNotAllowedException;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
@@ -211,9 +210,7 @@ final class MessagesGateway
             return $this->err(404, 'not_found_error', $this->modelResolver->notFoundMessage($modelString, $user->getId()));
         }
         if (!$filledOmittedModel && $this->modelResolver->isOutsideAllowList($user->getId(), $resolved)) {
-            $refusal = new ModelNotAllowedException($resolved['requested']);
-
-            return $this->err(403, 'permission_error', $refusal->getMessage());
+            return $this->err(403, 'permission_error', $this->modelResolver->refusalMessage($user->getId(), $resolved));
         }
 
         $requestBody = $decoded;

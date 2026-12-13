@@ -177,7 +177,7 @@ class OpenAICompatibleController extends AbstractController
     #[OA\Response(response: 400, description: 'Invalid request: a field with a value it does not accept (error.param names it), tools not supported on this model, response_format the model cannot honour (unsupported_parameter), or an image link the provider cannot fetch (invalid_image_url)')]
     #[OA\Response(response: 413, description: 'The request body is larger than 50 MB')]
     #[OA\Response(response: 401, description: 'Authentication required')]
-    #[OA\Response(response: 403, description: 'The group allow-list does not contain the named model (model_not_allowed)')]
+    #[OA\Response(response: 403, description: 'The plan of the account does not include the named model (model_not_in_plan), or the group allow-list does not contain it (model_not_allowed)')]
     #[OA\Response(response: 404, description: 'No active chat model has that id (model_not_found); a named model never falls back to the default')]
     #[OA\Response(response: 429, description: 'Rate limit or budget exceeded')]
     public function chatCompletions(Request $request, #[CurrentUser] ?User $user): Response
@@ -266,9 +266,7 @@ class OpenAICompatibleController extends AbstractController
                     404,
                 );
             }
-            $resolvedModel = null !== $alias['chatModel']
-                ? $this->resolvedFromEntity($alias['chatModel'])
-                : $this->resolveChatModel(null, $user->getId());
+            $resolvedModel = $this->resolveChatModel(null === $alias['chatModel'] ? null : (string) $parsed->model, $user->getId(), $alias['chatModel']);
             if ('' !== $alias['instruction']) {
                 array_unshift($messages, ['role' => 'system', 'content' => $alias['instruction']]);
             }
@@ -671,12 +669,17 @@ class OpenAICompatibleController extends AbstractController
      * A configured CHAT or SORT default wins on identity; SORT matching a chat
      * row is the free-sort custom-endpoint case.
      *
+     * The chat model of a published assistant is taken as it is, once the
+     * seat of the caller reaches it.
+     *
      * @return array{provider: string, providerModelId: string, displayModel: string, model_id: int, entity: Model}|OpenAiGatewayException
      */
-    private function resolveChatModel(?string $requested, int $userId): array|OpenAiGatewayException
+    private function resolveChatModel(?string $requested, int $userId, ?Model $ofAssistant = null): array|OpenAiGatewayException
     {
         try {
-            return $this->resolvedFromEntity($this->gatewayModels->resolve('chat', 'CHAT', $requested, $userId, ['CHAT', 'SORT']));
+            return $this->resolvedFromEntity(null !== $ofAssistant
+                ? $this->gatewayModels->ofAssistant($ofAssistant, (string) $requested, $userId)
+                : $this->gatewayModels->resolve('chat', 'CHAT', $requested, $userId, ['CHAT', 'SORT']));
         } catch (OpenAiGatewayException $e) {
             return $e;
         }
