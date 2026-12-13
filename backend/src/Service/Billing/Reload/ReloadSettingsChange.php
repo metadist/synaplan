@@ -39,8 +39,9 @@ final readonly class ReloadSettingsChange
 
     /**
      * Stores the amount, the automatic switch, or both, and returns the
-     * choice as it applies afterwards. Nothing is stored when any part is
-     * refused.
+     * choice as it applies afterwards. Only what is sent changes; the rest
+     * stays as the database holds it when the change is written. Nothing is
+     * stored when any part is refused.
      *
      * @param mixed     $amountEur the amount as the request sent it; null leaves it as it is
      * @param bool|null $auto      null leaves the switch as it is
@@ -59,15 +60,22 @@ final readonly class ReloadSettingsChange
             throw new ReloadSettingsRejected('This plan is not billed through Stripe, so it cannot be reloaded here.', ReloadSettingsRejected::PAYER_NOT_STRIPE, Response::HTTP_CONFLICT);
         }
 
-        $stored = ReloadSettings::stored($user);
-        if (null !== $amountEur) {
-            $stored['amount_eur'] = $this->acceptedAmount($amountEur);
-        }
-        if (null !== $auto) {
-            $stored = $auto ? $this->withAutoOn($user, $stored) : $this->withAutoOff($user, $stored);
-        }
+        $amount = null === $amountEur ? null : $this->acceptedAmount($amountEur);
 
-        $this->users->storePaymentDetail($user, ReloadSettings::KEY, $stored);
+        // The change is made to the choice as the database holds it, with the row locked, and
+        // not to the copy this request loaded: saving an amount never brings back an automatic
+        // reload or a consent that another request has switched off in the meantime.
+        $this->users->changePaymentDetail($user, ReloadSettings::KEY, function (mixed $stored) use ($user, $amount, $auto): array {
+            $stored = is_array($stored) ? $stored : [];
+            if (null !== $amount) {
+                $stored['amount_eur'] = $amount;
+            }
+            if (null !== $auto) {
+                $stored = $auto ? $this->withAutoOn($user, $stored) : $this->withAutoOff($user, $stored);
+            }
+
+            return $stored;
+        });
 
         return $this->settings->of($user);
     }
@@ -124,7 +132,7 @@ final readonly class ReloadSettingsChange
         }
 
         // A consent that counts for this subscription stands; a new one gets its own time and place.
-        if (null === $this->settings->of($user)->consentAt) {
+        if (!ReloadSettings::consentCounts($user, $stored)) {
             $stored['consent_at'] = $this->clock->now()->getTimestamp();
             $stored['consent_source'] = self::CONSENT_PLAN_PAGE;
             $stored['consent_subscription_id'] = $subscriptionId;

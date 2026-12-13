@@ -411,9 +411,12 @@ final class ReloadSettingsTest extends TestCase
      */
     private function change(array $env = []): ReloadSettingsChange
     {
-        // The double does what the one statement of the repository does: it changes this key and no other.
+        // The double does what the repository does: it hands the stored value of this key to
+        // the change, stores what comes back under this key and no other, and stores nothing
+        // when the change throws.
         $users = $this->createStub(UserRepository::class);
-        $users->method('storePaymentDetail')->willReturnCallback(function (User $user, string $key, array $value): void {
+        $users->method('changePaymentDetail')->willReturnCallback(function (User $user, string $key, callable $change): void {
+            $value = $change($user->getPaymentDetails()[$key] ?? null);
             ++$this->saves;
             $user->setPaymentDetails([...$user->getPaymentDetails(), $key => $value]);
         });
