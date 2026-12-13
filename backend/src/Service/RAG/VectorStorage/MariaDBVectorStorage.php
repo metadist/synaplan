@@ -13,6 +13,8 @@ use Doctrine\DBAL\Connection;
 
 final readonly class MariaDBVectorStorage implements VectorStorageInterface
 {
+    private const INSERT_BATCH_SIZE = 100;
+
     public function __construct(
         private RagDocumentRepository $ragRepository,
         private Connection $connection,
@@ -52,9 +54,37 @@ final readonly class MariaDBVectorStorage implements VectorStorageInterface
         $this->connection->beginTransaction();
 
         try {
-            foreach ($chunks as $chunk) {
-                $this->storeChunk($chunk);
-                ++$stored;
+            foreach (array_chunk($chunks, self::INSERT_BATCH_SIZE) as $batch) {
+                $valueRows = [];
+                $params = [];
+
+                foreach ($batch as $index => $chunk) {
+                    $suffix = '_'.$index;
+                    $valueRows[] = '(:userId'.$suffix.', :fileId'.$suffix.', :groupKey'.$suffix
+                        .', :fileType'.$suffix.', :startLine'.$suffix.', :endLine'.$suffix
+                        .', :text'.$suffix.', VEC_FromText(:vector'.$suffix.'), :created'.$suffix.')';
+
+                    $params['userId'.$suffix] = $chunk->userId;
+                    $params['fileId'.$suffix] = $chunk->fileId;
+                    $params['groupKey'.$suffix] = $chunk->groupKey;
+                    $params['fileType'.$suffix] = $chunk->fileType;
+                    $params['startLine'.$suffix] = $chunk->startLine;
+                    $params['endLine'.$suffix] = $chunk->endLine;
+                    $params['text'.$suffix] = $chunk->text;
+                    $params['vector'.$suffix] = '['.implode(',', $chunk->vector).']';
+                    $params['created'.$suffix] = $chunk->getCreatedTimestamp();
+                }
+
+                $sql = <<<'SQL'
+                    INSERT INTO BRAG (BUID, BMID, BGROUPKEY, BTYPE, BSTART, BEND, BTEXT, BEMBED, BCREATED)
+                    VALUES
+                    SQL;
+                $stmt = $this->connection->prepare($sql."\n".implode(",\n", $valueRows));
+                foreach ($params as $name => $value) {
+                    $stmt->bindValue($name, $value);
+                }
+
+                $stored += $stmt->executeStatement();
             }
             $this->connection->commit();
         } catch (\Throwable $e) {
