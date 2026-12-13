@@ -65,13 +65,15 @@ final readonly class ReloadSettings
     /**
      * Whether the stored consent to automatic reloads counts now. It needs
      * its time and its place, and it counts only for the Stripe
-     * subscription it was given under, while that subscription runs. With
-     * another payer, another subscription, or none, nobody agreed to
-     * anything that is charged today.
+     * subscription it was given under, while that subscription may be
+     * charged without a click ({@see ReloadPayer::automaticSubscriptionId()}).
+     * With another payer, another subscription, none, or one whose payment
+     * is not settled or failed, nobody agreed to anything that is charged
+     * today.
      *
-     * @param array<string, mixed> $stored
+     * @param array<string, mixed> $stored the choice as {@see self::stored()} returns it
      */
-    private static function consentCounts(User $user, array $stored): bool
+    public static function consentCounts(User $user, array $stored): bool
     {
         $at = $stored['consent_at'] ?? null;
         $source = $stored['consent_source'] ?? null;
@@ -80,6 +82,6 @@ final readonly class ReloadSettings
         return is_int($at) && $at > 0
             && is_string($source) && '' !== $source
             && is_string($subscription) && '' !== $subscription
-            && ReloadPayer::stripeSubscriptionId($user) === $subscription;
+            && ReloadPayer::automaticSubscriptionId($user) === $subscription;
     }
 }
