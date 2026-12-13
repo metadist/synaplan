@@ -104,7 +104,7 @@ final class FileTypeResolverTest extends TestCase
                 FileTypeResolver::resolveCategory($ext, 'file.'.$ext),
                 $ext.' is allowed to upload but is never extracted on the chat path',
             );
-            self::assertTrue(FileTypes::extraction($ext) === FileExtraction::Native || FileTypes::extraction($ext) === FileExtraction::Office);
+            self::assertTrue(FileExtraction::Native === FileTypes::extraction($ext) || FileExtraction::Office === FileTypes::extraction($ext));
         }
     }
 }
