@@ -164,7 +164,8 @@ A comment line is decided strictly, so code cannot pass as one:
 - A line that starts with `*` only inside such a block. Outside it may be a multiplication that continues on the next line.
 - Text after the closing `*/` or `-->` on the same line makes that line code.
 - In a `.vue` file `<!--` counts in the markup, `//` and `/*` in the script, `/*` in the style. In a `.php` and a `.ts` file `<!--` opens nothing. A `</script>` or `</style>` ends its part wherever it stands, in a comment too.
-- A line inside a string of several lines is code, a blank one too: every line of a PHP heredoc or of a quoted PHP string, and every line of a template literal or of a quoted string continued with `\` in TypeScript.
+- A line inside a string of several lines is code, a blank one too: every line of a PHP heredoc or of a quoted PHP string, and every line of a template literal or of a quoted string continued with `\` in TypeScript. A string can open on the line of `<?php` or of a component's opening `<script>` tag.
+- In a `.php` file every line before the opening tag `<?php` or `<?=` is code, a blank one too: PHP prints it.
 
 The script reads lines and follows the strings; it does not parse the code. Where it cannot tell what it read (a quote or a regular expression left open at the end of a line, a PHP `?>` outside a string), every later line of that script counts as code, so the answer is `not notes only`. It reads a regular expression after `if (…)`, or at the start of a line after `return`, as a division, and a `<!--` line inside a quoted attribute value of several lines in a component's markup as a comment.
 

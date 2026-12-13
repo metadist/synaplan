@@ -214,6 +214,35 @@ test('a script that opens and closes on one line does not change what the next l
   assert.deepEqual(codeAt(lines, 'src/A.vue'), [1, 2])
 })
 
+test('every line before the PHP opening tag is code: PHP prints it', () => {
+  assert.deepEqual(
+    codeAt(['// Intro', '', '<?php', '// a note', '$a = 1;'], 'src/A.php'),
+    [1, 2, 3, 5]
+  )
+  assert.deepEqual(codeAt(['<p>', '<?= $a ?>', '// printed'], 'src/A.php'), [1, 2, 3])
+  assert.notEqual(codeChange('<?php\n$a = 1;\n', '// Intro\n<?php\n$a = 1;\n', 'src/A.php'), null)
+  assert.notEqual(codeChange('<?php\n$a = 1;\n', '\n<?php\n$a = 1;\n', 'src/A.php'), null)
+  // The opening tag starts code on its own line: a string opened there runs on.
+  assert.deepEqual(
+    codeAt(["<?php $sql = 'SELECT 1", '// not a note', "';"], 'src/A.php'),
+    [1, 2, 3]
+  )
+})
+
+test('a string opened on the line of the opening script tag runs on', () => {
+  const before = '<script setup lang="ts">const text = `\n// one\n`\n</script>\n'
+  const after = '<script setup lang="ts">const text = `\n// two\n`\n</script>\n'
+
+  assert.notEqual(codeChange(before, after, 'src/A.vue'), null)
+  assert.deepEqual(
+    codeAt(
+      ['<script setup lang="ts" generic="T extends Array<string>">', '// a note'],
+      'src/A.vue'
+    ),
+    [1]
+  )
+})
+
 test('a closing script tag ends the script part wherever it stands', () => {
   const lines = [
     '<script setup lang="ts">',

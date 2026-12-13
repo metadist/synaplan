@@ -15,7 +15,9 @@
 // git does not track yet included, so nothing is left out that a commit could
 // still pick up. Three things may differ:
 //
-// - a `.php`, `.ts` or `.vue` file, in blank lines and comment lines only
+// - a `.php`, `.ts` or `.vue` file, in blank lines and comment lines only;
+//   in a `.php` file the text before the opening tag `<?php` is output, so
+//   any change there is a change of code
 // - the two notes ledgers, which may lose entries
 // - nothing else: any other file that differs is a problem
 //
@@ -54,9 +56,9 @@ const NOTED = /\.(php|ts|vue)$/
 
 /**
  * What starts a comment in each part of a file. `line` runs to the end of
- * its line, a `[open, close]` pair runs over lines. A `.php` and a `.ts` file
- * are script from top to bottom, a `.vue` file is markup with a script and a
- * style part in it.
+ * its line, a `[open, close]` pair runs over lines. A `.ts` file is script
+ * from top to bottom, a `.php` file from its opening tag on, and a `.vue`
+ * file is markup with a script and a style part in it.
  */
 const SYNTAX = {
   script: { line: '//', blocks: [['/*', '*/']] },
@@ -66,6 +68,9 @@ const SYNTAX = {
 
 /** The tags that open the script and the style part of a `.vue` file. */
 const PART_TAGS = { script: /^<script\b/, style: /^<style\b/ }
+
+/** The tag that starts PHP code in a `.php` file: `<?php` or `<?=`. Before it, PHP prints the text. */
+const PHP_OPEN = /<\?(?:php\b|=)/
 
 /** A PHP heredoc or nowdoc opens at the end of a line: `<<<TEXT`, `<<<'TEXT'`, `<<<"TEXT"`. */
 const HEREDOC = /<<<[ \t]*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1$/
@@ -84,6 +89,26 @@ const closesPart = (part, line) => part !== 'markup' && line.includes(`</${part}
 const partOpenedBy = (line) =>
   Object.keys(PART_TAGS).find((tag) => PART_TAGS[tag].test(line) && !line.includes(`</${tag}>`)) ??
   null
+
+/**
+ * The index of the `>` that ends the tag `line` opens, or -1 when the tag
+ * runs on. A `>` inside a quoted attribute value, such as
+ * `generic="T extends Array<string>"`, does not end it.
+ */
+const openingTagEnd = (line) => {
+  let quote = null
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index]
+    if (quote !== null) {
+      quote = char === quote ? null : quote
+    } else if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '>') {
+      return index
+    }
+  }
+  return -1
+}
 
 /** Words after which a `/` starts a regular expression, not a division. */
 const KEYWORD_BEFORE_REGEX =
@@ -237,7 +262,10 @@ const closesHeredoc = (line, name) =>
  * `/*` in the style; in a `.php` and a `.ts` file `<!--` opens nothing. A
  * line that starts inside a string of several lines is code, a blank one
  * too: it is text of the string. That is every line of a PHP heredoc, and
- * every line `stringScanner` finds inside a string.
+ * every line `stringScanner` finds inside a string. In a `.php` file every
+ * line up to the one with the opening tag `<?php` or `<?=` is code, because
+ * PHP prints it. In a `.vue` file the script starts right after its opening
+ * tag, on the same line.
  */
 export const codeLines = (text, path) => {
   const component = path.endsWith('.vue')
@@ -247,6 +275,8 @@ export const codeLines = (text, path) => {
   let strings = component ? null : stringScanner(php)
   let closer = null
   let heredoc = null
+  // PHP prints every line before its opening tag, a blank one too.
+  let output = php
 
   // Walk the file once, top to bottom: the open block, the open heredoc, the
   // open string and the part of a component carry over from line to line.
@@ -258,6 +288,15 @@ export const codeLines = (text, path) => {
       heredoc = php ? heredocOpenedBy(line) : null
     }
 
+    if (output) {
+      push()
+      const open = PHP_OPEN.exec(raw)
+      if (open !== null) {
+        output = false
+        strings.read(raw.slice(open.index + open[0].length))
+      }
+      return
+    }
     if (heredoc !== null) {
       push()
       if (closesHeredoc(line, heredoc)) {
@@ -299,6 +338,11 @@ export const codeLines = (text, path) => {
     if (opened !== null) {
       part = opened
       strings = opened === 'script' ? stringScanner(false) : null
+      // Script may start on the line of its opening tag, a string too.
+      const tagEnd = openingTagEnd(raw)
+      if (strings !== null && tagEnd !== -1) {
+        strings.read(raw.slice(tagEnd + 1))
+      }
       push()
       return
     }
