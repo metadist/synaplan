@@ -46,7 +46,7 @@ final readonly class StripePriceMap
         // Only a paid level has a slot; the order of the registry is kept.
         foreach (AccountLevel::PAID as $level) {
             $price = trim($slots[$level] ?? '');
-            if ('' !== $price && !self::isPlaceholder($level, $price)) {
+            if ('' !== $price && !self::isPlaceholder($price)) {
                 $prices[$level] = $price;
             }
         }
@@ -117,14 +117,25 @@ final readonly class StripePriceMap
 
     /**
      * What an env template writes into a slot instead of a price:
-     * `price_xxx`, `price_pro` or `price_pro_monthly` for the PRO slot, and
-     * the same pattern for every other level. A Stripe price id never looks
-     * like that.
+     * `price_xxx`, or `price_pro` and `price_pro_monthly` and the same
+     * pattern for every other paid level. It counts as no price in any
+     * slot: an operator who moves the value of `STRIPE_PRICE_PRO` into
+     * `STRIPE_PRICE_LPRO` may move a placeholder. A Stripe price id never
+     * looks like that.
      */
-    private static function isPlaceholder(string $level, string $price): bool
+    private static function isPlaceholder(string $price): bool
     {
-        $stem = 'price_'.strtolower($level);
+        if (self::PLACEHOLDER === $price) {
+            return true;
+        }
+        // Any paid level's stem, whichever slot it was copied into.
+        foreach (AccountLevel::PAID as $level) {
+            $stem = 'price_'.strtolower($level);
+            if ($stem === $price || $stem.'_monthly' === $price) {
+                return true;
+            }
+        }
 
-        return self::PLACEHOLDER === $price || $stem === $price || $stem.'_monthly' === $price;
+        return false;
     }
 }

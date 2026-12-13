@@ -33,6 +33,9 @@ final class ReloadSettingsTest extends TestCase
 
     private const STRIPE = ['source' => 'stripe', 'stripe_subscription_id' => 'sub_test_pro', 'status' => 'active'];
 
+    /** A date before every run of this test: 2025-06-15. The payer reads the time of the machine. */
+    private const PAST = 1_750_000_000;
+
     /** A stored choice with a consent given one minute ago under the subscription in {@see self::STRIPE}. */
     private const CONSENTED = ['amount_eur' => 30, 'auto' => true, 'consent_at' => self::NOW - 60, 'consent_source' => 'plan_page', 'consent_subscription_id' => 'sub_test_pro'];
 
@@ -298,6 +301,32 @@ final class ReloadSettingsTest extends TestCase
         yield 'a state this code does not know' => [['source' => 'stripe', 'stripe_subscription_id' => 'sub_test_pro', 'status' => 'resting']];
         yield 'no state at all' => [['source' => 'stripe', 'stripe_subscription_id' => 'sub_test_pro']];
         yield 'no subscription id' => [['source' => 'stripe', 'status' => 'active']];
+        yield 'cancelled for a date that has passed' => [[...self::STRIPE, 'status' => 'canceling', 'cancel_at_period_end' => true, 'cancel_at' => self::PAST]];
+        yield 'still active after the period it was to end with' => [[...self::STRIPE, 'cancel_at_period_end' => true, 'subscription_end' => self::PAST]];
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function stripeSubscriptionsThatRunPastADate(): iterable
+    {
+        yield 'a renewal date that passed' => [[...self::STRIPE, 'subscription_end' => self::PAST]];
+        yield 'a cancel that was taken back' => [[...self::STRIPE, 'cancel_at_period_end' => false, 'subscription_end' => self::PAST]];
+        yield 'a cancel that is still ahead' => [[...self::STRIPE, 'status' => 'canceling', 'cancel_at_period_end' => true, 'cancel_at' => time() + 30 * 86_400, 'subscription_end' => time() + 30 * 86_400]];
+    }
+
+    /**
+     * Only a scheduled cancel ends a subscription on a date. The end of a
+     * period without one is a renewal, and a cancel ahead has not ended it.
+     *
+     * @param array<string, mixed> $subscription
+     */
+    #[DataProvider('stripeSubscriptionsThatRunPastADate')]
+    public function testASubscriptionWithoutAScheduledEndThatHasPassedIsThePayer(array $subscription): void
+    {
+        $user = $this->account(['subscription' => $subscription, 'reload' => self::CONSENTED]);
+
+        self::assertSame(ReloadPayer::Stripe, ReloadPayer::of($user));
+        self::assertSame('sub_test_pro', ReloadPayer::automaticSubscriptionId($user));
+        self::assertTrue($this->settings()->of($user)->auto);
     }
 
     /** @param array<string, mixed> $subscription */
@@ -428,12 +457,23 @@ final class ReloadSettingsTest extends TestCase
     {
         // The double does what the repository does: it hands the stored value of this key to
         // the change, stores what comes back under this key and no other, and stores nothing
-        // when the change throws.
+        // when the change throws. Inside the change, the other keys read as the account holds them.
         $users = $this->createStub(UserRepository::class);
-        $users->method('changePaymentDetail')->willReturnCallback(function (User $user, string $key, callable $change): void {
-            $value = $change($user->getPaymentDetails()[$key] ?? null);
+        $locked = null;
+        $users->method('changePaymentDetail')->willReturnCallback(function (User $user, string $key, callable $change) use (&$locked): void {
+            $locked = $user;
+            try {
+                $value = $change($user->getPaymentDetails()[$key] ?? null);
+            } finally {
+                $locked = null;
+            }
             ++$this->saves;
             $user->setPaymentDetails([...$user->getPaymentDetails(), $key => $value]);
+        });
+        $users->method('lockedPaymentDetail')->willReturnCallback(static function (int $userId, string $key) use (&$locked): mixed {
+            self::assertInstanceOf(User::class, $locked, 'a key is read under the lock of a change');
+
+            return $locked->getPaymentDetails()[$key] ?? null;
         });
 
         return new ReloadSettingsChange(

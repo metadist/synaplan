@@ -1245,8 +1245,9 @@ variables after you edit them.
 
 **Price slots.** Each paid level has one slot, `STRIPE_PRICE_<LEVEL>`. A
 level is offered when its slot holds a price id; a slot that is empty, or
-still holds the placeholder of an env template, sells nothing. A payment is
-mapped back to its level by the same slots, on every webhook, every renewal
+still holds the placeholder of an env template (`price_xxx`, or
+`price_<level>` with or without `_monthly`, of any level), sells nothing. A
+payment is mapped back to its level by the same slots, on every webhook, every renewal
 and every sync. The same price id in two slots is a configuration error: the
 billing module reports itself unhealthy and names both variables, and no
 plan is offered until the slots are fixed. There is no stored setting behind
@@ -1274,18 +1275,25 @@ when the slot is filled.
 their plan includes. The credit is the amount excluding tax, and it does not
 end with the billing month: a month takes from it only what its usage went
 over the budget that month included. A plan change at the turn of the month
-does not change what the ended month used. The seven `RELOAD` settings above
-are the operator's limits. A plan with an included budget of 0 has no limit
-and no reload, whatever was topped up or reloaded. These settings have no
-admin page: set them by variable or as a stored `BILLING` setting.
+does not change what the ended month used. A usage row stored after its
+month was closed is not counted by that close. The window is the time
+between stamping one usage row and storing it, at the moment a month ends,
+so at most the cost of the requests in flight then. When the close of a
+month is lost, that budget read counts no credit and logs a warning with
+the account id; the next read closes the month. The seven `RELOAD`
+settings above are the operator's limits. A plan with an included budget of
+0 has no limit and no reload, whatever was topped up or reloaded. These
+settings have no admin page: set them by variable or as a stored `BILLING`
+setting.
 
 What a person chooses (the amount, and whether the budget may reload without
 a click) is their own data. It is stored with the account through
 `PUT /api/v1/subscription/reload` and has no variable. Only the signed-in
-person can call that route; an API key is refused. Switching the automatic
-reload on is the person's consent. It counts for the Stripe subscription it
-was given under, while that subscription runs and its payment is settled and
-did not fail, and for the amount they chose: an amount above
+person can call that route; an API key is refused, and an administrator
+acting as the person can only switch the automatic reload off. Switching
+the automatic reload on is the person's consent. It counts for the Stripe
+subscription it was given under, while that subscription runs and its
+payment is settled and did not fail, and for the amount they chose: an amount above
 `RELOAD_MAX_EUR` is charged as the maximum, and an amount below a raised
 `RELOAD_MIN_EUR` is not charged without a click until the person chooses
 again. An account that a partner or an app store bills has no reload
@@ -1296,7 +1304,8 @@ out.
 EDU, CORE or PRO is offered "Reload" with its reload amount. The click calls
 `POST /api/v1/subscription/reload/now`; `POST /api/v1/subscription/reload/retry`
 tries an open reload once more. Both take the signed-in person only: an API
-key is refused, and so is the mobile app. A reload is one Stripe invoice
+key is refused, and so are the mobile app and an administrator acting as the
+person (`403`, code `IMPERSONATION`). A reload is one Stripe invoice
 over the reload amount. Stripe never collects, retries or reminds for it by
 itself: the app pays it once with the card of the subscription, and a
 declined card is tried again only when the person retries. Without a saved
@@ -1358,7 +1367,8 @@ running billing month with
 `php bin/console app:billing:usage-adjust --user=ID --eur=X --reason=TEXT --operator=NAME`.
 A negative amount gives budget back. The command refuses to run without a
 reason or without the name of the person who runs it, and logs both. The
-row counts for the budget only: the admin usage totals leave it out.
+row counts for the budget only: the admin usage figures leave it out, the
+cost board with its breakdown and its list of requests included.
 
 What a plan costs, what it includes and whether it is offered are rows of
 the plan table, edited under **Admin → Subscriptions**

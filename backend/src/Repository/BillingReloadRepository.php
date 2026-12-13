@@ -297,15 +297,15 @@ class BillingReloadRepository extends ServiceEntityRepository
     }
 
     /**
-     * Moves a reload back to pending when Stripe accepted a retry of it and
-     * has not settled the payment yet: a reload that had failed or waited
-     * for the person runs again. Its old error goes and BUPDATED moves
-     * forward, so Stripe's report about this payment finds it pending
-     * ({@see noteFailedAttempt()}) and the person's next attempt is sent
-     * under a new key. A paid or a void reload stays as it is, and so does
-     * one that is pending already. False when nothing changed.
+     * Makes a reload that failed or waited for the person pending again,
+     * directly before it is charged once more: the retry is the attempt that
+     * runs now. Its old error goes and BUPDATED moves forward. So Stripe's
+     * report about this attempt finds it pending ({@see noteFailedAttempt()}),
+     * also when the report arrives before the answer to the charge. A paid
+     * or a void reload stays as it is, and so does one that is pending
+     * already. False when nothing changed.
      */
-    public function markProcessing(int $id, int $at): bool
+    public function markRetrying(int $id, int $at): bool
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
             "UPDATE BBILLING_RELOADS
@@ -319,11 +319,37 @@ class BillingReloadRepository extends ServiceEntityRepository
     }
 
     /**
+     * Moves a reload to pending when Stripe accepted a charge of it and has
+     * not settled the payment yet, but only while the row is still as the
+     * charge read it, with BUPDATED at $seenUpdated. A retry is pending
+     * already when it is sent ({@see markRetrying()}), so this changes a
+     * row only when something put it back before the charge was sent.
+     * Stripe's report about the payment can arrive before the answer to the
+     * charge. It moves BUPDATED, so the state it wrote is kept here. False
+     * when nothing changed.
+     */
+    public function markProcessing(int $id, int $seenUpdated, int $at): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            "UPDATE BBILLING_RELOADS
+                SET BSTATUS = 'pending', BERROR_CODE = NULL, BUPDATED = GREATEST(:at, BUPDATED + 1)
+              WHERE BID = :id AND BSTATUS IN ('failed', 'action_required') AND BUPDATED = :seen"
+        );
+        $statement->bindValue('at', $at, ParameterType::INTEGER);
+        $statement->bindValue('seen', $seenUpdated, ParameterType::INTEGER);
+        $statement->bindValue('id', $id, ParameterType::INTEGER);
+
+        return 1 === $statement->executeStatement();
+    }
+
+    /**
      * Records a failed payment that Stripe reported by itself. Stripe
      * reports one for a declined card and also for a payment the bank wants
      * confirmed, in no fixed order with the other events. So only a pending
      * reload moves: one that waits for the person stays as it is, and one
-     * that failed keeps the reason it has. False when nothing changed.
+     * that failed keeps the reason it has. A retry is pending from before
+     * its charge is sent ({@see markRetrying()}), so its report is never
+     * missed. False when nothing changed.
      */
     public function noteFailedAttempt(int $id, string $errorCode, int $at): bool
     {

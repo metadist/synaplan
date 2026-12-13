@@ -405,6 +405,7 @@
       "error": "Bu işe yaramadı. Lütfen birazdan tekrar dene.",
       "amountChanged": "Yükleme tutarı değişti. Kontrol edip yeniden onayla.",
       "addressNeeded": "Vergiyi hesaplamak için bir fatura adresine ihtiyacımız var. Hiçbir ödeme alınmadı. Adresini fatura portalına ekle, sonra yeniden yükle.",
+      "impersonation": "Bu kişi olarak işlem yapan bir yönetici, onun yüklemesini değiştiremez ve ücretini tahsil edemez.",
       "addAddress": "Fatura adresi ekle"
     },
     "verifyPhone": "Telefon Numarasını Doğrula",
