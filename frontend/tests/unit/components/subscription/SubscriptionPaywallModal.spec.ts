@@ -280,6 +280,28 @@ describe('SubscriptionPaywallModal', () => {
     expect(mockGetPlans).toHaveBeenCalledTimes(2)
   })
 
+  it('drops the offers of another account when its own list fails, and asks again on the next open', async () => {
+    const wrapper = await mountPaywall()
+    expect(wrapper.findAll('[data-testid="paywall-plan-card"]')).toHaveLength(3)
+
+    await wrapper.setProps({ isOpen: false })
+    mockAuth.isAuthenticated = true
+    mockAuth.user = { id: 7, level: 'NEW' }
+    mockGetPlans.mockRejectedValueOnce(new Error('offline'))
+    await wrapper.setProps({ isOpen: true })
+    await flushPromises()
+
+    expect(mockGetPlans).toHaveBeenCalledTimes(2)
+    expect(wrapper.findAll('[data-testid="paywall-plan-card"]')).toHaveLength(0)
+
+    await wrapper.setProps({ isOpen: false })
+    await wrapper.setProps({ isOpen: true })
+    await flushPromises()
+
+    expect(mockGetPlans).toHaveBeenCalledTimes(3)
+    expect(wrapper.findAll('[data-testid="paywall-plan-card"]')).toHaveLength(3)
+  })
+
   it('stays quiet while it has something to offer', async () => {
     const wrapper = await mountPaywall()
 

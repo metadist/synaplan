@@ -384,9 +384,12 @@ async function onOpen(): Promise<void> {
   closeButtonRef.value?.focus()
 
   const account = authStore.user?.id ?? null
-  if (0 === plans.value.length || account !== catalogueAccount) {
-    catalogueAccount = account
+  // Another account's offers must not stay on screen when its own request fails.
+  if (account !== catalogueAccount) plans.value = []
+  if (0 === plans.value.length) {
     await loadPlans()
+    // Remembered only once a list came back, so a failed request is tried again.
+    if (0 < plans.value.length) catalogueAccount = account
   }
   catalogueSettled.value = true
   if (props.isOpen && 0 === offeredPlans.value.length) emit('unavailable')
