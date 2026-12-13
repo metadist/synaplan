@@ -202,10 +202,32 @@ docker compose -f docker-compose.test.yml up -d app_test
 | `npm run test:e2e:oidc`          | Full suite with OIDC button login (skips `@password`) |
 | `npm run test:e2e:oidc-button`   | OIDC button login/logout tests only                   |
 | `npm run test:e2e:oidc-redirect` | OIDC auto-redirect tests (separate project)           |
+| `npm run test:e2e:live`          | Live suite against a running installation (not in CI) |
 | `npm run test:e2e:ui`            | Interactive Playwright UI mode                        |
 | `npm run test:e2e:report`        | View HTML test report                                 |
 
 All scripts accept additional Playwright args via `--`, e.g. `npm run test:e2e -- --grep "@smoke"`.
+
+## Live suite
+
+`live/` holds user journeys that run against a running installation with real
+models and real target systems: a working day in the chat, a connected test
+cloud, and the ways in without a browser. It has its own configuration,
+`live/playwright.live.config.ts`, without the global setup that rewrites the
+installation's default models, and it is not part of CI or of
+`playwright.config.ts`.
+
+Everything it needs comes from environment values (address, stored sessions,
+allowed hosts and accounts, test clouds, API key, daily budget). They are
+listed in the header of that configuration. It refuses to start until the
+accounts it may act as are listed, and against any address but `localhost`
+until that address is listed too. The result of a run is one JSON file; its
+format is the header of `live/support/results-reporter.ts`.
+
+```bash
+npm run test:e2e:live                       # all journeys
+npm run test:e2e:live -- --grep "CORE-05"   # one check again
+```
 
 ## Test Tags
 
