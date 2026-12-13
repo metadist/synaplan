@@ -56,11 +56,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { checkoutApi } from '@/services/api/checkoutApi'
-import { subscriptionApi } from '@/services/api/subscriptionApi'
+import { subscriptionApi, type SubscriptionPlan } from '@/services/api/subscriptionApi'
 import { ApiError } from '@/services/api/httpClient'
 import { useSignupChallenge } from '@/composables/useSignupChallenge'
 import { getConfigSync } from '@/services/api/httpClient'
@@ -73,31 +73,43 @@ const { getToken } = useSignupChallenge()
 
 const plan = computed(() => String(route.query.plan || '').toUpperCase())
 const knownPlan = computed(() => isSellableLevel(plan.value))
+// The plans on sale, once the server sent them. Name and price follow the plan in the address,
+// which can change while the page stays open.
+const catalogue = ref<SubscriptionPlan[]>([])
+const offered = computed(() => catalogue.value.find((entry) => entry.id === plan.value))
 // The seat is named by its code until the plan list brings the name the server gives it.
-const planName = ref(plan.value)
+const planName = computed(() => offered.value?.name ?? plan.value)
+const priceLine = computed(() =>
+  offered.value
+    ? `${offered.value.price} ${offered.value.currency} ${t('auth.start.perMonth')}`
+    : ''
+)
 const cancelled = computed(() => route.query.cancelled === '1')
 
 const email = ref('')
 const busy = ref(false)
 const message = ref('')
-const priceLine = ref('')
 
 if (getConfigSync().auth?.payFirst !== true) {
   void router.replace('/register')
 }
 
-if (knownPlan.value) {
-  subscriptionApi
-    .getPlans()
-    .then((catalogue) => {
-      const found = catalogue.plans.find((entry) => entry.id === plan.value)
-      if (found) {
-        planName.value = found.name
-        priceLine.value = `${found.price} ${found.currency} ${t('auth.start.perMonth')}`
-      }
-    })
-    .catch(() => undefined)
-}
+// The plan list is asked for once, when the address first names a plan that is sold.
+let asked = false
+watch(
+  knownPlan,
+  (known) => {
+    if (!known || asked) return
+    asked = true
+    subscriptionApi
+      .getPlans()
+      .then((answer) => {
+        catalogue.value = answer.plans
+      })
+      .catch(() => undefined)
+  },
+  { immediate: true }
+)
 
 const MESSAGE_FOR_CODE: Record<string, string> = {
   PAY_FIRST_EMAIL_INVALID: 'auth.start.emailInvalid',
