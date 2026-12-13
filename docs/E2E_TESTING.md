@@ -32,6 +32,7 @@ frontend/tests/e2e/
 ├── stub-servers/          # Deterministic stub servers (ollama, whatsapp)
 ├── fixtures/              # Static test fixtures (widget-test.html, …)
 ├── tests/                 # All *.spec.ts files
+├── live/                  # Live suite against a running installation; own config, not in CI (see README)
 ├── playwright.config.ts   # Global Playwright config
 ├── global-setup.ts        # Runs once before all tests (admin login, TestProvider defaults)
 ├── global-teardown.ts     # Runs once after all tests (restores the previous defaults locally)
