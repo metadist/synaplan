@@ -8,6 +8,7 @@ import { getApiUrl, TIMEOUTS, URLS } from '../config/config'
 import {
   sendCheckoutCompletedWebhook,
   sendSubscriptionCreatedWebhook,
+  TEST_PRICE_IDS,
   type WebhookResult,
 } from './webhook'
 
@@ -145,10 +146,25 @@ export async function activateProViaUi(
   bundle: AuthBundle,
   opts: { customerId: string; subscriptionId: string }
 ): Promise<ProSubscription> {
+  return activatePlanViaUi(page, request, bundle, { ...opts, plan: 'PRO' })
+}
+
+/**
+ * The same walk as {@link activateProViaUi} for any seat: the card of the
+ * plan is clicked, the webhooks carry the price of that plan, and the badge
+ * must read its name. EDU, CORE and PRO are named by their code.
+ */
+export async function activatePlanViaUi(
+  page: Page,
+  request: APIRequestContext,
+  bundle: AuthBundle,
+  opts: { customerId: string; subscriptionId: string; plan: 'EDU' | 'CORE' | 'PRO' }
+): Promise<ProSubscription> {
+  const selectPlan = `[data-testid="btn-select-${opts.plan.toLowerCase()}"]`
   await navigateToSubscriptionViaUI(page)
   await page.waitForSelector(selectors.subscription.cardPlan, { timeout: TIMEOUTS.STANDARD })
 
-  await expect(page.locator(selectors.subscription.btnSelectPro)).toBeVisible()
+  await expect(page.locator(selectPlan)).toBeVisible()
   await expect(page.locator(selectors.subscription.sectionCurrentPlan)).not.toBeVisible()
 
   let checkoutIntercepted = false
@@ -165,7 +181,7 @@ export async function activateProViaUi(
   })
 
   try {
-    await page.locator(selectors.subscription.btnSelectPro).click()
+    await page.locator(selectPlan).click()
     // The plan cards are already on screen, so a selector wait can return
     // before the POST reaches the route; unrouting then lets it through to
     // the real Stripe call.
@@ -192,6 +208,8 @@ export async function activateProViaUi(
     customerId: opts.customerId,
     subscriptionId: opts.subscriptionId,
     userId: bundle.userId,
+    priceId: TEST_PRICE_IDS[opts.plan],
+    plan: opts.plan,
   })
   expectWebhookSuccess(subResult, 'customer.subscription.created')
 
@@ -201,7 +219,7 @@ export async function activateProViaUi(
   await expect(page.locator(selectors.subscription.sectionCurrentPlan)).toBeVisible({
     timeout: TIMEOUTS.STANDARD,
   })
-  await expect(page.locator(selectors.subscription.badgeCurrentLevel)).toHaveText('PRO', {
+  await expect(page.locator(selectors.subscription.badgeCurrentLevel)).toHaveText(opts.plan, {
     timeout: TIMEOUTS.STANDARD,
   })
 

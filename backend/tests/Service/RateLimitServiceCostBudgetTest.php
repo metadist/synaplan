@@ -11,6 +11,7 @@ use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use App\Tests\Support\CostBudgetDoubles;
@@ -20,7 +21,7 @@ use Psr\Log\NullLogger;
 
 /**
  * Tests the markup + top-up logic in {@see RateLimitService::checkCostBudget()}:
- *  - users are billed provider cost + markup (default 10%),
+ *  - users are billed provider cost + markup (default 2.5%),
  *  - period top-ups raise the budget of a tier that has one,
  *  - the markup can push a user over budget that raw cost alone would not.
  */
@@ -67,7 +68,7 @@ class RateLimitServiceCostBudgetTest extends TestCase
             $config,
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId'])), $this->createStub(ConfigRepository::class)),
             $this->createMock(CostCalculationService::class),
             $this->costBudgetCalculator($subscriptionRepository, $topupRepository, $rawCost),
         );
@@ -75,37 +76,37 @@ class RateLimitServiceCostBudgetTest extends TestCase
 
     public function testDefaultMarkupIsAppliedToChargedCost(): void
     {
-        // raw 5.00 × 1.10 = 5.50 charged; budget 10 → allowed.
-        $service = $this->makeService(null, 10.0, 5.0, 0.0);
+        // raw 4.00 × 1.025 = 4.10 charged; budget 10 → allowed.
+        $service = $this->makeService(null, 10.0, 4.0, 0.0);
         $result = $service->checkCostBudget($this->makeUser());
 
-        $this->assertSame('5.50', $result['used_cost']);
-        $this->assertSame('5.00', $result['raw_cost']);
-        $this->assertSame(10.0, $result['markup_percent']);
+        $this->assertSame('4.10', $result['used_cost']);
+        $this->assertSame('4.00', $result['raw_cost']);
+        $this->assertSame(2.5, $result['markup_percent']);
         $this->assertSame('10.00', $result['budget']);
         $this->assertTrue($result['allowed']);
     }
 
     public function testMarkupCanPushUserOverBudget(): void
     {
-        // raw 9.50 is under the 10.00 budget, but 9.50 × 1.10 = 10.45 is over.
-        $service = $this->makeService(null, 10.0, 9.5, 0.0);
+        // raw 9.90 is under the 10.00 budget, but 9.90 × 1.025 = 10.1475 is over.
+        $service = $this->makeService(null, 10.0, 9.9, 0.0);
         $result = $service->checkCostBudget($this->makeUser());
 
-        $this->assertSame('10.45', $result['used_cost']);
+        $this->assertSame('10.15', $result['used_cost']);
         $this->assertFalse($result['allowed']);
     }
 
     public function testTopupsRaiseTheBudget(): void
     {
-        // base 10 + 100 top-up = 110 budget; raw 50 × 1.10 = 55 charged → allowed.
-        $service = $this->makeService(null, 10.0, 50.0, 100.0);
+        // base 10 + 100 top-up = 110 budget; raw 40 × 1.025 = 41 charged → allowed.
+        $service = $this->makeService(null, 10.0, 40.0, 100.0);
         $result = $service->checkCostBudget($this->makeUser());
 
         $this->assertSame('110.00', $result['budget']);
         $this->assertSame('100.00', $result['topups']);
-        $this->assertSame('55.00', $result['used_cost']);
-        $this->assertSame('55.00', $result['remaining']);
+        $this->assertSame('41.00', $result['used_cost']);
+        $this->assertSame('69.00', $result['remaining']);
         $this->assertTrue($result['allowed']);
     }
 
@@ -121,13 +122,13 @@ class RateLimitServiceCostBudgetTest extends TestCase
 
     public function testNoTierBudgetAndNoTopupsIsUnlimited(): void
     {
-        $service = $this->makeService(null, 0.0, 5.0, 0.0);
+        $service = $this->makeService(null, 0.0, 4.0, 0.0);
         $result = $service->checkCostBudget($this->makeUser('NEW'));
 
         $this->assertTrue($result['allowed']);
         $this->assertSame('0.00', $result['budget']);
         // Markup still reflected in the reported charged cost.
-        $this->assertSame('5.50', $result['used_cost']);
+        $this->assertSame('4.10', $result['used_cost']);
     }
 
     public function testATopupDoesNotLimitATierWithoutABudget(): void
@@ -138,7 +139,7 @@ class RateLimitServiceCostBudgetTest extends TestCase
 
         $this->assertSame('0.00', $result['budget']);
         $this->assertSame('100.00', $result['topups']);
-        // raw 200 × 1.10 = 220 charged, over the top-up, and still allowed.
+        // raw 200 × 1.025 = 205 charged, over the top-up, and still allowed.
         $this->assertTrue($result['allowed']);
     }
 }

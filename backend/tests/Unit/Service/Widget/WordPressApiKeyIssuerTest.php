@@ -10,6 +10,7 @@ use App\Exception\ApiKeyPlanRequiredException;
 use App\Repository\ApiKeyRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Widget\WordPressApiKeyIssuer;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -73,8 +74,8 @@ final class WordPressApiKeyIssuerTest extends TestCase
     private function issuer(bool $billing): WordPressApiKeyIssuer
     {
         $billingService = $billing
-            ? new BillingService('sk_test_valid_key', 'price_1RealProId')
-            : new BillingService('', '');
+            ? new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId']))
+            : new BillingService('', new StripePriceMap([]));
 
         return new WordPressApiKeyIssuer($this->apiKeyRepository, new PremiumFeatureGate($billingService), new NullLogger());
     }

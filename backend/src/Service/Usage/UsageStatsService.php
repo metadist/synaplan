@@ -528,10 +528,7 @@ final readonly class UsageStatsService
         return match ($level) {
             'ANONYMOUS' => 'Anonymous (Not Verified)',
             'NEW' => 'Free Plan',
-            'PRO' => 'Pro Plan',
-            'TEAM' => 'Team Plan',
-            'BUSINESS' => 'Business Plan',
-            // A paid level without an arm of its own is named like the PRO arm.
+            // Every paid level is named by the registry: "EDU Plan", "Legacy Pro Plan", "Team Plan".
             default => in_array($level, AccountLevel::PAID, true) ? AccountLevel::displayName($level).' Plan' : 'Unknown',
         };
     }

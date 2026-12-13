@@ -48,6 +48,26 @@ The procedure for retiring a model is in [Model Catalog & Pricing Maintenance](P
 
 ---
 
+## The Seats: EDU, CORE, PRO
+
+The release that brings the seats changes what a level code means. Read this before you update an installation that has paying users, or one that gets its accounts from another system.
+
+- **New levels.** `EDU`, `CORE`, a new `PRO`, and Legacy Pro (`LPRO`). The migration `Version20261211150000` renames the Pro plan of before to Legacy Pro. Every account that was `PRO` is `LPRO` afterwards, with the same limits and the same models. Its level grants, its subscription record, and every sign-up code that promised Pro move with it. Legacy Pro is never sold again; an administrator can still assign it. To give someone one of the new seats, assign `EDU`, `CORE`, or `PRO`.
+- **An integration that creates accounts with the level `PRO`** creates them on the PRO seat from this release on. Send `LPRO` to give what `PRO` gave before.
+- **If you bill through Stripe, do this before the update.** Move the value of `STRIPE_PRICE_PRO` to `STRIPE_PRICE_LPRO`. Then create a price for each seat you want to sell and put it into `STRIPE_PRICE_EDU`, `STRIPE_PRICE_CORE`, and `STRIPE_PRICE_PRO`. A seat without a price is not sold. If you skip this step, nobody loses a plan, but PRO is not sold. While an account still pays for the Pro plan of before and `STRIPE_PRICE_LPRO` is empty, the price in the PRO slot may be the old one. So the billing module reports itself unhealthy and names `STRIPE_PRICE_LPRO`, PRO is left out of the plan list and its checkout is refused, and your Pro subscribers stay Legacy Pro at their renewal. EDU, CORE, Team, and Business are sold as usual. Move the price and restart to end this.
+- **In Stripe, take the old Pro price out of the customer portal.** The customer portal lets a subscriber switch to any price on its list of plans. Open the portal settings in the Stripe Dashboard, remove the price of the Pro plan of before from that list, and list the prices of the seats you sell. Otherwise a subscriber of a seat can switch to the old price there and is on Legacy Pro, which is never sold again.
+- **Markup.** The default drops from 10 % to 2.5 %. If you relied on 10 %, set `CONFIG_BILLING_MARKUP_PERCENT=10` before the update. An installation that sets no variables stores `10` in the setting `BILLING.MARKUP_PERCENT` instead. A value that is already stored is kept.
+- **App stores.** `IAP_PRODUCT_PRO` now grants Legacy Pro.
+- **Budgets.** The rows of the three seats come with a monthly budget of €3 (EDU), €10 (CORE), and €20 (PRO). The Legacy Pro row keeps the price and the budget the Pro row had. With or without Stripe, API calls and tool loops stop when an account's budget is used up, as they did for Pro.
+- **A budget of 0 means no limit, and it stays 0.** Until this release `app:seed` wrote the default budget back into a plan row whose budget was 0, at every start. The seeder now inserts a row that is missing and never changes one that exists.
+- **A top-up no longer limits a plan without a limit.** A level with a budget of 0 has no limit, whatever was topped up.
+- **Request limits.** `EDU`, `CORE`, and `LPRO` start with a copy of the request limits Pro had, your own edits included (`RATELIMITS_<LEVEL>`).
+- **Without Stripe nothing else changes**: no chat turn is refused and nothing is charged.
+
+The price slots are in [Configuration](CONFIGURATION.md#seats-and-billing-billing), the setup in [Billing on a Self-Hosted Install](BILLING_SELFHOST.md#upgrading-to-the-seats).
+
+---
+
 ## Where the Rule Ends
 
 - **Upgrades go forward.** A database that a newer release has migrated does not run under an older one. Going back means restoring the pre-update backup and the old version pin.

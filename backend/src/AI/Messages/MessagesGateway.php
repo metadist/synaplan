@@ -272,7 +272,7 @@ final class MessagesGateway
                 return $this->err(
                     403,
                     'permission_error',
-                    'Using your own provider API key requires at least the Pro plan. Upgrade your Synaplan subscription to keep using BYO keys.',
+                    'Using your own provider API key requires a paid plan. Upgrade your Synaplan subscription to keep using BYO keys.',
                 );
             }
         } elseif (!$budget['allowed']) {

@@ -36,10 +36,11 @@ final class RateLimitService implements ResetInterface
 {
     /**
      * Default usage markup applied to provider cost when evaluating a user's
-     * cost budget. 10 → users are billed 110% of the raw provider cost. Operators
-     * can override via BCONFIG group "BILLING", setting "MARKUP_PERCENT".
+     * cost budget. 2.5 → users are billed 102.5% of the raw provider cost. An
+     * install pins its own with `CONFIG_BILLING_MARKUP_PERCENT`, or stores one
+     * in BCONFIG group "BILLING", setting "MARKUP_PERCENT".
      */
-    private const DEFAULT_MARKUP_PERCENT = 10.0;
+    private const DEFAULT_MARKUP_PERCENT = 2.5;
 
     public const MARKUP_CONFIG_GROUP = 'BILLING';
     public const MARKUP_CONFIG_SETTING = 'MARKUP_PERCENT';
@@ -65,7 +66,7 @@ final class RateLimitService implements ResetInterface
 
     /**
      * Resolve the configured usage-markup percent (operator-tunable via BCONFIG
-     * BILLING/MARKUP_PERCENT, default 10). Clamped to a sane 0–1000% range.
+     * BILLING/MARKUP_PERCENT, default 2.5). Clamped to a sane 0–1000% range.
      */
     public function getMarkupPercent(): float
     {

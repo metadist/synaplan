@@ -190,7 +190,13 @@ parameters:
     env(OIDC_CLIENT_SECRET): ''
     env(STRIPE_SECRET_KEY): ''
     env(STRIPE_WEBHOOK_SECRET): ''
+    # One Stripe price per paid level. An empty slot means the level has no
+    # price: it is not sold, and no payment maps to it. STRIPE_PRICE_LPRO holds
+    # the price the Pro subscribers of before the seats are on.
+    env(STRIPE_PRICE_EDU): ''
+    env(STRIPE_PRICE_CORE): ''
     env(STRIPE_PRICE_PRO): ''
+    env(STRIPE_PRICE_LPRO): ''
     env(STRIPE_PRICE_TEAM): ''
     env(STRIPE_PRICE_BUSINESS): ''
     env(STRIPE_PAYMENT_METHODS): ''
@@ -1164,7 +1170,18 @@ services:
     App\Service\Billing\BillingService:
         arguments:
             $stripeSecretKey: '%env(STRIPE_SECRET_KEY)%'
-            $stripePricePro: '%env(STRIPE_PRICE_PRO)%'
+
+    # Level ⇒ Stripe price: the one place the six price slots are read. The
+    # checkout, the webhook, the sync and the plan list all ask this map.
+    App\Service\Billing\StripePriceMap:
+        arguments:
+            $slots:
+                EDU: '%env(STRIPE_PRICE_EDU)%'
+                CORE: '%env(STRIPE_PRICE_CORE)%'
+                PRO: '%env(STRIPE_PRICE_PRO)%'
+                LPRO: '%env(STRIPE_PRICE_LPRO)%'
+                TEAM: '%env(STRIPE_PRICE_TEAM)%'
+                BUSINESS: '%env(STRIPE_PRICE_BUSINESS)%'
 
     # Native IAP product ↔ tier mapping (Epic 5.5)
     App\Service\Iap\IapPricingService:
@@ -1242,14 +1259,6 @@ services:
             $stripeWebhookSecret: '%env(STRIPE_WEBHOOK_SECRET)%'
             $stripeSecretKey: '%env(STRIPE_SECRET_KEY)%'
             $cache: '@cache.app'
-
-    # Price → tier mapping and the "paid only when settled" rule shared by the
-    # webhook, the sync endpoint and the plan catalogue.
-    App\Service\Billing\StripeEntitlement:
-        arguments:
-            $stripePricePro: '%env(STRIPE_PRICE_PRO)%'
-            $stripePriceTeam: '%env(STRIPE_PRICE_TEAM)%'
-            $stripePriceBusiness: '%env(STRIPE_PRICE_BUSINESS)%'
 
     # Operator alert for unusual account creation (mail once per hour per signal).
     App\Service\Auth\SignupAnomalyAlert:
@@ -1584,7 +1593,6 @@ services:
     App\Module\Commerce\StripeBillingModule:
         arguments:
             $stripeSecretKey: '%env(STRIPE_SECRET_KEY)%'
-            $stripePricePro: '%env(STRIPE_PRICE_PRO)%'
             $stripeWebhookSecret: '%env(STRIPE_WEBHOOK_SECRET)%'
 
     App\Module\Channel\WhatsappModule:

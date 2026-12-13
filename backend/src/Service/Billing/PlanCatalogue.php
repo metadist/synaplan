@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Billing;
+
+use App\Entity\Subscription;
+use App\Model\AccountLevel;
+use App\Repository\SubscriptionRepository;
+use App\Service\Iap\IapPricingService;
+
+/**
+ * The plans a person can buy on this install, as the plan page, the
+ * paywall, the register page and the app read them
+ * (`GET /api/v1/subscription/plans`).
+ *
+ * A plan is listed when an operator has not deactivated its row and it can
+ * be bought on at least one channel: on the web at its Stripe price
+ * ({@see PlanAvailability}), or in the app as a store product. So a seat
+ * without a price is not shown, and Legacy Pro is never shown: it is in no
+ * list a checkout may buy.
+ *
+ * Name, price and currency come from the plan row in BSUBSCRIPTIONS. The
+ * reference values below are the fallback for an install whose rows do not
+ * exist yet. The feature lines are an English fallback for a client that
+ * has no copy of its own for a plan. They never state an amount: what a
+ * plan includes is set on its row and can change without a release.
+ */
+final readonly class PlanCatalogue
+{
+    /**
+     * The reference price a month and the fallback feature lines of each
+     * plan, lowest level first.
+     *
+     * @var array<string, array{price: float, features: list<string>}>
+     */
+    private const REFERENCE = [
+        'EDU' => [
+            'price' => 10.0,
+            'features' => [
+                'Usage included every month',
+                'API Access',
+            ],
+        ],
+        'CORE' => [
+            'price' => 30.0,
+            'features' => [
+                'Everything in EDU',
+                'More usage included every month than EDU',
+                'API Access',
+            ],
+        ],
+        'PRO' => [
+            'price' => 50.0,
+            'features' => [
+                'Everything in CORE',
+                'More usage included every month than CORE',
+                'API Access',
+            ],
+        ],
+        'TEAM' => [
+            'price' => 49.95,
+            'features' => [
+                'Everything in Pro',
+                '40× more usage than the free plan',
+                'Team Collaboration',
+                'Custom Prompts',
+            ],
+        ],
+        'BUSINESS' => [
+            'price' => 99.95,
+            'features' => [
+                'Everything in Team',
+                '80× more usage than the free plan',
+                'White-label Widgets',
+                'Dedicated Support',
+                'SLA Guarantee',
+            ],
+        ],
+    ];
+
+    public function __construct(
+        private SubscriptionRepository $subscriptions,
+        private PlanAvailability $availability,
+        private BillingService $billing,
+        private IapPricingService $storeProducts,
+    ) {
+    }
+
+    /**
+     * The body of the plans endpoint: the plans that can be bought, and
+     * whether each of the two channels is set up at all.
+     *
+     * @return array{
+     *     plans: list<array{id: string, name: string, stripePriceId: ?string, iapProductId: ?string, price: float, appPrice: float, currency: string, interval: string, features: list<string>}>,
+     *     stripeConfigured: bool,
+     *     iapConfigured: bool
+     * }
+     */
+    public function response(): array
+    {
+        $plans = [];
+        // One entry per plan that is active and can be bought on a channel.
+        foreach (self::REFERENCE as $level => $reference) {
+            $row = $this->subscriptions->findByLevelAnyState($level);
+            if ($row instanceof Subscription && !$row->isActive()) {
+                continue;
+            }
+            $stripePrice = $this->availability->checkoutPrice($level);
+            $storeProduct = $this->storeProducts->productIdForTier($level);
+            if (null === $stripePrice && null === $storeProduct) {
+                continue;
+            }
+
+            $price = $row instanceof Subscription ? (float) $row->getPriceMonthly() : $reference['price'];
+            $plans[] = [
+                'id' => $level,
+                'name' => $row instanceof Subscription ? $row->getName() : AccountLevel::displayName($level),
+                'stripePriceId' => $stripePrice,
+                'iapProductId' => $storeProduct,
+                'price' => $price,
+                // What the app shows until the store's own price is loaded. The web never shows it.
+                'appPrice' => $this->storeProducts->appPriceForTier($level, $price),
+                'currency' => $row instanceof Subscription ? $row->getCurrency() : 'EUR',
+                'interval' => 'month',
+                'features' => $reference['features'],
+            ];
+        }
+
+        return [
+            'plans' => $plans,
+            'stripeConfigured' => $this->billing->isEnabled(),
+            'iapConfigured' => $this->storeProducts->isConfigured(),
+        ];
+    }
+}

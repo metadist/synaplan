@@ -31,6 +31,7 @@ use App\Repository\UserRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
 use App\Service\Usage\AiPipelineMeter;
@@ -389,7 +390,7 @@ final class MessagesSessionUsageTest extends TestCase
             $configRepo,
             $em,
             new NullLogger(),
-            new PlanLimitEnforcement(new BillingService('', ''), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('', new StripePriceMap([])), $this->createStub(ConfigRepository::class)),
             $costs,
             $this->costBudgetCalculator($subscriptions, $topups),
         );
@@ -518,7 +519,7 @@ final class MessagesSessionUsageTest extends TestCase
             $this->createStub(VisionModelResolver::class),
             $keys,
             $limits,
-            new PremiumFeatureGate(new BillingService('', '')),
+            new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             $passthrough,
             $catalog,
             $loop,

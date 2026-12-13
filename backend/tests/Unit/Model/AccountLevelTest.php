@@ -43,9 +43,26 @@ final class AccountLevelTest extends TestCase
 
     public function testTheLevelsOfToday(): void
     {
-        self::assertSame(['NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'], AccountLevel::CODES);
-        self::assertSame(['PRO', 'TEAM', 'BUSINESS'], AccountLevel::PAID);
-        self::assertSame(['PRO', 'TEAM', 'BUSINESS'], AccountLevel::SELLABLE);
+        self::assertSame(['NEW', 'EDU', 'CORE', 'PRO', 'LPRO', 'TEAM', 'BUSINESS', 'ADMIN'], AccountLevel::CODES);
+        self::assertSame(['EDU', 'CORE', 'PRO', 'LPRO', 'TEAM', 'BUSINESS'], AccountLevel::PAID);
+        self::assertSame(['EDU', 'CORE', 'PRO', 'TEAM', 'BUSINESS'], AccountLevel::SELLABLE);
+    }
+
+    public function testLegacyProIsPaidAndAssignableAndNeverSold(): void
+    {
+        self::assertSame('LPRO', AccountLevel::LEGACY_PRO);
+        self::assertTrue(AccountLevel::isPaid(AccountLevel::LEGACY_PRO));
+        self::assertContains(AccountLevel::LEGACY_PRO, AccountLevel::ASSIGNABLE, 'An administrator may give it back to an account');
+        self::assertFalse(AccountLevel::isSellable(AccountLevel::LEGACY_PRO));
+        self::assertSame([AccountLevel::LEGACY_PRO], array_values(array_diff(AccountLevel::PAID, AccountLevel::SELLABLE)), 'It is the only paid level that is not sold');
+        self::assertGreaterThan(AccountLevel::rank('PRO'), AccountLevel::rank(AccountLevel::LEGACY_PRO), 'An account that holds both keeps what it had');
+        self::assertLessThan(AccountLevel::rank('TEAM'), AccountLevel::rank(AccountLevel::LEGACY_PRO));
+    }
+
+    public function testANewSignupCodeCarriesNewOrALevelThatIsSold(): void
+    {
+        self::assertSame(['NEW', ...AccountLevel::SELLABLE], AccountLevel::FOR_NEW_CODES);
+        self::assertNotContains(AccountLevel::LEGACY_PRO, AccountLevel::FOR_NEW_CODES);
     }
 
     public function testALookupUpperCasesAndAnUnknownCodeNeverWins(): void
@@ -53,7 +70,7 @@ final class AccountLevelTest extends TestCase
         self::assertTrue(AccountLevel::known('team'));
         self::assertFalse(AccountLevel::known('ANONYMOUS'));
         self::assertFalse(AccountLevel::known('GOLD'));
-        self::assertSame(2, AccountLevel::rank('team'));
+        self::assertSame(5, AccountLevel::rank('team'));
         self::assertSame(-1, AccountLevel::rank('GOLD'));
         self::assertSame('BUSINESS', AccountLevel::highest(['pro', 'GOLD', 'business', 'NEW']));
         self::assertNull(AccountLevel::highest(['GOLD', 'ANONYMOUS']));
@@ -68,10 +85,11 @@ final class AccountLevelTest extends TestCase
             $paid[$level] = AccountLevel::isPaid($level);
             $sellable[$level] = AccountLevel::isSellable($level);
         }
-        $expected = ['ANONYMOUS' => false, 'NEW' => false, 'PRO' => true, 'TEAM' => true, 'BUSINESS' => true, 'ADMIN' => false, 'GOLD' => false];
+        $expected = ['ANONYMOUS' => false, 'NEW' => false, 'EDU' => true, 'CORE' => true, 'PRO' => true, 'LPRO' => true, 'TEAM' => true, 'BUSINESS' => true, 'ADMIN' => false, 'GOLD' => false];
 
         self::assertSame($expected, $paid);
-        self::assertSame($expected, $sellable);
+        $expected['LPRO'] = false;
+        self::assertSame($expected, $sellable, 'Sold is paid without Legacy Pro');
         self::assertTrue(AccountLevel::isPaid('pro'));
         self::assertTrue(AccountLevel::isSellable('pro'));
     }
@@ -83,7 +101,11 @@ final class AccountLevelTest extends TestCase
             $names[$level] = AccountLevel::displayName($level);
         }
 
-        self::assertSame(['NEW' => 'New', 'PRO' => 'Pro', 'TEAM' => 'Team', 'BUSINESS' => 'Business', 'ADMIN' => 'Admin'], $names);
+        self::assertSame(
+            ['NEW' => 'New', 'EDU' => 'EDU', 'CORE' => 'CORE', 'PRO' => 'PRO', 'LPRO' => 'Legacy Pro', 'TEAM' => 'Team', 'BUSINESS' => 'Business', 'ADMIN' => 'Admin'],
+            $names,
+        );
+        self::assertSame('Legacy Pro', AccountLevel::displayName('lpro'));
         self::assertSame('Team', AccountLevel::displayName('team'));
         self::assertSame('GOLD', AccountLevel::displayName('gold'));
     }

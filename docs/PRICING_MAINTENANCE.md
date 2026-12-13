@@ -20,7 +20,7 @@ Living playbook for keeping Synaplan's model prices correct **and** billed the w
 ## Why this matters (billing model)
 
 - `BUSELOG.BCOST` stores the **raw provider cost** (from `CostCalculationService`).
-- User is charged `rawCost × (1 + markup)`. **Default markup = 10%** (`RateLimitService::DEFAULT_MARKUP_PERCENT`, tunable via `BCONFIG` `BILLING/MARKUP_PERCENT`).
+- User is charged `rawCost × (1 + markup)`. **Default markup = 2.5%** (`RateLimitService::DEFAULT_MARKUP_PERCENT`; set it with `CONFIG_BILLING_MARKUP_PERCENT`, or store it as `BCONFIG` `BILLING/MARKUP_PERCENT`).
 - Monthly cost budget per tier + top-ups gates further requests (`checkCostBudget()`).
 - **Costs are resold to customers.** Margin is thin (10%), so if the catalog price is below the real provider price, we lose money on every call — the 10% doesn't even cover the gap.
 

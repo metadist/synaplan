@@ -41,6 +41,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { checkoutApi } from '@/services/api/checkoutApi'
+import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { ApiError } from '@/services/api/httpClient'
 import { authService } from '@/services/authService'
 import { setSessionHint } from '@/services/sessionHint'
@@ -65,6 +66,8 @@ const state = ref<
 >('working')
 const plan = ref('')
 const email = ref('')
+/** The name of each plan that is sold, by its code. */
+const planNames = ref<Record<string, string>>({})
 let stopped = false
 
 const sentence = computed(() => {
@@ -83,6 +86,7 @@ const sentence = computed(() => {
 })
 
 onMounted(settle)
+onMounted(loadPlanNames)
 onUnmounted(() => {
   stopped = true
 })
@@ -132,11 +136,22 @@ async function adoptSession() {
   await useConfigStore().reload()
 }
 
+/** The page works without the names: a plan is then called by its code. */
+function loadPlanNames(): void {
+  subscriptionApi
+    .getPlans()
+    .then((catalogue) => {
+      planNames.value = Object.fromEntries(catalogue.plans.map((entry) => [entry.id, entry.name]))
+    })
+    .catch(() => undefined)
+}
+
 function pause(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
 }
 
+/** The plan as the server names it. Its code until the plan list is in, and for a plan no longer listed. */
 function planName(id: string): string {
-  return id ? id.charAt(0) + id.slice(1).toLowerCase() : ''
+  return planNames.value[id] ?? id
 }
 </script>

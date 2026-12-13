@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Billing;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -18,7 +19,7 @@ final class PlanLimitEnforcementTest extends TestCase
         $configRepository->expects(self::never())->method('getValue');
 
         $enforcement = new PlanLimitEnforcement(
-            new BillingService('sk_test_valid_key', 'price_1RealProId'),
+            new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId'])),
             $configRepository,
         );
 
@@ -33,7 +34,7 @@ final class PlanLimitEnforcementTest extends TestCase
             [0, PlanLimitEnforcement::CONFIG_GROUP, PlanLimitEnforcement::KEY_WITHOUT_BILLING, $stored],
         ]);
 
-        $enforcement = new PlanLimitEnforcement(new BillingService('', ''), $configRepository);
+        $enforcement = new PlanLimitEnforcement(new BillingService('', new StripePriceMap([])), $configRepository);
 
         self::assertSame($expected, $enforcement->isEnforced());
     }

@@ -30,6 +30,12 @@ use Stripe\Subscription;
  * cancellation takes that grant back. The account's level is then the
  * highest grant that remains, so an administrator's higher grant and an
  * ADMIN account stay where they are.
+ *
+ * A payment on a price that maps to no level gives no level and takes
+ * none: an account without a Stripe grant stays where it is, and an
+ * account that holds one keeps it ({@see levelFor()}). The same method
+ * keeps a subscriber of the Pro plan of before on Legacy Pro while the
+ * old price still sits in the PRO slot ({@see LegacyPriceSlot}).
  */
 final readonly class StripeEntitlement
 {
@@ -45,36 +51,73 @@ final readonly class StripeEntitlement
     public function __construct(
         private SignupAnomalyAlert $anomalyAlert,
         private LoggerInterface $logger,
-        private string $stripePricePro,
-        private string $stripePriceTeam,
-        private string $stripePriceBusiness,
+        private StripePriceMap $priceMap,
         private LevelGrantService $levelGrants,
+        private LegacyPriceSlot $legacySlot,
     ) {
     }
 
-    /** @return array<string, string> level ⇒ Stripe price id */
+    /** @return array<string, string> level ⇒ Stripe price id, for every level that has a price */
     public function prices(): array
     {
-        return [
-            'PRO' => $this->stripePricePro,
-            'TEAM' => $this->stripePriceTeam,
-            'BUSINESS' => $this->stripePriceBusiness,
-        ];
+        return $this->priceMap->all();
     }
 
+    /**
+     * The level a Stripe price pays for: the level of the one slot that
+     * holds it. The price of the Pro plan of before the seats sits in the
+     * LPRO slot and gives Legacy Pro. A price in no slot gives the free
+     * level, and so does a price in two slots, because either level would
+     * be a guess. What that means for an account that already holds a
+     * level is decided in {@see levelFor()}.
+     */
     public function levelForPrice(?string $priceId): string
     {
-        if (null === $priceId || '' === $priceId) {
-            return self::LEVEL_FREE;
+        $level = $this->priceMap->levelOf($priceId);
+        if (null !== $level) {
+            return $level;
         }
 
-        foreach ($this->prices() as $level => $configuredPrice) {
-            if ('' !== $configuredPrice && $configuredPrice === $priceId) {
-                return $level;
-            }
+        $slots = $this->priceMap->shared()[(string) $priceId] ?? [];
+        if ([] !== $slots) {
+            $this->logger->critical('Stripe price id is configured for two levels; no level is granted until the slots are fixed', [
+                'slots' => array_map(StripePriceMap::envName(...), $slots),
+            ]);
         }
 
         return self::LEVEL_FREE;
+    }
+
+    /**
+     * The level a payment on this price gives this account.
+     *
+     * The slots decide ({@see levelForPrice()}). A price they map to no
+     * level, because it sits in no slot or in two, gives nothing to an
+     * account that holds no Stripe grant. An account that holds one keeps
+     * the level of that grant. An operator who puts a new price id into a
+     * slot still has subscribers on the old id, and their next renewal
+     * must not take away what they pay for.
+     *
+     * One paid level is not taken from the slots as it is. An install that
+     * updated without moving the price of the Pro plan of before has that
+     * price in the PRO slot. A payment the slots read as PRO, for an
+     * account whose Stripe grant is Legacy Pro, is a renewal of the old
+     * plan and keeps Legacy Pro ({@see LegacyPriceSlot}).
+     */
+    public function levelFor(User $user, ?string $priceId): string
+    {
+        $level = $this->levelForPrice($priceId);
+        $paid = AccountLevel::isPaid($level);
+        if ($paid && !$this->legacySlot->mayBeTheOldPrice($level)) {
+            return $level;
+        }
+
+        $held = $this->levelGrants->levelFrom($user, LevelGrantSource::STRIPE);
+        if (!$paid) {
+            return $held ?? $level;
+        }
+
+        return AccountLevel::LEGACY_PRO === $held ? $held : $level;
     }
 
     /**
@@ -154,11 +197,16 @@ final readonly class StripeEntitlement
      * The highest-tier subscription whose payment has settled, with the
      * invoice that proves it. Null when none of them has.
      *
+     * With the account given, a subscription on a price that maps to no
+     * level counts as the level the account's Stripe grant holds
+     * ({@see levelFor()}), so a paid subscription of a subscriber on an
+     * old price id is not read as unpaid.
+     *
      * @param iterable<StripeObject> $subscriptions
      *
      * @return array{0: StripeObject, 1: ?StripeObject}|null
      */
-    public function highestSettled(iterable $subscriptions): ?array
+    public function highestSettled(iterable $subscriptions, ?User $user = null): ?array
     {
         $best = null;
         $bestRank = -1;
@@ -168,9 +216,11 @@ final readonly class StripeEntitlement
                 continue;
             }
             $firstItem = $subscription->items->data[0] ?? null;
-            $level = $this->levelForPrice($firstItem instanceof StripeObject ? ($firstItem->price->id ?? null) : null);
-            // A price this install does not sell maps to the free level and never wins.
-            $rank = AccountLevel::isPaid($level) ? AccountLevel::rank($level) : -1;
+            $priceId = $firstItem instanceof StripeObject ? ($firstItem->price->id ?? null) : null;
+            $level = null !== $user ? $this->levelFor($user, $priceId) : $this->levelForPrice($priceId);
+            // A price that gives no level maps to the free level and never wins. At the same
+            // level, the subscription whose price has a slot wins over one that only keeps a grant.
+            $rank = AccountLevel::isPaid($level) ? 2 * AccountLevel::rank($level) + (null === $this->priceMap->levelOf($priceId) ? 0 : 1) : -1;
             if ($rank > $bestRank) {
                 $bestRank = $rank;
                 $best = [$subscription, $invoice];
@@ -249,13 +299,29 @@ final readonly class StripeEntitlement
     public function applyWith(User $user, StripeObject $subscription, ?StripeObject $invoice, \Closure $write): bool
     {
         $firstItem = $subscription->items->data[0] ?? null;
-        $level = $this->levelForPrice($firstItem instanceof StripeObject ? ($firstItem->price->id ?? null) : null);
+        $priceId = $firstItem instanceof StripeObject ? ($firstItem->price->id ?? null) : null;
         $settled = $this->isSettled($subscription, $invoice);
 
         // Materialize legacy grants while the previous subscription record is
         // still intact, so an update to `canceled` does not turn a billing tier
         // into an administrator grant on the subsequent `revokeStripe()`.
         $this->levelGrants->reconstruct($user);
+
+        $level = $this->levelFor($user, $priceId);
+        $bySlot = $this->priceMap->levelOf($priceId);
+        if (AccountLevel::isPaid($level) && null === $bySlot) {
+            $this->logger->warning('Stripe price maps to no level; the account keeps the level of its Stripe grant', [
+                'user_id' => $user->getId(),
+                'subscription_id' => $subscription->id ?? null,
+                'level' => $level,
+            ]);
+        } elseif (null !== $bySlot && $bySlot !== $level) {
+            $this->logger->critical('A Legacy Pro subscriber paid on the price in the PRO slot and keeps Legacy Pro; move the price of the Pro plan of before to its own slot', [
+                'user_id' => $user->getId(),
+                'subscription_id' => $subscription->id ?? null,
+                'variable' => LegacyPriceSlot::envName(),
+            ]);
+        }
 
         $write($user, static function (mixed $previous) use ($subscription, $firstItem, $level, $settled): array {
             $previous = is_array($previous) ? $previous : [];

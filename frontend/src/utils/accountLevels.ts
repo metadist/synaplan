@@ -12,6 +12,7 @@
  */
 import {
   AdminSignupCode,
+  createAdminSignupCode_Body,
   LevelChangeNotice,
   startPayFirstCheckout_Body,
 } from '@/generated/api-schemas'
@@ -28,6 +29,13 @@ export const ASSIGNABLE_LEVELS = AdminSignupCode.shape.level.options
 /** The levels a checkout may buy. Whether a plan is offered comes from the plans API. */
 export const SELLABLE_LEVELS = startPayFirstCheckout_Body.shape.plan.options
 
+/**
+ * The levels a new sign-up code may carry: the free level and the levels
+ * that are sold. Legacy Pro is not among them. A code made before the seats
+ * may still carry it, so a code that exists is read with ASSIGNABLE_LEVELS.
+ */
+export const NEW_CODE_LEVELS = createAdminSignupCode_Body.shape.level.options
+
 const ADMIN_LEVEL = LEVEL_ORDER[LEVEL_ORDER.length - 1]
 const HIGHEST_PAID_LEVEL = PAID_LEVELS[PAID_LEVELS.length - 1]
 
@@ -37,7 +45,10 @@ const HIGHEST_PAID_LEVEL = PAID_LEVELS[PAID_LEVELS.length - 1]
  */
 const LEVEL_BADGES: Record<string, string> = {
   NEW: 'badge-level badge-new',
+  EDU: 'badge-level badge-edu',
+  CORE: 'badge-level badge-core',
   PRO: 'badge-level badge-pro',
+  LPRO: 'badge-level badge-lpro',
   TEAM: 'badge-level badge-team',
   BUSINESS: 'badge-level badge-business',
   ADMIN: 'badge-level badge-admin',

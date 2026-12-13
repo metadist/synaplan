@@ -30,8 +30,12 @@ class SignupCode
 
     public const LEVEL_MEMBER = AccountLevel::FREE;
 
-    /** The levels a code may carry. */
-    public const LEVELS = AccountLevel::ASSIGNABLE;
+    /**
+     * The levels a new code may carry: NEW and the levels that are sold. A
+     * code from before the seats may hold Legacy Pro; it is read from its
+     * row and honoured, but no new code can promise it.
+     */
+    public const LEVELS = AccountLevel::FOR_NEW_CODES;
 
     #[ORM\Id]
     #[ORM\GeneratedValue]

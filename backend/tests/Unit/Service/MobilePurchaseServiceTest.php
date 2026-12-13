@@ -47,13 +47,13 @@ final class MobilePurchaseServiceTest extends TestCase
 
         $this->assertTrue($result->granted);
         $this->assertFalse($result->pending);
-        $this->assertSame('PRO', $result->tier);
+        $this->assertSame('LPRO', $result->tier);
         $this->assertSame('apple', $result->source);
-        $this->assertSame('PRO', $user->getUserLevel());
+        $this->assertSame('LPRO', $user->getUserLevel());
 
         $sub = $user->getPaymentDetails()['subscription'];
         $this->assertSame('apple', $sub['source']);
-        $this->assertSame('PRO', $sub['plan']);
+        $this->assertSame('LPRO', $sub['plan']);
         $this->assertSame(self::APPLE_TX, $sub['original_transaction_id']);
     }
 
@@ -183,7 +183,7 @@ final class MobilePurchaseServiceTest extends TestCase
         $result = $service->redeem($user, IapPlatform::APPLE, 'signed-jws');
 
         $this->assertTrue($result->granted);
-        $this->assertSame('PRO', $user->getUserLevel());
+        $this->assertSame('LPRO', $user->getUserLevel());
         $this->assertSame(self::APPLE_TX, $user->getPaymentDetails()['subscription']['original_transaction_id']);
     }
 
@@ -206,7 +206,7 @@ final class MobilePurchaseServiceTest extends TestCase
         $result = $service->redeem($user, IapPlatform::APPLE, 'signed-jws');
 
         $this->assertTrue($result->granted);
-        $this->assertSame('PRO', $user->getUserLevel());
+        $this->assertSame('LPRO', $user->getUserLevel());
     }
 
     public function testNotConfiguredPropagates(): void
@@ -250,7 +250,7 @@ final class MobilePurchaseServiceTest extends TestCase
 
     public function testNotificationGracePeriodKeepsAccess(): void
     {
-        $user = $this->makeUser(10, 'PRO', [
+        $user = $this->makeUser(10, 'LPRO', [
             'subscription' => ['source' => 'apple', 'status' => 'active', 'original_transaction_id' => self::APPLE_TX],
         ]);
         $service = $this->service(ownerByPurchaseId: $user);
@@ -258,7 +258,7 @@ final class MobilePurchaseServiceTest extends TestCase
         $entitlement = $this->entitlement(IapPlatform::APPLE, 'app.pro', self::APPLE_TX, IapEntitlementState::GRACE_PERIOD);
         $service->applyNotification($entitlement);
 
-        $this->assertSame('PRO', $user->getUserLevel(), 'grace period keeps access');
+        $this->assertSame('LPRO', $user->getUserLevel(), 'grace period keeps access');
         $this->assertSame('grace_period', $user->getPaymentDetails()['subscription']['status']);
     }
 
@@ -325,7 +325,7 @@ final class MobilePurchaseServiceTest extends TestCase
         $result = $this->service(apple: $apple, ownerByPurchaseId: $user)->redeem($user, IapPlatform::APPLE, 'signed-jws');
 
         $this->assertTrue($result->granted);
-        $this->assertSame('PRO', $user->getUserLevel());
+        $this->assertSame('LPRO', $user->getUserLevel());
     }
 
     /**

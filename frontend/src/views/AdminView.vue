@@ -122,7 +122,7 @@
                       >
                         <td class="py-3 px-4 txt-primary">{{ user.email }}</td>
                         <td class="py-3 px-4">
-                          <span :class="levelBadgeClass(user.level)">{{ user.level }}</span>
+                          <LevelBadge :level="user.level" />
                         </td>
                         <td class="py-3 px-4 txt-secondary text-sm">
                           {{ formatDate(user.created) }}
@@ -386,7 +386,7 @@
                             <td class="py-3 px-4 txt-secondary text-sm">{{ index + 1 }}</td>
                             <td class="py-3 px-4 txt-primary">{{ user.email || '—' }}</td>
                             <td class="py-3 px-4">
-                              <span :class="levelBadgeClass(user.level)">{{ user.level }}</span>
+                              <LevelBadge :level="user.level" />
                             </td>
                             <td class="py-3 px-4 text-right txt-secondary">
                               {{ user.requests.toLocaleString() }}
@@ -456,7 +456,8 @@ import { useI18n } from 'vue-i18n'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { adminDashboardRedirect } from '@/router/operateRedirects'
-import { isPaidLevel, levelBadgeClass } from '@/utils/accountLevels'
+import { isPaidLevel } from '@/utils/accountLevels'
+import LevelBadge from '@/components/LevelBadge.vue'
 
 const { t } = useI18n()
 const { formatDateTime } = useDateFormat()

@@ -84,8 +84,17 @@
     "renewalNoteStore": "Les abonnements se renouvellent automatiquement jusqu’à ce que vous les annuliez. Gérez-les ou annulez-les à tout moment dans les réglages de votre compte boutique.",
     "renewalNoteWeb": "Les abonnements se renouvellent automatiquement jusqu’à ce que vous les annuliez. Vous pouvez annuler à tout moment.",
     "plans": {
-      "pro": {
+      "edu": {
+        "tagline": "Pour apprendre et enseigner"
+      },
+      "core": {
         "tagline": "Pour le travail quotidien avec l’IA"
+      },
+      "pro": {
+        "tagline": "Pour un usage intensif de l’IA"
+      },
+      "lpro": {
+        "tagline": "L’ancienne formule Pro"
       },
       "team": {
         "tagline": "Pour les petites équipes qui travaillent ensemble"
@@ -167,7 +176,10 @@
       "redeemBlockedExistingAndroid": "Ce compte a déjà un abonnement actif, votre récent achat en boutique n’a donc pas été lié. Google Play rembourse automatiquement les achats non confirmés en quelques jours."
     },
     "plans": {
-      "pro": "Pro",
+      "edu": "EDU",
+      "core": "CORE",
+      "pro": "PRO",
+      "lpro": "Legacy Pro",
       "team": "Team",
       "business": "Business"
     },

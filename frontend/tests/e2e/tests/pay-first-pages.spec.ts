@@ -9,7 +9,7 @@ import { test, expect } from '../test-setup'
  */
 test.describe('@ci Pay first pages', () => {
   test('the start page is absent while pay first is off', async ({ page }) => {
-    await page.goto('/start?plan=PRO')
+    await page.goto('/start?plan=EDU')
     // A signed-in visitor is sent on from /register to the chat; a signed-out
     // one stays on /register. Either way the start page itself is gone.
     await expect(page).not.toHaveURL(/\/start/)

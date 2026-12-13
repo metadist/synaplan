@@ -14,6 +14,7 @@ use App\Repository\UseLogRepository;
 use App\Repository\UserRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Billing\UsageAdjustment;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
@@ -220,7 +221,7 @@ final class UsageAdjustCommandTest extends TestCase
             $config,
             $this->createStub(EntityManagerInterface::class),
             new \Psr\Log\NullLogger(),
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_test_pro'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_test_pro'])), $this->createStub(ConfigRepository::class)),
             $this->createStub(CostCalculationService::class),
             $this->costBudgetCalculator($subscriptions, $topups, $rawCost),
         );

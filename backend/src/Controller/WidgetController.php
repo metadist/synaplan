@@ -1125,7 +1125,7 @@ class WidgetController extends AbstractController
      * Reads URLs from the widget's prompt metadata (widgetFlowRules) and dispatches
      * async crawl jobs that fetch, chunk and vectorize the page content.
      *
-     * Requires PRO+ subscription when billing is enabled.
+     * Requires a paid plan when billing is enabled.
      */
     #[Route('/{widgetId}/crawl', name: 'crawl', methods: ['POST'])]
     #[OA\Post(
@@ -1168,7 +1168,7 @@ class WidgetController extends AbstractController
         if ($this->billingService->isEnabled() && \in_array($user->getUserLevel(), ['NEW', 'ANONYMOUS'], true)) {
             return $this->json([
                 'error' => 'upgrade_required',
-                'message' => 'External sources require a Pro subscription',
+                'message' => 'External sources require a paid plan',
             ], Response::HTTP_FORBIDDEN);
         }
 

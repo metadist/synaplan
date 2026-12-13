@@ -15,7 +15,6 @@ import { httpClient } from './httpClient'
 
 export type SignupCode = z.infer<typeof AdminSignupCode>
 export type SignupCodeUse = z.infer<typeof AdminSignupCodeUse>
-export type SignupCodeLevel = SignupCode['level']
 export type SignupCodeCreate = z.infer<typeof createAdminSignupCode_Body>
 export type SignupCodeChanges = z.infer<typeof updateAdminSignupCode_Body>
 export type SignupCodeCreated = z.infer<typeof CreateAdminSignupCodeResponseSchema>

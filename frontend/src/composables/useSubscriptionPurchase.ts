@@ -30,7 +30,7 @@ interface PlanBenefit {
  * The usage factors mirror the cost budgets of the reference deployment
  * (Free €1 / Pro €15 / Team €40 / Business €80 per month). Plans are
  * budget-based, so never list absolute message/image/video/storage counts
- * here — keep in sync with `SubscriptionController::PLAN_CATALOGUE`.
+ * here — keep in sync with `PlanCatalogue::REFERENCE` in the backend.
  *
  * `satisfies` pins the keys to known tiers: a typo would otherwise compile and
  * silently drop that tier back to the untranslated server list. The declared

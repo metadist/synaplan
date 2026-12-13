@@ -19,6 +19,7 @@ use App\Repository\ModelRepository;
 use App\Security\ApiKeyScope;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
@@ -189,7 +190,7 @@ final class DesktopOmittedModelTest extends TestCase
             $this->createMock(VisionModelResolver::class),
             $keys,
             $limits,
-            new PremiumFeatureGate(new BillingService('', '')),
+            new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             $passthrough,
             $tools,
             $this->createMock(GatewayToolLoop::class),

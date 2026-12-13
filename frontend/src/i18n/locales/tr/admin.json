@@ -242,7 +242,10 @@
       "grantRemovedNow": "{removed} yönetici hakkı kaldırıldı. Hesap artık {level}.",
       "levelName": {
         "NEW": "Yeni",
-        "PRO": "Pro",
+        "EDU": "EDU",
+        "CORE": "CORE",
+        "PRO": "PRO",
+        "LPRO": "Legacy Pro",
         "TEAM": "Team",
         "BUSINESS": "Business",
         "ADMIN": "Admin",
@@ -717,7 +720,10 @@
       "done": "Tamam",
       "levels": {
         "NEW": "Üye",
-        "PRO": "Pro",
+        "EDU": "EDU",
+        "CORE": "CORE",
+        "PRO": "PRO",
+        "LPRO": "Legacy Pro",
         "TEAM": "Team",
         "BUSINESS": "Business"
       },

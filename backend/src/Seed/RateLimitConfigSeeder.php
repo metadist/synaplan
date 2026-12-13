@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Seed;
 
+use App\Model\AccountLevel;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
@@ -14,6 +15,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
  * - SYSTEM_FLAGS (smart rate limiting toggles)
  * - RATELIMITS_ANONYMOUS / NEW (lifetime totals — never reset)
  * - RATELIMITS_PRO / TEAM / BUSINESS (hourly + monthly)
+ * - the group of every other paid level (EDU, CORE, Legacy Pro), which
+ *   starts from the values of PRO, without {@see self::NOT_COPIED}. What
+ *   sets the seats apart is the usage budget of their plan row, not a
+ *   different message count.
  *
  * Operator overrides are preserved (insert-if-missing semantics).
  *
@@ -121,6 +126,15 @@ final readonly class RateLimitConfigSeeder implements SeederInterface
         ['ownerId' => 0, 'group' => 'RATELIMITS_BUSINESS', 'setting' => 'COMPUTE_WORKSPACE_MB',  'value' => '2048'],
     ];
 
+    /**
+     * The one PRO row a level that starts from PRO does not get. No code
+     * reads it: an upload counts against FILE_ANALYSIS, and no rate-limit
+     * check uses the FILE_UPLOADS action. PRO, TEAM and BUSINESS keep their
+     * row until a migration removes it from existing installs; a new group
+     * must not start with a limit that limits nothing.
+     */
+    private const NOT_COPIED = 'FILE_UPLOADS_MONTHLY';
+
     public function __construct(private Connection $connection)
     {
     }
@@ -137,6 +151,37 @@ final readonly class RateLimitConfigSeeder implements SeederInterface
 
     public function seed(): SeedResult
     {
-        return BConfigSeeder::insertIfMissing($this->connection, 'rate_limits', self::DEFAULTS);
+        return BConfigSeeder::insertIfMissing($this->connection, 'rate_limits', self::rows());
+    }
+
+    /**
+     * The defaults, plus a copy of the PRO rows for each paid level that has
+     * no rows of its own above. So every level an account can be on has a
+     * limit group, also a level that is added to the registry later. The
+     * row that nothing reads is not copied ({@see self::NOT_COPIED}).
+     *
+     * @return list<array{ownerId: int, group: string, setting: string, value: string}>
+     */
+    private static function rows(): array
+    {
+        $rows = self::DEFAULTS;
+        $seeded = array_column(self::DEFAULTS, 'group', 'group');
+        $pro = array_values(array_filter(
+            self::DEFAULTS,
+            static fn (array $row): bool => 'RATELIMITS_PRO' === $row['group'] && self::NOT_COPIED !== $row['setting'],
+        ));
+
+        // A paid level without a block of its own gets the rows of PRO under its own group.
+        foreach (AccountLevel::PAID as $level) {
+            $group = 'RATELIMITS_'.$level;
+            if (isset($seeded[$group])) {
+                continue;
+            }
+            foreach ($pro as $row) {
+                $rows[] = ['ownerId' => $row['ownerId'], 'group' => $group, 'setting' => $row['setting'], 'value' => $row['value']];
+            }
+        }
+
+        return $rows;
     }
 }
