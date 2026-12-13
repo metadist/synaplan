@@ -63,6 +63,9 @@ final class CreditLedgerTest extends KernelTestCase
     /** @var array<string, float> raw provider cost of a billing month, by the `Y-m-d` of its first day */
     private array $rawCost = [];
 
+    /** @var array<int, float> raw provider cost by the second it was stamped, read for a span the monthly figures above do not name */
+    private array $usage = [];
+
     /** @var array<string, float> top-ups bought in a billing month, by the `Y-m-d` of its first day */
     private array $topups = [];
 
@@ -539,6 +542,34 @@ final class CreditLedgerTest extends KernelTestCase
         self::assertSame('5.50', $status['credit_balance'], 'December took 4.50 once');
     }
 
+    public function testTheRunningMonthStartsAfterAClosedMonthThatEndsLaterThanTheBillingDay(): void
+    {
+        $this->payReload('10.00', 'in_test_ledger_22');
+        // December is recorded as a calendar month.
+        $this->budget();
+        $this->usage = [(int) strtotime('2026-12-25 10:00:00 UTC') => 6.00];
+
+        // A subscription that began on 20 December moves the billing day.
+        $anchored = $this->account(['subscription' => [
+            'source' => 'stripe',
+            'stripe_subscription_id' => 'sub_test_running_after_closed',
+            'status' => 'active',
+            'plan' => 'PRO',
+            'subscription_start' => strtotime('2026-12-20 08:00:00 UTC'),
+        ]]);
+        $this->clock->modify('2027-01-02 12:00:00 UTC');
+        $status = $this->budget(user: $anchored);
+
+        self::assertSame(['2026-12-01' => '2026-12-31'], $this->spans($this->closedRows()));
+        self::assertSame(['4.500000'], array_column($this->closedRows(), 'BCREDIT_USED'), 'the usage of 25 December went over the included budget of December');
+        self::assertSame((int) strtotime('2027-01-01 00:00:00 UTC'), $status['period_start'], 'not 20 December: those days are in the closed month');
+        self::assertSame((int) strtotime('2027-01-19 23:59:59 UTC'), $status['period_end']);
+        self::assertSame('0.00', $status['used_cost'], 'the usage of 25 December counts once, in December');
+        self::assertSame('5.50', $status['credit_balance']);
+        self::assertSame('8.50', $status['remaining']);
+        self::assertTrue($status['allowed']);
+    }
+
     public function testAnAccountThatNeverPaidAReloadWritesNoRows(): void
     {
         $this->reloads->open(self::USER, '10.00', ReloadTrigger::Auto, $this->now());
@@ -569,7 +600,9 @@ final class CreditLedgerTest extends KernelTestCase
         );
         $useLog = $this->createStub(UseLogRepository::class);
         $useLog->method('getTotalCostByUser')->willReturnCallback(
-            fn (int $userId, int $from, int $to): float => $this->rawCost[gmdate('Y-m-d', $from)] ?? 0.0,
+            fn (int $userId, int $from, int $to): float => $this->rawCost[gmdate('Y-m-d', $from)] ?? array_sum(
+                array_filter($this->usage, static fn (int $at): bool => $at >= $from && $at <= $to, \ARRAY_FILTER_USE_KEY),
+            ),
         );
 
         $month = new BillingMonth();
