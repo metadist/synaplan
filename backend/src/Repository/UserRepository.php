@@ -356,15 +356,11 @@ class UserRepository extends ServiceEntityRepository
      * {@see findByIapPurchaseId()} search the text of the column for exactly
      * that, and JSON_SET alone would put a space after every colon.
      *
-     * @param string               $key   a top-level key, lower-case letters, digits and underscores
-     * @param array<string, mixed> $value stored as a JSON object
+     * @param string                      $key   a top-level key, lower-case letters, digits and underscores
+     * @param array<string, mixed>|string $value an array is stored as a JSON object, a string as a JSON string
      */
-    public function storePaymentDetail(User $user, string $key, array $value): void
+    public function storePaymentDetail(User $user, string $key, array|string $value): void
     {
-        if (1 !== preg_match('/^[a-z][a-z0-9_]*$/', $key)) {
-            throw new \InvalidArgumentException('A payment detail key is lower-case letters, digits and underscores.');
-        }
-
         $em = $this->getEntityManager();
         // A column that holds no object yet (an empty list is what a new account has) starts as one.
         $statement = $em->getConnection()->prepare(
@@ -376,8 +372,8 @@ class UserRepository extends ServiceEntityRepository
                     ))
               WHERE BID = :id"
         );
-        $statement->bindValue('path', '$.'.$key);
-        $statement->bindValue('value', json_encode((object) $value, \JSON_THROW_ON_ERROR));
+        $statement->bindValue('path', self::paymentDetailPath($key));
+        $statement->bindValue('value', json_encode(is_array($value) ? (object) $value : $value, \JSON_THROW_ON_ERROR));
         $statement->bindValue('id', (int) $user->getId(), ParameterType::INTEGER);
         $statement->executeStatement();
 
@@ -417,17 +413,23 @@ class UserRepository extends ServiceEntityRepository
      */
     public function lockedPaymentDetail(int $userId, string $key): mixed
     {
-        if (1 !== preg_match('/^[a-z][a-z0-9_]*$/', $key)) {
-            throw new \InvalidArgumentException('A payment detail key is lower-case letters, digits and underscores.');
-        }
-
         $statement = $this->getEntityManager()->getConnection()->prepare(
             'SELECT JSON_EXTRACT(BPAYMENTDETAILS, :path) FROM BUSER WHERE BID = :id FOR UPDATE'
         );
-        $statement->bindValue('path', '$.'.$key);
+        $statement->bindValue('path', self::paymentDetailPath($key));
         $statement->bindValue('id', $userId, ParameterType::INTEGER);
         $stored = $statement->executeQuery()->fetchOne();
 
         return is_string($stored) ? json_decode($stored, true) : null;
+    }
+
+    /** The JSON path of a top-level key of BPAYMENTDETAILS. Anything but a plain key is refused. */
+    private static function paymentDetailPath(string $key): string
+    {
+        if (1 !== preg_match('/^[a-z][a-z0-9_]*$/', $key)) {
+            throw new \InvalidArgumentException('A payment detail key is lower-case letters, digits and underscores.');
+        }
+
+        return '$.'.$key;
     }
 }
