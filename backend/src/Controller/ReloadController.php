@@ -33,7 +33,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * ({@see \App\Security\ApiKeyScope::isSessionOnly()}), because switching
  * the automatic reload on is a consent to charges, and a reload is a
  * charge. For the same reason an administrator acting as the person may
- * switch the automatic reload off and change nothing else in the settings.
+ * switch the automatic reload off, and neither change anything else in the
+ * settings nor charge a reload.
  * Reading is {@see ReloadOverview}, changing is {@see ReloadSettingsChange},
  * charging is {@see ReloadCharger}. The two charging routes are refused
  * inside the mobile app, where purchases go through the app store.
@@ -200,7 +201,7 @@ final class ReloadController extends AbstractController
     )]
     #[OA\Response(response: 400, description: 'The body is not a JSON object with amount_eur as a whole number')]
     #[OA\Response(response: 401, description: 'Authentication required')]
-    #[OA\Response(response: 403, description: 'Called with an API key, or from inside the mobile app (NATIVE_CHANNEL_REQUIRES_IAP)')]
+    #[OA\Response(response: 403, description: 'Called with an API key, from inside the mobile app (NATIVE_CHANNEL_REQUIRES_IAP), or by an administrator acting as the person (IMPERSONATION). Nothing was charged')]
     #[OA\Response(
         response: 409,
         description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account. RELOAD_PLAN_UNLIMITED: the plan has no usage limit. RELOAD_AMOUNT_NOT_SET: the plan has no default reload and the account has stored no amount (PUT /api/v1/subscription/reload); nothing was sent to the payment provider. RELOAD_AMOUNT_CHANGED: another amount applies now. RELOAD_ALREADY_OPEN: a reload is in flight; finish or retry it. RELOAD_ENDED: another request ended this reload while it was being made; nothing was charged. RELOAD_TAX_LOCATION_MISSING: the payment provider works out the tax and has no billing address of the customer; the reload was ended, nothing was charged, and the person adds an address in the customer portal (POST /api/v1/subscription/portal) before reloading again',
@@ -256,7 +257,7 @@ final class ReloadController extends AbstractController
     )]
     #[OA\Response(response: 400, description: 'The body is not a JSON object with amount_eur as a whole number, or reload_id is not one')]
     #[OA\Response(response: 401, description: 'Authentication required')]
-    #[OA\Response(response: 403, description: 'Called with an API key, or from inside the mobile app (NATIVE_CHANNEL_REQUIRES_IAP)')]
+    #[OA\Response(response: 403, description: 'Called with an API key, from inside the mobile app (NATIVE_CHANNEL_REQUIRES_IAP), or by an administrator acting as the person (IMPERSONATION). Nothing was charged')]
     #[OA\Response(
         response: 409,
         description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account. NO_OPEN_RELOAD: the account has no reload to ask about: none is open, or reload_id names none of its reloads. RELOAD_AMOUNT_CHANGED: the open reload charges another amount than amount_eur',
@@ -313,6 +314,10 @@ final class ReloadController extends AbstractController
         }
         if ($this->clients->fromRequest($request)->isMobileApp) {
             return $this->json(['error' => 'In-app purchases are handled through the app store on this device.', 'code' => 'NATIVE_CHANNEL_REQUIRES_IAP'], Response::HTTP_FORBIDDEN);
+        }
+        // A reload charges the person; only they agree to that, as to the automatic reload.
+        if (null !== $request->attributes->get(TokenService::IMPERSONATOR_ATTRIBUTE)) {
+            return $this->json(['error' => 'End the administrator session first. Only the person can agree to charges.', 'code' => self::IMPERSONATION], Response::HTTP_FORBIDDEN);
         }
         try {
             return $this->json($reload($user)->toArray());

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Billing;
 
+use App\Controller\ReloadController;
 use App\Entity\User;
 use App\Model\ReloadTrigger;
 use App\Repository\BillingReloadRepository;
+use App\Service\Auth\TokenService;
 use App\Service\Billing\Reload\FakeReloadChargeGateway;
 use App\Service\Billing\Reload\ReloadChargeGateway;
 use App\Service\Billing\Reload\ReloadCredit;
@@ -18,6 +20,7 @@ use App\Tests\Trait\AuthenticatedTestTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -193,6 +196,29 @@ final class ReloadByHandTest extends WebTestCase
         self::assertSame([], $this->gateway->calls, 'the payment provider was never asked');
         self::assertSame([], $this->reloadRows($user));
         self::assertArrayNotHasKey('stripe_customer_id', $this->storedDetails($user), 'no Stripe customer was made for it');
+    }
+
+    /** A reload charges the person: an administrator acting as them cannot start or retry one. */
+    public function testAnAdministratorActingAsThePersonChargesNothing(): void
+    {
+        $user = $this->subscriber('cus_test_acted_for');
+        $administrator = $this->reloadAccount('EDU', []);
+        $this->client->getCookieJar()->set(new Cookie(
+            TokenService::ACCESS_COOKIE,
+            static::getContainer()->get(TokenService::class)->generateAccessToken($user, (int) $administrator->getId()),
+            (string) (time() + TokenService::ACCESS_TOKEN_TTL),
+            '/',
+            'localhost',
+        ));
+
+        foreach ([self::NOW_URL, self::RETRY_URL] as $url) {
+            $this->post($url, ['amount_eur' => 10]);
+            self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode(), $url);
+            self::assertSame(ReloadController::IMPERSONATION, $this->json()['code'] ?? null, $url);
+        }
+
+        self::assertSame([], $this->gateway->calls, 'the payment provider was never asked');
+        self::assertSame([], $this->reloadRows($user));
     }
 
     public function testAPaidInvoiceSeenByTheRetryAndReportedTwiceIsOneCredit(): void

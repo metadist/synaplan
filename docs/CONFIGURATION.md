@@ -1199,7 +1199,8 @@ out.
 EDU, CORE or PRO is offered "Reload" with its reload amount. The click calls
 `POST /api/v1/subscription/reload/now`; `POST /api/v1/subscription/reload/retry`
 tries an open reload once more. Both take the signed-in person only: an API
-key is refused, and so is the mobile app. A reload is one Stripe invoice
+key is refused, and so are the mobile app and an administrator acting as the
+person (`403`, code `IMPERSONATION`). A reload is one Stripe invoice
 over the reload amount. Stripe never collects, retries or reminds for it by
 itself: the app pays it once with the card of the subscription, and a
 declined card is tried again only when the person retries. Without a saved
