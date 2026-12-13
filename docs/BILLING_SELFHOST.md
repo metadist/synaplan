@@ -169,8 +169,10 @@ longer sold to an account on such a plan: `POST /api/v1/subscription/topup`
 answers `409` with the code `TOPUP_PLAN_UNLIMITED`.
 
 The feature lists of the plans are part of the application (`PlanCatalogue`)
-and cannot be changed from the admin UI. The plan list offers a plan when its
-row is active and its price slot is filled.
+and cannot be changed from the admin UI. The plan list of the web offers a
+plan when its row is active and its price slot is filled. The mobile app gets
+the plans that have a store product instead (`docs/PAYMENTS_CHANNELS.md`,
+"What each channel lists").
 
 ## Reload invoices
 
@@ -212,8 +214,8 @@ means. If your installation has paying users, read this before you update.
 
 - **New levels.** `EDU`, `CORE`, a new `PRO`, and Legacy Pro (`LPRO`). Every
   account that was `PRO` is Legacy Pro after the update, with the same limits
-  and the same models. Legacy Pro is never sold again. To give someone one of
-  the new seats, assign `EDU`, `CORE`, or `PRO`.
+  and the same models. Legacy Pro is never sold through Stripe again. To give
+  someone one of the new seats, assign `EDU`, `CORE`, or `PRO`.
 - **Before the update, move your Pro price.** Put the value of
   `STRIPE_PRICE_PRO` into `STRIPE_PRICE_LPRO`. Then create a price for each
   seat you want to sell and put it into `STRIPE_PRICE_EDU`,
@@ -229,12 +231,14 @@ means. If your installation has paying users, read this before you update.
   portal settings in the Stripe Dashboard, remove the price of the Pro plan
   of before from that list, and list the prices of the seats you sell.
   Otherwise a subscriber of a seat can switch to the old price there and is
-  on Legacy Pro, which is never sold again.
+  on Legacy Pro, which is never sold through Stripe again.
 - **Markup.** The default drops from 10 % to 2.5 %. If you relied on 10 %,
   set `CONFIG_BILLING_MARKUP_PERCENT=10` before the update. An installation
   that sets no variables stores `10` in the setting `BILLING.MARKUP_PERCENT`
   instead. A value that is already stored is kept.
-- **App stores.** `IAP_PRODUCT_PRO` now grants Legacy Pro.
+- **App stores.** `IAP_PRODUCT_PRO` now grants Legacy Pro, and the app lists
+  Legacy Pro while it is set. The seats have no store product, so the app
+  does not list them.
 - **Budgets.** The rows of the three seats come with a monthly budget of €3
   (EDU), €10 (CORE), and €20 (PRO). The Legacy Pro row keeps the price and
   the budget your Pro row had. API calls and tool loops stop when an

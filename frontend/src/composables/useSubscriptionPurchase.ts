@@ -27,6 +27,15 @@ interface UseSubscriptionPurchaseOptions {
 }
 
 /**
+ * The plans this channel can buy: the native shell buys a store product, the
+ * web a Stripe price. The server already answers per channel; this keeps a
+ * newer app right against an older server, which sends one list for both.
+ */
+function plansForChannel(all: SubscriptionPlan[], native: boolean): SubscriptionPlan[] {
+  return all.filter((plan) => Boolean(native ? plan.iapProductId : plan.stripePriceId))
+}
+
+/**
  * Shared purchase flow for every surface that sells a plan (the subscription
  * page and the paywall modal).
  *
@@ -58,9 +67,9 @@ export function useSubscriptionPurchase(options: UseSubscriptionPurchaseOptions 
     loadingPlans.value = true
     try {
       const response = await subscriptionApi.getPlans()
-      plans.value = response.plans
+      plans.value = plansForChannel(response.plans, isNative)
       stripeConfigured.value = response.stripeConfigured
-      void loadStorePrices(response.plans)
+      void loadStorePrices(plans.value)
       void loadAutoReload()
     } catch (error) {
       console.error('Failed to load plans:', error)

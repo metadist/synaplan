@@ -189,7 +189,17 @@ describe('usePlanBenefits', () => {
     const { planBenefits } = usePlanBenefits()
 
     expect(planBenefits(plan('STUDIO'))).toEqual(['from the server'])
-    expect(planBenefits(plan('LPRO'))).toEqual(['from the server'])
+  })
+
+  it('keeps the lines of the Pro plan of before for Legacy Pro, which the app sells', () => {
+    const { planBenefits } = usePlanBenefits()
+
+    expect(planBenefits(plan('LPRO'))).toEqual([
+      '15× more usage than the free plan',
+      'Advanced AI models',
+      'Priority support',
+      'API access',
+    ])
   })
 
   it('takes "this plan is a seat" from the plans answer, not from the code of the plan', () => {
