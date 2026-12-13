@@ -229,6 +229,7 @@
     },
     "reload": {
       "button": "€{amount} nachladen",
+      "taxLine": "€{amount} Nutzung, zuzüglich MwSt., wo sie anfällt.",
       "sentence": "Du zahlst einmal. Der Betrag ohne Steuer kommt auf dein Nutzungsguthaben und bleibt dort, bis du ihn verbraucht hast.",
       "done": "{amount} sind auf deinem Nutzungsguthaben.",
       "failed": "Wir konnten deine Karte nicht belasten.",

@@ -50,6 +50,14 @@
       <Icon v-if="busy" icon="heroicons:arrow-path" class="w-5 h-5 animate-spin" />
       {{ buttonLabel }}
     </button>
+    <!-- The amount on the button is usage: where the install adds tax, it comes on top. -->
+    <p
+      v-if="amountOnButton !== null"
+      class="text-sm txt-secondary text-center"
+      data-testid="reload-tax-line"
+    >
+      {{ $t('limitReached.reload.taxLine', { amount: amountOnButton }) }}
+    </p>
 
     <p
       v-if="error"
@@ -104,6 +112,10 @@
  *
  * An administrator who acts as the person is refused every charge
  * (`IMPERSONATION`): only the person can agree to pay. The dialog says so.
+ *
+ * The amount on the button is usage. Where the install adds tax, the card
+ * is charged more, so the line under the button says "plus VAT where it
+ * applies".
  */
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -162,7 +174,21 @@ const buttonLabel = computed(() => {
   }
 })
 
-/** Reads the reload as the server holds it. Without an answer the dialog keeps its top-up. */
+/**
+ * The amount the button names, or null when it names none. The line under
+ * the button says that it is usage: the server does not tell whether tax
+ * comes on top on this install, so the line is shown whenever an amount is.
+ */
+const amountOnButton = computed<number | null>(() => {
+  if (state.value === 'none') return settings.value?.amount_eur ?? null
+  return state.value === 'failed' ? openAmount.value : null
+})
+
+/**
+ * Reads the reload as the server holds it. A read that fails keeps the
+ * last answer, with its error and its buttons. Only a dialog that never had
+ * an answer leaves the offer to its top-up.
+ */
 async function load(): Promise<void> {
   try {
     const loaded = await subscriptionApi.getReload()
@@ -173,8 +199,7 @@ async function load(): Promise<void> {
     hostedUrl.value = loaded.hosted_invoice_url
     offered.value = loaded.replaces_topup
   } catch {
-    settings.value = null
-    offered.value = false
+    if (settings.value === null) offered.value = false
   }
 }
 
