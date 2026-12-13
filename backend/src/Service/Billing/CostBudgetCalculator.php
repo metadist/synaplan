@@ -21,6 +21,10 @@ use Psr\Clock\ClockInterface;
  * operator's markup. The budget is read whether or not Stripe is
  * configured: it belongs to the level, not to the payment.
  *
+ * The month is the billing month of {@see BillingMonth}, except that it
+ * starts after the last month the ledger closed when that month ends later:
+ * after the billing day moved, a closed month keeps its own end.
+ *
  * An included budget of 0 means no limit. That is decided on the included
  * budget alone: a credit or a top-up never turns an unlimited account into
  * a limited one, and such an account has no reload.
@@ -74,11 +78,18 @@ final readonly class CostBudgetCalculator
         $included = $subscription ? (float) $subscription->getCostBudgetMonthly() : 0.0;
         $includedText = number_format($included, 2, '.', '');
 
+        $standing = $this->ledger->standing($user, $now, $includedText, $markupPercent);
+        $credit = MicroEuro::toFloat($standing->balance);
+        // A month the ledger closed keeps its own span when the billing day
+        // moved since, so the running month starts after it: no usage counts
+        // in a closed month and in this one.
+        if (null !== $standing->closedUntil && $standing->closedUntil >= $periodStart) {
+            $periodStart = $standing->closedUntil + 1;
+        }
+
         // What the account may spend on top of the included budget: the
         // top-ups of this month, and the credit that is left of its reloads.
         $topups = $this->topups->sumForUserInPeriod($userId, $periodStart, $periodEnd);
-        $standing = $this->ledger->standing($user, $now, $includedText, $markupPercent);
-        $credit = MicroEuro::toFloat($standing->balance);
 
         // What the account is billed for this month: the provider cost plus the markup.
         $rawCost = $this->useLog->getTotalCostByUser($userId, $periodStart, $periodEnd);
