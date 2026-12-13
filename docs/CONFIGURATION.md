@@ -1130,6 +1130,15 @@ belongs, broken JSON) is skipped with a warning in the log and the next
 source applies, so a typo never switches something on by accident. The
 Helm chart passes every variable of this table through its `env:` list.
 
+Two settings are older than this rule and read their value themselves, so
+an unreadable value is not skipped and nothing is logged. For
+`MARKUP_PERCENT`, a value that is not a number, in the variable or in the
+stored setting, gives the default in the table, not the stored value. For
+`PAY_FIRST`, a value that is not a yes or no word (`true`, `false`, `1`,
+`0`, `on`, `off`, `yes`, `no`) turns pay first off, also when the stored
+setting is on; `BILLING_PAY_FIRST` is read the same way. Check these two
+variables after you edit them.
+
 **Reload credit.** A reload is credit a person buys on top of the budget
 their plan includes. The credit is the amount excluding tax, and it does not
 end with the billing month: a month takes from it only what its usage went
