@@ -1135,6 +1135,15 @@ belongs, broken JSON) is skipped with a warning in the log and the next
 source applies, so a typo never switches something on by accident. The
 Helm chart passes every variable of this table through its `env:` list.
 
+Two settings are older than this rule and read their value themselves, so
+an unreadable value is not skipped and nothing is logged. For
+`MARKUP_PERCENT`, a value that is not a number, in the variable or in the
+stored setting, gives the default in the table, not the stored value. For
+`PAY_FIRST`, a value that is not a yes or no word (`true`, `false`, `1`,
+`0`, `on`, `off`, `yes`, `no`) turns pay first off, also when the stored
+setting is on; `BILLING_PAY_FIRST` is read the same way. Check these two
+variables after you edit them.
+
 **Price slots.** Each paid level has one slot, `STRIPE_PRICE_<LEVEL>`. A
 level is offered when its slot holds a price id; a slot that is empty, or
 still holds the placeholder of an env template, sells nothing. A payment is
@@ -1176,10 +1185,13 @@ a click) is their own data. It is stored with the account through
 `PUT /api/v1/subscription/reload` and has no variable. Only the signed-in
 person can call that route; an API key is refused. Switching the automatic
 reload on is the person's consent. It counts for the Stripe subscription it
-was given under, while that subscription runs, and for the amount they
-chose: an amount above `RELOAD_MAX_EUR` is charged as the maximum, and an
-amount below a raised `RELOAD_MIN_EUR` is not charged without a click until
-the person chooses again.
+was given under, while that subscription runs and its payment is settled and
+did not fail, and for the amount they chose: an amount above
+`RELOAD_MAX_EUR` is charged as the maximum, and an amount below a raised
+`RELOAD_MIN_EUR` is not charged without a click until the person chooses
+again. An account that a partner or an app store bills has no reload
+settings. A field sent with the value `null` is refused, not read as left
+out.
 
 **Adjusting one account.** Support moves what an account is charged in its
 running billing month with

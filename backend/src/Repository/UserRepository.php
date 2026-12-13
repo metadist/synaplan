@@ -390,4 +390,44 @@ class UserRepository extends ServiceEntityRepository
         }
         $user->setPaymentDetails([...$user->getPaymentDetails(), $key => $value]);
     }
+
+    /**
+     * Changes one key of the account's BPAYMENTDETAILS from its value as the
+     * database holds it now, not from the copy $user was loaded with. In one
+     * transaction the row is locked, the key is read and handed to $change,
+     * and what $change returns is stored ({@see storePaymentDetail()}). A
+     * second request that changes the key waits for the first and then reads
+     * its result, so neither undoes the other. When $change throws, nothing
+     * is stored.
+     *
+     * @param string                                $key    a top-level key, lower-case letters, digits and underscores
+     * @param callable(mixed): array<string, mixed> $change gets the stored value ({@see lockedPaymentDetail()}) and returns the new one
+     */
+    public function changePaymentDetail(User $user, string $key, callable $change): void
+    {
+        $this->getEntityManager()->getConnection()->transactional(function () use ($user, $key, $change): void {
+            $this->storePaymentDetail($user, $key, $change($this->lockedPaymentDetail((int) $user->getId(), $key)));
+        });
+    }
+
+    /**
+     * One key of the account's BPAYMENTDETAILS as the database holds it now,
+     * with the row locked until the transaction around this call ends. Null
+     * when the key is not stored.
+     */
+    public function lockedPaymentDetail(int $userId, string $key): mixed
+    {
+        if (1 !== preg_match('/^[a-z][a-z0-9_]*$/', $key)) {
+            throw new \InvalidArgumentException('A payment detail key is lower-case letters, digits and underscores.');
+        }
+
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'SELECT JSON_EXTRACT(BPAYMENTDETAILS, :path) FROM BUSER WHERE BID = :id FOR UPDATE'
+        );
+        $statement->bindValue('path', '$.'.$key);
+        $statement->bindValue('id', $userId, ParameterType::INTEGER);
+        $stored = $statement->executeQuery()->fetchOne();
+
+        return is_string($stored) ? json_decode($stored, true) : null;
+    }
 }

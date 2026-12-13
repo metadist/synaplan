@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Billing;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\Billing\Reload\ReloadSettingsChange;
+use App\Service\Billing\Reload\ReloadSettingsRejected;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -79,6 +80,42 @@ final class ReloadChoiceWriteTest extends KernelTestCase
 
         self::assertSame(['amount_eur' => 30, 'auto' => false], $this->stored($user)['reload'], 'the key is replaced as a whole: no consent field is left behind');
         self::assertSame(self::SUBSCRIPTION, $this->stored($user)['subscription']);
+    }
+
+    /**
+     * Two requests on the plan page: A loaded the account with the automatic
+     * reload on, B switched it off, then A saves an amount only. A changes
+     * the amount of the choice as the database holds it, so B's switch and
+     * the withdrawn consent stay as B left them.
+     */
+    public function testAnAmountSavedAfterAnotherRequestSwitchedAutoOffKeepsItOff(): void
+    {
+        $consented = ['amount_eur' => 30, 'auto' => true, 'consent_at' => 1_796_990_000, 'consent_source' => 'plan_page', 'consent_subscription_id' => 'sub_test_write'];
+        $user = $this->account(['subscription' => self::SUBSCRIPTION, 'reload' => $consented]);
+
+        $this->writePastTheEntity($user, ['subscription' => self::SUBSCRIPTION, 'reload' => ['amount_eur' => 30, 'auto' => false]]);
+        self::assertTrue($user->getPaymentDetails()['reload']['auto'], 'request A still holds its older copy');
+
+        $choice = static::getContainer()->get(ReloadSettingsChange::class)->apply($user, 40, null);
+
+        self::assertSame(['amount_eur' => 40, 'auto' => false], $this->stored($user)['reload'], 'the switch and the consent stay off');
+        self::assertFalse($choice->auto);
+        self::assertNull($choice->consentAt);
+        self::assertSame($this->stored($user), $user->getPaymentDetails());
+    }
+
+    public function testARefusedChangeLeavesTheStoredChoiceAsItWas(): void
+    {
+        $user = $this->account(['reload' => ['amount_eur' => 30, 'auto' => false]]);
+
+        try {
+            static::getContainer()->get(ReloadSettingsChange::class)->apply($user, 40, true);
+            self::fail('An account without a subscription cannot switch the automatic reload on.');
+        } catch (ReloadSettingsRejected $refusal) {
+            self::assertSame(ReloadSettingsRejected::NEEDS_SAVED_CARD, $refusal->errorCode);
+        }
+
+        self::assertSame(['amount_eur' => 30, 'auto' => false], $this->stored($user)['reload'], 'the amount of the same request is not stored either');
     }
 
     public function testAnAccountIsStillFoundByItsStripeCustomerAfterAChoiceWasStored(): void
