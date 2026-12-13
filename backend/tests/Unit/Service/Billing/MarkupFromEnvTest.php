@@ -7,10 +7,9 @@ namespace App\Tests\Unit\Service\Billing;
 use App\Entity\Config;
 use App\Model\ConfigEnvOverride;
 use App\Repository\ConfigRepository;
-use App\Repository\SubscriptionRepository;
-use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\BillingSetting;
+use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
@@ -85,8 +84,7 @@ final class MarkupFromEnvTest extends TestCase
             new NullLogger(),
             new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_test_pro'), $this->createStub(ConfigRepository::class)),
             $this->createStub(CostCalculationService::class),
-            $this->createStub(SubscriptionRepository::class),
-            $this->createStub(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
         );
     }
 }

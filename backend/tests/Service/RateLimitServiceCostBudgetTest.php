@@ -13,7 +13,7 @@ use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
-use Doctrine\DBAL\Connection;
+use App\Tests\Support\CostBudgetDoubles;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -21,11 +21,13 @@ use Psr\Log\NullLogger;
 /**
  * Tests the markup + top-up logic in {@see RateLimitService::checkCostBudget()}:
  *  - users are billed provider cost + markup (default 10%),
- *  - period top-ups raise the budget,
+ *  - period top-ups raise the budget of a tier that has one,
  *  - the markup can push a user over budget that raw cost alone would not.
  */
 class RateLimitServiceCostBudgetTest extends TestCase
 {
+    use CostBudgetDoubles;
+
     private function makeUser(string $level = 'PRO'): User
     {
         $user = $this->createMock(User::class);
@@ -47,12 +49,6 @@ class RateLimitServiceCostBudgetTest extends TestCase
             fn (int $owner, string $group, string $setting): ?string => RateLimitService::MARKUP_CONFIG_SETTING === $setting ? $markupValue : null
         );
 
-        $connection = $this->createMock(Connection::class);
-        $connection->method('fetchOne')->willReturn((string) $rawCost);
-
-        $em = $this->createMock(EntityManagerInterface::class);
-        $em->method('getConnection')->willReturn($connection);
-
         $subscription = (new Subscription())
             ->setName('Pro')
             ->setLevel('PRO')
@@ -69,12 +65,11 @@ class RateLimitServiceCostBudgetTest extends TestCase
 
         return new RateLimitService(
             $config,
-            $em,
+            $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
             new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
             $this->createMock(CostCalculationService::class),
-            $subscriptionRepository,
-            $topupRepository,
+            $this->costBudgetCalculator($subscriptionRepository, $topupRepository, $rawCost),
         );
     }
 
@@ -135,14 +130,15 @@ class RateLimitServiceCostBudgetTest extends TestCase
         $this->assertSame('5.50', $result['used_cost']);
     }
 
-    public function testTopupOnlyBudgetForFreeTier(): void
+    public function testATopupDoesNotLimitATierWithoutABudget(): void
     {
-        // No tier budget, but a 100 top-up creates a 110-effective budget.
+        // No tier budget means no limit. A 100 top-up does not turn it into a budget of 100.
         $service = $this->makeService(null, 0.0, 200.0, 100.0);
         $result = $service->checkCostBudget($this->makeUser('NEW'));
 
-        $this->assertSame('100.00', $result['budget']);
-        // raw 200 × 1.10 = 220 charged > 110 → blocked.
-        $this->assertFalse($result['allowed']);
+        $this->assertSame('0.00', $result['budget']);
+        $this->assertSame('100.00', $result['topups']);
+        // raw 200 × 1.10 = 220 charged, over the top-up, and still allowed.
+        $this->assertTrue($result['allowed']);
     }
 }

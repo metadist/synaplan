@@ -1114,6 +1114,13 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `IAP_STORE_PRICE_PRO`, `IAP_STORE_PRICE_TEAM`, `IAP_STORE_PRICE_BUSINESS`, `IAP_PRICE_MARKUP_PERCENT` | see `backend/.env.example` | The price the mobile app shows before the store answers |
 | `CONFIG_BILLING_MARKUP_PERCENT` | `10` | Percent added to the provider cost when a usage budget is read. Stored as `BILLING.MARKUP_PERCENT`. Between 0 and 1000; text that is not a number gives the default |
 | `CONFIG_BILLING_PAY_FIRST` | `false` | The same switch as `BILLING_PAY_FIRST`, under the name every billing setting has. `BILLING_PAY_FIRST` wins when both are set |
+| `CONFIG_BILLING_AUTO_RELOAD` | `false` | Whether the installation may reload a budget by itself. Off stops every new automatic reload from the next request on, whatever a person chose. Stored as `BILLING.AUTO_RELOAD`. An install that wants "off" to stay one stored change leaves the variable unset. This switch fails closed: a variable that is set and is not readable as true or false switches automatic reloads off, whatever is stored |
+| `CONFIG_BILLING_RELOAD_TRIGGER_EUR` | `1.00` | The remaining budget in euros at or under which an automatic reload starts. Below zero gives the default |
+| `CONFIG_BILLING_RELOAD_MAX_PER_PERIOD` | `3` | How many automatic reloads one account may start in one billing month. `0` means none. A reload by hand does not count. A value that cannot be read, or is below zero, gives the default of 3 |
+| `CONFIG_BILLING_RELOAD_MIN_EUR` | `10` | The smallest reload a person can choose, in whole euros. Under 1, or above `RELOAD_MAX_EUR`, counts as not set |
+| `CONFIG_BILLING_RELOAD_MAX_EUR` | `500` | The largest reload a person can choose, in whole euros. Under 1, or below `RELOAD_MIN_EUR`, counts as not set. When the two contradict each other, both defaults apply. So a maximum that cannot be read, is under 1, or is below the minimum means 500, not a stricter limit |
+| `CONFIG_BILLING_RELOAD_DEFAULT_EUR` | `{"EDU":10,"CORE":30,"PRO":50}` | The reload amount of a person who chose none: a JSON object, level code → whole euros. A level the object leaves out gets 10. The value replaces the whole object: `{"EDU":20}` gives EDU 20 and every other level 10. A default outside the two limits is moved to the nearer limit |
+| `CONFIG_BILLING_RELOAD_TAX_BEHAVIOR` | `exclusive` | `exclusive`: tax comes on top of the reload amount. `inclusive`: tax is part of it. Any other text gives the default |
 
 **How a billing setting is read.** Every setting stored in the `BILLING`
 group has a variable named `CONFIG_BILLING_<SETTING>`. The order is: the
@@ -1131,6 +1138,45 @@ stored setting, gives the default in the table, not the stored value. For
 `0`, `on`, `off`, `yes`, `no`) turns pay first off, also when the stored
 setting is on; `BILLING_PAY_FIRST` is read the same way. Check these two
 variables after you edit them.
+
+**Reload credit.** A reload is credit a person buys on top of the budget
+their plan includes. The credit is the amount excluding tax, and it does not
+end with the billing month: a month takes from it only what its usage went
+over the budget that month included. A plan change at the turn of the month
+does not change what the ended month used. When the billing day moves, a
+month that was already recorded keeps its own end, and the running month
+starts after it, so no usage counts twice. A usage row stored after its
+month was closed is not counted by that close. The window is the time
+between stamping one usage row and storing it, at the moment a month ends,
+so at most the cost of the requests in flight then. When the close of a
+month is lost, that budget read counts no credit and logs a warning with
+the account id; the next read closes the month. The seven `RELOAD`
+settings above are the operator's limits. A plan with an included budget of
+0 has no limit and no reload, whatever was topped up or reloaded. These
+settings have no admin page: set them by variable or as a stored `BILLING`
+setting.
+
+What a person chooses (the amount, and whether the budget may reload without
+a click) is their own data. It is stored with the account through
+`PUT /api/v1/subscription/reload` and has no variable. Only the signed-in
+person can call that route; an API key is refused, and an administrator
+acting as the person can only switch the automatic reload off. Switching
+the automatic reload on is the person's consent. It counts for the Stripe
+subscription it was given under, while that subscription runs and its
+payment is settled and did not fail, and for the amount they chose: an amount above
+`RELOAD_MAX_EUR` is charged as the maximum, and an amount below a raised
+`RELOAD_MIN_EUR` is not charged without a click until the person chooses
+again. An account that a partner or an app store bills has no reload
+settings. A field sent with the value `null` is refused, not read as left
+out.
+
+**Adjusting one account.** Support moves what an account is charged in its
+running billing month with
+`php bin/console app:billing:usage-adjust --user=ID --eur=X --reason=TEXT --operator=NAME`.
+A negative amount gives budget back. The command refuses to run without a
+reason or without the name of the person who runs it, and logs both. The
+row counts for the budget only: the admin usage figures leave it out, the
+cost board with its breakdown and its list of requests included.
 
 What a plan costs, what it includes and whether it is offered are rows of
 the plan table, edited under **Admin → Subscriptions**

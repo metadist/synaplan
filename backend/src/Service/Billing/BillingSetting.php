@@ -18,7 +18,10 @@ use App\Model\ConfigEnvOverride;
  * The case value is the BCONFIG setting name. {@see BillingSettings} reads the
  * values. Two readers are older than this list and read their setting
  * themselves: `RateLimitService::getMarkupPercent()` and
- * {@see PayFirst\PayFirstConfig}.
+ * {@see PayFirst\PayFirstConfig}. The reload settings are read by
+ * {@see Reload\ReloadLimits}, which also decides what a readable value has
+ * to be to count (a minimum that is not above the maximum, a known tax
+ * behavior).
  */
 enum BillingSetting: string
 {
@@ -30,12 +33,36 @@ enum BillingSetting: string
     /** Whether a person without an account can pay first and get the account afterwards. */
     case PAY_FIRST = 'PAY_FIRST';
 
+    /** Whether the installation may start a reload by itself. Off stops every new automatic charge. */
+    case AUTO_RELOAD = 'AUTO_RELOAD';
+
+    /** The remaining budget in euros at or under which an automatic reload starts. */
+    case RELOAD_TRIGGER_EUR = 'RELOAD_TRIGGER_EUR';
+
+    /** How many automatic reloads one account may start in one billing month. */
+    case RELOAD_MAX_PER_PERIOD = 'RELOAD_MAX_PER_PERIOD';
+
+    /** The smallest reload a person can choose, in whole euros. */
+    case RELOAD_MIN_EUR = 'RELOAD_MIN_EUR';
+
+    /** The largest reload a person can choose, in whole euros. */
+    case RELOAD_MAX_EUR = 'RELOAD_MAX_EUR';
+
+    /** The reload amount of a person who chose none: a JSON object, level code to whole euros. */
+    case RELOAD_DEFAULT_EUR = 'RELOAD_DEFAULT_EUR';
+
+    /** Whether tax comes on top of a reload (`exclusive`) or is part of it (`inclusive`). */
+    case RELOAD_TAX_BEHAVIOR = 'RELOAD_TAX_BEHAVIOR';
+
     /** What the stored text must be to count as a value. */
     public function kind(): BillingSettingKind
     {
         return match ($this) {
-            self::MARKUP_PERCENT => BillingSettingKind::Float,
-            self::PAY_FIRST => BillingSettingKind::Bool,
+            self::MARKUP_PERCENT, self::RELOAD_TRIGGER_EUR => BillingSettingKind::Float,
+            self::PAY_FIRST, self::AUTO_RELOAD => BillingSettingKind::Bool,
+            self::RELOAD_MAX_PER_PERIOD, self::RELOAD_MIN_EUR, self::RELOAD_MAX_EUR => BillingSettingKind::Int,
+            self::RELOAD_DEFAULT_EUR => BillingSettingKind::Json,
+            self::RELOAD_TAX_BEHAVIOR => BillingSettingKind::Text,
         };
     }
 
@@ -50,6 +77,14 @@ enum BillingSetting: string
             // Must equal RateLimitService::DEFAULT_MARKUP_PERCENT; MarkupFromEnvTest keeps the two together.
             self::MARKUP_PERCENT => '10',
             self::PAY_FIRST => 'false',
+            self::AUTO_RELOAD => 'false',
+            self::RELOAD_TRIGGER_EUR => '1.00',
+            self::RELOAD_MAX_PER_PERIOD => '3',
+            self::RELOAD_MIN_EUR => '10',
+            self::RELOAD_MAX_EUR => '500',
+            // A level that is not named here reloads ReloadLimits::OTHER_LEVELS_EUR.
+            self::RELOAD_DEFAULT_EUR => '{"EDU":10,"CORE":30,"PRO":50}',
+            self::RELOAD_TAX_BEHAVIOR => 'exclusive',
         };
     }
 

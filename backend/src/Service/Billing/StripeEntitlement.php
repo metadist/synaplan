@@ -35,6 +35,13 @@ final readonly class StripeEntitlement
 {
     public const LEVEL_FREE = AccountLevel::FREE;
 
+    /**
+     * The key of the subscription record that keeps when the subscription
+     * first began. `subscription_start` is the start of the running period
+     * and moves forward with every renewal; this one does not.
+     */
+    public const FIRST_START_KEY = 'subscription_first_start';
+
     public function __construct(
         private SignupAnomalyAlert $anomalyAlert,
         private LoggerInterface $logger,
@@ -224,6 +231,23 @@ final readonly class StripeEntitlement
      */
     public function apply(User $user, StripeObject $subscription, ?StripeObject $invoice): bool
     {
+        return $this->applyWith($user, $subscription, $invoice, static function (User $user, \Closure $record): void {
+            $details = $user->getPaymentDetails();
+            $details['subscription'] = $record($details['subscription'] ?? null);
+            $user->setPaymentDetails($details);
+        });
+    }
+
+    /**
+     * {@see apply()}, with the record of the subscription stored by $write.
+     * $write gets the account and a function that turns the stored record
+     * into the new one. A webhook stores only that key, as the database
+     * holds it ({@see \App\Controller\StripeWebhookController}).
+     *
+     * @param \Closure(User, \Closure(mixed): array<string, mixed>): void $write
+     */
+    public function applyWith(User $user, StripeObject $subscription, ?StripeObject $invoice, \Closure $write): bool
+    {
         $firstItem = $subscription->items->data[0] ?? null;
         $level = $this->levelForPrice($firstItem instanceof StripeObject ? ($firstItem->price->id ?? null) : null);
         $settled = $this->isSettled($subscription, $invoice);
@@ -233,19 +257,23 @@ final readonly class StripeEntitlement
         // into an administrator grant on the subsequent `revokeStripe()`.
         $this->levelGrants->reconstruct($user);
 
-        $details = $user->getPaymentDetails();
-        $previous = is_array($details['subscription'] ?? null) ? $details['subscription'] : [];
-        $sameSubscription = ($previous['stripe_subscription_id'] ?? null) === ($subscription->id ?? null);
-        $details['subscription'] = array_merge($sameSubscription ? $previous : [], [
-            'source' => BillingService::SOURCE_STRIPE,
-            'stripe_subscription_id' => $subscription->id,
-            'status' => $subscription->status ?? null,
-            'subscription_start' => $firstItem instanceof StripeObject ? ($firstItem['current_period_start'] ?? null) : null,
-            'subscription_end' => $firstItem instanceof StripeObject ? ($firstItem['current_period_end'] ?? null) : null,
-            'plan' => $level,
-            'settled' => $settled,
-        ]);
-        $user->setPaymentDetails($details);
+        $write($user, static function (mixed $previous) use ($subscription, $firstItem, $level, $settled): array {
+            $previous = is_array($previous) ? $previous : [];
+            $sameSubscription = ($previous['stripe_subscription_id'] ?? null) === ($subscription->id ?? null);
+            $kept = $sameSubscription ? $previous : [];
+            $periodStart = $firstItem instanceof StripeObject ? ($firstItem['current_period_start'] ?? null) : null;
+
+            return array_merge($kept, [
+                'source' => BillingService::SOURCE_STRIPE,
+                'stripe_subscription_id' => $subscription->id,
+                'status' => $subscription->status ?? null,
+                'subscription_start' => $periodStart,
+                self::FIRST_START_KEY => self::firstStart($subscription, $kept, $periodStart),
+                'subscription_end' => $firstItem instanceof StripeObject ? ($firstItem['current_period_end'] ?? null) : null,
+                'plan' => $level,
+                'settled' => $settled,
+            ]);
+        });
 
         if (!$settled || !AccountLevel::isPaid($level)) {
             $this->logger->info('Stripe entitlement withheld: payment not settled', [
@@ -283,6 +311,28 @@ final readonly class StripeEntitlement
         $this->anomalyAlert->paidTierGranted($user, $level);
 
         return true;
+    }
+
+    /**
+     * When the subscription first began (Unix seconds): Stripe's
+     * `start_date`, else the earliest start the record of this subscription
+     * has kept, else the start of its running period. A renewal moves only
+     * the period start, so this stays where it is.
+     *
+     * @param array<string, mixed> $kept the stored record of the same subscription; empty for another one
+     */
+    private static function firstStart(StripeObject $subscription, array $kept, mixed $periodStart): ?int
+    {
+        $startDate = $subscription['start_date'] ?? null;
+        if (is_numeric($startDate)) {
+            return (int) $startDate;
+        }
+        $known = array_map(intval(...), array_filter(
+            [$kept[self::FIRST_START_KEY] ?? null, $kept['subscription_start'] ?? null, $periodStart],
+            is_numeric(...),
+        ));
+
+        return [] === $known ? null : min($known);
     }
 
     /**

@@ -9,9 +9,8 @@ use App\Entity\User;
 use App\Model\UnpricedCall;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
-use App\Repository\SubscriptionRepository;
-use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\RateLimitService;
 use App\Service\Usage\AiUsageSpecBuilder;
@@ -152,8 +151,7 @@ final class UnpricedUsageTest extends TestCase
             $logger,
             new PlanLimitEnforcement($this->createStub(BillingService::class), $this->createStub(ConfigRepository::class)),
             $costs,
-            $this->createStub(SubscriptionRepository::class),
-            $this->createStub(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
         );
     }
 

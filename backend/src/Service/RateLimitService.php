@@ -7,8 +7,7 @@ use App\Entity\User;
 use App\Model\ProviderReportedCost;
 use App\Model\UnpricedCall;
 use App\Repository\ConfigRepository;
-use App\Repository\SubscriptionRepository;
-use App\Repository\TopupRepository;
+use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Iam\Policy\PolicyAllowList;
@@ -53,8 +52,7 @@ final class RateLimitService implements ResetInterface
         private LoggerInterface $logger,
         private PlanLimitEnforcement $planLimits,
         private CostCalculationService $costCalculationService,
-        private SubscriptionRepository $subscriptionRepository,
-        private TopupRepository $topupRepository,
+        private CostBudgetCalculator $costBudget,
         private ?LayeredConfigResolver $layeredConfigResolver = null,
         private ?EventDispatcherInterface $eventDispatcher = null,
     ) {
@@ -484,125 +482,27 @@ final class RateLimitService implements ResetInterface
     }
 
     /**
-     * Check if user's monthly cost budget allows another request.
+     * Whether the account's cost budget allows another paid call, with the
+     * figures behind the answer. The arithmetic is
+     * {@see CostBudgetCalculator::status()}; this method adds the markup the
+     * operator set.
      *
-     * Budget is read from BSUBSCRIPTIONS regardless of Stripe being configured,
-     * since token budgets are an application concern independent of payment processing.
-     *
-     * `used_cost` is the charged amount (raw provider cost + markup); `raw_cost`
-     * is the underlying provider cost. The effective budget is the tier's monthly
-     * budget plus any one-time top-ups bought within the current period.
-     *
-     * @return array{allowed: bool, used_cost: string, raw_cost: string, markup_percent: float, base_budget: string, topups: string, budget: string, remaining: string, percent: float, period_start: int, period_end: int}
+     * @return array{allowed: bool, used_cost: string, raw_cost: string, markup_percent: float, base_budget: string, topups: string, budget: string, remaining: string, percent: float, period_start: int, period_end: int, included_budget: string, credit_balance: string, reload: array{amount_eur: int, auto: bool, state: string}|null}
      */
     public function checkCostBudget(User $user): array
     {
-        $markupPercent = $this->getMarkupPercent();
-        $markupMultiplier = 1.0 + ($markupPercent / 100.0);
-
-        $subscription = $this->subscriptionRepository->findOneBy(['level' => $user->getRateLimitLevel()]);
-        $baseBudget = $subscription ? (float) $subscription->getCostBudgetMonthly() : 0.0;
-
-        [$periodStart, $periodEnd] = $this->getBillingPeriod($user);
-
-        // One-time top-ups bought within this period raise the budget.
-        $topups = $this->topupRepository->sumForUserInPeriod((int) $user->getId(), $periodStart, $periodEnd);
-        $budget = $baseBudget + $topups;
-
-        // Raw provider cost incurred this period (true cost, as stored in BUSELOG).
-        $rawCost = (float) $this->em->getConnection()->fetchOne(
-            'SELECT COALESCE(SUM(BCOST), 0) FROM BUSELOG WHERE BUSERID = :user_id AND BUNIXTIMES >= :period_start AND BUNIXTIMES <= :period_end',
-            ['user_id' => $user->getId(), 'period_start' => $periodStart, 'period_end' => $periodEnd]
-        );
-
-        // What the user is actually billed: provider cost + markup.
-        $chargedCost = $rawCost * $markupMultiplier;
-
-        $base = [
-            'used_cost' => number_format($chargedCost, 2, '.', ''),
-            'raw_cost' => number_format($rawCost, 2, '.', ''),
-            'markup_percent' => round($markupPercent, 2),
-            'base_budget' => number_format($baseBudget, 2, '.', ''),
-            'topups' => number_format($topups, 2, '.', ''),
-            'period_start' => $periodStart,
-            'period_end' => $periodEnd,
-        ];
-
-        // No budget configured for this tier (and no top-ups) → unlimited.
-        if ($budget <= 0) {
-            return [
-                ...$base,
-                'allowed' => true,
-                'budget' => '0.00',
-                'remaining' => '0.00',
-                'percent' => 0.0,
-            ];
-        }
-
-        $remaining = max(0.0, $budget - $chargedCost);
-        $percent = min(100.0, ($chargedCost / $budget) * 100);
-
-        return [
-            ...$base,
-            'allowed' => $chargedCost < $budget,
-            'budget' => number_format($budget, 2, '.', ''),
-            'remaining' => number_format($remaining, 2, '.', ''),
-            'percent' => round($percent, 1),
-        ];
+        return $this->costBudget->status($user, $this->getMarkupPercent());
     }
 
     /**
-     * Calculate the current billing period based on the user's subscription start date.
-     *
-     * If the user has a subscription_start timestamp, the billing cycle anchors
-     * to that day-of-month. Otherwise falls back to calendar month.
+     * The billing month the user is in now, by the rule of
+     * {@see Billing\BillingMonth}.
      *
      * @return array{0: int, 1: int} [period_start, period_end] as unix timestamps
      */
     public function getBillingPeriod(User $user): array
     {
-        $subData = $user->getSubscriptionData();
-        $subscriptionStart = $subData['subscription_start'] ?? null;
-
-        if (!$subscriptionStart || !is_numeric($subscriptionStart)) {
-            return [
-                (int) strtotime('first day of this month midnight'),
-                (int) strtotime('last day of this month 23:59:59'),
-            ];
-        }
-
-        $anchorDay = (int) date('j', (int) $subscriptionStart);
-        $now = time();
-        $currentDay = (int) date('j', $now);
-        $currentMonth = (int) date('n', $now);
-        $currentYear = (int) date('Y', $now);
-
-        $daysInCurrentMonth = (int) date('t', $now);
-        $effectiveAnchor = min($anchorDay, $daysInCurrentMonth);
-
-        if ($currentDay >= $effectiveAnchor) {
-            $periodStart = mktime(0, 0, 0, $currentMonth, $effectiveAnchor, $currentYear);
-            $nextMonth = $currentMonth + 1;
-            $nextYear = $currentYear;
-            if ($nextMonth > 12) {
-                $nextMonth = 1;
-                ++$nextYear;
-            }
-            $daysInNextMonth = (int) date('t', mktime(0, 0, 0, $nextMonth, 1, $nextYear));
-            $periodEnd = mktime(23, 59, 59, $nextMonth, min($anchorDay, $daysInNextMonth) - 1, $nextYear);
-        } else {
-            $prevMonth = $currentMonth - 1;
-            $prevYear = $currentYear;
-            if ($prevMonth < 1) {
-                $prevMonth = 12;
-                --$prevYear;
-            }
-            $daysInPrevMonth = (int) date('t', mktime(0, 0, 0, $prevMonth, 1, $prevYear));
-            $periodStart = mktime(0, 0, 0, $prevMonth, min($anchorDay, $daysInPrevMonth), $prevYear);
-            $periodEnd = mktime(23, 59, 59, $currentMonth, $effectiveAnchor - 1, $currentYear);
-        }
-
-        return [(int) $periodStart, (int) $periodEnd];
+        return $this->costBudget->billingMonth($user);
     }
 
     /**

@@ -5,9 +5,8 @@ namespace App\Tests\Service;
 use App\DTO\CostResult;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
-use App\Repository\SubscriptionRepository;
-use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
@@ -111,8 +110,7 @@ class RateLimitServiceFileAnalysisOnceTest extends TestCase
             $this->createMock(LoggerInterface::class),
             new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
             $costCalculationService,
-            $this->createMock(SubscriptionRepository::class),
-            $this->createMock(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
         );
     }
 
@@ -222,8 +220,7 @@ class RateLimitServiceFileAnalysisOnceTest extends TestCase
             $this->createMock(LoggerInterface::class),
             new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
             $costCalculationService,
-            $this->createMock(SubscriptionRepository::class),
-            $this->createMock(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
         );
 
         // Caller passes metadata WITHOUT file_id — the helper must inject it
