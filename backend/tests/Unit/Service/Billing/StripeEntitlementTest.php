@@ -175,6 +175,37 @@ final class StripeEntitlementTest extends TestCase
         $this->assertArrayNotHasKey('cancel_at', $user->getPaymentDetails()['subscription']);
     }
 
+    public function testTwoRenewalsMoveThePeriodStartAndKeepWhenTheSubscriptionFirstBegan(): void
+    {
+        $user = $this->user('PRO');
+        $first = 1_791_187_200;
+        $renewed = [$first, $first + 2_678_400, $first + 5_270_400];
+
+        foreach ($renewed as $periodStart) {
+            $this->entitlement->apply($user, $this->renewal('sub_renewed', $periodStart), $this->object(['status' => 'paid']));
+        }
+
+        $record = $user->getPaymentDetails()['subscription'];
+        $this->assertSame($renewed[2], $record['subscription_start'], 'the start of the running period');
+        $this->assertSame($first, $record[StripeEntitlement::FIRST_START_KEY], 'a renewal does not move when the subscription began');
+
+        // Stripe's own start date wins; another subscription starts over.
+        $this->entitlement->apply($user, $this->renewal('sub_renewed', $renewed[2], startDate: $first - 86_400), $this->object(['status' => 'paid']));
+        $this->assertSame($first - 86_400, $user->getPaymentDetails()['subscription'][StripeEntitlement::FIRST_START_KEY]);
+        $this->entitlement->apply($user, $this->renewal('sub_other', $renewed[2]), $this->object(['status' => 'paid']));
+        $this->assertSame($renewed[2], $user->getPaymentDetails()['subscription'][StripeEntitlement::FIRST_START_KEY]);
+    }
+
+    public function testARecordWrittenBeforeTheFirstStartWasKeptKeepsItsEarlierPeriodStart(): void
+    {
+        $user = $this->user('PRO');
+        $user->setPaymentDetails(['subscription' => ['stripe_subscription_id' => 'sub_legacy', 'subscription_start' => 1_791_187_200]]);
+
+        $this->entitlement->apply($user, $this->renewal('sub_legacy', 1_793_865_600), $this->object(['status' => 'paid']));
+
+        $this->assertSame(1_791_187_200, $user->getPaymentDetails()['subscription'][StripeEntitlement::FIRST_START_KEY]);
+    }
+
     public function testHighestSettledPrefersTheHighestPaidTierAndSkipsUnsettledOnes(): void
     {
         $business = $this->subscription(['id' => 'sub_b', 'status' => 'active', 'price' => self::PRICE_BUSINESS, 'latest_invoice' => $this->object(['status' => 'open'])]);
@@ -430,6 +461,19 @@ final class StripeEntitlementTest extends TestCase
                 $this->object(['price' => $this->object(['id' => $price]), 'current_period_start' => 1, 'current_period_end' => 2]),
             ]]),
         ], $overrides));
+    }
+
+    /** An active subscription in its period from $periodStart, as Stripe sends it at a renewal. */
+    private function renewal(string $id, int $periodStart, ?int $startDate = null): StripeObject
+    {
+        return $this->object(array_filter([
+            'id' => $id,
+            'status' => 'active',
+            'start_date' => $startDate,
+            'items' => $this->object(['data' => [
+                $this->object(['price' => $this->object(['id' => self::PRICE_BUSINESS]), 'current_period_start' => $periodStart, 'current_period_end' => $periodStart + 2_678_400]),
+            ]]),
+        ], static fn (mixed $value): bool => null !== $value));
     }
 
     /**

@@ -392,6 +392,7 @@
     },
     "reload": {
       "button": "Recargar €{amount}",
+      "taxLine": "€{amount} de uso, más IVA cuando corresponda.",
       "sentence": "Pagas una sola vez. El importe sin impuestos se suma a tu presupuesto de uso y se queda ahí hasta que lo gastes.",
       "done": "{amount} añadidos a tu presupuesto de uso.",
       "failed": "No pudimos cobrar tu tarjeta.",

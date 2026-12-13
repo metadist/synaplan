@@ -41,7 +41,10 @@ use Psr\Log\LoggerInterface;
  * A month that has a row ends where the row says, also when the billing day
  * of the account moved since the row was written: a recorded month is never
  * cut short or stretched, and it keeps one included budget. The days from its
- * end to the first billing day after the move are a month of their own.
+ * end to the first billing day after the move are a month of their own. The
+ * running month of the budget starts after the last closed month for the
+ * same reason ({@see CreditStanding::$closedUntil}), so no usage counts in a
+ * closed month and in the running one.
  *
  * Two requests that close the same month are harmless: the database lets one
  * of them write, and the other reads what was written. A close that nobody
@@ -85,9 +88,10 @@ final readonly class CreditLedger
 
     /**
      * The credit of $user at $now (Unix seconds), after every billing month
-     * that ended before $now is closed, and the state of its open reload.
-     * No credit when one of those months could not be closed. Also keeps the
-     * included budget of the running month for its close.
+     * that ended before $now is closed, the state of its open reload, and
+     * where the last closed month ends. No credit when one of those months
+     * could not be closed. Also keeps the included budget of the running
+     * month for its close.
      *
      * @param string $included      the included budget of the account's plan today, in euros
      * @param float  $markupPercent the markup the charged cost of a closed month is read with
@@ -139,7 +143,7 @@ final readonly class CreditLedger
                     'period_start' => $start,
                 ]);
 
-                return new CreditStanding(0, $reloads->open);
+                return new CreditStanding(0, $reloads->open, $closed->lastEnd);
             }
             $closed = $after;
         }
@@ -147,6 +151,7 @@ final readonly class CreditLedger
         return new CreditStanding(
             max(0, MicroEuro::fromDecimal($reloads->paid) - MicroEuro::fromDecimal($closed->creditUsed)),
             $reloads->open,
+            $closed->lastEnd,
         );
     }
 
@@ -173,14 +178,17 @@ final readonly class CreditLedger
      * The included budget an ended month without a row is closed with: the
      * one of today, or, when the month ended before the account's
      * subscription began, the one of the level the account has without that
-     * subscription. A level without a plan row has none.
+     * subscription. A level without a plan row has none. The subscription
+     * began at its first start, which a renewal does not move; a record
+     * written before that was kept has only the start of its running period.
      *
      * @param string $includedToday the included budget of the account's plan today, in euros
      */
     private function includedOfAMonthWithoutRow(User $user, int $end, string $includedToday): string
     {
-        $subscriptionStart = $user->getSubscriptionData()['subscription_start'] ?? null;
-        if (!is_numeric($subscriptionStart) || $end >= (int) $subscriptionStart) {
+        $subscription = $user->getSubscriptionData();
+        $began = $subscription[StripeEntitlement::FIRST_START_KEY] ?? $subscription['subscription_start'] ?? null;
+        if (!is_numeric($began) || $end >= (int) $began) {
             return $includedToday;
         }
 
