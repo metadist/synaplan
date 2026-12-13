@@ -74,10 +74,12 @@ final class UsageAdjustmentRowTest extends KernelTestCase
         $userId = (int) $this->user->getId();
         $before = $stats->getOverallStats('day');
         $boardBefore = $useLog->topUsersByUsage(time() - 3600, 'cost', 100_000, 0);
+        $drillBefore = $useLog->requestsForUser($userId, time() - 3600, 100, 0);
 
         static::getContainer()->get(UsageAdjustment::class)->adjust($userId, -5.00, 'goodwill', 'phpunit');
         $after = $stats->getOverallStats('day');
         $boardAfter = $useLog->topUsersByUsage(time() - 3600, 'cost', 100_000, 0);
+        $drillAfter = $useLog->requestsForUser($userId, time() - 3600, 100, 0);
 
         self::assertSame($before['total_requests'], $after['total_requests']);
         self::assertSame($before['total_cost'], $after['total_cost'], 'goodwill does not lower the reported provider cost');
@@ -85,6 +87,12 @@ final class UsageAdjustmentRowTest extends KernelTestCase
         self::assertSame($before['topUsers'], $after['topUsers']);
         self::assertSame($boardBefore['totalUsers'], $boardAfter['totalUsers']);
         self::assertNotContains($userId, array_map(intval(...), array_column($boardAfter['rows'], 'user_id')), 'an adjustment does not make the account look active');
+
+        // The breakdown of a board row and its drill-down leave it out as well.
+        $byAction = $useLog->actionTotalsForUsers([$userId], time() - 3600);
+        self::assertNotContains(UseLogRepository::ADJUSTMENT_ACTION, array_column($byAction, 'action'), 'goodwill is no negative provider cost of a kind');
+        self::assertSame($drillBefore['total'], $drillAfter['total']);
+        self::assertNotContains(UseLogRepository::ADJUSTMENT_ACTION, array_column($drillAfter['rows'], 'action'), 'an adjustment is no model request');
     }
 
     private function account(): User

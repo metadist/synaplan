@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Controller\ReloadController;
 use App\Entity\ApiKey;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Security\ApiKeyScope;
+use App\Service\Auth\TokenService;
 use App\Service\Billing\BillingSetting;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -212,6 +215,45 @@ final class ReloadControllerTest extends WebTestCase
         self::assertFalse($off['auto'] ?? null);
         self::assertNull($off['consent_at']);
         self::assertNull($off['consent_source']);
+    }
+
+    /**
+     * Only the person agrees to charges. An administrator acting as them may
+     * withdraw the consent, and may neither give it nor change the amount.
+     */
+    public function testAnAdministratorActingAsThePersonCanOnlySwitchAutoOff(): void
+    {
+        $user = $this->signIn('reload-acted-for@synaplan.internal', ['subscription' => self::STRIPE]);
+        $this->put(['amount_eur' => 20, 'auto' => true]);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+
+        $administrator = $this->account('reload-acting-admin@synaplan.internal', []);
+        $this->client->getCookieJar()->set(new Cookie(
+            TokenService::ACCESS_COOKIE,
+            static::getContainer()->get(TokenService::class)->generateAccessToken($user, (int) $administrator->getId()),
+            (string) (time() + TokenService::ACCESS_TOKEN_TTL),
+            '/',
+            'localhost',
+        ));
+
+        foreach ([['amount_eur' => 50], ['amount_eur' => 50, 'auto' => false]] as $body) {
+            $this->put($body);
+            self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+            self::assertSame(ReloadController::IMPERSONATION, $this->json()['code'] ?? null);
+        }
+        self::assertSame(20, $this->paymentDetailsOf($user)['reload']['amount_eur'] ?? null, 'the amount stays as the person chose it');
+        self::assertTrue($this->paymentDetailsOf($user)['reload']['auto'] ?? null);
+
+        $this->put(['auto' => false]);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertFalse($this->json()['auto'] ?? null);
+
+        $this->put(['auto' => true]);
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+        self::assertSame(ReloadController::IMPERSONATION, $this->json()['code'] ?? null);
+        $stored = $this->paymentDetailsOf($user)['reload'] ?? [];
+        self::assertFalse($stored['auto'] ?? null, 'the consent is not given back');
+        self::assertArrayNotHasKey('consent_at', $stored);
     }
 
     public function testAnAppStoreSubscriberHasNoReloadSettings(): void

@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\DTO\ReloadSettingsView;
 use App\Entity\User;
+use App\Service\Auth\TokenService;
 use App\Service\Billing\Reload\ReloadOverview;
 use App\Service\Billing\Reload\ReloadSettingsChange;
 use App\Service\Billing\Reload\ReloadSettingsRejected;
@@ -25,14 +26,18 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * Both routes act on the signed-in account only and take no id. They need
  * the person's own session: an API key is refused before it gets here
  * ({@see \App\Security\ApiKeyScope::isSessionOnly()}), because switching
- * the automatic reload on is a consent to charges. Reading is
- * {@see ReloadOverview}, changing is {@see ReloadSettingsChange}. Nothing is
- * charged here.
+ * the automatic reload on is a consent to charges. For the same reason an
+ * administrator acting as the person may switch it off and change nothing
+ * else. Reading is {@see ReloadOverview}, changing is
+ * {@see ReloadSettingsChange}. Nothing is charged here.
  */
 #[Route('/api/v1/subscription/reload')]
 #[OA\Tag(name: 'Subscription')]
 final class ReloadController extends AbstractController
 {
+    /** The code of a change an administrator may not make while acting as the person. */
+    public const IMPERSONATION = 'IMPERSONATION';
+
     public function __construct(
         private readonly ReloadOverview $overview,
         private readonly ReloadSettingsChange $change,
@@ -70,7 +75,7 @@ final class ReloadController extends AbstractController
     #[OA\Put(
         path: '/api/v1/subscription/reload',
         summary: 'Choose the reload amount and switch the automatic reload on or off',
-        description: 'Switching the automatic reload on is the consent to automatic charges; its time and the subscription it is given under are stored. Switching it off is always accepted and removes the consent. Nothing is charged by this call. An API key cannot call it.',
+        description: 'Switching the automatic reload on is the consent to automatic charges; its time and the subscription it is given under are stored. Switching it off is always accepted and removes the consent. Nothing is charged by this call. An API key cannot call it, and an administrator acting as the person can only switch it off.',
         security: [['Bearer' => []]],
         tags: ['Subscription']
     )]
@@ -91,7 +96,18 @@ final class ReloadController extends AbstractController
     )]
     #[OA\Response(response: 400, description: 'The body is not a JSON object, or auto is sent and is not a boolean (null included)')]
     #[OA\Response(response: 401, description: 'Authentication required')]
-    #[OA\Response(response: 403, description: 'Called with an API key. The reload settings need the signed-in person')]
+    #[OA\Response(
+        response: 403,
+        description: 'Called with an API key: the reload settings need the signed-in person. Or IMPERSONATION: an administrator acting as this person sent an amount or auto true; only switching auto off is accepted then',
+        content: new OA\JsonContent(
+            required: ['error'],
+            properties: [
+                new OA\Property(property: 'error', type: 'string', example: 'End the administrator session first. Only the person can agree to charges.'),
+                new OA\Property(property: 'code', type: 'string', enum: ['IMPERSONATION'], example: 'IMPERSONATION'),
+            ],
+            type: 'object'
+        )
+    )]
     #[OA\Response(
         response: 409,
         description: 'PAYER_NOT_STRIPE: an app store or a partner bills this account; it can only switch auto off. RELOAD_NEEDS_SAVED_CARD: the automatic reload needs a running Stripe subscription whose payment is settled and did not fail',
@@ -129,6 +145,10 @@ final class ReloadController extends AbstractController
         // A field that is sent has its type: `"auto": null` is no boolean, and is not "left out".
         if (!\is_array($data) || ([] !== $data && array_is_list($data)) || (\array_key_exists('auto', $data) && !\is_bool($data['auto']))) {
             return $this->json(['error' => 'Send a JSON object with amount_eur (a whole number), auto (true or false), or both'], Response::HTTP_BAD_REQUEST);
+        }
+        // An administrator acting as the person may withdraw the consent, but not give it or change its amount.
+        if (null !== $request->attributes->get(TokenService::IMPERSONATOR_ATTRIBUTE) && (\array_key_exists('amount_eur', $data) || true === ($data['auto'] ?? null))) {
+            return $this->json(['error' => 'End the administrator session first. Only the person can agree to charges.', 'code' => self::IMPERSONATION], Response::HTTP_FORBIDDEN);
         }
         if (\array_key_exists('amount_eur', $data) && null === $data['amount_eur']) {
             return $this->json(['error' => 'The reload amount must be a whole number of euros.', 'code' => ReloadSettingsRejected::AMOUNT_INVALID], Response::HTTP_UNPROCESSABLE_ENTITY);
