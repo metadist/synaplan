@@ -8,6 +8,8 @@ use App\Entity\Config;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
 use App\Service\Iam\Policy\GroupPolicyService;
+use App\Service\Iam\Policy\ModelAllowListGuard;
+use App\Service\Iam\Policy\ModelNotInPlanException;
 use App\Service\Model\Exception\InvalidModelSelectionException;
 use App\Service\ModelConfigService;
 use App\Service\Research\Run\ResearchConfig;
@@ -41,6 +43,7 @@ final readonly class RoutingModelsService
         private ModelConfigService $modelConfigService,
         private ?ResearchConfig $researchConfig = null,
         private ?GroupPolicyService $groupPolicyService = null,
+        private ?ModelAllowListGuard $modelGuard = null,
     ) {
     }
 
@@ -72,9 +75,12 @@ final readonly class RoutingModelsService
      * Store the person's planner model; null removes the override.
      *
      * @throws InvalidModelSelectionException
+     * @throws ModelNotInPlanException        the seat of the person does not reach the model
      */
     public function savePlanner(int $userId, mixed $modelId): ?int
     {
+        $this->assertSeatReaches($userId, self::PLANNER, $modelId);
+
         return $this->store($userId, self::PLANNER, $modelId);
     }
 
@@ -86,6 +92,7 @@ final readonly class RoutingModelsService
      * @return array{modelId: ?int, readingModelId: ?int, checkingModelId: ?int}
      *
      * @throws InvalidModelSelectionException
+     * @throws ModelNotInPlanException        the seat of the person does not reach a model
      */
     public function saveAgentModels(int $userId, array $payload): array
     {
@@ -100,6 +107,7 @@ final readonly class RoutingModelsService
             if (!array_key_exists($key, $payload)) {
                 continue;
             }
+            $this->assertSeatReaches($userId, $setting, $payload[$key]);
             $validated[$setting] = $this->validateAgentModelId($userId, $payload[$key]);
         }
 
@@ -135,6 +143,20 @@ final readonly class RoutingModelsService
     public function saveSummary(mixed $modelId): ?int
     {
         return $this->store(0, self::SUMMARY, $modelId);
+    }
+
+    /**
+     * The seat rule alone: a person does not store a model for a slot
+     * that their seat does not reach. Anything that is not a model id is
+     * left to the checks that follow.
+     *
+     * @throws ModelNotInPlanException
+     */
+    private function assertSeatReaches(int $userId, string $setting, mixed $raw): void
+    {
+        if (is_int($raw) || (is_string($raw) && ctype_digit($raw))) {
+            $this->modelGuard?->assertIdInPlan($userId, (int) $raw, $setting);
+        }
     }
 
     /**

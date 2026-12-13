@@ -17,10 +17,19 @@ use PHPUnit\Framework\TestCase;
  * names. So a rule added there reaches every path that picks a model, and
  * a path added next month gets it as well.
  *
+ * A place that takes a model id from a request or from a stored object of
+ * an account, and has no other check to make, asks the seat rule alone:
+ * `GroupPolicyService::seatReaches()`, or `assertInPlan()` and
+ * `assertIdInPlan()` of the guard where a refusal is the answer.
+ *
  * This is a source scan. The lists below name every file that asks today,
  * so a new caller shows up in the diff of this test and is read in review.
  * A file that reads the seat rule or the allow-list by itself, to decide
  * on its own, fails the scan: ask one of the two methods instead.
+ *
+ * {@see SeatModelTakersTest} is the other half. It finds the places that
+ * take a model and holds each to asking, or to a sentence why it does not
+ * decide access.
  */
 final class SeatModelCallersTest extends TestCase
 {
@@ -53,7 +62,32 @@ final class SeatModelCallersTest extends TestCase
     ];
 
     /**
-     * The files that hold the guard: the public routes and what they list.
+     * The files that ask the seat rule alone, and with which question.
+     *
+     * @var array<string, list<string>>
+     */
+    private const CALLERS_OF_THE_SEAT_ALONE = [
+        // The chat model a published assistant brings to the caller of the API.
+        'Service/Api/OpenAiGatewayModels.php' => ['assertInPlan'],
+        // Its own two steps: `assertAllowed()` asks the seat first, and an id is asked about as its row.
+        'Service/Iam/Policy/ModelAllowListGuard.php' => ['assertInPlan'],
+        // A model a turn or its task prompt names for an analysis.
+        'Service/Message/FileAnalysis/AnalysisModel.php' => ['seatReaches'],
+        // A model a turn or its task prompt names for a media request.
+        'Service/Message/Handler/Media/MediaModelResolver.php' => ['seatReaches'],
+        // A default a person saves.
+        'Service/Model/ModelDefaultsService.php' => ['assertIdInPlan'],
+        // The planner and research models a person saves.
+        'Service/Model/RoutingModelsService.php' => ['assertIdInPlan'],
+        // The last resort of picture analysis.
+        'Service/Vision/VisionModelResolver.php' => ['seatReaches'],
+        // The model a widget step stores with its prompt, when it is saved and when it is used.
+        'Service/Widget/WidgetStepModel.php' => ['assertIdInPlan', 'seatReaches'],
+    ];
+
+    /**
+     * The files that hold the guard: the public routes and what they
+     * list, and the places that refuse a model a person saves.
      *
      * @var list<string>
      */
@@ -63,13 +97,17 @@ final class SeatModelCallersTest extends TestCase
         'Service/Api/OpenAiModelList.php',
         'Service/Desktop/DesktopGeneratedMediaService.php',
         'Service/Media/MediaModelGate.php',
+        'Service/Model/ModelDefaultsService.php',
+        'Service/Model/RoutingModelsService.php',
         'Service/Stt/SttModelResolver.php',
+        'Service/Widget/WidgetStepModel.php',
     ];
 
     /**
      * The files that hold the seat rule, and whether they may ask it if a
-     * model is allowed. Only the two that give the answer may. The others
-     * read the level of an account or the classes of a plan.
+     * model is allowed. The two that give the answer may, and the one that
+     * is asked about a model by its name, before a provider is called with
+     * it. The others read the level of an account or the classes of a plan.
      *
      * @var array<string, bool>
      */
@@ -80,6 +118,8 @@ final class SeatModelCallersTest extends TestCase
         'Service/Billing/PlanCatalogue.php' => false,
         // The level of the account, for the model it starts on.
         'Service/Billing/SeatDefaultModel.php' => false,
+        // The model a provider would read a picture with, which has a name and no id.
+        'Service/Billing/SeatVisionCall.php' => true,
     ];
 
     /**
@@ -118,6 +158,23 @@ final class SeatModelCallersTest extends TestCase
         self::assertSame($known, $found, 'A file asks whether a model is allowed and is not on the list, or the list names a file that no longer asks. Change CALLERS_OF_THE_TWO_METHODS in the same pull request.');
     }
 
+    public function testOnlyTheKnownCallersAskTheSeatAlone(): void
+    {
+        $found = [];
+        foreach ($this->sources() as $file => $code) {
+            if (preg_match_all('/->(seatReaches|assertInPlan|assertIdInPlan)\(/', $code, $matches) > 0) {
+                $methods = array_values(array_unique($matches[1]));
+                sort($methods);
+                $found[$file] = $methods;
+            }
+        }
+        ksort($found);
+        $known = self::CALLERS_OF_THE_SEAT_ALONE;
+        ksort($known);
+
+        self::assertSame($known, $found, 'A file asks the seat rule alone and is not on the list, or the list names a file that no longer asks. Change CALLERS_OF_THE_SEAT_ALONE in the same pull request.');
+    }
+
     public function testOnlyTheKnownFilesHoldTheGuard(): void
     {
         self::assertSame(self::HOLD_THE_GUARD, $this->filesHolding('ModelAllowListGuard'));
@@ -131,13 +188,13 @@ final class SeatModelCallersTest extends TestCase
         self::assertSame($known, $this->filesHolding('SeatModelPolicy'));
     }
 
-    public function testOnlyTheTwoMethodsAndTheGuardAskTheSeatRuleWhetherAModelIsAllowed(): void
+    public function testOnlyTheKnownFilesAskTheSeatRuleWhetherAModelIsAllowed(): void
     {
         $asking = [];
         $sources = $this->sources();
         foreach (self::HOLD_THE_SEAT_RULE as $file => $mayAsk) {
             self::assertArrayHasKey($file, $sources);
-            $asks = 1 === preg_match('/->(allows|allowsAccount)\(/', $sources[$file]);
+            $asks = 1 === preg_match('/->(allows|allowsAccount|allowsUnlisted)\(/', $sources[$file]);
             if ($asks !== $mayAsk) {
                 $asking[] = $file.($asks ? ' asks the seat rule whether a model is allowed' : ' no longer asks the seat rule');
             }

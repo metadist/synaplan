@@ -28,7 +28,9 @@ use App\Service\Iam\Exception\MissingInstanceDefaultException;
  * catalog, and the public API through {@see ModelAllowListGuard}. Both ask
  * the seat rule first ({@see SeatModelPolicy}) and then the group
  * allow-list (`MODELS.ALLOWED`), so a rule added to either reaches every
- * path. `Architecture\SeatModelCallersTest` lists their callers.
+ * path. {@see seatReaches()} is the seat rule alone, for a place that
+ * takes a model id from a request or from a stored object of the account.
+ * `Architecture\SeatModelCallersTest` lists the callers of all three.
  */
 final readonly class GroupPolicyService
 {
@@ -200,12 +202,14 @@ final readonly class GroupPolicyService
      * allow-list leaves out.
      *
      * @param list<array<string, mixed>> $models
+     * @param string|null                $capability what the rows are listed for, e.g. `CHAT`; the seat
+     *                                               rule needs it for a row without a class
      *
      * @return list<array<string, mixed>>
      */
-    public function filterModelsByAllowList(?int $userId, array $models): array
+    public function filterModelsByAllowList(?int $userId, array $models, ?string $capability = null): array
     {
-        $models = $this->withoutSeatRefused($userId, $models);
+        $models = $this->withoutSeatRefused($userId, $models, $capability);
         $allowed = $this->resolver->allowedCatalogKeys($userId);
         $scope = $this->allowScope($allowed);
         if ($scope['open']) {
@@ -236,7 +240,7 @@ final readonly class GroupPolicyService
      *
      * @return list<array<string, mixed>>
      */
-    private function withoutSeatRefused(?int $userId, array $models): array
+    private function withoutSeatRefused(?int $userId, array $models, ?string $capability): array
     {
         if (null === $this->seatModels?->limitedSeatOf($userId)) {
             return $models;
@@ -244,19 +248,33 @@ final readonly class GroupPolicyService
 
         return array_values(array_filter(
             $models,
-            fn (array $model): bool => !$this->seatRefuses($userId, isset($model['id']) ? (int) $model['id'] : 0),
+            fn (array $model): bool => !$this->seatRefuses($userId, isset($model['id']) ? (int) $model['id'] : 0, $capability),
         ));
     }
 
     /** Whether the seat of the account does not reach this model. False while the seat rule does not act. */
-    private function seatRefuses(?int $userId, int $modelId): bool
+    private function seatRefuses(?int $userId, int $modelId, ?string $capability = null): bool
     {
         if (null === $this->seatModels || $modelId <= 0 || null === $this->seatModels->limitedSeatOf($userId)) {
             return false;
         }
         $model = $this->modelRepository->find($modelId);
 
-        return $model instanceof Model && !$this->seatModels->allowsAccount($userId, $model);
+        return $model instanceof Model && !$this->seatModels->allowsAccount($userId, $model, $capability);
+    }
+
+    /**
+     * The seat rule alone: whether the seat of the account reaches this
+     * model. True whenever the rule does not act, and then it costs no
+     * lookup. A place that takes a model id from a request or from a
+     * stored object of the account, and does not go through
+     * {@see isModelAllowed()}, asks this before it uses the model.
+     *
+     * @param string|null $capability what the model is asked for, e.g. `CHAT`
+     */
+    public function seatReaches(?int $userId, int $modelId, ?string $capability = null): bool
+    {
+        return !$this->seatRefuses($userId, $modelId, $capability);
     }
 
     /**
@@ -289,7 +307,7 @@ final readonly class GroupPolicyService
      */
     public function isModelAllowed(?int $userId, int $modelId, ?string $capability = null, bool $lockedDefault = false): bool
     {
-        if ($this->seatRefuses($userId, $modelId)) {
+        if ($this->seatRefuses($userId, $modelId, $capability)) {
             return false;
         }
 

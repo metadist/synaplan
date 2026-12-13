@@ -4,28 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Billing;
 
-use App\Entity\ApiKey;
-use App\Entity\Message;
-use App\Entity\Model;
-use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
 use App\Service\Billing\BillingSetting;
+use App\Service\Billing\SeatModelRules;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\Iam\Policy\ModelNotAllowedException;
 use App\Service\Iam\Policy\ModelNotInPlanException;
-use App\Service\Infrastructure\PerfTimer;
 use App\Service\Message\Chat\ChatModelSelector;
-use App\Service\Message\Chat\ChatTurn;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
 use App\Service\Vision\VisionAttachmentEncoder;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Support\SeatRuleStack;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
-use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -43,90 +36,16 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class SeatModelEnforcementTest extends WebTestCase
 {
-    /** The settings a test may store; each is set back afterwards. */
-    private const SETTINGS = [
-        BillingSetting::SEAT_MODEL_RULES,
-        BillingSetting::SEAT_MODEL_CLASSES,
-        BillingSetting::MODEL_CLASS_OVERRIDES,
-        BillingSetting::FRONTIER_MIN_OUT_USD,
-        BillingSetting::BASIC_MAX_OUT_USD,
-        BillingSetting::SEAT_DEFAULT_CHAT,
-    ];
-
-    private KernelBrowser $client;
-
-    /** @var array<string, string|null> the stored text of each setting before the test, null when there was no row */
-    private array $settingsBefore = [];
-
-    /** @var array<string, array{value: string, blocked: int}|null> capability → its global default before the test, null when there was no row */
-    private array $defaultsBefore = [];
-
-    /** @var array<string, string|false> variable name → its text before the test, false when it was not set */
-    private array $pinsBefore = [];
-
-    /** @var list<int> */
-    private array $userIds = [];
-
-    /** @var array<string, int> class or kind → row id */
-    private array $rowIds = [];
-
-    /** @var array<string, string> class or kind → the id a client sends as `model` */
-    private array $rowNames = [];
+    use SeatRuleStack;
 
     protected function setUp(): void
     {
-        self::ensureKernelShutdown();
-        $this->client = static::createClient();
-
-        foreach (self::SETTINGS as $setting) {
-            $before = $this->connection()->fetchOne('SELECT BVALUE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = ? AND BSETTING = ?', [BillingSetting::GROUP, $setting->value]);
-            $this->settingsBefore[$setting->value] = false === $before ? null : (string) $before;
-            $this->store($setting, null);
-        }
-
-        $this->addRow('basic', 'chat', 0.5);
-        $this->addRow('regular', 'chat', 5.0);
-        $this->addRow('frontier', 'chat', 25.0);
-        // An embedding row priced like a frontier model: the rule leaves its tag alone.
-        $this->addRow('embedding', 'vectorize', 60.0);
-
-        $this->store(BillingSetting::SEAT_MODEL_RULES, 'true');
-        $this->store(BillingSetting::SEAT_DEFAULT_CHAT, (string) json_encode(['EDU' => 'test:'.$this->rowNames['basic'].':chat']));
-        $this->em()->clear();
+        $this->switchTheSeatRuleOn();
     }
 
     protected function tearDown(): void
     {
-        $connection = $this->connection();
-        foreach ($this->settingsBefore as $name => $value) {
-            $this->store(BillingSetting::from($name), $value);
-        }
-        foreach ($this->pinsBefore as $name => $value) {
-            if (false === $value) {
-                putenv($name);
-                unset($_ENV[$name], $_SERVER[$name]);
-            } else {
-                putenv($name.'='.$value);
-                $_ENV[$name] = $value;
-            }
-        }
-        foreach ($this->defaultsBefore as $capability => $before) {
-            $connection->executeStatement("DELETE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = 'DEFAULTMODEL' AND BSETTING = ?", [$capability]);
-            if (null !== $before) {
-                $connection->executeStatement(
-                    "INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE, BLOCKED) VALUES (0, 'DEFAULTMODEL', ?, ?, ?)",
-                    [$capability, $before['value'], $before['blocked']],
-                );
-            }
-        }
-        foreach ($this->userIds as $userId) {
-            $connection->executeStatement('DELETE FROM BCONFIG WHERE BOWNERID = ?', [$userId]);
-            $connection->executeStatement('DELETE FROM BAPIKEYS WHERE BOWNERID = ?', [$userId]);
-            $connection->executeStatement('DELETE FROM BUSER WHERE BID = ?', [$userId]);
-        }
-        foreach ($this->rowIds as $rowId) {
-            $connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$rowId]);
-        }
+        $this->putEverythingBack();
         parent::tearDown();
     }
 
@@ -352,14 +271,25 @@ final class SeatModelEnforcementTest extends WebTestCase
     public function testSwitchedOffTheRuleIsLiftedFromTheNextRequest(): void
     {
         $edu = $this->account('EDU');
+        // One kernel answers every request, as a worker that stays in memory does. Without
+        // this the test client builds a new container per request, and a value that was
+        // never forgotten would go unnoticed.
+        $this->client->disableReboot();
+        $rules = static::getContainer()->get(SeatModelRules::class);
+
         self::assertNotContains($this->rowNames['frontier'], $this->listedModels($edu['key']));
 
         // An administrator, or another node, switches the rule off.
         $this->store(BillingSetting::SEAT_MODEL_RULES, 'false');
 
         $listed = $this->listedModels($edu['key']);
+        self::assertSame($rules, static::getContainer()->get(SeatModelRules::class), 'the same service answered both requests');
         self::assertContains($this->rowNames['regular'], $listed);
         self::assertContains($this->rowNames['frontier'], $listed, 'the next request reads the row as it is now');
+
+        // And on again: the request after that is limited again.
+        $this->store(BillingSetting::SEAT_MODEL_RULES, 'true');
+        self::assertNotContains($this->rowNames['frontier'], $this->listedModels($edu['key']));
     }
 
     public function testWithoutAStoredSwitchNothingIsRefused(): void
@@ -443,121 +373,6 @@ final class SeatModelEnforcementTest extends WebTestCase
         return $classes;
     }
 
-    /** @return array{id: int, key: string} */
-    private function account(string $level): array
-    {
-        $user = (new User())
-            ->setMail('seat-rule-'.bin2hex(random_bytes(4)).'@synaplan.internal')
-            ->setType('WEB')
-            ->setProviderId('seat-rule-'.bin2hex(random_bytes(6)))
-            ->setUserLevel($level);
-        $user->setCreated(date('YmdHis'));
-        $user->setEmailVerified(true);
-        $this->em()->persist($user);
-        $this->em()->flush();
-        $this->userIds[] = (int) $user->getId();
-
-        // Made up here; it opens nothing outside this test database.
-        $key = 'sk_'.bin2hex(random_bytes(20));
-        $this->em()->persist((new ApiKey())
-            ->setOwner($user)
-            ->setKey($key)
-            ->setStatus('active')
-            ->setName('Seat rule test key')
-            ->setScopes(['api']));
-        $this->em()->flush();
-
-        return ['id' => (int) $user->getId(), 'key' => $key];
-    }
-
-    private function addRow(string $name, string $tag, float $priceOut): void
-    {
-        $model = (new Model())
-            ->setService('test')
-            ->setName('Seat rule '.$name)
-            ->setTag($tag)
-            ->setSelectable(1)
-            ->setActive(1)
-            ->setProviderId('seat-'.$name.'-'.bin2hex(random_bytes(4)))
-            ->setPriceIn(0.1)
-            ->setPriceOut($priceOut)
-            ->setOutUnit('per1M');
-        $this->em()->persist($model);
-        $this->em()->flush();
-        $this->rowIds[$name] = (int) $model->getId();
-        $this->rowNames[$name] = $model->getProviderId();
-    }
-
-    private function row(string $name): Model
-    {
-        $model = $this->em()->find(Model::class, $this->rowIds[$name]);
-        self::assertInstanceOf(Model::class, $model);
-
-        return $model;
-    }
-
-    /**
-     * @param array<string, mixed> $classification
-     */
-    private function turn(int $userId, array $classification): ChatTurn
-    {
-        $message = (new Message())->setUserId($userId)->setText('hi');
-
-        return new ChatTurn($message, [], $classification, [], null, null, new PerfTimer());
-    }
-
-    /** Makes this row the default of the installation for a capability, locked as the Policies page locks one or not. */
-    private function setGlobalDefault(string $capability, int $modelId, bool $locked = false): void
-    {
-        $connection = $this->connection();
-        if (!array_key_exists($capability, $this->defaultsBefore)) {
-            $before = $connection->fetchAssociative("SELECT BVALUE, BLOCKED FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = 'DEFAULTMODEL' AND BSETTING = ?", [$capability]);
-            $this->defaultsBefore[$capability] = false === $before ? null : ['value' => (string) $before['BVALUE'], 'blocked' => (int) $before['BLOCKED']];
-        }
-
-        $connection->executeStatement("DELETE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = 'DEFAULTMODEL' AND BSETTING = ?", [$capability]);
-        $connection->executeStatement(
-            "INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE, BLOCKED) VALUES (0, 'DEFAULTMODEL', ?, ?, ?)",
-            [$capability, (string) $modelId, $locked ? 1 : 0],
-        );
-        $this->em()->clear();
-    }
-
-    /** Sets the variable of a setting for the length of the test. */
-    private function pin(BillingSetting $setting, string $value): void
-    {
-        $name = $setting->envVar();
-        $this->pinsBefore[$name] ??= $_ENV[$name] ?? getenv($name);
-        putenv($name.'='.$value);
-        $_ENV[$name] = $value;
-    }
-
-    /** Writes a stored setting past the entity manager, the way another process does. Null removes the row. */
-    private function store(BillingSetting $setting, ?string $value): void
-    {
-        $connection = $this->connection();
-        $connection->executeStatement('DELETE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = ? AND BSETTING = ?', [BillingSetting::GROUP, $setting->value]);
-        if (null !== $value) {
-            $connection->executeStatement(
-                'INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE) VALUES (0, ?, ?, ?)',
-                [BillingSetting::GROUP, $setting->value, $value],
-            );
-        }
-    }
-
-    /**
-     * @return list<string> the ids `GET /v1/models` lists for this key
-     */
-    private function listedModels(string $key): array
-    {
-        $this->client->request('GET', '/v1/models', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$key]);
-        self::assertSame(Response::HTTP_OK, $this->httpStatus(), (string) $this->client->getResponse()->getContent());
-        $body = json_decode((string) $this->client->getResponse()->getContent(), true);
-        self::assertIsArray($body);
-
-        return array_column($body['data'], 'id');
-    }
-
     /**
      * @param array<string, mixed> $payload
      *
@@ -565,29 +380,6 @@ final class SeatModelEnforcementTest extends WebTestCase
      */
     private function post(string $key, string $path, array $payload): array
     {
-        $this->client->request('POST', $path, server: [
-            'HTTP_AUTHORIZATION' => 'Bearer '.$key,
-            'CONTENT_TYPE' => 'application/json',
-        ], content: (string) json_encode($payload));
-
-        $decoded = json_decode((string) $this->client->getResponse()->getContent(), true);
-        self::assertIsArray($decoded, 'Response was not JSON: '.$this->client->getResponse()->getContent());
-
-        return $decoded;
-    }
-
-    private function httpStatus(): int
-    {
-        return $this->client->getResponse()->getStatusCode();
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
-    }
-
-    private function connection(): Connection
-    {
-        return static::getContainer()->get(Connection::class);
+        return $this->sendJson('POST', $path, $payload, ['HTTP_AUTHORIZATION' => 'Bearer '.$key]);
     }
 }

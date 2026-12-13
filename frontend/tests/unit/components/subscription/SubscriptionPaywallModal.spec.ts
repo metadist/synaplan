@@ -78,6 +78,8 @@ function plan(id: string, price: number, includedBudget: number | null = null) {
   return {
     id,
     name: id,
+    // What the server sends for the plan: `AccountLevel::isSeat()`.
+    seat: ['EDU', 'CORE', 'PRO'].includes(id),
     stripePriceId: `price_${id.toLowerCase()}`,
     iapProductId: `com.synaplan.app.${id.toLowerCase()}.monthly`,
     price,

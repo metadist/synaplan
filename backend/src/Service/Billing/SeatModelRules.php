@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Service\Billing;
 
 use App\Model\AccountLevel;
+use App\Model\ModelCatalog;
 use App\Model\ModelClass;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Clock\Clock;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -24,15 +27,22 @@ use Symfony\Contracts\Service\ResetInterface;
  * limit all give the default.
  *
  * The rule acts only on an installation that bills through Stripe and has
- * `BILLING/SEAT_MODEL_RULES` on ({@see active()}).
+ * `BILLING/SEAT_MODEL_RULES` on ({@see active()}). The switch fails to
+ * off: an environment pin that is set and is no boolean switches the rule
+ * off, whatever is stored.
  *
  * A model check runs many times in one request, so each value is read once
  * and kept until {@see reset()}. The container calls it between requests
  * and between worker jobs, so a changed setting holds from the next request
- * on.
+ * on. A command that runs for hours and never comes back to the container
+ * is bound by time instead: a value is kept for at most
+ * {@see KEEP_SECONDS} and then read again.
  */
 final class SeatModelRules implements ResetInterface
 {
+    /** The longest a value read here is used without being read again, in seconds. */
+    public const KEEP_SECONDS = 5;
+
     private ?bool $active = null;
 
     /** @var array<string, list<ModelClass>>|null */
@@ -47,13 +57,28 @@ final class SeatModelRules implements ResetInterface
     /** @var array<string, string>|null */
     private ?array $defaultChat = null;
 
+    /** @var array<string, int|null> answers computed from these settings, by the key of who asked */
+    private array $answers = [];
+
+    /** The second the oldest kept value was read in, or null when nothing is kept. */
+    private ?int $readAt = null;
+
+    /** @var list<string>|null the tags the catalog in code knows */
+    private static ?array $catalogTags = null;
+
     public function __construct(
         private readonly BillingService $billing,
         private readonly BillingSettings $settings,
         private readonly LoggerInterface $logger,
+        private readonly ClockInterface $clock = new Clock(),
     ) {
     }
 
+    /**
+     * Forgets every value read and every answer kept. The container calls
+     * this between two requests, so a changed setting holds from the next
+     * request on.
+     */
     public function reset(): void
     {
         $this->active = null;
@@ -61,12 +86,56 @@ final class SeatModelRules implements ResetInterface
         $this->overrides = null;
         $this->limits = null;
         $this->defaultChat = null;
+        $this->answers = [];
+        $this->readAt = null;
     }
 
-    /** Whether a seat reaches only its model classes: Stripe billing is configured and the switch is on. */
+    /**
+     * Whether a seat reaches only its model classes: Stripe billing is
+     * configured and the switch is on. A pin that cannot be read as a
+     * boolean means off, and {@see BillingSettings} logs it: an operator
+     * who pins the switch means to decide it, and off is the state in
+     * which nobody is refused a model.
+     */
     public function active(): bool
     {
-        return $this->active ??= $this->billing->isEnabled() && $this->settings->bool(BillingSetting::SEAT_MODEL_RULES);
+        $this->dropWhatIsOld();
+
+        return $this->active ??= $this->billing->isEnabled() && $this->settings->boolOffWhenPinIsUnreadable(BillingSetting::SEAT_MODEL_RULES);
+    }
+
+    /**
+     * An answer that was computed from these settings, kept exactly as
+     * long as they are. {@see SeatDefaultModel} keeps the model an account
+     * starts on here, so a chat turn that asks for it several times works
+     * it out once.
+     *
+     * @param \Closure(): ?int $compute
+     */
+    public function remembered(string $key, \Closure $compute): ?int
+    {
+        $this->dropWhatIsOld();
+        if (!array_key_exists($key, $this->answers)) {
+            $this->answers[$key] = $compute();
+        }
+
+        return $this->answers[$key];
+    }
+
+    /**
+     * A catalog key in the one form keys are compared in: lower case, the
+     * service first, the tag last when the last part is a tag the catalog
+     * knows, and what stands between as the provider id with its colons
+     * written as dashes. So `ollama:gpt-oss:120b` and
+     * `ollama:gpt-oss-120b` are the same key.
+     */
+    public static function normalKey(string $key): string
+    {
+        $parts = explode(':', strtolower(trim($key)));
+        $service = (string) array_shift($parts);
+        $tag = count($parts) > 1 && in_array(end($parts), self::catalogTags(), true) ? array_pop($parts) : null;
+
+        return $service.':'.implode('-', $parts).(null === $tag ? '' : ':'.$tag);
     }
 
     /**
@@ -77,6 +146,7 @@ final class SeatModelRules implements ResetInterface
      */
     public function classesOf(string $level): ?array
     {
+        $this->dropWhatIsOld();
         if (null === $this->classes) {
             $map = self::classMap($this->settings->json(BillingSetting::SEAT_MODEL_CLASSES));
             if (null === $map) {
@@ -92,10 +162,11 @@ final class SeatModelRules implements ResetInterface
     /**
      * The class an override gives a model, or null when none names it.
      * The first key that has an override wins, so the caller passes the
-     * most exact key first.
+     * most exact key first, each in the normal form ({@see normalKey()}).
      */
     public function overrideFor(string ...$keys): ?ModelClass
     {
+        $this->dropWhatIsOld();
         if (null === $this->overrides) {
             $map = self::overrideMap($this->settings->json(BillingSetting::MODEL_CLASS_OVERRIDES));
             if (null === $map) {
@@ -129,6 +200,7 @@ final class SeatModelRules implements ResetInterface
     /** The catalog key of the chat model a level starts on, or null when the setting names none for it. */
     public function defaultChatKey(string $level): ?string
     {
+        $this->dropWhatIsOld();
         if (null === $this->defaultChat) {
             $map = self::defaultChatMap($this->settings->json(BillingSetting::SEAT_DEFAULT_CHAT));
             if (null === $map) {
@@ -151,6 +223,7 @@ final class SeatModelRules implements ResetInterface
      */
     private function limits(): array
     {
+        $this->dropWhatIsOld();
         if (null !== $this->limits) {
             return $this->limits;
         }
@@ -216,10 +289,10 @@ final class SeatModelRules implements ResetInterface
     }
 
     /**
-     * The decoded override map with lower-case catalog keys, or null when
-     * it is a list or holds anything but a class under a catalog key
-     * (`service:providerid`, with or without `:tag`). An empty map is a
-     * value: no model has an override.
+     * The decoded override map with catalog keys in their normal form
+     * ({@see normalKey()}), or null when it is a list or holds anything
+     * but a class under a catalog key (`service:providerid`, with or
+     * without `:tag`). An empty map is a value: no model has an override.
      *
      * @param array<array-key, mixed> $decoded
      *
@@ -233,17 +306,18 @@ final class SeatModelRules implements ResetInterface
             if (!is_string($key) || !self::isCatalogKey($key) || null === $class) {
                 return null;
             }
-            $map[strtolower(trim($key))] = $class;
+            $map[self::normalKey($key)] = $class;
         }
 
         return $map;
     }
 
     /**
-     * The decoded map of starting chat models with upper-case level codes,
-     * or null when it is a list, names a level that does not exist, or
-     * holds anything but a catalog key. An empty map is a value: no level
-     * has a starting model of its own.
+     * The decoded map of starting chat models with upper-case level codes
+     * and catalog keys in their normal form ({@see normalKey()}), or null
+     * when it is a list, names a level that does not exist, or holds
+     * anything but a catalog key. An empty map is a value: no level has a
+     * starting model of its own.
      *
      * @param array<array-key, mixed> $decoded
      *
@@ -256,7 +330,7 @@ final class SeatModelRules implements ResetInterface
             if (!is_string($level) || !AccountLevel::known($level) || !is_string($key) || !self::isCatalogKey($key)) {
                 return null;
             }
-            $map[strtoupper($level)] = strtolower(trim($key));
+            $map[strtoupper($level)] = self::normalKey($key);
         }
 
         return $map;
@@ -273,6 +347,36 @@ final class SeatModelRules implements ResetInterface
         $parts = explode(':', trim($key));
 
         return count($parts) >= 2 && '' !== $parts[0] && '' !== $parts[1];
+    }
+
+    /**
+     * The tags of the catalog in code, lower case. A key ends in a tag
+     * only when its last part is one of them: a provider id may hold a
+     * colon itself.
+     *
+     * @return list<string>
+     */
+    private static function catalogTags(): array
+    {
+        return self::$catalogTags ??= array_values(array_unique(array_map(
+            static fn (array $row): string => strtolower((string) ($row['tag'] ?? '')),
+            ModelCatalog::all(),
+        )));
+    }
+
+    /**
+     * Forgets every kept value once the oldest is {@see KEEP_SECONDS} old.
+     * This bounds a process that the container does not reset. A request
+     * that runs longer than that reads its values once more, and a
+     * setting changed in between holds from there on.
+     */
+    private function dropWhatIsOld(): void
+    {
+        $now = $this->clock->now()->getTimestamp();
+        if (null !== $this->readAt && $now - $this->readAt >= self::KEEP_SECONDS) {
+            $this->reset();
+        }
+        $this->readAt ??= $now;
     }
 
     /**

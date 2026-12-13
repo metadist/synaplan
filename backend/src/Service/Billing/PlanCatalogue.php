@@ -103,7 +103,7 @@ final readonly class PlanCatalogue
      * whether each of the two channels is set up at all.
      *
      * @return array{
-     *     plans: list<array{id: string, name: string, stripePriceId: ?string, iapProductId: ?string, price: float, appPrice: float, currency: string, interval: string, includedBudget: ?float, modelClasses: ?list<string>, features: list<string>}>,
+     *     plans: list<array{id: string, name: string, seat: bool, stripePriceId: ?string, iapProductId: ?string, price: float, appPrice: float, currency: string, interval: string, includedBudget: ?float, modelClasses: ?list<string>, features: list<string>}>,
      *     stripeConfigured: bool,
      *     iapConfigured: bool
      * }
@@ -128,6 +128,8 @@ final readonly class PlanCatalogue
             $plans[] = [
                 'id' => $level,
                 'name' => $row instanceof Subscription ? $row->getName() : AccountLevel::displayName($level),
+                // Whether the plan is a seat, so a client keeps no list of the seats.
+                'seat' => AccountLevel::isSeat($level),
                 'stripePriceId' => $stripePrice,
                 'iapProductId' => $storeProduct,
                 'price' => $price,

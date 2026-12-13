@@ -173,6 +173,75 @@ final class SeatDefaultModelTest extends TestCase
         self::assertNull($this->pick('EDU', configured: [(string) self::BASIC_DEAR], unusable: array_keys($this->rows)));
     }
 
+    public function testTheAnswerIsWorkedOutOncePerRequest(): void
+    {
+        $rules = $this->seatModelRules();
+        $policy = $this->seatModelPolicy(levels: [self::ACCOUNT => 'EDU', 8 => 'EDU'], rules: $rules);
+        $stored = [(string) self::FRONTIER];
+        $layers = $this->createStub(LayeredConfigResolver::class);
+        $layers->method('chain')->willReturnCallback(static function () use (&$stored): array {
+            return $stored;
+        });
+        $source = 'admin';
+        $layers->method('source')->willReturnCallback(static function () use (&$source): string {
+            return $source;
+        });
+        $models = $this->createMock(ModelRepository::class);
+        // The catalog is asked for the model of the seat once per answer: four answers below.
+        $models->expects(self::exactly(4))->method('findIdByCatalogKey')->willReturn(null);
+        $models->method('findActiveByTag')->willReturn(array_values($this->rows));
+        $rows = $this->rows;
+        $asked = 0;
+        $allowed = static function (int $id) use ($rows, $policy, &$asked): bool {
+            ++$asked;
+
+            return $policy->allowsAccount(self::ACCOUNT, $rows[$id]);
+        };
+        $serving = static fn (int $id): int => $id;
+        $default = new SeatDefaultModel($policy, $rules, $models, $layers);
+
+        // One chat turn asks for the default many times.
+        for ($i = 0; $i < 5; ++$i) {
+            self::assertSame(self::SEAT_DEFAULT, $default->pick(self::ACCOUNT, 'CHAT', $allowed, $serving));
+        }
+        $afterFive = $asked;
+        self::assertGreaterThan(0, $afterFive);
+        $default->pick(self::ACCOUNT, 'chat', $allowed, $serving);
+        self::assertSame($afterFive, $asked, 'nothing is asked again');
+
+        // Another account is another answer.
+        $default->pick(8, 'CHAT', $allowed, $serving);
+        self::assertGreaterThan($afterFive, $asked);
+
+        // The person stores a default of their own: the next question is answered from it.
+        $stored = [(string) self::BASIC_DEAR, (string) self::FRONTIER];
+        $source = 'user';
+        self::assertSame(self::BASIC_DEAR, $default->pick(self::ACCOUNT, 'CHAT', $allowed, $serving), 'a changed default is not answered from the old one');
+
+        // The container resets the rules between two requests.
+        $rules->reset();
+        $before = $asked;
+        $default->pick(self::ACCOUNT, 'CHAT', $allowed, $serving);
+        self::assertGreaterThan($before, $asked);
+    }
+
+    public function testTheStartingModelIsFoundByEitherSpellingOfAProviderIdWithAColon(): void
+    {
+        $local = self::modelRow('gpt-oss:120b', 0.0, 'chat', 'per1M', 'Ollama');
+        (new \ReflectionProperty(Model::class, 'id'))->setValue($local, 50);
+        $this->rows[50] = $local;
+
+        foreach (['ollama:gpt-oss:120b', 'ollama:gpt-oss-120b', 'ollama:gpt-oss:120b:chat', 'Ollama:gpt-oss-120b:chat'] as $key) {
+            $picked = $this->pick('EDU', [(string) self::FRONTIER], stored: [
+                BillingSetting::SEAT_DEFAULT_CHAT->value => (string) json_encode(['EDU' => $key]),
+                // A local model has no price; the operator says it is basic.
+                BillingSetting::MODEL_CLASS_OVERRIDES->value => (string) json_encode([$key => 'basic']),
+            ]);
+
+            self::assertSame(50, $picked, $key);
+        }
+    }
+
     /**
      * Asks for the model of an account on $level.
      *

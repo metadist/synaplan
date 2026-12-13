@@ -16,8 +16,10 @@ use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\SeatModelPolicy;
 use App\Service\Billing\SeatModelRules;
 use App\Service\Billing\StripePriceMap;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * The real seat rule over a fixed environment, fixed stored rows and
@@ -31,12 +33,13 @@ trait SeatModelDoubles
 
     /**
      * The settings of the rule. The switch is stored as on unless the test
-     * stores or pins it itself.
+     * stores or pins it itself. The clock stands still unless the test
+     * hands in one it moves.
      *
      * @param array<string, string> $env    variable name → text
      * @param array<string, string> $stored BCONFIG setting name → text
      */
-    private function seatModelRules(array $env = [], array $stored = [], bool $billing = true, ?LoggerInterface $logger = null): SeatModelRules
+    private function seatModelRules(array $env = [], array $stored = [], bool $billing = true, ?LoggerInterface $logger = null, ?ClockInterface $clock = null): SeatModelRules
     {
         $stored += [BillingSetting::SEAT_MODEL_RULES->value => 'true'];
         $logger ??= new NullLogger();
@@ -46,6 +49,7 @@ trait SeatModelDoubles
             $billing ? new BillingService('sk_test_suite', new StripePriceMap(['PRO' => 'price_1TestSuitePro'])) : new BillingService('', new StripePriceMap([])),
             $this->billingSettings($env, $stored, $logger),
             $logger,
+            $clock ?? new MockClock(),
         );
     }
 

@@ -14,8 +14,10 @@ use OpenApi\Attributes as OA;
  * Built by {@see \App\Service\Billing\PlanCatalogue::response()}. Name,
  * price, currency and the included budget come from the plan's row in
  * BSUBSCRIPTIONS, so an operator changes them without a release. A client
- * shows these amounts and never one of its own. `modelClasses` is what the
- * seat rule gives the plan's level on this installation.
+ * shows these amounts and never one of its own. `seat` says whether the
+ * plan is one of the seats, so a client keeps no list of them.
+ * `modelClasses` is what the seat rule gives the plan's level on this
+ * installation.
  */
 #[OA\Schema(
     schema: 'SubscriptionPlanView',
@@ -23,6 +25,7 @@ use OpenApi\Attributes as OA;
     properties: [
         new OA\Property(property: 'id', type: 'string', example: 'CORE'),
         new OA\Property(property: 'name', type: 'string', example: 'CORE'),
+        new OA\Property(property: 'seat', type: 'boolean', nullable: true, example: true, description: 'Whether the plan is a seat (EDU, CORE or PRO): a plan for one person that includes usage each month. A client lists what a seat includes from `includedBudget` and `modelClasses`. Always sent as true or false. It is optional in the schema because a server before this field does not send it; a client then prints `features`.'),
         new OA\Property(property: 'stripePriceId', type: 'string', nullable: true, description: 'The Stripe price of the web checkout. Null when the plan is not for sale on the web.'),
         new OA\Property(property: 'iapProductId', type: 'string', nullable: true, description: 'Native in-app purchase product ID the app buys for this tier (Epic 5.5).'),
         new OA\Property(property: 'price', type: 'number', example: 30, description: 'Operator-configured display price from BSUBSCRIPTIONS (reference default when the plan row does not exist yet).'),

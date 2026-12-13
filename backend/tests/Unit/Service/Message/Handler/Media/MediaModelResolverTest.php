@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Message\Handler\Media;
 use App\Entity\Message;
 use App\Entity\Model;
 use App\Service\File\ConversationFile;
+use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Message\Handler\Media\MediaModel;
 use App\Service\Message\Handler\Media\MediaModelChoice;
 use App\Service\Message\Handler\Media\MediaModelResolver;
@@ -88,6 +89,35 @@ final class MediaModelResolverTest extends TestCase
         self::assertEquals(new MediaReferences([], [], null), $choice?->references);
     }
 
+    public function testANamedRowTheSeatDoesNotReachIsPassedOverForTheDefault(): void
+    {
+        // The seat of the sender reaches the media rows and not row 43.
+        $seat = $this->createMock(GroupPolicyService::class);
+        $seat->expects(self::exactly(3))->method('seatReaches')->willReturnCallback(
+            static fn (?int $userId, int $modelId, ?string $capability = null): bool => 43 !== $modelId && null === $capability
+        );
+        $resolver = $this->resolver(seat: $seat);
+        $message = $this->createStub(Message::class);
+
+        $again = $resolver->choose($message, ['model_id' => 43], $this->prompt('image'));
+        $prompt = $resolver->choose($message, ['prompt_metadata' => ['aiModel' => 43]], $this->prompt('image'));
+        $reached = $resolver->choose($message, ['model_id' => 41], $this->prompt('video'));
+
+        self::assertSame([41, 'image'], [$again?->modelId, $again?->mediaType], 'the default of the request answers');
+        self::assertSame(41, $prompt?->modelId);
+        self::assertSame([41, 'image'], [$reached?->modelId, $reached?->mediaType], 'a row the seat reaches is taken as before');
+    }
+
+    public function testWithoutANamedRowTheSeatIsNotAsked(): void
+    {
+        $seat = $this->createMock(GroupPolicyService::class);
+        $seat->expects(self::never())->method('seatReaches');
+
+        $choice = $this->resolver(seat: $seat)->choose($this->createStub(Message::class), [], $this->prompt('image'));
+
+        self::assertSame(41, $choice?->modelId);
+    }
+
     public function testAnAttachedPictureWithoutAPic2picDefaultStaysWithoutAModel(): void
     {
         $choice = $this->choose([], $this->prompt('image', new MediaReferences(['/uploads/photo.png'], [], null)), ['PIC2PIC' => null] + self::DEFAULTS);
@@ -126,7 +156,7 @@ final class MediaModelResolverTest extends TestCase
     /**
      * @param array<string, int|null> $defaults
      */
-    private function resolver(array $defaults = self::DEFAULTS, ?int $replacement = null): MediaModelResolver
+    private function resolver(array $defaults = self::DEFAULTS, ?int $replacement = null, ?GroupPolicyService $seat = null): MediaModelResolver
     {
         $config = $this->createStub(ModelConfigService::class);
         $config->method('getEffectiveUserIdForMessage')->willReturn(7);
@@ -156,7 +186,7 @@ final class MediaModelResolverTest extends TestCase
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('getRepository')->willReturn($models);
 
-        return new MediaModelResolver($config, $em, new NullLogger());
+        return new MediaModelResolver($config, $em, new NullLogger(), $seat);
     }
 
     private static function prompt(?string $mediaType, ?MediaReferences $references = null): MediaPrompt

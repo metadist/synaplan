@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Iam\Policy;
 
 use App\Entity\Model;
+use App\Repository\ModelRepository;
 use App\Service\Billing\SeatModelPolicy;
 use App\Service\ModelConfigService;
 
@@ -18,6 +19,10 @@ use App\Service\ModelConfigService;
  * the allow-list, and naming that locked default is accepted as well: the
  * same model must not run when the request omits it and answer 403 when
  * the request names it. A lock does not reach past the seat.
+ *
+ * {@see assertInPlan()} and {@see assertIdInPlan()} are the seat rule
+ * alone, for a place that stores or uses a model a request names and has
+ * no other check to make.
  */
 final readonly class ModelAllowListGuard
 {
@@ -25,6 +30,7 @@ final readonly class ModelAllowListGuard
         private GroupPolicyService $policy,
         private ModelConfigService $modelConfig,
         private ?SeatModelPolicy $seatModels = null,
+        private ?ModelRepository $models = null,
     ) {
     }
 
@@ -40,11 +46,43 @@ final readonly class ModelAllowListGuard
      */
     public function assertAllowed(int $userId, Model $model, string $requested, ?string $capability = null): void
     {
-        if (null !== $this->seatModels && !$this->seatModels->allowsAccount($userId, $model)) {
-            throw new ModelNotInPlanException($requested, $this->seatModels->availableOn($model));
-        }
+        $this->assertInPlan($userId, $model, $requested, $capability);
         if (!$this->isAllowed($userId, (int) $model->getId(), $capability)) {
             throw new ModelNotAllowedException($requested);
+        }
+    }
+
+    /**
+     * The seat rule alone. Does nothing while the rule does not act.
+     *
+     * @param string      $requested  the id the caller sent, quoted back in the error
+     * @param string|null $capability what the model is asked for, e.g. `CHAT`
+     *
+     * @throws ModelNotInPlanException when the seat of the account does not reach the model
+     */
+    public function assertInPlan(int $userId, Model $model, string $requested, ?string $capability = null): void
+    {
+        if (null !== $this->seatModels && !$this->seatModels->allowsAccount($userId, $model, $capability)) {
+            throw new ModelNotInPlanException($requested, $this->seatModels->availableOn($model, $capability));
+        }
+    }
+
+    /**
+     * {@see assertInPlan()} for the id of a row, as a save names it. The
+     * row is looked up only when the rule limits the account, and the
+     * refusal quotes the name of the model. An id that names no row passes:
+     * whether the model exists is the question of the caller.
+     *
+     * @throws ModelNotInPlanException when the seat of the account does not reach the model
+     */
+    public function assertIdInPlan(int $userId, int $modelId, ?string $capability = null): void
+    {
+        if ($modelId <= 0 || null === $this->seatModels?->limitedSeatOf($userId)) {
+            return;
+        }
+        $model = $this->models?->find($modelId);
+        if ($model instanceof Model) {
+            $this->assertInPlan($userId, $model, $model->getProviderId() ?: $model->getName(), $capability);
         }
     }
 

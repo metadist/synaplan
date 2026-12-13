@@ -16,7 +16,6 @@ use App\Repository\PromptRepository;
 use App\Repository\UserRepository;
 use App\Repository\WidgetSessionRepository;
 use App\Repository\WidgetSummaryRepository;
-use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -45,7 +44,7 @@ final readonly class WidgetSummaryService
         private ModelRepository $modelRepository,
         private UserRepository $userRepository,
         private AiFacade $aiFacade,
-        private ModelConfigService $modelConfigService,
+        private WidgetStepModel $stepModel,
         private RateLimitService $rateLimitService,
         private LoggerInterface $logger,
     ) {
@@ -57,7 +56,7 @@ final readonly class WidgetSummaryService
     private function getSummaryModelName(Widget $widget): ?string
     {
         // Text Analytics (ANALYZE → CHAT), never a hardcoded id.
-        $modelId = $this->modelConfigService->getSummaryModelConfig($widget->getOwnerId())['model_id'] ?? 0;
+        $modelId = $this->stepModel->analysisDefault($widget->getOwnerId());
 
         $customTopic = self::getSummaryTopicForWidget($widget);
         $customPrompt = $this->promptRepository->findOneBy([
@@ -67,7 +66,7 @@ final readonly class WidgetSummaryService
 
         if ($customPrompt) {
             $storedModelId = (int) $customPrompt->getShortDescription();
-            if ($storedModelId > 0) {
+            if ($storedModelId > 0 && $this->stepModel->reaches($widget->getOwnerId(), $storedModelId)) {
                 $modelId = $storedModelId;
             }
         }
@@ -78,9 +77,7 @@ final readonly class WidgetSummaryService
     }
 
     /**
-     * Resolve AI model configuration with multi-level fallback.
-     *
-     * Priority: preferredModelId → Text Analytics (ANALYZE) → owner default CHAT → global default CHAT.
+     * The model the summary runs on ({@see WidgetStepModel::resolve()}).
      *
      * @return array{provider: string, model: string, model_id: int}
      *
@@ -88,28 +85,7 @@ final readonly class WidgetSummaryService
      */
     private function resolveAiModelConfig(int $ownerId, ?int $preferredModelId = null): array
     {
-        $candidates = array_filter([
-            $preferredModelId,
-            // Text Analytics (ANALYZE → CHAT), never a hardcoded model id.
-            $this->modelConfigService->getSummaryModelConfig($ownerId)['model_id'],
-            $this->modelConfigService->getDefaultModel('CHAT', $ownerId),
-            $this->modelConfigService->getDefaultModel('CHAT', 0),
-        ]);
-
-        foreach ($candidates as $modelId) {
-            if ($modelId <= 0) {
-                continue;
-            }
-
-            $provider = $this->modelConfigService->getProviderForModel($modelId);
-            $modelName = $this->modelConfigService->getModelName($modelId);
-
-            if ($provider && $modelName) {
-                return ['provider' => $provider, 'model' => $modelName, 'model_id' => $modelId];
-            }
-        }
-
-        throw new ModelNotConfiguredException('No AI model configured for chat summary. Please configure a default CHAT model in settings.');
+        return $this->stepModel->resolve($ownerId, $preferredModelId, 'chat summary');
     }
 
     /**
@@ -602,7 +578,7 @@ PROMPT;
     {
         $promptText = null;
         // Text Analytics (ANALYZE → CHAT), never a hardcoded model id.
-        $modelId = $this->modelConfigService->getSummaryModelConfig($widget->getOwnerId())['model_id'] ?? 0;
+        $modelId = $this->stepModel->analysisDefault($widget->getOwnerId());
 
         // 1. Try custom per-widget prompt
         $customTopic = self::getSummaryTopicForWidget($widget);
@@ -613,7 +589,8 @@ PROMPT;
         if ($customPrompt) {
             $promptText = $customPrompt->getPrompt();
             $storedModelId = (int) $customPrompt->getShortDescription();
-            if ($storedModelId > 0) {
+            // A stored model the seat of the owner does not reach is not used.
+            if ($storedModelId > 0 && $this->stepModel->reaches($widget->getOwnerId(), $storedModelId)) {
                 $modelId = $storedModelId;
             }
         }

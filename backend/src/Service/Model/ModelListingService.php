@@ -59,7 +59,7 @@ final readonly class ModelListingService
                 if ($this->groupPolicyService->rowsAreRestricted($userId, $rows)) {
                     $restricted[] = $capability;
                 }
-                $filtered = $this->groupPolicyService->filterModelsByAllowList($userId, $rows);
+                $filtered = $this->groupPolicyService->filterModelsByAllowList($userId, $rows, $capability);
                 $grouped[$capability] = $this->withLockedDefaultVisible($filtered, $rows, $capability, $userId);
             }
         }

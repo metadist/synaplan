@@ -27,7 +27,11 @@ use App\Service\Config\LayeredConfigResolver;
  * {@see pick()} answers only for a chat default and only for a level the
  * seat rule names, in its classes or in its starting models. For every
  * other account it returns null and `ModelConfigService` goes on as
- * before. That service calls it through
+ * before. One chat turn asks for the default several times, so the answer
+ * is worked out once and kept with the settings it came from
+ * ({@see SeatModelRules::remembered()}): until the request ends, and for
+ * as long as the level of the account and its configured defaults stay
+ * what they were. That service calls it through
  * {@see \App\Service\Iam\Policy\GroupPolicyService::seatDefaultModel()},
  * which hands in the answer to "is this model allowed": this class must
  * not depend on the two services that need it.
@@ -69,8 +73,26 @@ final readonly class SeatDefaultModel
         if (null === $seatKey && !$limited) {
             return null;
         }
+        // The stored defaults are read once per request, so asking for them again costs nothing.
+        $stored = $this->layers->chain($userId, self::CONFIG_GROUP, self::CAPABILITY);
 
-        $configured = $this->configuredIds($userId);
+        return $this->rules->remembered(
+            implode("\x1f", [$userId, $seat, ...$stored]),
+            fn (): ?int => $this->choose($userId, $seatKey, $limited, $stored, $allowed, $serving),
+        );
+    }
+
+    /**
+     * Walks the order of the class comment and returns the first model
+     * that is allowed and can answer.
+     *
+     * @param list<string>              $stored  the configured chat defaults as they are stored
+     * @param \Closure(int, bool): bool $allowed
+     * @param \Closure(int): ?int       $serving
+     */
+    private function choose(?int $userId, ?string $seatKey, bool $limited, array $stored, \Closure $allowed, \Closure $serving): ?int
+    {
+        $configured = $this->configuredIds($stored);
         $locked = $this->layers->isLocked(self::CONFIG_GROUP, self::CAPABILITY, $userId);
         // The first configured value is the person's own, or the one value an admin locked.
         $ownOrLocked = $locked || 'user' === $this->layers->source($userId, self::CONFIG_GROUP, self::CAPABILITY);
@@ -104,12 +126,14 @@ final readonly class SeatDefaultModel
      * no model keeps its place as null, so the first entry is always the
      * first stored value.
      *
+     * @param list<string> $stored
+     *
      * @return list<int|null>
      */
-    private function configuredIds(?int $userId): array
+    private function configuredIds(array $stored): array
     {
         $ids = [];
-        foreach ($this->layers->chain($userId, self::CONFIG_GROUP, self::CAPABILITY) as $raw) {
+        foreach ($stored as $raw) {
             $raw = trim($raw);
             if (is_numeric($raw)) {
                 $ids[] = 0 !== (int) $raw ? (int) $raw : null;
@@ -122,9 +146,10 @@ final readonly class SeatDefaultModel
     }
 
     /**
-     * The id of the active chat row a catalog key names. The catalog knows
-     * its own keys. A model added at runtime is found by the key of its
-     * row, with or without the tag.
+     * The id of the active chat row a catalog key names. The key comes in
+     * its normal form ({@see SeatModelRules::normalKey()}), which is how
+     * the catalog writes its own keys. A model added at runtime is found
+     * by the key of its row, with or without the tag.
      */
     private function idOfKey(string $key): ?int
     {

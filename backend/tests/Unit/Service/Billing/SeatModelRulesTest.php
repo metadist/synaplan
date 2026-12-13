@@ -6,14 +6,16 @@ namespace App\Tests\Unit\Service\Billing;
 
 use App\Model\ModelClass;
 use App\Service\Billing\BillingSetting;
+use App\Service\Billing\SeatModelRules;
 use App\Tests\Support\SeatModelDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * What a setting of the seat rule has to be to count, beyond being
- * readable ({@see \App\Service\Billing\SeatModelRules}). A value that
+ * readable ({@see SeatModelRules}). A value that
  * breaks a rule is ignored as a whole and the
  * default in code applies. So a typo in a values file never opens every
  * model to a seat and never closes every model.
@@ -227,6 +229,102 @@ final class SeatModelRulesTest extends TestCase
         // The container does this between two requests and between two worker jobs.
         $rules->reset();
         $rules->classesOf('EDU');
+    }
+
+    public function testAValueIsReadAgainOnceItIsAFewSecondsOld(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        // One warning for each time the broken map is read: at the start, and once it is five seconds old.
+        $logger->expects(self::exactly(2))->method('warning');
+        $clock = new MockClock('2030-01-01 12:00:00');
+        $rules = $this->seatModelRules(env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => '{"EDU":[]}'], logger: $logger, clock: $clock);
+
+        // A command that watches a mailbox for hours never comes back to the container.
+        $rules->classesOf('EDU');
+        $clock->sleep(SeatModelRules::KEEP_SECONDS - 1);
+        $rules->classesOf('EDU');
+        $clock->sleep(1);
+        $rules->classesOf('EDU');
+        $rules->classesOf('CORE');
+    }
+
+    public function testAnAnswerIsKeptAsLongAsTheSettingsItCameFrom(): void
+    {
+        $clock = new MockClock('2030-01-01 12:00:00');
+        $rules = $this->seatModelRules(clock: $clock);
+        $asked = 0;
+        $compute = static function () use (&$asked): int {
+            return ++$asked;
+        };
+
+        self::assertSame(1, $rules->remembered('account 7', $compute));
+        self::assertSame(1, $rules->remembered('account 7', $compute), 'the second question costs nothing');
+        self::assertSame(2, $rules->remembered('account 8', $compute), 'another key is another answer');
+        $rules->reset();
+        self::assertSame(3, $rules->remembered('account 7', $compute), 'forgotten with the settings at the reset');
+        $clock->sleep(SeatModelRules::KEEP_SECONDS);
+        self::assertSame(4, $rules->remembered('account 7', $compute), 'and when the settings are read again');
+    }
+
+    public function testAnAnswerThatIsNoModelIsKeptToo(): void
+    {
+        $rules = $this->seatModelRules();
+        $asked = 0;
+        $none = static function () use (&$asked): ?int {
+            ++$asked;
+
+            return null;
+        };
+
+        self::assertNull($rules->remembered('account 7', $none));
+        self::assertNull($rules->remembered('account 7', $none));
+        self::assertSame(1, $asked);
+    }
+
+    public function testAPinnedSwitchThatCannotBeReadMeansOffAndIsLogged(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning');
+        $rules = $this->seatModelRules(
+            env: [BillingSetting::SEAT_MODEL_RULES->envVar() => 'maybe'],
+            stored: [BillingSetting::SEAT_MODEL_RULES->value => 'true'],
+            logger: $logger,
+        );
+
+        self::assertFalse($rules->active(), 'the stored "true" does not switch the rule on under a pin nobody can read');
+        self::assertFalse($rules->active(), 'and it is read, and logged, once');
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function keySpellings(): iterable
+    {
+        yield 'a colon inside the provider id' => ['ollama:gpt-oss:120b', 'ollama:gpt-oss-120b'];
+        yield 'the same id written with a dash' => ['ollama:gpt-oss-120b', 'ollama:gpt-oss-120b'];
+        yield 'a colon and the tag' => ['ollama:gpt-oss:120b:chat', 'ollama:gpt-oss-120b:chat'];
+        yield 'a dash and the tag' => ['Ollama:gpt-oss-120b:chat', 'ollama:gpt-oss-120b:chat'];
+        yield 'a last part that is no tag belongs to the id' => ['huggingface:moonshotai/Kimi-K2.6:deepinfra', 'huggingface:moonshotai/kimi-k2.6-deepinfra'];
+        yield 'the id of a router, with the tag' => ['HuggingFace:moonshotai/Kimi-K2.6:deepinfra:chat', 'huggingface:moonshotai/kimi-k2.6-deepinfra:chat'];
+        yield 'a vision tag' => ['openai:gpt-5.4:pic2text', 'openai:gpt-5.4:pic2text'];
+        yield 'no colon in the id' => [' Google:Gemini-3.8-Flash ', 'google:gemini-3.8-flash'];
+        yield 'an id that is a tag word stays the id' => ['test:chat', 'test:chat'];
+    }
+
+    #[DataProvider('keySpellings')]
+    public function testAKeyIsComparedInOneForm(string $written, string $normal): void
+    {
+        self::assertSame($normal, SeatModelRules::normalKey($written));
+    }
+
+    public function testAStartingModelMayBeWrittenWithTheColonOfItsProviderId(): void
+    {
+        foreach (['ollama:gpt-oss:120b', 'ollama:gpt-oss-120b', 'ollama:gpt-oss:120b:chat', 'ollama:gpt-oss-120b:chat'] as $written) {
+            $rules = $this->seatModelRules(
+                stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => (string) json_encode(['EDU' => $written])],
+                logger: $this->loggerNeverWarned(),
+            );
+
+            self::assertStringStartsWith('ollama:gpt-oss-120b', (string) $rules->defaultChatKey('EDU'), $written);
+        }
     }
 
     private function loggerWarnedOnce(): LoggerInterface

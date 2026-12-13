@@ -6,7 +6,8 @@
  * list is printed only for a plan this build has no lines for: better an
  * untranslated benefit than an empty card.
  *
- * A seat (EDU, CORE, PRO) says what it includes. Its usage a month comes
+ * A seat says what it includes. Which plan is a seat is the answer of the
+ * plans API (`seat`), so no level is listed here. Its usage a month comes
  * with the amount the plans API sends in `includedBudget`, which is read
  * from the plan row, so no amount is written here or in a locale file. Then
  * the models it reaches, in words, and API keys. "Reloads itself" is listed
@@ -38,13 +39,6 @@ interface PlanBenefit {
 }
 
 type ModelClass = NonNullable<SubscriptionPlan['modelClasses']>[number]
-
-/**
- * The seats, which list what they include instead of a fixed set of lines.
- * `satisfies` pins the codes to levels that exist: a typo would otherwise
- * compile and drop that seat back to the server list.
- */
-const SEATS: readonly string[] = ['EDU', 'CORE', 'PRO'] satisfies LevelCode[]
 
 /**
  * The line that says which models a seat reaches, by the highest class the
@@ -130,7 +124,7 @@ export function usePlanBenefits() {
   }
 
   function planBenefits(plan: SubscriptionPlan): string[] {
-    if (SEATS.includes(plan.id)) return seatBenefits(plan)
+    if (plan.seat) return seatBenefits(plan)
     const fixed = TEAM_PLAN_BENEFITS[plan.id]
     return fixed ? fixed.map((benefit) => line(benefit.key, benefit.params)) : plan.features
   }

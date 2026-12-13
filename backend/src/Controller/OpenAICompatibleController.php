@@ -266,9 +266,7 @@ class OpenAICompatibleController extends AbstractController
                     404,
                 );
             }
-            $resolvedModel = null !== $alias['chatModel']
-                ? $this->resolvedFromEntity($alias['chatModel'])
-                : $this->resolveChatModel(null, $user->getId());
+            $resolvedModel = $this->resolveChatModel(null === $alias['chatModel'] ? null : (string) $parsed->model, $user->getId(), $alias['chatModel']);
             if ('' !== $alias['instruction']) {
                 array_unshift($messages, ['role' => 'system', 'content' => $alias['instruction']]);
             }
@@ -671,12 +669,17 @@ class OpenAICompatibleController extends AbstractController
      * A configured CHAT or SORT default wins on identity; SORT matching a chat
      * row is the free-sort custom-endpoint case.
      *
+     * The chat model of a published assistant is taken as it is, once the
+     * seat of the caller reaches it.
+     *
      * @return array{provider: string, providerModelId: string, displayModel: string, model_id: int, entity: Model}|OpenAiGatewayException
      */
-    private function resolveChatModel(?string $requested, int $userId): array|OpenAiGatewayException
+    private function resolveChatModel(?string $requested, int $userId, ?Model $ofAssistant = null): array|OpenAiGatewayException
     {
         try {
-            return $this->resolvedFromEntity($this->gatewayModels->resolve('chat', 'CHAT', $requested, $userId, ['CHAT', 'SORT']));
+            return $this->resolvedFromEntity(null !== $ofAssistant
+                ? $this->gatewayModels->ofAssistant($ofAssistant, (string) $requested, $userId)
+                : $this->gatewayModels->resolve('chat', 'CHAT', $requested, $userId, ['CHAT', 'SORT']));
         } catch (OpenAiGatewayException $e) {
             return $e;
         }

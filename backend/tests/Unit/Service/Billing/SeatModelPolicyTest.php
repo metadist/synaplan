@@ -8,6 +8,7 @@ use App\Model\AccountLevel;
 use App\Model\ModelClass;
 use App\Service\Billing\BillingSetting;
 use App\Service\Iam\Policy\GroupPolicyService;
+use App\Tests\Support\CatalogTags;
 use App\Tests\Support\SeatModelDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -101,13 +102,13 @@ final class SeatModelPolicyTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function tagsWithoutAClass(): iterable
     {
-        foreach (['text2pic', 'text2vid', 'text2sound', 'sound2text', 'voice2voice', 'vectorize', 'mem', 'rerank', 'tools'] as $tag) {
+        foreach (CatalogTags::ofTheCatalogWithoutAClass() as $tag) {
             yield $tag => [$tag];
         }
     }
 
     #[DataProvider('tagsWithoutAClass')]
-    public function testAMediaSpeechOrEmbeddingRowHasNoClassAndIsNeverRefused(string $tag): void
+    public function testARowOfAnotherTagHasNoClassAndIsReachedForWhatItIs(string $tag): void
     {
         $policy = $this->seatModelPolicy(levels: [7 => 'EDU']);
         // Priced like a frontier model, and named by an override that would make it one.
@@ -116,12 +117,102 @@ final class SeatModelPolicyTest extends TestCase
             stored: [BillingSetting::MODEL_CLASS_OVERRIDES->value => '{"test:dear-'.$tag.'":"frontier"}'],
             levels: [7 => 'EDU'],
         );
+        $own = CatalogTags::ownCapability($tag);
 
         self::assertNull($policy->classOf($row));
-        self::assertTrue($policy->allows(self::accountOn('EDU'), $row));
-        self::assertTrue($policy->allowsAccount(7, $row));
+        self::assertTrue($policy->allows(self::accountOn('EDU'), $row, $own), 'asked for as '.$own);
+        self::assertTrue($policy->allowsAccount(7, $row, $own));
+        self::assertTrue($policy->allowsAccount(7, $row), 'a caller that does not say what it asks for');
         self::assertNull($withOverride->classOf($row), 'an override does not classify a tag the rule leaves alone');
-        self::assertTrue($withOverride->allowsAccount(7, $row));
+        self::assertTrue($withOverride->allowsAccount(7, $row, $own));
+    }
+
+    #[DataProvider('tagsWithoutAClass')]
+    public function testARowOfAnotherTagIsNotReachedAsAChatOrVisionModel(string $tag): void
+    {
+        $policy = $this->seatModelPolicy(levels: [7 => 'EDU', 8 => 'CORE', 9 => 'PRO']);
+        // Cheap or dear: without a class, the price says nothing.
+        foreach ([0.1, 25.0] as $priceOut) {
+            $row = self::modelRow('other-'.$tag, $priceOut, $tag);
+
+            foreach (CatalogTags::chatAndVisionCapabilities() as $capability) {
+                self::assertFalse($policy->allowsAccount(7, $row, $capability), 'EDU, as '.$capability);
+                self::assertFalse($policy->allowsAccount(7, $row, strtolower($capability)), 'in any case');
+                self::assertFalse($policy->allows(self::accountOn('CORE'), $row, $capability), 'CORE, as '.$capability);
+                self::assertTrue($policy->allowsAccount(9, $row, $capability), 'a level without a limit is not asked');
+            }
+        }
+    }
+
+    public function testARowOfAnotherTagIsReachedForEverythingWhileTheRuleDoesNotAct(): void
+    {
+        $row = self::modelRow('other-mem', 25.0, 'mem');
+        $off = $this->seatModelPolicy(stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false'], levels: [7 => 'EDU']);
+        $notBilling = $this->seatModelPolicy(billing: false, levels: [7 => 'EDU']);
+
+        foreach ([$off, $notBilling] as $policy) {
+            self::assertTrue($policy->allowsAccount(7, $row, 'CHAT'));
+            self::assertTrue($policy->allows(self::accountOn('EDU'), $row, 'CHAT'));
+        }
+    }
+
+    public function testATagOnlyAnAdminOrAnImportGivesIsPassedOverForAStepThatAsksForAChatModel(): void
+    {
+        $policy = $this->seatModelPolicy(levels: [7 => 'EDU']);
+
+        self::assertNotSame([], CatalogTags::givenByHandOnly());
+        foreach (CatalogTags::givenByHandOnly() as $tag) {
+            $row = self::modelRow('by-hand-'.$tag, 0.1, $tag);
+
+            self::assertNull($policy->classOf($row), $tag);
+            self::assertFalse($policy->allowsAccount(7, $row, CatalogTags::ownCapability($tag)), $tag.': a chat row answers that step for a seat with classes');
+        }
+    }
+
+    public function testTheRefusalOfARowOfAnotherTagNamesAPlanWithoutALimit(): void
+    {
+        $policy = $this->seatModelPolicy();
+
+        self::assertSame('PRO', $policy->availableOn(self::modelRow('other-mem', 0.1, 'mem'), 'CHAT'));
+        self::assertSame('EDU', $policy->availableOn(self::modelRow('other-mem', 0.1, 'mem'), 'MEM'));
+    }
+
+    public function testAModelWithoutARowIsRegular(): void
+    {
+        $policy = $this->seatModelPolicy(levels: [7 => 'EDU', 8 => 'CORE', 9 => 'PRO']);
+        $eduWithRegular = $this->seatModelPolicy(
+            stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":["basic","regular"]}'],
+            levels: [7 => 'EDU'],
+        );
+        $off = $this->seatModelPolicy(stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false'], levels: [7 => 'EDU']);
+
+        self::assertFalse($policy->allowsUnlisted(7), 'EDU reaches basic only');
+        self::assertTrue($policy->allowsUnlisted(8));
+        self::assertTrue($policy->allowsUnlisted(9));
+        self::assertTrue($policy->allowsUnlisted(null), 'a caller without an account');
+        self::assertTrue($eduWithRegular->allowsUnlisted(7));
+        self::assertTrue($off->allowsUnlisted(7));
+    }
+
+    public function testAnOverrideMayBeWrittenWithTheColonOfTheProviderId(): void
+    {
+        $local = self::modelRow('gpt-oss:120b', 0.0, 'chat', 'per1M', 'Ollama');
+        $routed = self::modelRow('moonshotai/Kimi-K2.6:deepinfra', 60.0, 'chat', 'per1M', 'HuggingFace');
+
+        foreach (['ollama:gpt-oss:120b', 'ollama:gpt-oss-120b', 'ollama:gpt-oss-120b:chat', 'Ollama:gpt-oss:120b:chat'] as $key) {
+            $policy = $this->seatModelPolicy(stored: [BillingSetting::MODEL_CLASS_OVERRIDES->value => (string) json_encode([$key => 'basic'])]);
+
+            self::assertSame(ModelClass::Basic, $policy->classOf($local), $key);
+            self::assertTrue($policy->allows(self::accountOn('EDU'), $local, 'CHAT'), $key);
+        }
+        foreach (['huggingface:moonshotai/Kimi-K2.6:deepinfra', 'huggingface:moonshotai/kimi-k2.6-deepinfra', 'huggingface:moonshotai/Kimi-K2.6:deepinfra:chat'] as $key) {
+            $policy = $this->seatModelPolicy(stored: [BillingSetting::MODEL_CLASS_OVERRIDES->value => (string) json_encode([$key => 'basic'])]);
+
+            self::assertSame(ModelClass::Basic, $policy->classOf($routed), $key);
+        }
+        // A key with a tag still names that tag only.
+        $visionOnly = $this->seatModelPolicy(stored: [BillingSetting::MODEL_CLASS_OVERRIDES->value => '{"ollama:gpt-oss:120b:pic2text":"basic"}']);
+        self::assertSame(ModelClass::Regular, $visionOnly->classOf($local));
     }
 
     public function testEduReachesBasicAndCoreReachesBasicAndRegular(): void

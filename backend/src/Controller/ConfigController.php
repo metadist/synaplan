@@ -320,9 +320,17 @@ final class ConfigController extends AbstractController
     #[OA\Response(response: 401, description: 'Not authenticated')]
     #[OA\Response(
         response: 403,
-        description: 'Forbidden. Two distinct cases: (1) `global: true` used without ROLE_ADMIN, (2) VECTORIZE change attempted without premium subscription.',
+        description: 'Forbidden. Three distinct cases: (1) `global: true` used without ROLE_ADMIN, (2) VECTORIZE change attempted without premium subscription, (3) a model the plan of the account does not include. Nothing is saved.',
         content: new OA\JsonContent(
             oneOf: [
+                new OA\Schema(
+                    title: 'ModelNotInPlan',
+                    description: 'Returned when a personal default names a model the plan of the account does not include',
+                    properties: [
+                        new OA\Property(property: 'error', type: 'string', example: 'The model `gpt-5.5` is not included in your plan. It is available on PRO.'),
+                        new OA\Property(property: 'code', type: 'string', example: 'model_not_in_plan'),
+                    ]
+                ),
                 new OA\Schema(
                     title: 'AdminRequired',
                     description: 'Returned when `global: true` is passed without ROLE_ADMIN',
@@ -511,6 +519,16 @@ final class ConfigController extends AbstractController
         )
     )]
     #[OA\Response(response: 401, description: 'Not authenticated')]
+    #[OA\Response(
+        response: 403,
+        description: 'A model the plan of the account does not include. Nothing is saved.',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'error', type: 'string', example: 'The model `gpt-5.5` is not included in your plan. It is available on PRO.'),
+                new OA\Property(property: 'code', type: 'string', example: 'model_not_in_plan'),
+            ]
+        )
+    )]
     public function savePlannerModel(
         Request $request,
         #[CurrentUser] ?User $user,

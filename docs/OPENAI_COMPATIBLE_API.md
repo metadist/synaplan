@@ -200,7 +200,9 @@ before the allowed-models list is asked. The message reads
 <plan>." and always holds the words "not included in your plan".
 `/v1/messages` answers `403` `permission_error` with the same sentence. A
 default an admin locked does not get around the plan, and `GET /v1/models`
-lists only what your plan includes.
+lists only what your plan includes. A `model` that names a published
+assistant (`assistant:<slug>`) runs the chat model of that assistant, so it
+answers the same `403` when your plan does not include that model.
 
 Use `GET /v1/models` to see available model IDs. Models that pass the dual
 tool-calling gate (provider implements tool calling **and** the catalog row

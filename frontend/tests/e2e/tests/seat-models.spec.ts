@@ -14,6 +14,10 @@
  * line the rule draws by default. An install that moved the line, or named a
  * model in its overrides, is not what this spec describes.
  *
+ * The seat cards are read only where the install runs billing and sells a
+ * seat: without billing the plan page sends its visitor away, so there is no
+ * card to read. Both are taken from the answers the page itself is given.
+ *
  * Deterministic and provider-free (@ci): it reads lists and opens the picker
  * and never sends a message. It creates two accounts and deletes them again.
  */
@@ -28,9 +32,6 @@ import { TIMEOUTS, getApiUrl } from '../config/config'
 
 /** Output price per million tokens from which a chat model is a frontier model. */
 const FRONTIER_FROM_USD = 20
-
-/** The seats, lowest first, as the plan page lists them. */
-const SEATS = ['EDU', 'CORE', 'PRO'] as const
 
 /** The model line of a seat card, by the highest class the seat may use. */
 const MODEL_LINES = {
@@ -51,11 +52,16 @@ const PlansSchema = z
       z
         .object({
           id: z.string(),
+          seat: z.boolean().nullish(),
           modelClasses: z.array(z.enum(['basic', 'regular', 'frontier'])).nullish(),
         })
         .passthrough()
     ),
   })
+  .passthrough()
+
+const RuntimeSchema = z
+  .object({ billing: z.object({ enabled: z.boolean().nullish() }).passthrough().nullish() })
   .passthrough()
 
 const ModelRowSchema = z
@@ -73,6 +79,13 @@ async function plansOnSale(request: APIRequestContext): Promise<Plan[]> {
   const response = await request.get(`${getApiUrl()}/api/v1/subscription/plans`)
   expect(response.ok()).toBeTruthy()
   return PlansSchema.parse(await response.json()).plans
+}
+
+/** Whether the install runs billing, as the runtime config tells the app. */
+async function billingEnabled(request: APIRequestContext): Promise<boolean> {
+  const response = await request.get(`${getApiUrl()}/api/v1/config/runtime`)
+  expect(response.ok()).toBeTruthy()
+  return RuntimeSchema.parse(await response.json()).billing?.enabled === true
 }
 
 /** The rule acts on this install when the plans answer names classes for a plan. */
@@ -178,13 +191,13 @@ test.describe('@ci Seat models', () => {
     }
   })
 
-  test('a seat card names the models it reaches only where the rule acts', async ({
-    page,
-    request,
-  }) => {
-    const seats = (await plansOnSale(request)).filter((plan) =>
-      (SEATS as readonly string[]).includes(plan.id)
+  test('a seat card names the models it reaches only where the rule acts', async ({ page }) => {
+    // Asked through the session of the page, so these are the answers the plan page is given.
+    test.skip(
+      !(await billingEnabled(page.request)),
+      'This install runs no billing, so the plan page sends its visitor away.'
     )
+    const seats = (await plansOnSale(page.request)).filter((plan) => plan.seat === true)
     test.skip(seats.length === 0, 'This install sells no seat, so the plan page has no seat card.')
 
     await page.goto('/subscription')

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Service\Message\FileAnalysis;
 
+use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
 
 /**
  * The model an analysis answers with: the model picked for Again, else the
  * task prompt's model, else the user's default for the first capability in
- * the list that has one.
+ * the list that has one. A named model that the seat of the account does
+ * not reach is not used: the default answers, as if none had been named.
  */
 final readonly class AnalysisModel
 {
@@ -21,11 +23,19 @@ final readonly class AnalysisModel
     ) {
     }
 
-    public static function choose(ModelConfigService $models, AnalysisContext $context, string ...$capabilities): self
+    /**
+     * @param GroupPolicyService|null $seat            answers whether the seat of the account reaches a named model
+     * @param string                  ...$capabilities the capabilities whose default answers, first match wins; the
+     *                                                 first is what a named model is asked for
+     */
+    public static function choose(ModelConfigService $models, ?GroupPolicyService $seat, AnalysisContext $context, string ...$capabilities): self
     {
         $effectiveUserId = $models->getEffectiveUserIdForMessage($context->message);
         $requested = $context->classification['model_id'] ?? null;
         $id = null !== $requested ? (int) $requested : $context->promptModelId();
+        if (null !== $id && null !== $seat && !$seat->seatReaches($effectiveUserId, $id, $capabilities[0] ?? null)) {
+            $id = null;
+        }
         foreach ($capabilities as $capability) {
             if (null !== $id) {
                 break;

@@ -8,6 +8,7 @@ use App\Entity\Model;
 use App\Repository\ModelRepository;
 use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\Iam\Policy\ModelNotAllowedException;
+use App\Service\Iam\Policy\ModelNotInPlanException;
 use App\Service\ModelConfigService;
 
 /**
@@ -15,7 +16,9 @@ use App\Service\ModelConfigService;
  * chat completions, embeddings and images. A named model must be an active
  * row with that tag (BPROVID is not unique across tags) that the seat of
  * the account and the group allow-list accept; an omitted model is the
- * caller's default.
+ * caller's default. The chat model a published assistant brings along is
+ * asked about as well: the seat of the caller has to reach it
+ * ({@see ofAssistant()}).
  */
 final readonly class OpenAiGatewayModels
 {
@@ -81,6 +84,26 @@ final readonly class OpenAiGatewayModels
             } catch (ModelNotAllowedException $e) {
                 throw OpenAiGatewayException::modelNotAllowed($e);
             }
+        }
+
+        return $model;
+    }
+
+    /**
+     * The chat model of a published assistant, for the caller who names
+     * the assistant as the `model`. The assistant picked the model, the
+     * caller runs it, so the seat of the caller has to reach it.
+     *
+     * @param string $alias the `assistant:<slug>` the caller sent, quoted back in the error
+     *
+     * @throws OpenAiGatewayException 403 `model_not_in_plan`
+     */
+    public function ofAssistant(Model $model, string $alias, int $userId): Model
+    {
+        try {
+            $this->allowList->assertInPlan($userId, $model, $alias, 'CHAT');
+        } catch (ModelNotInPlanException $e) {
+            throw OpenAiGatewayException::modelNotAllowed($e);
         }
 
         return $model;

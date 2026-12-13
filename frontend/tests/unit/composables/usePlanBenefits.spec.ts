@@ -45,6 +45,9 @@ const ALL_ROUNDERS = 'Adds the strong all-rounders'
 const FRONTIER = 'Adds the frontier models'
 const MODEL_LINES = [EVERYDAY, ALL_ROUNDERS, FRONTIER]
 
+/** The plans the server calls a seat, as `AccountLevel::isSeat()` answers. */
+const SEATS = ['EDU', 'CORE', 'PRO']
+
 function plan(
   id: string,
   includedBudget: number | null = null,
@@ -53,6 +56,7 @@ function plan(
   return {
     id,
     name: id,
+    seat: SEATS.includes(id),
     stripePriceId: null,
     price: 10,
     appPrice: 12.99,
@@ -121,7 +125,7 @@ describe('usePlanBenefits', () => {
   ] as const)('prints no model line when the plans answer %s', (_, modelClasses) => {
     const { planBenefits } = usePlanBenefits()
 
-    for (const seat of ['EDU', 'CORE', 'PRO']) {
+    for (const seat of SEATS) {
       const lines = planBenefits(plan(seat, 3, modelClasses ? [...modelClasses] : modelClasses))
 
       expect(lines).toEqual(['€3.00 of usage included every month', 'API keys'])
@@ -186,5 +190,18 @@ describe('usePlanBenefits', () => {
 
     expect(planBenefits(plan('STUDIO'))).toEqual(['from the server'])
     expect(planBenefits(plan('LPRO'))).toEqual(['from the server'])
+  })
+
+  it('takes "this plan is a seat" from the plans answer, not from the code of the plan', () => {
+    const { planBenefits } = usePlanBenefits()
+    const seatLines = ['€3.00 of usage included every month', EVERYDAY, 'API keys']
+
+    // A seat this build has never heard of lists what it includes.
+    expect(planBenefits({ ...plan('STUDIO', 3, ['basic']), seat: true })).toEqual(seatLines)
+    // A plan the answer does not call a seat gets no seat line, whatever its code.
+    expect(planBenefits({ ...plan('EDU', 3, ['basic']), seat: false })).toEqual(['from the server'])
+    // An older server says nothing: the list it sends is printed.
+    const older = { ...plan('EDU', 3, ['basic']), seat: undefined }
+    expect(planBenefits(older)).toEqual(['from the server'])
   })
 })
