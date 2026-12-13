@@ -274,6 +274,23 @@ final readonly class StripeEntitlement
      */
     public function apply(User $user, StripeObject $subscription, ?StripeObject $invoice): bool
     {
+        return $this->applyWith($user, $subscription, $invoice, static function (User $user, \Closure $record): void {
+            $details = $user->getPaymentDetails();
+            $details['subscription'] = $record($details['subscription'] ?? null);
+            $user->setPaymentDetails($details);
+        });
+    }
+
+    /**
+     * {@see apply()}, with the record of the subscription stored by $write.
+     * $write gets the account and a function that turns the stored record
+     * into the new one. A webhook stores only that key, as the database
+     * holds it ({@see \App\Controller\StripeWebhookController}).
+     *
+     * @param \Closure(User, \Closure(mixed): array<string, mixed>): void $write
+     */
+    public function applyWith(User $user, StripeObject $subscription, ?StripeObject $invoice, \Closure $write): bool
+    {
         $firstItem = $subscription->items->data[0] ?? null;
         $priceId = $firstItem instanceof StripeObject ? ($firstItem->price->id ?? null) : null;
         $settled = $this->isSettled($subscription, $invoice);
@@ -299,19 +316,20 @@ final readonly class StripeEntitlement
             ]);
         }
 
-        $details = $user->getPaymentDetails();
-        $previous = is_array($details['subscription'] ?? null) ? $details['subscription'] : [];
-        $sameSubscription = ($previous['stripe_subscription_id'] ?? null) === ($subscription->id ?? null);
-        $details['subscription'] = array_merge($sameSubscription ? $previous : [], [
-            'source' => BillingService::SOURCE_STRIPE,
-            'stripe_subscription_id' => $subscription->id,
-            'status' => $subscription->status ?? null,
-            'subscription_start' => $firstItem instanceof StripeObject ? ($firstItem['current_period_start'] ?? null) : null,
-            'subscription_end' => $firstItem instanceof StripeObject ? ($firstItem['current_period_end'] ?? null) : null,
-            'plan' => $level,
-            'settled' => $settled,
-        ]);
-        $user->setPaymentDetails($details);
+        $write($user, static function (mixed $previous) use ($subscription, $firstItem, $level, $settled): array {
+            $previous = is_array($previous) ? $previous : [];
+            $sameSubscription = ($previous['stripe_subscription_id'] ?? null) === ($subscription->id ?? null);
+
+            return array_merge($sameSubscription ? $previous : [], [
+                'source' => BillingService::SOURCE_STRIPE,
+                'stripe_subscription_id' => $subscription->id,
+                'status' => $subscription->status ?? null,
+                'subscription_start' => $firstItem instanceof StripeObject ? ($firstItem['current_period_start'] ?? null) : null,
+                'subscription_end' => $firstItem instanceof StripeObject ? ($firstItem['current_period_end'] ?? null) : null,
+                'plan' => $level,
+                'settled' => $settled,
+            ]);
+        });
 
         if (!$settled || !AccountLevel::isPaid($level)) {
             $this->logger->info('Stripe entitlement withheld: payment not settled', [

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
-use App\Entity\Config;
 use App\Model\ConfigEnvOverride;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\BillingSetting;
@@ -31,14 +30,9 @@ trait BillingSettingsDoubles
         $repository->method('pinned')->willReturnCallback(
             static fn (string $group, string $setting): ?string => $override->forced($group, $setting)
         );
-        $repository->method('findByOwnerGroupAndSetting')->willReturnCallback(
-            static function (int $ownerId, string $group, string $setting) use ($stored): ?Config {
-                if (0 !== $ownerId || BillingSetting::GROUP !== $group || !isset($stored[$setting])) {
-                    return null;
-                }
-
-                return (new Config())->setOwnerId(0)->setGroup($group)->setSetting($setting)->setValue($stored[$setting]);
-            }
+        // The reader asks for the rows as they are stored now, as text.
+        $repository->method('ownValues')->willReturnCallback(
+            static fn (int $ownerId, string $group): array => 0 === $ownerId && BillingSetting::GROUP === $group ? $stored : []
         );
 
         return new BillingSettings($repository, $logger ?? new NullLogger());

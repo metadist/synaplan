@@ -1124,14 +1124,14 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `CONFIG_BILLING_RELOAD_MAX_PER_PERIOD` | `3` | How many automatic reloads one account may start in one billing month. `0` means none. A reload by hand does not count. A value that cannot be read, or is below zero, gives the default of 3 |
 | `CONFIG_BILLING_RELOAD_MIN_EUR` | `10` | The smallest reload a person can choose, in whole euros. Under 1, or above `RELOAD_MAX_EUR`, counts as not set |
 | `CONFIG_BILLING_RELOAD_MAX_EUR` | `500` | The largest reload a person can choose, in whole euros. Under 1, or below `RELOAD_MIN_EUR`, counts as not set. When the two contradict each other, both defaults apply. So a maximum that cannot be read, is under 1, or is below the minimum means 500, not a stricter limit |
-| `CONFIG_BILLING_RELOAD_DEFAULT_EUR` | `{"EDU":10,"CORE":30,"PRO":50}` | The reload amount of a person who chose none: a JSON object, level code → whole euros. A level the object leaves out has no default: its accounts reload only after they stored an amount of their own. The value replaces the whole object: `{"EDU":20}` gives EDU 20 and no other level a default. A default outside the two limits is moved to the nearer limit |
+| `CONFIG_BILLING_RELOAD_DEFAULT_EUR` | `{"EDU":10,"CORE":30,"PRO":50}` | The reload amount of a person who chose none: a JSON object, level code → whole euros. A level the object leaves out has no default: its accounts reload only after they stored an amount of their own. The value replaces the whole object: `{"EDU":20}` gives EDU 20 and no other level a default; `{}` gives no level a default. A default outside the two limits is moved to the nearer limit. JSON that does not parse is skipped. A value that parses and is a list (`[]` included), or holds an amount that is no whole number of at least 1, gives the default as a whole |
 | `CONFIG_BILLING_RELOAD_TAX_BEHAVIOR` | `exclusive` | `exclusive`: tax comes on top of the reload amount. `inclusive`: tax is part of it. Any other text gives the default |
 | `CONFIG_BILLING_SEAT_MODEL_RULES` | `false` | Whether a seat reaches only its model classes. Acts only with Stripe billing on; without it nothing is limited, whatever this says. Off lifts every model rule from the next request on. Stored as `BILLING.SEAT_MODEL_RULES`. This switch fails to off: a variable that is set and is not readable as true or false switches the rule off, whatever is stored, with a warning in the log. Off is the state in which nobody is refused a model |
-| `CONFIG_BILLING_SEAT_MODEL_CLASSES` | `{"EDU":["basic"],"CORE":["basic","regular"]}` | The model classes a level may use: a JSON object, level code → list of `basic`, `regular`, `frontier`. A level the object leaves out may use every class. The value replaces the whole object: `{"EDU":["basic","regular"]}` limits EDU and no other level. JSON that does not parse is skipped and the next source applies. A value that parses and breaks a rule gives the default: a list or an empty object, a level that does not exist, `ADMIN`, a level with an empty list, a class that does not exist. So no value opens every model to a seat or closes every model by accident |
-| `CONFIG_BILLING_MODEL_CLASS_OVERRIDES` | `{"google:gemini-3.8-flash":"basic"}` | The class of single models, whatever they cost: a JSON object, catalog key (`service:providerid`, or `service:providerid:tag` for one tag) → class. A key is written the way the catalog writes it: the service, a colon, the provider id; upper and lower case are the same. The last part is read as the tag only when it is a tag of the catalog, such as `chat` or `pic2text`. A colon inside the provider id may stay or be written as a dash: `ollama:gpt-oss:120b` and `ollama:gpt-oss-120b` are the same key. `{}` means no override. JSON that does not parse is skipped. A value that parses and holds a class that does not exist, a key that is no catalog key, or a list, gives the default as a whole |
+| `CONFIG_BILLING_SEAT_MODEL_CLASSES` | `{"EDU":["basic"],"CORE":["basic","regular"]}` | The model classes a level may use: a JSON object, level code → list of `basic`, `regular`, `frontier`. A level the object leaves out may use every class. The value replaces the whole object: `{"EDU":["basic","regular"]}` limits EDU and no other level. JSON that does not parse is skipped and the next source applies. A value that parses and breaks a rule gives the default: a list (`[]` included) or an empty object, a level that does not exist, `ADMIN`, a level whose classes are not a JSON list (an object in that place does not count, whatever its keys are), a level with an empty list, a class that does not exist. So no value opens every model to a seat or closes every model by accident |
+| `CONFIG_BILLING_MODEL_CLASS_OVERRIDES` | `{"google:gemini-3.8-flash":"basic"}` | The class of single models, whatever they cost: a JSON object, catalog key (`service:providerid`, or `service:providerid:tag` for one tag) → class. A key is written the way the catalog writes it: the service, a colon, the provider id; upper and lower case are the same. The last part is read as the tag only when it is a tag of the catalog, such as `chat` or `pic2text`. A colon inside the provider id may stay or be written as a dash: `ollama:gpt-oss:120b` and `ollama:gpt-oss-120b` are the same key. `{}` means no override. JSON that does not parse is skipped. A value that parses and holds a class that does not exist, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole |
 | `CONFIG_BILLING_FRONTIER_MIN_OUT_USD` | `20` | The output price in US dollars per million tokens at or above which a chat or vision model is frontier. Text that is not a number is skipped. Zero or below gives the default. When it is not above `BASIC_MAX_OUT_USD`, both limits give their defaults |
 | `CONFIG_BILLING_BASIC_MAX_OUT_USD` | `1.0` | The output price in US dollars per million tokens at or under which a chat or vision model is basic. Text that is not a number is skipped. Zero or below gives the default. When it is not below `FRONTIER_MIN_OUT_USD`, both limits give their defaults |
-| `CONFIG_BILLING_SEAT_DEFAULT_CHAT` | `{"EDU":"groq:openai/gpt-oss-120b:chat"}` | The chat model a level starts on: a JSON object, level code → catalog key, written as in `MODEL_CLASS_OVERRIDES` (a colon inside the provider id may stay or be a dash). A level the object leaves out starts on the default of the installation; `{}` gives no level a model of its own. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, `ADMIN`, a key that is no catalog key, or a list, gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed |
+| `CONFIG_BILLING_SEAT_DEFAULT_CHAT` | `{"EDU":"groq:openai/gpt-oss-120b:chat"}` | The chat model a level starts on: a JSON object, level code → catalog key, written as in `MODEL_CLASS_OVERRIDES` (a colon inside the provider id may stay or be a dash). A level the object leaves out starts on the default of the installation; `{}` gives no level a model of its own. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, `ADMIN`, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed. So is a key that names a model that is no chat model (an embedding row, an image row, a row that only reads pictures), for every level, with a warning in the log |
 
 **How a billing setting is read.** Every setting stored in the `BILLING`
 group has a variable named `CONFIG_BILLING_<SETTING>`. The order is: the
@@ -1142,6 +1142,17 @@ source applies, so a typo never switches something on by accident. Two
 switches fail to off instead and say so in their row: `AUTO_RELOAD` and
 `SEAT_MODEL_RULES`. The Helm chart passes every variable of this table
 through its `env:` list.
+
+A setting whose value is JSON is a JSON object. `{}` is an object without
+entries, and its row says what that means. A JSON list is no object, `[]`
+included: it parses, so it is the value of its source and the next source
+is not asked, and the default in the table applies with a warning in the
+log. A list in the variable therefore gives the default and not the stored
+setting.
+
+The stored setting is read from the database at every read and not from a
+row the process loaded earlier, so a change another process stored reaches
+a worker that runs for hours.
 
 **Model classes of a seat.** Every chat and vision model has a class by its
 output price in US dollars per million tokens. At or above
@@ -1223,10 +1234,20 @@ setting changed in the database holds from the next request on, and after
 at most five seconds in a process that runs on without a request, such as
 a mail watcher.
 
+Two settings are older than this rule and read their value themselves, so
+an unreadable value is not skipped and nothing is logged. For
+`MARKUP_PERCENT`, a value that is not a number, in the variable or in the
+stored setting, gives the default in the table, not the stored value. For
+`PAY_FIRST`, a value that is not a yes or no word (`true`, `false`, `1`,
+`0`, `on`, `off`, `yes`, `no`) turns pay first off, also when the stored
+setting is on; `BILLING_PAY_FIRST` is read the same way. Check these two
+variables after you edit them.
+
 **Price slots.** Each paid level has one slot, `STRIPE_PRICE_<LEVEL>`. A
 level is offered when its slot holds a price id; a slot that is empty, or
-still holds the placeholder of an env template, sells nothing. A payment is
-mapped back to its level by the same slots, on every webhook, every renewal
+still holds the placeholder of an env template (`price_xxx`, or
+`price_<level>` with or without `_monthly`, of any level), sells nothing. A
+payment is mapped back to its level by the same slots, on every webhook, every renewal
 and every sync. The same price id in two slots is a configuration error: the
 billing module reports itself unhealthy and names both variables, and no
 plan is offered until the slots are fixed. There is no stored setting behind
@@ -1254,26 +1275,37 @@ when the slot is filled.
 their plan includes. The credit is the amount excluding tax, and it does not
 end with the billing month: a month takes from it only what its usage went
 over the budget that month included. A plan change at the turn of the month
-does not change what the ended month used. The seven `RELOAD` settings above
-are the operator's limits. A plan with an included budget of 0 has no limit
-and no reload, whatever was topped up or reloaded. These settings have no
-admin page: set them by variable or as a stored `BILLING` setting.
+does not change what the ended month used. A usage row stored after its
+month was closed is not counted by that close. The window is the time
+between stamping one usage row and storing it, at the moment a month ends,
+so at most the cost of the requests in flight then. When the close of a
+month is lost, that budget read counts no credit and logs a warning with
+the account id; the next read closes the month. The seven `RELOAD`
+settings above are the operator's limits. A plan with an included budget of
+0 has no limit and no reload, whatever was topped up or reloaded. These
+settings have no admin page: set them by variable or as a stored `BILLING`
+setting.
 
 What a person chooses (the amount, and whether the budget may reload without
 a click) is their own data. It is stored with the account through
 `PUT /api/v1/subscription/reload` and has no variable. Only the signed-in
-person can call that route; an API key is refused. Switching the automatic
-reload on is the person's consent. It counts for the Stripe subscription it
-was given under, while that subscription runs, and for the amount they
-chose: an amount above `RELOAD_MAX_EUR` is charged as the maximum, and an
-amount below a raised `RELOAD_MIN_EUR` is not charged without a click until
-the person chooses again.
+person can call that route; an API key is refused, and an administrator
+acting as the person can only switch the automatic reload off. Switching
+the automatic reload on is the person's consent. It counts for the Stripe
+subscription it was given under, while that subscription runs and its
+payment is settled and did not fail, and for the amount they chose: an amount above
+`RELOAD_MAX_EUR` is charged as the maximum, and an amount below a raised
+`RELOAD_MIN_EUR` is not charged without a click until the person chooses
+again. An account that a partner or an app store bills has no reload
+settings. A field sent with the value `null` is refused, not read as left
+out.
 
 **Reload by hand.** Where the limit dialog offers a top-up, an account on
 EDU, CORE or PRO is offered "Reload" with its reload amount. The click calls
 `POST /api/v1/subscription/reload/now`; `POST /api/v1/subscription/reload/retry`
 tries an open reload once more. Both take the signed-in person only: an API
-key is refused, and so is the mobile app. A reload is one Stripe invoice
+key is refused, and so are the mobile app and an administrator acting as the
+person (`403`, code `IMPERSONATION`). A reload is one Stripe invoice
 over the reload amount. Stripe never collects, retries or reminds for it by
 itself: the app pays it once with the card of the subscription, and a
 declined card is tried again only when the person retries. Without a saved
@@ -1335,7 +1367,8 @@ running billing month with
 `php bin/console app:billing:usage-adjust --user=ID --eur=X --reason=TEXT --operator=NAME`.
 A negative amount gives budget back. The command refuses to run without a
 reason or without the name of the person who runs it, and logs both. The
-row counts for the budget only: the admin usage totals leave it out.
+row counts for the budget only: the admin usage figures leave it out, the
+cost board with its breakdown and its list of requests included.
 
 What a plan costs, what it includes and whether it is offered are rows of
 the plan table, edited under **Admin → Subscriptions**

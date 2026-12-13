@@ -51,7 +51,8 @@ const SEATS = ['EDU', 'CORE', 'PRO']
 function plan(
   id: string,
   includedBudget: number | null = null,
-  modelClasses?: ModelClass[] | null
+  modelClasses?: ModelClass[] | null,
+  currency = 'EUR'
 ) {
   return {
     id,
@@ -60,7 +61,7 @@ function plan(
     stripePriceId: null,
     price: 10,
     appPrice: 12.99,
-    currency: 'EUR',
+    currency,
     interval: 'month',
     includedBudget,
     features: ['from the server'],
@@ -137,6 +138,26 @@ describe('usePlanBenefits', () => {
     const unknown = { ...plan('EDU', 3), modelClasses: ['premium'] as unknown as ModelClass[] }
 
     expect(planBenefits(unknown)).toEqual(['€3.00 of usage included every month', 'API keys'])
+  })
+
+  it('names the included usage in euros when the price is set in another currency', () => {
+    const { planBenefits } = usePlanBenefits()
+
+    // The usage budget is counted in euros; only the price follows `currency`.
+    expect(planBenefits(plan('CORE', 10, undefined, 'USD'))[0]).toBe(
+      '€10.00 of usage included every month'
+    )
+  })
+
+  it('promises no reload on a seat without a usage limit, even where reloads are on', async () => {
+    const { planBenefits, loadAutoReload } = usePlanBenefits()
+    await loadAutoReload()
+
+    // 0 is a seat without a usage limit, null a plan with no row yet.
+    for (const unlimited of [plan('CORE', 0), plan('PRO', null)]) {
+      expect(planBenefits(unlimited)).not.toContain('Reloads itself when the usage is used up')
+    }
+    expect(planBenefits(plan('EDU', 3))).toContain('Reloads itself when the usage is used up')
   })
 
   it('does not ask a guest for the reload settings, and shows no reload line', async () => {

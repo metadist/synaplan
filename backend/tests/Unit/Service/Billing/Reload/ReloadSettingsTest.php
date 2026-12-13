@@ -33,6 +33,9 @@ final class ReloadSettingsTest extends TestCase
 
     private const STRIPE = ['source' => 'stripe', 'stripe_subscription_id' => 'sub_test_pro', 'status' => 'active'];
 
+    /** A date before every run of this test: 2025-06-15. The payer reads the time of the machine. */
+    private const PAST = 1_750_000_000;
+
     /** A stored choice with a consent given one minute ago under the subscription in {@see self::STRIPE}. */
     private const CONSENTED = ['amount_eur' => 30, 'auto' => true, 'consent_at' => self::NOW - 60, 'consent_source' => 'plan_page', 'consent_subscription_id' => 'sub_test_pro'];
 
@@ -95,6 +98,7 @@ final class ReloadSettingsTest extends TestCase
         yield 'the Google app store' => [['source' => 'google', 'status' => 'active']];
         yield 'a partner' => [['source' => 'partner', 'status' => 'active']];
         yield 'a source this code does not know' => [['source' => 'reseller', 'stripe_subscription_id' => 'sub_test_other']];
+        yield 'a source this code does not know, over a running Stripe record' => [['source' => 'reseller', 'stripe_subscription_id' => 'sub_test_pro', 'status' => 'active']];
     }
 
     /** @param array<string, mixed> $subscription */
@@ -121,6 +125,18 @@ final class ReloadSettingsTest extends TestCase
         self::assertFalse($choice->auto);
         self::assertSame(['amount_eur' => 30, 'auto' => false], $user->getPaymentDetails()['reload'], 'the consent is gone from the record');
         self::assertSame(1, $this->saves);
+    }
+
+    public function testAConsentDoesNotCountUnderASourceThisCodeDoesNotKnow(): void
+    {
+        // The record still holds the id and the state of the Stripe subscription it replaced.
+        $user = $this->account(['subscription' => ['source' => 'reseller', 'stripe_subscription_id' => 'sub_test_pro', 'status' => 'active'], 'reload' => self::CONSENTED]);
+
+        self::assertSame(ReloadPayer::Other, ReloadPayer::of($user));
+        self::assertNull(ReloadPayer::stripeSubscriptionId($user), 'not charged through Stripe by hand');
+        self::assertNull(ReloadPayer::automaticSubscriptionId($user), 'nor without a click');
+        self::assertFalse($this->settings()->of($user)->auto);
+        self::assertNull($this->settings()->of($user)->consentAt);
     }
 
     public function testAnAccountWithNoPayerCanSwitchAutoOffToo(): void
@@ -285,6 +301,32 @@ final class ReloadSettingsTest extends TestCase
         yield 'a state this code does not know' => [['source' => 'stripe', 'stripe_subscription_id' => 'sub_test_pro', 'status' => 'resting']];
         yield 'no state at all' => [['source' => 'stripe', 'stripe_subscription_id' => 'sub_test_pro']];
         yield 'no subscription id' => [['source' => 'stripe', 'status' => 'active']];
+        yield 'cancelled for a date that has passed' => [[...self::STRIPE, 'status' => 'canceling', 'cancel_at_period_end' => true, 'cancel_at' => self::PAST]];
+        yield 'still active after the period it was to end with' => [[...self::STRIPE, 'cancel_at_period_end' => true, 'subscription_end' => self::PAST]];
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function stripeSubscriptionsThatRunPastADate(): iterable
+    {
+        yield 'a renewal date that passed' => [[...self::STRIPE, 'subscription_end' => self::PAST]];
+        yield 'a cancel that was taken back' => [[...self::STRIPE, 'cancel_at_period_end' => false, 'subscription_end' => self::PAST]];
+        yield 'a cancel that is still ahead' => [[...self::STRIPE, 'status' => 'canceling', 'cancel_at_period_end' => true, 'cancel_at' => time() + 30 * 86_400, 'subscription_end' => time() + 30 * 86_400]];
+    }
+
+    /**
+     * Only a scheduled cancel ends a subscription on a date. The end of a
+     * period without one is a renewal, and a cancel ahead has not ended it.
+     *
+     * @param array<string, mixed> $subscription
+     */
+    #[DataProvider('stripeSubscriptionsThatRunPastADate')]
+    public function testASubscriptionWithoutAScheduledEndThatHasPassedIsThePayer(array $subscription): void
+    {
+        $user = $this->account(['subscription' => $subscription, 'reload' => self::CONSENTED]);
+
+        self::assertSame(ReloadPayer::Stripe, ReloadPayer::of($user));
+        self::assertSame('sub_test_pro', ReloadPayer::automaticSubscriptionId($user));
+        self::assertTrue($this->settings()->of($user)->auto);
     }
 
     /** @param array<string, mixed> $subscription */
@@ -297,6 +339,38 @@ final class ReloadSettingsTest extends TestCase
         self::assertFalse($this->settings()->of($user)->auto, 'a consent does not count while the subscription does not run');
         $this->expectRefusal(ReloadSettingsRejected::NEEDS_SAVED_CARD, 409, fn () => $this->change()->apply($user, null, true));
         self::assertSame(40, $this->change()->apply($user, 40, null)->amountEur, 'the amount for a reload by hand can still be stored');
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function stripeSubscriptionsThatRunUnpaid(): iterable
+    {
+        yield 'its payment is not settled' => [[...self::STRIPE, 'settled' => false]];
+        yield 'its last payment failed' => [[...self::STRIPE, 'settled' => true, 'payment_failed' => true, 'payment_failed_at' => self::NOW - 3_600]];
+    }
+
+    /**
+     * A subscription that runs while its payment is not settled, or after a
+     * payment failed, allows a reload by hand and none without a click. Its
+     * consent is kept, and counts again once the payment went through.
+     *
+     * @param array<string, mixed> $subscription
+     */
+    #[DataProvider('stripeSubscriptionsThatRunUnpaid')]
+    public function testARunningSubscriptionThatIsNotPaidAllowsAReloadByHandOnly(array $subscription): void
+    {
+        $user = $this->account(['subscription' => $subscription, 'reload' => self::CONSENTED]);
+
+        self::assertSame(ReloadPayer::Stripe, ReloadPayer::of($user));
+        self::assertSame('sub_test_pro', ReloadPayer::stripeSubscriptionId($user), 'a reload by hand may use the saved card');
+        self::assertNull(ReloadPayer::automaticSubscriptionId($user), 'a reload without a click may not');
+        self::assertFalse($this->settings()->of($user)->auto);
+        self::assertNull($this->settings()->of($user)->consentAt);
+        $this->expectRefusal(ReloadSettingsRejected::NEEDS_SAVED_CARD, 409, fn () => $this->change()->apply($user, null, true));
+        self::assertSame(40, $this->change()->apply($user, 40, null)->amountEur, 'the amount for a reload by hand can still be stored');
+
+        $paid = $this->account(['subscription' => [...self::STRIPE, 'settled' => true], 'reload' => $user->getPaymentDetails()['reload']]);
+        self::assertSame('sub_test_pro', ReloadPayer::automaticSubscriptionId($paid));
+        self::assertTrue($this->settings()->of($paid)->auto, 'the consent counts again once the payment went through');
     }
 
     /** @return iterable<string, array{string}> */
@@ -381,11 +455,25 @@ final class ReloadSettingsTest extends TestCase
      */
     private function change(array $env = []): ReloadSettingsChange
     {
-        // The double does what the one statement of the repository does: it changes this key and no other.
+        // The double does what the repository does: it hands the stored value of this key to
+        // the change, stores what comes back under this key and no other, and stores nothing
+        // when the change throws. Inside the change, the other keys read as the account holds them.
         $users = $this->createStub(UserRepository::class);
-        $users->method('storePaymentDetail')->willReturnCallback(function (User $user, string $key, array $value): void {
+        $locked = null;
+        $users->method('changePaymentDetail')->willReturnCallback(function (User $user, string $key, callable $change) use (&$locked): void {
+            $locked = $user;
+            try {
+                $value = $change($user->getPaymentDetails()[$key] ?? null);
+            } finally {
+                $locked = null;
+            }
             ++$this->saves;
             $user->setPaymentDetails([...$user->getPaymentDetails(), $key => $value]);
+        });
+        $users->method('lockedPaymentDetail')->willReturnCallback(static function (int $userId, string $key) use (&$locked): mixed {
+            self::assertInstanceOf(User::class, $locked, 'a key is read under the lock of a change');
+
+            return $locked->getPaymentDetails()[$key] ?? null;
         });
 
         return new ReloadSettingsChange(

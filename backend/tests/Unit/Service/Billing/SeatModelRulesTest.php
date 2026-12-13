@@ -39,6 +39,12 @@ final class SeatModelRulesTest extends TestCase
         yield 'a class that does not exist' => ['{"EDU":["cheap"]}'];
         yield 'a class that is no text' => ['{"EDU":[1]}'];
         yield 'a class where a list belongs' => ['{"EDU":"basic"}'];
+        yield 'an object where the list of a level belongs' => ['{"EDU":{"unexpected":"frontier"}}'];
+        yield 'an object with the keys of a list where the list of a level belongs' => ['{"EDU":{"0":"frontier"}}'];
+        yield 'an object beside a level that is right' => ['{"CORE":["basic"],"EDU":{"0":"basic","1":"regular","2":"frontier"}}'];
+        yield 'an empty object where the list of a level belongs' => ['{"EDU":{}}'];
+        yield 'a list with a class and something that is no text' => ['{"EDU":["basic",2]}'];
+        yield 'a list with a class and a list' => ['{"EDU":["basic",["frontier"]]}'];
         yield 'a list where an object belongs' => ['["basic"]'];
         yield 'a list of objects' => ['[{"EDU":["basic","regular","frontier"]}]'];
         yield 'an empty object, which would open every model' => ['{}'];
@@ -54,6 +60,19 @@ final class SeatModelRulesTest extends TestCase
         );
 
         self::assertSame([ModelClass::Basic], $rules->classesOf('EDU'), 'not every model is open, and not every model is closed');
+        self::assertSame([ModelClass::Basic, ModelClass::Regular], $rules->classesOf('CORE'));
+        self::assertNull($rules->classesOf('PRO'));
+    }
+
+    #[DataProvider('classMapsThatDoNotCount')]
+    public function testAStoredClassMapThatBreaksARuleGivesTheDefaultMapToo(string $raw): void
+    {
+        $rules = $this->seatModelRules(
+            stored: [BillingSetting::SEAT_MODEL_CLASSES->value => $raw],
+            logger: $this->loggerWarnedOnce(),
+        );
+
+        self::assertSame([ModelClass::Basic], $rules->classesOf('EDU'), 'EDU does not reach the frontier models by a value that is no list of classes');
         self::assertSame([ModelClass::Basic, ModelClass::Regular], $rules->classesOf('CORE'));
         self::assertNull($rules->classesOf('PRO'));
     }
@@ -97,6 +116,8 @@ final class SeatModelRulesTest extends TestCase
         yield 'a class that is no text' => ['{"test:some-model":["basic"]}'];
         yield 'a key that is no catalog key' => ['{"some-model":"basic"}'];
         yield 'a list where an object belongs' => ['["basic"]'];
+        yield 'an empty list, which is no empty map' => ['[]'];
+        yield 'a class that is an object' => ['{"test:some-model":{"class":"basic"}}'];
     }
 
     #[DataProvider('overrideMapsThatDoNotCount')]
@@ -112,11 +133,46 @@ final class SeatModelRulesTest extends TestCase
         self::assertNull($rules->overrideFor('test:one'), 'the readable half of a broken map is not used either');
     }
 
+    #[DataProvider('overrideMapsThatDoNotCount')]
+    public function testAStoredOverrideMapThatBreaksARuleGivesTheDefaultMapToo(string $raw): void
+    {
+        $rules = $this->seatModelRules(
+            stored: [BillingSetting::MODEL_CLASS_OVERRIDES->value => $raw],
+            logger: $this->loggerWarnedOnce(),
+        );
+
+        self::assertSame(ModelClass::Basic, $rules->overrideFor('google:gemini-3.8-flash'), 'the starter override of the default map');
+        self::assertNull($rules->overrideFor('test:some-model'));
+    }
+
     public function testAnEmptyOverrideMapMeansNoOverride(): void
     {
-        $rules = $this->seatModelRules(stored: [BillingSetting::MODEL_CLASS_OVERRIDES->value => '{}'], logger: $this->loggerNeverWarned());
+        $stored = $this->seatModelRules(stored: [BillingSetting::MODEL_CLASS_OVERRIDES->value => '{}'], logger: $this->loggerNeverWarned());
+        $pinned = $this->seatModelRules(env: [BillingSetting::MODEL_CLASS_OVERRIDES->envVar() => ' {} '], logger: $this->loggerNeverWarned());
 
-        self::assertNull($rules->overrideFor('google:gemini-3.8-flash:chat', 'google:gemini-3.8-flash'));
+        self::assertNull($stored->overrideFor('google:gemini-3.8-flash:chat', 'google:gemini-3.8-flash'));
+        self::assertNull($pinned->overrideFor('google:gemini-3.8-flash:chat', 'google:gemini-3.8-flash'), 'an empty object is a map without entries, from the variable too');
+    }
+
+    public function testAListInTheVariableIsItsValueAndTheStoredMapIsNotAsked(): void
+    {
+        $rules = $this->seatModelRules(
+            env: [
+                BillingSetting::MODEL_CLASS_OVERRIDES->envVar() => '[]',
+                BillingSetting::SEAT_DEFAULT_CHAT->envVar() => '[]',
+                BillingSetting::SEAT_MODEL_CLASSES->envVar() => '[]',
+            ],
+            stored: [
+                BillingSetting::MODEL_CLASS_OVERRIDES->value => '{"test:one":"frontier"}',
+                BillingSetting::SEAT_DEFAULT_CHAT->value => '{"EDU":"test:other:chat"}',
+                BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":["basic","regular","frontier"]}',
+            ],
+        );
+
+        self::assertNull($rules->overrideFor('test:one'), 'a list is readable JSON, so it is the value; it is no map, so the default applies');
+        self::assertSame(ModelClass::Basic, $rules->overrideFor('google:gemini-3.8-flash'));
+        self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultChatKey('EDU'));
+        self::assertSame([ModelClass::Basic], $rules->classesOf('EDU'));
     }
 
     public function testTheFirstKeyWithAnOverrideWins(): void
@@ -183,6 +239,8 @@ final class SeatModelRulesTest extends TestCase
         yield 'an empty key' => ['{"EDU":""}'];
         yield 'a key that is no text' => ['{"EDU":["test:some-model:chat"]}'];
         yield 'a list where an object belongs' => ['["test:some-model:chat"]'];
+        yield 'an empty list, which is no empty map' => ['[]'];
+        yield 'a key that is an object' => ['{"EDU":{"chat":"test:some-model:chat"}}'];
     }
 
     #[DataProvider('startingModelsThatDoNotCount')]
@@ -198,15 +256,29 @@ final class SeatModelRulesTest extends TestCase
         self::assertNull($rules->defaultChatKey('ADMIN'), 'no value gives an administrator a starting model of the seat rule');
     }
 
+    #[DataProvider('startingModelsThatDoNotCount')]
+    public function testAStoredMapOfStartingModelsThatBreaksARuleGivesTheDefaultMapToo(string $raw): void
+    {
+        $rules = $this->seatModelRules(
+            stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => $raw],
+            logger: $this->loggerWarnedOnce(),
+        );
+
+        self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultChatKey('EDU'));
+        self::assertNull($rules->defaultChatKey('CORE'));
+    }
+
     public function testAMapOfStartingModelsNamesAnyLevelAnAccountCanBeGivenAndAnEmptyMapNamesNone(): void
     {
         $named = $this->seatModelRules(stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"core":" Test:Some-Model:chat ","NEW":"test:other:chat"}']);
         $none = $this->seatModelRules(stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => '{}'], logger: $this->loggerNeverWarned());
+        $nonePinned = $this->seatModelRules(env: [BillingSetting::SEAT_DEFAULT_CHAT->envVar() => '{}'], logger: $this->loggerNeverWarned());
 
         self::assertSame('test:some-model:chat', $named->defaultChatKey('CORE'));
         self::assertSame('test:other:chat', $named->defaultChatKey('new'), 'NEW can be named, as in the class map');
         self::assertNull($named->defaultChatKey('EDU'), 'the map is the whole map');
         self::assertNull($none->defaultChatKey('EDU'));
+        self::assertNull($nonePinned->defaultChatKey('EDU'), 'an empty object is a map without entries, from the variable too');
     }
 
     public function testTheRuleActsOnlyWithStripeBillingAndTheSwitchOn(): void

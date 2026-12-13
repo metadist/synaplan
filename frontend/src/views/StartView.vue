@@ -106,6 +106,8 @@ const listKnown = ref(false)
 /** True once the request is over, with or without a list. */
 const settled = ref(false)
 
+// Name and price follow the plan in the address, which changes while the page
+// stays open when a link of the list below is followed.
 const chosen = computed(() => offered.value.find((entry) => entry.id === plan.value))
 // A code a checkout may buy gets the form at once, and keeps it when the list
 // does not come: the server decides at the payment step. The list takes the
@@ -131,6 +133,7 @@ if (getConfigSync().auth?.payFirst !== true) {
   void router.replace('/register')
 }
 
+// The plan list is asked for once, when the page opens, whatever the address names.
 subscriptionApi
   .getPlans()
   .then((catalogue) => {

@@ -266,7 +266,10 @@ actually charged); the server price is the fallback and the web's only source.
 The same answer carries `includedBudget`: the usage a plan includes each billing month,
 read from the cost budget of its row (0 is "no limit", null is "no row yet"). The cards of
 the seats EDU, CORE and PRO show it as their included usage, so an operator who changes
-a budget changes the card with it. No amount is written into a locale file.
+a budget changes the card with it. No amount is written into a locale file. The budget is
+counted in euros, so the card shows it in euros even when the price is set in another
+currency. A card says that the seat reloads itself only when the install reloads
+automatically and the budget is above 0: a seat without a limit has nothing to reload.
 
 Creating the actual store products, sandbox testers, the real prices and the validation
 credentials is account-bound and is tracked in `synaplan-apps/docs/LAUNCH_CHECKLIST.md`.

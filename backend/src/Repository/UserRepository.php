@@ -388,6 +388,25 @@ class UserRepository extends ServiceEntityRepository
     }
 
     /**
+     * Changes one key of the account's BPAYMENTDETAILS from its value as the
+     * database holds it now, not from the copy $user was loaded with. In one
+     * transaction the row is locked, the key is read and handed to $change,
+     * and what $change returns is stored ({@see storePaymentDetail()}). A
+     * second request that changes the key waits for the first and then reads
+     * its result, so neither undoes the other. When $change throws, nothing
+     * is stored.
+     *
+     * @param string                                $key    a top-level key, lower-case letters, digits and underscores
+     * @param callable(mixed): array<string, mixed> $change gets the stored value ({@see lockedPaymentDetail()}) and returns the new one
+     */
+    public function changePaymentDetail(User $user, string $key, callable $change): void
+    {
+        $this->getEntityManager()->getConnection()->transactional(function () use ($user, $key, $change): void {
+            $this->storePaymentDetail($user, $key, $change($this->lockedPaymentDetail((int) $user->getId(), $key)));
+        });
+    }
+
+    /**
      * One key of the account's BPAYMENTDETAILS as the database holds it now,
      * with the row locked until the transaction around this call ends. Null
      * when the key is not stored. A write of the whole column that follows

@@ -10,7 +10,10 @@ use App\Service\Billing\BillingSetting;
 use App\Service\Billing\SeatDefaultModel;
 use App\Service\Config\LayeredConfigResolver;
 use App\Tests\Support\SeatModelDoubles;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * The chat model a seat starts on: the person's choice if the seat reaches
@@ -38,6 +41,18 @@ final class SeatDefaultModelTest extends TestCase
     private const FREE = 40;
     private const UNPRICED = 41;
     private const HIDDEN_BASIC = 42;
+    private const EMBEDDING = 60;
+    private const PICTURE_READER = 61;
+    private const IMAGE = 62;
+
+    /** The catalog keys the catalog of this test knows, and the row each names. */
+    private const CATALOG = [
+        'groq:openai/gpt-oss-120b:chat' => self::SEAT_DEFAULT,
+        'test:embed-one:vectorize' => self::EMBEDDING,
+        'test:embed-one' => self::EMBEDDING,
+        'test:reader-one:pic2text' => self::PICTURE_READER,
+        'test:image-one:text2pic' => self::IMAGE,
+    ];
 
     /** @var array<int, Model> */
     private array $rows = [];
@@ -55,6 +70,10 @@ final class SeatDefaultModelTest extends TestCase
             self::UNPRICED => self::modelRow('unpriced-one', 0.1)->setJson(['meta' => ['import' => ['priceKnown' => false]]]),
             // Cheaper than every other basic row, but not a row a person can pick.
             self::HIDDEN_BASIC => self::modelRow('hidden-basic', 0.05)->setSelectable(0),
+            // Rows of the catalog that are no chat rows.
+            self::EMBEDDING => self::modelRow('embed-one', 0.02, 'vectorize'),
+            self::PICTURE_READER => self::modelRow('reader-one', 0.3, 'pic2text'),
+            self::IMAGE => self::modelRow('image-one', 0.04, 'text2pic'),
         ];
         foreach ($this->rows as $id => $row) {
             (new \ReflectionProperty(Model::class, 'id'))->setValue($row, $id);
@@ -209,9 +228,9 @@ final class SeatDefaultModelTest extends TestCase
             return $source;
         });
         $models = $this->createMock(ModelRepository::class);
-        // The catalog is asked for the model of the seat once per answer: four answers below.
-        $models->expects(self::exactly(4))->method('findIdByCatalogKey')->willReturn(null);
-        $models->method('findActiveByTag')->willReturn(array_values($this->rows));
+        // The catalog is asked for the model of the level once per request, whoever asks: once, and once after the reset.
+        $models->expects(self::exactly(2))->method('findIdByCatalogKey')->willReturn(null);
+        $models->method('findActiveByTag')->willReturn($this->chatRows());
         $rows = $this->rows;
         $asked = 0;
         $allowed = static function (int $id) use ($rows, $policy, &$asked): bool {
@@ -220,7 +239,7 @@ final class SeatDefaultModelTest extends TestCase
             return $policy->allowsAccount(self::ACCOUNT, $rows[$id]);
         };
         $serving = static fn (int $id): int => $id;
-        $default = new SeatDefaultModel($policy, $rules, $models, $layers);
+        $default = new SeatDefaultModel($policy, $rules, $models, $layers, new NullLogger());
 
         // One chat turn asks for the default many times.
         for ($i = 0; $i < 5; ++$i) {
@@ -245,6 +264,65 @@ final class SeatDefaultModelTest extends TestCase
         $before = $asked;
         $default->pick(self::ACCOUNT, 'CHAT', $allowed, $serving);
         self::assertGreaterThan($before, $asked);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function keysThatNameNoChatRow(): iterable
+    {
+        foreach (['PRO', 'EDU', 'CORE'] as $level) {
+            yield $level.', an embedding row' => [$level, 'test:embed-one:vectorize'];
+            yield $level.', an embedding row named without its tag' => [$level, 'test:embed-one'];
+            yield $level.', a row that only reads pictures' => [$level, 'test:reader-one:pic2text'];
+            yield $level.', an image row' => [$level, 'test:image-one:text2pic'];
+        }
+    }
+
+    #[DataProvider('keysThatNameNoChatRow')]
+    public function testAKeyThatNamesNoChatRowIsNotTheChatModelOfAnyLevel(string $level, string $key): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(
+            self::stringContains('is no chat model'),
+            self::callback(static fn (array $context): bool => $level === $context['level'] && self::CATALOG[$key] === $context['model_id'] && !in_array($key, $context, true)),
+        );
+        $stored = [BillingSetting::SEAT_DEFAULT_CHAT->value => (string) json_encode([$level => $key])];
+
+        // The default of the installation is a chat row every level reaches; a row without a class would pass the seat.
+        $picked = $this->pick($level, configured: [(string) self::BASIC_DEAR], stored: $stored, logger: $logger);
+
+        self::assertNotSame(self::CATALOG[$key], $picked, 'a row that cannot answer a chat is not the chat default');
+        self::assertSame(self::BASIC_DEAR, $picked, 'the order goes on as if the level had no model of its own');
+    }
+
+    public function testAKeyThatNamesAChatRowIsStillTheChatModelOfItsLevel(): void
+    {
+        foreach (['PRO', 'EDU', 'CORE'] as $level) {
+            $stored = [BillingSetting::SEAT_DEFAULT_CHAT->value => (string) json_encode([$level => 'groq:openai/gpt-oss-120b:chat'])];
+
+            self::assertSame(self::SEAT_DEFAULT, $this->pick($level, configured: [(string) self::BASIC_DEAR], stored: $stored, logger: $this->loggerNeverWarned()), $level);
+        }
+    }
+
+    public function testAKeyThatNamesNoChatRowIsLoggedOncePerRequestWhoeverAsks(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        // Once for the request, and once more after the container reset the rules.
+        $logger->expects(self::exactly(2))->method('warning');
+        $rules = $this->seatModelRules(stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"PRO":"test:embed-one:vectorize"}']);
+        $policy = $this->seatModelPolicy(levels: [self::ACCOUNT => 'PRO', 8 => 'PRO'], rules: $rules);
+        $layers = $this->createStub(LayeredConfigResolver::class);
+        $layers->method('chain')->willReturn([(string) self::BASIC_DEAR]);
+        $layers->method('source')->willReturn('admin');
+        $default = new SeatDefaultModel($policy, $rules, $this->catalog(), $layers, $logger);
+        $allowed = static fn (): bool => true;
+        $serving = static fn (int $id): int => $id;
+
+        // The same account asks twice in one request, then another account of the level asks.
+        foreach ([self::ACCOUNT, self::ACCOUNT, 8] as $account) {
+            self::assertSame(self::BASIC_DEAR, $default->pick($account, 'CHAT', $allowed, $serving));
+        }
+        $rules->reset();
+        self::assertSame(self::BASIC_DEAR, $default->pick(8, 'CHAT', $allowed, $serving));
     }
 
     public function testTheStartingModelIsFoundByEitherSpellingOfAProviderIdWithAColon(): void
@@ -286,6 +364,7 @@ final class SeatDefaultModelTest extends TestCase
         bool $billing = true,
         string $capability = 'CHAT',
         ?int $userId = self::ACCOUNT,
+        ?LoggerInterface $logger = null,
     ): ?int {
         $rules = $this->seatModelRules(stored: $stored, billing: $billing);
         $policy = $this->seatModelPolicy(levels: [self::ACCOUNT => $level], rules: $rules);
@@ -295,12 +374,7 @@ final class SeatDefaultModelTest extends TestCase
         $layers->method('source')->willReturn($source);
         $layers->method('isLocked')->willReturn($locked);
 
-        $models = $this->createStub(ModelRepository::class);
-        // The catalog knows the model of the EDU seat; the other rows were added at runtime.
-        $models->method('findIdByCatalogKey')->willReturnCallback(
-            static fn (string $key): ?int => 'groq:openai/gpt-oss-120b:chat' === $key ? self::SEAT_DEFAULT : null
-        );
-        $models->method('findActiveByTag')->willReturn(array_values($this->rows));
+        $models = $this->catalog();
 
         $rows = $this->rows;
         // As GroupPolicyService answers: the seat always, the allow-list unless an admin locked the default.
@@ -313,6 +387,36 @@ final class SeatDefaultModelTest extends TestCase
             return in_array($id, $unusable, true) ? null : $id;
         };
 
-        return (new SeatDefaultModel($policy, $rules, $models, $layers))->pick($userId, $capability, $allowed, $serving);
+        return (new SeatDefaultModel($policy, $rules, $models, $layers, $logger ?? new NullLogger()))->pick($userId, $capability, $allowed, $serving);
+    }
+
+    /**
+     * The catalog as the repository answers for it: the keys of
+     * {@see CATALOG} name their rows, and every other row was added at
+     * runtime and is found among the chat rows.
+     */
+    private function catalog(): ModelRepository
+    {
+        $rows = $this->rows;
+        $models = $this->createStub(ModelRepository::class);
+        $models->method('findIdByCatalogKey')->willReturnCallback(static fn (string $key): ?int => self::CATALOG[$key] ?? null);
+        $models->method('find')->willReturnCallback(static fn (mixed $id): ?Model => $rows[$id] ?? null);
+        $models->method('findActiveByTag')->willReturn($this->chatRows());
+
+        return $models;
+    }
+
+    /** @return list<Model> the rows tagged chat, as the repository lists them for that tag */
+    private function chatRows(): array
+    {
+        return array_values(array_filter($this->rows, static fn (Model $row): bool => 'chat' === $row->getTag()));
+    }
+
+    private function loggerNeverWarned(): LoggerInterface
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('warning');
+
+        return $logger;
     }
 }

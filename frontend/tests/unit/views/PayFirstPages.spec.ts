@@ -123,6 +123,27 @@ describe('Start page', () => {
     expect(page.text()).toContain('50 EUR / month')
   })
 
+  it('names and prices the plan in the address when only the address changes', async () => {
+    getPlans.mockResolvedValue({
+      plans: [
+        { ...listed('EDU', 10), name: 'EDU seat' },
+        { ...listed('CORE', 30), name: 'CORE seat' },
+      ],
+    })
+    current.route.query = { plan: 'EDU' }
+    const page = mountStart()
+    await flushPromises()
+    expect(page.get('h1').text()).toBe('Start with EDU seat')
+
+    current.route.query = { plan: 'CORE' }
+    await flushPromises()
+
+    expect(page.get('h1').text()).toBe('Start with CORE seat')
+    expect(page.text()).toContain('30 EUR / month')
+    expect(page.text()).not.toContain('10 EUR')
+    expect(getPlans).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the code as the name when the plan list does not come', async () => {
     getPlans.mockRejectedValue(new Error('offline'))
     const page = mountStart()

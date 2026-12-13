@@ -52,7 +52,9 @@ message suggests only Anthropic chat models your list allows. On an
 installation that limits its seats to model classes, a model your plan does
 not include answers `403` `permission_error` too, with the message
 "The model `<id>` is not included in your plan. It is available on
-<plan>." (see [Model Resolution](./OPENAI_COMPATIBLE_API.md)).
+<plan>." (see [Model Resolution](./OPENAI_COMPATIBLE_API.md)). This
+holds when the call runs on your own provider key too: the plan decides
+which models an account reaches, whichever key pays the provider.
 
 ## Feature flags (`BCONFIG` group `MESSAGES_GATEWAY`)
 

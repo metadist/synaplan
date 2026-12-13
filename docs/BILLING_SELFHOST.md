@@ -117,13 +117,17 @@ customer.subscription.paused
 customer.subscription.resumed
 invoice.payment_succeeded
 invoice.payment_failed
+invoice.paid
 invoice.payment_action_required
 invoice.voided
 ```
 
-The last two belong to the reload invoice: they tell the app that a person
-has to confirm a payment, or that an invoice was voided in the Dashboard.
-An endpoint without them still credits a paid reload.
+The last three belong to the reload invoice. `invoice.paid` reports a
+reload invoice that was marked as paid without a payment through Stripe
+(in the Dashboard, for money that arrived another way). This event
+credits such a reload; for one the app had already given up, nothing else
+does. The other two tell the app that a person has to confirm a payment,
+or that an invoice was voided in the Dashboard.
 
 Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
 
@@ -252,7 +256,7 @@ means. If your installation has paying users, read this before you update.
   EDU, CORE or PRO is used up, the dialog offers "Reload" with the account's
   reload amount where it offered the top-up. The click creates one Stripe
   invoice and pays it with the card of the subscription
-  (`docs/CONFIGURATION.md`, "Reload by hand"). Add
+  (`docs/CONFIGURATION.md`, "Reload by hand"). Add `invoice.paid`,
   `invoice.payment_action_required` and `invoice.voided` to your webhook
   endpoint. Every other level keeps the top-up.
 - **An integration that creates accounts with the level `PRO`** creates them
