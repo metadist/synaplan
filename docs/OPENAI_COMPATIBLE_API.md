@@ -198,7 +198,8 @@ vision model your plan does not include answers `403` `model_not_in_plan`
 before the allowed-models list is asked. The message reads
 "The model `<id>` is not included in your plan. It is available on
 <plan>." and always holds the words "not included in your plan".
-`/v1/messages` answers `403` `permission_error` with the same sentence. A
+`/v1/messages` answers `403` `permission_error` with the same sentence. The
+plan decides this whichever key pays the provider, your own key included. A
 default an admin locked does not get around the plan, and `GET /v1/models`
 lists only what your plan includes. A `model` that names a published
 assistant (`assistant:<slug>`) runs the chat model of that assistant, so it
