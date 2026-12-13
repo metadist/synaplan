@@ -14,8 +14,9 @@ use App\Entity\User;
  * plainly nobody counts as {@see self::Other} and is refused.
  *
  * Stripe is the payer only while its subscription runs. One that has ended,
- * or whose last invoice is not paid, leaves the account with no payer: it
- * can still reload by hand, and nothing is charged without a click.
+ * also one cancelled for a date that has passed while the record still says
+ * it runs, or whose last invoice is not paid, leaves the account with no
+ * payer: it can still reload by hand, and nothing is charged without a click.
  *
  * Two answers say which reload a Stripe account may have. A reload by hand
  * needs a running subscription ({@see self::stripeSubscriptionId()}). A
@@ -78,7 +79,7 @@ enum ReloadPayer: string
         }
 
         $id = $subscription['stripe_subscription_id'] ?? null;
-        $running = in_array($subscription['status'] ?? null, self::RUNNING, true);
+        $running = in_array($subscription['status'] ?? null, self::RUNNING, true) && !self::pastItsScheduledEnd($subscription);
 
         return $running && is_string($id) && '' !== $id ? $id : null;
     }
@@ -98,6 +99,26 @@ enum ReloadPayer: string
         $failed = !in_array($subscription['payment_failed'] ?? null, [null, false], true);
 
         return $settled && !$failed ? self::stripeSubscriptionId($user) : null;
+    }
+
+    /**
+     * Whether $subscription was cancelled for a date that has passed. Until
+     * the webhook of its end arrives, the record still says `active` or
+     * `canceling`. The date is `cancel_at`, or the end of the paid period
+     * (`subscription_end`) when the subscription is to end with it. A record
+     * without a scheduled cancel has no such date: the end of its period is
+     * a renewal.
+     *
+     * @param array<string, mixed> $subscription
+     */
+    private static function pastItsScheduledEnd(array $subscription): bool
+    {
+        $end = $subscription['cancel_at'] ?? null;
+        if (!is_numeric($end) && true === ($subscription['cancel_at_period_end'] ?? false)) {
+            $end = $subscription['subscription_end'] ?? null;
+        }
+
+        return is_numeric($end) && (int) $end > 0 && (int) $end <= time();
     }
 
     /**

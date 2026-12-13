@@ -29,6 +29,9 @@ use Symfony\Component\Routing\Attribute\Route;
  * - Rate limiting (prevents DoS)
  * - A paid tier is granted only once the payment has settled
  *   ({@see StripeEntitlement}); `active` alone is not enough.
+ * - A handler writes only the keys of paymentDetails it changes, one
+ *   statement each, so a reload choice the person changed while the
+ *   webhook ran stays as they left it.
  */
 #[Route('/api/v1/stripe')]
 #[OA\Tag(name: 'Stripe')]
@@ -37,6 +40,9 @@ class StripeWebhookController extends AbstractController
     private const RATE_LIMIT_WINDOW = 60; // 1 minute
     private const RATE_LIMIT_MAX = 100; // max 100 webhooks per minute
     private const IDEMPOTENCY_TTL = 86400; // 24 hours
+
+    /** The key of BPAYMENTDETAILS that holds the subscription; a webhook writes no other key of it but the Stripe ids. */
+    private const SUBSCRIPTION_KEY = 'subscription';
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -257,13 +263,12 @@ class StripeWebhookController extends AbstractController
             return false;
         }
 
-        // Update user's Stripe customer ID in paymentDetails JSON
-        $paymentDetails = $user->getPaymentDetails();
-        $paymentDetails['stripe_customer_id'] = $session->customer;
-        $paymentDetails['stripe_session_id'] = $session->id;
-        $user->setPaymentDetails($paymentDetails);
-
-        $this->em->flush();
+        // Store the Stripe customer and the session, each as its own key of
+        // paymentDetails: the other keys stay as the database holds them.
+        if (is_string($session->customer ?? null) && '' !== $session->customer) {
+            $this->userRepository->storePaymentDetail($user, 'stripe_customer_id', $session->customer);
+        }
+        $this->userRepository->storePaymentDetail($user, 'stripe_session_id', (string) $session->id);
 
         return true;
     }
@@ -286,7 +291,7 @@ class StripeWebhookController extends AbstractController
         // Record the subscription; the tier follows only once the first
         // invoice is paid. A card settles within this same event, a SEPA
         // mandate does not — its grant arrives with invoice.payment_succeeded.
-        $settled = $this->entitlement->apply($user, $subscription, $this->entitlement->latestInvoice($subscription));
+        $settled = $this->applyToStored($user, $subscription, $this->entitlement->latestInvoice($subscription));
 
         $this->em->flush();
 
@@ -359,34 +364,32 @@ class StripeWebhookController extends AbstractController
         // Plan, period and tier. The tier only moves when the invoice behind
         // this update is paid — a plan change on a mandate that never settled
         // stays at the current level.
-        $this->entitlement->apply($user, $subscription, $this->entitlement->latestInvoice($subscription));
-        $paymentDetails = $user->getPaymentDetails();
+        $this->applyToStored($user, $subscription, $this->entitlement->latestInvoice($subscription), static function (array $recorded) use ($subscription): array {
+            // Clear payment_failed when Stripe's smart-retry resolves the
+            // past_due invoice via subscription.updated rather than via the
+            // invoice.payment_succeeded path (issue #856 recovery criterion).
+            // Both `active` and `trialing` count as a healthy subscription.
+            if (in_array($subscription->status, ['active', 'trialing'], true)) {
+                unset($recorded['payment_failed'], $recorded['payment_failed_at']);
+            }
 
-        // Clear payment_failed when Stripe's smart-retry resolves the
-        // past_due invoice via subscription.updated rather than via the
-        // invoice.payment_succeeded path (issue #856 recovery criterion).
-        // Both `active` and `trialing` count as a healthy subscription.
-        if (in_array($subscription->status, ['active', 'trialing'], true)) {
-            unset(
-                $paymentDetails['subscription']['payment_failed'],
-                $paymentDetails['subscription']['payment_failed_at']
-            );
-        }
+            // Track cancellation at period end (user canceled but still has access until period ends)
+            $recorded['cancel_at_period_end'] = $subscription->cancel_at_period_end ?? false;
+            if ($subscription->cancel_at_period_end) {
+                $recorded['cancel_at'] = $subscription->cancel_at;
+            } else {
+                // Remove cancellation info if subscription was reactivated
+                unset($recorded['cancel_at']);
+            }
 
-        // Track cancellation at period end (user canceled but still has access until period ends)
-        $paymentDetails['subscription']['cancel_at_period_end'] = $subscription->cancel_at_period_end ?? false;
+            return $recorded;
+        });
         if ($subscription->cancel_at_period_end) {
-            $paymentDetails['subscription']['cancel_at'] = $subscription->cancel_at;
             $this->logger->info('User subscription scheduled for cancellation', [
                 'user_id' => $user->getId(),
                 'cancel_at' => $subscription->cancel_at,
             ]);
-        } else {
-            // Remove cancellation info if subscription was reactivated
-            unset($paymentDetails['subscription']['cancel_at']);
         }
-
-        $user->setPaymentDetails($paymentDetails);
         $this->em->flush();
 
         return true;
@@ -407,12 +410,7 @@ class StripeWebhookController extends AbstractController
         if ($currentSubscriptionId === $subscription->id) {
             // Take back only the Stripe grant. A higher grant stays.
             $this->entitlement->revokeStripe($user);
-
-            $paymentDetails['subscription']['status'] = 'canceled';
-            $paymentDetails['subscription']['canceled_at'] = time();
-            $user->setPaymentDetails($paymentDetails);
-
-            $this->em->flush();
+            $this->changeStoredSubscription($user, static fn (array $recorded): array => [...$recorded, 'status' => 'canceled', 'canceled_at' => time()]);
 
             $this->logger->info('User subscription canceled', [
                 'user_id' => $user->getId(),
@@ -436,12 +434,7 @@ class StripeWebhookController extends AbstractController
             return false;
         }
 
-        $paymentDetails = $user->getPaymentDetails();
-        $paymentDetails['subscription']['status'] = 'paused';
-        $paymentDetails['subscription']['paused_at'] = time();
-        $user->setPaymentDetails($paymentDetails);
-
-        $this->em->flush();
+        $this->changeStoredSubscription($user, static fn (array $recorded): array => [...$recorded, 'status' => 'paused', 'paused_at' => time()]);
 
         $this->logger->info('User subscription paused', [
             'user_id' => $user->getId(),
@@ -457,12 +450,12 @@ class StripeWebhookController extends AbstractController
             return false;
         }
 
-        $paymentDetails = $user->getPaymentDetails();
-        $paymentDetails['subscription']['status'] = $subscription->status;
-        unset($paymentDetails['subscription']['paused_at']);
-        $user->setPaymentDetails($paymentDetails);
+        $this->changeStoredSubscription($user, static function (array $recorded) use ($subscription): array {
+            $recorded['status'] = $subscription->status;
+            unset($recorded['paused_at']);
 
-        $this->em->flush();
+            return $recorded;
+        });
 
         $this->logger->info('User subscription resumed', [
             'user_id' => $user->getId(),
@@ -490,18 +483,24 @@ class StripeWebhookController extends AbstractController
         // has none of yet) are applied; a stale subscription's invoice must
         // not revive an old plan.
         $invoiceSubscriptionId = $this->entitlement->subscriptionIdOfInvoice($invoice);
-        $currentId = $user->getPaymentDetails()['subscription']['stripe_subscription_id'] ?? null;
-        if (null !== $invoiceSubscriptionId && (null === $currentId || $currentId === $invoiceSubscriptionId)) {
-            $subscription = $this->entitlement->subscriptionOfInvoice($invoice);
-            $this->entitlement->apply($user, $subscription, $this->entitlement->proofInvoice($subscription, $invoice));
-        }
+        $paymentDetails = $user->getPaymentDetails();
+        $currentId = $paymentDetails['subscription']['stripe_subscription_id'] ?? null;
+        $failed = isset($paymentDetails['subscription']['payment_failed']) || isset($paymentDetails['subscription']['payment_failed_at']);
 
         // Clear the payment-failed flag so the SubscriptionView warning
         // disappears on the next reload (issue #856 recovery criterion).
-        $paymentDetails = $user->getPaymentDetails();
-        if (isset($paymentDetails['subscription']['payment_failed']) || isset($paymentDetails['subscription']['payment_failed_at'])) {
-            unset($paymentDetails['subscription']['payment_failed'], $paymentDetails['subscription']['payment_failed_at']);
-            $user->setPaymentDetails($paymentDetails);
+        $clearFailed = static function (array $recorded): array {
+            unset($recorded['payment_failed'], $recorded['payment_failed_at']);
+
+            return $recorded;
+        };
+        if (null !== $invoiceSubscriptionId && (null === $currentId || $currentId === $invoiceSubscriptionId)) {
+            $subscription = $this->entitlement->subscriptionOfInvoice($invoice);
+            $this->applyToStored($user, $subscription, $this->entitlement->proofInvoice($subscription, $invoice), $clearFailed);
+        } elseif ($failed) {
+            $this->changeStoredSubscription($user, $clearFailed);
+        }
+        if ($failed) {
             $this->logger->info('Cleared payment_failed flag after invoice.payment_succeeded', [
                 'user_id' => $user->getId(),
                 'invoice_id' => $invoice->id,
@@ -526,12 +525,7 @@ class StripeWebhookController extends AbstractController
         ]);
 
         // Update subscription status
-        $paymentDetails = $user->getPaymentDetails();
-        $paymentDetails['subscription']['payment_failed'] = true;
-        $paymentDetails['subscription']['payment_failed_at'] = time();
-        $user->setPaymentDetails($paymentDetails);
-
-        $this->em->flush();
+        $this->changeStoredSubscription($user, static fn (array $recorded): array => [...$recorded, 'payment_failed' => true, 'payment_failed_at' => time()]);
 
         return true;
     }
@@ -553,6 +547,38 @@ class StripeWebhookController extends AbstractController
         $this->logger->info('Pay-first checkout completed', ['session_id' => $session->id, 'outcome' => $outcome?->kind]);
 
         return true;
+    }
+
+    /**
+     * {@see StripeEntitlement::apply()} for a webhook: the record goes into
+     * the key `subscription` only ({@see changeStoredSubscription()}).
+     * $alsoChange changes the record further in the same write.
+     *
+     * @param (\Closure(array<string, mixed>): array<string, mixed>)|null $alsoChange
+     */
+    private function applyToStored(User $user, StripeObject $subscription, ?StripeObject $invoice, ?\Closure $alsoChange = null): bool
+    {
+        return $this->entitlement->applyWith($user, $subscription, $invoice, function (User $user, \Closure $record) use ($alsoChange): void {
+            $this->changeStoredSubscription($user, static fn (array $stored): array => null === $alsoChange ? $record($stored) : $alsoChange($record($stored)));
+        });
+    }
+
+    /**
+     * Changes the key `subscription` of the account's paymentDetails and no
+     * other key, from its value as the database holds it with the row
+     * locked ({@see UserRepository::changePaymentDetail()}); $change gets []
+     * when there is none. A webhook loads the account, may call Stripe and
+     * writes afterwards: a write of the whole column from its copy would put
+     * back a reload choice or a consent the person has changed meanwhile.
+     * The account is refreshed afterwards, so any other change to it is
+     * flushed first.
+     *
+     * @param \Closure(array<string, mixed>): array<string, mixed> $change
+     */
+    private function changeStoredSubscription(User $user, \Closure $change): void
+    {
+        $this->em->flush();
+        $this->userRepository->changePaymentDetail($user, self::SUBSCRIPTION_KEY, static fn (mixed $stored): array => $change(is_array($stored) ? $stored : []));
     }
 
     private function getUserByStripeCustomer(string $customerId): ?User

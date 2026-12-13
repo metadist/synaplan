@@ -206,12 +206,6 @@ final readonly class UsageTopup
             ->setStatus('completed')
             ->setCreated(time());
 
-        if (!empty($session->customer)) {
-            $paymentDetails = $user->getPaymentDetails();
-            $paymentDetails['stripe_customer_id'] = $session->customer;
-            $user->setPaymentDetails($paymentDetails);
-        }
-
         try {
             $this->topups->save($topup, false);
             $this->em->flush();
@@ -222,6 +216,12 @@ final readonly class UsageTopup
             ]);
 
             return;
+        }
+
+        // The customer is stored as its own key: the other keys of the
+        // column, the reload choice among them, stay as the database holds them.
+        if (is_string($session->customer ?? null) && '' !== $session->customer) {
+            $this->users->storePaymentDetail($user, 'stripe_customer_id', $session->customer);
         }
 
         $this->logger->info('Budget top-up credited', [
