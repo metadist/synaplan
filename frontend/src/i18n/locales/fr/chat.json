@@ -723,8 +723,8 @@
     "visitor": "Visiteur",
     "response": "Réponse",
     "noSentimentMessages": "Aucun message dans cette catégorie",
-    "teamRequired": "Formule Team requise",
-    "teamRequiredDescription": "Les résumés de conversations et insights IA sont disponibles pour les formules Team et Business. Passez à une formule supérieure pour débloquer cette fonctionnalité.",
+    "teamRequired": "Une offre payante est requise",
+    "teamRequiredDescription": "Les résumés de conversations et insights IA font partie d’une offre payante. Passez à une offre payante pour débloquer cette fonctionnalité.",
     "upgrade": "Changer de formule",
     "modelNotConfigured": "Aucun modèle IA configuré. Veuillez sélectionner un modèle sous Réglages → Instructions IA → Instruction de résumé.",
     "generateError": "Échec de la génération de l’analyse",
@@ -1136,8 +1136,8 @@
       "action": "Essayer le résumeur"
     },
     "upgradePro": {
-      "title": "Débloquez plus avec Pro",
-      "description": "Obtenez des limites de messages plus élevées, un accès prioritaire aux modèles premium et des fonctionnalités avancées comme les instructions personnalisées et l’accès API.",
+      "title": "Débloquez plus avec une offre payante",
+      "description": "Obtenez plus d’utilisation chaque mois et des fonctionnalités comme les clés API, les sources externes pour vos widgets et les résumés de conversations.",
       "action": "Voir les formules"
     },
     "fileMention": {

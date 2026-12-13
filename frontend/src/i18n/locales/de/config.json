@@ -251,10 +251,10 @@
       },
       "premium": {
         "title": "Premium-Funktion",
-        "body": "Das Wechseln des Embedding-Modells ist in den Plänen PRO und höher verfügbar. Aktuelles Level: {level}.",
-        "upgradeCta": "Auf PRO upgraden",
+        "body": "Das Wechseln des Embedding-Modells gehört zu einem bezahlten Tarif. Aktuelles Level: {level}.",
+        "upgradeCta": "Tarif upgraden",
         "badge": "Premium",
-        "lockTooltip": "Embedding-Modell-Wechsel erfordert ein bezahltes Abo."
+        "lockTooltip": "Der Wechsel des Embedding-Modells erfordert einen bezahlten Tarif."
       },
       "adminOnly": {
         "badge": "Nur Admin",

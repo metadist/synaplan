@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\DTO\CostBudgetStatus;
+use App\DTO\SubscriptionPlanView;
 use App\Entity\User;
 use App\Model\AccountLevel;
 use App\Repository\UserRepository;
@@ -116,50 +117,7 @@ class SubscriptionController extends AbstractController
                 new OA\Property(
                     property: 'plans',
                     type: 'array',
-                    items: new OA\Items(
-                        required: ['id', 'name', 'price', 'appPrice', 'currency', 'interval', 'features'],
-                        properties: [
-                            new OA\Property(property: 'id', type: 'string', example: 'CORE'),
-                            new OA\Property(property: 'name', type: 'string', example: 'CORE'),
-                            new OA\Property(
-                                property: 'stripePriceId',
-                                type: 'string',
-                                nullable: true,
-                                description: 'The Stripe price of the web checkout. Null when the plan is not for sale on the web.',
-                            ),
-                            new OA\Property(
-                                property: 'iapProductId',
-                                type: 'string',
-                                nullable: true,
-                                description: 'Native in-app purchase product ID the app buys for this tier (Epic 5.5).',
-                            ),
-                            new OA\Property(
-                                property: 'price',
-                                type: 'number',
-                                example: 30,
-                                description: 'Operator-configured display price from BSUBSCRIPTIONS '
-                                    .'(reference default when the plan row does not exist yet).',
-                            ),
-                            new OA\Property(
-                                property: 'appPrice',
-                                type: 'number',
-                                example: 38.99,
-                                description: 'Price when bought in the mobile app: the configured store '
-                                    .'catalogue price (IAP_STORE_PRICE_*), or web price plus '
-                                    .'IAP_PRICE_MARKUP_PERCENT snapped to the nearest x.99 point when no '
-                                    .'fixed store price is set. The native app shows this as its '
-                                    .'fallback; the store\'s own localized price wins once loaded. '
-                                    .'The web NEVER shows this.',
-                            ),
-                            new OA\Property(property: 'currency', type: 'string', example: 'EUR'),
-                            new OA\Property(property: 'interval', type: 'string', example: 'month'),
-                            new OA\Property(
-                                property: 'features',
-                                type: 'array',
-                                items: new OA\Items(type: 'string')
-                            ),
-                        ]
-                    )
+                    items: new OA\Items(ref: new Model(type: SubscriptionPlanView::class))
                 ),
                 new OA\Property(property: 'stripeConfigured', type: 'boolean'),
                 new OA\Property(

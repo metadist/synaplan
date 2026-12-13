@@ -77,7 +77,7 @@
             data-testid="select-add-user-level"
           >
             <option v-for="level in ASSIGNABLE_LEVELS" :key="level" :value="level">
-              {{ level }}
+              {{ levelName(level) }}
             </option>
           </select>
         </label>
@@ -379,6 +379,7 @@ import UserLevelGrants from '@/components/people/UserLevelGrants.vue'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
 import { useEscapeKey } from '@/composables/useEscapeKey'
+import { useLevelName } from '@/composables/useLevelName'
 import { isIamImpersonationDisabled } from '@/composables/useIamFeature'
 import { ASSIGNABLE_LEVELS } from '@/utils/accountLevels'
 import { isMailerConfigured } from '@/utils/mailerConfigured'
@@ -391,6 +392,7 @@ withDefaults(
 )
 
 const { t } = useI18n()
+const { levelName } = useLevelName()
 const { formatDateTime } = useDateFormat()
 const authStore = useAuthStore()
 const { success, error: showError } = useNotification()

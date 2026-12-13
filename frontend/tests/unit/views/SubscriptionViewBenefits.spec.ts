@@ -7,9 +7,14 @@ import { i18n } from '@/i18n'
  * page used to print them verbatim, so a German user read English bullets
  * under German headings — visible on the very screen App Review looks at.
  * Both selling surfaces now translate through `planBenefits()`.
+ *
+ * A seat (EDU, CORE, PRO) says what it includes a month with the amount the
+ * server sends, and "reloads itself" only where the install runs the
+ * automatic reload.
  */
 
 const mockGetPlans = vi.fn()
+const mockGetReload = vi.fn()
 
 vi.mock('@/services/api/nativeRuntime', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/api/nativeRuntime')>()
@@ -24,6 +29,7 @@ vi.mock('@/services/api/nativeServer', async (importOriginal) => {
 vi.mock('@/services/api/subscriptionApi', () => ({
   subscriptionApi: {
     getPlans: (...args: unknown[]) => mockGetPlans(...args),
+    getReload: (...args: unknown[]) => mockGetReload(...args),
     getSubscriptionStatus: vi.fn().mockResolvedValue({ hasSubscription: false, plan: 'NEW' }),
     createCheckoutSession: vi.fn(),
     createPortalSession: vi.fn(),
@@ -68,7 +74,7 @@ import SubscriptionView from '@/views/SubscriptionView.vue'
 
 const SERVER_FEATURE = 'Advanced AI Models from the server'
 
-function plan(id: string) {
+function plan(id: string, includedBudget: number | null = null) {
   return {
     id,
     name: id,
@@ -77,6 +83,7 @@ function plan(id: string) {
     appPrice: 24.99,
     currency: 'EUR',
     interval: 'month',
+    includedBudget,
     features: [SERVER_FEATURE],
   }
 }
@@ -95,6 +102,7 @@ describe('SubscriptionView — plan benefits', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mockGetReload.mockResolvedValue({ auto_available: false })
     Element.prototype.scrollIntoView = () => {}
   })
 
@@ -105,15 +113,131 @@ describe('SubscriptionView — plan benefits', () => {
 
   it('translates the benefits instead of printing the English server list', async () => {
     i18n.global.locale.value = 'de'
-    mockGetPlans.mockResolvedValue({ plans: [plan('PRO')], stripeConfigured: true })
+    mockGetPlans.mockResolvedValue({ plans: [plan('TEAM')], stripeConfigured: true })
 
     const wrapper = mountView()
     await flushPromises()
 
-    const card = wrapper.get('[data-plan-id="PRO"]')
-    expect(card.text()).toContain('15× mehr Nutzung als im Free-Plan')
+    const card = wrapper.get('[data-plan-id="TEAM"]')
+    expect(card.text()).toContain('40× mehr Nutzung als im Free-Plan')
     expect(card.text()).toContain('Erweiterte KI-Modelle')
     expect(card.text()).not.toContain(SERVER_FEATURE)
+    wrapper.unmount()
+  })
+
+  it('shows on each seat what it includes, with the amount the server sends', async () => {
+    i18n.global.locale.value = 'en'
+    mockGetPlans.mockResolvedValue({
+      plans: [plan('EDU', 3), plan('CORE', 10), plan('PRO', 20)],
+      stripeConfigured: true,
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const edu = wrapper.get('[data-plan-id="EDU"]').text()
+    expect(edu).toContain('€3.00 of usage included every month')
+    expect(edu).toContain('Everyday models')
+    expect(edu).toContain('API keys')
+    expect(edu).not.toContain(SERVER_FEATURE)
+
+    const core = wrapper.get('[data-plan-id="CORE"]').text()
+    expect(core).toContain('€10.00 of usage included every month')
+    expect(core).toContain('Adds the strong all-rounders')
+
+    const pro = wrapper.get('[data-plan-id="PRO"]').text()
+    expect(pro).toContain('€20.00 of usage included every month')
+    expect(pro).toContain('Adds the frontier models')
+    // The lines of the Pro plan of before are gone from the seat that has its name.
+    expect(pro).not.toContain('more usage than the free plan')
+    expect(pro).not.toContain('Priority support')
+    wrapper.unmount()
+  })
+
+  it('follows the amount on the plan row, not one of its own', async () => {
+    i18n.global.locale.value = 'de'
+    mockGetPlans.mockResolvedValue({ plans: [plan('EDU', 4.5)], stripeConfigured: true })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.get('[data-plan-id="EDU"]').text()).toContain(
+      '4,50\u00a0€ Nutzung jeden Monat inklusive'
+    )
+    wrapper.unmount()
+  })
+
+  it('names no amount where the server sends none', async () => {
+    i18n.global.locale.value = 'en'
+    mockGetPlans.mockResolvedValue({
+      plans: [plan('EDU'), plan('CORE', 0)],
+      stripeConfigured: true,
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    for (const seat of ['EDU', 'CORE']) {
+      // The list under the price: the price itself is an amount, and it stays.
+      const benefits = wrapper.get(`[data-plan-id="${seat}"] ul`).text()
+      expect(benefits).toContain('Usage included every month')
+      expect(benefits).not.toMatch(/[€$]\s?\d|\d\s?[€$]/)
+    }
+    wrapper.unmount()
+  })
+
+  it('says a seat reloads itself only where the install reloads automatically', async () => {
+    i18n.global.locale.value = 'en'
+    mockGetPlans.mockResolvedValue({
+      plans: [plan('EDU', 3), plan('TEAM')],
+      stripeConfigured: true,
+    })
+
+    const off = mountView()
+    await flushPromises()
+    expect(off.text()).not.toContain('Reloads itself')
+    off.unmount()
+
+    mockGetReload.mockResolvedValue({ auto_available: true })
+    const on = mountView()
+    await flushPromises()
+    expect(on.get('[data-plan-id="EDU"]').text()).toContain('Reloads itself')
+    // Team and Business buy a top-up; they have no reload.
+    expect(on.get('[data-plan-id="TEAM"]').text()).not.toContain('Reloads itself')
+    on.unmount()
+  })
+
+  it('leaves the reload line out when the reload settings cannot be read', async () => {
+    i18n.global.locale.value = 'en'
+    mockGetPlans.mockResolvedValue({ plans: [plan('EDU', 3)], stripeConfigured: true })
+    mockGetReload.mockRejectedValue(new Error('offline'))
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const card = wrapper.get('[data-plan-id="EDU"]').text()
+    expect(card).toContain('€3.00 of usage included every month')
+    expect(card).not.toContain('Reloads itself')
+    wrapper.unmount()
+  })
+
+  it('spells out what Team includes and says "Everything in Pro" on no card', async () => {
+    i18n.global.locale.value = 'en'
+    mockGetPlans.mockResolvedValue({
+      plans: [plan('PRO', 20), plan('TEAM'), plan('BUSINESS')],
+      stripeConfigured: true,
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const team = wrapper.get('[data-plan-id="TEAM"]').text()
+    expect(team).toContain('Advanced AI models')
+    expect(team).toContain('API access')
+    expect(team).toContain('40× more usage than the free plan')
+    expect(team).toContain('Team collaboration')
+    expect(wrapper.text()).not.toContain('Everything in Pro')
+    expect(wrapper.get('[data-plan-id="BUSINESS"]').text()).toContain('Everything in Team')
     wrapper.unmount()
   })
 

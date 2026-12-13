@@ -251,10 +251,10 @@
       },
       "premium": {
         "title": "Fonctionnalité premium",
-        "body": "Le changement de modèle d’embedding est disponible sur les formules PRO et supérieures. Votre niveau actuel : {level}.",
-        "upgradeCta": "Passer à PRO",
+        "body": "Le changement de modèle d’embedding fait partie d’une offre payante. Votre niveau actuel : {level}.",
+        "upgradeCta": "Passer à une offre payante",
         "badge": "Premium",
-        "lockTooltip": "Le changement de modèle d’embedding nécessite une formule payante."
+        "lockTooltip": "Le changement de modèle d’embedding nécessite une offre payante."
       },
       "adminOnly": {
         "badge": "Administrateurs uniquement",

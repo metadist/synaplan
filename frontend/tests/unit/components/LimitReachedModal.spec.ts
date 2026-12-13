@@ -85,6 +85,33 @@ describe('LimitReachedModal', () => {
     expect(wrapper.text()).toContain('Hourly limit reached')
   })
 
+  it('speaks of the usage budget, not of messages, when the budget is used up', () => {
+    billing.enabled = true
+    reload.getReload.mockReturnValue(new Promise(() => {}))
+
+    const wrapper = mountModal({
+      limitType: 'monthly',
+      userLevel: 'EDU',
+      used: 3.02,
+      currentLimit: 3,
+      topupAvailable: true,
+    })
+
+    expect(wrapper.get('h2').text()).toBe('Usage budget used up')
+    expect(wrapper.text()).toContain('Your usage budget of €3.00 is used up.')
+    expect(wrapper.text()).not.toMatch(/messages/i)
+  })
+
+  it('keeps the sentence about an action for a limit that counts one', () => {
+    billing.enabled = true
+
+    const wrapper = mountModal({ limitType: 'monthly', used: 200, currentLimit: 200 })
+
+    expect(wrapper.get('h2').text()).toBe('Monthly limit reached')
+    expect(wrapper.text()).toContain("You've used all 200")
+    expect(wrapper.text()).not.toContain('usage budget')
+  })
+
   it('offers a seat the reload in place of the top-up', async () => {
     billing.enabled = true
     reload.getReload.mockResolvedValue(reloadSettings(true))

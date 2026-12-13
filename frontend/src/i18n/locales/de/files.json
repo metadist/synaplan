@@ -571,6 +571,9 @@
   "storage": {
     "title": "Speicherplatz",
     "plan": "Tarif",
+    "plans": {
+      "NEW": "Kostenlos"
+    },
     "remaining": "Verfügbar",
     "used": "Genutzt",
     "limitReached": "Speicherlimit erreicht! Bitte löschen Sie Dateien oder upgraden Sie Ihren Tarif.",

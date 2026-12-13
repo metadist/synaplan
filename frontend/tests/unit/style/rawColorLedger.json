@@ -1,10 +1,10 @@
 {
   "_comment": "Raw Tailwind status ink per file (tests/unit/style/rawColorLedger.spec.ts). Frozen uses only; entries may shrink or disappear, never grow or be added. Regenerate with UPDATE_RAW_COLOR_LEDGER=1 and review the diff.",
   "recorded": "2026-12-09",
-  "updated": "2026-12-09",
+  "updated": "2026-12-11",
   "counts": {
-    "files": 102,
-    "uses": 544
+    "files": 101,
+    "uses": 534
   },
   "files": {
     "src/components/ChatBrowser.vue": 7,
@@ -52,7 +52,7 @@
     "src/components/config/PhoneVerification.vue": 9,
     "src/components/config/SortingPromptConfiguration.vue": 2,
     "src/components/config/TaskPromptsConfiguration.vue": 28,
-    "src/components/config/UsageStatistics.vue": 16,
+    "src/components/config/UsageStatistics.vue": 8,
     "src/components/config/mcp/McpServerRowActions.vue": 1,
     "src/components/config/messagesGateway/GatewaySettingRow.vue": 2,
     "src/components/config/messagesGateway/MessagesGatewayAdminSettings.vue": 1,

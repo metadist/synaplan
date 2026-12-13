@@ -3,7 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import StorageQuotaWidget from '@/components/StorageQuotaWidget.vue'
 
-const runtime = vi.hoisted(() => ({ planLimits: false }))
+const runtime = vi.hoisted(() => ({ planLimits: false, level: 'NEW' }))
 
 vi.mock('@/stores/config', () => ({
   useConfigStore: () => ({
@@ -25,8 +25,8 @@ vi.mock('@/services/api/nativeServer', () => ({
 }))
 
 vi.mock('@/services/filesService', () => ({
-  getStorageStats: vi.fn().mockResolvedValue({
-    user_level: 'NEW',
+  getStorageStats: vi.fn().mockImplementation(async () => ({
+    user_level: runtime.level,
     storage: {
       usage_formatted: '0 B',
       limit_formatted: '0 B',
@@ -34,7 +34,7 @@ vi.mock('@/services/filesService', () => ({
       percentage: 0,
       unlimited: false,
     },
-  }),
+  })),
 }))
 
 const i18n = createI18n({
@@ -49,6 +49,11 @@ const i18n = createI18n({
         plan: 'Plan',
         unlimited: 'Unlimited',
         plans: { NEW: 'Free' },
+      },
+      admin: {
+        users: {
+          levelName: { NEW: 'New', EDU: 'EDU', PRO: 'PRO', LPRO: 'Legacy Pro', TEAM: 'Team' },
+        },
       },
     },
   },
@@ -65,6 +70,7 @@ const mountWidget = async () => {
 describe('StorageQuotaWidget without billing', () => {
   beforeEach(() => {
     runtime.planLimits = false
+    runtime.level = 'NEW'
   })
 
   it('shows unlimited storage while the plan limits are off', async () => {
@@ -79,5 +85,26 @@ describe('StorageQuotaWidget without billing', () => {
 
     expect(wrapper.text()).not.toContain('Unlimited')
     expect(wrapper.text()).toContain('0 B / 0 B')
+  })
+
+  it.each([
+    ['NEW', 'Free'],
+    ['EDU', 'EDU'],
+    ['LPRO', 'Legacy Pro'],
+    ['TEAM', 'Team'],
+  ])('names the plan of an account on %s "%s"', async (level, name) => {
+    runtime.planLimits = true
+    runtime.level = level
+    const wrapper = await mountWidget()
+
+    expect(wrapper.get('[data-testid="storage-plan-name"]').text()).toBe(name)
+  })
+
+  it('shows a level it has no name for as it is', async () => {
+    runtime.planLimits = true
+    runtime.level = 'GOLD'
+    const wrapper = await mountWidget()
+
+    expect(wrapper.get('[data-testid="storage-plan-name"]').text()).toBe('GOLD')
   })
 })

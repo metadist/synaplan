@@ -9,6 +9,8 @@
  * after the schemas are generated again. Stores, composables, and components
  * import their level lists from this file and write none of their own;
  * `tests/unit/utils/accountLevels.spec.ts` scans `src/` for one that does.
+ *
+ * The one level named here is the recommended plan, `RECOMMENDED_LEVEL`.
  */
 import {
   AdminSignupCode,
@@ -35,6 +37,12 @@ export const SELLABLE_LEVELS = startPayFirstCheckout_Body.shape.plan.options
  * may still carry it, so a code that exists is read with ASSIGNABLE_LEVELS.
  */
 export const NEW_CODE_LEVELS = createAdminSignupCode_Body.shape.level.options
+
+/**
+ * The plan a selling page marks as recommended. The mark shows only where
+ * this plan is among the plans the plans API offers.
+ */
+export const RECOMMENDED_LEVEL: (typeof SELLABLE_LEVELS)[number] = 'CORE'
 
 const ADMIN_LEVEL = LEVEL_ORDER[LEVEL_ORDER.length - 1]
 const HIGHEST_PAID_LEVEL = PAID_LEVELS[PAID_LEVELS.length - 1]
@@ -90,6 +98,22 @@ export function hasPaidOrAdminLevel(level: Level): boolean {
 /** True when nothing is left to upgrade to: the highest paid level, and ADMIN. */
 export function isTopLevel(level: Level): boolean {
   return level === HIGHEST_PAID_LEVEL || level === ADMIN_LEVEL
+}
+
+/**
+ * True when a paid level has nothing left to buy here: plans are for sale,
+ * and none of them ranks above the level. What is for sale differs from
+ * install to install, so the caller passes the plans the plans API offers.
+ * A plan the order does not know is no step up that can be named.
+ */
+export function hasHighestPlanForSale(
+  level: Level,
+  plansForSale: readonly { id: string }[]
+): boolean {
+  const rank = planRank(level)
+  return (
+    rank > 0 && plansForSale.length > 0 && plansForSale.every((plan) => planRank(plan.id) <= rank)
+  )
 }
 
 /**

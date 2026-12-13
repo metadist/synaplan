@@ -156,7 +156,7 @@
               :key="plan.id"
               class="surface-card rounded-xl p-8 flex flex-col transition-shadow"
               :class="[
-                plan.id === 'TEAM' && !isCurrentPlan(plan.id)
+                plan.id === RECOMMENDED_LEVEL && !isCurrentPlan(plan.id)
                   ? 'border-2 border-[var(--brand)] relative hover:shadow-xl'
                   : '',
                 isCurrentPlan(plan.id) ? 'ring-2 ring-green-500 relative' : 'hover:shadow-xl',
@@ -177,7 +177,7 @@
               </div>
               <!-- Recommended Badge (only if not current and not lower) -->
               <div
-                v-else-if="plan.id === 'TEAM' && !isLowerPlan(plan.id)"
+                v-else-if="plan.id === RECOMMENDED_LEVEL && !isLowerPlan(plan.id)"
                 class="absolute -top-4 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-4 py-1 rounded-full text-sm font-semibold shadow-lg"
               >
                 {{ $t('subscription.recommended') }}
@@ -232,7 +232,7 @@
                 :disabled="isProcessing"
                 :class="[
                   'w-full py-3 rounded-lg font-semibold transition-all',
-                  plan.id === 'TEAM'
+                  plan.id === RECOMMENDED_LEVEL
                     ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white hover:shadow-lg'
                     : 'btn-primary',
                 ]"
@@ -323,7 +323,7 @@ import { useDialog } from '@/composables/useDialog'
 import { isPurchaseAllowed } from '@/services/api/nativeServer'
 import { getNativePlatform } from '@/services/api/nativeRuntime'
 import { useSubscriptionPurchase } from '@/composables/useSubscriptionPurchase'
-import { isTopLevel } from '@/utils/accountLevels'
+import { hasHighestPlanForSale, RECOMMENDED_LEVEL } from '@/utils/accountLevels'
 import LevelBadge from '@/components/LevelBadge.vue'
 import MainLayout from '@/components/MainLayout.vue'
 
@@ -375,7 +375,7 @@ const preselectedPlan = computed(() => {
   return plans.value.some((plan) => plan.id === wanted) ? wanted : null
 })
 
-const isHighestPlan = computed(() => isTopLevel(currentLevel.value))
+const isHighestPlan = computed(() => hasHighestPlanForSale(currentLevel.value, plans.value))
 
 // MOBILE-APP SEAM (Epic 9.4): in the app, "manage" means the store's own
 // subscription settings (Apple/Google), never the Stripe billing portal.

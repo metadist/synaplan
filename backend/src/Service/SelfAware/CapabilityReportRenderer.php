@@ -122,7 +122,8 @@ final readonly class CapabilityReportRenderer
             .'Never promise, describe, or link a file you are not delivering in this turn. '
             .'Never quote prices, plan limits or quotas.';
         if ($report->billingEnabled) {
-            $rules .= ' For plans and pricing, link the pricing page.';
+            // The plan page of this install: the same path wherever billing is on.
+            $rules .= ' For plans and pricing, link the plan page: /subscription.';
         }
         if ($hasConnectedSources) {
             $rules .= ' If no results from a connected source are in this turn, say the lookup did not run this time and ask the user to try again. Never tell the user to connect a source that is listed as connected.';

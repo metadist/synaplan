@@ -1062,6 +1062,13 @@
     "embeddingSwitch": {
       "scopes": {
         "search": "Índice de Smart Search"
+      },
+      "premium": {
+        "title": "Función premium",
+        "body": "Cambiar el modelo de embeddings forma parte de un plan de pago. Tu nivel actual: {level}.",
+        "upgradeCta": "Mejora tu plan",
+        "badge": "Premium",
+        "lockTooltip": "Cambiar el modelo de embeddings requiere un plan de pago."
       }
     },
     "aiSettings": {

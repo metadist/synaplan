@@ -206,7 +206,7 @@
       "userData": {
         "title": "Userdaten-Integration",
         "notConfigured": "Verbinde deine Backend-API für personalisierte KI-Antworten",
-        "upgradeHint": "Upgrade auf PRO, um deine Backend-API für personalisierte Antworten zu verbinden",
+        "upgradeHint": "Upgrade deinen Tarif, um deine Backend-API für personalisierte Antworten zu verbinden",
         "setup": "Einrichten",
         "active": "Aktiv",
         "edit": "Einstellungen bearbeiten",
@@ -289,7 +289,7 @@
         "triggerContentPlaceholder": "z.B. Schlüsselwörter, Varianten, Details...",
         "textPlaceholder": "Textinhalt eingeben...",
         "listPlaceholder": "Ein Eintrag pro Zeile...",
-        "upgradeRequired": "Upgrade auf Pro für externe Quellen erforderlich",
+        "upgradeRequired": "Für externe Quellen ist ein bezahlter Tarif erforderlich",
         "crawlSuccess": "Inhalt erfolgreich gecrawlt und indexiert",
         "crawlError": "Inhalt konnte nicht gecrawlt werden",
         "externalUserIdHint": "Verwende {placeholder} als Platzhalter — er wird automatisch durch die User-ID der einbettenden Seite ersetzt."
@@ -602,7 +602,8 @@
         "testResultSuccess": "Verbindung erfolgreich",
         "testResultFail": "Verbindung fehlgeschlagen"
       },
-      "proRequired": "PRO-Abo erforderlich",
+      "proRequired": "Ein bezahlter Tarif ist erforderlich",
+      "paidPlanBadge": "Bezahlter Tarif",
       "saveSuccess": "Einstellungen erfolgreich gespeichert!",
       "saveError": "Einstellungen konnten nicht gespeichert werden",
       "aiSetupRequired": "KI-Setup erforderlich",

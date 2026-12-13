@@ -4,7 +4,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { authService, type AuthUser, type ImpersonatorInfo } from '@/services/authService'
 import { useConfigStore } from '@/stores/config'
-import { isAtLeastLevel, isPaidLevel } from '@/utils/accountLevels'
+import { isPaidLevel } from '@/utils/accountLevels'
 import { clearPendingRedirect } from '@/utils/pendingAuthRedirect'
 import { beginSessionTeardown, endSessionTeardown } from '@/services/sessionTeardown'
 import { redeemPendingIapPurchaseAfterAuth } from '@/services/iapPostAuthRedemption'
@@ -166,11 +166,6 @@ export const useAuthStore = defineStore('auth', () => {
   const isPro = computed(() => {
     const config = useConfigStore()
     return !config.billing.enabled || isAdmin.value || isPaidLevel(userLevel.value)
-  })
-  // The same from TEAM up.
-  const isTeam = computed(() => {
-    const config = useConfigStore()
-    return !config.billing.enabled || isAdmin.value || isAtLeastLevel(userLevel.value, 'TEAM')
   })
 
   /**
@@ -685,7 +680,6 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     userLevel,
     isPro,
-    isTeam,
     isAdmin,
     isImpersonating,
     canSeeAdminDiagnostics,

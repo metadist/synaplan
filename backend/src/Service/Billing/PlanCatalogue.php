@@ -20,11 +20,13 @@ use App\Service\Iap\IapPricingService;
  * without a price is not shown, and Legacy Pro is never shown: it is in no
  * list a checkout may buy.
  *
- * Name, price and currency come from the plan row in BSUBSCRIPTIONS. The
- * reference values below are the fallback for an install whose rows do not
- * exist yet. The feature lines are an English fallback for a client that
- * has no copy of its own for a plan. They never state an amount: what a
- * plan includes is set on its row and can change without a release.
+ * Name, price, currency and the budget a plan includes each billing month
+ * come from the plan row in BSUBSCRIPTIONS. The reference values below are
+ * the fallback for an install whose rows do not exist yet; a plan without
+ * a row reports no included budget. The feature lines are an English
+ * fallback for a client that has no copy of its own for a plan. They never
+ * state an amount: what a plan includes is set on its row and can change
+ * without a release, so a client shows the `includedBudget` it is sent.
  */
 final readonly class PlanCatalogue
 {
@@ -61,7 +63,9 @@ final readonly class PlanCatalogue
         'TEAM' => [
             'price' => 49.95,
             'features' => [
-                'Everything in Pro',
+                'Advanced AI Models',
+                'Priority Support',
+                'API Access',
                 '40× more usage than the free plan',
                 'Team Collaboration',
                 'Custom Prompts',
@@ -92,7 +96,7 @@ final readonly class PlanCatalogue
      * whether each of the two channels is set up at all.
      *
      * @return array{
-     *     plans: list<array{id: string, name: string, stripePriceId: ?string, iapProductId: ?string, price: float, appPrice: float, currency: string, interval: string, features: list<string>}>,
+     *     plans: list<array{id: string, name: string, stripePriceId: ?string, iapProductId: ?string, price: float, appPrice: float, currency: string, interval: string, includedBudget: ?float, features: list<string>}>,
      *     stripeConfigured: bool,
      *     iapConfigured: bool
      * }
@@ -123,6 +127,8 @@ final readonly class PlanCatalogue
                 'appPrice' => $this->storeProducts->appPriceForTier($level, $price),
                 'currency' => $row instanceof Subscription ? $row->getCurrency() : 'EUR',
                 'interval' => 'month',
+                // What the plan includes each billing month; 0 is "no limit". Unknown without a row.
+                'includedBudget' => $row instanceof Subscription ? (float) $row->getCostBudgetMonthly() : null,
                 'features' => $reference['features'],
             ];
         }

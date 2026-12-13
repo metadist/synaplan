@@ -277,7 +277,26 @@ describe('UsageStatistics', () => {
 
     const subscriptionSection = wrapper.find('[data-testid="section-subscription"]')
     expect(subscriptionSection.exists()).toBe(true)
-    expect(subscriptionSection.text()).toContain('Pro Plan')
+    // The level is named by the house badge, in the colour of that level.
+    const badge = subscriptionSection.get('.badge-level')
+    expect(badge.text()).toBe('PRO')
+    expect(badge.classes()).toContain('badge-pro')
+  })
+
+  it('names Legacy Pro, and never shows its code', async () => {
+    const { getUsageStats } = await import('@/api/usageApi')
+    vi.mocked(getUsageStats).mockResolvedValueOnce({
+      ...mockStats,
+      user_level: 'LPRO',
+      subscription: { ...mockStats.subscription, level: 'LPRO', plan_name: 'Legacy Pro Plan' },
+    } as never)
+    const wrapper = mount(UsageStatistics, mountOptions)
+    await flushPromises()
+
+    const subscriptionSection = wrapper.get('[data-testid="section-subscription"]')
+    expect(subscriptionSection.get('.badge-level').classes()).toContain('badge-lpro')
+    expect(subscriptionSection.text()).toContain('Legacy Pro')
+    expect(subscriptionSection.text()).not.toContain('LPRO')
   })
 
   it('should display empty state when no recent activity', async () => {
