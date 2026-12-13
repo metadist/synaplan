@@ -12,6 +12,7 @@ use App\Repository\TopupRepository;
 use App\Repository\UseLogRepository;
 use App\Service\Iam\LevelGrantService;
 use App\Service\Iam\LevelGrantSource;
+use Psr\Log\LoggerInterface;
 
 /**
  * The reload credit of an account: what it paid for and has not used yet.
@@ -43,7 +44,16 @@ use App\Service\Iam\LevelGrantSource;
  * end to the first billing day after the move are a month of their own.
  *
  * Two requests that close the same month are harmless: the database lets one
- * of them write, and the other reads what was written.
+ * of them write, and the other reads what was written. A close that nobody
+ * wrote, because the write was lost, leaves the read without credit: the
+ * balance it would answer has not taken that month off yet. The read logs a
+ * warning with the account id and answers no credit, and the next read
+ * tries the close again.
+ *
+ * A usage row stored after its month was closed is not counted by that
+ * close. The window is the time between stamping one usage row and storing
+ * it, at the moment a month ends, so at most the cost of the requests in
+ * flight then.
  *
  * Called by {@see CostBudgetCalculator::status()} on every budget check.
  * Months are walked with {@see BillingMonth}, the rule the budget uses.
@@ -64,13 +74,15 @@ final readonly class CreditLedger
         private BillingMonth $billingMonth,
         private SubscriptionRepository $plans,
         private LevelGrantService $levelGrants,
+        private LoggerInterface $logger,
     ) {
     }
 
     /**
      * The credit of $user at $now (Unix seconds), after every billing month
      * that ended before $now is closed, and the state of its open reload.
-     * Also keeps the included budget of the running month for its close.
+     * No credit when one of those months could not be closed. Also keeps the
+     * included budget of the running month for its close.
      *
      * @param string $included      the included budget of the account's plan today, in euros
      * @param float  $markupPercent the markup the charged cost of a closed month is read with
@@ -116,7 +128,13 @@ final readonly class CreditLedger
             // Read again whoever wrote the row: this request or another one.
             $after = $this->periods->totalsFor($userId);
             if ($after->lastEnd === $closed->lastEnd) {
-                break;
+                // Nobody closed the month: the balance would still hold what it used.
+                $this->logger->warning('A billing month of the reload credit could not be closed; this read counts no credit.', [
+                    'user_id' => $userId,
+                    'period_start' => $start,
+                ]);
+
+                return new CreditStanding(0, $reloads->open);
             }
             $closed = $after;
         }

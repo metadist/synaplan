@@ -79,6 +79,7 @@ trait CostBudgetDoubles
                     $this->createStub(UserLevelGrantRepository::class),
                     new LegacyLevelGrants($this->createStub(AuditLogEntryRepository::class)),
                 ),
+                new NullLogger(),
             ),
             $month,
             new ReloadSettings($limits),

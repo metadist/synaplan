@@ -23,6 +23,7 @@ use App\Service\Billing\Reload\ReloadSettings;
 use App\Service\Iam\LevelGrantService;
 use Doctrine\DBAL\Connection;
 use Doctrine\Persistence\ManagerRegistry;
+use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
@@ -65,9 +66,30 @@ final class CreditLedgerTest extends KernelTestCase
     /** @var array<string, float> top-ups bought in a billing month, by the `Y-m-d` of its first day */
     private array $topups = [];
 
+    /** @var list<array{level: string, message: string, context: array<string, mixed>}> what the ledger logged */
+    private array $logRecords = [];
+
+    private AbstractLogger $log;
+
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->logRecords = [];
+        $this->log = new class(function (string $level, string $message, array $context): void {
+            $this->logRecords[] = ['level' => $level, 'message' => $message, 'context' => $context];
+        }) extends AbstractLogger {
+            public function __construct(private readonly \Closure $record)
+            {
+            }
+
+            /**
+             * @param array<string, mixed> $context
+             */
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                ($this->record)((string) $level, (string) $message, $context);
+            }
+        };
         $this->reloads = static::getContainer()->get(BillingReloadRepository::class);
         $this->periods = static::getContainer()->get(CreditPeriodRepository::class);
         $this->connection = static::getContainer()->get(Connection::class);
@@ -248,7 +270,12 @@ final class CreditLedgerTest extends KernelTestCase
 
         $lost = $this->budget($this->periodsThatLoseEveryWrite());
         self::assertSame([], $this->allRows());
-        self::assertSame('10.00', $lost['credit_balance'], 'the read still answers; December is not taken off yet');
+        self::assertSame('0.00', $lost['credit_balance'], 'the read still answers, without the credit December has not taken off yet');
+        self::assertSame('3.00', $lost['budget']);
+        self::assertSame(
+            [['warning', self::USER, (int) strtotime('2026-12-01 00:00:00 UTC')]],
+            array_map(static fn (array $record): array => [$record['level'], $record['context']['user_id'] ?? null, $record['context']['period_start'] ?? null], $this->logRecords),
+        );
 
         $next = $this->budget();
         self::assertCount(1, $this->closedRows());
@@ -539,6 +566,7 @@ final class CreditLedgerTest extends KernelTestCase
                 $month,
                 $subscriptions,
                 static::getContainer()->get(LevelGrantService::class),
+                $this->log,
             ),
             $month,
             new ReloadSettings($limits),
