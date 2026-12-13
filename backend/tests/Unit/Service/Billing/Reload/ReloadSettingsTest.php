@@ -442,12 +442,23 @@ final class ReloadSettingsTest extends TestCase
     {
         // The double does what the repository does: it hands the stored value of this key to
         // the change, stores what comes back under this key and no other, and stores nothing
-        // when the change throws.
+        // when the change throws. Inside the change, the other keys read as the account holds them.
         $users = $this->createStub(UserRepository::class);
-        $users->method('changePaymentDetail')->willReturnCallback(function (User $user, string $key, callable $change): void {
-            $value = $change($user->getPaymentDetails()[$key] ?? null);
+        $locked = null;
+        $users->method('changePaymentDetail')->willReturnCallback(function (User $user, string $key, callable $change) use (&$locked): void {
+            $locked = $user;
+            try {
+                $value = $change($user->getPaymentDetails()[$key] ?? null);
+            } finally {
+                $locked = null;
+            }
             ++$this->saves;
             $user->setPaymentDetails([...$user->getPaymentDetails(), $key => $value]);
+        });
+        $users->method('lockedPaymentDetail')->willReturnCallback(static function (int $userId, string $key) use (&$locked): mixed {
+            self::assertInstanceOf(User::class, $locked, 'a key is read under the lock of a change');
+
+            return $locked->getPaymentDetails()[$key] ?? null;
         });
 
         return new ReloadSettingsChange(
