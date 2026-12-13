@@ -9,9 +9,11 @@
  * A seat says what it includes. Which plan is a seat is the answer of the
  * plans API (`seat`), so no level is listed here. Its usage a month comes
  * with the amount the plans API sends in `includedBudget`, which is read
- * from the plan row, so no amount is written here or in a locale file. Then
- * the models it reaches, in words, and API keys. "Reloads itself" is listed
- * only where the install reloads automatically.
+ * from the plan row, so no amount is written here or in a locale file. That
+ * amount is in euros, whatever currency the price is shown in. Then the
+ * models it reaches, in words, and API keys. "Reloads itself" is listed only
+ * where the install reloads automatically and the seat has an included
+ * amount to use up: a seat without a usage limit never reloads.
  *
  * The model line follows the answer of the plans API as well: `modelClasses`
  * lists the classes of model the seat may use on this install. Where the
@@ -32,6 +34,13 @@ import { LEVEL_ORDER } from '@/utils/accountLevels'
 import { formatPlanPrice } from '@/utils/formatPrice'
 
 type LevelCode = (typeof LEVEL_ORDER)[number]
+
+/**
+ * The currency of an included usage amount. The backend counts usage in
+ * euros (`MicroEuro`), apart from the currency an operator sets for the
+ * price, so the amount is never shown in `plan.currency`.
+ */
+const USAGE_CURRENCY = 'EUR'
 
 interface PlanBenefit {
   key: string
@@ -113,10 +122,11 @@ export function usePlanBenefits() {
     const included = plan.includedBudget ?? 0
     const lines = [
       included > 0
-        ? line('includedUsage', { amount: formatPlanPrice(included, plan.currency) })
+        ? line('includedUsage', { amount: formatPlanPrice(included, USAGE_CURRENCY) })
         : line('usageIncluded'),
     ]
-    if (autoReload.value) lines.push(line('reloadsItself'))
+    // Only an amount that can be used up can be reloaded.
+    if (autoReload.value && included > 0) lines.push(line('reloadsItself'))
     const models = modelLine(plan)
     if (models) lines.push(models)
     lines.push(line('apiKeys'))

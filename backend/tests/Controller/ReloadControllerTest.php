@@ -223,6 +223,21 @@ final class ReloadControllerTest extends WebTestCase
         }
     }
 
+    public function testAFieldSentAsNullIsRefusedAndNothingIsStored(): void
+    {
+        $user = $this->signIn('reload-null@synaplan.internal', []);
+
+        // null is no boolean: it is not the same as leaving auto out.
+        $this->client->request('PUT', self::URL, server: ['CONTENT_TYPE' => 'application/json'], content: '{"amount_eur":30,"auto":null}');
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        self::assertArrayNotHasKey('reload', $this->paymentDetailsOf($user), 'the amount of the same request is not stored');
+
+        $this->client->request('PUT', self::URL, server: ['CONTENT_TYPE' => 'application/json'], content: '{"amount_eur":null,"auto":false}');
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        self::assertSame('RELOAD_AMOUNT_INVALID', $this->json()['code'] ?? null);
+        self::assertArrayNotHasKey('reload', $this->paymentDetailsOf($user), 'the switch of the same request is not stored');
+    }
+
     public function testAnAccountWithNoPayerStoresAnAmountAndCannotSwitchAutoOn(): void
     {
         $this->signIn('reload-nopayer@synaplan.internal', []);

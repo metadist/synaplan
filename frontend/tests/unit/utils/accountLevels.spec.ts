@@ -2,6 +2,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parse as parseSfc, type SFCTemplateBlock } from '@vue/compiler-sfc'
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import {
   AdminSignupCode,
@@ -51,24 +53,78 @@ function* sourceFiles(directory: string): Generator<string> {
   }
 }
 
+type TemplateRoot = NonNullable<SFCTemplateBlock['ast']>
+type TemplateChild = TemplateRoot['children'][number]
+
 /**
- * The array literals in a source text that hold two or more level codes as
- * quoted strings. One code alone is a comparison, not a list, and a map
- * keyed by level (`{ PRO: … }`) is data per level, so neither counts. A
- * bracket right after a name, `)` or `]` reads one entry (`icons[level]`)
- * and is no array, so it is skipped.
+ * The arrays in the code of a source file that hold two or more level codes
+ * as strings, read with the TypeScript parser. One code alone is a
+ * comparison, not a list, and a map keyed by level (`{ PRO: … }`) is data
+ * per level, so neither counts; nor does an index (`icons[level]`). Only
+ * code is read: comments, the text inside a string, and the text of a Vue
+ * template are not, so a list written there as an example is no offender.
  */
-function levelLists(source: string): string[] {
+function levelLists(source: string, fileName = 'source.ts'): string[] {
   const found: string[] = []
-  for (const literal of source.matchAll(/(?<![\w)\]])\[([^[\]]*)\]/g)) {
-    const codes = [...literal[1].matchAll(/(['"`])([A-Z]+)\1/g)]
-      .map((quoted) => quoted[2])
-      .filter((code) => planRank(code) >= 0)
-    if (codes.length >= 2) {
-      found.push(literal[0].replace(/\s+/g, ' '))
+  for (const code of codeOf(source, fileName)) {
+    const file = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    const visit = (node: ts.Node): void => {
+      const codes = levelCodes(node).filter((level) => planRank(level) >= 0)
+      if (codes.length >= 2) {
+        found.push(node.getText(file).replace(/\s+/g, ' '))
+      }
+      ts.forEachChild(node, visit)
     }
+    visit(file)
   }
   return found
+}
+
+/** The string entries of an array or a tuple type; empty for any other node. */
+function levelCodes(node: ts.Node): string[] {
+  if (ts.isArrayLiteralExpression(node)) {
+    return node.elements.filter(ts.isStringLiteralLike).map((entry) => entry.text)
+  }
+  if (ts.isTupleTypeNode(node)) {
+    return node.elements
+      .filter(ts.isLiteralTypeNode)
+      .map((entry) => entry.literal)
+      .filter(ts.isStringLiteralLike)
+      .map((entry) => entry.text)
+  }
+  return []
+}
+
+/**
+ * The code of a source file: a `.ts` module whole; of a `.vue` file its
+ * script blocks and the expressions of its template (directive values and
+ * `{{ }}`), each wrapped in brackets so it reads as one expression.
+ */
+function codeOf(source: string, fileName: string): string[] {
+  if (!fileName.endsWith('.vue')) {
+    return [source]
+  }
+  const { descriptor } = parseSfc(source, { filename: fileName })
+  const scripts = [descriptor.script, descriptor.scriptSetup].flatMap((block) =>
+    block === null ? [] : [block.content]
+  )
+  const root = descriptor.template?.ast
+  const expressions = root === undefined ? [] : root.children.flatMap(templateExpressions)
+  return [...scripts, ...expressions.map((expression) => `(${expression})`)]
+}
+
+function templateExpressions(node: TemplateChild): string[] {
+  if ('props' in node) {
+    const bound = node.props.flatMap((prop) =>
+      'exp' in prop && prop.exp !== undefined && 'content' in prop.exp ? [prop.exp.content] : []
+    )
+    return [...bound, ...node.children.flatMap(templateExpressions)]
+  }
+  if ('content' in node && typeof node.content === 'object' && 'content' in node.content) {
+    const { content } = node.content
+    return typeof content === 'string' ? [content] : []
+  }
+  return []
 }
 
 describe('accountLevels', () => {
@@ -302,6 +358,33 @@ describe('level lists in the frontend sources', () => {
     expect(levelLists("const icons = { NEW: 'a', PRO: 'b', TEAM: 'c' }")).toEqual([])
     expect(levelLists("const words = ['new', 'pro', 'team']")).toEqual([])
     expect(levelLists("badges[paid ? 'PRO' : 'NEW']")).toEqual([])
+    expect(levelLists("type Paid = ['PRO', 'TEAM']")).toEqual(["['PRO', 'TEAM']"])
+  })
+
+  it('reads only code, not a comment, a string or the text of a template', () => {
+    expect(levelLists("/** Example: ['PRO', 'TEAM'] */\nexport {}")).toEqual([])
+    expect(levelLists("// ['PRO', 'TEAM']\nexport {}")).toEqual([])
+    expect(levelLists("const hint = \"Pick one of ['PRO', 'TEAM']\"")).toEqual([])
+    expect(levelLists('const hint = `Pick one of ["PRO", "TEAM"]`')).toEqual([])
+    expect(
+      levelLists("<template><p>['PRO', 'TEAM']</p><!-- ['PRO', 'TEAM'] --></template>", 'A.vue')
+    ).toEqual([])
+  })
+
+  it('reads the script blocks and the template expressions of a component', () => {
+    const component = [
+      '<script setup lang="ts">',
+      "const paid = ['PRO', 'TEAM']",
+      '</script>',
+      '<template>',
+      "  <span v-if=\"['TEAM', 'BUSINESS'].includes(level)\">{{ ['NEW', 'PRO'].join() }}</span>",
+      '</template>',
+    ].join('\n')
+    expect(levelLists(component, 'A.vue')).toEqual([
+      "['PRO', 'TEAM']",
+      "['TEAM', 'BUSINESS']",
+      "['NEW', 'PRO']",
+    ])
   })
 
   it('has none outside the level module', () => {
@@ -314,7 +397,7 @@ describe('level lists in the frontend sources', () => {
         continue
       }
       scanned++
-      for (const list of levelLists(readFileSync(path, 'utf8'))) {
+      for (const list of levelLists(readFileSync(path, 'utf8'), file)) {
         offenders.push(`src/${file}: ${list}`)
       }
     }

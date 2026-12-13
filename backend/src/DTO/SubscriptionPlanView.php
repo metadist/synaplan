@@ -32,7 +32,7 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'appPrice', type: 'number', example: 38.99, description: 'Price when bought in the mobile app: the configured store catalogue price (IAP_STORE_PRICE_*), or web price plus IAP_PRICE_MARKUP_PERCENT snapped to the nearest x.99 point when no fixed store price is set. The native app shows this as its fallback; the store\'s own localized price wins once loaded. The web NEVER shows this.'),
         new OA\Property(property: 'currency', type: 'string', example: 'EUR'),
         new OA\Property(property: 'interval', type: 'string', example: 'month'),
-        new OA\Property(property: 'includedBudget', type: 'number', nullable: true, example: 10, description: 'The usage the plan includes each billing month, in `currency`, from its row in BSUBSCRIPTIONS. 0 means the plan has no usage limit. Null when the plan row does not exist yet.'),
+        new OA\Property(property: 'includedBudget', type: 'number', nullable: true, example: 10, description: 'The usage the plan includes each billing month, in euros whatever `currency` the price is in, from its row in BSUBSCRIPTIONS. 0 means the plan has no usage limit. Null when the plan row does not exist yet.'),
         new OA\Property(
             property: 'modelClasses',
             type: 'array',
