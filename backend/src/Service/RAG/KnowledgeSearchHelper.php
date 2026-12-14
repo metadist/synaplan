@@ -257,7 +257,7 @@ final readonly class KnowledgeSearchHelper
         if ($scope->ownerId !== $file->getUserId()) {
             return false;
         }
-        if (null !== $scope->groupKey && $scope->groupKey !== $file->getGroupKey()) {
+        if ($scope->leavesOut($file->getGroupKey())) {
             return false;
         }
         if ([] === $scope->fileIds) {

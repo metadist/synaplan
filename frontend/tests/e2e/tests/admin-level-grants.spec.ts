@@ -60,11 +60,17 @@ test.describe('@ci Admin level grants', () => {
       await expect(select).toHaveValue('NEW')
       await expect(page.locator(`[data-testid="btn-remove-admin-grant-${userId}"]`)).toHaveCount(0)
 
-      await select.selectOption('TEAM')
+      // The code of the level is LPRO. The row never shows it: the option and
+      // the grant line both read "Legacy Pro".
+      await select.selectOption('LPRO')
       await page.locator(selectors.dialog.confirmBtn).click()
-      await expect(select).toHaveValue('TEAM', { timeout: TIMEOUTS.STANDARD })
+      await expect(select).toHaveValue('LPRO', { timeout: TIMEOUTS.STANDARD })
+      await expect(select.locator('option:checked')).toHaveText('Legacy Pro')
       const remove = page.locator(`[data-testid="btn-remove-admin-grant-${userId}"]`)
       await expect(remove).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+      const grantLine = select.locator('xpath=..').locator('li')
+      await expect(grantLine).toContainText('Legacy Pro')
+      await expect(grantLine).not.toContainText('LPRO')
 
       await remove.click()
       await page.locator(selectors.dialog.confirmBtn).click()

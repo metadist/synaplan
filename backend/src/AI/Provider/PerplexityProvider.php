@@ -158,6 +158,7 @@ final class PerplexityProvider implements ChatProviderInterface, DescribesProvid
             if (isset($options['temperature'])) {
                 $request['temperature'] = (float) $options['temperature'];
             }
+            $request += ChatSamplingFields::chatCompletions($options, [ChatSamplingFields::PRESENCE_PENALTY, ChatSamplingFields::FREQUENCY_PENALTY]);
 
             $response = $this->client()->chat()->create($request);
             $arr = $response->toArray();

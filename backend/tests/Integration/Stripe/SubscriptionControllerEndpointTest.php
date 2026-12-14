@@ -32,6 +32,8 @@ class SubscriptionControllerEndpointTest extends WebTestCase
 {
     use AuthenticatedTestTrait;
 
+    private const PRICE_EDU = 'price_test_edu';
+    private const PRICE_CORE = 'price_test_core';
     private const PRICE_PRO = 'price_1TestSuitePro';
     private const PRICE_TEAM = 'price_1TestSuiteTeam';
     private const PRICE_BUSINESS = 'price_1TestSuiteBusiness';
@@ -74,7 +76,7 @@ class SubscriptionControllerEndpointTest extends WebTestCase
         parent::tearDown();
     }
 
-    public function testGetPlansReturnsAllThreeTiersWithStripePriceIds(): void
+    public function testGetPlansReturnsEveryPlanThatIsSoldWithItsStripePriceId(): void
     {
         $this->client->request('GET', '/api/v1/subscription/plans');
 
@@ -82,31 +84,46 @@ class SubscriptionControllerEndpointTest extends WebTestCase
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
 
         $this->assertTrue($body['stripeConfigured'], 'Test env has real-shape Stripe price IDs configured');
-        $this->assertCount(3, $body['plans'], 'Catalogue must always expose exactly PRO/TEAM/BUSINESS');
 
         $byId = [];
         foreach ($body['plans'] as $plan) {
             $byId[$plan['id']] = $plan;
         }
-        $this->assertSame(['PRO', 'TEAM', 'BUSINESS'], array_keys($byId), 'Plan order must be cheap-to-expensive');
+        $this->assertSame(['EDU', 'CORE', 'PRO', 'TEAM', 'BUSINESS'], array_keys($byId), 'The seats first, lowest level first; Legacy Pro is never listed');
 
+        $this->assertSame(self::PRICE_EDU, $byId['EDU']['stripePriceId']);
+        $this->assertSame(self::PRICE_CORE, $byId['CORE']['stripePriceId']);
         $this->assertSame(self::PRICE_PRO, $byId['PRO']['stripePriceId']);
         $this->assertSame(self::PRICE_TEAM, $byId['TEAM']['stripePriceId']);
         $this->assertSame(self::PRICE_BUSINESS, $byId['BUSINESS']['stripePriceId']);
 
-        // Ascending price tiers — pricing-config drift would flip this and we'd want CI to catch it.
-        $this->assertLessThan($byId['TEAM']['price'], $byId['PRO']['price']);
-        $this->assertLessThan($byId['BUSINESS']['price'], $byId['TEAM']['price']);
+        // The names and prices of the seeded plan rows.
+        $this->assertSame(['EDU', 'CORE', 'PRO', 'Team', 'Business'], array_column($body['plans'], 'name'));
+        $this->assertSame([10.0, 30.0, 50.0, 49.95, 99.95], array_map('floatval', array_column($body['plans'], 'price')));
 
-        // API keys are a paid-plan feature from Pro up (PremiumFeatureGate), so
-        // the cheapest paid card must say so; Team inherits it via "Everything in Pro".
-        $this->assertContains('API Access', $byId['PRO']['features']);
-        $this->assertNotContains('API Access', $byId['TEAM']['features']);
+        // What each plan includes a month is the budget of its seeded row, sent as a number: a card shows no amount of its own.
+        $this->assertSame([3.0, 10.0, 20.0], array_map(static fn (string $seat): float => (float) $byId[$seat]['includedBudget'], ['EDU', 'CORE', 'PRO']));
+        foreach ($byId as $plan) {
+            $this->assertArrayHasKey('includedBudget', $plan);
+            $this->assertIsNumeric($plan['includedBudget']);
+        }
+
+        // No card says "Everything in Pro": Pro is Legacy Pro now and is not sold, and PRO is a seat.
+        $this->assertNotContains('Everything in Pro', $byId['TEAM']['features']);
+        $this->assertContains('API Access', $byId['TEAM']['features']);
+
+        // API keys come with every paid level (PremiumFeatureGate), so each seat says so.
+        foreach (['EDU', 'CORE', 'PRO'] as $seat) {
+            $this->assertContains('API Access', $byId[$seat]['features']);
+        }
 
         // The frontend renders these arrays verbatim; missing keys would break the cards.
         foreach ($byId as $plan) {
             $this->assertArrayHasKey('features', $plan);
             $this->assertNotEmpty($plan['features']);
+            foreach ($plan['features'] as $line) {
+                $this->assertDoesNotMatchRegularExpression('/[€$]|\bEUR\b/', $line, 'A feature line never states an amount');
+            }
             $this->assertSame('EUR', $plan['currency']);
             $this->assertSame('month', $plan['interval']);
             // MOBILE-APP SEAM: in-app fallback = ASC/Play catalogue price
@@ -116,8 +133,12 @@ class SubscriptionControllerEndpointTest extends WebTestCase
             $this->assertEqualsWithDelta(0.99, fmod($plan['appPrice'], 1.0), 0.001, 'appPrice must sit on a x.99 store price point');
         }
 
-        // German-launch ASC catalogue (PRO €24.99 decided 2026-07-20).
-        $this->assertSame(24.99, $byId['PRO']['appPrice']);
+        // The seats have no store product, so their in-app fallback is the
+        // markup snap. The €24.99 point belongs to the store product "Pro",
+        // which is Legacy Pro and is not listed.
+        $this->assertSame(12.99, $byId['EDU']['appPrice']);
+        $this->assertSame(38.99, $byId['CORE']['appPrice']);
+        $this->assertSame(64.99, $byId['PRO']['appPrice']);
         $this->assertSame(64.99, $byId['TEAM']['appPrice']);
         $this->assertSame(129.99, $byId['BUSINESS']['appPrice']);
     }
@@ -297,7 +318,8 @@ class SubscriptionControllerEndpointTest extends WebTestCase
         foreach ([
             'allowed', 'used_cost', 'raw_cost', 'markup_percent', 'base_budget',
             'topups', 'budget', 'remaining', 'percent', 'period_start',
-            'period_end', 'gate_enabled', 'topup_step_eur', 'billing_enabled',
+            'period_end', 'included_budget', 'credit_balance', 'reload',
+            'gate_enabled', 'topup_step_eur', 'billing_enabled',
         ] as $key) {
             $this->assertArrayHasKey($key, $body, "budget response must expose '$key'");
         }
@@ -312,6 +334,12 @@ class SubscriptionControllerEndpointTest extends WebTestCase
         // never has to worry about float rounding.
         $this->assertIsString($body['budget']);
         $this->assertIsString($body['remaining']);
+        $this->assertIsString($body['included_budget']);
+        $this->assertIsString($body['credit_balance']);
+        // The reload is an object on a plan with a budget and null on one without.
+        if (null !== $body['reload']) {
+            $this->assertSame(['amount_eur', 'auto', 'state'], array_keys($body['reload']));
+        }
     }
 
     public function testCheckoutIsBlockedForNativeClient(): void

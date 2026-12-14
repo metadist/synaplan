@@ -11,6 +11,8 @@ final readonly class OpenAiImageGenerationRequest
 {
     public const MAX_PROMPT_CHARS = 32_000;
     public const MAX_IMAGES = 4;
+    public const MIN_SIDE = 256;
+    public const MAX_SIDE = 4096;
     public const DEFAULT_SIZE = '1024x1024';
 
     private const QUALITIES = ['auto', 'standard', 'hd', 'low', 'medium', 'high'];
@@ -44,8 +46,8 @@ final readonly class OpenAiImageGenerationRequest
         }
 
         $size = $body['size'] ?? self::DEFAULT_SIZE;
-        if (!\is_string($size) || 1 !== preg_match('/^(auto|\d{3,4}x\d{3,4})$/', $size)) {
-            throw OpenAiGatewayException::invalid('size must be "auto" or WIDTHxHEIGHT, e.g. "1024x1024"', 'invalid_size');
+        if (!\is_string($size) || !self::isSize($size)) {
+            throw OpenAiGatewayException::invalid(sprintf('size must be "auto" or WIDTHxHEIGHT with each side between %d and %d, e.g. "1024x1024"', self::MIN_SIDE, self::MAX_SIDE), 'invalid_size');
         }
 
         $quality = $body['quality'] ?? null;
@@ -59,5 +61,17 @@ final readonly class OpenAiImageGenerationRequest
         }
 
         return new self($prompt, OpenAiGatewayModels::modelField($body), $n, $size, $quality, $format);
+    }
+
+    private static function isSize(string $size): bool
+    {
+        if ('auto' === $size) {
+            return true;
+        }
+        if (1 !== preg_match('/^(\d{3,4})x(\d{3,4})$/D', $size, $m)) {
+            return false;
+        }
+
+        return min((int) $m[1], (int) $m[2]) >= self::MIN_SIDE && max((int) $m[1], (int) $m[2]) <= self::MAX_SIDE;
     }
 }

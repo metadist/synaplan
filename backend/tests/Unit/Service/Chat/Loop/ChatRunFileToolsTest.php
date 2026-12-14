@@ -10,6 +10,7 @@ use App\Entity\File;
 use App\Entity\User;
 use App\Repository\ChatFileRepository;
 use App\Service\Chat\Loop\ChatRunFileTools;
+use App\Service\Chat\Loop\ChatRunPicturesTogether;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\File\ConversationFileCatalog;
@@ -202,6 +203,120 @@ final class ChatRunFileToolsTest extends TestCase
         self::assertCount(ChatRunFileTools::MAX_PICTURES, $state->analyzed);
     }
 
+    public function testSeveralPicturesGoToTheVisionModelInOneCall(): void
+    {
+        $together = $this->createMock(ChatRunPicturesTogether::class);
+        $together->expects(self::once())->method('look')
+            ->with(self::anything(), [21 => 'chat/21.png', 22 => 'chat/22.png'], 'Which one is darker?')
+            ->willReturn(['text' => 'Picture 2 is darker.', 'costMicro' => 3_000]);
+        $vision = $this->createMock(AnalyzeImageTool::class);
+        $vision->expects(self::never())->method('analyseStored');
+        $state = $this->state();
+
+        $result = $this->tools($this->pictures(), $vision, together: $together)
+            ->run($this->scope(), $state, ChatRunFileTools::ANALYZE_IMAGE, ['file_ids' => [21, '22', 21], 'prompt' => 'Which one is darker?']);
+
+        self::assertFalse($result->failed);
+        self::assertSame("The vision model looked at these pictures together:\n- Picture 1: 21.png · file_id 21\n- Picture 2: 22.png · file_id 22\n\nPicture 2 is darker.", $result->text);
+        self::assertSame([21, 22], $state->analyzed);
+        self::assertSame(3_000, $state->costMicro);
+    }
+
+    public function testAVisionModelThatTakesOnePictureLooksAtEachOnItsOwn(): void
+    {
+        $together = $this->createStub(ChatRunPicturesTogether::class);
+        $together->method('look')->willReturn(null);
+        $vision = $this->createMock(AnalyzeImageTool::class);
+        $vision->expects(self::exactly(2))->method('analyseStored')->willReturnOnConsecutiveCalls(
+            ['text' => "<think>\nIs it red?\n</think>\nA red tile.", 'isError' => false, 'summary' => 'image', 'chargedCost' => 0.001],
+            ['text' => 'The file is broken.', 'isError' => true, 'summary' => 'error'],
+        );
+        $state = $this->state();
+
+        $result = $this->tools($this->pictures(), $vision, together: $together)
+            ->run($this->scope(), $state, ChatRunFileTools::ANALYZE_IMAGE, ['file_ids' => [21, 22]]);
+
+        self::assertFalse($result->failed, 'one picture that was looked at is an answer');
+        self::assertStringStartsWith('The vision model looked at each picture on its own', $result->text);
+        self::assertStringContainsString("Picture: 21.png\nfile_id: 21\n\nA red tile.", $result->text);
+        self::assertStringContainsString("Picture: 22.png\nfile_id: 22\n\nNot looked at: The file is broken.", $result->text);
+        self::assertSame(1_000, $state->costMicro);
+    }
+
+    public function testAnEmptyAnswerForSeveralPicturesIsBilledAndAskedAgainOneByOne(): void
+    {
+        $together = $this->createStub(ChatRunPicturesTogether::class);
+        $together->method('look')->willReturn(['text' => '', 'costMicro' => 500]);
+        $vision = $this->createStub(AnalyzeImageTool::class);
+        $vision->method('analyseStored')->willReturn(['text' => 'seen', 'isError' => false, 'summary' => 'image']);
+        $state = $this->state();
+
+        $result = $this->tools($this->pictures(), $vision, together: $together)
+            ->run($this->scope(), $state, ChatRunFileTools::ANALYZE_IMAGE, ['file_ids' => [21, 22]]);
+
+        self::assertStringStartsWith('The vision model looked at each picture on its own', $result->text);
+        self::assertSame(500, $state->costMicro);
+    }
+
+    public function testOneFileOfAnotherChatAmongThePicturesSendsNothing(): void
+    {
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturnCallback(fn (int $u, int $c, ?string $g, int $id): ?File => 99 === $id ? null : $this->file($id, $id.'.png', 'chat/'.$id.'.png', 'web_upload', ''));
+        $together = $this->createMock(ChatRunPicturesTogether::class);
+        $together->expects(self::never())->method('look');
+        $vision = $this->createMock(AnalyzeImageTool::class);
+        $vision->expects(self::never())->method('analyseStored');
+        $state = $this->state();
+
+        $result = $this->tools($files, $vision, together: $together)->run($this->scope(), $state, ChatRunFileTools::ANALYZE_IMAGE, ['file_ids' => [21, 99]]);
+
+        self::assertSame(ChatRunFileTools::NOT_IN_CHAT, $result->text);
+        self::assertSame([], $state->analyzed);
+    }
+
+    public function testADocumentAmongThePicturesSendsNothing(): void
+    {
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturnCallback(fn (int $u, int $c, ?string $g, int $id): File => $this->file($id, 'f', 22 === $id ? 'chat/22.pdf' : 'chat/21.png', 'web_upload', ''));
+        $together = $this->createMock(ChatRunPicturesTogether::class);
+        $together->expects(self::never())->method('look');
+
+        $result = $this->tools($files, together: $together)->run($this->scope(), $this->state(), ChatRunFileTools::ANALYZE_IMAGE, ['file_ids' => [21, 22]]);
+
+        self::assertSame(ChatRunFileTools::NOT_A_PICTURE, $result->text);
+    }
+
+    public function testOneCallTakesThreePicturesAtMostAndARunTwelve(): void
+    {
+        $together = $this->createStub(ChatRunPicturesTogether::class);
+        $together->method('look')->willReturn(['text' => 'seen', 'costMicro' => 0]);
+        $tools = $this->tools($this->pictures(), together: $together);
+        $state = $this->state();
+
+        $four = $tools->run($this->scope(), $state, ChatRunFileTools::ANALYZE_IMAGE, ['file_ids' => [1, 2, 3, 4]]);
+        foreach ([[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11]] as $ids) {
+            self::assertFalse($tools->run($this->scope(), $state, ChatRunFileTools::ANALYZE_IMAGE, ['file_ids' => $ids])->failed);
+        }
+        $over = $tools->run($this->scope(), $state, ChatRunFileTools::ANALYZE_IMAGE, ['file_ids' => [11, 12, 13]]);
+        $again = $tools->run($this->scope(), $state, ChatRunFileTools::ANALYZE_IMAGE, ['file_ids' => [1, 11]]);
+
+        self::assertSame(ChatRunFileTools::TOO_MANY, $four->text);
+        self::assertSame(ChatRunFileTools::PICTURES_USED, $over->text);
+        self::assertCount(11, $state->analyzed, 'a refused call uses up no picture');
+        self::assertFalse($again->failed, 'pictures already looked at may be compared again');
+    }
+
+    public function testACallWithoutAUsableFileIdLooksAtNothing(): void
+    {
+        $vision = $this->createMock(AnalyzeImageTool::class);
+        $vision->expects(self::never())->method('analyseStored');
+        $tools = $this->tools($this->pictures(), $vision);
+
+        foreach ([[], ['file_ids' => [21, 'x']], ['file_ids' => [0]], ['file_id' => '-3']] as $args) {
+            self::assertSame(ChatRunFileTools::NOT_IN_CHAT, $tools->run($this->scope(), $this->state(), ChatRunFileTools::ANALYZE_IMAGE, $args)->text);
+        }
+    }
+
     public function testAPictureThatIsNoLongerStoredIsNotSent(): void
     {
         $files = $this->createStub(ChatFileRepository::class);
@@ -226,13 +341,21 @@ final class ChatRunFileToolsTest extends TestCase
         self::assertSame(['list_files', 'read_document'], $names($this->tools($this->createStub(ChatFileRepository::class))->declarations($this->scope())));
     }
 
-    private function tools(ChatFileRepository $files, ?AnalyzeImageTool $vision = null, bool $onDisk = true): ChatRunFileTools
+    private function pictures(): ChatFileRepository
+    {
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturnCallback(fn (int $u, int $c, ?string $g, int $id): File => $this->file($id, $id.'.png', 'chat/'.$id.'.png', 'web_upload', ''));
+
+        return $files;
+    }
+
+    private function tools(ChatFileRepository $files, ?AnalyzeImageTool $vision = null, bool $onDisk = true, ?ChatRunPicturesTogether $together = null): ChatRunFileTools
     {
         $catalog = $this->createStub(ConversationFileCatalog::class);
         $catalog->method('normalizeRelativePath')->willReturnArgument(0);
         $catalog->method('absolutePath')->willReturn($onDisk ? '/var/uploads/x' : null);
 
-        return new ChatRunFileTools($files, $catalog, $vision ?? $this->createStub(AnalyzeImageTool::class));
+        return new ChatRunFileTools($files, $catalog, $vision ?? $this->createStub(AnalyzeImageTool::class), $together);
     }
 
     private function file(int $id, string $name, string $path, string $source, string $text): File

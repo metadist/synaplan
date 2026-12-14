@@ -6,6 +6,7 @@ namespace App\Service\Message\FileAnalysis;
 
 use App\AI\Service\AiFacade;
 use App\Entity\Message;
+use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
 use Psr\Log\LoggerInterface;
 
@@ -43,6 +44,7 @@ final readonly class ImageAnalysis
         private FileAnalysisFailureCopy $failures,
         private LoggerInterface $logger,
         private string $uploadDir = '/var/www/backend/var/uploads',
+        private ?GroupPolicyService $groupPolicy = null,
     ) {
     }
 
@@ -54,7 +56,7 @@ final readonly class ImageAnalysis
      */
     public function analyze(AnalysisContext $context, array $images, array $thread = []): array
     {
-        $model = AnalysisModel::choose($this->modelConfigService, $context, 'PIC2TEXT');
+        $model = AnalysisModel::choose($this->modelConfigService, $this->groupPolicy, $context, 'PIC2TEXT');
         $this->logger->info('FileAnalysisHandler: Using Vision model for image(s)', $model->logContext($context) + [
             'image_count' => count($images),
         ]);

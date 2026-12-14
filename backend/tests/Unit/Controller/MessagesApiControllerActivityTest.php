@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Controller;
 
 use App\AI\Messages\GatewayAutoResearch;
 use App\AI\Messages\MessagesGateway;
+use App\AI\Messages\MessagesTokenCount;
 use App\AI\Messages\MessagesUsage;
 use App\AI\Messages\Tools\GatewayToolCatalog;
 use App\Controller\MessagesApiController;
@@ -71,6 +72,7 @@ final class MessagesApiControllerActivityTest extends TestCase
             $this->createStub(HttpClientInterface::class),
             new NullLogger(),
             $this->createStub(GatewayAutoResearch::class),
+            $this->createStub(MessagesTokenCount::class),
         );
     }
 

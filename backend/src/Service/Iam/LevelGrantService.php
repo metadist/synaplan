@@ -6,6 +6,7 @@ namespace App\Service\Iam;
 
 use App\Entity\User;
 use App\Entity\UserLevelGrant;
+use App\Model\AccountLevel;
 use App\Repository\UserLevelGrantRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -126,6 +127,16 @@ final readonly class LevelGrantService
         $highest = AccountLevel::highest(array_column($rows, 'level'));
 
         return $highest ?? ('ANONYMOUS' === $user->getUserLevel() ? 'ANONYMOUS' : 'NEW');
+    }
+
+    /**
+     * The level one source gives this account, or null when it gives none.
+     * An account that predates the grants is read through its planned
+     * reconstruction, and nothing is written.
+     */
+    public function levelFrom(User $user, string $source): ?string
+    {
+        return $this->current($user)[$source]['level'] ?? null;
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Iam;
 
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\AuditLogEntryRepository;
 
 /**
@@ -71,6 +72,15 @@ final readonly class LegacyLevelGrants
     }
 
     /**
+     * The level an administrator set after the subscription started, read
+     * from the audit log.
+     *
+     * The log is history and keeps the codes of its day. An account that
+     * still has no grants has had no level change since grants are
+     * written, and that was before the seats. So a "PRO" found here is the
+     * Pro plan of before, which is Legacy Pro today. Reading it as the PRO
+     * seat would hand out a seat nobody gave.
+     *
      * @param array<string, mixed> $subscription
      */
     private function auditLevel(User $user, array $subscription): ?string
@@ -79,8 +89,9 @@ final readonly class LegacyLevelGrants
         if (!is_numeric($start) || null === $user->getId()) {
             return null;
         }
+        $level = $this->audit->levelSetAfter((int) $user->getId(), (int) $start);
 
-        return $this->audit->levelSetAfter((int) $user->getId(), (int) $start);
+        return 'PRO' === $level ? AccountLevel::LEGACY_PRO : $level;
     }
 
     private function adminLevel(string $level, bool $billing, ?string $billingHighest, ?string $auditLevel): ?string
@@ -134,7 +145,7 @@ final readonly class LegacyLevelGrants
             return $named;
         }
 
-        return in_array($accountLevel, ['PRO', 'TEAM', 'BUSINESS'], true) ? $accountLevel : null;
+        return AccountLevel::isPaid($accountLevel) ? $accountLevel : null;
     }
 
     private function paidPlan(mixed $plan): ?string
@@ -144,7 +155,7 @@ final readonly class LegacyLevelGrants
         }
         $plan = strtoupper($plan);
 
-        return in_array($plan, ['PRO', 'TEAM', 'BUSINESS'], true) ? $plan : null;
+        return AccountLevel::isPaid($plan) ? $plan : null;
     }
 
     private function timestamp(mixed $value): int

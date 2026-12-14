@@ -335,6 +335,7 @@ abstract class AbstractChatCompletionsCloudProvider implements ChatProviderInter
         if (isset($options['temperature'])) {
             $request['temperature'] = $options['temperature'];
         }
+        $request += ChatSamplingFields::chatCompletions($options, $this->chatSamplingFields());
 
         if ($stream) {
             $request['stream'] = true;
@@ -347,6 +348,17 @@ abstract class AbstractChatCompletionsCloudProvider implements ChatProviderInter
         }
 
         return $this->applyChatCompletionsToolOptions($request, $options);
+    }
+
+    /**
+     * The optional sampling fields this upstream documents
+     * ({@see ChatSamplingFields}). Narrow it where an upstream rejects one.
+     *
+     * @return list<string>
+     */
+    protected function chatSamplingFields(): array
+    {
+        return ChatSamplingFields::CHAT_COMPLETIONS;
     }
 
     /**

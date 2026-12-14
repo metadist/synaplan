@@ -22,7 +22,7 @@ export {
 } from './conversationFileSchema'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import type { ChatFileUploadResult } from './chatFileUploadResult'
-import { runStreamPost } from './streamPost'
+import { openStreamPost } from './streamPost'
 
 /**
  * Map a recorder MIME type to an audio file extension the backend accepts and
@@ -503,37 +503,6 @@ export async function readSseBody(
   return terminalReceived
 }
 
-function openStreamPost(
-  body: Record<string, string | IncognitoHistoryEntry[]>,
-  onUpdate: (data: StreamUpdatePayload) => void
-): () => void {
-  const controller = new AbortController()
-  let isStopped = false
-  const authInit = sseTokenFetchInit()
-  void runStreamPost({
-    onUpdate,
-    signal: controller.signal,
-    isStopped: () => isStopped,
-    doFetch: () =>
-      fetch(`${getApiBaseUrl()}/api/v1/messages/stream`, {
-        method: 'POST',
-        credentials: authInit.credentials,
-        headers: {
-          ...(authInit.headers ?? {}),
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      }),
-  })
-
-  return () => {
-    isStopped = true
-    controller.abort()
-  }
-}
-
 /** Identity a re-attach request needs when it is not an authenticated app user. */
 export interface AttachStreamIdentity {
   /** Guest chat: the server-issued guest session id. */
@@ -705,6 +674,8 @@ export const chatApi = {
     quotedMessageId?: number
     /** Incognito mode: the turn is processed fully in-memory on the server. */
     incognito?: boolean
+    /** Incognito only: the tab's session secret, so the turn can run on the loop under it. */
+    incognitoSession?: string | null
     /** Skip saved memories, feedback and digests for this turn. */
     disableMemories?: boolean
     /** Skip the saved knowledge base for this turn. */
@@ -749,7 +720,7 @@ export const chatApi = {
 
     // POST transport: parameters travel in the JSON body, so long pasted
     // texts never hit URL length limits and no auth token leaks into the URL.
-    return openStreamPost(paramsObj, opts.onUpdate)
+    return openStreamPost(paramsObj, opts.onUpdate, opts.incognito ? opts.incognitoSession : null)
   },
 
   /**

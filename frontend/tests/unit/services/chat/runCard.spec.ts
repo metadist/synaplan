@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { applyRunEvent, emptyRunCard, isLive, questionsFrom } from '@/services/chat/run/runCard'
+import {
+  applyRunEvent,
+  emptyRunCard,
+  isLive,
+  makesMedia,
+  needsPerson,
+  questionsFrom,
+} from '@/services/chat/run/runCard'
 
 const NOW = 1_800_000_000_000
 
@@ -48,6 +55,20 @@ describe('run card events', () => {
 
     applyRunEvent(card, { event: 'run.resumed', data: { decision: 'approved' } }, NOW)
     expect(card.status).toBe('running')
+  })
+
+  it('tells a run that makes media apart from one that waits for its person', () => {
+    const card = cardAfter([['run.waiting', { reason: 'media', tool: 'wait_for_media' }]])
+    expect(card.waitReason).toBe('media')
+    expect(makesMedia(card)).toBe(true)
+    expect(needsPerson(card)).toBe(false)
+
+    applyRunEvent(card, { event: 'run.waiting', data: { reason: 'approval' } }, NOW)
+    expect(needsPerson(card)).toBe(true)
+
+    applyRunEvent(card, { event: 'run.resumed', data: { reason: 'media' } }, NOW)
+    expect(card.waitReason).toBeNull()
+    expect(makesMedia(card)).toBe(false)
   })
 
   it('ends with the status the run gives', () => {

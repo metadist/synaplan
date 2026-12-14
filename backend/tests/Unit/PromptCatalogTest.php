@@ -279,6 +279,20 @@ final class PromptCatalogTest extends TestCase
         $this->assertStringContainsString('distinctive name', $plan['prompt']);
     }
 
+    /**
+     * A question about plans and prices is answered with the plan page of
+     * this install, which the prompt names by its path: "the pricing page"
+     * gave the model no address to link.
+     */
+    public function testSynaplanPromptNamesThePlanPageForPricingQuestions(): void
+    {
+        $prompt = $this->catalogPrompt('synaplan');
+
+        $this->assertStringContainsString('link the plan page `/subscription` and stop', $prompt);
+        $this->assertStringContainsString('Never quote prices, plan limits, or quotas.', $prompt);
+        $this->assertStringNotContainsString('pricing page', $prompt);
+    }
+
     public function testQueryRelaxPromptStaysInternalAndGivesUp(): void
     {
         $entry = null;

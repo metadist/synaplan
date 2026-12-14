@@ -47,6 +47,15 @@ describe('ApprovalCard', () => {
     expect(wrapper.find('[data-testid="approval-open-context"]').exists()).toBe(false)
   })
 
+  it('keeps the line breaks of a script the person is asked to approve', () => {
+    const preview = 'File work — language: python, code: for n in range(3):\n    print(n)'
+    const shown = mountCard(approval({ tool: 'code_run', preview })).get(
+      '[data-testid="approval-preview"]'
+    )
+    expect(shown.text()).toContain('for n in range(3):\n    print(n)')
+    expect(shown.classes()).toContain('whitespace-pre-wrap')
+  })
+
   it('says always allow covers the whole connection for an MCP tool', () => {
     const mcp = mountCard(approval())
     expect(mcp.get('[data-testid="approval-always-allow"]').text()).toBe(

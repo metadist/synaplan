@@ -96,7 +96,11 @@ final readonly class ChatModelSelector
         );
     }
 
-    public function forStreamedTurn(ChatTurn $turn): ChatModelChoice
+    /**
+     * @param bool $picturesByTool the turn's pictures go to the vision model through a tool: the
+     *                             chosen model stays and gets no picture itself
+     */
+    public function forStreamedTurn(ChatTurn $turn, bool $picturesByTool = false): ChatModelChoice
     {
         $message = $turn->message;
         $effectiveUserId = $this->modelConfigService->getEffectiveUserIdForMessage($message);
@@ -105,7 +109,7 @@ final readonly class ChatModelSelector
         $hasImages = $this->vision->hasAttachedImages($message);
         $includeImages = false;
 
-        if ($hasImages) {
+        if ($hasImages && !$picturesByTool) {
             $currentModel = $modelId ? $this->modelRepository->find($modelId) : null;
             $supportsVision = $currentModel && $currentModel->hasFeature('vision');
 
@@ -135,7 +139,7 @@ final readonly class ChatModelSelector
             }
         }
 
-        $includeGeneratedImages = $this->vision->shouldIncludeGeneratedImages($modelId, $effectiveUserId);
+        $includeGeneratedImages = !$picturesByTool && $this->vision->shouldIncludeGeneratedImages($modelId, $effectiveUserId);
 
         $provider = null;
         $modelName = null;

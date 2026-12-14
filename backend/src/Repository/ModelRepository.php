@@ -390,6 +390,8 @@ class ModelRepository extends ServiceEntityRepository implements ResetInterface
 
     /**
      * Resolve an active model of a capability by providerId or display name.
+     * Ties break as in {@see findActiveByTag()}, so the row `GET /v1/models`
+     * lists for an id is the row that answers for it.
      */
     public function findActiveByTagAndIdentity(string $tag, string $identity): ?Model
     {
@@ -401,6 +403,7 @@ class ModelRepository extends ServiceEntityRepository implements ResetInterface
             ->setParameter('tag', $tag)
             ->setParameter('identity', $identity)
             ->orderBy('m.quality', 'DESC')
+            ->addOrderBy('m.id', 'ASC')
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();

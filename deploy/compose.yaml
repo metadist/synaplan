@@ -179,7 +179,10 @@ x-app-environment: &app-environment
   # through YOUR Stripe account.
   STRIPE_SECRET_KEY: "${STRIPE_SECRET_KEY:-}"
   STRIPE_WEBHOOK_SECRET: "${STRIPE_WEBHOOK_SECRET:-}"
+  STRIPE_PRICE_EDU: "${STRIPE_PRICE_EDU:-}"
+  STRIPE_PRICE_CORE: "${STRIPE_PRICE_CORE:-}"
   STRIPE_PRICE_PRO: "${STRIPE_PRICE_PRO:-}"
+  STRIPE_PRICE_LPRO: "${STRIPE_PRICE_LPRO:-}"
   STRIPE_PRICE_TEAM: "${STRIPE_PRICE_TEAM:-}"
   STRIPE_PRICE_BUSINESS: "${STRIPE_PRICE_BUSINESS:-}"
   STRIPE_PAYMENT_METHODS: "${STRIPE_PAYMENT_METHODS:-}"
@@ -608,7 +611,7 @@ services:
     networks: [internal]
 
   redis:
-    image: redis:8.12-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
+    image: redis:8.12-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     command: redis-server --appendonly yes --appendfsync everysec --maxmemory 256mb --maxmemory-policy allkeys-lru
     volumes:
       - ./data/redis:/data
@@ -716,7 +719,7 @@ services:
     networks: [internal]
 
   ollama:
-    image: ollama/ollama:latest@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
+    image: ollama/ollama:latest@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
     profiles: [local-ai]
     environment:
       OLLAMA_HOST: 0.0.0.0

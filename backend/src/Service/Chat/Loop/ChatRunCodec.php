@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Service\Chat\Incognito\IncognitoSecret;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunState;
 use App\Service\Run\RunStateCodec;
@@ -15,6 +16,8 @@ use App\Service\Run\RunStateCodec;
 final readonly class ChatRunCodec implements RunStateCodec
 {
     private const KIND = 'chat';
+    /** Files of one run the state keeps track of; a run that makes more forgets the later ones. */
+    private const MAX_FILES = 200;
     private const VERSION = 1;
 
     public static function encode(ChatRunState $state, int $expectedSeq, int $checkpointSeq, int $now, ?int $expiresAt): string
@@ -37,6 +40,11 @@ final readonly class ChatRunCodec implements RunStateCodec
             'reads' => (object) $state->reads,
             'opened' => $state->opened,
             'analyzed' => $state->analyzed,
+            'made' => $state->made,
+            'shown' => $state->shown,
+            'startedAt' => $state->startedAt,
+            'media' => $state->media,
+            'changed' => (object) $state->changed,
             'head' => $state->head,
             'window' => $state->window,
             'notes' => $state->notes?->encode(),
@@ -53,6 +61,8 @@ final readonly class ChatRunCodec implements RunStateCodec
             'nudges' => $state->nudges,
             'modelFailures' => $state->modelFailures,
             'retried' => $state->retried,
+            'remembers' => $state->remembers,
+            'incognito' => $state->incognito,
             'dearestMicro' => $state->dearestMicro,
             'lastCallMicro' => $state->lastCallMicro,
             'lastCallChars' => $state->lastCallChars,
@@ -93,7 +103,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $runId = $data['runId'] ?? null;
         $status = ChatRunStatus::tryFrom((string) ($data['status'] ?? ''));
         if (!\is_string($runId) || 1 !== preg_match(RunIds::PATTERN, $runId) || null === $status
-            || !self::positiveInt($data['userId'] ?? null) || !self::positiveInt($data['chatId'] ?? null)
+            || !self::positiveInt($data['userId'] ?? null) || !self::chat($data)
             || !\is_array($data['messages'] ?? null) || !array_is_list($data['messages'])
             || !\is_string($data['basePrompt'] ?? null) || !\is_string($data['locale'] ?? null)) {
             return null;
@@ -126,6 +136,8 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->nudges = max(0, (int) ($data['nudges'] ?? 0));
         $state->modelFailures = max(0, (int) ($data['modelFailures'] ?? 0));
         $state->retried = true === ($data['retried'] ?? false);
+        $state->remembers = true === ($data['remembers'] ?? false);
+        $state->incognito = IncognitoSecret::isHash($data['incognito'] ?? null) ? $data['incognito'] : null;
         $state->dearestMicro = max(0, (int) ($data['dearestMicro'] ?? 0));
         $state->lastCallMicro = max(0, (int) ($data['lastCallMicro'] ?? 0));
         $state->lastCallChars = max(0, (int) ($data['lastCallChars'] ?? 0));
@@ -138,6 +150,11 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->reads = self::reads($data['reads'] ?? []);
         $state->opened = self::opened($data['opened'] ?? []);
         $state->analyzed = self::analyzed($data['analyzed'] ?? []);
+        $state->made = self::fileIds($data['made'] ?? []);
+        $state->startedAt = \is_int($data['startedAt'] ?? null) && $data['startedAt'] > 0 ? $data['startedAt'] : 0;
+        $state->shown = null === $state->incognito ? [] : self::fileIds($data['shown'] ?? []);
+        $state->media = ChatRunMediaBook::decode($data['media'] ?? []);
+        $state->changed = self::changed($data['changed'] ?? []);
         $head = $data['head'] ?? 0;
         $state->head = \is_int($head) ? min(max(0, $head), \count($state->messages)) : 0;
         $state->window = self::positiveInt($data['window'] ?? null) ? (int) $data['window'] : null;
@@ -155,7 +172,7 @@ final readonly class ChatRunCodec implements RunStateCodec
     }
 
     /**
-     * @return list<array{id: string, name: string, args: array<string, mixed>, approval?: int, decision?: string}>
+     * @return list<array{id: string, name: string, args: array<string, mixed>, approval?: int, decision?: string, note?: string}>
      */
     private static function pending(mixed $raw): array
     {
@@ -172,6 +189,9 @@ final readonly class ChatRunCodec implements RunStateCodec
             }
             if (\in_array($call['decision'] ?? null, [ChatRunState::DECISION_APPROVED, ChatRunState::DECISION_REJECTED], true)) {
                 $row['decision'] = $call['decision'];
+            }
+            if (\is_string($call['note'] ?? null) && '' !== ($note = ChatRunRejectNote::clean($call['note']))) {
+                $row['note'] = $note;
             }
             if (ChatRunQuestions::NAME === $call['name'] && null !== ($questions = ChatRunQuestions::parse(['questions' => self::asked($call['questions'] ?? null)]))) {
                 $row['questions'] = $questions;
@@ -261,6 +281,51 @@ final readonly class ChatRunCodec implements RunStateCodec
         }
 
         return \array_slice($out, 0, ChatRunFileTools::MAX_PICTURES);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function fileIds(mixed $raw): array
+    {
+        $out = [];
+        foreach (\is_array($raw) ? $raw : [] as $id) {
+            if (\is_int($id) && $id > 0 && !\in_array($id, $out, true)) {
+                $out[] = $id;
+            }
+        }
+
+        return \array_slice($out, 0, self::MAX_FILES);
+    }
+
+    /**
+     * @return array<int, array{to: int, step: int}>
+     */
+    private static function changed(mixed $raw): array
+    {
+        $out = [];
+        foreach (\is_array($raw) ? $raw : [] as $from => $copy) {
+            $to = \is_array($copy) ? ($copy['to'] ?? null) : null;
+            $step = \is_array($copy) ? ($copy['step'] ?? null) : null;
+            if (is_numeric($from) && (int) $from > 0 && \is_int($to) && $to > 0 && \is_int($step) && \count($out) < self::MAX_FILES) {
+                $out[(int) $from] = ['to' => $to, 'step' => $step];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * A run belongs to one chat, or, as an incognito run, to no chat and to
+     * the incognito session that started it: never to both.
+     *
+     * @param array<mixed> $data
+     */
+    private static function chat(array $data): bool
+    {
+        $incognito = IncognitoSecret::isHash($data['incognito'] ?? null);
+
+        return $incognito ? 0 === ($data['chatId'] ?? null) : self::positiveInt($data['chatId'] ?? null);
     }
 
     private static function positiveInt(mixed $value): bool

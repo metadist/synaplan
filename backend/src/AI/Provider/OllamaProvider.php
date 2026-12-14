@@ -4,6 +4,7 @@ namespace App\AI\Provider;
 
 use App\AI\Catalog\Attribute\AsAiProvider;
 use App\AI\Catalog\DescribesProviderInterface;
+use App\AI\Catalog\InlineImageRule;
 use App\AI\Catalog\ProviderBranding;
 use App\AI\Catalog\ProviderCapability;
 use App\AI\Catalog\ProviderDefaults;
@@ -59,7 +60,8 @@ class OllamaProvider implements ChatProviderInterface, EmbeddingProviderInterfac
             // The host is OLLAMA_BASE_URL; the Messages gateway needs no key for it.
             endpoints: [ProviderEndpoint::localChatCompletions()],
             key: null,
-            dialects: new ProviderDialects(structuredOutput: StructuredOutputDialect::OLLAMA_FORMAT),
+            // Ollama takes base64 images only; it cannot fetch a link.
+            dialects: new ProviderDialects(structuredOutput: StructuredOutputDialect::OLLAMA_FORMAT, inlineImages: InlineImageRule::DataUrlsOnly),
             // Last resort on first run, when a chat-capable model is already
             // pulled. gpt-oss:20b is what the entrypoint downloads, so these
             // bindings reference a model that can exist on a self-hosted install;
@@ -280,6 +282,10 @@ class OllamaProvider implements ChatProviderInterface, EmbeddingProviderInterfac
                     'num_predict' => $options['max_tokens'],
                 ];
             }
+            $sampling = ChatSamplingFields::chatCompletions($options);
+            if ([] !== $sampling) {
+                $requestBody['options'] = ($requestBody['options'] ?? []) + $sampling;
+            }
 
             $schema = $options['structured_output'] ?? null;
             if ($schema instanceof StructuredOutputSchema) {
@@ -436,6 +442,10 @@ class OllamaProvider implements ChatProviderInterface, EmbeddingProviderInterfac
             'model' => $model,
             'messages' => $this->convertMessages($messages),
         ];
+        $sampling = ChatSamplingFields::chatCompletions($options);
+        if ([] !== $sampling) {
+            $requestBody['options'] = $sampling;
+        }
 
         $schema = $options['structured_output'] ?? null;
         if ($schema instanceof StructuredOutputSchema) {

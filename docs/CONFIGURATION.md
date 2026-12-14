@@ -629,7 +629,7 @@ group in the `BCONFIG` table.
 | `MULTITASK / PARALLEL_ENABLED` | `false` | Execute independent media nodes concurrently (subprocess offload) |
 | `MULTITASK / MAX_PARALLEL` | `3` | Concurrency cap for parallel media nodes |
 | `MULTITASK / NODE_TIMEOUT` | `120` | Per-node subprocess timeout (seconds) |
-| `MULTITASK / EMAIL_SEARCH_ENABLED` | `true` (seeded)² | `email_search` DAG node: live read-only search over the user's IMAP accounts and Microsoft 365 connections |
+| `MULTITASK / EMAIL_SEARCH_ENABLED` | `true` (seeded)² | `email_search` DAG node and a chat run's `search_mail` tool: live read-only search over the user's IMAP accounts and Microsoft 365 connections. Off: neither is offered |
 | `CLASSIFIER / FAST_PATH_ENABLED` | `false` | Skip the AI sorter for trivial chat messages (heuristic) |
 
 ¹ Existing installations are grandfathered to `0` by migration so behavior
@@ -719,7 +719,10 @@ in **Settings → Inbound Channels → Dropbox**; no restart is required.
 **Dropbox app** — create a *Scoped access* / *Full Dropbox* app at
 [dropbox.com/developers/apps](https://www.dropbox.com/developers/apps), enable
 the permissions `account_info.read` and `files.content.write`, and register
-the redirect URI above. The consent flow requests
+the redirect URI above. Switch on *Allow public clients (Implicit Grant &
+PKCE)* in the app's OAuth 2 settings: the connect flow sends a PKCE
+challenge with the app secret, and Dropbox answers `PKCE disallowed for
+this app` while that option is off. The consent flow requests
 `token_access_type=offline` — without it Dropbox issues no refresh token and
 every scheduled run stops working after four hours.
 
@@ -740,11 +743,11 @@ group in the `BCONFIG` table. Resolution is per-user row → global row
 
 | Group / Key | Default | Description |
 |-------------|---------|-------------|
-| `MEDIA / ASYNC_JOBS_ENABLED` | `true` (new installs)¹ | Master switch: chat/multitask media (image + video + audio) detaches to a background job vs running inline |
+| `MEDIA / ASYNC_JOBS_ENABLED` | `true` (new installs)¹ | Master switch: chat/multitask media (image + video + audio) detaches to a background job vs running inline. A chat run's media always detaches, whatever this says |
 | `MEDIA / JOB_POLL_INTERVAL_SECONDS` | `3` | Delay the advancer waits before re-dispatching itself for the next poll step (clamped 1–30) |
 | `MEDIA / JOB_IMAGE_INLINE_FAST_MS` | `1500` | Grace window: a fast image render that finishes within this on the first advance resolves in the same turn (clamped 0–10000) |
 | `MEDIA / JOB_HEARTBEAT_STALE_SECONDS` | `90` | Seconds without a heartbeat before the reaper presumes the worker died and times the job out (clamped 30–1800) |
-| `MEDIA / JOB_MAX_ACTIVE_PER_USER` | `16` | Max concurrent in-flight media jobs per user (clamped 1–100) |
+| `MEDIA / JOB_MAX_ACTIVE_PER_USER` | `16` | Max concurrent in-flight media jobs per user (clamped 1–100). It bounds how many render at the same time, not how many a chat run makes: a run that meets it waits for a job to end and goes on. A run is held only by this and by the account's plan limits and budget |
 
 ¹ Existing installations are grandfathered to `0` by migration
 (`Version20260629120000`) so behavior doesn't change on upgrade — each user
@@ -1086,6 +1089,292 @@ Jina / Cohere / Voyage keys use `JINA_API_KEY`, `COHERE_API_KEY`,
 OpenAI-compatible endpoint with the `rerank` capability. With rerank
 off, storage `limit` stays exactly `k`. See [RAG.md](RAG.md#reranking)
 and [AI plugs](ADMIN.md#ai-plugs-s1s5).
+
+---
+
+## Seats and billing (`BILLING`)
+
+An installation that sells plans is configured from the environment, like
+everything else: a partner who installs with the Helm chart sets every value
+below in the values file and never opens an admin page. **Where a variable
+and a stored setting disagree, the variable wins.** Setup, step by step, is
+in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
+[PAYMENTS_CHANNELS.md](PAYMENTS_CHANNELS.md).
+
+| Variable | Default | What it sets |
+|----------|---------|--------------|
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLISHABLE_KEY` | *empty* | Stripe billing. Billing is on once the secret key and at least one `STRIPE_PRICE_<LEVEL>` slot hold real values. Pass them from a Secret, never as plain text in a values file |
+| `STRIPE_PRICE_EDU` | *empty* | The Stripe price id of the EDU seat. Empty: EDU is not sold |
+| `STRIPE_PRICE_CORE` | *empty* | The Stripe price id of the CORE seat. Empty: CORE is not sold |
+| `STRIPE_PRICE_PRO` | *empty* | The Stripe price id of the PRO seat. Empty: PRO is not sold |
+| `STRIPE_PRICE_LPRO` | *empty* | The Stripe price id the Pro plan was sold at before the seats. A payment on it gives Legacy Pro, which no Stripe checkout offers again. Empty on an install that never sold Pro. While it is empty and an account still pays for that plan through Stripe, PRO is not sold |
+| `STRIPE_PRICE_TEAM` | *empty* | The Stripe price id of Team. Empty: Team is not sold |
+| `STRIPE_PRICE_BUSINESS` | *empty* | The Stripe price id of Business. Empty: Business is not sold |
+| `STRIPE_PAYMENT_METHODS` | see `backend/.env.example` | Payment methods offered in Checkout, comma-separated |
+| `STRIPE_AUTOMATIC_TAX` | `false` | Stripe Tax calculates VAT in Checkout |
+| `CONFIG_SYSTEM_FLAGS_COST_BUDGET_GATE_ENABLED` | *unset* | With billing on: a new chat turn is refused once the plan's usage budget is used up. Stored as `SYSTEM_FLAGS.COST_BUDGET_GATE_ENABLED` (Admin → Configuration → Authentication); `app:seed` stores it as on where no value is stored yet. This variable wins over the stored value, so set it to `false` to keep the gate off from an env file |
+| `COST_BUDGET_GATE_ENABLED` | `false` | The older name of the same switch. It decides only while no value is stored: a stored value replaces it, and the variable above wins over both |
+| `BILLING_PAY_FIRST` | *unset* | A person without an account pays first and gets the account afterwards. Unset: the stored setting `BILLING.PAY_FIRST` decides, and that is off by default |
+| `IAP_PRODUCT_PRO`, `IAP_PRODUCT_TEAM`, `IAP_PRODUCT_BUSINESS` | *empty* | App-store product ids. Empty keeps in-app purchase off. `IAP_PRODUCT_PRO` is the product of the Pro plan of before the seats: a purchase or renewal on it gives Legacy Pro. The app lists exactly the plans that have a product here |
+| `IAP_STORE_PRICE_PRO`, `IAP_STORE_PRICE_TEAM`, `IAP_STORE_PRICE_BUSINESS`, `IAP_PRICE_MARKUP_PERCENT` | see `backend/.env.example` | The price the mobile app shows before the store answers |
+| `CONFIG_BILLING_MARKUP_PERCENT` | `2.5` | Percent added to the provider cost when a usage budget is read. Stored as `BILLING.MARKUP_PERCENT`. Between 0 and 1000; text that is not a number gives the default |
+| `CONFIG_BILLING_PAY_FIRST` | `false` | The same switch as `BILLING_PAY_FIRST`, under the name every billing setting has. `BILLING_PAY_FIRST` wins when both are set |
+| `CONFIG_BILLING_AUTO_RELOAD` | `false` | Whether the installation may reload a budget by itself. Off stops every new automatic reload from the next request on, whatever a person chose. Stored as `BILLING.AUTO_RELOAD`. An install that wants "off" to stay one stored change leaves the variable unset. This switch fails closed: a variable that is set and is not readable as true or false switches automatic reloads off, whatever is stored |
+| `CONFIG_BILLING_RELOAD_TRIGGER_EUR` | `1.00` | The remaining budget in euros at or under which an automatic reload starts. Below zero gives the default |
+| `CONFIG_BILLING_RELOAD_MAX_PER_PERIOD` | `3` | How many automatic reloads one account may start in one billing month. `0` means none. A reload by hand does not count. A value that cannot be read, or is below zero, gives the default of 3 |
+| `CONFIG_BILLING_RELOAD_MIN_EUR` | `10` | The smallest reload a person can choose, in whole euros. Under 1, or above `RELOAD_MAX_EUR`, counts as not set |
+| `CONFIG_BILLING_RELOAD_MAX_EUR` | `500` | The largest reload a person can choose, in whole euros. Under 1, or below `RELOAD_MIN_EUR`, counts as not set. When the two contradict each other, both defaults apply. So a maximum that cannot be read, is under 1, or is below the minimum means 500, not a stricter limit |
+| `CONFIG_BILLING_RELOAD_DEFAULT_EUR` | `{"EDU":10,"CORE":30,"PRO":50}` | The reload amount of a person who chose none: a JSON object, level code → whole euros. A level the object leaves out has no default: its accounts reload only after they stored an amount of their own. The value replaces the whole object: `{"EDU":20}` gives EDU 20 and no other level a default; `{}` gives no level a default. A default outside the two limits is moved to the nearer limit. JSON that does not parse is skipped. A value that parses and is a list (`[]` included), or holds an amount that is no whole number of at least 1, gives the default as a whole |
+| `CONFIG_BILLING_RELOAD_TAX_BEHAVIOR` | `exclusive` | `exclusive`: tax comes on top of the reload amount. `inclusive`: tax is part of it. Any other text gives the default |
+| `CONFIG_BILLING_SEAT_MODEL_RULES` | `false` | Whether a seat reaches only its model classes. Acts only with Stripe billing on; without it nothing is limited, whatever this says. Off lifts every model rule from the next request on. Stored as `BILLING.SEAT_MODEL_RULES`. This switch fails to off: a variable that is set and is not readable as true or false switches the rule off, whatever is stored, with a warning in the log. Off is the state in which nobody is refused a model |
+| `CONFIG_BILLING_SEAT_MODEL_CLASSES` | `{"EDU":["basic"],"CORE":["basic","regular"]}` | The model classes a level may use: a JSON object, level code → list of `basic`, `regular`, `frontier`. A level the object leaves out may use every class. The value replaces the whole object: `{"EDU":["basic","regular"]}` limits EDU and no other level. JSON that does not parse is skipped and the next source applies. A value that parses and breaks a rule gives the default: a list (`[]` included) or an empty object, a level that does not exist, `ADMIN`, a level whose classes are not a JSON list (an object in that place does not count, whatever its keys are), a level with an empty list, a class that does not exist. So no value opens every model to a seat or closes every model by accident |
+| `CONFIG_BILLING_MODEL_CLASS_OVERRIDES` | `{"google:gemini-3.8-flash":"basic"}` | The class of single models, whatever they cost: a JSON object, catalog key (`service:providerid`, or `service:providerid:tag` for one tag) → class. A key is written the way the catalog writes it: the service, a colon, the provider id; upper and lower case are the same. The last part is read as the tag only when it is a tag of the catalog, such as `chat` or `pic2text`. A colon inside the provider id may stay or be written as a dash: `ollama:gpt-oss:120b` and `ollama:gpt-oss-120b` are the same key. `{}` means no override. JSON that does not parse is skipped. A value that parses and holds a class that does not exist, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole |
+| `CONFIG_BILLING_FRONTIER_MIN_OUT_USD` | `20` | The output price in US dollars per million tokens at or above which a chat or vision model is frontier. Text that is not a number is skipped. Zero or below gives the default. When it is not above `BASIC_MAX_OUT_USD`, both limits give their defaults |
+| `CONFIG_BILLING_BASIC_MAX_OUT_USD` | `1.0` | The output price in US dollars per million tokens at or under which a chat or vision model is basic. Text that is not a number is skipped. Zero or below gives the default. When it is not below `FRONTIER_MIN_OUT_USD`, both limits give their defaults |
+| `CONFIG_BILLING_SEAT_DEFAULT_CHAT` | `{"EDU":"groq:openai/gpt-oss-120b:chat"}` | The chat model a level starts on: a JSON object, level code → catalog key, written as in `MODEL_CLASS_OVERRIDES` (a colon inside the provider id may stay or be a dash). A level the object leaves out starts on the default of the installation; `{}` gives no level a model of its own. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, `ADMIN`, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed. So is a key that names a model that is no chat model (an embedding row, an image row, a row that only reads pictures), for every level, with a warning in the log |
+
+**How a billing setting is read.** Every setting stored in the `BILLING`
+group has a variable named `CONFIG_BILLING_<SETTING>`. The order is: the
+variable, then the stored setting, then the default in the table. An empty
+variable does not count. A value that cannot be read (a word where a number
+belongs, broken JSON) is skipped with a warning in the log and the next
+source applies, so a typo never switches something on by accident. Two
+switches fail to off instead and say so in their row: `AUTO_RELOAD` and
+`SEAT_MODEL_RULES`. The Helm chart passes every variable of this table
+through its `env:` list.
+
+A setting whose value is JSON is a JSON object. `{}` is an object without
+entries, and its row says what that means. A JSON list is no object, `[]`
+included: it parses, so it is the value of its source and the next source
+is not asked, and the default in the table applies with a warning in the
+log. A list in the variable therefore gives the default and not the stored
+setting.
+
+The stored setting is read from the database at every read and not from a
+row the process loaded earlier, so a change another process stored reaches
+a worker that runs for hours.
+
+**Model classes of a seat.** Every chat and vision model has a class by its
+output price in US dollars per million tokens. At or above
+`FRONTIER_MIN_OUT_USD` it is frontier, at or under `BASIC_MAX_OUT_USD` it is
+basic, in between it is regular. Both limits count as inside: a model at
+exactly 20.00 is frontier, one at exactly 1.00 is basic. A model without a
+price, with a price of 0, or with a price in another unit is regular, so a
+local model is basic only through `MODEL_CLASS_OVERRIDES`. An override wins
+over the price. Image, video, speech, embedding, memory and reranking
+models have no class: the usage budget limits them, not this rule. A model
+without a class is reached for what it is, and not in place of a chat or
+vision model: an account whose level is limited runs a chat, a sorting or
+an analysis step only on a row tagged `chat` or `pic2text`, so naming the
+memory row of a model in a chat does not reach past the class of its chat
+row. A row an admin or an import gave a tag of its own (`analyze`, `sort`)
+has no class either and is passed over for such an account; tag it `chat`
+to have it classified.
+
+With `SEAT_MODEL_RULES` on and Stripe billing on, an account reaches only
+the classes `SEAT_MODEL_CLASSES` gives its level: EDU basic, CORE basic and
+regular, every other level everything, by default. The picker, the desktop
+app, the model buttons of the Telegram bot and `GET /v1/models` list only
+those models, and `GET /v1/models` leaves out an `assistant:<slug>` whose
+chat model the seat of the caller does not reach. A chat that asks for
+another model (a model picked earlier, a widget's model, an assistant's, a
+prompt's) answers with the default of the seat, the same way it does for a
+model outside a group's allowed-models list. An API request that names
+another model answers `403` `model_not_in_plan`, and so does one that
+names a published assistant whose chat model the plan of the caller does
+not include. A save that names such a model answers the same `403` and
+stores nothing: a personal default, a planner or research model, the model
+of a widget's setup interview or chat summary, the model of a task prompt.
+Applying the recommended models
+(`POST /api/v1/config/models/defaults/reset`) stores them as before and
+answers with the model each capability will run on for the account, which
+is what the defaults page shows afterwards. A model id that was stored
+before the account changed its plan is not used; the step runs on the model
+the account would get without it. Picture analysis asks about the model of
+every provider it would try, and ends as a refused call when the seat
+reaches none. A group's allowed-models
+list still narrows what the seat reaches. A default an admin locked for a
+group is used past the allowed-models list as before, and never past the
+seat. The default models an installation sets for sorting, tool calls and
+summaries are chat models too: an account whose seat does not reach one of
+them gets the best model of its seat for that step. The plans answer
+(`GET /api/v1/subscription/plans`) names the classes of each plan as
+`modelClasses`, and the plan page shows its model line from them; while the
+rule does not act it names none and the page shows none.
+
+An installation can hold no usable chat model in the classes of a seat: an
+EDU seat where every chat model with a provider key is regular or frontier.
+The account then has no default, and a chat call that names no model would
+run on the model the provider picks by itself. Such a call is sent only
+when the seat reaches the class of that model; a model the catalog does not
+list as a chat model counts as regular. Otherwise it ends before the
+provider: no request is sent and nothing is charged. The chat answers with
+one sentence, "No model of your plan is available on this installation
+right now", in the language of the person. A sorting, tool or summary step
+ends the way a refused model ends in that step, and the turn goes on where
+it can. One warning per request names the seat and its classes. The fix is
+a basic chat model with a provider key, or `MODEL_CLASS_OVERRIDES`.
+
+The chat model an account starts on is resolved when a model is needed, in
+this order: the model the person chose, if their seat reaches it; the model
+`SEAT_DEFAULT_CHAT` names for the level, if its provider key is set; the
+default of the installation, if the seat reaches it; the cheapest chat
+model the seat reaches. Nothing is stored for the account at sign-up, so an
+account that changes its plan gets the default of the new level at once. A
+default an admin locked comes first, in the place of the person's choice,
+and only the seat can refuse it. The default of the installation is the
+stored `DEFAULTMODEL.CHAT` setting. No variable sets it, so
+`SEAT_DEFAULT_CHAT` is how a level gets its chat model from the
+environment.
+
+With `SEAT_MODEL_RULES` off, or without Stripe billing, none of this
+applies and every level reaches every model. These six settings have no
+admin page: set them by variable or as a stored `BILLING` setting. A
+setting changed in the database holds from the next request on, and after
+at most five seconds in a process that runs on without a request, such as
+a mail watcher.
+
+Two settings are older than this rule and read their value themselves, so
+an unreadable value is not skipped and nothing is logged. For
+`MARKUP_PERCENT`, a value that is not a number, in the variable or in the
+stored setting, gives the default in the table, not the stored value. For
+`PAY_FIRST`, a value that is not a yes or no word (`true`, `false`, `1`,
+`0`, `on`, `off`, `yes`, `no`) turns pay first off, also when the stored
+setting is on; `BILLING_PAY_FIRST` is read the same way. Check these two
+variables after you edit them.
+
+**Price slots.** Each paid level has one slot, `STRIPE_PRICE_<LEVEL>`. A
+level is offered when its slot holds a price id; a slot that is empty, or
+still holds the placeholder of an env template (`price_xxx`, or
+`price_<level>` with or without `_monthly`, of any level), sells nothing. A
+payment is mapped back to its level by the same slots, on every webhook, every renewal
+and every sync. The same price id in two slots is a configuration error: the
+billing module reports itself unhealthy and names both variables, and no
+plan is offered until the slots are fixed. There is no stored setting behind
+a slot, so nothing but the environment can change it.
+
+A payment on a price that maps to no level, because the price is in no slot
+or in two, gives no level and takes none. An account that holds no level
+from a Stripe subscription gets none. An account that holds one keeps it:
+the level, its grant and the plan in its subscription record stay, the
+record says the payment settled, and a warning is logged. So when you put a
+new price id into a slot, the subscribers on the old id keep their level at
+their next renewal.
+
+The slot of Legacy Pro has a guard of its own. An install that sold the Pro
+plan before the seats and did not move that price to `STRIPE_PRICE_LPRO`
+still has it in `STRIPE_PRICE_PRO`, where it would mean the PRO seat. While
+`STRIPE_PRICE_LPRO` is empty and at least one account holds Legacy Pro from
+a Stripe subscription, PRO is not sold (no plan list entry, no checkout),
+the billing module reports itself unhealthy and names `STRIPE_PRICE_LPRO`,
+and a payment on the price in the PRO slot keeps Legacy Pro for an account
+that holds it. EDU, CORE, Team and Business are not affected. The guard ends
+when the slot is filled.
+
+**Reload credit.** A reload is credit a person buys on top of the budget
+their plan includes. The credit is the amount excluding tax, and it does not
+end with the billing month: a month takes from it only what its usage went
+over the budget that month included. A plan change at the turn of the month
+does not change what the ended month used. When the billing day moves, a
+month that was already recorded keeps its own end, and the running month
+starts after it, so no usage counts twice. A usage row stored after its
+month was closed is not counted by that close. The window is the time
+between stamping one usage row and storing it, at the moment a month ends,
+so at most the cost of the requests in flight then. When the close of a
+month is lost, that budget read counts no credit and logs a warning with
+the account id; the next read closes the month. The seven `RELOAD`
+settings above are the operator's limits. A plan with an included budget of
+0 has no limit and no reload, whatever was topped up or reloaded. These
+settings have no admin page: set them by variable or as a stored `BILLING`
+setting.
+
+What a person chooses (the amount, and whether the budget may reload without
+a click) is their own data. It is stored with the account through
+`PUT /api/v1/subscription/reload` and has no variable. Only the signed-in
+person can call that route; an API key is refused, and an administrator
+acting as the person can only switch the automatic reload off. Switching
+the automatic reload on is the person's consent. It counts for the Stripe
+subscription it was given under, while that subscription runs and its
+payment is settled and did not fail, and for the amount they chose: an amount above
+`RELOAD_MAX_EUR` is charged as the maximum, and an amount below a raised
+`RELOAD_MIN_EUR` is not charged without a click until the person chooses
+again. An account that a partner or an app store bills has no reload
+settings. A field sent with the value `null` is refused, not read as left
+out.
+
+**Reload by hand.** Where the limit dialog offers a top-up, an account on
+EDU, CORE or PRO is offered "Reload" with its reload amount. The click calls
+`POST /api/v1/subscription/reload/now`; `POST /api/v1/subscription/reload/retry`
+tries an open reload once more. Both take the signed-in person only: an API
+key is refused, and so are the mobile app and an administrator acting as the
+person (`403`, code `IMPERSONATION`). A reload is one Stripe invoice
+over the reload amount. Stripe never collects, retries or reminds for it by
+itself: the app pays it once with the card of the subscription, and a
+declined card is tried again only when the person retries. Without a saved
+card, or when the bank asks for a confirmation, the person pays on the page
+of the invoice. The budget gets the invoice amount excluding tax, once,
+after Stripe reports the invoice as paid. `RELOAD_TAX_BEHAVIOR` decides
+whether tax comes on top of the amount or is part of it, and
+`STRIPE_AUTOMATIC_TAX` whether Stripe computes it, as for a subscription. An
+account that never paid through Stripe gets its Stripe customer at its first
+reload. An account an app store or a partner bills is refused with `409`
+and the code `PAYER_NOT_STRIPE`, and a plan without a limit with
+`RELOAD_PLAN_UNLIMITED`. A reload by hand has no setting of its own and
+does not count against `RELOAD_MAX_PER_PERIOD`.
+
+Only a level that `RELOAD_DEFAULT_EUR` names has a reload amount from the start.
+An account on any other level (Legacy Pro, Team, Business) reloads after it
+stored an amount with `PUT /api/v1/subscription/reload`; until then
+`reload/now` answers `409` with `RELOAD_AMOUNT_NOT_SET`, and no customer and
+no invoice is created at Stripe.
+
+The invoice of a reload is created without the customer's discount: a
+coupon on the customer does not lower it, so the person pays the amount on
+the button. An invoice counts as paid when Stripe reports its status as
+`paid`, whoever paid it: the charge of the click, the person on the page of
+the invoice, the customer's balance at Stripe, or an operator who marks it
+as paid in the Dashboard. The credit is the invoice total excluding tax, and
+never more than the amount of the reload. A paid invoice that carries
+nothing to credit (a total of 0, or another currency) ends its reload
+without credit and logs a critical line.
+
+Money that arrives is credited, also for a reload the app gave up. A reload
+is given up when Stripe does not answer, and its invoice is taken back. An
+invoice that was paid by then stays paid: the customer's balance paid it
+when it was finalized, or the person paid it on its page first. When Stripe
+reports it as `paid`, that reload is credited once. It takes no open slot,
+so a reload the person started in the meantime is not touched, and two
+payments are two credits. A call that would answer that nothing was charged
+reads the reload once more and answers `paid` when it is.
+
+With `STRIPE_AUTOMATIC_TAX=true` Stripe needs to know where the customer
+is. An account that never went through the checkout has no address at
+Stripe. Its reload ends, the invoice is taken back, and the route answers
+`409` with `RELOAD_TAX_LOCATION_MISSING`; the dialog asks for a billing
+address and opens the customer portal. The portal has to allow customers to
+change their billing address (Stripe Dashboard, customer portal settings).
+
+A click that asks about a reload names it: `reload/retry` takes `reload_id`
+and `amount_eur`. A reload that was paid in the meantime answers `paid`
+with its credit and charges nothing. An open reload is charged the amount
+it was started with, and a click that confirms another amount is refused
+with `RELOAD_AMOUNT_CHANGED`.
+
+A refund or a lost dispute of a reload invoice does not take the credit
+back: the app does not act on those events. Correct the budget of that
+account by hand with the command below.
+
+**Adjusting one account.** Support moves what an account is charged in its
+running billing month with
+`php bin/console app:billing:usage-adjust --user=ID --eur=X --reason=TEXT --operator=NAME`.
+A negative amount gives budget back. The command refuses to run without a
+reason or without the name of the person who runs it, and logs both. The
+row counts for the budget only: the admin usage figures leave it out, the
+cost board with its breakdown and its list of requests included.
+
+What a plan costs, what it includes and whether it is offered are rows of
+the plan table, edited under **Admin → Subscriptions**
+([BILLING_SELFHOST.md](BILLING_SELFHOST.md#adjusting-plans)).
 
 ---
 

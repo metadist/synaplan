@@ -47,6 +47,18 @@ final readonly class ChatRunAsking
         if (null === $this->records->forCaller($runId, $callerId)) {
             throw new RunNotFound($runId);
         }
+        $this->answerChecked($runId, $answers);
+    }
+
+    /**
+     * {@see answer()} for a caller already checked, such as the incognito
+     * session that owns the run.
+     *
+     * @throws ChatRunNotAsking      when the run has no open questions
+     * @throws ChatRunInvalidAnswers when the answers do not fit the questions
+     */
+    public function answerChecked(string $runId, mixed $answers): void
+    {
         $state = $this->store->load($runId);
         $questions = self::open($state);
         if (null === $state || null === $questions) {

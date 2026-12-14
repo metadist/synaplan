@@ -1160,6 +1160,7 @@ final class ToolLoopHarness
 
         $rates = $this->double(RateLimitService::class);
         $rates->method('checkLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'limit' => 100]);
+        $rates->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rates->method('computeIntSetting')->willReturnCallback(static fn (User $user, string $setting, int $fallback): int => $fallback);
         $rates->method('recordUsage')->willReturnCallback(function (User $user, string $action, array $metadata = []): RecordedUsage {
             $this->usage[] = $this->usageRow($action, $metadata);

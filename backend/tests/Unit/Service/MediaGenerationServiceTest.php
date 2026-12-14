@@ -41,6 +41,7 @@ class MediaGenerationServiceTest extends TestCase
         $this->aiFacade = $this->createMock(AiFacade::class);
         $this->modelConfigService = $this->createMock(ModelConfigService::class);
         $this->rateLimitService = $this->createMock(RateLimitService::class);
+        $this->rateLimitService->method('checkCostBudget')->willReturn(['allowed' => true]);
         $this->pathBuilder = new UserUploadPathBuilder();
         $this->em = $this->createMock(EntityManagerInterface::class);
         $this->cache = $this->createMock(CacheItemPoolInterface::class);
@@ -565,6 +566,15 @@ class MediaGenerationServiceTest extends TestCase
         $this->expectException(NoModelAvailableException::class);
 
         $this->service->generate($this->createUser(), 'a lighthouse', 'image', 29);
+    }
+
+    public function testAPromptOverTheCapIsRefusedBeforeAnyProviderCall(): void
+    {
+        $this->aiFacade->expects(self::never())->method('generateImage');
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('longer than 32000');
+
+        $this->service->generate($this->createUser(), str_repeat('a', MediaGenerationService::MAX_PROMPT_CHARS + 1), 'image');
     }
 
     public function testEmptyPromptThrowsInvalidArgument(): void

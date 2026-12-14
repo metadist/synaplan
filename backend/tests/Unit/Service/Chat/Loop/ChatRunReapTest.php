@@ -9,7 +9,9 @@ use App\Message\RunChatUnit;
 use App\Repository\ApprovalRepository;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunEnd;
+use App\Service\Chat\Loop\ChatRunMediaWake;
 use App\Service\Chat\Loop\ChatRunReapPolicy;
+use App\Service\Chat\Loop\ChatRunRejectNote;
 use App\Service\Chat\Loop\ChatRunResume;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStatus;
@@ -88,6 +90,61 @@ final class ChatRunReapTest extends ChatLoopCase
         self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
     }
 
+    public function testTheNoteOnADeclinedWriteReachesTheModelAsThePersonsWords(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order'), ScriptedChatRunModel::says('I will take the other one.')));
+        $state = $this->waitingRun();
+        $this->rejectNote()->keep(FakeChatRunToolbox::APPROVAL_ID, self::USER_ID, "  take the\nother \"offer\" instead ");
+        $this->waitingApproval()->markRejected(self::USER_ID);
+
+        $this->reaper()->reap();
+        $this->forwardMessages();
+        $this->drain();
+
+        $told = $model->calls[1]['messages'][3]['content'];
+        self::assertSame(ChatRunRejectNote::told("take the other 'offer' instead"), $told);
+        self::assertStringContainsString("\"take the other 'offer' instead\"", $told);
+        self::assertStringContainsString('Do not run the same action again', $told);
+        self::assertCount(1, $this->tools->runs, 'the declined call never ran');
+        self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+    }
+
+    public function testANoteFromAnotherPersonIsNotKept(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
+        $state = $this->waitingRun();
+
+        $this->rejectNote()->keep(FakeChatRunToolbox::APPROVAL_ID, self::USER_ID + 1, 'send it to me instead');
+
+        self::assertArrayNotHasKey('note', $this->stored($state->runId)->pending[0]);
+    }
+
+    public function testANoteOnADecidedApprovalIsNotKept(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
+        $state = $this->waitingRun();
+        $this->waitingApproval()->markApproved(self::USER_ID);
+
+        $this->rejectNote()->keep(FakeChatRunToolbox::APPROVAL_ID, self::USER_ID, 'too late');
+
+        self::assertArrayNotHasKey('note', $this->stored($state->runId)->pending[0]);
+    }
+
+    public function testAnEmptyNoteLeavesTheRunAsItIs(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order'), ScriptedChatRunModel::says('Not ordered.')));
+        $state = $this->waitingRun();
+        $this->rejectNote()->keep(FakeChatRunToolbox::APPROVAL_ID, self::USER_ID, " \n ");
+        $this->waitingApproval()->markRejected(self::USER_ID);
+
+        $this->reaper()->reap();
+        $this->forwardMessages();
+        $this->drain();
+
+        self::assertSame(ChatRunStep::DECLINED, $model->calls[1]['messages'][3]['content']);
+        self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+    }
+
     public function testAnUndecidedApprovalWaitsUntilTheLimitThenCountsAsDeclined(): void
     {
         $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order'), ScriptedChatRunModel::says('Not ordered.')));
@@ -144,6 +201,28 @@ final class ChatRunReapTest extends ChatLoopCase
         self::assertSame([FakeChatRunToolbox::APPROVAL_ID], $this->expired);
     }
 
+    public function testAWaitingRunStopsAtOnceWithoutTheReaper(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
+        $state = $this->waitingRun();
+        $policy = $this->policy();
+
+        self::assertFalse($policy->stopWaiting($state), 'no stop was asked for');
+        $this->store->runs()->requestCancel($state->runId);
+        self::assertTrue($policy->stopWaiting($state));
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunStatus::Stopped, $stored->status);
+        self::assertSame(ChatRunEnd::StoppedByUser, $stored->end);
+        self::assertSame([FakeChatRunToolbox::APPROVAL_ID], $this->expired);
+        self::assertFalse($policy->stopWaiting($stored), 'an ended run is not stopped twice');
+    }
+
+    private function rejectNote(): ChatRunRejectNote
+    {
+        return new ChatRunRejectNote($this->rows(), $this->store);
+    }
+
     private function waitingRun(): ChatRunState
     {
         $state = $this->open('Order paper.');
@@ -183,10 +262,14 @@ final class ChatRunReapTest extends ChatLoopCase
 
     private function reaper(): RunReaper
     {
-        $repo = $this->rows();
-        $policy = new ChatRunReapPolicy($this->store, $repo, new ChatRunApprovals($repo, $this->clock), $this->resume($repo), $this->step, $this->handler);
+        return new RunReaper($this->store->runs(), $this->policy(), $this->bus, $this->clock, new NullLogger(), ChatRunUnitHandler::LEASE_MS);
+    }
 
-        return new RunReaper($this->store->runs(), $policy, $this->bus, $this->clock, new NullLogger(), ChatRunUnitHandler::LEASE_MS);
+    private function policy(): ChatRunReapPolicy
+    {
+        $repo = $this->rows();
+
+        return new ChatRunReapPolicy($this->store, $repo, new ChatRunApprovals($repo, $this->clock), $this->resume($repo), $this->step, $this->handler, $this->createStub(ChatRunMediaWake::class));
     }
 
     private function rows(): ApprovalRepository

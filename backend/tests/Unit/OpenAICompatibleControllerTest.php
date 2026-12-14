@@ -10,6 +10,7 @@ use App\Controller\OpenAICompatibleController;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Repository\ModelRepository;
+use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
@@ -62,7 +63,7 @@ class OpenAICompatibleControllerTest extends TestCase
             $this->messagesGatewayConfig,
             $this->messageBus,
             $this->logger,
-            $this->toolCallingGate,
+            new OpenAiChatProviderOptions($this->toolCallingGate, 'test-secret'),
             $this->toolLoop,
         );
     }

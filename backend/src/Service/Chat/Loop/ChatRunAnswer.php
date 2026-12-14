@@ -19,6 +19,9 @@ final readonly class ChatRunAnswer
     /** Model calls that may fail in a row before the run ends. */
     public const MAX_MODEL_FAILURES = 2;
 
+    /** Replies in a row whose tool call could not be read, before the run answers with what it has. */
+    public const MAX_REJECTED = 2;
+
     public const JSON_REQUEST = 'Reply with only a JSON object {"result": "<the complete final answer>", "outcome": "done" or "partial"} and nothing else.';
 
     public function __construct(
@@ -35,6 +38,10 @@ final readonly class ChatRunAnswer
         ++$state->steps;
         $state->modelFailures = 0;
         $this->spent($state, $reply);
+
+        if (self::endsBeforeMedia($state, $reply)) {
+            return self::awaitMedia($state, $reply);
+        }
 
         return match ($state->mode) {
             ChatRunState::MODE_WRAP_UP => $this->wrappedUp($state, $reply->content),
@@ -202,19 +209,65 @@ final readonly class ChatRunAnswer
         return ChatRunStep::UNIT;
     }
 
-    /** A reply whose tool call could not be read, after one such reply was answered with the rule. */
-    private static function rejectedAgain(ChatRunState $state, ChatRunReply $reply): bool
+    /**
+     * A reply that would end the run while media it started is not done, or
+     * done but not handed to the model: the run waits for it first. The model
+     * then answers with the file_ids, and can still send or share the files.
+     * A wrap-up never waits; its files still reach the answer.
+     */
+    private static function endsBeforeMedia(ChatRunState $state, ChatRunReply $reply): bool
     {
-        if (!\in_array(TextToolProtocol::REJECTED, array_column($reply->toolCalls, 'name'), true)) {
+        if ([] === ChatRunMediaBook::untold($state)) {
             return false;
         }
-        foreach ($state->messages as $message) {
-            if ('tool' === ($message['role'] ?? null) && TextToolProtocol::REJECTED === ($message['name'] ?? null)) {
-                return true;
+
+        return match ($state->mode) {
+            ChatRunState::MODE_FREE => [] === $reply->toolCalls,
+            ChatRunState::MODE_FINISH => true,
+            default => false,
+        };
+    }
+
+    /**
+     * Keeps the reply's text and queues the run's own wait for the media. It
+     * is not a call of the model: its result reaches the model as a note.
+     */
+    private static function awaitMedia(ChatRunState $state, ChatRunReply $reply): string
+    {
+        if (ChatRunState::MODE_FINISH === $state->mode) {
+            $state->mode = ChatRunState::MODE_FREE;
+        }
+        if ('' !== trim($reply->content)) {
+            $state->messages[] = ['role' => 'assistant', 'content' => $reply->content];
+        }
+        $state->pending[] = ['id' => ChatRunMedia::OWN_WAIT.$state->steps, 'name' => ChatRunMedia::WAIT, 'args' => []];
+
+        return ChatRunStep::UNIT;
+    }
+
+    /**
+     * A reply with no call that can run, after the rule was already said
+     * {@see self::MAX_REJECTED} times in a row. A call that ran in between
+     * starts the count again: a long run may slip more than once.
+     */
+    private static function rejectedAgain(ChatRunState $state, ChatRunReply $reply): bool
+    {
+        $names = array_column($reply->toolCalls, 'name');
+        if (!\in_array(TextToolProtocol::REJECTED, $names, true) || [] !== array_diff($names, [TextToolProtocol::REJECTED])) {
+            return false;
+        }
+        $inARow = 0;
+        for ($i = \count($state->messages) - 1; $i >= 0; --$i) {
+            if ('tool' !== ($state->messages[$i]['role'] ?? null)) {
+                continue;
             }
+            if (TextToolProtocol::REJECTED !== ($state->messages[$i]['name'] ?? null)) {
+                break;
+            }
+            ++$inARow;
         }
 
-        return false;
+        return $inARow >= self::MAX_REJECTED;
     }
 
     /**

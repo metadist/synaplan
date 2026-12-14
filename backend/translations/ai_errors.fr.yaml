@@ -37,3 +37,6 @@ freeapi:
   recovery:
     admin: 'Pour continuer à discuter maintenant, ajoute ton propre fournisseur IA dans la configuration des fournisseurs IA.'
     user: 'Pour continuer à discuter maintenant, demande à ton administrateur d’ajouter un fournisseur IA.'
+
+plan:
+  no_model: 'Aucun modèle de ta formule n’est disponible sur cette installation pour le moment, donc aucune réponse n’a été générée.'

@@ -37,6 +37,13 @@ final class MediaJob
     public const TYPE_AUDIO = 'audio';
 
     /** Options key: {@see \App\AI\Exception\ChatFailureReason} for the red error notice. */
+    /**
+     * Set on a job a chat run started: `{run: string, message: int}`. Its
+     * file joins that message of the run and the run is woken; the message's
+     * text is the run's own and is never touched.
+     */
+    public const OPT_CHAT_RUN = 'chat_run';
+
     public const OPT_ERROR_REASON = '_errorReason';
 
     /** Options key: raw provider diagnostics. Copied to message meta; never put on the public job status. */
@@ -242,6 +249,27 @@ final class MediaJob
         $this->inputRef = $inputRef;
 
         return $this;
+    }
+
+    /**
+     * The run that started this job and the message its file joins, or null
+     * for any other job. An incognito run has no message (0): its file stays
+     * ephemeral and the run takes it into its session.
+     *
+     * @return array{run: string, message: int, incognito: bool}|null
+     */
+    public function chatRun(): ?array
+    {
+        $run = $this->options[self::OPT_CHAT_RUN] ?? null;
+        if (!\is_array($run) || !\is_string($run['run'] ?? null) || !\is_int($run['message'] ?? null)) {
+            return null;
+        }
+        $incognito = true === ($run['incognito'] ?? false);
+        if ($incognito ? 0 !== $run['message'] : $run['message'] < 1) {
+            return null;
+        }
+
+        return ['run' => $run['run'], 'message' => $run['message'], 'incognito' => $incognito];
     }
 
     /**

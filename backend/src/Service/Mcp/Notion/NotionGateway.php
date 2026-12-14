@@ -165,6 +165,33 @@ final readonly class NotionGateway
         return $permissions->outcome($server, self::PREFIX.$bareTool, SideEffect::Write);
     }
 
+    /** The registry name of one Notion tool of this connection, as the approval policy knows it. */
+    public function descriptorName(McpServerConfig $server, string $bareTool): string
+    {
+        return sprintf('mcp:%d:%s', (int) $server->getId(), $this->toolName($server, $bareTool));
+    }
+
+    /**
+     * The link of the page create-pages made, from its answer.
+     *
+     * @param array<string, mixed> $answer
+     */
+    public static function createdUrl(array $answer): ?string
+    {
+        $pages = is_array($answer['pages'] ?? null) ? $answer['pages'] : [];
+        $first = is_array($pages[0] ?? null) ? $pages[0] : [];
+        if (is_string($first['url'] ?? null) && str_starts_with($first['url'], 'https://')) {
+            return $first['url'];
+        }
+        $id = is_string($first['id'] ?? null) ? self::pageId($first['id']) : null;
+        if (null !== $id) {
+            return self::pageUrl($id);
+        }
+        $text = is_string($answer['text'] ?? null) ? $answer['text'] : '';
+
+        return 1 === preg_match('/https:\/\/[a-z0-9.-]*notion\.(?:so|com|site)\/[^\s"\'<>)]+/i', $text, $match) ? $match[0] : null;
+    }
+
     private function toolName(McpServerConfig $server, string $bareTool): string
     {
         foreach ($this->tools->toolsFor($server) as $tool) {

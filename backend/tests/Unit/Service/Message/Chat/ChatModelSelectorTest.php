@@ -166,6 +166,21 @@ final class ChatModelSelectorTest extends TestCase
         self::assertTrue($choice->includeImages);
     }
 
+    public function testWithPicturesByToolTheChosenModelStaysAndGetsNoPicture(): void
+    {
+        $this->givenAnImageTheChatModelCannotSee();
+        $this->modelConfig->method('getProviderForModel')->willReturnCallback(static fn (int $id): string => 5 === $id ? 'scaleway' : 'openai');
+        $this->modelConfig->method('getModelName')->willReturnCallback(static fn (int $id): string => 5 === $id ? 'gpt-oss-120b' : 'gpt-4o');
+
+        $choice = $this->selector()->forStreamedTurn($this->turn(['model_id' => 5], message: $this->messageWithImage()), true);
+
+        self::assertSame(5, $choice->modelId, 'the turn is not handed to the vision model');
+        self::assertSame('gpt-oss-120b', $choice->modelName);
+        self::assertTrue($choice->hasImages);
+        self::assertFalse($choice->includeImages);
+        self::assertFalse($choice->includeGeneratedImages);
+    }
+
     public function testAnImageNoModelCanSeeLeavesTheTurnToBeRefused(): void
     {
         $this->modelConfig->method('resolveUsableModelId')->willReturnArgument(0);

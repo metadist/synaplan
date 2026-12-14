@@ -178,13 +178,18 @@ function storePlatform(cdv: CdvPurchaseGlobal): string {
  * Register the store products and connect to the native billing service.
  * Idempotent — safe to call from every view that needs prices or purchases.
  * Product IDs come from the server's plan catalogue (`iapProductId`).
+ *
+ * An empty catalogue connects nothing and is not remembered: the server
+ * offers nothing to an account that Stripe or a partner bills, and the next
+ * account signed in on this device may still buy in the store.
  */
 export function initNativeIap(productIds: string[]): Promise<boolean> {
   if (initPromise) return initPromise
+  if (0 === productIds.length) return Promise.resolve(false)
 
   initPromise = (async () => {
     const cdv = getCdvPurchase()
-    if (!cdv || 0 === productIds.length) return false
+    if (!cdv) return false
 
     const platform = storePlatform(cdv)
     cdv.store.register(

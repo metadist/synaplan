@@ -6,6 +6,7 @@ namespace App\Service\Media;
 
 use App\AI\Exception\ChatFailureReason;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\File\ThumbnailService;
 use App\Service\Message\GeneratedMediaTextRenderer;
 use App\Service\Message\PlaceholderReply;
@@ -63,6 +64,11 @@ final readonly class MediaJobMessageSync
         if (!$job->isTerminal()) {
             return;
         }
+        if (null !== $job->chatRun()) {
+            $this->settleForRun($job);
+
+            return;
+        }
 
         $messageId = $job->getMessageId();
         if (null === $messageId) {
@@ -76,19 +82,12 @@ final readonly class MediaJobMessageSync
 
         $status = $this->mediaJobService->toStatusArray($job);
 
-        // Direction guard (#1218): the generated media, its status meta and text
-        // belong on the OUT (assistant) bubble the user sees. A job is created
-        // bound to the INCOMING message id (the OUT row does not exist yet) and
-        // only rebound to OUT once StreamController has persisted it. If the
-        // worker finishes a fast image render BEFORE that rebind, this sync would
-        // hit the IN row — clearing the user's prompt (data loss) and pinning the
-        // image to their own message. Never touch an IN message here, and DO NOT
-        // publish the realtime update either: it carries the IN message_id + file,
-        // so the client would patch the user bubble and append the media part
-        // there — re-introducing the "image on the user's message" bug through
-        // realtime even though the DB row is untouched. The client's job poll
-        // (keyed by job_id) resolves the OUT banner as the fallback. Billing is
-        // still recorded (the render happened; idempotent).
+        // Direction guard (#1218): media, meta and text belong on the OUT bubble.
+        // A job starts bound to the IN message and is rebound to OUT by
+        // StreamController; a render that ends before that must neither touch
+        // the IN row (the prompt would be lost, the image pinned to the user)
+        // nor publish realtime (the client would patch the user bubble). The
+        // client's job poll resolves the OUT banner; billing still runs.
         if ('IN' === $message->getDirection()) {
             $this->logger->info('MediaJobMessageSync: skipped terminal mutation + realtime push on IN message (awaiting rebind)', [
                 'job_key' => $job->getJobKey(),
@@ -403,28 +402,97 @@ final readonly class MediaJobMessageSync
      * client, but that part is lost on refresh because nothing connects it to
      * the message row in the DB.
      */
+    /**
+     * A job a chat run started: its file joins the run's message, the job is
+     * billed, and the run hears of it through the terminal event. The
+     * message's text belongs to the run and is left alone; a message of
+     * another account or chat takes nothing.
+     */
+    private function settleForRun(MediaJob $job): void
+    {
+        $run = $job->chatRun();
+        if (null !== $run && $run['incognito']) {
+            if (MediaJob::STATUS_COMPLETED === $job->getStatus()) {
+                $this->keepForIncognito($job);
+            }
+            $this->usageRecorder->record($job);
+            $this->em->flush();
+            $this->events->dispatch(new MediaJobTerminalEvent($job, 0));
+
+            return;
+        }
+        $message = null === $run ? null : $this->messageRepository->find($run['message']);
+        $ours = null !== $message && $message->getUserId() === $job->getUserId() && $message->getChatId() === $job->getChatId();
+        if ($ours && MediaJob::STATUS_COMPLETED === $job->getStatus()) {
+            $this->attachFile($job, $message);
+        }
+        $this->usageRecorder->record($job);
+        $this->em->flush();
+        $this->events->dispatch(new MediaJobTerminalEvent($job, $ours ? (int) $message->getId() : 0));
+    }
+
+    /**
+     * The file of an incognito run's job joins no message: it stays
+     * ephemeral and runs out like the session, unless the run takes it into
+     * the session and keeps it alive.
+     */
+    private function keepForIncognito(MediaJob $job): void
+    {
+        $relativePath = self::relativePath($job);
+        if (null === $relativePath) {
+            return;
+        }
+        $file = $this->fileRegistrar->register($job->getUserId(), $relativePath, $job->getType(), null, ephemeral: true, fileText: self::spokenText($job));
+        if (null === $file) {
+            return;
+        }
+        $file->setEphemeral(true);
+        $file->setExpiresAt(time() + IncognitoSessions::LIFETIME_SECONDS);
+        if (MediaJob::TYPE_VIDEO === $job->getType() && null === $file->getThumbPath()) {
+            $thumbnailPath = $this->thumbnailService->generateThumbnail($relativePath);
+            if (null !== $thumbnailPath) {
+                $file->setThumbPath($thumbnailPath);
+            }
+        }
+    }
+
     private function attachGeneratedFile(MediaJob $job, \App\Entity\Message $message): void
     {
-        $result = $job->getResult();
-        $url = is_array($result['file'] ?? null) ? (string) ($result['file']['url'] ?? '') : '';
-        if ('' === $url) {
+        $relativePath = $this->attachFile($job, $message);
+        if (null === $relativePath) {
             return;
         }
 
-        // The worker stores the URL as `/api/v1/files/uploads/<relative_path>`;
-        // strip the route prefix to get the path inside the upload directory.
-        $prefix = '/api/v1/files/uploads/';
-        if (!str_starts_with($url, $prefix)) {
-            return;
+        // Mirror the synchronous media path (StreamController) by also setting
+        // the legacy file columns. The history formatter exposes generated
+        // media through the `file` field (BFILE/BFILEPATH/BFILETYPE), and the
+        // frontend mapper builds the video/image/audio part from that field —
+        // NOT from the `files[]` relation (which it only renders for audio).
+        // Setting these makes a page reload show the video through the exact
+        // same proven path as a normally-generated clip.
+        $message->setFile(1);
+        $message->setFilePath($relativePath);
+        $message->setFileType($job->getType());
+    }
+
+    /**
+     * Registers the job's file and adds it to the message, with a poster for
+     * a video. Returns the file's path inside the upload directory, or null
+     * when there was nothing to add.
+     */
+    private function attachFile(MediaJob $job, \App\Entity\Message $message): ?string
+    {
+        $relativePath = self::relativePath($job);
+        if (null === $relativePath) {
+            return null;
         }
-        $relativePath = substr($url, strlen($prefix));
 
         // Idempotency: if the message already has a generated file at this
         // path, we're done — avoids creating a duplicate File row on a retried
         // sync (e.g. the reaper firing on a job the worker already completed).
         foreach ($message->getFiles() as $existing) {
             if ($existing->getFilePath() === $relativePath) {
-                return;
+                return null;
             }
         }
 
@@ -434,20 +502,12 @@ final readonly class MediaJobMessageSync
         // the text. The synchronous MediaGenerationHandler path already persists
         // the prompt as BFILETEXT; mirror that here for the detached job path so
         // both channels behave the same. Only audio carries usable source text.
-        $fileText = null;
-        if (MediaJob::TYPE_AUDIO === $job->getType()) {
-            $prompt = $job->getPrompt();
-            if (null !== $prompt && '' !== trim($prompt)) {
-                $fileText = $prompt;
-            }
-        }
-
         $file = $this->fileRegistrar->register(
             $job->getUserId(),
             $relativePath,
             $job->getType(),
             $message->getId(),
-            fileText: $fileText,
+            fileText: self::spokenText($job),
         );
         if (null === $file) {
             $this->logger->warning('MediaJobMessageSync: failed to register generated file', [
@@ -456,7 +516,7 @@ final readonly class MediaJobMessageSync
                 'path' => $relativePath,
             ]);
 
-            return;
+            return null;
         }
 
         $message->addFile($file);
@@ -475,15 +535,33 @@ final readonly class MediaJobMessageSync
             }
         }
 
-        // Mirror the synchronous media path (StreamController) by also setting
-        // the legacy file columns. The history formatter exposes generated
-        // media through the `file` field (BFILE/BFILEPATH/BFILETYPE), and the
-        // frontend mapper builds the video/image/audio part from that field —
-        // NOT from the `files[]` relation (which it only renders for audio).
-        // Setting these makes a page reload show the video through the exact
-        // same proven path as a normally-generated clip.
-        $message->setFile(1);
-        $message->setFilePath($relativePath);
-        $message->setFileType($job->getType());
+        return $relativePath;
+    }
+
+    /**
+     * The worker stores the URL as `/api/v1/files/uploads/<relative_path>`;
+     * the part after the route prefix is the path inside the upload directory.
+     */
+    private static function relativePath(MediaJob $job): ?string
+    {
+        $result = $job->getResult();
+        $url = is_array($result['file'] ?? null) ? (string) ($result['file']['url'] ?? '') : '';
+        $prefix = '/api/v1/files/uploads/';
+        if ('' === $url || !str_starts_with($url, $prefix)) {
+            return null;
+        }
+
+        return substr($url, strlen($prefix));
+    }
+
+    /** The spoken script of a speech job; other media carry no source text. */
+    private static function spokenText(MediaJob $job): ?string
+    {
+        if (MediaJob::TYPE_AUDIO !== $job->getType()) {
+            return null;
+        }
+        $prompt = $job->getPrompt();
+
+        return null !== $prompt && '' !== trim($prompt) ? $prompt : null;
     }
 }

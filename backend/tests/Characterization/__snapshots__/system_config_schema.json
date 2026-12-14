@@ -700,6 +700,17 @@
                 "tab": "routing",
                 "type": "number"
             },
+            "COST_BUDGET_GATE_ENABLED": {
+                "dbGroup": "SYSTEM_FLAGS",
+                "dbKey": "COST_BUDGET_GATE_ENABLED",
+                "default": "true",
+                "description": "Stop chat, media and live voice once an account has used its monthly cost budget. Takes effect only when Stripe billing is set up. A saved value here replaces the COST_BUDGET_GATE_ENABLED environment variable. Takes effect immediately, no restart.",
+                "section": "access",
+                "sensitive": false,
+                "source": "database",
+                "tab": "auth",
+                "type": "boolean"
+            },
             "DIGEST_BATCH_SIZE": {
                 "dbGroup": "DIGEST",
                 "dbKey": "BATCH_SIZE",
@@ -2449,6 +2460,7 @@
                             "REGISTRATION_MODE",
                             "GUEST_CHAT_ENABLED",
                             "PLAN_LIMITS_WITHOUT_BILLING",
+                            "COST_BUDGET_GATE_ENABLED",
                             "SIGNUP_PAUSED"
                         ],
                         "id": "access",
@@ -3290,6 +3302,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "3"
+            },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
             },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
@@ -4551,6 +4569,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "3"
+            },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
             },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
@@ -6221,6 +6245,17 @@
                 "source": "database",
                 "tab": "routing",
                 "type": "number"
+            },
+            "COST_BUDGET_GATE_ENABLED": {
+                "dbGroup": "SYSTEM_FLAGS",
+                "dbKey": "COST_BUDGET_GATE_ENABLED",
+                "default": "true",
+                "description": "Stop chat, media and live voice once an account has used its monthly cost budget. Takes effect only when Stripe billing is set up. A saved value here replaces the COST_BUDGET_GATE_ENABLED environment variable. Takes effect immediately, no restart.",
+                "section": "access",
+                "sensitive": false,
+                "source": "database",
+                "tab": "auth",
+                "type": "boolean"
             },
             "DIGEST_BATCH_SIZE": {
                 "dbGroup": "DIGEST",
@@ -8125,6 +8160,7 @@
                             "REGISTRATION_MODE",
                             "GUEST_CHAT_ENABLED",
                             "PLAN_LIMITS_WITHOUT_BILLING",
+                            "COST_BUDGET_GATE_ENABLED",
                             "SIGNUP_PAUSED"
                         ],
                         "id": "access",
@@ -8986,6 +9022,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "3"
+            },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
             },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
@@ -10329,6 +10371,12 @@
                 "locked": false,
                 "value": "3"
             },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
                 "isSet": false,
@@ -11605,6 +11653,12 @@
                 "locked": false,
                 "value": "3"
             },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
                 "isSet": false,
@@ -12862,6 +12916,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "3"
+            },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
             },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
@@ -14204,6 +14264,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "3"
+            },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
             },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,

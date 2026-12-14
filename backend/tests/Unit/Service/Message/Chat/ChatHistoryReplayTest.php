@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Message\Chat;
 
+use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\ModelRepository;
 use App\Service\File\ConversationFileCatalog;
@@ -124,6 +125,19 @@ final class ChatHistoryReplayTest extends TestCase
     private function history(): ConversationHistoryRenderer
     {
         return new ConversationHistoryRenderer($this->createStub(ConversationFileCatalog::class));
+    }
+
+    public function testALoopTurnCarriesTheFileBlockInPlaceOfTheFilesText(): void
+    {
+        $current = $this->current();
+        $current->addFile((new File())->setFileName('long.txt')->setFilePath('7/long.txt')->setFileText('THE-WHOLE-FILE-TEXT'));
+
+        $onTheLoop = $this->assembler()->streaming(null, [], $current, [ChatMessageAssembler::ATTACHED_FILES => '<attached_files>by id</attached_files>']);
+        $classic = $this->assembler()->streaming(null, [], $current, []);
+
+        self::assertStringEndsWith("\n\n<attached_files>by id</attached_files>", $onTheLoop[0]['content']);
+        self::assertStringNotContainsString('THE-WHOLE-FILE-TEXT', $onTheLoop[0]['content']);
+        self::assertStringContainsString("User provided 1 file(s):\n\nTHE-WHOLE-FILE-TEXT", $classic[0]['content']);
     }
 
     private function assembler(): ChatMessageAssembler

@@ -77,6 +77,20 @@ final readonly class TurnDispatcher
     }
 
     /**
+     * The classification as the loop answers it: a turn with files is a
+     * chat turn there. Every other turn keeps its classification.
+     *
+     * @param array<string, mixed> $classification
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
+     */
+    public function forTheLoop(Message $message, array $classification, array $options): array
+    {
+        return $this->loop?->classified($message, $options, $classification) ?? $classification;
+    }
+
+    /**
      * Whether the handler's result reaches the processor as the handler
      * returned it. The task-plan executor folds node results into a plan, so
      * a handler's request to dispatch again ({@see FreshInfoRequest}) can

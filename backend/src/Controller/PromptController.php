@@ -16,6 +16,7 @@ use App\Service\File\FileUploadService;
 use App\Service\Iam\AccessGate;
 use App\Service\Iam\IamConfig;
 use App\Service\Iam\Permission;
+use App\Service\Iam\Policy\ModelNotInPlanException;
 use App\Service\Iam\ResourceKind\AssistantKind;
 use App\Service\Model\Exception\InvalidPromptModelException;
 use App\Service\Model\PromptModelEligibilityValidator;
@@ -840,7 +841,7 @@ PROMPT;
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(
                 response: 403,
-                description: 'The chosen aiModel is not allowed for the current subscription tier (e.g. selecting an embedding model as a free user).',
+                description: 'The chosen aiModel is not allowed for the current subscription tier (e.g. selecting an embedding model as a free user). When the plan of the account does not include the model, `error` holds the sentence and `code` is `model_not_in_plan`.',
                 content: new OA\JsonContent(
                     properties: [
                         new OA\Property(property: 'error', type: 'string', example: 'requires_premium'),
@@ -993,7 +994,7 @@ PROMPT;
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(
                 response: 403,
-                description: 'Two cases: (1) the prompt belongs to another user / is a system prompt, (2) the chosen aiModel requires a higher subscription tier (e.g. embedding model for a free user).',
+                description: 'Three cases: (1) the prompt belongs to another user / is a system prompt, (2) the chosen aiModel requires a higher subscription tier (e.g. embedding model for a free user), (3) the plan of the account does not include the chosen aiModel: `error` holds the sentence and `code` is `model_not_in_plan`.',
                 content: new OA\JsonContent(
                     oneOf: [
                         new OA\Schema(
@@ -1806,11 +1807,9 @@ PROMPT;
 
             return null;
         } catch (InvalidPromptModelException $e) {
-            return $this->json([
-                'error' => 'invalid_model',
-                'modelId' => $e->modelId,
-                'message' => $e->getMessage(),
-            ], Response::HTTP_BAD_REQUEST);
+            return $this->json(['error' => 'invalid_model', 'modelId' => $e->modelId, 'message' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
+        } catch (ModelNotInPlanException $e) {
+            return $this->json(['error' => $e->getMessage(), 'code' => $e->errorCode()], Response::HTTP_FORBIDDEN);
         } catch (PremiumRequiredException $e) {
             $this->logger->info('PromptController: blocked aiModel save — premium required', [
                 'user_id' => $user->getId(),

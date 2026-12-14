@@ -4,12 +4,19 @@ import type { APIRequestContext } from '@playwright/test'
 import { getApiUrl } from '../config/config'
 
 const WEBHOOK_SECRET = 'whsec_fakeWebhookSecretForTests'
+const PRICE_EDU = 'price_test_edu'
+const PRICE_CORE = 'price_test_core'
 const PRICE_PRO = 'price_1TestSuitePro'
+const PRICE_LEGACY_PRO = 'price_test_lpro'
 const PRICE_TEAM = 'price_1TestSuiteTeam'
 const PRICE_BUSINESS = 'price_1TestSuiteBusiness'
 
+/** The price of each level in the test stack, as `backend/.env.test` sets the `STRIPE_PRICE_<LEVEL>` slots. */
 export const TEST_PRICE_IDS = {
+  EDU: PRICE_EDU,
+  CORE: PRICE_CORE,
   PRO: PRICE_PRO,
+  LPRO: PRICE_LEGACY_PRO,
   TEAM: PRICE_TEAM,
   BUSINESS: PRICE_BUSINESS,
 } as const
@@ -67,6 +74,8 @@ interface SubscriptionWebhookData {
   subscriptionId: string
   userId: string
   priceId?: string
+  /** The plan Checkout wrote into the metadata. The level itself is read from the price. */
+  plan?: string
   status?: string
 }
 
@@ -144,7 +153,7 @@ export async function sendSubscriptionCreatedWebhook(
         ],
       },
       cancel_at_period_end: false,
-      metadata: { user_id: opts.userId, plan: 'PRO' },
+      metadata: { user_id: opts.userId, plan: opts.plan ?? 'PRO' },
     },
   })
 }

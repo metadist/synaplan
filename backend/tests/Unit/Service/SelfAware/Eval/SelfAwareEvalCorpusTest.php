@@ -26,6 +26,25 @@ final class SelfAwareEvalCorpusTest extends TestCase
         }
     }
 
+    /**
+     * On an install with billing, a question about a price is answered with
+     * the plan page, which the prompt names by its path. Without billing
+     * there is no plan page to link.
+     */
+    public function testThePricingQuestionExpectsThePlanPageWhereBillingIsOn(): void
+    {
+        $rows = SelfAwareEvalCorpus::load(dirname(__DIR__, 4).'/Eval/self_aware_eval_corpus.json');
+        $byId = array_column($rows, null, 'id');
+
+        $this->assertSame('full', $byId['Q24']['install']);
+        $this->assertSame(['/subscription'], $byId['Q24']['expect']['must_contain_any']);
+        $this->assertSame([], SelfAwareEvalAssertions::answerFailures('Plans and what they include are on the plan page: /subscription', $byId['Q24']['expect']));
+        $this->assertNotEmpty(SelfAwareEvalAssertions::answerFailures('See the pricing page.', $byId['Q24']['expect']));
+
+        $this->assertSame('no_engine', $byId['Q25']['install']);
+        $this->assertNotContains('/subscription', $byId['Q25']['expect']['must_contain_any']);
+    }
+
     public function testAssertions(): void
     {
         $this->assertTrue(SelfAwareEvalAssertions::topicMatches('synaplan', ['topic' => 'synaplan']));

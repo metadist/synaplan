@@ -44,7 +44,7 @@ final readonly class PipelineMessagesTranslator implements MessagesTranslatorInt
         $call = $this->buildCall(AiCapability::Passthrough, $requestBody, stream: false, responseText: null);
 
         /* @var array{status: int, headers: array<string, list<string>>, body: array<string, mixed>|string|null, usage: MessagesUsage} */
-        return $this->pipeline->run(
+        return UpstreamAuthRefusal::shieldResult($this->pipeline->run(
             $call,
             fn (AiCall $c): array => $this->inner->complete($c->payload->passthroughBody, $context),
             static function (mixed $res): ?AiUsage {
@@ -54,7 +54,7 @@ final readonly class PipelineMessagesTranslator implements MessagesTranslatorInt
 
                 return AiUsage::fromTokenArray($res['usage']->toRateLimitUsage());
             },
-        )->value;
+        )->value);
     }
 
     public function stream(array $requestBody, array $context, callable $emit): MessagesUsage
@@ -72,7 +72,7 @@ final readonly class PipelineMessagesTranslator implements MessagesTranslatorInt
 
                 return $this->inner->stream($c->payload->passthroughBody, $context, $onChunk);
             },
-            $this->pipeline->releaseOnFirstChunk($emit, 'messages stream'),
+            $this->pipeline->releaseOnFirstChunk(UpstreamAuthRefusal::shieldStream($emit), 'messages stream'),
             static fn (mixed $usage): ?AiUsage => $usage instanceof MessagesUsage ? AiUsage::fromTokenArray($usage->toRateLimitUsage()) : null,
         )->value;
     }

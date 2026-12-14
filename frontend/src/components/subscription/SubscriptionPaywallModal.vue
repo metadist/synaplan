@@ -72,15 +72,15 @@
                 v-for="plan in offeredPlans"
                 :key="plan.id"
                 class="relative rounded-2xl border flex flex-col overflow-hidden"
-                :class="plan.id === 'TEAM' ? 'border-2' : ''"
+                :class="plan.id === RECOMMENDED_LEVEL ? 'border-2' : ''"
                 :style="cardStyle(plan.id)"
                 data-testid="paywall-plan-card"
                 :data-plan-id="plan.id"
               >
                 <div
-                  v-if="plan.id === 'TEAM'"
+                  v-if="plan.id === RECOMMENDED_LEVEL"
                   class="px-3 py-1 text-xs font-bold uppercase tracking-wide text-center"
-                  :style="accentBannerStyle(plan.id)"
+                  :style="accentStyle(plan.id)"
                   data-testid="paywall-recommended"
                 >
                   {{ $t('paywall.recommended') }}
@@ -118,7 +118,7 @@
 
                   <button
                     class="w-full py-3 rounded-xl font-semibold text-sm transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
-                    :style="ctaStyle(plan.id)"
+                    :style="accentStyle(plan.id)"
                     :disabled="isProcessing"
                     :data-testid="`paywall-select-${plan.id.toLowerCase()}`"
                     @click="choosePlan(plan.id)"
@@ -218,6 +218,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { isSelfSignupOpen } from '@/utils/selfSignup'
 import { useSubscriptionPurchase } from '@/composables/useSubscriptionPurchase'
+import { RECOMMENDED_LEVEL } from '@/utils/accountLevels'
 import { setPendingRedirect } from '@/utils/pendingAuthRedirect'
 import type { PaywallReason } from '@/composables/usePaywallPrompt'
 
@@ -274,6 +275,12 @@ let previouslyFocused: HTMLElement | null = null
 /** False until the plan request has come back once — see the loading branch. */
 const catalogueSettled = ref(false)
 
+/**
+ * The account the catalogue was loaded for, null for a guest. In the app the
+ * list depends on who pays for the account, so another account loads it again.
+ */
+let catalogueAccount: number | null | undefined
+
 const isGuest = computed(() => !authStore.isAuthenticated)
 
 /**
@@ -323,11 +330,7 @@ function cardStyle(planId: string): Record<string, string> {
   }
 }
 
-function accentBannerStyle(planId: string): Record<string, string> {
-  return { background: planAccent(planId), color: 'var(--plan-on-accent)' }
-}
-
-function ctaStyle(planId: string): Record<string, string> {
+function accentStyle(planId: string): Record<string, string> {
   return { background: planAccent(planId), color: 'var(--plan-on-accent)' }
 }
 
@@ -380,7 +383,14 @@ async function onOpen(): Promise<void> {
   await nextTick()
   closeButtonRef.value?.focus()
 
-  if (0 === plans.value.length) await loadPlans()
+  const account = authStore.user?.id ?? null
+  // Another account's offers must not stay on screen when its own request fails.
+  if (account !== catalogueAccount) plans.value = []
+  if (0 === plans.value.length) {
+    await loadPlans()
+    // Remembered only once a list came back, so a failed request is tried again.
+    if (0 < plans.value.length) catalogueAccount = account
+  }
   catalogueSettled.value = true
   if (props.isOpen && 0 === offeredPlans.value.length) emit('unavailable')
 }

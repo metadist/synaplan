@@ -66,6 +66,7 @@ use App\Service\Voice\VoiceLiveUsageService;
 use App\Tests\Characterization\Support\OpenAIFixtures;
 use App\Tests\Characterization\Support\OpenAISdkRecorder;
 use App\Tests\Characterization\Support\ProviderHttpRecorder;
+use App\Tests\Support\CostBudgetDoubles;
 use App\Tests\Support\DocumentLoopInvoker;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -84,6 +85,8 @@ use Symfony\Component\DependencyInjection\ServiceLocator;
 #[AllowMockObjectsWithoutExpectations]
 final class UsageHookTest extends TestCase
 {
+    use CostBudgetDoubles;
+
     private const SECRET = 'test-usage-hook-key';
     private const USER_ID = 7;
 
@@ -602,7 +605,7 @@ final class UsageHookTest extends TestCase
         $topups = $this->createStub(TopupRepository::class);
         $topups->method('sumForUserInPeriod')->willReturn(0.0);
 
-        $limits = new RateLimitService($configRepo, $em, new NullLogger(), new PlanLimitEnforcement($billing, $this->createStub(ConfigRepository::class)), $costs, $subscriptions, $topups);
+        $limits = new RateLimitService($configRepo, $em, new NullLogger(), new PlanLimitEnforcement($billing, $this->createStub(ConfigRepository::class)), $costs, $this->costBudgetCalculator($subscriptions, $topups));
 
         $mismatchLogger = new class(function (array $ctx): void {
             $this->mismatches[] = $ctx;

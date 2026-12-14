@@ -7,6 +7,7 @@ use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Model\FileTypes;
 use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
 use App\Service\File\UserUploadPathBuilder;
@@ -25,14 +26,6 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 final class WhatsAppService
 {
     private const MAX_FILE_SIZE = 128 * 1024 * 1024; // 128 MB (same as FileStorageService)
-
-    // Allowed file extensions (same as FileStorageService for consistency)
-    private const ALLOWED_EXTENSIONS = [
-        'pdf', 'docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'txt', 'md', 'csv',
-        'jpg', 'jpeg', 'png', 'gif', 'webp',
-        'mp3', 'mp4', 'wav', 'ogg', 'm4a', 'webm',
-        'amr', 'opus', '3gp', // WhatsApp-specific audio/video formats
-    ];
 
     private const DEFAULT_GRAPH_BASE = 'https://graph.facebook.com';
     private const MEDIA_ID_PATTERN = '/^[A-Za-z0-9._-]+$/';
@@ -777,12 +770,12 @@ final class WhatsAppService
             $extension = FileHelper::getExtensionFromMimeType($contentType, 'unknown');
 
             // Validate file extension
-            if (!in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
+            if (!FileTypes::acceptsWhatsApp($extension)) {
                 $this->logger->error('WhatsApp media has disallowed file type', [
                     'media_id' => $mediaId,
                     'extension' => $extension,
                     'mime_type' => $contentType,
-                    'allowed_extensions' => implode(', ', self::ALLOWED_EXTENSIONS),
+                    'allowed_extensions' => implode(', ', FileTypes::whatsappExtensions()),
                 ]);
 
                 return null;

@@ -27,7 +27,9 @@ const FlexibleAdminUserSchema = originalUserSchema
     // Permissive: accept any non-empty string (admin display, not input validation)
     // Strict .email() rejects valid edge cases like TLDs with digits
     email: z.string().nullable().optional(),
-    level: z.enum(['ANONYMOUS', 'NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN']).catch('NEW'), // Fallback to 'NEW' if invalid
+    // Any level code is kept as it is, so the list shows a level this build
+    // does not know by its own name and never as another one.
+    level: z.string(),
   })
 
 export const AdminUserSchema = FlexibleAdminUserSchema

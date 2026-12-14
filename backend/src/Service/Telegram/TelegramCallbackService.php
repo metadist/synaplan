@@ -7,7 +7,6 @@ namespace App\Service\Telegram;
 use App\Entity\Message;
 use App\Entity\TelegramBot;
 use App\Repository\MessageRepository;
-use App\Repository\ModelRepository;
 use App\Service\Feedback\FeedbackExampleService;
 use App\Service\Media\MediaJob;
 use App\Service\Media\MediaJobCanceller;
@@ -20,11 +19,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class TelegramCallbackService
 {
-    private const MAX_MODELS = 8;
-
     public function __construct(
         private MessageRepository $messages,
-        private ModelRepository $models,
+        private TelegramChatModels $chatModels,
         private TelegramConversation $conversation,
         private TelegramMessageStore $store,
         private TelegramState $state,
@@ -55,7 +52,7 @@ final readonly class TelegramCallbackService
         }
 
         match ($parsed['action']) {
-            TelegramKeyboard::AGAIN => $this->again($turn, $callbackId, $answer, $this->previousModel($answer)),
+            TelegramKeyboard::AGAIN => $this->again($turn, $callbackId, $answer, $this->previousModel($turn, $answer)),
             TelegramKeyboard::PICK_MODEL => $this->pickModel($turn, $callbackId, $answer, (int) $parsed['modelId']),
             TelegramKeyboard::MODELS => $this->showModels($turn, $callbackId, $answer, $buttonMessageId),
             TelegramKeyboard::BACK => $this->showActions($turn, $callbackId, $answer, $buttonMessageId),
@@ -166,7 +163,7 @@ final readonly class TelegramCallbackService
 
     private function pickModel(TelegramTurn $turn, string $callbackId, Message $answer, int $modelId): void
     {
-        if (!array_key_exists($modelId, $this->chatModels())) {
+        if (!array_key_exists($modelId, $this->chatModels($turn))) {
             $this->acknowledge($turn, $callbackId, $this->say($turn, 'model_unavailable'));
 
             return;
@@ -176,7 +173,7 @@ final readonly class TelegramCallbackService
 
     private function showModels(TelegramTurn $turn, string $callbackId, Message $answer, int $buttonMessageId): void
     {
-        $models = $this->chatModels();
+        $models = $this->chatModels($turn);
         if ([] === $models) {
             $this->acknowledge($turn, $callbackId, $this->say($turn, 'model_unavailable'));
 
@@ -237,30 +234,21 @@ final readonly class TelegramCallbackService
         }
     }
 
-    private function previousModel(Message $answer): ?int
+    private function previousModel(TelegramTurn $turn, Message $answer): ?int
     {
         $modelId = (int) $answer->getMeta('ai_chat_model_id', '0');
 
-        return $modelId > 0 && array_key_exists($modelId, $this->chatModels()) ? $modelId : null;
+        return $modelId > 0 && array_key_exists($modelId, $this->chatModels($turn)) ? $modelId : null;
     }
 
     /**
+     * The chat models the owner of the bot may pick from.
+     *
      * @return array<int, string>
      */
-    private function chatModels(): array
+    private function chatModels(TelegramTurn $turn): array
     {
-        $models = [];
-        foreach ($this->models->findByTag('chat', true) as $model) {
-            if (1 !== $model->getActive() || null === $model->getId()) {
-                continue;
-            }
-            $models[$model->getId()] = $model->getName();
-            if (count($models) >= self::MAX_MODELS) {
-                break;
-            }
-        }
-
-        return $models;
+        return $this->chatModels->forAccount($turn->owner->getId());
     }
 
     /**

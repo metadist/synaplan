@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
-use App\Service\Run\RunState;
+use App\Service\Chat\Incognito\IncognitoSessions;
+use App\Service\Run\ShortLivedRunState;
 
 /**
  * The checkpoint of one chat run: who it belongs to, the transcript the
@@ -14,7 +15,7 @@ use App\Service\Run\RunState;
  * The system prompt is not stored whole: the project part is resolved again
  * at every unit, so a chat moved out of its project loses it at once.
  */
-final class ChatRunState implements RunState
+final class ChatRunState implements ShortLivedRunState
 {
     public const MODE_FREE = 'free';
     public const MODE_FINISH = 'finish';
@@ -34,6 +35,9 @@ final class ChatRunState implements RunState
 
     public const WAIT_APPROVAL = 'approval';
     public const WAIT_QUESTION = 'question';
+
+    /** The run waits for pictures, films or speech it started, or for room to start one. */
+    public const WAIT_MEDIA = 'media';
 
     public ChatRunStatus $status = ChatRunStatus::Running;
     public ?ChatRunEnd $end = null;
@@ -88,11 +92,27 @@ final class ChatRunState implements RunState
     /** The chat message the answer goes into, written before the run started. */
     public ?int $replyMessageId = null;
 
+    /** Whether the memory step runs once the run has answered, as the turn decided ({@see ChatRunMemory}). */
+    public bool $remembers = false;
+
+    /**
+     * The SHA-256 of the incognito session that started the run, or null.
+     * An incognito run has no chat (chatId 0) and no stored messages: it
+     * lives in Redis only, as long as its session keeps it alive.
+     */
+    public ?string $incognito = null;
+
+    /** When the run started, Unix seconds; an incognito run has no row to keep it. */
+    public int $startedAt = 0;
+
+    /** @var list<int> the files an incognito run shows under its answer; the tab reads them from the run */
+    public array $shown = [];
+
     /** @var list<array<string, mixed>> the transcript after the system prompt */
     public array $messages = [];
 
     /**
-     * @var list<array{id: string, name: string, args: array<string, mixed>, approval?: int, decision?: string,
+     * @var list<array{id: string, name: string, args: array<string, mixed>, approval?: int, decision?: string, note?: string,
      *     questions?: list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}>,
      *     answers?: list<array{id: string, option: ?int, text: ?string, skipped: bool, options?: list<int>}>}>
      */
@@ -109,6 +129,21 @@ final class ChatRunState implements RunState
 
     /** @var list<int> files whose picture the vision model already looked at in this run */
     public array $analyzed = [];
+
+    /** @var list<int> files this run wrote itself; only these may be replaced by a corrected copy */
+    public array $made = [];
+
+    /**
+     * The pictures, films and speech this run started, in order: the job, its
+     * kind, a short label, and once it ended the file it made or why it did
+     * not, and whether the model was told.
+     *
+     * @var list<array{job: string, kind: string, label: string, file?: int, error?: string, told?: bool}>
+     */
+    public array $media = [];
+
+    /** @var array<int, array{to: int, step: int}> a file this run changed: the copy the change was written to, and the step that asked for it */
+    public array $changed = [];
 
     /**
      * How many messages at the start of the transcript are the conversation
@@ -172,6 +207,11 @@ final class ChatRunState implements RunState
         return $this->updated;
     }
 
+    public function lifetimeSeconds(): ?int
+    {
+        return null === $this->incognito ? null : IncognitoSessions::LIFETIME_SECONDS;
+    }
+
     public function expiresAt(): ?int
     {
         return $this->expiresAt;
@@ -220,6 +260,13 @@ final class ChatRunState implements RunState
         $this->waitReason = self::WAIT_QUESTION;
     }
 
+    /** The run waits for media it started; the job that ends wakes it, no person is asked. */
+    public function waitForMedia(): void
+    {
+        $this->status = ChatRunStatus::Waiting;
+        $this->waitReason = self::WAIT_MEDIA;
+    }
+
     public function resume(): void
     {
         $this->status = ChatRunStatus::Running;
@@ -244,6 +291,20 @@ final class ChatRunState implements RunState
         foreach ($this->pending as $i => $call) {
             if (($call['approval'] ?? null) === $approvalId && !isset($call['decision'])) {
                 $this->pending[$i]['decision'] = $decision;
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Keep the person's note on the call that waits for this approval. False when no call waits for it. */
+    public function rejectNote(int $approvalId, string $note): bool
+    {
+        foreach ($this->pending as $i => $call) {
+            if (($call['approval'] ?? null) === $approvalId && !isset($call['decision'])) {
+                $this->pending[$i]['note'] = $note;
 
                 return true;
             }

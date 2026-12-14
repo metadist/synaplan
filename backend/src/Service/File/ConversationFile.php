@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\File;
 
+use App\Model\FileTypes;
+
 /**
  * One file that belongs to a conversation, described the way every consumer
  * needs it: a stable reference the model can name, an on-disk path a provider
@@ -24,42 +26,6 @@ final class ConversationFile
     public const CATEGORY_AUDIO = 'audio';
     public const CATEGORY_VIDEO = 'video';
     public const CATEGORY_OTHER = 'other';
-
-    private const EXTENSION_CATEGORIES = [
-        'gif' => self::CATEGORY_IMAGE,
-        'jpeg' => self::CATEGORY_IMAGE,
-        'jpg' => self::CATEGORY_IMAGE,
-        'png' => self::CATEGORY_IMAGE,
-        'webp' => self::CATEGORY_IMAGE,
-        'csv' => self::CATEGORY_DOCUMENT,
-        'doc' => self::CATEGORY_DOCUMENT,
-        'docx' => self::CATEGORY_DOCUMENT,
-        'md' => self::CATEGORY_DOCUMENT,
-        'odp' => self::CATEGORY_DOCUMENT,
-        'ods' => self::CATEGORY_DOCUMENT,
-        'odt' => self::CATEGORY_DOCUMENT,
-        'pdf' => self::CATEGORY_DOCUMENT,
-        'ppt' => self::CATEGORY_DOCUMENT,
-        'pptx' => self::CATEGORY_DOCUMENT,
-        'rtf' => self::CATEGORY_DOCUMENT,
-        'txt' => self::CATEGORY_DOCUMENT,
-        'xls' => self::CATEGORY_DOCUMENT,
-        'xlsx' => self::CATEGORY_DOCUMENT,
-        'aac' => self::CATEGORY_AUDIO,
-        'flac' => self::CATEGORY_AUDIO,
-        'm4a' => self::CATEGORY_AUDIO,
-        'mp3' => self::CATEGORY_AUDIO,
-        'oga' => self::CATEGORY_AUDIO,
-        'ogg' => self::CATEGORY_AUDIO,
-        'opus' => self::CATEGORY_AUDIO,
-        'wav' => self::CATEGORY_AUDIO,
-        'avi' => self::CATEGORY_VIDEO,
-        'mkv' => self::CATEGORY_VIDEO,
-        'mov' => self::CATEGORY_VIDEO,
-        'mp4' => self::CATEGORY_VIDEO,
-        'm4v' => self::CATEGORY_VIDEO,
-        'webm' => self::CATEGORY_VIDEO,
-    ];
 
     /**
      * Stored MIME (`video/webm`, `audio/webm`, …). Empty when the row was
@@ -100,9 +66,9 @@ final class ConversationFile
      */
     public static function categoryForPath(string $path): string
     {
-        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        $category = FileTypes::conversationCategory(strtolower(pathinfo($path, PATHINFO_EXTENSION)));
 
-        return self::EXTENSION_CATEGORIES[$extension] ?? self::CATEGORY_OTHER;
+        return null === $category ? self::CATEGORY_OTHER : $category->value;
     }
 
     public function isImage(): bool

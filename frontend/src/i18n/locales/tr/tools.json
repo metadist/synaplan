@@ -284,7 +284,9 @@
         "matched": "Eşleşmeler",
         "criteria": "IMAP ölçütleri"
       }
-    }
+    },
+    "proOnly": "Ücretli plan",
+    "filterHistoricalHelp": "Geçmiş e-postalar dahil, belirli bir zaman aralığındaki e-postaları işleyin. Ücretli bir plana dahildir."
   },
   "mcpServers": {
     "title": "MCP Sunucuları",

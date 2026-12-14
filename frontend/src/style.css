@@ -325,6 +325,21 @@
     --plan-business-accent: #15803d;
     --plan-business-soft: rgba(21, 128, 61, 0.08);
     --plan-business-ink: #14532d;
+    /* The seats and Legacy Pro. `badge` is the fill of the level badge, which
+       carries `ink` (8:1 or more) inside a border in `accent`. White on each
+       accent is 5.4:1 or more. */
+    --plan-edu-accent: #0f766e;
+    --plan-edu-soft: rgba(15, 118, 110, 0.08);
+    --plan-edu-ink: #134e4a;
+    --plan-edu-badge: #ccfbf1;
+    --plan-core-accent: #a21caf;
+    --plan-core-soft: rgba(162, 28, 175, 0.08);
+    --plan-core-ink: #701a75;
+    --plan-core-badge: #fae8ff;
+    --plan-lpro-accent: #92400e;
+    --plan-lpro-soft: rgba(146, 64, 14, 0.08);
+    --plan-lpro-ink: #78350f;
+    --plan-lpro-badge: #fef3c7;
 
     /* Telegram channel mark. Dark ink on light cards (6.4:1 on #f5f5f5). */
     --channel-telegram: #0b5f86;
@@ -444,6 +459,20 @@
     --plan-business-accent: #4ade80;
     --plan-business-soft: rgba(74, 222, 128, 0.14);
     --plan-business-ink: #bbf7d0;
+    /* The seats and Legacy Pro — dark theme. Each ink is 8:1 or more on its
+       badge fill over the dark card and over the OLED black. */
+    --plan-edu-accent: #2dd4bf;
+    --plan-edu-soft: rgba(45, 212, 191, 0.14);
+    --plan-edu-ink: #99f6e4;
+    --plan-edu-badge: rgba(45, 212, 191, 0.2);
+    --plan-core-accent: #e879f9;
+    --plan-core-soft: rgba(232, 121, 249, 0.14);
+    --plan-core-ink: #f5d0fe;
+    --plan-core-badge: rgba(232, 121, 249, 0.2);
+    --plan-lpro-accent: #fbbf24;
+    --plan-lpro-soft: rgba(251, 191, 36, 0.14);
+    --plan-lpro-ink: #fde68a;
+    --plan-lpro-badge: rgba(251, 191, 36, 0.2);
 
     /* Telegram channel mark. Light ink on dark cards (10.3:1 on #121b2e). */
     --channel-telegram: #7fd4f5;
@@ -1755,10 +1784,27 @@
     color: #1e3a8a;
     border: 1px solid #3b82f6;
   }
+  /* The seats and Legacy Pro read their colours from the `--plan-*` tokens,
+     which change with the theme, so one rule serves light and dark. */
+  .badge-edu {
+    background: var(--plan-edu-badge);
+    color: var(--plan-edu-ink);
+    border: 1px solid var(--plan-edu-accent);
+  }
+  .badge-core {
+    background: var(--plan-core-badge);
+    color: var(--plan-core-ink);
+    border: 1px solid var(--plan-core-accent);
+  }
   .dark .badge-pro {
     background: rgba(59, 130, 246, 0.2);
     color: #93c5fd;
     border: 1px solid #2563eb;
+  }
+  .badge-lpro {
+    background: var(--plan-lpro-badge);
+    color: var(--plan-lpro-ink);
+    border: 1px solid var(--plan-lpro-accent);
   }
   .badge-team {
     background: #ddd6fe;

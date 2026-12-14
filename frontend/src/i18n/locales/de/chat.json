@@ -80,6 +80,7 @@
     "run": {
       "working": "Arbeitet",
       "needsYou": "Wartet auf dich",
+      "makingMedia": "Erstellt Bilder, Filme oder Sprache",
       "stopFailed": "Der Lauf konnte nicht gestoppt werden. Versuch es noch einmal.",
       "keepGoing": "Weitermachen",
       "keepGoingFailed": "Die Antwort konnte nicht fortgesetzt werden. Versuche es erneut.",
@@ -671,8 +672,8 @@
     "visitor": "Besucher",
     "response": "Antwort",
     "noSentimentMessages": "Keine Nachrichten in dieser Kategorie",
-    "teamRequired": "Team-Plan erforderlich",
-    "teamRequiredDescription": "KI-gestützte Gesprächszusammenfassungen und Einblicke sind für Team- und Business-Pläne verfügbar. Upgraden Sie, um diese Funktion freizuschalten.",
+    "teamRequired": "Ein bezahlter Tarif ist erforderlich",
+    "teamRequiredDescription": "KI-gestützte Gesprächszusammenfassungen und Einblicke gehören zu einem bezahlten Tarif. Wechseln Sie in einen bezahlten Tarif, um diese Funktion freizuschalten.",
     "upgrade": "Plan upgraden",
     "modelNotConfigured": "Kein KI-Modell konfiguriert. Bitte wählen Sie unter Einstellungen → KI-Prompts → Zusammenfassungs-Prompt ein Modell aus.",
     "generateError": "Analyse konnte nicht generiert werden",
@@ -1134,8 +1135,8 @@
       "action": "Zusammenfasser testen"
     },
     "upgradePro": {
-      "title": "Mehr mit Pro freischalten",
-      "description": "Erhalte höhere Nachrichtenlimits, bevorzugten Zugang zu Premium-Modellen und erweiterte Funktionen wie benutzerdefinierte Prompts und API-Zugang.",
+      "title": "Mehr mit einem bezahlten Tarif freischalten",
+      "description": "Erhalte jeden Monat mehr Nutzung und Funktionen wie API-Schlüssel, externe Quellen für deine Widgets und Chat-Zusammenfassungen.",
       "action": "Pläne ansehen"
     },
     "fileMention": {

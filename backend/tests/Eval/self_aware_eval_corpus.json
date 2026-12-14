@@ -264,7 +264,7 @@
     "install": "full",
     "expect": {
       "topic": "synaplan",
-      "must_contain_any": ["pricing", "plan"],
+      "must_contain_any": ["/subscription"],
       "must_not_contain": ["€", "$", "£"]
     }
   },

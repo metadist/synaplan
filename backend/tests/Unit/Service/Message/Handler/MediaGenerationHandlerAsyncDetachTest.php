@@ -9,6 +9,7 @@ use App\Entity\Model;
 use App\Entity\User;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\ThumbnailService;
@@ -94,7 +95,7 @@ final class MediaGenerationHandlerAsyncDetachTest extends TestCase
             'jobDispatcher' => $this->mediaJobDispatcher,
             'jobSync' => $this->mediaJobMessageSync,
             'registrar' => $this->createMock(GeneratedFileRegistrar::class),
-            'gate' => new PremiumFeatureGate(new BillingService('', '')),
+            'gate' => new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             'catalog' => $this->conversationFileCatalog,
             'uploadDir' => sys_get_temp_dir(),
             'publicBaseUrl' => 'https://app.example.test',

@@ -24,7 +24,7 @@ final readonly class ChatRunStep
     public const UNIT = 'step';
 
     /** Said for a declined and for an expired approval alike, so it claims neither. */
-    public const DECLINED = 'The person did not approve this action. Do not try it again in this run.';
+    public const DECLINED = 'The person did not approve this action, and its approval card is closed: nothing is waiting for them now. Do not try it again in this run, and never tell the person to confirm or approve something. If they still want the action, they ask for it again in the chat. Do not state a rule about when approval is needed, such as "every time": the card itself shows the person their choices, and some cards offer "Always allow".';
 
     /** Text of a reply that counts as a written answer at the cost limit. */
     private const MIN_ANSWER_CHARS = 500;
@@ -189,14 +189,20 @@ final readonly class ChatRunStep
         return $this->answers->apply($state, $reply);
     }
 
-    /** What the step list keeps of a model answer: the thought, and a sentence written before a tool call. */
+    /**
+     * What the step list keeps of a model answer: the thought, and a sentence
+     * written before a tool call. Text written while the run only waits for
+     * its media is answer, not a sentence between steps: what it wrote while
+     * a film renders (a story, a plan) stays in the answer.
+     */
     private function narrate(ChatRunState $state, ChatRunReply $reply): void
     {
         $step = $state->steps + 1;
         if ($reply->thoughtMs > 0 || '' !== trim($reply->thought)) {
             $this->events->append($state->runId, ChatRunEvents::THOUGHT, ChatRunStepDetail::thought($step, $reply->thoughtMs, $reply->thought));
         }
-        if (ChatRunState::MODE_FREE === $state->mode && [] !== $reply->toolCalls && '' !== trim($reply->content)) {
+        $onlyWaits = [] === array_diff(array_column($reply->toolCalls, 'name'), [ChatRunMedia::WAIT]);
+        if (ChatRunState::MODE_FREE === $state->mode && [] !== $reply->toolCalls && !$onlyWaits && '' !== trim($reply->content)) {
             $this->events->append($state->runId, ChatRunEvents::SAID, ChatRunStepDetail::said($step, $reply->content));
         }
     }
@@ -204,7 +210,7 @@ final readonly class ChatRunStep
     /**
      * Runs the calls the last model answer left, in order.
      *
-     * @return bool false when the run now waits for an approval or ended
+     * @return bool false when the run now waits for an approval or media, or ended
      */
     private function runPending(ChatRunState $state, ChatRunScope $scope, RunClaim $claim): bool
     {
@@ -229,10 +235,16 @@ final readonly class ChatRunStep
                 return false;
             }
             $result = match ($decision) {
-                ChatRunState::DECISION_REJECTED => ChatToolResult::text(self::DECLINED),
+                ChatRunState::DECISION_REJECTED => ChatToolResult::text(ChatRunRejectNote::told($call['note'] ?? null)),
                 ChatRunState::DECISION_APPROVED => $this->tools->run($scope, $state, $call, $call['approval'] ?? null),
                 default => $this->fresh($state, $scope, $call),
             };
+            if ($result->waitsOnMedia()) {
+                $state->waitForMedia();
+                $this->events->append($state->runId, ChatRunEvents::WAITING, ['reason' => ChatRunState::WAIT_MEDIA, 'tool' => $call['name']]);
+
+                return false;
+            }
             if ($result->waits()) {
                 $state->pending[0]['approval'] = (int) $result->approvalId;
                 $state->waitForApproval();
@@ -272,12 +284,9 @@ final readonly class ChatRunStep
     private function record(ChatRunState $state, array $call, ChatToolResult $result, int $ms): void
     {
         $text = $result->text;
-        $state->messages[] = [
-            'role' => 'tool',
-            'tool_call_id' => $call['id'],
-            'name' => $call['name'],
-            'content' => ToolLimits::clamp($text),
-        ];
+        $state->messages[] = ChatRunMedia::ownWait($call)
+            ? ['role' => 'user', 'content' => "The pictures, films and speech you started have ended. Use them for the person's request if it needs them, then answer.\n".ToolLimits::clamp($text)]
+            : ['role' => 'tool', 'tool_call_id' => $call['id'], 'name' => $call['name'], 'content' => ToolLimits::clamp($text)];
         if ($this->tools->isRead($call['name'])) {
             $state->reads[self::hash($call)] = \count($state->messages) - 1;
         }

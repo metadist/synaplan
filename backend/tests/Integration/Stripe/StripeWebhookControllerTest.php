@@ -383,6 +383,55 @@ class StripeWebhookControllerTest extends WebTestCase
         $this->assertIsInt($sub['payment_failed_at']);
     }
 
+    /**
+     * The person switches the automatic reload off while a webhook runs
+     * that loaded the account before. The webhook writes the key
+     * `subscription` only, so the switch and the withdrawn consent stay as
+     * the person left them.
+     */
+    public function testASubscriptionWebhookThatLoadedTheAccountEarlierLeavesAutoOff(): void
+    {
+        $subscriptionId = 'sub_reload_kept_'.bin2hex(random_bytes(4));
+        $this->seedConsentedReload($subscriptionId);
+        $this->switchAutoOffPastTheLoadedAccount();
+
+        $payload = $this->buildEventPayload('customer.subscription.updated', $this->subscriptionObject([
+            'id' => $subscriptionId,
+            'status' => 'active',
+            'cancel_at_period_end' => true,
+            'cancel_at' => time() + 30 * 86400,
+        ]));
+        $this->postWebhook($payload, StripeSignatureHelper::header($payload, self::WEBHOOK_SECRET));
+        $this->assertResponseIsSuccessful();
+
+        $stored = $this->storedPaymentDetails();
+        $this->assertSame(['amount_eur' => 30, 'auto' => false], $stored['reload'], 'auto stays off and the consent stays gone');
+        $this->assertTrue($stored['subscription']['cancel_at_period_end'], 'the webhook stored its subscription');
+        $this->assertSame($this->stripeCustomerId, $stored['stripe_customer_id']);
+        $this->em->refresh($this->user);
+        $this->assertSame($stored, $this->user->getPaymentDetails());
+    }
+
+    public function testAFailedPaymentWebhookThatLoadedTheAccountEarlierLeavesAutoOff(): void
+    {
+        $subscriptionId = 'sub_reload_kept_'.bin2hex(random_bytes(4));
+        $this->seedConsentedReload($subscriptionId);
+        $this->switchAutoOffPastTheLoadedAccount();
+
+        $payload = $this->buildEventPayload('invoice.payment_failed', [
+            'id' => 'in_'.bin2hex(random_bytes(4)),
+            'object' => 'invoice',
+            'customer' => $this->stripeCustomerId,
+            'subscription' => $subscriptionId,
+        ]);
+        $this->postWebhook($payload, StripeSignatureHelper::header($payload, self::WEBHOOK_SECRET));
+        $this->assertResponseIsSuccessful();
+
+        $stored = $this->storedPaymentDetails();
+        $this->assertSame(['amount_eur' => 30, 'auto' => false], $stored['reload']);
+        $this->assertTrue($stored['subscription']['payment_failed']);
+    }
+
     public function testCheckoutSessionCompletedPersistsCustomerAndSessionIds(): void
     {
         // checkout.session.completed runs before customer.subscription.created
@@ -908,6 +957,38 @@ class StripeWebhookControllerTest extends WebTestCase
         $this->user->setPaymentDetails($details);
         $this->user->setUserLevel('PRO');
         $this->em->flush();
+    }
+
+    /** A running subscription, with the automatic reload switched on under it. */
+    private function seedConsentedReload(string $subscriptionId): void
+    {
+        $this->seedActiveSubscription($subscriptionId);
+        $details = $this->user->getPaymentDetails();
+        $details['reload'] = ['amount_eur' => 30, 'auto' => true, 'consent_at' => time() - 60, 'consent_source' => 'plan_page', 'consent_subscription_id' => $subscriptionId];
+        $this->user->setPaymentDetails($details);
+        $this->em->flush();
+    }
+
+    /**
+     * Switches the automatic reload off the way the person's own request
+     * does, with one statement for the key: the account this test and the
+     * next webhook hold still has it on.
+     */
+    private function switchAutoOffPastTheLoadedAccount(): void
+    {
+        $this->em->getConnection()->executeStatement(
+            "UPDATE BUSER SET BPAYMENTDETAILS = JSON_COMPACT(JSON_SET(BPAYMENTDETAILS, '$.reload', JSON_EXTRACT(?, '$'))) WHERE BID = ?",
+            [json_encode(['amount_eur' => 30, 'auto' => false], JSON_THROW_ON_ERROR), $this->user->getId()],
+        );
+        $this->assertTrue($this->user->getPaymentDetails()['reload']['auto'], 'the loaded account still holds the switch on');
+    }
+
+    /** @return array<string, mixed> the account's paymentDetails as the database holds them */
+    private function storedPaymentDetails(): array
+    {
+        $decoded = json_decode((string) $this->em->getConnection()->fetchOne('SELECT BPAYMENTDETAILS FROM BUSER WHERE BID = ?', [$this->user->getId()]), true);
+
+        return is_array($decoded) ? $decoded : [];
     }
 
     /**

@@ -32,7 +32,7 @@ claude
 | Method | Path | Notes |
 | ------ | ---- | ----- |
 | `POST` | `/v1/messages` | Inference (streaming SSE when `stream: true`) |
-| `POST` | `/v1/messages/count_tokens` | Optional; proxied for Anthropic models, 404 otherwise (Claude Code estimates locally) |
+| `POST` | `/v1/messages/count_tokens` | Optional; proxied for Anthropic models, 404 otherwise (Claude Code estimates locally). It counts the request as sent: tools and context Synaplan adds to a real turn are not in the count. Free of budget, limited to 120 counts a minute per person (429 `rate_limit_error` with `Retry-After`). The model allow-list applies (403). |
 | `GET`  | `/v1/models` | Existing OpenAI-shaped list; Claude Code model discovery can use it |
 
 ## Auth
@@ -48,7 +48,13 @@ or `*`. See [key scopes](./OPENAI_COMPATIBLE_API.md#key-scopes).
 `model` must name an active chat model. An unknown name, or an embedding or
 image model, answers `404` `not_found_error`. A model your group's
 allowed-models list leaves out answers `403` `permission_error`. The `404`
-message suggests only Anthropic chat models your list allows.
+message suggests only Anthropic chat models your list allows. On an
+installation that limits its seats to model classes, a model your plan does
+not include answers `403` `permission_error` too, with the message
+"The model `<id>` is not included in your plan. It is available on
+<plan>." (see [Model Resolution](./OPENAI_COMPATIBLE_API.md)). This
+holds when the call runs on your own provider key too: the plan decides
+which models an account reaches, whichever key pays the provider.
 
 ## Feature flags (`BCONFIG` group `MESSAGES_GATEWAY`)
 
@@ -89,7 +95,7 @@ Env fallback for local smoke tests: `MESSAGES_GATEWAY_UPSTREAM_URL` (DB value wi
 
 Per-request overrides:
 
-- `X-Synaplan-Context: on|off` — force context injection on/off for one request
+- `X-Synaplan-Context: off` — skip context injection for one request. `on` is accepted but changes nothing: a client can narrow what the operator switched on, never widen it.
 - `X-Synaplan-Memories: off` — keep the account's memories out of this request, also where context injection is on. The knowledge search stays, which `X-Synaplan-Context: off` would drop. Only `off` means something: a client can decline memories, never ask for ones the operator did not switch on. Meant for clients that work on local files, such as Synaplan Desktop.
 - `X-Synaplan-Debug: 1` — response header `x-synaplan-context-hash` (SHA-256 of the injected block)
 
@@ -262,7 +268,29 @@ Applied handling is reported in the `x-synaplan-vision` response header: `synapl
 
 ## Errors
 
-Provider rejections keep their status instead of collapsing into `500`: an unreadable image stays `400`, a bad provider key `401`, a provider rate limit `429`. This applies to the Messages gateway and the OpenAI-compatible endpoint alike, so clients can tell a retryable failure from a request that can never succeed.
+Synaplan checks a request before it reaches a provider, with Anthropic's own
+rules: `max_tokens` is a whole number of at least 1, `temperature` and
+`top_p` lie between 0 and 1, `top_k` is 0 or more, `stream` is a JSON
+boolean, and `thinking.budget_tokens` is at least 1024 and below
+`max_tokens` (with an `interleaved-thinking-…` beta it may exceed
+`max_tokens`, as on Anthropic). A value outside these rules answers `400`
+`invalid_request_error` naming the field. Keys Synaplan does not know pass
+through unchanged. A body over 50 MB answers `413` `request_too_large`.
+
+`anthropic-beta` is passed on, except for betas billed above list price
+(`context-1m-…`, `extended-cache-ttl-…`) when the request runs on the key
+the instance configured: the operator pays for those requests and the budget
+counts list prices. On your own provider key every beta passes. The
+`x-fixture` header only selects a recorded transcript on the dev
+smoke-test upstream; outside the dev and test environments it is dropped.
+
+Provider rejections keep their status instead of collapsing into `500`: an unreadable image stays `400` and a provider rate limit `429`, so clients can tell a retryable failure from a request that can never succeed. These relay the provider's error body.
+
+A provider refusing the provider key the instance configured (`401` or `403`) is the exception: it answers `502` `api_error` with a fixed message that your Synaplan key is valid and the administrator should check the provider key. The same replacement applies to an `authentication_error` or `permission_error` event in a stream. A `401` would make Claude Code and the desktop app throw away a key that works.
+
+A request that fails before any provider answers (Synaplan itself, or the provider unreachable) gets `500` or `502` `api_error` with a short message and a request id; the full cause is in the logs under the same id, which every response also carries as `X-Request-Id`.
+
+A wrong or missing Synaplan key is `401` `authentication_error`. A plan without API access or a paused platform link is `403` `permission_error`: the key itself is fine, so Claude Code does not ask you to log in again.
 
 ## Metering
 
@@ -287,7 +315,7 @@ Anthropic-only fields such as `thinking: {"type":"adaptive"}` are stripped befor
 
 | Client request | `reasoning.effort` |
 | -------------- | ------------------ |
-| no `thinking`, or `thinking.type: "disabled"` | the family's cheapest tier (`none` on GPT-6 Sol / Luna, `low` on GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra and GPT-6.2 Sol) |
+| no `thinking`, or `thinking.type: "disabled"` | the family's cheapest tier (`none` on GPT-6 Sol / Luna, `low` on GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.3 Astra) |
 | `output_config.effort` | that tier |
 | `thinking.budget_tokens` below 4096 / 16384 / 32768 / above | `low` / `medium` / `high` / `xhigh` |
 | `thinking` without effort or budget | `medium` |

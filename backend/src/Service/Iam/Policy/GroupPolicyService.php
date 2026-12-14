@@ -12,12 +12,25 @@ use App\Model\ModelCatalog;
 use App\Repository\ConfigRepository;
 use App\Repository\GroupConfigRepository;
 use App\Repository\ModelRepository;
+use App\Service\Billing\SeatDefaultModel;
+use App\Service\Billing\SeatModelPolicy;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\Exception\MissingInstanceDefaultException;
 
 /**
- * Admin read/write for group policy rows and global locks.
+ * Admin read/write for group policy rows and global locks, and the answer
+ * to "may this account use this model".
+ *
+ * That answer comes from two methods, {@see isModelAllowed()} for one model
+ * and {@see filterModelsByAllowList()} for a list. Every path that picks a
+ * model asks one of them: the chat turn, a default, the picker, the desktop
+ * catalog, and the public API through {@see ModelAllowListGuard}. Both ask
+ * the seat rule first ({@see SeatModelPolicy}) and then the group
+ * allow-list (`MODELS.ALLOWED`), so a rule added to either reaches every
+ * path. {@see seatReaches()} is the seat rule alone, for a place that
+ * takes a model id from a request or from a stored object of the account.
+ * `Architecture\SeatModelCallersTest` lists the callers of all three.
  */
 final readonly class GroupPolicyService
 {
@@ -27,6 +40,8 @@ final readonly class GroupPolicyService
         private ConfigRepository $configRepository,
         private ModelRepository $modelRepository,
         private AuditLogWriter $auditLogWriter,
+        private ?SeatModelPolicy $seatModels = null,
+        private ?SeatDefaultModel $seatDefault = null,
     ) {
     }
 
@@ -182,12 +197,19 @@ final readonly class GroupPolicyService
     }
 
     /**
+     * The rows this account may use, in their given order: first without
+     * the rows its seat does not reach, then without the rows its group
+     * allow-list leaves out.
+     *
      * @param list<array<string, mixed>> $models
+     * @param string|null                $capability what the rows are listed for, e.g. `CHAT`; the seat
+     *                                               rule needs it for a row without a class
      *
      * @return list<array<string, mixed>>
      */
-    public function filterModelsByAllowList(?int $userId, array $models): array
+    public function filterModelsByAllowList(?int $userId, array $models, ?string $capability = null): array
     {
+        $models = $this->withoutSeatRefused($userId, $models, $capability);
         $allowed = $this->resolver->allowedCatalogKeys($userId);
         $scope = $this->allowScope($allowed);
         if ($scope['open']) {
@@ -207,6 +229,52 @@ final readonly class GroupPolicyService
         }
 
         return $kept;
+    }
+
+    /**
+     * The rows without those the seat of the account does not reach. A
+     * row without an id, or whose id names no model, is kept: the seat
+     * rule knows a model by its catalog row.
+     *
+     * @param list<array<string, mixed>> $models
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function withoutSeatRefused(?int $userId, array $models, ?string $capability): array
+    {
+        if (null === $this->seatModels?->limitedSeatOf($userId)) {
+            return $models;
+        }
+
+        return array_values(array_filter(
+            $models,
+            fn (array $model): bool => !$this->seatRefuses($userId, isset($model['id']) ? (int) $model['id'] : 0, $capability),
+        ));
+    }
+
+    /** Whether the seat of the account does not reach this model. False while the seat rule does not act. */
+    private function seatRefuses(?int $userId, int $modelId, ?string $capability = null): bool
+    {
+        if (null === $this->seatModels || $modelId <= 0 || null === $this->seatModels->limitedSeatOf($userId)) {
+            return false;
+        }
+        $model = $this->modelRepository->find($modelId);
+
+        return $model instanceof Model && !$this->seatModels->allowsAccount($userId, $model, $capability);
+    }
+
+    /**
+     * The seat rule alone: whether the seat of the account reaches this
+     * model. True whenever the rule does not act, and then it costs no
+     * lookup. A place that takes a model id from a request or from a
+     * stored object of the account, and does not go through
+     * {@see isModelAllowed()}, asks this before it uses the model.
+     *
+     * @param string|null $capability what the model is asked for, e.g. `CHAT`
+     */
+    public function seatReaches(?int $userId, int $modelId, ?string $capability = null): bool
+    {
+        return !$this->seatRefuses($userId, $modelId, $capability);
     }
 
     /**
@@ -230,9 +298,39 @@ final readonly class GroupPolicyService
         return false;
     }
 
-    public function isModelAllowed(?int $userId, int $modelId, ?string $capability = null): bool
+    /**
+     * Whether this account may use this model: its seat reaches it and its
+     * group allow-list holds it.
+     *
+     * @param bool $lockedDefault the model is a default an admin locked. The allow-list does not
+     *                            apply to it (#2103); the seat rule still does
+     */
+    public function isModelAllowed(?int $userId, int $modelId, ?string $capability = null, bool $lockedDefault = false): bool
     {
-        return $this->modelMatchesAllowList($modelId, $this->resolver->allowedCatalogKeys($userId));
+        if ($this->seatRefuses($userId, $modelId, $capability)) {
+            return false;
+        }
+
+        return $lockedDefault || $this->modelMatchesAllowList($modelId, $this->resolver->allowedCatalogKeys($userId));
+    }
+
+    /**
+     * The chat model a seat with model classes starts on, or null when the
+     * seat rule has nothing to say and the configured default applies.
+     * {@see SeatDefaultModel} holds the order; this hands it the answer to
+     * "is it allowed" so the seat rule and the allow-list are asked here
+     * and nowhere else.
+     *
+     * @param \Closure(int): ?int $serving the id that answers for a model id right now, or null when none can
+     */
+    public function seatDefaultModel(?int $userId, string $capability, \Closure $serving): ?int
+    {
+        return $this->seatDefault?->pick(
+            $userId,
+            $capability,
+            fn (int $modelId, bool $lockedDefault): bool => $this->isModelAllowed($userId, $modelId, $capability, $lockedDefault),
+            $serving,
+        );
     }
 
     /**
@@ -482,7 +580,11 @@ final readonly class GroupPolicyService
         }
         if ('RATELIMITS' === $group && 'TIER' === $setting) {
             if (!in_array(strtoupper($stored), PolicyAllowList::TIERS, true)) {
-                throw new \InvalidArgumentException('Rate-limit tier must be NEW, PRO, TEAM or BUSINESS.');
+                // The sentence names every tier: "A, B, C or D".
+                $tiers = PolicyAllowList::TIERS;
+                $last = array_pop($tiers);
+
+                throw new \InvalidArgumentException(sprintf('Rate-limit tier must be %s or %s.', implode(', ', $tiers), $last));
             }
         }
     }

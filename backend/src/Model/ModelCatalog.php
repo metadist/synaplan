@@ -888,6 +888,9 @@ class ModelCatalog
         // Official OpenAI pricing 2026-11-27: base $1/$5, cache $0.05; >272k is
         // 2x input and cache, 1.5x output (https://developers.openai.com/api/docs/models/gpt-6.1-terra).
         'gpt-6.1-terra' => ['threshold_tokens' => 272000, 'price_in_above' => 2.0, 'price_out_above' => 7.5, 'cache_price_in_above' => 0.10],
+        // Official OpenAI pricing 2026-12-14: base $8/$40, cache $0.40; >272k is
+        // 2x input and cache, 1.5x output (https://developers.openai.com/api/docs/models/gpt-6.3-astra).
+        'gpt-6.3-astra' => ['threshold_tokens' => 272000, 'price_in_above' => 16.0, 'price_out_above' => 60.0, 'cache_price_in_above' => 0.80],
         // Official OpenAI pricing 2026-11-18: base $8/$40, cache $0.40; >272k is
         // 2x input and cache, 1.5x output (https://developers.openai.com/api/docs/models/gpt-6.2-astra).
         'gpt-6.2-astra' => ['threshold_tokens' => 272000, 'price_in_above' => 16.0, 'price_out_above' => 60.0, 'cache_price_in_above' => 0.80],
@@ -2517,6 +2520,80 @@ class ModelCatalog
                     'context_window' => '1050000',
                     'max_output' => '128000',
                     'knowledge_cutoff' => '2026-06-01',
+                ],
+            ],
+        ],
+        // ----------------------------------------------------------------
+        // GPT-6.3 Astra — OpenAI's flagship reasoning model for complex
+        // coding, visual design and research. Responses API (Chat
+        // Completions is also offered upstream); image input; reasoning.effort
+        // low / medium / high / xhigh / max (no `none`). Pricing per 1M tokens
+        // from https://developers.openai.com/api/docs/models/gpt-6.3-astra and
+        // https://developers.openai.com/api/docs/pricing (verified 2026-12-14):
+        // $8 in / $40 out, cached input $0.40, 30-minute cache writes $10
+        // (1.25x). Long-context (>272k) in CONTEXT_PRICING.
+        // ----------------------------------------------------------------
+        [
+            'id' => 467,
+            'service' => 'OpenAI',
+            'name' => 'GPT-6.3 Astra',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'gpt-6.3-astra',
+            'priceIn' => 8,
+            'inUnit' => 'per1M',
+            'priceOut' => 40,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'OpenAI GPT-6.3 Astra - OpenAI\'s flagship model for your hardest projects: complex coding, visual design and research. Very large context window and configurable thinking depth.',
+                'max_tokens' => 128000,
+                'params' => ['model' => 'gpt-6.3-astra'],
+                'features' => ['reasoning', 'vision', 'tool_use'],
+                // Official cached-input rate is $0.40/1M (0.05x); without it the
+                // non-Anthropic CostCalculationService fallback bills 50%.
+                'cache_read_price_per_1M' => 0.40,
+                'cache_write_multiplier' => 1.25,
+                'meta' => [
+                    'family' => 'openai',
+                    'jurisdiction' => 'US',
+                    'api' => 'responses',
+                    'context_window' => '1050000',
+                    'max_output' => '128000',
+                    'knowledge_cutoff' => '2026-05-18',
+                    'reasoning_effort_default' => 'medium',
+                ],
+            ],
+        ],
+        [
+            'id' => 468,
+            'service' => 'OpenAI',
+            'name' => 'GPT-6.3 Astra (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'gpt-6.3-astra',
+            'priceIn' => 8,
+            'inUnit' => 'per1M',
+            'priceOut' => 40,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'OpenAI GPT-6.3 Astra for image analysis and vision tasks.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                'params' => ['model' => 'gpt-6.3-astra'],
+                'features' => ['reasoning', 'vision'],
+                'cache_read_price_per_1M' => 0.40,
+                'cache_write_multiplier' => 1.25,
+                'meta' => [
+                    'api' => 'responses',
+                    'supports_images' => true,
+                    'context_window' => '1050000',
+                    'max_output' => '128000',
+                    'knowledge_cutoff' => '2026-05-18',
                 ],
             ],
         ],
@@ -4633,7 +4710,7 @@ class ModelCatalog
                 // Pinned to DeepInfra via HF router (:deepinfra suffix) so the
                 // billed price is deterministic and matches this catalog rate.
                 // Auto-routing (:fastest) would pick a variable provider and
-                // break resale billing (raw cost + 10% markup). DeepInfra runs
+                // break resale billing (raw cost + markup). DeepInfra runs
                 // the model's native FP4 weights, so no quality loss.
                 'description' => 'Kimi K2.5 via HuggingFace - multimodal MoE model with 256K context, native vision, and thinking/non-thinking modes. Pinned to DeepInfra.',
                 'max_tokens' => 16384,

@@ -8,6 +8,8 @@ use App\Entity\User;
 use App\Repository\ModelRepository;
 use App\Service\Embedding\EmbeddingModelChangeGuard;
 use App\Service\Embedding\Exception\PremiumRequiredException;
+use App\Service\Iam\Policy\ModelAllowListGuard;
+use App\Service\Iam\Policy\ModelNotInPlanException;
 use App\Service\Model\Exception\InvalidPromptModelException;
 
 /**
@@ -41,6 +43,10 @@ use App\Service\Model\Exception\InvalidPromptModelException;
  *     {@see EmbeddingModelChangeGuard::assertCanChange()} so the same
  *     subscription tier rule applies on both surfaces. Premium and
  *     admin users keep working as before.
+ *   - A model with a class above the seat of the account is refused
+ *     with {@see ModelNotInPlanException} (HTTP 403), as a default the
+ *     person saves is. A model without a class is reached for what it
+ *     is: what the prompt is used for decides that, when it is used.
  */
 final readonly class PromptModelEligibilityValidator
 {
@@ -53,6 +59,7 @@ final readonly class PromptModelEligibilityValidator
     public function __construct(
         private ModelRepository $modelRepository,
         private EmbeddingModelChangeGuard $embeddingChangeGuard,
+        private ?ModelAllowListGuard $plan = null,
     ) {
     }
 
@@ -98,6 +105,7 @@ final readonly class PromptModelEligibilityValidator
      *
      * @throws InvalidPromptModelException when a referenced model id is unknown or inactive
      * @throws PremiumRequiredException    when the user's plan does not allow the chosen model
+     * @throws ModelNotInPlanException     when the seat of the user does not reach the chosen model
      */
     public function assertMetadataAllowed(User $user, array $metadata): void
     {
@@ -126,5 +134,8 @@ final readonly class PromptModelEligibilityValidator
         if (in_array(strtoupper($model->getTag()), self::EMBEDDING_TAGS, true)) {
             $this->embeddingChangeGuard->assertCanChange($user);
         }
+
+        // The seat rule alone: the class of the row decides, whatever the prompt is used for.
+        $this->plan?->assertIdInPlan((int) $user->getId(), $modelId);
     }
 }

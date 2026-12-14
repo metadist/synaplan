@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\CloudWatch;
 
+use App\Model\FileTypes;
+
 /**
  * How many files a watch may take, and the sentences the dialog shows at the cap.
  */
@@ -16,11 +18,6 @@ final class WatchLimits
     public const DEFAULT_PER_PERSON = 20;
     public const DEFAULT_PER_INSTANCE = 1000;
 
-    /** @var list<string> */
-    public const DOCUMENT_EXTENSIONS = [
-        'pdf', 'doc', 'docx', 'odt', 'txt', 'md', 'markdown', 'ocnote', 'ppt', 'pptx', 'odp', 'xls', 'xlsx', 'ods', 'csv', 'rtf',
-    ];
-
     public function perHour(bool $searchable): int
     {
         return $searchable ? self::SEARCHABLE_PER_HOUR : self::TASK_PER_HOUR;
@@ -28,12 +25,12 @@ final class WatchLimits
 
     public function readable(string $filename, bool $images): bool
     {
-        $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-        if (in_array($extension, self::DOCUMENT_EXTENSIONS, true)) {
+        $watch = FileTypes::watchKind(strtolower(pathinfo($filename, PATHINFO_EXTENSION)));
+        if ('document' === $watch) {
             return true;
         }
 
-        return $images && in_array($extension, ['png', 'jpg', 'jpeg', 'gif', 'webp'], true);
+        return $images && 'image' === $watch;
     }
 
     public function personSentence(int $cap): string

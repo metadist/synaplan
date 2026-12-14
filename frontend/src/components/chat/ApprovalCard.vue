@@ -104,7 +104,11 @@ const onReject = async () => {
         class="text-xs txt-primary whitespace-pre-wrap break-words surface-chip p-2 rounded-xl"
         >{{ approval.resolvedRequest.body }}</pre>
     </div>
-    <p v-else-if="!isPublishReview" class="txt-primary font-medium">
+    <p
+      v-else-if="!isPublishReview"
+      class="txt-primary font-medium whitespace-pre-wrap break-words max-h-64 overflow-y-auto"
+      data-testid="approval-preview"
+    >
       {{ approval.preview || approval.tool }}
     </p>
     <p

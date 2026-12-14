@@ -4,6 +4,8 @@ namespace App\Service\File;
 
 use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
+use App\Model\FileCategory;
+use App\Model\FileTypes;
 use App\Plug\Extraction\ContentExtractorInterface;
 use App\Plug\Extraction\ExtractionQualityGate;
 use App\Plug\Extraction\ExtractionRegistry;
@@ -55,25 +57,6 @@ final readonly class FileProcessor
         'image/heif',
     ];
 
-    private const TRANSCRIBABLE_MEDIA_EXTENSIONS = [
-        'ogg', 'mp3', 'wav', 'm4a', 'opus', 'flac', 'webm', 'aac', 'wma', 'amr',
-        'mp4', 'avi', 'mov', 'mkv', 'mpeg', 'mpg',
-    ];
-
-    /**
-     * Video container formats. They get both audio-track transcription AND a
-     * visual key-frame description (issue #983), and their audio track is
-     * always stripped before being sent to an external STT API — even though
-     * some containers (mp4, mkv) appear in API_SUPPORTED_AUDIO_FORMATS. A full
-     * video file can easily be 40+ MB while the extracted audio-only payload is
-     * a few MB; every hosted Whisper endpoint enforces a ~25 MB ceiling.
-     *
-     * `webm` is deliberately excluded: browser/WhatsApp voice notes are
-     * recorded as audio/webm, so it stays on the audio-only transcription path
-     * to avoid a needless vision call.
-     */
-    private const VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi', 'mkv', 'mpeg', 'mpg'];
-
     /**
      * Audio formats supported by external APIs (OpenAI/Groq Whisper).
      * Formats not in this list need to be converted before sending.
@@ -96,29 +79,6 @@ final readonly class FileProcessor
         'pages' => 'docx',
         'numbers' => 'xlsx',
         'key' => 'pptx',
-    ];
-
-    private const OFFICE_EXT_TO_MIME = [
-        'xls' => 'application/vnd.ms-excel',
-        'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'doc' => 'application/msword',
-        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'ppt' => 'application/vnd.ms-powerpoint',
-        'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        'rtf' => 'application/rtf',
-        'odt' => 'application/vnd.oasis.opendocument.text',
-        'ods' => 'application/vnd.oasis.opendocument.spreadsheet',
-        'odp' => 'application/vnd.oasis.opendocument.presentation',
-        'odg' => 'application/vnd.oasis.opendocument.graphics',
-        'odf' => 'application/vnd.oasis.opendocument.formula',
-        'ics' => 'text/calendar',
-        'pages' => 'application/vnd.apple.pages',
-        'numbers' => 'application/vnd.apple.numbers',
-        'key' => 'application/vnd.apple.keynote',
-        'csv' => 'text/csv',
-        'md' => 'text/markdown',
-        'html' => 'text/html',
-        'htm' => 'text/html',
     ];
 
     public function __construct(
@@ -1134,10 +1094,9 @@ final readonly class FileProcessor
      */
     private function ensureOfficeMime(string $mime, string $ext): string
     {
-        if (isset(self::OFFICE_EXT_TO_MIME[$ext])) {
-            if (empty($mime) || 'application/zip' === $mime || 'application/octet-stream' === $mime) {
-                return self::OFFICE_EXT_TO_MIME[$ext];
-            }
+        $officeMime = FileTypes::mime($ext);
+        if (null !== $officeMime && (empty($mime) || 'application/zip' === $mime || 'application/octet-stream' === $mime)) {
+            return $officeMime;
         }
 
         return $mime;
@@ -1148,7 +1107,7 @@ final readonly class FileProcessor
      */
     private function isTranscribableMedia(string $ext): bool
     {
-        return in_array($ext, self::TRANSCRIBABLE_MEDIA_EXTENSIONS, true);
+        return FileTypes::transcribes($ext);
     }
 
     /**
@@ -1157,7 +1116,8 @@ final readonly class FileProcessor
      */
     private function isVideo(string $ext): bool
     {
-        return in_array($ext, self::VIDEO_EXTENSIONS, true);
+        // webm stays audio: browser and WhatsApp voice notes must not take the vision path.
+        return FileTypes::is($ext, FileCategory::Video);
     }
 
     /**
@@ -1318,7 +1278,7 @@ final readonly class FileProcessor
      */
     public static function isTranscribableMediaExtension(string $ext): bool
     {
-        return in_array(strtolower($ext), self::TRANSCRIBABLE_MEDIA_EXTENSIONS, true);
+        return FileTypes::transcribes($ext);
     }
 
     /**
@@ -1540,7 +1500,7 @@ final readonly class FileProcessor
         // Whisper endpoint; the extracted audio-only payload is typically just
         // a few MB.  The -vn flag in the ffmpeg call below strips the video
         // track so the conversion applies universally to all future providers.
-        $isVideo = in_array($ext, self::VIDEO_EXTENSIONS, true);
+        $isVideo = FileTypes::is($ext, FileCategory::Video);
 
         if (!$isVideo && in_array($ext, self::API_SUPPORTED_AUDIO_FORMATS, true)) {
             return $absolutePath;

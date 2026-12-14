@@ -57,6 +57,9 @@ final readonly class ApprovalArgsRedactor
         foreach ($this->redact($args) as $key => $value) {
             if (is_scalar($value) || null === $value) {
                 $parts[] = $key.': '.(string) $value;
+            } elseif (is_array($value) && array_is_list($value) && [] !== $value && [] === array_filter($value, static fn (mixed $item): bool => !is_scalar($item))) {
+                // A list such as the recipients of a mail is what the person approves; it must show.
+                $parts[] = $key.': '.implode(', ', array_map(static fn (int|float|string|bool $item): string => (string) $item, $value));
             }
         }
         $summary = implode(', ', array_slice($parts, 0, 6));

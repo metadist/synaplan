@@ -44,6 +44,20 @@ final readonly class OpenAiModelList
      */
     public function forUser(int $userId): array
     {
+        return array_map(
+            fn (array $entry): array => $this->toRow($entry['model'], $entry['id']),
+            $this->modelsForUser($userId),
+        );
+    }
+
+    /**
+     * The model behind each row of {@see forUser()}, in the same order, with
+     * the id a client sends as `model`.
+     *
+     * @return list<array{id: string, model: Model}>
+     */
+    public function modelsForUser(int $userId): array
+    {
         $candidates = [];
         foreach (array_keys(self::KINDS) as $tag) {
             foreach ($this->models->findActiveByTag($tag) as $model) {
@@ -51,16 +65,30 @@ final readonly class OpenAiModelList
             }
         }
 
-        $data = [];
+        $entries = [];
+        $seen = [];
         foreach ($this->allowList->filterAllowed($userId, $candidates) as $model) {
             $id = $model->getProviderId() ?: $model->getName();
-            if ('' === $id || isset($data[$id])) {
+            if ('' === $id || isset($seen[$id])) {
                 continue;
             }
-            $data[$id] = $this->toRow($model, $id);
+            $seen[$id] = true;
+            $entries[] = ['id' => $id, 'model' => $model];
         }
 
-        return array_values($data);
+        return $entries;
+    }
+
+    /** The `synaplan:kind` of a model: which route takes it. */
+    public static function kindOf(Model $model): string
+    {
+        return self::KINDS[strtolower($model->getTag())] ?? 'chat';
+    }
+
+    /** Whether `/v1/chat/completions` passes tool calls through to this model. */
+    public function passesTools(Model $model): bool
+    {
+        return 'chat' === self::kindOf($model) && $this->toolCallingGate->allows($model);
     }
 
     /**
@@ -73,9 +101,9 @@ final readonly class OpenAiModelList
             'object' => 'model',
             'created' => self::CREATED,
             'owned_by' => strtolower($model->getService()),
-            'synaplan:kind' => self::KINDS[strtolower($model->getTag())] ?? 'chat',
+            'synaplan:kind' => self::kindOf($model),
         ];
-        if ('chat' === $row['synaplan:kind'] && $this->toolCallingGate->allows($model)) {
+        if ($this->passesTools($model)) {
             $row['capabilities'] = [OpenAiToolCallingGate::CAPABILITY];
         }
 

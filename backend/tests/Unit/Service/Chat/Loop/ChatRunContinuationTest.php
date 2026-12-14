@@ -9,6 +9,7 @@ use App\Entity\Run;
 use App\Repository\ConfigRepository;
 use App\Repository\MessageRepository;
 use App\Repository\RunRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopConfig;
 use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatRunContinuation;
@@ -88,6 +89,20 @@ final class ChatRunContinuationTest extends ChatLoopCase
         // The old transcript went along: the last call still sees the first search and its result.
         $last = $model->calls[\count($model->calls) - 1]['messages'];
         self::assertContains('web_search', array_column($last, 'name'));
+    }
+
+    public function testTheMemoryStepGoesOverOnlyFromARunThatDidNotComplete(): void
+    {
+        foreach ([[true, ChatRunEnd::StoppedByUser, true], [true, ChatRunEnd::ModelFailed, true], [true, ChatRunEnd::NoProgress, false], [false, ChatRunEnd::StoppedByUser, false]] as [$remembered, $end, $expected]) {
+            $old = new ChatRunState(RunIds::newId($this->clock), self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [], 1);
+            $old->remembers = $remembered;
+            $old->finish($end);
+            $new = new ChatRunState(RunIds::newId($this->clock), self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [], 1);
+
+            ChatRunContinuation::carry($new, $old);
+
+            self::assertSame($expected, $new->remembers, $end->value.': a completed run already learned from the message, so it is learned from once');
+        }
     }
 
     public function testAnotherAccountFindsNoRunAndStartsNothing(): void
@@ -277,7 +292,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
             $out = [];
             foreach ($this->rows as $row) {
                 if ($row->getStartedBy() === $userId && \in_array($row->getStatus(), $statuses, true)) {
-                    $out[] = ['chatId' => (int) $row->getChatId(), 'status' => $row->getStatus()];
+                    $out[] = ['chatId' => (int) $row->getChatId(), 'status' => $row->getStatus(), 'waitReason' => $row->getWaitReason()];
                 }
             }
 
@@ -308,7 +323,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
 
             return new Envelope($message);
         });
-        $records = new ChatRunRecords($runs, $this->clock);
+        $records = new ChatRunRecords($runs, $this->clock, $this->createStub(IncognitoSessions::class));
         $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), $records, $this->events, new ChatLoopConfig($this->createStub(ConfigRepository::class), '1'), $this->clock, $this->keys);
 
         return new ChatRunContinuation($this->store, $records, $starter, $runs, $messages);

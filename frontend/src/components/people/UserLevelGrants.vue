@@ -10,6 +10,7 @@ import {
   type LevelChange,
   type LevelGrant,
 } from '@/services/api/adminApi'
+import { LEVEL_ORDER, planRank } from '@/utils/accountLevels'
 
 const props = defineProps<{
   user: AdminUser
@@ -24,7 +25,10 @@ const { t, te } = useI18n()
 const { confirm } = useDialog()
 const { success, warning, error: showError } = useNotification()
 
-const levels = ['NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'] as const
+const levels = LEVEL_ORDER
+// ANONYMOUS, or a code this build does not know, is not in the list. It gets
+// an option of its own, so the select shows the account's level as it is.
+const hasUnlistedLevel = computed(() => planRank(props.user.level) < 0)
 const grants = computed(() => props.user.grants ?? [])
 
 function levelWord(level: string): string {
@@ -127,8 +131,8 @@ async function removeGrant(grant: LevelGrant): Promise<void> {
       :data-testid="`select-user-level-${user.id}`"
       @change="onChange"
     >
-      <option v-if="user.level === 'ANONYMOUS'" value="ANONYMOUS">
-        {{ levelWord('ANONYMOUS') }}
+      <option v-if="hasUnlistedLevel" :value="user.level">
+        {{ levelWord(user.level) }}
       </option>
       <option v-for="level in levels" :key="level" :value="level">
         {{ levelWord(level) }}

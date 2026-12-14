@@ -16,6 +16,9 @@ export type RunStatus =
   | 'interrupted'
   | 'failed'
 
+/** A run waits for an approval or answers of its person, or for pictures, films or speech it started. */
+export type RunWaitReason = 'approval' | 'question' | 'media'
+
 export type PlanItemState = 'pending' | 'in_progress' | 'done'
 
 export interface RunPlanItem {
@@ -56,6 +59,8 @@ export interface RunCardState {
   cursor: number
   /** Stop was asked for and the run has not ended yet. */
   stopping: boolean
+  /** What a waiting run waits for; null while it does not wait. */
+  waitReason: RunWaitReason | null
   /** What the run asks its person while it waits for answers. */
   questions: RunQuestion[] | null
   /** "Keep going" can be asked of this run; null until the server said so. */
@@ -103,6 +108,7 @@ export function emptyRunCard(id: string, startedAt: number): RunCardState {
     sawStart: false,
     cursor: 0,
     stopping: false,
+    waitReason: null,
     questions: null,
     continuable: null,
   }
@@ -164,17 +170,34 @@ export function applyRunEvent(card: RunCardState, { event, data }: RunEvent, now
     }
     case 'run.waiting':
       card.status = 'waiting_for_you'
+      card.waitReason = waitReasonFrom(data.reason)
       card.questions = data.reason === 'question' ? questionsFrom(data.questions) : null
       break
     case 'run.resumed':
       card.status = 'running'
+      card.waitReason = null
       card.questions = null
       break
     case 'run.ended':
       card.status = isRunStatus(data.status) ? data.status : 'completed'
       card.finishedAt ??= now
       card.stopping = false
+      card.waitReason = null
       card.questions = null
       break
   }
+}
+
+export function waitReasonFrom(value: unknown): RunWaitReason | null {
+  return value === 'approval' || value === 'question' || value === 'media' ? value : null
+}
+
+/** The run waits for its person: an approval or answers. A run that waits for its media still works. */
+export function needsPerson(card: RunCardState): boolean {
+  return card.status === 'waiting_for_you' && card.waitReason !== 'media'
+}
+
+/** The run waits for pictures, films or speech it started. */
+export function makesMedia(card: RunCardState): boolean {
+  return card.status === 'waiting_for_you' && card.waitReason === 'media'
 }

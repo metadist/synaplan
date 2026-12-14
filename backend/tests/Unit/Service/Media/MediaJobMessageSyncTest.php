@@ -92,6 +92,95 @@ final class MediaJobMessageSyncTest extends TestCase
         self::assertSame([['job-key-1', 55]], $seen);
     }
 
+    public function testAFileOfAChatRunJoinsTheRunsAnswerAndLeavesItsTextAlone(): void
+    {
+        [$sync, $seen] = $this->runSync();
+        $message = $this->runMessage(7, 3);
+        $file = new File();
+        $this->fileRegistrar->expects(self::once())->method('register')->willReturn($file);
+        $this->realtimeNotifier->expects(self::never())->method('publishUpdate');
+
+        $sync->syncTerminalState($this->runJob(MediaJob::STATUS_COMPLETED));
+
+        self::assertSame('The run is still writing.', $message->getText());
+        self::assertTrue($message->getFiles()->contains($file));
+        self::assertSame([['run-job', 91]], $seen->events);
+    }
+
+    public function testARunJobNeverTouchesAMessageOfAnotherAccount(): void
+    {
+        [$sync, $seen] = $this->runSync();
+        $message = $this->runMessage(8, 3);
+        $this->fileRegistrar->expects(self::never())->method('register');
+        $this->usageRecorder->expects(self::once())->method('record');
+
+        $sync->syncTerminalState($this->runJob(MediaJob::STATUS_COMPLETED));
+
+        self::assertCount(0, $message->getFiles());
+        self::assertSame([['run-job', 0]], $seen->events, 'The run is still woken, so it learns the file is missing.');
+    }
+
+    public function testAFailedRunJobAddsNoFileAndStillWakesTheRun(): void
+    {
+        [$sync, $seen] = $this->runSync();
+        $this->runMessage(7, 3);
+        $this->fileRegistrar->expects(self::never())->method('register');
+
+        $sync->syncTerminalState($this->runJob(MediaJob::STATUS_FAILED));
+
+        self::assertSame([['run-job', 91]], $seen->events);
+    }
+
+    /** @return array{MediaJobMessageSync, \stdClass} */
+    private function runSync(): array
+    {
+        $seen = new \stdClass();
+        $seen->events = [];
+        $events = new EventDispatcher();
+        $events->addListener(MediaJobTerminalEvent::class, static function (MediaJobTerminalEvent $event) use ($seen): void {
+            $seen->events[] = [$event->job->getJobKey(), $event->messageId];
+        });
+
+        return [new MediaJobMessageSync(
+            $this->messageRepository,
+            $this->mediaJobService,
+            $this->fileRegistrar,
+            $this->realtimeNotifier,
+            $this->usageRecorder,
+            $this->taskPlanStore,
+            $this->thumbnailService,
+            $this->em,
+            new NullLogger(),
+            $events,
+        ), $seen];
+    }
+
+    private function runMessage(int $userId, int $chatId): Message
+    {
+        $message = new Message();
+        $message->setDirection('OUT');
+        $message->setUserId($userId);
+        $message->setChatId($chatId);
+        $message->setText('The run is still writing.');
+        (new \ReflectionProperty(Message::class, 'id'))->setValue($message, 91);
+        $this->messageRepository->method('find')->willReturnCallback(static fn (int $id): ?Message => 91 === $id ? $message : null);
+
+        return $message;
+    }
+
+    private function runJob(string $status): MediaJob
+    {
+        return (new MediaJob('run-job'))
+            ->setUserId(7)
+            ->setChatId(3)
+            ->setType(MediaJob::TYPE_IMAGE)
+            ->setMessageId(90)
+            ->setPrompt('a fox')
+            ->setStatus($status)
+            ->setOptions([MediaJob::OPT_CHAT_RUN => ['run' => 'run-1', 'message' => 91]])
+            ->setResult(['file' => ['url' => '/api/v1/files/uploads/7/2026/12/fox.png', 'type' => 'image']]);
+    }
+
     public function testCompletedAudioJobPersistsSpokenScriptAsFileText(): void
     {
         $captured = [];

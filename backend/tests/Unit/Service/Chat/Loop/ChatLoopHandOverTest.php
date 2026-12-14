@@ -6,17 +6,21 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Chat;
+use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\Run;
+use App\Prompt\PromptCatalog;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
 use App\Repository\RunRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopConfig;
 use App\Service\Chat\Loop\ChatLoopGate;
 use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatLoopPrompt;
+use App\Service\Chat\Loop\ChatLoopScopes;
 use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEvents;
@@ -44,6 +48,7 @@ use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -81,6 +86,21 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $this->model(new ScriptedChatRunModel());
 
         self::assertNull($this->turn('0')->prepare($this->chatTurn(), $this->choice(), $this->messages(), ['previous_response_id' => 'resp_1'], $this->options()));
+    }
+
+    public function testALoopTurnNamesItsFilesByIdAndATurnOffTheLoopDoesNot(): void
+    {
+        $file = (new File())->setFileName('offer.txt')->setFilePath('7/offer.txt')->setFileText('Delivery in week 12');
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 41);
+        $turn = $this->chatTurn();
+        $turn->message->addFile($file);
+
+        $block = $this->turn()->attachedFiles($turn, $this->choice(), [ChatLoopGate::OPTION => true]);
+
+        self::assertStringContainsString('- file_id 41 · "offer.txt" · document', (string) $block);
+        self::assertStringContainsString('Delivery in week 12', (string) $block);
+        self::assertNull($this->turn('0')->attachedFiles($turn, $this->choice(), [ChatLoopGate::OPTION => true]));
+        self::assertNull($this->turn()->attachedFiles($this->chatTurn(), $this->choice(), [ChatLoopGate::OPTION => true]));
     }
 
     public function testTheFirstCallCarriesTheToolsAndTheLoopRules(): void
@@ -173,6 +193,30 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertContains('knowledge_search', array_map(static fn (array $tool): string => $tool['function']['name'], $call->aiOptions['tools']));
     }
 
+    /**
+     * What a plugin looked up for this message (a context provider) is part
+     * of the turn context, so a run answers with it like the classic chat
+     * does. In a project chat only the folder's sources leave the turn.
+     */
+    public function testWhatAPluginLookedUpForTheMessageReachesTheRun(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $plugin = "\n\n--- BEGIN PLUGIN CONTEXT: Casting Platform (live data) ---\nHamlet, audition on 12 March.";
+        $knowledge = "\n\n[Sources]\nThe hob is 60 cm wide.";
+        $context = TurnContextBlock::render(["## Current date and time\nToday.", $knowledge, $plugin]);
+        $messages = [['role' => 'system', 'content' => 'You help.'], ['role' => 'user', 'content' => TurnContextBlock::prependTo('Which auditions?', $context)]];
+
+        $personal = $this->turn()->prepare($this->chatTurn(), $this->choice(), $messages, [], $this->options());
+        $inProject = $this->turn('1', new ProjectTurnContext('grp_p1', 'Kitchen', null))
+            ->prepare($this->chatTurn(new ChatKnowledge($knowledge)), $this->choice(), $messages, [], $this->options(['rag_group_key' => 'grp_p1', 'project_name' => 'Kitchen']));
+
+        self::assertNotNull($personal);
+        self::assertNotNull($inProject);
+        self::assertStringContainsString('Hamlet, audition on 12 March.', (string) $personal->transcript[0]['content']);
+        self::assertStringContainsString('Hamlet, audition on 12 March.', (string) $inProject->transcript[0]['content']);
+        self::assertStringNotContainsString('The hob is 60 cm wide.', (string) $inProject->transcript[0]['content']);
+    }
+
     public function testTheRunPromptCarriesTheProjectOverviewAsItIsAtEachUnit(): void
     {
         $this->model(new ScriptedChatRunModel());
@@ -192,6 +236,20 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertStringContainsString('Files: 4', $system);
         self::assertStringNotContainsString('Instructions from the owner', $system);
         self::assertStringNotContainsString(ProjectOverviewBlock::OPEN, ChatLoopPrompt::system($state, $this->scope()), 'a chat that left its project loses the block at the next unit');
+    }
+
+    public function testTheFirstCallOfARunAlreadyReadsTheRunsFileRule(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $messages = [['role' => 'system', 'content' => "Hard rules\n".PromptCatalog::GENERAL_FILE_RULE."\n4. Next rule."], ['role' => 'user', 'content' => 'Put it in my Dropbox.']];
+
+        $call = $this->turn()->prepare($this->chatTurn(), $this->choice(), $messages, [], $this->options());
+
+        self::assertNotNull($call);
+        $system = (string) $call->messages[0]['content'];
+        self::assertStringContainsString(ChatLoopPrompt::FILE_RULE, $system);
+        self::assertStringNotContainsString('rephrase as "create/generate', $system, 'a weaker model follows the classic rule when it is still there');
+        self::assertStringContainsString(PromptCatalog::GENERAL_FILE_RULE, (string) $call->basePrompt, 'the run keeps the chat prompt as it was; each unit swaps the rule');
     }
 
     public function testAToolCallHandsOverAndTheRunGoesOnFromThatAnswer(): void
@@ -224,6 +282,23 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertNotContains(ChatRunEvents::TEXT, array_map(static fn (array $s): string => (string) $s['metadata']['event'], $this->statuses), 'text goes to the answer, not to the statuses');
         self::assertContains(ChatRunEvents::ENDED, $this->eventNames($runId));
         self::assertSame($runId, $this->row?->getUuid());
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testTheRunKeepsTheTurnsMemoryDecisionThroughAWait(bool $remembers): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('', 'custom:order', ['item' => 'hob']), $this->stream(...), $this->progress(...), $remembers);
+
+        $state = $this->stored((string) $meta[ChatRunDelivery::META]);
+        self::assertSame(ChatRunStatus::Waiting, $state->status);
+        self::assertSame($remembers, $state->remembers, 'the memory step runs once the run has answered, as the turn decided');
     }
 
     public function testAWriteInTheFirstAnswerWaitsForItsOwnerAndTheStreamStops(): void
@@ -311,7 +386,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $this->keys->whileAwaiting = function (): void {
             $this->drain();
         };
-        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), new ChatRunRecords($runs, $this->clock), $this->events, $config, $this->clock, $this->keys);
+        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), new ChatRunRecords($runs, $this->clock, new IncognitoSessions($this->keys)), $this->events, $config, $this->clock, $this->keys);
         $cancellations = $this->createStub(MediaCancellationStore::class);
         $cancellations->method('isCancelled')->willReturnCallback(fn (string $trackId): bool => $this->cancelled && self::TRACK_ID === $trackId);
         $delivery = $this->createStub(ChatRunDelivery::class);
@@ -325,8 +400,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
             new ChatLoopGate($config, $models, $loopModels, $this->createStub(ModelRepository::class), new ChatRunStartBudget($this->budget, $this->rates(), new ChatRunLoopLimits())),
             $loopModels,
             new ToolCallParser(),
-            $this->createStub(UserRepository::class),
-            $projects,
+            new ChatLoopScopes($this->createStub(UserRepository::class), $projects, new IncognitoSessions($this->keys)),
             $this->tools,
             $starter,
             new ChatRunTail($this->store, $this->events, $starter, $cancellations, $this->clock),

@@ -6,6 +6,7 @@ namespace App\Service\Message;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Model\FileCategory;
 use App\Service\File\FileTypeResolver;
 
 /**
@@ -63,7 +64,7 @@ final class SpokenInput
         }
 
         $category = FileTypeResolver::resolveCategory($file->getFileType() ?: '', $file->getFileName());
-        if ('audio' !== $category) {
+        if (FileCategory::Audio !== $category) {
             return false;
         }
 
@@ -87,7 +88,7 @@ final class SpokenInput
             '',
             $message->getFilePath(),
         );
-        if ('audio' !== $category) {
+        if (FileCategory::Audio !== $category) {
             return false;
         }
 

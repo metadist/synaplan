@@ -322,7 +322,7 @@
       "userData": {
         "title": "Intégration des données utilisateur",
         "notConfigured": "Connectez l’API de votre backend pour des réponses IA personnalisées",
-        "upgradeHint": "Passez à PRO pour connecter l’API de votre backend et obtenir des réponses personnalisées",
+        "upgradeHint": "Passez à une offre payante pour connecter l’API de votre backend et obtenir des réponses personnalisées",
         "setup": "Configurer",
         "active": "Active",
         "edit": "Modifier les réglages",
@@ -405,7 +405,7 @@
         "triggerContentPlaceholder": "p. ex. mots-clés, variantes, détails…",
         "textPlaceholder": "Saisissez le contenu texte…",
         "listPlaceholder": "Un élément par ligne…",
-        "upgradeRequired": "Passez à Pro pour utiliser des sources externes",
+        "upgradeRequired": "Passez à une offre payante pour utiliser des sources externes",
         "crawlSuccess": "Contenu exploré et indexé avec succès",
         "crawlError": "Échec de l’exploration du contenu",
         "externalUserIdHint": "Utilisez {placeholder} comme espace réservé — il sera remplacé par l’ID de l’utilisateur connecté du site d’intégration."
@@ -718,7 +718,8 @@
         "testResultSuccess": "Connexion réussie",
         "testResultFail": "Connexion échouée"
       },
-      "proRequired": "Abonnement PRO requis",
+      "proRequired": "Une offre payante est requise",
+      "paidPlanBadge": "Offre payante",
       "saveSuccess": "Réglages enregistrés avec succès !",
       "saveError": "Échec de l’enregistrement des réglages",
       "aiSetupRequired": "Configuration IA requise",

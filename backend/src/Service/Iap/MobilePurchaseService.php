@@ -6,6 +6,7 @@ namespace App\Service\Iap;
 
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Billing\StripeSubscriptionHold;
 use App\Service\Iam\LevelGrantService;
 use App\Service\Iam\LevelGrantSource;
 use App\Service\Iap\Exception\IapConflictException;
@@ -249,9 +250,14 @@ final readonly class MobilePurchaseService
      * Block-cross: a subscription may be owned by exactly one channel. If the
      * user already has an ACTIVE subscription from a *different* source, refuse
      * the IAP purchase (the Stripe checkout endpoint enforces the mirror rule).
+     * A Stripe subscription whose invoice is still open holds the account too
+     * ({@see StripeSubscriptionHold}).
      */
     private function assertNoCrossChannelConflict(User $user, IapPlatform $platform): void
     {
+        if (StripeSubscriptionHold::holds($user)) {
+            throw new IapConflictException('A Stripe subscription still holds this account; manage it there.');
+        }
         if (!$user->hasActiveSubscription()) {
             return;
         }

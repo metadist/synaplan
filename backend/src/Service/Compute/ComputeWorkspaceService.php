@@ -6,6 +6,7 @@ namespace App\Service\Compute;
 
 use App\Entity\ComputeWorkspace;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\ComputeWorkspaceRepository;
 use App\Service\Compute\Contract\ComputeWorkspaceCreate;
 use App\Service\Compute\Contract\ComputeWorkspaceFile;
@@ -259,14 +260,20 @@ final readonly class ComputeWorkspaceService
         return $this->rateLimits->computeIntSetting($user, 'COMPUTE_WORKSPACE_MB', $this->defaultQuotaMb($user));
     }
 
+    /**
+     * The workspace size in MB of a level whose RATELIMITS group names none.
+     */
     private function defaultQuotaMb(User $user): int
     {
-        return match (strtoupper($this->rateLimits->resolveRateLimitLevel($user))) {
+        $level = strtoupper($this->rateLimits->resolveRateLimitLevel($user));
+
+        return match ($level) {
             'PRO' => 512,
             'TEAM' => 1024,
             'BUSINESS', 'ADMIN' => 2048,
             'ANONYMOUS' => 0,
-            default => 256,
+            // A paid level without an arm of its own gets the PRO size.
+            default => AccountLevel::isPaid($level) ? 512 : 256,
         };
     }
 }

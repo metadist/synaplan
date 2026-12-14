@@ -10,6 +10,7 @@ use App\AI\Service\AiFacade;
 use App\Service\Context\ContextCondenser;
 use App\Service\Context\ModelContextWindow;
 use App\Service\File\ReadingNote;
+use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
 use Psr\Log\LoggerInterface;
 
@@ -33,6 +34,7 @@ final readonly class DocumentAnalysis
         private ChatFailureClassifier $failureClassifier = new ChatFailureClassifier(),
         private ?ContextCondenser $contextCondenser = null,
         private ?ModelContextWindow $modelContextWindow = null,
+        private ?GroupPolicyService $groupPolicy = null,
     ) {
     }
 
@@ -45,7 +47,7 @@ final readonly class DocumentAnalysis
     {
         $context->notify('generating', count($documents) > 1 ? 'Analyzing document contents...' : 'Analyzing document content...');
 
-        $model = AnalysisModel::choose($this->modelConfigService, $context, 'ANALYZE', 'CHAT');
+        $model = AnalysisModel::choose($this->modelConfigService, $this->groupPolicy, $context, 'ANALYZE', 'CHAT');
         $this->logger->info('FileAnalysisHandler: Using model for document analysis', $model->logContext($context) + [
             'document_count' => count($documents),
         ]);

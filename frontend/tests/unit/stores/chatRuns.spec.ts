@@ -106,6 +106,20 @@ describe('chat runs store', () => {
     expect(runs.working.has(7)).toBe(false)
   })
 
+  it('counts a run that makes media as working, not as waiting for its person', async () => {
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view({ status: 'waiting_for_you', waitReason: 'media' })])
+    const runs = useChatRunsStore()
+
+    await runs.openChat(7)
+
+    expect(runs.forMessage('some-local-id', 42)?.waitReason).toBe('media')
+    expect(runs.working.has(7)).toBe(true)
+    expect(runs.needsYou.has(7)).toBe(false)
+    // Stop stays in reach while the run waits for its film.
+    expect(runs.workingIn(7)?.waitReason).toBe('media')
+  })
+
   it('asks nothing for a visitor who is not signed in', async () => {
     const runs = useChatRunsStore()
     await runs.openChat(7)
@@ -174,6 +188,27 @@ describe('chat runs store', () => {
     await vi.advanceTimersByTimeAsync(10_000)
 
     expect(api.fetchChatRunEvents).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps reading while another view of the same run still shows it', async () => {
+    vi.useFakeTimers()
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view()])
+    api.fetchChatRunEvents.mockResolvedValue({ status: 'waiting_for_you', events: [] })
+    const runs = useChatRunsStore()
+    await runs.openChat(7)
+
+    // An approval card gives way to the steps row: the new view mounts first.
+    runs.follow(RUN)
+    await vi.advanceTimersByTimeAsync(0)
+    runs.follow(RUN)
+    runs.unfollow(RUN)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(api.fetchChatRunEvents).toHaveBeenCalledTimes(2)
+
+    runs.unfollow(RUN)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(api.fetchChatRunEvents).toHaveBeenCalledTimes(2)
   })
 
   it('keeps following after a read that failed', async () => {

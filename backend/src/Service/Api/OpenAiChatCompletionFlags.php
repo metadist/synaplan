@@ -19,6 +19,7 @@ final readonly class OpenAiChatCompletionFlags
         public ?int $topK = null,
         /** @var list<string> Synaplan tools the client opted into (`synaplan_tools`) */
         public array $serverTools = [],
+        public OpenAiChatPassThrough $passThrough = new OpenAiChatPassThrough(),
     ) {
     }
 }

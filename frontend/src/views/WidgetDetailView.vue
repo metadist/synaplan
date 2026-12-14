@@ -167,7 +167,7 @@
                         <span
                           class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-gradient-to-r from-amber-500 to-orange-500 text-white flex-shrink-0"
                         >
-                          PRO
+                          {{ $t('widgets.advancedConfig.paidPlanBadge') }}
                         </span>
                       </button>
 

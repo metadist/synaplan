@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Entity\WidgetSession;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Chat\Stream\StreamAgentPinResolver;
 use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamCallerResolver;
@@ -269,7 +270,7 @@ final class StreamRequestResolverTest extends TestCase
             $this->createStub(EntityManagerInterface::class),
             $this->createStub(PromptService::class),
             $rateLimits,
-            new PremiumFeatureGate(new BillingService('', '')),
+            new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             new NullLogger(),
         );
     }

@@ -205,11 +205,11 @@
     "filterNewOnly": "Nur neue E-Mails",
     "filterNewOnlyHelp": "Verarbeite nur E-Mails, die nach Aktivierung dieses Handlers empfangen werden. Dies ist die empfohlene Einstellung.",
     "filterHistorical": "Alte E-Mails einbeziehen",
-    "filterHistoricalHelp": "Verarbeite E-Mails aus einem bestimmten Zeitraum, einschließlich bereits empfangener E-Mails. Verfügbar für PRO-Nutzer und höher.",
+    "filterHistoricalHelp": "Verarbeite E-Mails aus einem bestimmten Zeitraum, einschließlich bereits empfangener E-Mails. Gehört zu einem bezahlten Tarif.",
     "filterFromDate": "Von Datum",
     "filterToDate": "Bis Datum",
     "recommended": "Empfohlen",
-    "proOnly": "PRO+",
+    "proOnly": "Bezahlter Tarif",
     "activity": {
       "title": "Letzte Aktivitäten",
       "description": "Die letzten 10 Aktionen dieses E-Mail-Agents. Hilft dabei, „als gelesen markiert, aber nicht weitergeleitet\"-Fälle zu untersuchen.",

@@ -77,6 +77,13 @@ final class TextToolProtocol
             $ownRule = 'tool' === $role && self::REJECTED === $name;
             if (\is_string($content) && !$ownRule) {
                 $content = self::quoted($content);
+            } elseif (\is_array($content)) {
+                // A turn with pictures: its text parts are quoted like any other text.
+                foreach ($content as $p => $part) {
+                    if (\is_array($part) && \is_string($part['text'] ?? null)) {
+                        $content[$p]['text'] = self::quoted($part['text']);
+                    }
+                }
             }
             if ('tool' === $role) {
                 $text = \is_string($content) ? $content : '';
@@ -128,8 +135,9 @@ final class TextToolProtocol
         foreach (\array_slice($blocks[1], 0, self::MAX_CALLS) as $body) {
             $call = self::call($body, $schemas);
             if (\is_string($call)) {
-                // One block that cannot be read: nothing of this reply runs.
-                return ['text' => $text, 'calls' => [self::wire(self::REJECTED, ['problem' => $call])]];
+                // The calls before a block that cannot be read still run; this one and what follows it do not.
+                $calls[self::REJECTED] = self::wire(self::REJECTED, ['problem' => $call, 'after' => \count($calls)]);
+                break;
             }
             // A model that writes the same call twice means it once.
             $calls[$call['function']['name'].' '.$call['function']['arguments']] ??= $call;
@@ -147,7 +155,9 @@ final class TextToolProtocol
     {
         $problem = \is_string($args['problem'] ?? null) && '' !== $args['problem'] ? $args['problem'] : 'the block could not be read';
 
-        return 'Your tool call was not run: '.$problem.'. '
+        $ran = \is_int($args['after'] ?? null) && $args['after'] > 0;
+
+        return ($ran ? 'One of your tool calls and any call after it were not run' : 'Your tool call was not run').': '.$problem.'. '
             .'To call a tool, end your reply with '.self::OPEN.'{"name": "…", "arguments": {…}}'.self::CLOSE
             .', naming one of the listed tools with arguments that follow its schema. Or answer in plain text without a block.';
     }
@@ -247,9 +257,10 @@ final class TextToolProtocol
         if (!\is_array($args)) {
             return 'the arguments are not an object';
         }
+        $args = ToolArguments::fitted($args, $schemas[$name]);
         $problem = ToolArguments::problem($args, $schemas[$name]);
 
-        return null === $problem ? self::wire($name, $args) : $problem;
+        return null === $problem ? self::wire($name, $args) : 'in the call of "'.ToolArguments::label($name).'", '.$problem;
     }
 
     /**

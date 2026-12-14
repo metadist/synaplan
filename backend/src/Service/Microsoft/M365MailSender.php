@@ -42,12 +42,13 @@ final readonly class M365MailSender
     /**
      * Send a result mail from the owner's M365 mailbox.
      *
-     * @param list<array{path: string, type: string|null}> $attachments absolute paths inside the uploads dir
+     * @param string|list<string>                                         $to          one address, or several that receive the same mail
+     * @param list<array{path: string, type: string|null, name?: string}> $attachments absolute paths inside the uploads dir; name is what the recipient sees
      *
      * @throws GraphException    when Graph refuses the send
      * @throws \RuntimeException when no send-capable connection exists or an attachment exceeds the Graph limit
      */
-    public function sendTaskResultEmail(int $ownerId, string $to, string $subject, string $body, array $attachments = []): void
+    public function sendTaskResultEmail(int $ownerId, string|array $to, string $subject, string $body, array $attachments = []): void
     {
         $connection = $this->sendCapableConnection($ownerId);
         if (null === $connection) {
@@ -69,14 +70,14 @@ final readonly class M365MailSender
                 continue;
             }
             $graphAttachments[] = [
-                'name' => basename($path),
+                'name' => isset($attachment['name']) && '' !== $attachment['name'] ? $attachment['name'] : basename($path),
                 'contentBytes' => base64_encode($content),
                 'contentType' => $this->contentType($path, $attachment['type']),
             ];
         }
 
         $htmlBody = (new MarkdownEmailFormatter())->toHtml($body);
-        $this->graph->sendMail($connection, [$to], $subject, $htmlBody, $graphAttachments);
+        $this->graph->sendMail($connection, \is_array($to) ? $to : [$to], $subject, $htmlBody, $graphAttachments);
 
         $this->logger->info('M365MailSender: result mail sent from the connected mailbox', [
             'owner_id' => $ownerId,

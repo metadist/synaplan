@@ -8,15 +8,19 @@ use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Repository\ModelRepository;
+use App\Service\Chat\Incognito\IncognitoSecret;
 use App\Service\Message\Routing\RoutingHandoffResolver;
 use App\Service\ModelConfigService;
+use App\Service\Vision\VisionModelResolver;
 
 /**
  * Whether one streamed web chat turn runs on the loop.
  *
  * Only a plain turn of a signed-in person in their own chat, whose chat
- * model calls tools ({@see ChatLoopModels}), does. Incognito, guests, the widget,
- * agents, saved tasks, "Again", "Continue", turns with files, document
+ * model calls tools ({@see ChatLoopModels}), does; an incognito turn too,
+ * when its tab sent the session that will own the run ({@see INCOGNITO_SESSION}).
+ * Guests, the widget,
+ * agents, saved tasks, "Again", "Continue", document
  * replies and a deferred routing decision keep today's path, as does every
  * turn while the loop is off. The answer does not change within a turn: the
  * auto-research gate, the search, the task planner and the chat handler all
@@ -27,10 +31,20 @@ final readonly class ChatLoopGate
     /** Set by the web chat stream on the options of a streamed turn. */
     public const OPTION = 'chat_loop_stream';
 
-    private const EXCLUDING_OPTIONS = ['incognito', 'is_guest_mode', 'is_widget_mode', 'is_again', 'is_continuation', 'agentId', 'saved_task_id'];
+    /** The SHA-256 of the incognito session of the tab that sent an incognito turn. */
+    public const INCOGNITO_SESSION = 'incognito_session';
 
-    /** Its reply is a machine-readable file envelope, not a chat answer. */
+    private const EXCLUDING_OPTIONS = ['is_guest_mode', 'is_widget_mode', 'is_again', 'is_continuation', 'agentId', 'saved_task_id'];
+
+    /** Classic, its reply is a machine-readable file envelope. On the loop the run makes the file with a tool. */
     private const DOCUMENT_TOPIC = 'officemaker';
+
+    private const FILE_INTENT = 'file_analysis';
+
+    /** Classic, the media handler makes the one file and nothing else. On the loop the run makes it with a tool, beside whatever else was asked. */
+    private const MEDIA_INTENTS = ['image_generation', 'video_generation', 'text2sound'];
+
+    private const CHAT_TOPIC = 'general';
 
     /** @var \WeakMap<Message, bool> forgotten with the message, so a worker never reuses an answer */
     private \WeakMap $decided;
@@ -41,6 +55,7 @@ final readonly class ChatLoopGate
         private ChatLoopModels $loopModels,
         private ModelRepository $modelRows,
         private ChatRunStartBudget $budget,
+        private ?VisionModelResolver $vision = null,
     ) {
         $this->decided = new \WeakMap();
     }
@@ -52,6 +67,32 @@ final readonly class ChatLoopGate
     public function forTurn(Message $message, array $options, array $classification): bool
     {
         return $this->decided[$message] ??= $this->decide($message, $options, $classification);
+    }
+
+    /**
+     * A loop turn with files is a chat turn (§0 #166): the run gets the
+     * files by ID and reads them itself, so the file analysis handler does
+     * not answer it. A loop turn that asks for a document is one too
+     * (§0 #186): the run makes, changes, converts and joins files with its
+     * tools, so it reads the chat prompt and not the file envelope's. So is
+     * a turn that asks for a picture, a film or speech: "a picture in a Word
+     * file" would lose the file on the media handler.
+     *
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $classification
+     *
+     * @return array<string, mixed>
+     */
+    public function classified(Message $message, array $options, array $classification): array
+    {
+        $intent = $classification['intent'] ?? null;
+        $rerouted = self::FILE_INTENT === $intent || self::DOCUMENT_TOPIC === ($classification['topic'] ?? null)
+            || \in_array($intent, self::MEDIA_INTENTS, true);
+        if (!$rerouted || !$this->forTurn($message, $options, $classification)) {
+            return $classification;
+        }
+
+        return ['topic' => self::CHAT_TOPIC, 'intent' => 'chat'] + $classification;
     }
 
     /**
@@ -72,14 +113,25 @@ final readonly class ChatLoopGate
     }
 
     /**
+     * A loop turn's pictures go to the vision model through a tool when one is set.
+     *
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $classification
+     */
+    public function picturesByTool(Message $message, array $options, array $classification): bool
+    {
+        return $this->forTurn($message, $options, $classification) && true === $this->vision?->isAvailable($message->getUserId());
+    }
+
+    /**
      * @param array<string, mixed> $options
      * @param array<string, mixed> $classification
      */
     private function decide(Message $message, array $options, array $classification): bool
     {
-        if (true !== ($options[self::OPTION] ?? false) || $message->hasFiles() || 'IN' !== $message->getDirection()
-            || $message->getChat()?->getUserId() !== $message->getUserId()
-            || self::DOCUMENT_TOPIC === ($classification['topic'] ?? null) || RoutingHandoffResolver::isDeferred($classification)) {
+        if (true !== ($options[self::OPTION] ?? false) || 'IN' !== $message->getDirection()
+            || !self::ownsWhere($message, $options)
+            || RoutingHandoffResolver::isDeferred($classification)) {
             return false;
         }
         foreach (self::EXCLUDING_OPTIONS as $option) {
@@ -92,6 +144,21 @@ final readonly class ChatLoopGate
         }
 
         return $this->loopModels->loops($this->model($message, $options));
+    }
+
+    /**
+     * The person's own chat, or for an incognito turn no chat and the tab's session.
+     *
+     * @param array<string, mixed> $options
+     */
+    private static function ownsWhere(Message $message, array $options): bool
+    {
+        if (!empty($options['incognito'])) {
+            return null === $message->getChat() && null === $message->getId()
+                && IncognitoSecret::isHash($options[self::INCOGNITO_SESSION] ?? null);
+        }
+
+        return null !== $message->getChat() && $message->getChat()->getUserId() === $message->getUserId();
     }
 
     /**

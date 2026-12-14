@@ -153,6 +153,34 @@ describe('resolveModelMix', () => {
     expect(resolved.defaults.TEXT2SOUND).toBeUndefined()
   })
 
+  it('prefers GPT-6.3 Astra over GPT-6.2 Astra for chat, analysis and vision', () => {
+    const models: Partial<Record<Capability, AIModel[]>> = {
+      CHAT: [
+        model({ id: 437, service: 'OpenAI', providerId: 'gpt-6.2-astra', name: 'GPT-6.2 Astra' }),
+        model({ id: 467, service: 'OpenAI', providerId: 'gpt-6.3-astra', name: 'GPT-6.3 Astra' }),
+      ],
+      PIC2TEXT: [
+        model({
+          id: 438,
+          service: 'OpenAI',
+          providerId: 'gpt-6.2-astra',
+          name: 'GPT-6.2 Astra (Vision)',
+        }),
+        model({
+          id: 468,
+          service: 'OpenAI',
+          providerId: 'gpt-6.3-astra',
+          name: 'GPT-6.3 Astra (Vision)',
+        }),
+      ],
+    }
+
+    const resolved = resolveModelMix(mixDefinition('openai'), models)
+
+    expect(resolved.defaults.CHAT).toBe(467)
+    expect(resolved.defaults.PIC2TEXT).toBe(468)
+  })
+
   it('prefers GPT-6 Astra over GPT-6.2 Sol when the installation serves both', () => {
     const models: Partial<Record<Capability, AIModel[]>> = {
       CHAT: [

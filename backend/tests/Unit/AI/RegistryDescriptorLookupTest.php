@@ -132,7 +132,7 @@ final class RegistryDescriptorLookupTest extends TestCase
             new McpToolCatalogAdapter($this->createStub(McpToolRegistry::class)),
             $this->createStub(McpServerConfigRepository::class),
             $messages,
-            $this->createStub(RateLimitService::class),
+            $this->createConfiguredStub(RateLimitService::class, ['checkCostBudget' => ['allowed' => true]]),
             new NullLogger(),
             toolRegistry: $registry,
             toolsConfig: $config,

@@ -94,6 +94,7 @@ final readonly class MessageProcessor
                 }
                 $classification = $this->classifications->afterClassify($classification, $options);
                 [$classification, $sorting] = $this->classifications->finish($classification, $options, $status, $sorting);
+                $classification = $this->dispatcher->forTheLoop($message, $classification, $options);
                 $this->dispatcher->shadowPlan($message, $conversationHistory, $perfTimer, $classification);
             }
 

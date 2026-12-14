@@ -31,6 +31,7 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
         private ChatRunResume $resume,
         private ChatRunStep $step,
         private ChatRunUnitHandler $handler,
+        private ChatRunMediaWake $media,
     ) {
     }
 
@@ -47,6 +48,10 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
         }
         if (ChatRunState::WAIT_QUESTION === $state->waitReason) {
             return $this->keepAsking($state, $ageSeconds);
+        }
+        if (ChatRunState::WAIT_MEDIA === $state->waitReason) {
+            // Media jobs end by their own deadline, so this wait ends too.
+            return $this->media->check($state);
         }
         $approvalId = $state->awaitedApproval();
         if (null === $approvalId) {
@@ -88,6 +93,18 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
         }
 
         return true;
+    }
+
+    /**
+     * Ends a waiting run the moment its person stops it, not at the next
+     * reap: a film still being made stops at once. A run whose unit holds
+     * its claim right now is left to that unit and to the reaper.
+     */
+    public function stopWaiting(ChatRunState $state): bool
+    {
+        return ChatRunStatus::Waiting === $state->status
+            && $this->store->runs()->cancelRequested($state->runId)
+            && $this->stop($state);
     }
 
     public function closed(RunState $state): void

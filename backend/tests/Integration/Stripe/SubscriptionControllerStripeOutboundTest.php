@@ -198,6 +198,8 @@ class SubscriptionControllerStripeOutboundTest extends WebTestCase
 
     public function testTopupCreatesOneTimeCheckoutWithConfiguredPaymentMethods(): void
     {
+        // A top-up is sold on a plan that includes a budget.
+        $this->user->setUserLevel('PRO');
         $customerId = 'cus_'.bin2hex(random_bytes(8));
         $this->seedStripeCustomerId($customerId);
         $sessionId = 'cs_test_'.bin2hex(random_bytes(8));
@@ -238,6 +240,18 @@ class SubscriptionControllerStripeOutboundTest extends WebTestCase
             'top-ups must not accept an unverified IBAN either');
         $this->assertSame('100', $checkoutCall['params']['metadata']['topup_eur']);
         $this->assertSame(1, $checkoutCall['params']['line_items'][0]['quantity']);
+    }
+
+    public function testTopupIsRefusedOnAPlanWithoutABudgetBeforeStripeIsAsked(): void
+    {
+        // The account of this test is on NEW, which has no plan row and so no budget limit.
+        $this->postJson('/api/v1/subscription/topup', ['steps' => 1]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_CONFLICT);
+        $body = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame('TOPUP_PLAN_UNLIMITED', $body['code']);
+        $this->assertNotSame('', $body['error']);
+        $this->assertSame([], $this->stripeMock->captured(), 'no customer and no checkout was created');
     }
 
     public function testTopupRefusesAnyCountOtherThanOne(): void

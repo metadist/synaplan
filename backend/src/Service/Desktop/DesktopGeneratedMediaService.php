@@ -10,11 +10,11 @@ use App\Entity\Model;
 use App\Entity\User;
 use App\Repository\ModelRepository;
 use App\Service\Exception\NoModelAvailableException;
-use App\Service\Exception\RateLimitExceededException;
 use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\Media\MediaGenerationServiceInterface;
 use App\Service\Media\TtsTextSanitizer;
 use App\Service\RateLimitService;
+use App\Service\Usage\SpendAdmission;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -131,10 +131,7 @@ final readonly class DesktopGeneratedMediaService
 
     private function checkAudioRateLimit(User $user): void
     {
-        $check = $this->rateLimitService->checkLimit($user, 'AUDIOS');
-        if (!$check['allowed']) {
-            throw new RateLimitExceededException('AUDIOS', (int) $check['used'], (int) $check['limit']);
-        }
+        SpendAdmission::admit($this->rateLimitService, $user, 'AUDIOS');
     }
 
     private function fileIdFromUrl(string $url): ?int

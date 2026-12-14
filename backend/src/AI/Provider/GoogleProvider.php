@@ -4,6 +4,7 @@ namespace App\AI\Provider;
 
 use App\AI\Catalog\Attribute\AsAiProvider;
 use App\AI\Catalog\DescribesProviderInterface;
+use App\AI\Catalog\InlineImageRule;
 use App\AI\Catalog\ModelListing;
 use App\AI\Catalog\ProviderBranding;
 use App\AI\Catalog\ProviderCapability;
@@ -126,6 +127,8 @@ class GoogleProvider implements ChatProviderInterface, ToolCallingChatProviderIn
                 structuredOutput: StructuredOutputDialect::GOOGLE_RESPONSE_JSON_SCHEMA,
                 catalogToolUse: true,
                 gatewayVisionRewrite: true,
+                // Chat turns carry images as inline_data only; a link is dropped.
+                inlineImages: InlineImageRule::DataUrlsOnly,
                 // Hydrogen and Neon are the public Gemini ids that accept xhigh.
                 // The match is exact so a suffixed id (gemini-4-hydrogen-cyber)
                 // stays on the shared ladder and is not offered that level.

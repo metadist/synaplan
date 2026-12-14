@@ -22,6 +22,7 @@ use Psr\Clock\ClockInterface;
  * not said as it came; a run that ended without one gets the one true
  * sentence for why it ended, except a run its person stopped: that one keeps
  * what it said and adds nothing. The note of the check before delivery closes it.
+ * Once posted, the run queues the project brief and the memory step.
  */
 final readonly class ChatRunDelivery
 {
@@ -37,13 +38,16 @@ final readonly class ChatRunDelivery
         private EntityManagerInterface $em,
         private ClockInterface $clock,
         private ProjectBriefDispatcher $projectBrief,
+        private ChatRunMemory $memory,
     ) {
         $this->once = new RunDelivery($keys, RunKeyspace::runs());
     }
 
     public function deliver(ChatRunState $state): bool
     {
-        if (!$state->isTerminal()) {
+        // An incognito run has no chat to post into: its tab reads the answer
+        // from the run, and nothing is remembered or summarized.
+        if (!$state->isTerminal() || null !== $state->incognito) {
             return false;
         }
 
@@ -54,6 +58,7 @@ final readonly class ChatRunDelivery
             }
             $this->post($state, $chat);
             $this->projectBrief->afterAnswer($chat);
+            $this->memory->afterAnswer($state, self::text($state));
         });
     }
 

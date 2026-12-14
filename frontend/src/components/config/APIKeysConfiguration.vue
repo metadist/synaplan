@@ -312,6 +312,8 @@
       </p>
     </div>
 
+    <ApiModelIds />
+
     <!-- API Key Created Modal -->
     <Teleport to="#app">
       <Transition
@@ -441,6 +443,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import PageHeader from '@/components/PageHeader.vue'
 import ApiUsageIntro from '@/components/config/ApiUsageIntro.vue'
+import ApiModelIds from '@/components/config/ApiModelIds.vue'
 import ApiKeyScopeChoices from '@/components/config/ApiKeyScopeChoices.vue'
 import { defaultScopeChoices, scopesFor, type ScopeChoices } from '@/components/config/apiKeyScopes'
 import { isHubEnabled } from '@/composables/useHubFeature'

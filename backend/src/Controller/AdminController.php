@@ -6,6 +6,7 @@ use App\DTO\LevelChangeNotice;
 use App\DTO\LevelGrantView;
 use App\Entity\Prompt;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\PromptRepository;
 use App\Repository\UseLogRepository;
@@ -92,7 +93,7 @@ class AdminController extends AbstractController
                         properties: [
                             new OA\Property(property: 'id', type: 'integer', example: 1),
                             new OA\Property(property: 'email', type: 'string', description: 'Email address or phone number (if no email available)', example: 'user@example.com', nullable: true),
-                            new OA\Property(property: 'level', type: 'string', enum: ['ANONYMOUS', 'NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'], example: 'PRO'),
+                            new OA\Property(property: 'level', type: 'string', enum: AccountLevel::WITH_ANONYMOUS, example: 'PRO'),
                             new OA\Property(property: 'type', type: 'string', example: 'email'),
                             new OA\Property(property: 'providerId', type: 'string', example: 'email'),
                             new OA\Property(property: 'emailVerified', type: 'boolean', example: true),
@@ -267,7 +268,7 @@ class AdminController extends AbstractController
         content: new OA\JsonContent(
             required: ['level'],
             properties: [
-                new OA\Property(property: 'level', type: 'string', enum: ['NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'], example: 'PRO'),
+                new OA\Property(property: 'level', type: 'string', enum: AccountLevel::CODES, example: 'PRO'),
             ]
         )
     )]
@@ -285,7 +286,7 @@ class AdminController extends AbstractController
                     properties: [
                         new OA\Property(property: 'id', type: 'integer', example: 2),
                         new OA\Property(property: 'email', type: 'string', example: 'user@example.com'),
-                        new OA\Property(property: 'level', type: 'string', enum: ['ANONYMOUS', 'NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'], example: 'BUSINESS'),
+                        new OA\Property(property: 'level', type: 'string', enum: AccountLevel::WITH_ANONYMOUS, example: 'BUSINESS'),
                         new OA\Property(property: 'grants', type: 'array', items: new OA\Items(ref: new Model(type: LevelGrantView::class))),
                     ]
                 ),
@@ -370,7 +371,7 @@ class AdminController extends AbstractController
             properties: [
                 new OA\Property(property: 'email', type: 'string', format: 'email'),
                 new OA\Property(property: 'display_name', type: 'string'),
-                new OA\Property(property: 'level', type: 'string', enum: ['NEW', 'PRO', 'TEAM', 'BUSINESS']),
+                new OA\Property(property: 'level', type: 'string', enum: AccountLevel::ASSIGNABLE),
                 new OA\Property(property: 'password', type: 'string', format: 'password', minLength: 8),
             ]
         )

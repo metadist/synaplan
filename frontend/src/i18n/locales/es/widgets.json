@@ -118,7 +118,8 @@
   },
   "widgets": {
     "advancedConfig": {
-      "proRequired": "Se requiere suscripción PRO",
+      "proRequired": "Se requiere un plan de pago",
+      "paidPlanBadge": "Plan de pago",
       "disclosureCompany": "Nombre de la empresa en el aviso de IA",
       "disclosureCompanyHelp": "Aparece en la primera frase que ven las visitas. La frase de que es una IA se queda. Puedes añadir el nombre de la empresa. No puedes quitar la frase.",
       "disclosureCompanyPlaceholder": "Acme",
@@ -335,6 +336,12 @@
         "added": "Fuentes actualizadas",
         "addError": "No se pudo añadir la fuente.",
         "linkFailed": "No se pudo añadir: {names}"
+      },
+      "userData": {
+        "upgradeHint": "Mejora tu plan para conectar la API de tu backend y obtener respuestas personalizadas"
+      },
+      "nodeEditor": {
+        "upgradeRequired": "Mejora tu plan para usar fuentes externas"
       }
     },
     "deleteTitle": "¿Eliminar Widget?",

@@ -86,11 +86,11 @@ class AiFacade
     }
 
     #[Required]
-    public function setPipeline(AiCallPipeline $pipeline): void
+    public function setPipeline(AiCallPipeline $pipeline, ?AiVisionExecutor $vision = null): void
     {
         $this->pipeline = $pipeline;
         $this->embeddings = null;
-        $this->vision = null;
+        $this->vision = $vision; // The container hands over the one that asks the seat of the account.
     }
 
     public function pipeline(): AiCallPipeline

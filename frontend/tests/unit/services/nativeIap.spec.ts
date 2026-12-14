@@ -210,6 +210,21 @@ describe('nativeIap — purchase-first pending redemption', () => {
     expect(store.restorePurchases).toHaveBeenCalled()
   })
 
+  it('registers the products of a later catalogue when an earlier one was empty', async () => {
+    const { store } = installCdvPurchase()
+    const iap = await freshModule()
+
+    // An account that Stripe bills gets no plan in the app.
+    await expect(iap.initNativeIap([])).resolves.toBe(false)
+    expect(store.register).not.toHaveBeenCalled()
+
+    // The next account on this device may buy in the store.
+    await expect(iap.initNativeIap(['pro.monthly'])).resolves.toBe(true)
+    expect(store.register).toHaveBeenCalledWith([
+      { id: 'pro.monthly', type: 'paid subscription', platform: 'ios-appstore' },
+    ])
+  })
+
   it('verifies immediately when a purchase is approved with an authenticated session', async () => {
     const { getApprovedCb } = installCdvPurchase()
     const iap = await freshModule()

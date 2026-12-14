@@ -71,6 +71,24 @@ final class M365MailSenderTest extends TestCase
         self::assertSame('text/calendar', $payload['message']['attachments'][0]['contentType']);
     }
 
+    public function testEveryRecipientAndTheGivenFileNameReachTheMail(): void
+    {
+        $captured = [];
+        $sender = $this->sender(
+            [$this->connection(scopes: ['Mail.Send'])],
+            [new MockResponse('', ['http_code' => 202])],
+            $captured,
+        );
+
+        $sender->sendTaskResultEmail(1, ['anna@example.org', 'owner@example.com'], 'Plan', 'x', [
+            ['path' => $this->tempFile, 'type' => null, 'name' => 'Concept.ics'],
+        ]);
+
+        $payload = json_decode($captured[0]['body'], true);
+        self::assertSame(['anna@example.org', 'owner@example.com'], array_map(static fn (array $r): string => $r['emailAddress']['address'], $payload['message']['toRecipients']));
+        self::assertSame('Concept.ics', $payload['message']['attachments'][0]['name']);
+    }
+
     public function testOversizedAttachmentIsRefusedSoCallersFallBackToSmtp(): void
     {
         $sender = $this->sender([$this->connection(scopes: ['Mail.Send'])], []);

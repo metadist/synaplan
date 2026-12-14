@@ -74,6 +74,11 @@ LUA;
         $this->guard(fn () => $this->kernel->delete($key));
     }
 
+    public function dropEvents(string $listKey): void
+    {
+        $this->guard(fn () => $this->kernel->dropEvents($listKey));
+    }
+
     public function expire(string $key, int $ttlSeconds): void
     {
         $this->guard(fn () => $this->kernel->expire($key, $ttlSeconds));

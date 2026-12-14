@@ -6,6 +6,7 @@ namespace App\Service\Chat\Loop;
 
 use App\Entity\Run;
 use App\Repository\RunRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -20,11 +21,24 @@ final readonly class ChatRunRecords
     public function __construct(
         private RunRepository $runs,
         private ClockInterface $clock,
+        private IncognitoSessions $incognito,
     ) {
     }
 
+    /**
+     * An incognito run gets no row: it lives in Redis only, and its session
+     * lists it ({@see ChatRunState::$incognito}).
+     */
     public function open(ChatRunState $state, int $startedBy, string $job, ?string $idempotencyKey): void
     {
+        if (null !== $state->incognito) {
+            $this->incognito->addRun($state->incognito, $state->runId);
+            if (null !== $idempotencyKey) {
+                $this->incognito->addStart($state->incognito, $state->runId, $idempotencyKey);
+            }
+
+            return;
+        }
         $now = $this->clock->now()->getTimestamp();
         $run = new Run($state->runId, Run::KIND_CHAT, $state->userId, self::ORIGIN, mb_substr($job, 0, Run::MAX_JOB_LENGTH), $now);
         $run->setStartedBy($startedBy);
@@ -47,6 +61,9 @@ final readonly class ChatRunRecords
 
     public function sync(ChatRunState $state): void
     {
+        if (null !== $state->incognito) {
+            return;
+        }
         $run = $this->runs->findOneByUuid($state->runId);
         if (!$run instanceof Run || Run::KIND_CHAT !== $run->getKind()) {
             return;

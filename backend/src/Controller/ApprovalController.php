@@ -11,6 +11,7 @@ use App\Message\ResumeChatRunCommand;
 use App\Service\AgentTemplate\AgentPublishReview;
 use App\Service\AgentTemplate\Exception\AgentPublishReviewException;
 use App\Service\Chat\Loop\ChatRunApprovals;
+use App\Service\Chat\Loop\ChatRunRejectNote;
 use App\Service\Email\MailerConfig;
 use App\Service\Mcp\Permissions\McpApprovalAllowance;
 use App\Service\Mcp\Permissions\McpApprovalConnection;
@@ -39,6 +40,7 @@ final class ApprovalController extends AbstractController
         private AgentPublishReview $reviews,
         private McpApprovalAllowance $mcpAllowance,
         private McpApprovalConnection $connections,
+        private ChatRunRejectNote $rejectNote,
     ) {
     }
 
@@ -182,6 +184,7 @@ final class ApprovalController extends AbstractController
         if ($this->reviews->isPublishReview($id)) {
             return $this->decidePublishReview($id, $user, false, $reason);
         }
+        $this->rejectNote->keep($id, (int) $user->getId(), $reason);
         try {
             $approval = $this->approvals->reject($id, $user, $reason);
         } catch (ApprovalNotFoundException) {
@@ -305,6 +308,101 @@ final class ApprovalController extends AbstractController
             'success' => true,
             'mode' => $this->toolsConfig->notifyMode((int) $user->getId()),
         ]);
+    }
+
+    #[Route('/always-allowed', name: 'always_allowed', methods: ['GET'])]
+    #[OA\Get(
+        path: '/api/v1/approvals/always-allowed',
+        summary: 'List what the user allowed for good with "Always allow"',
+        tags: ['Approvals'],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'The tools that no longer ask',
+                content: new OA\JsonContent(
+                    required: ['success', 'entries'],
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'entries', type: 'array', items: new OA\Items(
+                            type: 'object',
+                            required: ['scope', 'tool'],
+                            properties: [
+                                new OA\Property(property: 'scope', type: 'string', description: 'Where it holds: chat_run for chats, else the agent', example: 'chat_run'),
+                                new OA\Property(property: 'tool', type: 'string', example: 'skill:save_to_folder'),
+                            ]
+                        )),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'Approvals are off'),
+        ]
+    )]
+    public function alwaysAllowed(#[CurrentUser] ?User $user): JsonResponse
+    {
+        return $this->guard($user) ?? $this->json($this->alwaysAllowedOf($user));
+    }
+
+    #[Route('/always-allowed/revoke', name: 'always_allowed_revoke', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/approvals/always-allowed/revoke',
+        summary: 'Take one "Always allow" back: the tool asks again',
+        tags: ['Approvals'],
+        requestBody: new OA\RequestBody(content: new OA\JsonContent(required: ['scope', 'tool'], properties: [
+            new OA\Property(property: 'scope', type: 'string', example: 'chat_run'),
+            new OA\Property(property: 'tool', type: 'string', example: 'skill:save_to_folder'),
+        ])),
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'What is still allowed',
+                content: new OA\JsonContent(
+                    required: ['success', 'entries'],
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'entries', type: 'array', items: new OA\Items(
+                            type: 'object',
+                            required: ['scope', 'tool'],
+                            properties: [
+                                new OA\Property(property: 'scope', type: 'string', description: 'Where it holds: chat_run for chats, else the agent', example: 'chat_run'),
+                                new OA\Property(property: 'tool', type: 'string', example: 'skill:save_to_folder'),
+                            ]
+                        )),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'Approvals are off'),
+        ]
+    )]
+    public function revokeAlwaysAllowed(#[CurrentUser] ?User $user, Request $request): JsonResponse
+    {
+        $denied = $this->guard($user);
+        if (null !== $denied) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+        $payload = json_decode($request->getContent() ?: '{}', true);
+        $scope = is_array($payload) && is_string($payload['scope'] ?? null) ? $payload['scope'] : '';
+        $tool = is_array($payload) && is_string($payload['tool'] ?? null) ? $payload['tool'] : '';
+        if ('' !== $scope && '' !== $tool) {
+            $this->toolsConfig->removeAlwaysAllow((int) $user->getId(), $scope, $tool);
+        }
+
+        return $this->json($this->alwaysAllowedOf($user));
+    }
+
+    /** @return array{success: true, entries: list<array{scope: string, tool: string}>} */
+    private function alwaysAllowedOf(?User $user): array
+    {
+        $entries = [];
+        foreach ($this->toolsConfig->alwaysAllowed((int) $user?->getId()) as $scope => $tools) {
+            foreach ($tools as $tool) {
+                $entries[] = ['scope' => $scope, 'tool' => $tool];
+            }
+        }
+
+        return ['success' => true, 'entries' => $entries];
     }
 
     private function decidePublishReview(int $id, User $user, bool $approve, ?string $note): JsonResponse

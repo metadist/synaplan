@@ -244,6 +244,29 @@ class HuggingFaceProviderTest extends TestCase
         $this->assertContains('Authorization: Bearer test-key', $captured['opts']['headers']);
     }
 
+    public function testChatReadsCachedTokensFromPromptDetails(): void
+    {
+        $client = new MockHttpClient(function (string $method, string $url, array $opts): MockResponse {
+            return new MockResponse(json_encode([
+                'choices' => [['message' => ['content' => 'pong']]],
+                'usage' => [
+                    'prompt_tokens' => 20,
+                    'completion_tokens' => 4,
+                    'total_tokens' => 24,
+                    'prompt_tokens_details' => ['cached_tokens' => 12],
+                ],
+            ]), ['response_headers' => ['content-type' => 'application/json']]);
+        });
+
+        $result = $this->makeProvider(httpClient: $client)->chat(
+            [['role' => 'user', 'content' => 'ping']],
+            ['model' => 'moonshotai/Kimi-K2.6'],
+        );
+
+        $this->assertSame(12, $result['usage']['cached_tokens']);
+        $this->assertSame(0, $result['usage']['cache_creation_tokens']);
+    }
+
     /**
      * Without an explicit tier the router may answer from DeepInfra's priority
      * endpoint, billed at 1.5x the catalog price. Both chat paths must ask for

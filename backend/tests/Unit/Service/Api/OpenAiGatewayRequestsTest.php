@@ -101,6 +101,9 @@ final class OpenAiGatewayRequestsTest extends TestCase
         yield 'n zero' => [['prompt' => 'x', 'n' => 0], 'invalid_n'];
         yield 'n too big' => [['prompt' => 'x', 'n' => OpenAiImageGenerationRequest::MAX_IMAGES + 1], 'invalid_n'];
         yield 'size garbage' => [['prompt' => 'x', 'size' => 'huge'], 'invalid_size'];
+        yield 'size side too large' => [['prompt' => 'x', 'size' => '9999x9999'], 'invalid_size'];
+        yield 'size side too small' => [['prompt' => 'x', 'size' => '100x1024'], 'invalid_size'];
+        yield 'size with trailing newline' => [['prompt' => 'x', 'size' => "1024x1024\n"], 'invalid_size'];
         yield 'quality garbage' => [['prompt' => 'x', 'quality' => 'ultra'], 'invalid_quality'];
         yield 'format garbage' => [['prompt' => 'x', 'response_format' => 'png'], 'invalid_response_format'];
     }

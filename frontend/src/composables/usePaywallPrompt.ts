@@ -4,6 +4,7 @@ import { useConfigStore } from '@/stores/config'
 import { isPurchaseAllowed } from '@/services/api/nativeServer'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import type { LimitCheckResult } from '@/composables/useLimitCheck'
+import { isTopLevel } from '@/utils/accountLevels'
 
 /**
  * Why the paywall is being shown — drives the headline and subline.
@@ -23,12 +24,6 @@ export const PAYWALL_REMINDER_INTERVAL_MS = 24 * 60 * 60 * 1000
  * they only get the paywall when their monthly quota is actually exhausted.
  */
 const REMINDER_LEVELS = ['NEW']
-
-/**
- * Tiers with nothing left to upgrade to. BUSINESS is the top plan, ADMIN is
- * unlimited — neither must ever be shown an upgrade sheet.
- */
-const TOP_LEVELS = ['BUSINESS', 'ADMIN']
 
 /**
  * Which paywall a blocked message should raise, or `null` when the plain limit
@@ -91,10 +86,13 @@ export function usePaywallPrompt() {
     return config.billing.enabled && isPurchaseAllowed()
   }
 
-  /** True when the current principal still has a tier to upgrade to. */
+  /**
+   * True when the current principal still has a tier to upgrade to. The top
+   * plan and ADMIN have none, and neither must ever be shown an upgrade sheet.
+   */
   function hasUpgradePath(): boolean {
     if (!authStore.isAuthenticated) return true
-    return !TOP_LEVELS.includes(authStore.userLevel)
+    return !isTopLevel(authStore.userLevel)
   }
 
   /**

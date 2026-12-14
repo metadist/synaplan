@@ -37,6 +37,25 @@ final class ProjectRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    /**
+     * The knowledge folder keys of every project this account owns.
+     *
+     * @return list<string>
+     */
+    public function groupKeysByOwner(int $userId): array
+    {
+        /** @var list<array{uuid: string}> $rows */
+        $rows = $this->createQueryBuilder('p')
+            ->select('p.uuid AS uuid')
+            ->where('p.userId = :user')
+            ->setParameter('user', $userId)
+            ->orderBy('p.id', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_map(static fn (array $row): string => Project::GROUP_KEY_PREFIX.$row['uuid'], $rows);
+    }
+
     public function findOwned(string $uuid, int $userId): ?Project
     {
         $project = $this->findOneBy(['uuid' => $uuid, 'userId' => $userId]);

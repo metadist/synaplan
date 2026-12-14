@@ -452,6 +452,8 @@ class GroqProvider implements ChatProviderInterface, ToolCallingChatProviderInte
         if (isset($options['temperature'])) {
             $requestOptions['temperature'] = $options['temperature'];
         }
+        // Groq documents the penalties as unsupported by its models.
+        $requestOptions += ChatSamplingFields::chatCompletions($options, [ChatSamplingFields::STOP, ChatSamplingFields::SEED]);
 
         $schema = $options['structured_output'] ?? null;
         $translatedSchema = [];

@@ -539,6 +539,20 @@ final class ApiKeyScopeTest extends TestCase
         self::assertFalse(ApiKeyScope::allows($scopes, '/api/v1/admin/users', 'GET'));
     }
 
+    public function testNoKeyReadsOrChangesTheReloadSettings(): void
+    {
+        // Switching the automatic reload on is a consent to charges. A key
+        // must not give one that outlives it.
+        foreach (['GET', 'PUT'] as $method) {
+            self::assertTrue(ApiKeyScope::isSessionOnly($method, '/api/v1/subscription/reload'));
+            self::assertFalse(ApiKeyScope::allows([ApiKeyScope::WILDCARD], '/api/v1/subscription/reload', $method), 'not even a full-access key');
+            self::assertFalse(ApiKeyScope::allows([ApiKeyScope::LEGACY], '/api/v1/subscription/reload', $method));
+        }
+        self::assertTrue(ApiKeyScope::isSessionOnly('PUT', '/api/v1/subscription/%72eload'), 'an encoded path is still the reload settings');
+        self::assertFalse(ApiKeyScope::isSessionOnly('GET', '/api/v1/subscription/budget'), 'the rest of the subscription API is as it was');
+        self::assertFalse(ApiKeyScope::isSessionOnly('GET', '/api/v1/subscription/reloads'));
+    }
+
     public function testCloudWatchScopeIsExactAndFromMessageIsSessionOnly(): void
     {
         self::assertFalse(ApiKeyScope::allows(['files'], '/api/v1/cloud/watches', 'GET'));

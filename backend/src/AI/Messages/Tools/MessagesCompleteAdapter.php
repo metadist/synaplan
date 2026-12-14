@@ -91,6 +91,15 @@ final class MessagesCompleteAdapter implements ToolLoopAdapter
         return $this->toolTurn($this->lastBody);
     }
 
+    /**
+     * The summed usage of the rounds taken so far, for the budget check
+     * between rounds.
+     */
+    public function usageSoFar(): MessagesUsage
+    {
+        return $this->totalUsage;
+    }
+
     public function execute(array $ours, array $skipped): ?ToolLoopStop
     {
         $toolResults = [

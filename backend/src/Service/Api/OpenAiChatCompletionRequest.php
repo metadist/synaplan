@@ -34,6 +34,36 @@ final readonly class OpenAiChatCompletionRequest
     }
 
     /**
+     * The requested output limit, lowered to the model's own ceiling when it
+     * has one: clients such as SDKs send a large default, and the provider
+     * would refuse it.
+     */
+    public function maxTokensWithin(?int $modelCeiling): ?int
+    {
+        if (null === $this->maxTokens || null === $modelCeiling || $modelCeiling < 1) {
+            return $this->maxTokens;
+        }
+
+        return min($this->maxTokens, $modelCeiling);
+    }
+
+    /**
+     * Decode and check a raw request body.
+     */
+    public static function fromJson(string $raw): self
+    {
+        if (RequestFields::bodyTooLarge($raw)) {
+            throw new OpenAiChatCompletionRequestException(sprintf('The request body may be at most %d MB.', RequestFields::MAX_BODY_BYTES / 1024 / 1024), 'request_too_large');
+        }
+        $body = json_decode($raw, true);
+        if (!is_array($body) || ([] !== $body && array_is_list($body))) {
+            throw new OpenAiChatCompletionRequestException('Invalid JSON body', 'invalid_json');
+        }
+
+        return self::fromBody($body);
+    }
+
+    /**
      * @param array<string, mixed> $body
      */
     public static function fromBody(array $body): self
@@ -43,12 +73,13 @@ final readonly class OpenAiChatCompletionRequest
             throw new OpenAiChatCompletionRequestException('messages is required and must be a non-empty array', 'missing_messages');
         }
 
-        $normalizedMessages = [];
-        foreach ($messages as $i => $message) {
-            if (!is_array($message)) {
-                throw new OpenAiChatCompletionRequestException(sprintf('messages[%s] must be an object', (string) $i), 'invalid_messages');
-            }
-            $normalizedMessages[] = $message;
+        try {
+            $normalizedMessages = OpenAiChatRequestRules::messages($messages);
+            $sampling = OpenAiChatRequestRules::sampling($body);
+            OpenAiChatRequestRules::acceptedFields($body);
+        } catch (InvalidRequestField $e) {
+            $code = str_starts_with($e->param, 'messages') ? 'invalid_messages' : 'invalid_value';
+            throw new OpenAiChatCompletionRequestException($e->getMessage(), $code, $e->param);
         }
 
         $tools = [];
@@ -78,36 +109,28 @@ final readonly class OpenAiChatCompletionRequest
             $parallelToolCalls = (bool) $rawParallel;
         }
 
-        $includeUsage = false;
-        $streamOptions = $body['stream_options'] ?? null;
-        if (is_array($streamOptions)) {
-            $includeUsage = (bool) ($streamOptions['include_usage'] ?? false);
-        }
-
+        // Types were checked by OpenAiChatRequestRules::acceptedFields().
         $model = $body['model'] ?? null;
-        if (null !== $model && !is_string($model)) {
-            $model = is_scalar($model) ? (string) $model : null;
-        }
-
         $reasoningEffort = $body['reasoning_effort'] ?? null;
         $reasoningEffort = is_string($reasoningEffort) && '' !== trim($reasoningEffort) ? trim($reasoningEffort) : null;
 
         return new self(
             messages: $normalizedMessages,
             model: is_string($model) && '' !== $model ? $model : null,
-            temperature: isset($body['temperature']) ? (float) $body['temperature'] : null,
-            maxTokens: isset($body['max_tokens']) ? (int) $body['max_tokens'] : null,
-            stream: (bool) ($body['stream'] ?? false),
+            temperature: $sampling['temperature'],
+            maxTokens: $sampling['maxTokens'],
+            stream: $sampling['stream'],
             tools: $tools,
             toolChoice: $toolChoice,
             parallelToolCalls: $parallelToolCalls,
-            includeUsage: $includeUsage,
+            includeUsage: $sampling['includeUsage'],
             flags: new OpenAiChatCompletionFlags(
                 reasoningEffort: $reasoningEffort,
                 incognito: true === ($body['incognito'] ?? false),
-                topP: isset($body['top_p']) && is_numeric($body['top_p']) ? (float) $body['top_p'] : null,
-                topK: isset($body['top_k']) && is_numeric($body['top_k']) ? (int) $body['top_k'] : null,
+                topP: $sampling['topP'],
+                topK: $sampling['topK'],
                 serverTools: self::serverTools($body),
+                passThrough: OpenAiChatPassThrough::fromBody($body),
             ),
         );
     }

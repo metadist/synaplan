@@ -3,6 +3,9 @@ import type { z } from 'zod'
 import {
   GetSubscriptionBudgetResponseSchema,
   GetSubscriptionPlansResponseSchema,
+  GetSubscriptionReloadGetResponseSchema,
+  PostSubscriptionReloadNowResponseSchema,
+  PostSubscriptionReloadRetryResponseSchema,
   PostSubscriptionTopupConfirmResponseSchema,
   PostSubscriptionTopupResponseSchema,
   PostIapVerifyResponseSchema,
@@ -89,6 +92,11 @@ export type TopupConfirmation = z.infer<typeof PostSubscriptionTopupConfirmRespo
 
 export type BudgetStatus = z.infer<typeof GetSubscriptionBudgetResponseSchema>
 
+/** The person's reload: its amount, the reload in flight, and whether the limit dialog offers one. */
+export type ReloadSettings = z.infer<typeof GetSubscriptionReloadGetResponseSchema>
+/** Where a reload stands after it was started or retried. */
+export type ReloadCharge = z.infer<typeof PostSubscriptionReloadNowResponseSchema>
+
 export const subscriptionApi = {
   async getPlans(): Promise<SubscriptionPlansResponse> {
     return httpClient('/api/v1/subscription/plans', {
@@ -140,6 +148,44 @@ export const subscriptionApi = {
     return httpClient('/api/v1/subscription/budget', {
       method: 'GET',
       schema: GetSubscriptionBudgetResponseSchema,
+    })
+  },
+
+  /** The signed-in account's reload settings and the state of its open reload. */
+  async getReload(): Promise<ReloadSettings> {
+    return httpClient('/api/v1/subscription/reload', {
+      method: 'GET',
+      schema: GetSubscriptionReloadGetResponseSchema,
+    })
+  },
+
+  /**
+   * Reload the usage budget now. `amountEur` is the amount the person saw
+   * on the button; the server refuses the call when another amount applies.
+   */
+  async reloadNow(amountEur: number): Promise<ReloadCharge> {
+    return httpClient('/api/v1/subscription/reload/now', {
+      method: 'POST',
+      body: JSON.stringify({ amount_eur: amountEur }),
+      schema: PostSubscriptionReloadNowResponseSchema,
+    })
+  },
+
+  /**
+   * Ask how a reload stands, and charge it once more while it is open.
+   * `amountEur` is the amount of that reload as the person saw it; the
+   * server refuses the call when the open reload charges another amount.
+   * `reloadId` names the reload the dialog started, so the answer is about
+   * that one also after it was paid: then nothing is charged.
+   */
+  async retryReload(amountEur: number, reloadId: number | null): Promise<ReloadCharge> {
+    return httpClient('/api/v1/subscription/reload/retry', {
+      method: 'POST',
+      body: JSON.stringify({
+        amount_eur: amountEur,
+        ...(reloadId === null ? {} : { reload_id: reloadId }),
+      }),
+      schema: PostSubscriptionReloadRetryResponseSchema,
     })
   },
 

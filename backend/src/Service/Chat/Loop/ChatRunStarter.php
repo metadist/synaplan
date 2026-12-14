@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Run\RunKeys;
 use App\Service\Run\RunService;
 use App\Service\Run\RunStart;
@@ -72,6 +73,9 @@ final readonly class ChatRunStarter
      */
     private function open(ChatRunRequest $request, ?string &$row, ?ChatRunState &$seeded): RunStart
     {
+        // An incognito start key lives no longer than its session.
+        $keySeconds = null !== $request->prompt->incognito ? IncognitoSessions::LIFETIME_SECONDS : RunService::IDEMPOTENCY_SECONDS;
+
         return $this->runs->start($request->userId, $request->idempotencyKey, ChatRunStep::UNIT, function (string $runId) use ($request, &$row, &$seeded): ChatRunState {
             $state = new ChatRunState(
                 $runId,
@@ -86,6 +90,9 @@ final readonly class ChatRunStarter
                 $this->clock->now()->getTimestamp(),
             );
             $state->replyMessageId = $request->replyMessageId;
+            $state->remembers = $request->prompt->remembers;
+            $state->incognito = $request->prompt->incognito;
+            $state->startedAt = $this->clock->now()->getTimestamp();
             $state->rates = $request->prompt->rates;
             $state->window = $request->prompt->window;
             $state->head = \count($request->prompt->messages);
@@ -101,7 +108,7 @@ final readonly class ChatRunStarter
             $row = $runId;
 
             return $state;
-        });
+        }, $keySeconds);
     }
 
     /** The calls and plan of a first answer, or the plan a continued run took over, now that the run has its log. */

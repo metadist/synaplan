@@ -8,13 +8,17 @@ use App\Entity\Model;
 use App\Repository\ModelRepository;
 use App\Service\Api\OpenAiGatewayException;
 use App\Service\Api\OpenAiGatewayModels;
+use App\Service\Billing\BillingSetting;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\ModelConfigService;
+use App\Tests\Support\SeatModelDoubles;
 use PHPUnit\Framework\TestCase;
 
 final class OpenAiGatewayModelsTest extends TestCase
 {
+    use SeatModelDoubles;
+
     public function testANamedModelResolvesByIdentity(): void
     {
         $model = $this->model(5, 'chat');
@@ -86,6 +90,39 @@ final class OpenAiGatewayModelsTest extends TestCase
         $config->method('getConfiguredDefaultModel')->willReturn(5);
 
         self::assertSame($model, $this->service($models, $config, false)->resolve('chat', 'CHAT', 'gpt-locked', 7));
+    }
+
+    public function testTheChatModelOfAnAssistantIsAskedOfTheSeatOfTheCallerAndOfNothingElse(): void
+    {
+        $policy = $this->createMock(GroupPolicyService::class);
+        $policy->expects(self::never())->method('isModelAllowed');
+        $guard = new ModelAllowListGuard($policy, $this->createStub(ModelConfigService::class), $this->seatModelPolicy(levels: [7 => 'EDU', 9 => 'PRO']));
+        $service = new OpenAiGatewayModels($this->createStub(ModelRepository::class), $this->createStub(ModelConfigService::class), $guard);
+        $frontier = self::modelRow('frontier-one', 25.0);
+        $basic = self::modelRow('basic-one', 0.5);
+
+        self::assertSame($basic, $service->ofAssistant($basic, 'assistant:helper', 7));
+        self::assertSame($frontier, $service->ofAssistant($frontier, 'assistant:helper', 9), 'a PRO caller runs the assistant');
+
+        $failure = $this->failure(static fn () => $service->ofAssistant($frontier, 'assistant:helper', 7));
+        self::assertSame(403, $failure->httpStatus);
+        self::assertSame('model_not_in_plan', $failure->errorCode);
+        self::assertSame('The model `assistant:helper` is not included in your plan. It is available on PRO.', $failure->getMessage());
+    }
+
+    public function testWhileTheRuleDoesNotActTheAssistantRunsOnItsModel(): void
+    {
+        $frontier = self::modelRow('frontier-one', 25.0);
+        foreach ([
+            $this->seatModelPolicy(stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false'], levels: [7 => 'EDU']),
+            $this->seatModelPolicy(billing: false, levels: [7 => 'EDU']),
+            null,
+        ] as $seat) {
+            $guard = new ModelAllowListGuard($this->createStub(GroupPolicyService::class), $this->createStub(ModelConfigService::class), $seat);
+            $service = new OpenAiGatewayModels($this->createStub(ModelRepository::class), $this->createStub(ModelConfigService::class), $guard);
+
+            self::assertSame($frontier, $service->ofAssistant($frontier, 'assistant:helper', 7));
+        }
     }
 
     private function service(ModelRepository $models, ?ModelConfigService $config = null, bool $allowed = true): OpenAiGatewayModels

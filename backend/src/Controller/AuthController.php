@@ -196,7 +196,7 @@ class AuthController extends AbstractController
                 new OA\Property(property: 'password', type: 'string', format: 'password', example: 'SecurePass123!'),
                 new OA\Property(property: 'language', type: 'string', nullable: true, description: 'UI language used during signup (de, en, es, fr, tr). Stored before the verification email is sent.', example: 'de'),
                 new OA\Property(property: 'challengeToken', type: 'string', nullable: true, description: 'Human-check token (Cloudflare Turnstile, or reCAPTCHA v3 as `recaptchaToken`). Required when the instance has a provider configured.'),
-                new OA\Property(property: 'plan', type: 'string', nullable: true, description: 'Paid plan when registration mode is admission: PRO, TEAM or BUSINESS.', example: 'TEAM'),
+                new OA\Property(property: 'plan', type: 'string', nullable: true, description: 'Paid plan when registration mode is admission: a level this install sells, such as EDU, CORE or PRO.', example: 'CORE'),
                 new OA\Property(property: 'code', type: 'string', nullable: true, description: 'Invitation code when registration mode is admission.'),
             ]
         )

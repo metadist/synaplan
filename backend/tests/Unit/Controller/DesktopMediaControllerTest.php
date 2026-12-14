@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Controller;
 
+use App\AI\Exception\ProviderException;
 use App\Controller\DesktopMediaController;
 use App\Entity\User;
+use App\Observability\RequestIdGenerator;
 use App\Service\Desktop\DesktopGeneratedMediaService;
+use App\Service\Exception\BudgetExhaustedException;
+use App\Service\Exception\RateLimitExceededException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -35,6 +39,51 @@ final class DesktopMediaControllerTest extends TestCase
         $response = $controller->speech(new Request(), null);
 
         self::assertSame(401, $response->getStatusCode());
+    }
+
+    public function testAUsedUpBudgetIsA429ForSpeechAndMedia(): void
+    {
+        $media = $this->createMock(DesktopGeneratedMediaService::class);
+        $media->method('speak')->willThrowException(new BudgetExhaustedException());
+        $media->method('generate')->willThrowException(new RateLimitExceededException('IMAGES', 3, 3, null, time() + 30));
+        $controller = new DesktopMediaController($media, $this->createMock(LoggerInterface::class));
+
+        $speech = $controller->speech(new Request(content: json_encode(['text' => 'hi', 'model' => 'piper'], JSON_THROW_ON_ERROR)), $this->createMock(User::class));
+        self::assertSame(429, $speech->getStatusCode());
+
+        $generate = $controller->generate(new Request(content: json_encode(['prompt' => 'a cat', 'type' => 'image', 'model' => 'x'], JSON_THROW_ON_ERROR)), $this->createMock(User::class));
+        self::assertSame(429, $generate->getStatusCode());
+        self::assertTrue($generate->headers->has('Retry-After'));
+    }
+
+    public function testAProviderRefusingItsKeyIsA502WithoutTheProviderText(): void
+    {
+        $media = $this->createMock(DesktopGeneratedMediaService::class);
+        $media->method('generate')->willThrowException(new ProviderException('Incorrect API key provided: sk-proj-****abcd', 'openai', null, 401));
+        $controller = new DesktopMediaController($media, $this->createMock(LoggerInterface::class));
+        $request = new Request(content: json_encode(['prompt' => 'a cat', 'type' => 'image', 'model' => 'x'], JSON_THROW_ON_ERROR));
+        $request->attributes->set(RequestIdGenerator::ATTRIBUTE, 'req-123');
+
+        $response = $controller->generate($request, $this->createMock(User::class));
+
+        // Never 401: the desktop app reads 401 as "this computer was unpaired".
+        self::assertSame(502, $response->getStatusCode());
+        $data = json_decode((string) $response->getContent(), true);
+        self::assertIsString($data['error']);
+        self::assertStringNotContainsString('sk-proj', $data['error']);
+        self::assertStringContainsString('req-123', $data['error']);
+    }
+
+    public function testAnInternalFailureNeverShowsItsMessage(): void
+    {
+        $media = $this->createMock(DesktopGeneratedMediaService::class);
+        $media->method('speak')->willThrowException(new \RuntimeException('SQLSTATE[HY000] [2002] Connection refused to db:3306'));
+        $controller = new DesktopMediaController($media, $this->createMock(LoggerInterface::class));
+
+        $response = $controller->speech(new Request(content: json_encode(['text' => 'hi', 'model' => 'piper'], JSON_THROW_ON_ERROR)), $this->createMock(User::class));
+
+        self::assertSame(500, $response->getStatusCode());
+        self::assertStringNotContainsString('SQLSTATE', (string) $response->getContent());
     }
 
     public function testGenerateDelegatesCatalogKey(): void

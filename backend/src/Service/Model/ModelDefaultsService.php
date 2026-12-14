@@ -13,6 +13,8 @@ use App\Service\Embedding\Exception\PremiumRequiredException;
 use App\Service\Embedding\VectorizeModelChangePolicy;
 use App\Service\Iam\IamConfig;
 use App\Service\Iam\Policy\GroupPolicyService;
+use App\Service\Iam\Policy\ModelAllowListGuard;
+use App\Service\Iam\Policy\ModelNotInPlanException;
 use App\Service\Model\Exception\DefaultModelRejectedException;
 use App\Service\ModelConfigService;
 use App\Service\SelfAware\CapabilityInventory;
@@ -39,6 +41,7 @@ final readonly class ModelDefaultsService
         private ?LayeredConfigResolver $layeredConfigResolver = null,
         private ?GroupPolicyService $groupPolicyService = null,
         private ?CapabilityInventory $capabilityInventory = null,
+        private ?ModelAllowListGuard $modelGuard = null,
     ) {
     }
 
@@ -140,6 +143,7 @@ final readonly class ModelDefaultsService
      * @return array{message: string, skipped?: array<string, mixed>, defaults?: array<string, ?int>, replaced?: array<string, ?int>}
      *
      * @throws PremiumRequiredException      switching the embedding model needs a paid plan
+     * @throws ModelNotInPlanException       the seat of the person does not reach the model
      * @throws DefaultModelRejectedException a group lock or allow-list forbids the model
      */
     public function save(User $user, array $requested, bool $global): array
@@ -153,6 +157,7 @@ final readonly class ModelDefaultsService
         }
 
         if (!$global) {
+            $this->assertSeatReaches($userId, $requested);
             $this->assertGroupPolicyAllows($userId, $requested, $vectorizeChanged);
         }
 
@@ -192,6 +197,10 @@ final readonly class ModelDefaultsService
      * usable on this installation. Other people and the instance defaults
      * are not touched.
      *
+     * The recommended models are stored as the settings of the person. For
+     * an account on a seat with model classes the answer names the model
+     * each capability will answer with, as {@see save()} does.
+     *
      * @return array{message: string, defaults: array<string, int>}
      */
     public function resetToRecommended(int $userId): array
@@ -204,8 +213,54 @@ final readonly class ModelDefaultsService
                 $result['written'],
                 $result['removed'],
             ),
-            'defaults' => $result['defaults'],
+            'defaults' => $this->asTheSeatGetsThem($userId, $result['defaults']),
         ];
+    }
+
+    /**
+     * The defaults just stored, as an account on a seat with model classes
+     * gets them: each capability with the model that answers for it. A
+     * capability the seat has no usable model for is left out. Any other
+     * account gets the stored defaults back unchanged.
+     *
+     * @param array<string, int> $stored capability => model id
+     *
+     * @return array<string, int>
+     */
+    private function asTheSeatGetsThem(int $userId, array $stored): array
+    {
+        if (true !== $this->modelGuard?->limitsAccount($userId)) {
+            return $stored;
+        }
+
+        // The defaults were read before the reset wrote the new ones.
+        $this->layeredConfigResolver?->reset();
+        $effective = [];
+        foreach (array_keys($stored) as $capability) {
+            $modelId = $this->modelConfigService->getDefaultModel($capability, $userId);
+            if (null !== $modelId) {
+                $effective[$capability] = $modelId;
+            }
+        }
+
+        return $effective;
+    }
+
+    /**
+     * The seat rule alone, whatever else is switched on: a person does not
+     * save a default that their seat does not reach.
+     *
+     * @param array<mixed, mixed> $requested
+     *
+     * @throws ModelNotInPlanException
+     */
+    private function assertSeatReaches(int $userId, array $requested): void
+    {
+        foreach ($requested as $capability => $modelId) {
+            if (is_string($capability) && is_numeric($modelId)) {
+                $this->modelGuard?->assertIdInPlan($userId, (int) $modelId, $capability);
+            }
+        }
     }
 
     /**

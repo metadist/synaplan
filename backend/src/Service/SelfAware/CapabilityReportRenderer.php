@@ -75,13 +75,23 @@ final readonly class CapabilityReportRenderer
             return '';
         }
 
+        // What the person sets up themselves stands after the administrator's part, so the hint never covers it.
         $parts = [];
+        $own = [];
         foreach ($facts as $fact) {
-            $parts[] = $this->formatFact($fact, includeAlternative: false, includeAdminHint: $report->isAdmin);
+            $text = $this->formatFact($fact, includeAlternative: false, includeAdminHint: $report->isAdmin);
+            if ($fact->selfService && !$report->isAdmin) {
+                $own[] = $text;
+            } else {
+                $parts[] = $text;
+            }
         }
         $line = implode(' · ', $parts);
-        if (!$report->isAdmin) {
+        if (!$report->isAdmin && [] !== $parts) {
             $line .= ' — ask your administrator';
+        }
+        if ([] !== $own) {
+            $line .= ('' !== $line ? ' · ' : '').implode(' · ', $own).' — the person can set this up themselves';
         }
 
         return $line;
@@ -112,7 +122,8 @@ final readonly class CapabilityReportRenderer
             .'Never promise, describe, or link a file you are not delivering in this turn. '
             .'Never quote prices, plan limits or quotas.';
         if ($report->billingEnabled) {
-            $rules .= ' For plans and pricing, link the pricing page.';
+            // The plan page of this install: the same path wherever billing is on.
+            $rules .= ' For plans and pricing, link the plan page: /subscription.';
         }
         if ($hasConnectedSources) {
             $rules .= ' If no results from a connected source are in this turn, say the lookup did not run this time and ask the user to try again. Never tell the user to connect a source that is listed as connected.';

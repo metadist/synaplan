@@ -34,7 +34,10 @@ use App\Module\Sidecar\SearxngModule;
 use App\Module\Sidecar\TikaModule;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
+use App\Repository\UserLevelGrantRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\LegacyPriceSlot;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Chat\ChatArtifactsConfig;
 use App\Service\Compute\ComputeConfig;
 use App\Service\Feature\FeatureFlagEnv;
@@ -87,7 +90,13 @@ trait BuildsAllModules
             new HiggsfieldModule($higgsfield),
             new GoogleAiModule($keyStore),
             new TheHiveModule($keyStore),
-            new StripeBillingModule(new BillingService('', ''), '', '', ''),
+            new StripeBillingModule(
+                new BillingService('', new StripePriceMap([])),
+                new StripePriceMap([]),
+                new LegacyPriceSlot(new StripePriceMap([]), $this->createStub(UserLevelGrantRepository::class)),
+                '',
+                '',
+            ),
             new MobileIapModule(
                 new IapPricingService(),
                 $this->createStub(AppleReceiptVerifierInterface::class),

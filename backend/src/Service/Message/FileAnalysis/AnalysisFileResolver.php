@@ -6,10 +6,11 @@ namespace App\Service\Message\FileAnalysis;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Model\FileCategory;
+use App\Model\FileTypes;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\FileTypeResolver;
-use App\Service\Message\MessagePreProcessor;
 
 /**
  * The files a file-analysis turn works on, as normalized info rows: the
@@ -189,10 +190,10 @@ final readonly class AnalysisFileResolver
             'path' => $path,
             'text' => (string) ($text ?? ''),
             'status' => $status,
-            'is_image' => in_array($resolvedType, MessagePreProcessor::IMAGE_EXTENSIONS, true),
-            'is_audio' => in_array($resolvedType, MessagePreProcessor::AUDIO_EXTENSIONS, true),
-            'is_document' => in_array($resolvedType, MessagePreProcessor::DOCUMENT_EXTENSIONS, true),
-            'is_video' => in_array($resolvedType, MessagePreProcessor::VIDEO_EXTENSIONS, true),
+            'is_image' => FileTypes::is($resolvedType, FileCategory::Image),
+            'is_audio' => FileTypes::is($resolvedType, FileCategory::Audio),
+            'is_document' => FileTypes::is($resolvedType, FileCategory::Document),
+            'is_video' => FileTypes::is($resolvedType, FileCategory::Video),
         ];
     }
 

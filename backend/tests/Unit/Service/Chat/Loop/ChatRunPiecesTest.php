@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 use App\Entity\Run;
 use App\Repository\ConfigRepository;
 use App\Repository\RunRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopConfig;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunDelivery;
@@ -133,7 +134,7 @@ final class ChatRunPiecesTest extends TestCase
         $run->setStartedBy(7);
         $runs = $this->createStub(RunRepository::class);
         $runs->method('findOneByUuid')->willReturnCallback(static fn (string $id): ?Run => self::RUN_ID === $id ? $run : null);
-        $reader = new ChatRunReader(new ChatRunRecords($runs, $clock), new ChatRunEvents(new MemoryRunKeys($clock)));
+        $reader = new ChatRunReader(new ChatRunRecords($runs, $clock, new IncognitoSessions(new MemoryRunKeys($clock))), new ChatRunEvents(new MemoryRunKeys($clock)));
 
         $reader->assertCaller(self::RUN_ID, 7);
         foreach ([[self::RUN_ID, 8], [self::RUN_ID, 0], ['01JD6Q3Z8Y9X7W6V5T4S3R2Q1Q', 7], ['../run', 7]] as [$id, $caller]) {
@@ -152,6 +153,6 @@ final class ChatRunPiecesTest extends TestCase
         $runs = $this->createStub(RunRepository::class);
         $runs->method('findOneByUuid')->willReturn($run);
 
-        self::assertNull((new ChatRunRecords($runs, new MockClock()))->forCaller(self::RUN_ID, 7));
+        self::assertNull((new ChatRunRecords($runs, new MockClock(), $this->createStub(IncognitoSessions::class)))->forCaller(self::RUN_ID, 7));
     }
 }

@@ -243,7 +243,10 @@
       "grantRemovedNow": "L'attribution d'administrateur de {removed} est retirée. Le compte est maintenant {level}.",
       "levelName": {
         "NEW": "Nouveau",
-        "PRO": "Pro",
+        "EDU": "EDU",
+        "CORE": "CORE",
+        "PRO": "PRO",
+        "LPRO": "Legacy Pro",
         "TEAM": "Team",
         "BUSINESS": "Business",
         "ADMIN": "Admin",
@@ -721,7 +724,10 @@
       "done": "Terminé",
       "levels": {
         "NEW": "Membre",
-        "PRO": "Pro",
+        "EDU": "EDU",
+        "CORE": "CORE",
+        "PRO": "PRO",
+        "LPRO": "Legacy Pro",
         "TEAM": "Team",
         "BUSINESS": "Business"
       },

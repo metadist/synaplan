@@ -243,7 +243,10 @@
       "grantRemovedNow": "The admin grant of {removed} is removed. The account is now {level}.",
       "levelName": {
         "NEW": "New",
-        "PRO": "Pro",
+        "EDU": "EDU",
+        "CORE": "CORE",
+        "PRO": "PRO",
+        "LPRO": "Legacy Pro",
         "TEAM": "Team",
         "BUSINESS": "Business",
         "ADMIN": "Admin",
@@ -721,7 +724,10 @@
       "done": "Done",
       "levels": {
         "NEW": "Member",
-        "PRO": "Pro",
+        "EDU": "EDU",
+        "CORE": "CORE",
+        "PRO": "PRO",
+        "LPRO": "Legacy Pro",
         "TEAM": "Team",
         "BUSINESS": "Business"
       },

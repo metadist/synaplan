@@ -4,8 +4,10 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { authService, type AuthUser, type ImpersonatorInfo } from '@/services/authService'
 import { useConfigStore } from '@/stores/config'
+import { isPaidLevel } from '@/utils/accountLevels'
 import { clearPendingRedirect } from '@/utils/pendingAuthRedirect'
 import { beginSessionTeardown, endSessionTeardown } from '@/services/sessionTeardown'
+import { disconnectRealtime, endIncognitoSession } from '@/services/signOutSteps'
 import { redeemPendingIapPurchaseAfterAuth } from '@/services/iapPostAuthRedemption'
 import { syncAccountLanguage } from '@/services/accountLanguage'
 
@@ -161,19 +163,10 @@ export const useAuthStore = defineStore('auth', () => {
    * turn this on, and the server does not send the dump to them.
    */
   const canSeeAdminDiagnostics = computed(() => isAdmin.value || isImpersonating.value)
+  // Every paid level, every level when billing is off, and an administrator.
   const isPro = computed(() => {
     const config = useConfigStore()
-    return (
-      !config.billing.enabled ||
-      isAdmin.value ||
-      ['PRO', 'TEAM', 'BUSINESS'].includes(userLevel.value)
-    )
-  })
-  const isTeam = computed(() => {
-    const config = useConfigStore()
-    return (
-      !config.billing.enabled || isAdmin.value || ['TEAM', 'BUSINESS'].includes(userLevel.value)
-    )
+    return !config.billing.enabled || isAdmin.value || isPaidLevel(userLevel.value)
   })
 
   /**
@@ -356,6 +349,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout(silent = false): Promise<void> {
+    await endIncognitoSession()
+
     // Before anything is cleared: from here until the browser leaves this page
     // an unauthenticated state is the expected state, and nothing may navigate
     // on its own or keep talking to protected endpoints. See sessionTeardown.
@@ -376,20 +371,7 @@ export const useAuthStore = defineStore('auth', () => {
       console.warn('User state cleanup failed during logout', cleanupErr)
     }
 
-    // Tear down the realtime client before the server-side session is
-    // invalidated. Otherwise the client keeps trying to refresh its
-    // connection token with a stale (or absent) auth cookie, generating
-    // a noisy reconnect loop until the page reloads.
-    //
-    // Dynamic import keeps `auth.ts` free of a static dependency on the
-    // realtime store (which would force every login screen to bundle
-    // centrifuge-js).
-    try {
-      const { useRealtimeStore } = await import('@/stores/realtime')
-      await useRealtimeStore().disconnect()
-    } catch (realtimeErr) {
-      console.warn('Realtime disconnect failed during logout', realtimeErr)
-    }
+    await disconnectRealtime()
 
     try {
       await authService.logout(silent)
@@ -688,7 +670,6 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     userLevel,
     isPro,
-    isTeam,
     isAdmin,
     isImpersonating,
     canSeeAdminDiagnostics,

@@ -10,6 +10,7 @@ use App\Entity\File;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Service\Egress\HttpBytes;
+use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\NoModelAvailableException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\File\FileHelper;
@@ -17,6 +18,7 @@ use App\Service\File\UserUploadPathBuilder;
 use App\Service\Message\Capability\SystemCapabilityRegistry;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
+use App\Service\Usage\SpendAdmission;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
@@ -24,6 +26,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final readonly class MediaGenerationService implements MediaGenerationServiceInterface
 {
+    /** The same cap as POST /v1/images/generations. */
+    public const MAX_PROMPT_CHARS = 32_000;
+
     private const CURL_TIMEOUT_SECONDS = 60;
     private const DEFAULT_IMAGE_SIZE = '1024x1024';
     private const DEFAULT_VIDEO_DURATION = 8;
@@ -73,6 +78,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
      *
      * @throws \InvalidArgumentException  on bad input
      * @throws RateLimitExceededException when user exceeds quota
+     * @throws BudgetExhaustedException   when the account's cost budget is used up
      * @throws NoModelAvailableException  when no model is configured
      * @throws ProviderException          on AI provider failure
      * @throws \RuntimeException          on storage failure
@@ -453,6 +459,9 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
         if ('' === trim($prompt)) {
             throw new \InvalidArgumentException('Prompt is required');
         }
+        if (mb_strlen($prompt) > self::MAX_PROMPT_CHARS) {
+            throw new \InvalidArgumentException(sprintf('Prompt is longer than %d characters.', self::MAX_PROMPT_CHARS));
+        }
 
         if (!\in_array($type, ['image', 'video'], true)) {
             throw new \InvalidArgumentException('Type must be "image" or "video"');
@@ -462,11 +471,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
     private function checkRateLimit(User $user, string $type): void
     {
         $action = 'image' === $type ? 'IMAGES' : 'VIDEOS';
-        $check = $this->rateLimitService->checkLimit($user, $action);
-
-        if (!$check['allowed']) {
-            throw new RateLimitExceededException($action, (int) $check['used'], (int) $check['limit']);
-        }
+        SpendAdmission::admit($this->rateLimitService, $user, $action);
     }
 
     /**
