@@ -95,7 +95,7 @@ final class ChatRunState implements RunState
     public array $messages = [];
 
     /**
-     * @var list<array{id: string, name: string, args: array<string, mixed>, approval?: int, decision?: string,
+     * @var list<array{id: string, name: string, args: array<string, mixed>, approval?: int, decision?: string, note?: string,
      *     questions?: list<array{id: string, text: string, options: list<string>, recommended: ?int, allowText: bool, multiple?: bool}>,
      *     answers?: list<array{id: string, option: ?int, text: ?string, skipped: bool, options?: list<int>}>}>
      */
@@ -269,6 +269,20 @@ final class ChatRunState implements RunState
         foreach ($this->pending as $i => $call) {
             if (($call['approval'] ?? null) === $approvalId && !isset($call['decision'])) {
                 $this->pending[$i]['decision'] = $decision;
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Keep the person's note on the call that waits for this approval. False when no call waits for it. */
+    public function rejectNote(int $approvalId, string $note): bool
+    {
+        foreach ($this->pending as $i => $call) {
+            if (($call['approval'] ?? null) === $approvalId && !isset($call['decision'])) {
+                $this->pending[$i]['note'] = $note;
 
                 return true;
             }

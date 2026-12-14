@@ -235,7 +235,7 @@ final readonly class ChatRunStep
                 return false;
             }
             $result = match ($decision) {
-                ChatRunState::DECISION_REJECTED => ChatToolResult::text(self::DECLINED),
+                ChatRunState::DECISION_REJECTED => ChatToolResult::text(ChatRunRejectNote::told($call['note'] ?? null)),
                 ChatRunState::DECISION_APPROVED => $this->tools->run($scope, $state, $call, $call['approval'] ?? null),
                 default => $this->fresh($state, $scope, $call),
             };

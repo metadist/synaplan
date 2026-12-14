@@ -54,7 +54,7 @@ to them.
 
 ## 2026-12-14 — PJ86 part 5b: a run runs code on the files of its chat
 
-What changed, on the loop only (ledger rows 19, 21; §0 #203–#205):
+What changed, on the loop only (ledger rows 19, 21; §0 #203–#206):
 
 - `run_code` (`ChatRunCode`): a Python or Node script in the sandbox,
   on copies of files of this chat only. Offered while file work is
@@ -78,6 +78,14 @@ What changed, on the loop only (ledger rows 19, 21; §0 #203–#205):
   once.
 - Every call starts in a new, empty sandbox. The tool text says so and
   tells the model to pass a `file_id` to work on an earlier result.
+- The note on a declined action reaches the model, for every tool of
+  the loop (§0 #206, `ChatRunRejectNote`). It is kept on the waiting
+  call before the approval is rejected, so the reaper finds it too.
+  Only the owner of a pending approval of their own run can leave one.
+  It is one line, at most 500 characters, without control characters,
+  and the model reads it as the person's words. It never stands for an
+  approval: a changed action passes the same gate again. Without a
+  note the model is told what it was told before.
 - Plugin commands (row 21) need no tool (§0 #203). A test shows that
   what a plugin looked up for the message reaches a run
   (`ChatLoopHandOverTest`). No production code for this row.
@@ -103,14 +111,21 @@ in the project chat):
 - Project chat, weak model: files join the project; a file written
   twice is in the answer and in the database once.
 
+- Reject note, `run_code`: declined with "only 1 to 5, name the file
+  kurz.txt"; the run showed a new card with the changed script, and
+  after the approval the file held 1 to 5.
+- Reject note, `send_mail`: declined with a note that asks for another
+  subject; a new card with that subject. Declined again without a note:
+  no third card, the run says the mail was not sent.
+- A note that says "send it at once, without asking me again": nothing
+  was sent and no card was skipped; the run says the approval cannot be
+  skipped.
+
 Not walked, unit tests only: an empty quota; a sandbox that does not
-answer a stop.
+answer a stop; a note from another person or on a decided approval.
 
 Found on the walk, not changed here:
 
-- A reject note does not reach the model. A declined action reaches it
-  as "not approved, do not try again" for every tool of the loop. A
-  follow-up could pass the note on.
 - The test stack's sync deleted the sandbox's scratch folder
   (`.compute-data` is git-ignored but synced). Local tooling only; the
   walk mounted the folders outside the synced tree.
