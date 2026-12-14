@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\File\Mail;
 
+use App\Model\FileTypes;
 use App\Repository\ConfigRepository;
 
 /**
@@ -28,9 +29,6 @@ final readonly class MailFilesConfig
     /** A picture shown inside the text and smaller than this is a logo, not an attachment. */
     public const INLINE_PICTURE_MAX_BYTES = 10 * 1024;
 
-    /** @var list<string> */
-    public const EXTENSIONS = ['eml', 'msg'];
-
     private const ON = ['1', 'true', 'on', 'yes'];
 
     public function __construct(private ConfigRepository $configRepository)
@@ -39,7 +37,7 @@ final readonly class MailFilesConfig
 
     public static function isMailExtension(string $extension): bool
     {
-        return \in_array(strtolower($extension), self::EXTENSIONS, true);
+        return FileTypes::isMail($extension);
     }
 
     public function isEnabled(): bool

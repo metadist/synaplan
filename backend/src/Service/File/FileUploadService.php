@@ -6,6 +6,7 @@ namespace App\Service\File;
 
 use App\Entity\File;
 use App\Entity\User;
+use App\Model\FileCategory;
 use App\Repository\FileRepository;
 use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\Mail\MailFilesConfig;
@@ -852,7 +853,7 @@ final readonly class FileUploadService
         $existingText = trim($file->getFileText());
         $markdown = null;
         $failure = null;
-        if (('audio' === $category || MailFilesConfig::isMailExtension($fileExtension)) && '' !== $existingText) {
+        if ((FileCategory::Audio === $category || MailFilesConfig::isMailExtension($fileExtension)) && '' !== $existingText) {
             $extractedText = $file->getFileText();
         } else {
             try {

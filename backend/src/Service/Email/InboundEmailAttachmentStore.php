@@ -7,6 +7,7 @@ namespace App\Service\Email;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Model\FileTypes;
 use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
 use App\Service\Security\SsrfGuard;
@@ -119,7 +120,7 @@ final readonly class InboundEmailAttachmentStore
 
         $filename = $this->filenameFrom($attachment, $url);
         $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-        if (!in_array($extension, FileStorageService::ALLOWED_EXTENSIONS, true)) {
+        if (!in_array($extension, FileTypes::storedExtensions(), true)) {
             $this->logger->info('Email webhook: attachment skipped (type not allowed)', [
                 'filename' => $filename,
                 'extension' => $extension,

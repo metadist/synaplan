@@ -5,6 +5,8 @@ namespace App\Service\Message;
 use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Model\FileCategory;
+use App\Model\FileTypes;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
 use App\Service\File\FileFailure;
@@ -28,55 +30,6 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class MessagePreProcessor
 {
-    // Supported file types for preprocessing.
-    //
-    // Issue #954: 'md', 'csv', and 'ppt' were missing here even though they
-    // are accepted uploads (FileStorageService::ALLOWED_EXTENSIONS) and are
-    // fully handled by FileProcessor::extractText() — 'md'/'csv' as native
-    // plain text and 'ppt' via Tika using OFFICE_EXT_TO_MIME. Without these
-    // entries the chat preprocessor silently skipped the file, leaving
-    // BFILETEXT empty and FileAnalysisHandler reporting "unsupported file
-    // type" for legitimately uploaded documents.
-    //
-    // Issue #1907: the same gap for OpenDocument, RTF, Apple iWork, and
-    // iCalendar — they are in ALLOWED_EXTENSIONS but were never extracted on
-    // the chat path, so FileTypeResolver returned '' and the turn never
-    // force-routed to file_analysis.
-    public const DOCUMENT_EXTENSIONS = [
-        'pdf', 'docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'txt', 'md', 'csv', 'ocnote',
-        'odt', 'ods', 'odp', 'odg', 'odf', 'rtf', 'pages', 'numbers', 'key', 'ics',
-    ];
-    public const AUDIO_EXTENSIONS = ['ogg', 'mp3', 'wav', 'm4a', 'opus', 'flac', 'webm', 'amr'];
-    public const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
-
-    // Issue #722/#983: video uploads (e.g. an MP4 the user wants summarised)
-    // were never converted to text on the chat path, so FileAnalysisHandler
-    // reported "This file type cannot be analyzed". FileProcessor::extractText()
-    // analyses them by transcribing their audio track via Whisper AND describing
-    // a representative key frame via Vision AI, keeping the result in BFILETEXT.
-    // 'webm' deliberately stays in AUDIO_EXTENSIONS (browser/WhatsApp voice notes
-    // use it) — listing it here too would make the membership checks ambiguous.
-    public const VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi', 'mkv', 'mpeg', 'mpg'];
-
-    private const OFFICE_EXT_TO_MIME = [
-        'xls' => 'application/vnd.ms-excel',
-        'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'doc' => 'application/msword',
-        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'ppt' => 'application/vnd.ms-powerpoint',
-        'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        'rtf' => 'application/rtf',
-        'odt' => 'application/vnd.oasis.opendocument.text',
-        'ods' => 'application/vnd.oasis.opendocument.spreadsheet',
-        'odp' => 'application/vnd.oasis.opendocument.presentation',
-        'odg' => 'application/vnd.oasis.opendocument.graphics',
-        'odf' => 'application/vnd.oasis.opendocument.formula',
-        'ics' => 'text/calendar',
-        'pages' => 'application/vnd.apple.pages',
-        'numbers' => 'application/vnd.apple.numbers',
-        'key' => 'application/vnd.apple.keynote',
-    ];
-
     public function __construct(
         private MessageRepository $messageRepository,
         private TikaClient $tikaClient,
@@ -240,8 +193,8 @@ final readonly class MessagePreProcessor
         // (issues #722 + #983), returning plain text we store in BFILETEXT so
         // the chat model can reason about it. This is the single canonical
         // video path — do NOT add a second video branch below.
-        if (in_array($fileType, self::DOCUMENT_EXTENSIONS) || in_array($fileType, self::VIDEO_EXTENSIONS)) {
-            $isVideo = in_array($fileType, self::VIDEO_EXTENSIONS, true);
+        if (FileTypes::is($fileType, FileCategory::Document) || FileTypes::is($fileType, FileCategory::Video)) {
+            $isVideo = FileTypes::is($fileType, FileCategory::Video);
             $messageFile->setStatus('extracting');
 
             try {
@@ -279,7 +232,7 @@ final readonly class MessagePreProcessor
         }
 
         // Audio mit Whisper (or external STT if user configured one)
-        elseif (in_array($fileType, self::AUDIO_EXTENSIONS)) {
+        elseif (FileTypes::is($fileType, FileCategory::Audio)) {
             $userId = $messageFile->getUserId();
             $useExternal = $this->aiFacade->hasConfiguredSttProvider($userId);
 
@@ -336,7 +289,7 @@ final readonly class MessagePreProcessor
         }
 
         // Image: same FileProcessor chain as chat upload (issue #1792 / #1793).
-        elseif (in_array($fileType, self::IMAGE_EXTENSIONS)) {
+        elseif (FileTypes::is($fileType, FileCategory::Image)) {
             try {
                 $userId = $messageFile->getUserId() ?? 0;
                 [$text, $extractMeta] = $this->fileProcessor->extractText(
@@ -482,7 +435,7 @@ final readonly class MessagePreProcessor
         }
 
         // Parse File mit Tika (für PDFs, DOCX, etc.)
-        if (in_array($fileType, self::DOCUMENT_EXTENSIONS)) {
+        if (FileTypes::is($fileType, FileCategory::Document)) {
             $this->logger->info('PreProcessor: Parsing document with Tika', [
                 'file' => basename($fullPath),
                 'type' => $fileType,
@@ -498,7 +451,7 @@ final readonly class MessagePreProcessor
         }
 
         // Audio mit Whisper (or external STT if user configured one)
-        if (in_array($fileType, self::AUDIO_EXTENSIONS)) {
+        if (FileTypes::is($fileType, FileCategory::Audio)) {
             $userId = $message->getUserId();
             $useExternal = $this->aiFacade->hasConfiguredSttProvider($userId);
 
@@ -552,7 +505,7 @@ final readonly class MessagePreProcessor
         // combined ffmpeg + Whisper + Vision pipeline, so the legacy single-file
         // path reuses it instead of duplicating logic. This is the single
         // canonical video path — do NOT add a second video branch below.
-        if (in_array($fileType, self::VIDEO_EXTENSIONS)) {
+        if (FileTypes::is($fileType, FileCategory::Video)) {
             $this->logger->info('PreProcessor: Transcribing video', [
                 'file' => basename($fullPath),
                 'type' => $fileType,
@@ -587,7 +540,7 @@ final readonly class MessagePreProcessor
         }
 
         // Image: FileProcessor so the configured image chain runs (issue #1792).
-        if (in_array($fileType, self::IMAGE_EXTENSIONS)) {
+        if (FileTypes::is($fileType, FileCategory::Image)) {
             $this->logger->info('PreProcessor: Processing image with Vision AI', [
                 'file' => basename($fullPath),
                 'type' => $fileType,
@@ -622,10 +575,9 @@ final readonly class MessagePreProcessor
             $mime = mime_content_type($filePath) ?: null;
             $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
 
-            if (isset(self::OFFICE_EXT_TO_MIME[$ext])) {
-                if (!$mime || 'application/zip' === $mime || 'application/octet-stream' === $mime) {
-                    $mime = self::OFFICE_EXT_TO_MIME[$ext];
-                }
+            $officeMime = FileTypes::mime($ext);
+            if (null !== $officeMime && (!$mime || 'application/zip' === $mime || 'application/octet-stream' === $mime)) {
+                $mime = $officeMime;
             }
 
             [$text, $meta] = $this->tikaClient->extractText($filePath, $mime);

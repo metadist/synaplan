@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Research\Run\Source;
 
+use App\Model\FileTypes;
 use App\Plug\Extraction\ExtractionRegistry;
 use App\Plug\Extraction\ExtractionRequest;
 use App\Service\File\Office\StructuredTextExtractor;
@@ -35,9 +36,6 @@ final class ResearchSourceReader implements ResearchSourceReaderInterface
      * materialize the whole entry.
      */
     public const MAX_DOCX_XML_BYTES = 20 * 1024 * 1024;
-
-    /** @var list<string> */
-    public const DOCUMENT_EXTENSIONS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'];
 
     /** @var list<string> */
     private const ZIP_EXTENSIONS = ['docx', 'xlsx', 'pptx'];
@@ -105,7 +103,7 @@ final class ResearchSourceReader implements ResearchSourceReaderInterface
 
     public static function isDocumentExtension(string $extension): bool
     {
-        return \in_array(strtolower($extension), self::DOCUMENT_EXTENSIONS, true);
+        return FileTypes::isResearchDocument($extension);
     }
 
     private function readHtml(string $url, int $maxChars): SourceRead

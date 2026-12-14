@@ -10,6 +10,7 @@ use App\AI\StructuredOutput\JsonResponseDecoder;
 use App\AI\StructuredOutput\Schema\TaskPlanSchema;
 use App\AI\StructuredOutput\StructuredOutputConfig;
 use App\Entity\Message;
+use App\Model\FileCategory;
 use App\Repository\PromptRepository;
 use App\Repository\UserRepository;
 use App\Service\Agent\Policy\AssistantPlanLimits;
@@ -417,7 +418,7 @@ final readonly class TaskPlanner
                     // ConversationFile labels .webm as video. Browser voice
                     // notes are audio, same as FileTypeResolver / SpokenInput.
                     $category = FileTypeResolver::resolveCategory('', $file->displayName, $file->relativePath);
-                    if ('audio' !== $category || $file->messageId !== $messageId) {
+                    if (FileCategory::Audio !== $category || $file->messageId !== $messageId) {
                         return true;
                     }
 
