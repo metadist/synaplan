@@ -252,18 +252,24 @@ final class MediaJob
     }
 
     /**
-     * The run that started this job and the message its file joins, or null for any other job.
+     * The run that started this job and the message its file joins, or null
+     * for any other job. An incognito run has no message (0): its file stays
+     * ephemeral and the run takes it into its session.
      *
-     * @return array{run: string, message: int}|null
+     * @return array{run: string, message: int, incognito: bool}|null
      */
     public function chatRun(): ?array
     {
         $run = $this->options[self::OPT_CHAT_RUN] ?? null;
-        if (!\is_array($run) || !\is_string($run['run'] ?? null) || !\is_int($run['message'] ?? null) || $run['message'] < 1) {
+        if (!\is_array($run) || !\is_string($run['run'] ?? null) || !\is_int($run['message'] ?? null)) {
+            return null;
+        }
+        $incognito = true === ($run['incognito'] ?? false);
+        if ($incognito ? 0 !== $run['message'] : $run['message'] < 1) {
             return null;
         }
 
-        return ['run' => $run['run'], 'message' => $run['message']];
+        return ['run' => $run['run'], 'message' => $run['message'], 'incognito' => $incognito];
     }
 
     /**

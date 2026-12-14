@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ChatFileRepository;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatRunPdfs;
 use App\Service\Chat\Loop\ChatRunReplyFiles;
 use App\Service\Chat\Loop\ChatRunScope;
@@ -20,6 +21,7 @@ use App\Service\File\Office\DocumentCombineService;
 use App\Service\File\Office\DocumentExportService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Clock\ClockInterface;
 
 /**
  * A run makes a PDF of a file of its chat, or joins several (§0 #186):
@@ -143,7 +145,7 @@ final class ChatRunPdfsTest extends TestCase
             $export ?? $this->createStub(DocumentExportService::class),
             $combine ?? $this->createStub(DocumentCombineService::class),
             $store ?? $this->createStub(GeneratedDocumentStore::class),
-            new ChatRunReplyFiles($messages, $this->createStub(EntityManagerInterface::class)),
+            new ChatRunReplyFiles($messages, $this->createStub(EntityManagerInterface::class), $this->createStub(IncognitoSessions::class), $this->createStub(ClockInterface::class)),
         );
     }
 

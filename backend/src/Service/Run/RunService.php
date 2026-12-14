@@ -26,11 +26,12 @@ final readonly class RunService
     }
 
     /**
-     * @param \Closure(string): RunState $open builds the new run for an id; it is called only when this call opens the run
+     * @param \Closure(string): RunState $open       builds the new run for an id; it is called only when this call opens the run
+     * @param int                        $keySeconds how long the start key keeps naming its run
      *
      * @throws RunStoreUnavailable when the key's earlier run cannot be read back
      */
-    public function start(int $userId, ?string $idempotencyKey, string $firstUnit, \Closure $open): RunStart
+    public function start(int $userId, ?string $idempotencyKey, string $firstUnit, \Closure $open, int $keySeconds = self::IDEMPOTENCY_SECONDS): RunStart
     {
         $keyspace = $this->store->keyspace();
         $runId = RunIds::newId($this->clock);
@@ -40,7 +41,7 @@ final readonly class RunService
         if (null !== $idempotencyKey) {
             self::assertIdempotencyKey($idempotencyKey);
             $redisKey = $keyspace->idempotency($userId, $idempotencyKey);
-            if (!$this->keys->setIfAbsent($redisKey, $runId, self::IDEMPOTENCY_SECONDS)) {
+            if (!$this->keys->setIfAbsent($redisKey, $runId, max(1, min($keySeconds, self::IDEMPOTENCY_SECONDS)))) {
                 $existing = $this->keys->get($redisKey);
                 if (null === $existing || !$keyspace->isValid($existing)) {
                     throw new RunStoreUnavailable();

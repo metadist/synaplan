@@ -2,6 +2,7 @@
  * Chat API - Message & Conversation Management
  */
 
+import { INCOGNITO_HEADER } from './incognitoApi'
 import { z } from 'zod'
 import {
   httpClient,
@@ -505,7 +506,8 @@ export async function readSseBody(
 
 function openStreamPost(
   body: Record<string, string | IncognitoHistoryEntry[]>,
-  onUpdate: (data: StreamUpdatePayload) => void
+  onUpdate: (data: StreamUpdatePayload) => void,
+  extraHeaders: Record<string, string> = {}
 ): () => void {
   const controller = new AbortController()
   let isStopped = false
@@ -520,6 +522,7 @@ function openStreamPost(
         credentials: authInit.credentials,
         headers: {
           ...(authInit.headers ?? {}),
+          ...extraHeaders,
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
         },
@@ -705,6 +708,8 @@ export const chatApi = {
     quotedMessageId?: number
     /** Incognito mode: the turn is processed fully in-memory on the server. */
     incognito?: boolean
+    /** Incognito only: the tab's session secret, so the turn can run on the loop under it. */
+    incognitoSession?: string | null
     /** Skip saved memories, feedback and digests for this turn. */
     disableMemories?: boolean
     /** Skip the saved knowledge base for this turn. */
@@ -749,7 +754,9 @@ export const chatApi = {
 
     // POST transport: parameters travel in the JSON body, so long pasted
     // texts never hit URL length limits and no auth token leaks into the URL.
-    return openStreamPost(paramsObj, opts.onUpdate)
+    const headers: Record<string, string> =
+      opts.incognito && opts.incognitoSession ? { [INCOGNITO_HEADER]: opts.incognitoSession } : {}
+    return openStreamPost(paramsObj, opts.onUpdate, headers)
   },
 
   /**

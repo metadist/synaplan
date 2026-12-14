@@ -799,6 +799,7 @@ import {
 } from '@/composables/usePinnedAssistant'
 import { newChatOpening, openNewChat } from '@/composables/useNewChatOpening'
 import IncognitoToggle from '@/components/IncognitoToggle.vue'
+import { useIncognitoTab } from '@/composables/useIncognitoTab'
 import ModelMixControl from '@/components/chat/ModelMixControl.vue'
 import ModelMixPanel from '@/components/chat/ModelMixPanel.vue'
 import ServiceReadinessPill from '@/components/chat/ServiceReadinessPill.vue'
@@ -1169,6 +1170,7 @@ const memoriesStore = useMemoriesStore()
 const feedbackStore = useFeedbackStore()
 const messageDigestsStore = useMessageDigestsStore()
 const incognitoStore = useIncognitoStore()
+const incognitoTab = useIncognitoTab()
 const researchStore = useResearchStore()
 const incognitoHasMessages = computed(() => historyStore.messages.length > 0)
 
@@ -1836,6 +1838,9 @@ onMounted(async () => {
   // The user may already have left the chat. route.query would then be the
   // page they are on, and router.replace would rewrite it. The same leftover
   // boot is what warns that the composer ref is gone.
+  if (isViewUnmounted) return
+  // A reload of an incognito tab brings its chat back while the server keeps it.
+  await incognitoTab.restore()
   if (isViewUnmounted) return
 
   // Deep link: /?chat=<id> opens that thread (Saved Tasks). Without it the
@@ -3341,6 +3346,7 @@ function memberStreamRequest(
     trackId: turn.trackId,
     chatId: turn.chatId,
     incognito,
+    incognitoSession: incognito ? incognitoStore.secret : null,
     history: incognito ? incognitoHistory(historyStore.messages) : [],
     disableMemories: incognito && !incognitoStore.useSavedContext,
     disableKnowledge: incognito && !incognitoStore.useSavedContext,
@@ -3424,7 +3430,7 @@ const streamAIResponse = async (userMessage: string, options?: StreamTurnOptions
     return
   }
 
-  if (!options?.attach) chatRunsStore.messageSent(chatsStore.activeChatId)
+  if (!options?.attach) chatRunsStore.messageSent(chatsStore.activeChatId, incognitoStore.active)
   const messageId = historyStore.addStreamingMessage('assistant', provider, modelLabel)
   const canvas = streamCanvasFor(
     messageId,

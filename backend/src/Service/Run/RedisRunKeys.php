@@ -176,6 +176,12 @@ LUA;
         }
     }
 
+    public function dropEvents(string $listKey): void
+    {
+        $this->delete($listKey);
+        $this->delete(self::wakeKey($listKey));
+    }
+
     public function expire(string $key, int $ttlSeconds): void
     {
         $this->redis->expire($key, $ttlSeconds);

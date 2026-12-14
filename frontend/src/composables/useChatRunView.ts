@@ -6,6 +6,7 @@ import { answerWithoutSaid } from '@/services/chat/run/runSteps'
 import { hasAnswerContent } from '@/services/chat/stoppedAnswer'
 import { useChatRunsStore } from '@/stores/chatRuns'
 import { useChatsStore } from '@/stores/chats'
+import { useIncognitoStore } from '@/stores/incognito'
 import type { Message, Part } from '@/stores/history'
 
 interface Shown {
@@ -34,7 +35,10 @@ export function useChatRunView(): {
   const { error: showError } = useNotification()
   const shown = new WeakMap<Part[], Shown>()
 
-  const run = computed(() => runs.workingIn(chats.activeChatId))
+  const incognito = useIncognitoStore()
+  const run = computed(() =>
+    incognito.active ? runs.workingIn(null, true) : runs.workingIn(chats.activeChatId)
+  )
   const working = computed(() => run.value !== null)
 
   async function stop(): Promise<void> {

@@ -15,10 +15,12 @@ use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
 use App\Repository\RunRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopConfig;
 use App\Service\Chat\Loop\ChatLoopGate;
 use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatLoopPrompt;
+use App\Service\Chat\Loop\ChatLoopScopes;
 use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEvents;
@@ -384,7 +386,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $this->keys->whileAwaiting = function (): void {
             $this->drain();
         };
-        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), new ChatRunRecords($runs, $this->clock), $this->events, $config, $this->clock, $this->keys);
+        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), new ChatRunRecords($runs, $this->clock, new IncognitoSessions($this->keys)), $this->events, $config, $this->clock, $this->keys);
         $cancellations = $this->createStub(MediaCancellationStore::class);
         $cancellations->method('isCancelled')->willReturnCallback(fn (string $trackId): bool => $this->cancelled && self::TRACK_ID === $trackId);
         $delivery = $this->createStub(ChatRunDelivery::class);
@@ -398,8 +400,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
             new ChatLoopGate($config, $models, $loopModels, $this->createStub(ModelRepository::class), new ChatRunStartBudget($this->budget, $this->rates(), new ChatRunLoopLimits())),
             $loopModels,
             new ToolCallParser(),
-            $this->createStub(UserRepository::class),
-            $projects,
+            new ChatLoopScopes($this->createStub(UserRepository::class), $projects, new IncognitoSessions($this->keys)),
             $this->tools,
             $starter,
             new ChatRunTail($this->store, $this->events, $starter, $cancellations, $this->clock),

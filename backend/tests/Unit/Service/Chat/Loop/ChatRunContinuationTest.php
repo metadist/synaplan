@@ -9,6 +9,7 @@ use App\Entity\Run;
 use App\Repository\ConfigRepository;
 use App\Repository\MessageRepository;
 use App\Repository\RunRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopConfig;
 use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatRunContinuation;
@@ -322,7 +323,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
 
             return new Envelope($message);
         });
-        $records = new ChatRunRecords($runs, $this->clock);
+        $records = new ChatRunRecords($runs, $this->clock, $this->createStub(IncognitoSessions::class));
         $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), $records, $this->events, new ChatLoopConfig($this->createStub(ConfigRepository::class), '1'), $this->clock, $this->keys);
 
         return new ChatRunContinuation($this->store, $records, $starter, $runs, $messages);

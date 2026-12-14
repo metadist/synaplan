@@ -65,7 +65,7 @@ final class ChatRunMediaStartTest extends TestCase
         self::assertStringContainsString('as m1 ("a red fox")', $result->text);
         self::assertStringContainsString('wait_for_media', $result->text);
         self::assertSame([['job' => 'job-1', 'kind' => 'image', 'label' => 'a red fox']], $state->media);
-        self::assertSame(['run' => 'run-1', 'message' => 6], $this->started[0]->options[MediaJob::OPT_CHAT_RUN]);
+        self::assertSame(['run' => 'run-1', 'message' => 6, 'incognito' => false], $this->started[0]->options[MediaJob::OPT_CHAT_RUN]);
         self::assertSame('tools:pic', $this->classified[0]['topic']);
         self::assertSame('a red fox', $this->started[0]->prompt);
     }

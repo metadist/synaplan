@@ -149,12 +149,13 @@ abstract class ChatLoopCase extends TestCase
         return $this->createStub(ApprovalRepository::class);
     }
 
-    protected function open(string $question = 'What changed in the release?'): ChatRunState
+    /** @param string|null $incognito the hash of the incognito session that starts the run; it has no chat */
+    protected function open(string $question = 'What changed in the release?', ?string $incognito = null): ChatRunState
     {
         $state = new ChatRunState(
             RunIds::newId($this->clock),
             self::USER_ID,
-            self::CHAT_ID,
+            null === $incognito ? self::CHAT_ID : 0,
             5,
             'test',
             'test-model',
@@ -167,6 +168,7 @@ abstract class ChatLoopCase extends TestCase
         $state->window = $this->window;
         $state->head = \count($state->messages);
         $state->analyzed = $this->analyzed;
+        $state->incognito = $incognito;
         $this->store->runs()->open($state);
         $this->bus->dispatch($state->runId, ChatRunStep::UNIT, 1, 0);
 

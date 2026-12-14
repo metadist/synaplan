@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Project\ProjectChatScope;
 
 /**
@@ -22,6 +23,7 @@ final readonly class ResolvingChatRunWorld implements ChatRunWorld
         private ChatRepository $chats,
         private ProjectChatScope $projects,
         private ChatLoopConfig $config,
+        private IncognitoSessions $incognito,
     ) {
     }
 
@@ -33,6 +35,13 @@ final readonly class ResolvingChatRunWorld implements ChatRunWorld
         $user = $this->users->find($state->userId);
         if (!$user instanceof User || !$user->isActive()) {
             return ChatRunEnd::AccountGone;
+        }
+        if (null !== $state->incognito) {
+            // An incognito run lives as long as the tab's session: a session
+            // that ran out or was left ends the run at its next unit.
+            return $this->incognito->owns($state->userId, $state->incognito)
+                ? ChatRunScope::incognito($user, $state->incognito, $this->incognito->files($state->incognito))
+                : ChatRunEnd::ChatGone;
         }
         $chat = $this->chats->find($state->chatId);
         if (!$chat instanceof Chat || $chat->getUserId() !== $state->userId) {

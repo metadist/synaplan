@@ -1515,6 +1515,20 @@ the first thing a person notices.
 - **Goal:** §0 #180. An incognito chat shows steps, asks through the card
   and can be stopped and kept going like any other, and still leaves
   nothing behind.
+- **Changed (owner, 2026-12-14, §0 #207, #208):** the bullets below that
+  store the chat in the database and delete it on leaving are replaced.
+  Nothing of an incognito chat reaches MariaDB. The tab keeps the
+  transcript in `sessionStorage`; its runs live only in Redis and belong
+  to the tab's incognito session (a random secret the tab sends as
+  `X-Incognito-Session`, stored as its SHA-256). Every turn and a
+  heartbeat of the open tab renew a 30-minute lifetime of the session, its
+  runs and its files (`expiresAt`); without one Redis drops the runs and
+  the hourly reaper the files. Leaving deletes them at once; a closing tab
+  asks for it after 60 seconds, and a reload of the same tab cancels that.
+  The run API answers for an incognito run only with that session.
+  Turns with files run on the loop too (#208); every file stays ephemeral.
+  The run gets only tools that neither write for the person nor read
+  stored chats.
 - **Reads:** `ChatLoopGate::EXCLUDING_OPTIONS`, how the classic path keeps
   an incognito turn out of the history, memories and files, `ChatRunStore`,
   `ChatRunDelivery`, `StuckChatReaper`, the run API of PJ8.

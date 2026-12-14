@@ -120,7 +120,7 @@ final readonly class ChatRunMail
 
         $attachments = [];
         foreach ($ids as $id) {
-            $file = $this->files->findInChat($userId, (int) $scope->chat->getId(), $scope->project?->groupKey, $id);
+            $file = $scope->file($this->files, $id);
             if (!$file instanceof File) {
                 return ChatToolResult::failed(self::NOT_IN_CHAT);
             }

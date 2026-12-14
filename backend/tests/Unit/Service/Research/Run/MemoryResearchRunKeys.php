@@ -118,6 +118,11 @@ final class MemoryResearchRunKeys implements ResearchRunKeys
         unset($this->strings[$key], $this->lists[$key], $this->sets[$key], $this->counters[$key], $this->zsets[$key]);
     }
 
+    public function dropEvents(string $listKey): void
+    {
+        $this->delete($listKey);
+    }
+
     public function expire(string $key, int $ttlSeconds): void
     {
         $now = $this->nowMs();

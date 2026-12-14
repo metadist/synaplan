@@ -10,7 +10,9 @@ use App\Service\Tool\Execution\ToolChannel;
 use App\Service\Tool\Execution\ToolInvocation;
 use App\Service\Tool\Execution\ToolInvoker;
 use App\Service\Tool\Execution\ToolOutcomeKind;
+use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\PolicyContext;
+use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
 
@@ -22,10 +24,13 @@ use App\Service\Tool\ToolRegistry;
  */
 final readonly class ChatRunSendGate
 {
+    public const ASKS_IN_INCOGNITO = 'This step needs the person\'s approval, and an incognito chat cannot ask for one. Nothing ran; tell the person to turn off incognito for this.';
+
     public function __construct(
         private ToolRegistry $registry,
         private ToolInvoker $invoker,
         private ChatRunApprovals $approvals,
+        private ?ApprovalPolicy $policy = null,
     ) {
     }
 
@@ -66,6 +71,9 @@ final readonly class ChatRunSendGate
      */
     public function decide(ChatRunScope $scope, ChatRunState $state, ToolDescriptor $descriptor, array $shown, bool $approved, string $unavailable, bool $asksEveryTime = false): ?ChatToolResult
     {
+        if ($scope->isIncognito()) {
+            return $this->withoutAsking($scope, $descriptor, $asksEveryTime);
+        }
         $requestedBy = ChatRunApprovals::requestedBy($state->runId);
         $outcome = $this->invoker->invoke($descriptor, new ToolInvocation(
             $descriptor->name,
@@ -83,6 +91,19 @@ final readonly class ChatRunSendGate
         }
 
         return null;
+    }
+
+    /**
+     * An incognito run cannot ask: an approval would keep the call's
+     * arguments. It runs only what the person's policy runs without asking.
+     */
+    private function withoutAsking(ChatRunScope $scope, ToolDescriptor $descriptor, bool $asksEveryTime): ?ChatToolResult
+    {
+        $outcome = $asksEveryTime || null === $this->policy
+            ? PolicyOutcome::Approve
+            : $this->policy->decide($descriptor, (int) $scope->user->getId(), PolicyContext::Interactive, assistantKey: ChatRunApprovals::ASSISTANT_KEY);
+
+        return PolicyOutcome::Auto === $outcome ? null : ChatToolResult::failed(self::ASKS_IN_INCOGNITO);
     }
 
     /** Records how a send ended, for the approval and for the tool log. */

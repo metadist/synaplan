@@ -118,7 +118,7 @@ final readonly class ChatRunDocuments
             'extension' => $format,
             // Always set: without it the store guesses from the chat's text.
             'export' => $wantsPdf ? 'pdf' : 'none',
-        ], $incoming);
+        ], $incoming, null !== $state->incognito);
         if (null === $bundle) {
             return ChatToolResult::failed(self::NOT_STORED);
         }
@@ -150,7 +150,7 @@ final readonly class ChatRunDocuments
             if ('{{IMAGE:file:'.$id.'}}' !== $marker) {
                 return self::PICTURE_BY_ID;
             }
-            $file = $this->files->findInChat((int) $scope->user->getId(), (int) $scope->chat->getId(), $scope->project?->groupKey, (int) $id);
+            $file = $scope->file($this->files, (int) $id);
             if (!$file instanceof File || null === $this->pictures->absolutePath($file)) {
                 return \sprintf(self::NOT_A_PICTURE, (int) $id);
             }

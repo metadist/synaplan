@@ -164,6 +164,6 @@ final readonly class ChatRunPdfs
             return null;
         }
 
-        return $this->files->findInChat((int) $scope->user->getId(), (int) $scope->chat->getId(), $scope->project?->groupKey, (int) $id);
+        return $scope->file($this->files, (int) $id);
     }
 }

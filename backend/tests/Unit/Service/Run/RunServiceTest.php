@@ -49,6 +49,17 @@ final class RunServiceTest extends RunKernelCase
         self::assertNotSame($first->runId, $again->runId);
     }
 
+    public function testAShortLivedStartKeyIsForgottenSooner(): void
+    {
+        $first = $this->service()->start(7, 'click-1', 'step', $this->opener(), 1800);
+        $this->clock->sleep(1800);
+
+        $again = $this->service()->start(7, 'click-1', 'step', $this->opener(), 1800);
+
+        self::assertTrue($again->opened);
+        self::assertNotSame($first->runId, $again->runId);
+    }
+
     public function testAFailedOpenFreesTheKeyForTheRetry(): void
     {
         try {

@@ -118,6 +118,42 @@ final class RunCheckpointStoreTest extends RunKernelCase
         self::assertTrue($this->store->cancelRequested($run->id));
     }
 
+    public function testAForgottenRunIsGoneAndAUnitInFlightCannotBringItBack(): void
+    {
+        $run = $this->openRun();
+        $token = $this->store->claim($run->id, 1, 1000);
+        self::assertNotNull($token);
+        $this->keys->appendEvent($this->keyspace->eventSeq($run->id), $this->keyspace->events($run->id), $this->keyspace->state($run->id), '{"event":"step"}');
+
+        $this->store->forget($run->id);
+
+        self::assertNull($this->store->load($run->id));
+        self::assertSame([], $this->keys->range($this->keyspace->events($run->id), 0, -1));
+        self::assertTrue($this->store->cancelRequested($run->id), 'a unit still in flight sees the stop');
+        self::assertFalse($this->store->checkpoint($run, $token), 'the unit in flight cannot write the run back');
+        self::assertNull($this->store->load($run->id));
+        self::assertSame([], $this->store->activeRuns());
+    }
+
+    public function testKeepAliveRenewsAnEndedRunButNotOneRedisDropped(): void
+    {
+        $run = $this->openRun();
+        $token = $this->store->claim($run->id, 1, 1000);
+        self::assertNotNull($token);
+        $run->status = 'completed';
+        self::assertTrue($this->store->checkpoint($run, $token));
+
+        $this->store->keepAlive($run->id, 600);
+
+        self::assertSame(600_000, $this->keys->ttlMs($this->keyspace->state($run->id)));
+        $this->clock->sleep(601);
+        self::assertNull($this->store->load($run->id));
+
+        $this->store->keepAlive($run->id, 600);
+
+        self::assertNull($this->keys->ttlMs($this->keyspace->state($run->id)), 'a sign of life does not bring a run back');
+    }
+
     public function testAStoredRunUnderAnotherIdIsRefused(): void
     {
         $run = $this->openRun();

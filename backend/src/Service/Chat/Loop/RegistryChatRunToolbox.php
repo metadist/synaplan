@@ -82,11 +82,14 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
             $out[] = self::fn(KnowledgeSearchTool::NAME, self::SOURCES_DESCRIPTION, $declaration['input_schema']);
         }
 
-        return [...$out, ...$this->lookups->declarations($scope), ...$this->actions->declarations($scope), ...$this->account->declarations($scope)];
+        return ChatRunIncognitoTools::filter($scope, [...$out, ...$this->lookups->declarations($scope), ...$this->actions->declarations($scope), ...$this->account->declarations($scope)]);
     }
 
     public function run(ChatRunScope $scope, ChatRunState $state, array $call, ?int $approvalId = null): ChatToolResult
     {
+        if (!ChatRunIncognitoTools::allows($scope, $call['name'])) {
+            return ChatToolResult::failed(self::NOT_AVAILABLE);
+        }
         if (KnowledgeSearchTool::NAME === $call['name']) {
             return $this->sources($scope, $call['args']);
         }
@@ -178,6 +181,9 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         $out = [];
         foreach ($this->registry->forUser($userId) as $descriptor) {
             $wire = self::wire($descriptor->callName());
+            if ($scope->isIncognito() && ToolSource::Builtin !== $descriptor->source) {
+                continue;
+            }
             if (self::allowed($descriptor) && !\in_array($wire, self::RESERVED, true) && !isset($out[$wire])) {
                 $out[$wire] = $descriptor;
             }

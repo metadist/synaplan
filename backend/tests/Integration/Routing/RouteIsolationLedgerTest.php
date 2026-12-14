@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Routing;
 use App\Tests\Controller\AdminRoutesRequireAdminTest;
 use App\Tests\Controller\ChatRunAccessTest;
 use App\Tests\Controller\CrossAccountAccessTest;
+use App\Tests\Controller\IncognitoAccessTest;
 use App\Tests\Controller\InternalVoiceCallbackSignatureTest;
 use App\Tests\Controller\OwnedRecordsAccessTest;
 use App\Tests\Controller\ProjectAccessMatrixTest;
@@ -38,6 +39,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         AdminRoutesRequireAdminTest::class,
         ChatRunAccessTest::class,
         CrossAccountAccessTest::class,
+        IncognitoAccessTest::class,
         InternalVoiceCallbackSignatureTest::class,
         OwnedRecordsAccessTest::class,
         ProjectAccessMatrixTest::class,

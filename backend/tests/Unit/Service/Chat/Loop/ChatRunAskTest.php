@@ -8,6 +8,8 @@ use App\Entity\Run;
 use App\Message\RunChatUnit;
 use App\Repository\ApprovalRepository;
 use App\Repository\RunRepository;
+use App\Service\Chat\Incognito\IncognitoSecret;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopPrompt;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunAsking;
@@ -374,6 +376,30 @@ final class ChatRunAskTest extends ChatLoopCase
         self::assertNull($this->stored($state->runId)->end, 'The run goes on with the card\'s answers.');
     }
 
+    public function testAMessageOfAnIncognitoSessionAnswersItsWaitingRun(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO)));
+        $session = IncognitoSecret::fromHeader(str_repeat('a', 43))?->hash;
+        self::assertNotNull($session);
+        $sessions = $this->sessions();
+        self::assertTrue($sessions->keepAlive(self::USER_ID, $session));
+        $state = $this->open('Find me a hob.', $session);
+        $sessions->addRun($session, $state->runId);
+        $this->drain();
+        $answer = $this->messageAnswer($state->runId, Run::STATUS_WAITING);
+
+        self::assertNull($answer->takeIncognito($session, self::STRANGER_ID), 'Another account owns no part of the session.');
+        self::assertNull($answer->takeIncognito(hash('sha256', 'another tab'), self::USER_ID), 'Another tab of the same person is another session.');
+        self::assertNull($answer->take(0, self::USER_ID), 'A run without a chat is never a chat\'s run.');
+        self::assertNotNull(ChatRunAsking::open($this->stored($state->runId)));
+
+        $asked = $answer->takeIncognito($session, self::USER_ID);
+
+        self::assertSame(['budget', 'width'], array_column($asked ?? [], 'id'));
+        self::assertSame(ChatRunEnd::AnsweredInChat, $this->stored($state->runId)->end);
+        self::assertNull($answer->takeIncognito($session, self::USER_ID), 'A second message finds nothing to close.');
+    }
+
     /** The rows a person's chat holds: the run under test, in the given status, for its starter only. */
     private function messageAnswer(string $runId, string $status): ChatRunMessageAnswer
     {
@@ -388,7 +414,12 @@ final class ChatRunAskTest extends ChatLoopCase
             return [$run];
         });
 
-        return new ChatRunMessageAnswer($rows, $this->store, $this->handler, $this->events);
+        return new ChatRunMessageAnswer($rows, $this->store, $this->handler, $this->events, $this->sessions());
+    }
+
+    private function sessions(): IncognitoSessions
+    {
+        return new IncognitoSessions($this->keys);
     }
 
     private function asking(): ChatRunAsking

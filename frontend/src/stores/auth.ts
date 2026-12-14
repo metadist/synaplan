@@ -348,6 +348,15 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout(silent = false): Promise<void> {
+    // An incognito chat ends with the sign-out: its session is deleted while
+    // the sign-in still lets the tab ask for it.
+    try {
+      const { useIncognitoStore } = await import('./incognito')
+      await useIncognitoStore().endSession()
+    } catch (incognitoErr) {
+      console.warn('Incognito session was not ended during logout', incognitoErr)
+    }
+
     // Before anything is cleared: from here until the browser leaves this page
     // an unauthenticated state is the expected state, and nothing may navigate
     // on its own or keep talking to protected endpoints. See sessionTeardown.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Repository\FileRepository;
+use App\Service\Document\Persist\DocumentRevisionService;
 use App\Service\File\FileStorageService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -43,6 +44,7 @@ final class ReapEphemeralFilesCommand extends Command
         private readonly FileStorageService $fileStorageService,
         private readonly LockFactory $lockFactory,
         private readonly LoggerInterface $logger,
+        private readonly ?DocumentRevisionService $revisions = null,
     ) {
         parent::__construct();
     }
@@ -78,6 +80,8 @@ final class ReapEphemeralFilesCommand extends Command
 
             foreach ($expired as $file) {
                 try {
+                    // An edited incognito document keeps its versions apart from the file: they go with it.
+                    $this->revisions?->deleteForFile($file);
                     if ('' !== $file->getFilePath()) {
                         $this->fileStorageService->deleteFile($file->getFilePath());
                     }

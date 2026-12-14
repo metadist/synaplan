@@ -45,7 +45,9 @@ final readonly class ChatRunDelivery
 
     public function deliver(ChatRunState $state): bool
     {
-        if (!$state->isTerminal()) {
+        // An incognito run has no chat to post into: its tab reads the answer
+        // from the run, and nothing is remembered or summarized.
+        if (!$state->isTerminal() || null !== $state->incognito) {
             return false;
         }
 
