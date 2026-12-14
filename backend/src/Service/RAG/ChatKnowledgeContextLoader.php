@@ -34,6 +34,7 @@ final readonly class ChatKnowledgeContextLoader
         private ?LibraryFileMentions $libraryMentions = null,
         private ?ProjectWholeFiles $wholeFiles = null,
         private ?ProjectTableCounts $tableCounts = null,
+        private ?RagScopeResolver $scopeResolver = null,
     ) {
     }
 
@@ -93,7 +94,7 @@ final readonly class ChatKnowledgeContextLoader
             );
         }
         if ($profile->includeUserFiles) {
-            $scopes[] = new RagScope($viewerId, null);
+            $scopes[] = $this->scopeResolver?->ownLibrary($viewerId) ?? new RagScope($viewerId, null);
         }
 
         return $scopes;
