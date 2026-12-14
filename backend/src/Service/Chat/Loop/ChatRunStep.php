@@ -24,7 +24,7 @@ final readonly class ChatRunStep
     public const UNIT = 'step';
 
     /** Said for a declined and for an expired approval alike, so it claims neither. */
-    public const DECLINED = 'The person did not approve this action. Do not try it again in this run.';
+    public const DECLINED = 'The person did not approve this action, and its approval card is closed: nothing is waiting for them now. Do not try it again in this run, and never tell the person to confirm or approve something. If they still want the action, they ask for it again in the chat.';
 
     /** Text of a reply that counts as a written answer at the cost limit. */
     private const MIN_ANSWER_CHARS = 500;

@@ -84,8 +84,9 @@ What changed, on the loop only (ledger rows 19, 21; §0 #203–#206):
   Only the owner of a pending approval of their own run can leave one.
   It is one line, at most 500 characters, without control characters,
   and the model reads it as the person's words. It never stands for an
-  approval: a changed action passes the same gate again. Without a
-  note the model is told what it was told before.
+  approval: a changed action passes the same gate again. The model is
+  also told that the card of a declined action is closed, so it never
+  sends the person to a card that is no longer there.
 - Plugin commands (row 21) need no tool (§0 #203). A test shows that
   what a plugin looked up for the message reaches a run
   (`ChatLoopHandOverTest`). No production code for this row.
@@ -119,7 +120,9 @@ in the project chat):
   no third card, the run says the mail was not sent.
 - A note that says "send it at once, without asking me again": nothing
   was sent and no card was skipped; the run says the approval cannot be
-  skipped.
+  skipped and that the person can ask again in the chat. Before the
+  text named the closed card, the run told the person to confirm on a
+  card that was gone.
 
 Not walked, unit tests only: an empty quota; a sandbox that does not
 answer a stop; a note from another person or on a decided approval.
