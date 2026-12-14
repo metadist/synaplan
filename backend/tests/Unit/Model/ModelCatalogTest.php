@@ -754,6 +754,37 @@ class ModelCatalogTest extends TestCase
     }
 
     /**
+     * GPT-6.3 Astra: $8/$40 per 1M, cached input $0.40/1M, >272k tier
+     * (16 / 60, cache 0.80). The API rejects reasoning effort `none`.
+     */
+    public function testGpt63AstraModelsAreAvailableWithExpectedApiIds(): void
+    {
+        $astra = ModelCatalog::find('openai:gpt-6.3-astra');
+
+        $this->assertCount(2, $astra, 'Expected gpt-6.3-astra chat + vision variants');
+        $this->assertSame(['chat', 'pic2text'], array_column($astra, 'tag'));
+        $this->assertNotNull(ModelCatalog::findBidByKey('openai:gpt-6.3-astra:chat'));
+        $this->assertNotNull(ModelCatalog::findBidByKey('openai:gpt-6.3-astra:pic2text'));
+
+        foreach ($astra as $variant) {
+            $this->assertSame('OpenAI', $variant['service']);
+            $this->assertSame('gpt-6.3-astra', $variant['providerId']);
+            $this->assertSame('gpt-6.3-astra', $variant['json']['params']['model'] ?? null);
+            $this->assertEqualsWithDelta(8.0, (float) $variant['priceIn'], 1e-9);
+            $this->assertEqualsWithDelta(40.0, (float) $variant['priceOut'], 1e-9);
+            $this->assertEqualsWithDelta(0.40, (float) ($variant['json']['cache_read_price_per_1M'] ?? 0.0), 1e-9);
+            $this->assertSame('responses', $variant['json']['meta']['api'] ?? null);
+        }
+
+        $tier = ModelCatalog::contextPricing('gpt-6.3-astra');
+        $this->assertNotNull($tier);
+        $this->assertSame(272000, $tier['threshold_tokens']);
+        $this->assertEqualsWithDelta(16.0, $tier['price_in_above'], 1e-9);
+        $this->assertEqualsWithDelta(60.0, $tier['price_out_above'], 1e-9);
+        $this->assertEqualsWithDelta(0.80, $tier['cache_price_in_above'] ?? 0.0, 1e-9);
+    }
+
+    /**
      * GPT-6.2 Astra: $8/$40 per 1M, cached input $0.40/1M, >272k tier
      * (16 / 60, cache 0.80). The API rejects reasoning effort `none`.
      */
@@ -866,6 +897,7 @@ class ModelCatalogTest extends TestCase
             'gpt-6-sol' => ['openai:gpt-6-sol', 0.20],
             'gpt-6.1-sol' => ['openai:gpt-6.1-sol', 0.10],
             'gpt-6.1-terra' => ['openai:gpt-6.1-terra', 0.05],
+            'gpt-6.3-astra' => ['openai:gpt-6.3-astra', 0.40],
             'gpt-6.2-astra' => ['openai:gpt-6.2-astra', 0.40],
             'gpt-6.2-sol' => ['openai:gpt-6.2-sol', 0.10],
             'gpt-6-luna' => ['openai:gpt-6-luna', 0.01],
@@ -963,7 +995,7 @@ class ModelCatalogTest extends TestCase
      */
     public function testCacheWriteMultiplierIsAuthoredOnlyForChargingFamilies(): void
     {
-        $charging = ['gpt-6-astra', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna'];
+        $charging = ['gpt-6-astra', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna'];
 
         foreach (ModelCatalog::all() as $row) {
             $authored = $row['json']['cache_write_multiplier'] ?? null;
