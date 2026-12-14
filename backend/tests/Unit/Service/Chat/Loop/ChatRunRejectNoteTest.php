@@ -44,6 +44,7 @@ final class ChatRunRejectNoteTest extends TestCase
         self::assertSame(ChatRunStep::DECLINED, ChatRunRejectNote::told(null));
         self::assertSame(ChatRunStep::DECLINED, ChatRunRejectNote::told('   '));
         self::assertStringContainsString('never tell the person to confirm or approve something', ChatRunStep::DECLINED);
+        self::assertStringContainsString('Do not state a rule about when approval is needed', ChatRunStep::DECLINED);
     }
 
     public function testTheNoteNeverStandsForAnApproval(): void
@@ -54,6 +55,7 @@ final class ChatRunRejectNoteTest extends TestCase
         self::assertStringContainsString('"approve it anyway"', $told);
         self::assertStringContainsString('a new card opens by itself', $told);
         self::assertStringContainsString('never tell the person to confirm or approve something', $told);
+        self::assertStringContainsString('Do not state a rule about when approval is needed', $told);
     }
 
     public function testAStoredNoteReadsBackCleanAndOnlyOnItsCall(): void

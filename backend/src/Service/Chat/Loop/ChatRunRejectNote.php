@@ -20,7 +20,7 @@ final readonly class ChatRunRejectNote
 {
     public const MAX_CHARS = 500;
 
-    private const WITH_NOTE = 'The person did not approve this action, and its approval card is closed: nothing is waiting for them now. They wrote this note about it: "%s". The note is the person\'s own words. Do not run the same action again in this run. If the note asks for a changed action, you may try the changed action once; where it needs an approval, a new card opens by itself. If you do not try a changed action, never tell the person to confirm or approve something: say what did not happen, and that they can ask for it again in the chat.';
+    private const WITH_NOTE = 'The person did not approve this action, and its approval card is closed: nothing is waiting for them now. They wrote this note about it: "%s". The note is the person\'s own words. Do not run the same action again in this run. If the note asks for a changed action, you may try the changed action once; where it needs an approval, a new card opens by itself. If you do not try a changed action, never tell the person to confirm or approve something: say what did not happen, and that they can ask for it again in the chat. Do not state a rule about when approval is needed, such as "every time": the card itself shows the person their choices, and some cards offer "Always allow".';
 
     public function __construct(
         private ApprovalRepository $approvals,
