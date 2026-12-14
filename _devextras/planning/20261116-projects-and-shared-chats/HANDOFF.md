@@ -70,12 +70,14 @@ this file where they differ.
 
 Every walk is in `STATUS.md` under the part's heading ("PJ86 part 3"
 to "PJ86 part 5b"). The ledger of the classic path is in `STATUS.md`,
-"2026-12-11 — PJ86: the ledger of the classic path": **row 22 is the
-only open row.**
+"2026-12-11 — PJ86: the ledger of the classic path". Row 22 is closed
+by **PJ86 part 6** (§0 #200, `STATUS.md`, "PJ86 part 6"): a run that
+completes learns memories through the same job as the classic chat; the
+model gets no memory tool. Every row of the ledger is closed.
 
 **Next, in this order**
 
-part 6 → PJ83 → PJ84 → PJ78 → PJ80 → PJ10 → PJ79 → PJ85, then PJ53.
+PJ83 → PJ84 → PJ78 → PJ80 → PJ10 → PJ79 → PJ85, then PJ53.
 One pull request per part unless the owner says to put it into an open
 one. Briefs: `04_sprints.md`.
 
@@ -257,12 +259,12 @@ owner says to put it into an open one.
 3. **Part 5** is two pull requests (§0 #199). **5a** (rows 13, 15, 20)
    is merged (#3719): `search_mail`,
    `fetch_from_folder`, `add_to_knowledge`. Row 24 is closed (§0
-   #198). Open: the owner's answer to §0 #200 (no memory tool in a
-   run). **5b** (rows 19, 21) is in review (`STATUS.md`, "PJ86 part 5b"):
+   #198). §0 #200 is decided: no memory tool in a run. **5b** (rows 19, 21) is in review (`STATUS.md`, "PJ86 part 5b"):
    `run_code` with the operator's approval policy and no website (§0
    #204, #205); plugin commands need no tool (§0 #203).
-4. **Part 6** (row 22): memories after a run. First a test that shows
-   whether `pendingMemory->afterTurn` is skipped when a run starts.
+4. **Part 6** (row 22): memories after a run, in review. The same pull
+   request posts a run's answer before its row says it ended, so "Keep
+   going" no longer shows an empty answer until a reload.
 5. **PJ83** incognito on the loop, **PJ84** guests, **PJ78** server
    counts in `read_document`, **PJ80** no own cost limit, **PJ10**,
    **PJ79** the loop for everyone and the classic path removed,

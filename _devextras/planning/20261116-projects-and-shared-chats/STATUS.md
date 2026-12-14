@@ -386,7 +386,7 @@ loop run the model has no tool for it. PJ79 waits until every row is
 | 19 | Run code, work on files with code | yes, `run_code` (part 5b): Python or Node on copies of this chat's files, never a website (§0 #205); the operator's file-work policy decides the approval (§0 #204) | `CodeRunRunner::executeDirect` | writes, spends |
 | 20 | `memory_add`, `file_ingest` | `file_ingest`: yes, `add_to_knowledge` (part 5a), under the tool's approval rule; the server picks the project's group. `memory_add`: deliberately not (§0 #200, open): memories stay with the step after the answer, row 22 | `ToolInvoker`, executors exist | writes |
 | 21 | Plugin commands | closed, no tool (§0 #203): the browser sends a slash command straight to the plugin, with or without the loop; what a plugin looked up for the message is in the turn context a run starts from | `ChatSystemPromptBuilder::pluginContext`, `TurnContextBlock` | per command |
-| 22 | Memories learned after the turn | to verify: `ChatHandler` returns before `pendingMemory->afterTurn` when a run starts, and `Service/Chat/Loop` names no memory | the same job after the run | writes |
+| 22 | Memories learned after the turn | yes (part 6, §0 #200): a run that completes queues the same memory job as the classic chat, for the message that started it; no tool for the model | `ChatRunMemory` over `PendingMemoryExtraction`, called once from `ChatRunDelivery` | writes |
 | 23 | The model knows what is connected (folders, calendars, mail) | yes: each sending tool names its destinations (folders, calendars, the mailbox, linked clouds with their kind) | `PlannerChannelCatalog` | no |
 | 24 | Research run from chat | deliberately not (§0 #198): the run searches the web itself | `ResearchRunService` | spends; §0 #25 keeps the engine off the web chat |
 
@@ -3395,3 +3395,46 @@ pictures and did not look, which lost the colours.
 Seen, not changed: the vision model wrote that both pictures of the
 order test show the invoice; one English question was answered in
 German.
+
+## 2026-12-14 — PJ86 part 6: a run learns memories
+
+Ledger row 22 is closed (§0 #200). Before this part a run ended in
+`ChatHandler` before the memory step, while the prompt still told the
+model that memories change after the turn: the model said it had
+remembered something and nothing was saved.
+
+- `ChatHandler` asks `PendingMemoryExtraction::queues()` with the rules
+  the turn would have used and hands the answer to the run
+  (`ChatRunPrompt::remembers`, kept in the run's checkpoint).
+- `ChatRunDelivery` posts the answer once and then calls
+  `ChatRunMemory::afterAnswer()`. Only a run with status `completed`
+  queues the job. The job reads the message that started the run and
+  the person's earlier messages in the chat, never the model's or a
+  tool's text.
+- `ChatRunContinuation::carry()` hands the decision to a run that
+  continues a stopped or failed one, so the message is learned from once.
+- `ProjectMemoryReadersTest` lists `ChatRunMemory` as a class that asks
+  the project wall.
+
+Walk on the worktree stack (loop on for admins, admin account):
+
+| Case | Result |
+| --- | --- |
+| Run with a web search, two facts about the person | completed; two memories saved, notice on the message, both on the Memories page |
+| Run stopped by the person | stopped; no memory job |
+| The stopped run continued with "Keep going" | completed; the job ran once for the first message (nothing new to save) |
+| Run that waits for a public link approval | no job while it waits; after Approve it completed, "Memories updated" showed, one memory saved |
+| Run in a project chat | completed; no job, nothing saved |
+| Memories off in the profile | completed; no job |
+| Loop off, classic chat | memory saved as before |
+| Memories page after the walk | every fact once, nothing from the project chat |
+
+Found in the walk and fixed in the same pull request: right after "Keep
+going" (no stream open) the continued answer sometimes showed as an empty
+bubble until the page was reloaded. `ChatRunUnitHandler::settle()` wrote
+the `BRUNS` row as ended before it posted the answer; the page saw the end,
+read the chat again and found no text yet. The answer is now posted first,
+then the row follows; a post that fails still lets the row say the run
+ended (`ChatRunSettleTest`). Walked again: stop, reload, "Keep going" shows
+the answer at once; a plain run still streams.
+

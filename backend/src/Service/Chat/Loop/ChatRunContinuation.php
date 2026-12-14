@@ -103,9 +103,15 @@ final readonly class ChatRunContinuation
         return $start->runId;
     }
 
-    /** What the new run takes over besides the transcript: the notes, the plan, the opened tools, and what the person already reads. */
+    /**
+     * What the new run takes over besides the transcript: the notes, the plan,
+     * the opened tools, and what the person already reads. The memory step
+     * goes over only when the old run did not complete, so the person's
+     * message is learned from once.
+     */
     public static function carry(ChatRunState $state, ChatRunState $old): void
     {
+        $state->remembers = $old->remembers && ChatRunStatus::Completed !== $old->status;
         $state->head = min($old->head, \count($state->messages));
         $state->notes = $old->notes;
         $state->plan = $old->plan;

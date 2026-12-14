@@ -86,6 +86,7 @@ final readonly class ChatRunStarter
                 $this->clock->now()->getTimestamp(),
             );
             $state->replyMessageId = $request->replyMessageId;
+            $state->remembers = $request->prompt->remembers;
             $state->rates = $request->prompt->rates;
             $state->window = $request->prompt->window;
             $state->head = \count($request->prompt->messages);

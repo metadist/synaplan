@@ -46,6 +46,7 @@ use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -279,6 +280,23 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertNotContains(ChatRunEvents::TEXT, array_map(static fn (array $s): string => (string) $s['metadata']['event'], $this->statuses), 'text goes to the answer, not to the statuses');
         self::assertContains(ChatRunEvents::ENDED, $this->eventNames($runId));
         self::assertSame($runId, $this->row?->getUuid());
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testTheRunKeepsTheTurnsMemoryDecisionThroughAWait(bool $remembers): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('', 'custom:order', ['item' => 'hob']), $this->stream(...), $this->progress(...), $remembers);
+
+        $state = $this->stored((string) $meta[ChatRunDelivery::META]);
+        self::assertSame(ChatRunStatus::Waiting, $state->status);
+        self::assertSame($remembers, $state->remembers, 'the memory step runs once the run has answered, as the turn decided');
     }
 
     public function testAWriteInTheFirstAnswerWaitsForItsOwnerAndTheStreamStops(): void

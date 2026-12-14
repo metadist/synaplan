@@ -217,7 +217,10 @@ final readonly class ChatHandler implements MessageHandlerInterface
             // provider: a later turn continuing it would fail on the open calls.
             $metadata['response_id'] = null;
 
-            return ['metadata' => $metadata + $turn->contextMetadata($prompt->docs) + $this->loop->handOver($loop, $turn, $model, $reply, $streamCallback, $progressCallback)];
+            // The run runs the memory step once it has answered, under the rules this turn would have used.
+            $remembers = $this->pendingMemory->queues($message, $turn->personal->memories, $options);
+
+            return ['metadata' => $metadata + $turn->contextMetadata($prompt->docs) + $this->loop->handOver($loop, $turn, $model, $reply, $streamCallback, $progressCallback, $remembers)];
         }
 
         // Checked before the answer is: a hand-off turn legitimately streams

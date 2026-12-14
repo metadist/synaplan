@@ -117,9 +117,11 @@ final readonly class ChatLoopTurn
     /**
      * Hands a first answer with tool calls to a new run and follows it.
      *
+     * @param bool $remembers whether the turn's answer would queue the memory step; the run runs it once it has answered
+     *
      * @return array<string, mixed> the metadata that marks the turn as handed over
      */
-    public function handOver(ChatLoopCall $call, ChatTurn $turn, ChatModelChoice $model, ChatReply $reply, callable $streamCallback, ?callable $progressCallback): array
+    public function handOver(ChatLoopCall $call, ChatTurn $turn, ChatModelChoice $model, ChatReply $reply, callable $streamCallback, ?callable $progressCallback, bool $remembers = false): array
     {
         $message = $turn->message;
         $preamble = \is_string($reply->content) ? $reply->content : '';
@@ -130,7 +132,7 @@ final readonly class ChatLoopTurn
                 (int) $call->scope->user->getId(),
                 (int) $call->scope->chat->getId(),
                 $message->getId(),
-                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens()),
+                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers),
                 mb_substr($message->getText(), 0, 500),
                 'chat-turn-'.$message->getId(),
                 new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null)),

@@ -90,6 +90,20 @@ final class ChatRunContinuationTest extends ChatLoopCase
         self::assertContains('web_search', array_column($last, 'name'));
     }
 
+    public function testTheMemoryStepGoesOverOnlyFromARunThatDidNotComplete(): void
+    {
+        foreach ([[true, ChatRunEnd::StoppedByUser, true], [true, ChatRunEnd::ModelFailed, true], [true, ChatRunEnd::NoProgress, false], [false, ChatRunEnd::StoppedByUser, false]] as [$remembered, $end, $expected]) {
+            $old = new ChatRunState(RunIds::newId($this->clock), self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [], 1);
+            $old->remembers = $remembered;
+            $old->finish($end);
+            $new = new ChatRunState(RunIds::newId($this->clock), self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [], 1);
+
+            ChatRunContinuation::carry($new, $old);
+
+            self::assertSame($expected, $new->remembers, $end->value.': a completed run already learned from the message, so it is learned from once');
+        }
+    }
+
     public function testAnotherAccountFindsNoRunAndStartsNothing(): void
     {
         $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
