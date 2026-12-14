@@ -1243,27 +1243,17 @@
   color: var(--txt-secondary) !important;
 }
 
-/* The dimming sits on the button's children, not the button: a count badge
-   (brand fill) inside the button keeps full strength and stays at AA. The
-   button itself resets the 0.88 that `.dark .icon-ghost` gives it elsewhere. */
+/* Dimmed through the ink's alpha, not `opacity`: opacity fades the whole
+   button, and a count badge inside it then drops below AA (4.24:1). The
+   button resets the 0.88 that `.dark .icon-ghost` gives it elsewhere. */
 .design-v2.dark [data-testid='comp-chat-input-shell'] .icon-ghost {
-  color: #c8c8cc;
+  color: rgba(200, 200, 204, 0.74);
   opacity: 1;
-}
-.design-v2.dark
-  [data-testid='comp-chat-input-shell']
-  .icon-ghost
-  > :not([class~='bg-[var(--brand)]']) {
-  opacity: 0.74;
 }
 .design-v2.dark [data-testid='comp-chat-input-shell'] .icon-ghost:hover,
 .design-v2.dark [data-testid='comp-chat-input-shell'] .icon-ghost:focus-visible {
   color: var(--brand-light);
   background: rgba(107, 143, 214, 0.1);
-}
-.design-v2.dark [data-testid='comp-chat-input-shell'] .icon-ghost:hover > *,
-.design-v2.dark [data-testid='comp-chat-input-shell'] .icon-ghost:focus-visible > * {
-  opacity: 1;
 }
 .design-v2.dark [data-testid='comp-chat-input-shell'] .surface-chip {
   background: rgba(255, 255, 255, 0.09) !important;
