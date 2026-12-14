@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { ApiError, httpClient } from '@/services/api/httpClient'
+import { useAuthStore } from '@/stores/auth'
 import {
   leaveIncognitoSession,
   leaveIncognitoSessionLater,
@@ -16,6 +17,8 @@ const STORAGE_KEY = 'synaplan.incognito'
 /** What a reload brings back: the session, its settings, files and transcript. */
 export interface IncognitoSaved {
   secret: string
+  /** The account that opened the session, or null when it was not known: the chat comes back to no one else. */
+  owner: number | null
   useSavedContext: boolean
   files: number[]
   /** The transcript as the chat view wrote it, opaque to this store. */
@@ -46,14 +49,28 @@ function storage(): Storage | null {
   }
 }
 
+/** The signed-in account, when this tab knows it. */
+function currentAccount(): number | null {
+  const id = useAuthStore().user?.id
+  return typeof id === 'number' && id > 0 ? id : null
+}
+
 function readSaved(): IncognitoSaved | null {
   try {
     const raw = storage()?.getItem(STORAGE_KEY)
     if (!raw) return null
     const saved = JSON.parse(raw) as Partial<IncognitoSaved>
     if (typeof saved.secret !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(saved.secret)) return null
+    const owner = typeof saved.owner === 'number' ? saved.owner : null
+    const account = currentAccount()
+    // Another account signed in on this tab: the chat is not theirs to see.
+    if (owner !== null && account !== null && owner !== account) {
+      forgetSaved()
+      return null
+    }
     return {
       secret: saved.secret,
+      owner: owner ?? account,
       useSavedContext: saved.useSavedContext !== false,
       files: Array.isArray(saved.files) ? saved.files.filter((id) => Number.isInteger(id)) : [],
       transcript: saved.transcript ?? null,
@@ -123,7 +140,7 @@ function createTabLife(tab: {
     const secret = tab.secret()
     if (secret === null) return
     tab.save()
-    leaveIncognitoSessionLater(secret)
+    leaveIncognitoSessionLater(secret, tab.files())
   }
   const onVisible = (): void => {
     if (document.visibilityState === 'visible') touch()
@@ -154,18 +171,21 @@ function createTabSession() {
   const ephemeralFileIds = ref<number[]>([])
   /** Saved memories and knowledge stay available unless the person turns them off before the first message. */
   const useSavedContext = ref(true)
+  let owner: number | null = null
   let kept: Pick<IncognitoSaved, 'transcript' | 'runs'> = { transcript: null, runs: {} }
 
   function save(): void {
     if (!active.value || secret.value === null) return
     const files = ephemeralFileIds.value
-    writeSaved({ secret: secret.value, useSavedContext: useSavedContext.value, files, ...kept })
+    const settings = { owner, useSavedContext: useSavedContext.value, files }
+    writeSaved({ secret: secret.value, ...settings, ...kept })
   }
 
   function open(next: IncognitoSaved): void {
     active.value = true
     sessionId.value += 1
     secret.value = next.secret
+    owner = next.owner
     useSavedContext.value = next.useSavedContext
     ephemeralFileIds.value = next.files
     kept = { transcript: next.transcript, runs: next.runs }
@@ -175,6 +195,7 @@ function createTabSession() {
   function close(): void {
     active.value = false
     secret.value = null
+    owner = null
     ephemeralFileIds.value = []
     kept = { transcript: null, runs: {} }
     forgetSaved()
@@ -223,7 +244,14 @@ export const useIncognitoStore = defineStore('incognito', () => {
   function startSession(): void {
     if (active.value) return
     const fresh = newSecret()
-    tab.open({ secret: fresh, useSavedContext: true, files: [], transcript: null, runs: {} })
+    tab.open({
+      secret: fresh,
+      owner: currentAccount(),
+      useSavedContext: true,
+      files: [],
+      transcript: null,
+      runs: {},
+    })
     life.listen()
     // The first message opens the session too.
     touchSession(fresh, [])

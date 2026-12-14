@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useIncognitoStore } from '@/stores/incognito'
+import { useAuthStore } from '@/stores/auth'
 import { ApiError, httpClient } from '@/services/api/httpClient'
 import {
   leaveIncognitoSession,
@@ -145,7 +146,8 @@ describe('Incognito Store', () => {
 
     window.dispatchEvent(new Event('pagehide'))
 
-    expect(leaveIncognitoSessionLater).toHaveBeenCalledWith(store.secret)
+    // The files go along: one made since the last sign of life is not yet in the session.
+    expect(leaveIncognitoSessionLater).toHaveBeenCalledWith(store.secret, [7])
     expect(httpClient).not.toHaveBeenCalled()
     expect(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}').files).toEqual([7])
   })
@@ -211,6 +213,28 @@ describe('Incognito Store', () => {
     expect(store.active).toBe(false)
     expect(store.secret).toBeNull()
     expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull()
+  })
+
+  it('a chat another account left in this tab does not come back', async () => {
+    sessionStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ secret: 'c'.repeat(43), owner: 7, files: [], transcript: [{ id: 'm1' }] })
+    )
+    useAuthStore().user = { id: 8 } as ReturnType<typeof useAuthStore>['user']
+    const store = useIncognitoStore()
+    activeStore = store
+
+    expect(await store.resume()).toBeNull()
+    expect(resumeIncognitoSession).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull()
+  })
+
+  it('a saved chat names the account that opened it', () => {
+    useAuthStore().user = { id: 8 } as ReturnType<typeof useAuthStore>['user']
+    const store = started()
+    store.registerFile(1)
+
+    expect(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}').owner).toBe(8)
   })
 
   it('ignores a stored copy whose secret is not one this store makes', async () => {

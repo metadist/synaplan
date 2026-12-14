@@ -42,6 +42,23 @@ describe('member error handler', () => {
     expect(turn.history.finishStreamingMessage).toHaveBeenCalledWith('assistant-1')
   })
 
+  it('keeps what an incognito answer already wrote when its stream is cut and no run goes on', async () => {
+    runs.findLostIncognitoRun.mockResolvedValue(false)
+    const turn = fakeMemberTurn(
+      assistantMessage({ parts: [{ type: 'text', content: 'Half an answer' }] }),
+      { incognito: true, chatId: undefined }
+    )
+
+    memberErrorHandler({ status: 'error', error: 'Connection interrupted' }, turn)
+    await vi.waitFor(
+      () => expect(turn.history.finishStreamingMessage).toHaveBeenCalledWith('assistant-1'),
+      { timeout: 4000 }
+    )
+
+    expect(turn.message()?.errorReason).toBeUndefined()
+    expect(turn.history.recoverInterruptedTurn).not.toHaveBeenCalled()
+  })
+
   it('finishes a dropped connection without an error and recovers the stored turn', () => {
     const turn = fakeMemberTurn(
       assistantMessage({ parts: [{ type: 'text', content: 'Already answered' }] })

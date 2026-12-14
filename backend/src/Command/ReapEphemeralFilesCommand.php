@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Repository\FileRepository;
-use App\Service\Document\Persist\DocumentRevisionService;
-use App\Service\File\FileStorageService;
+use App\Service\File\FileGroupDeletionService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -18,7 +17,8 @@ use Symfony\Component\Lock\LockFactory;
 
 /**
  * Deletes ephemeral files (created during incognito chat sessions) that
- * outlived their session — DB row AND on-disk bytes.
+ * outlived their session: the stored bytes, the versions of an edited
+ * document, the index entries and the DB row.
  *
  * The frontend already deletes ephemeral files when an incognito session
  * ends; this command is the safety net for sessions that could not clean up
@@ -41,10 +41,9 @@ final class ReapEphemeralFilesCommand extends Command
 
     public function __construct(
         private readonly FileRepository $fileRepository,
-        private readonly FileStorageService $fileStorageService,
+        private readonly FileGroupDeletionService $deleter,
         private readonly LockFactory $lockFactory,
         private readonly LoggerInterface $logger,
-        private readonly ?DocumentRevisionService $revisions = null,
     ) {
         parent::__construct();
     }
@@ -80,12 +79,8 @@ final class ReapEphemeralFilesCommand extends Command
 
             foreach ($expired as $file) {
                 try {
-                    // An edited incognito document keeps its versions apart from the file: they go with it.
-                    $this->revisions?->deleteForFile($file);
-                    if ('' !== $file->getFilePath()) {
-                        $this->fileStorageService->deleteFile($file->getFilePath());
-                    }
-                    $this->fileRepository->delete($file);
+                    // The same delete a leaving session runs: versions, index entries, bytes, row.
+                    $this->deleter->deleteFile($file->getUserId(), $file);
                     ++$reaped;
                 } catch (\Throwable $e) {
                     // One broken row must not stop the sweep — log and continue.

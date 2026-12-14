@@ -101,7 +101,7 @@ final readonly class ChatRunPdfs
             return ChatToolResult::failed(self::NO_ENGINE);
         }
         $path = $this->export->exportToPdf($source);
-        $pdf = null === $path ? null : $this->store->storePdfFor($source, $path, $source->getFileText());
+        $pdf = null === $path ? null : $this->store->storePdfFor($source, $path, $source->getFileText(), null !== $state->incognito);
         if (null === $pdf) {
             return ChatToolResult::failed(self::NOT_CONVERTED);
         }

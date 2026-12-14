@@ -54,10 +54,7 @@ final readonly class IncognitoSessionKeeper
         if (!$this->sessions->keepAlive($userId, $session)) {
             return false;
         }
-        // A turn that did not run on the loop made its files without the session: the tab names them.
-        foreach ($this->owned($userId, array_values(array_diff($claimed, $this->sessions->files($session)))) as $file) {
-            $this->sessions->addFile($session, (int) $file->getId());
-        }
+        $this->claim($userId, $session, $claimed);
         foreach ($this->sessions->runs($session) as $runId) {
             $this->store->runs()->keepAlive($runId, IncognitoSessions::LIFETIME_SECONDS);
         }
@@ -87,12 +84,15 @@ final readonly class IncognitoSessionKeeper
     /**
      * The tab leaves: now (another chat, incognito off, sign-out) or, for a
      * closing tab, after a short delay a reload calls back.
+     *
+     * @param list<int> $claimed files the tab made since its last sign of life; they go with the session
      */
-    public function leave(int $userId, string $session, bool $now): void
+    public function leave(int $userId, string $session, bool $now, array $claimed = []): void
     {
         if (!$this->sessions->owns($userId, $session)) {
             return;
         }
+        $this->claim($userId, $session, $claimed);
         if ($now) {
             $this->forget($userId, $session);
 
@@ -135,6 +135,19 @@ final readonly class IncognitoSessionKeeper
             }
         }
         $this->sessions->drop($session);
+    }
+
+    /**
+     * A turn that did not run on the loop made its files without the session:
+     * the tab names them. Only the caller's own short-lived files join.
+     *
+     * @param list<int> $claimed
+     */
+    private function claim(int $userId, string $session, array $claimed): void
+    {
+        foreach ($this->owned($userId, array_values(array_diff($claimed, $this->sessions->files($session)))) as $file) {
+            $this->sessions->addFile($session, (int) $file->getId());
+        }
     }
 
     /** @return list<int> the files the run made or showed */

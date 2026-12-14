@@ -7,10 +7,14 @@ namespace App\Tests\Command;
 use App\Command\ReapEphemeralFilesCommand;
 use App\Entity\File;
 use App\Repository\FileRepository;
+use App\Service\Document\Persist\DocumentRevisionService;
+use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileStorageService;
 use App\Service\File\HeicConverter;
 use App\Service\File\ThumbnailService;
 use App\Service\File\UserUploadPathBuilder;
+use App\Service\Iam\KnowledgeFolderShareCleanup;
+use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -23,13 +27,14 @@ use Symfony\Component\Lock\Store\InMemoryStore;
 /**
  * The reaper is the safety net for incognito sessions that could not clean
  * up their ephemeral files themselves (tab crash, network loss): it must
- * remove both the on-disk bytes and the DB row, and one broken entry must
- * not abort the sweep.
+ * remove the on-disk bytes, the index entries and the DB row, and one
+ * broken entry must not abort the sweep.
  */
 final class ReapEphemeralFilesCommandTest extends TestCase
 {
     private string $uploadDir;
     private FileRepository&MockObject $fileRepository;
+    private FileStorageService $storage;
     private CommandTester $commandTester;
 
     protected function setUp(): void
@@ -41,7 +46,7 @@ final class ReapEphemeralFilesCommandTest extends TestCase
 
         // FileStorageService is final readonly — use the real service over a
         // throwaway temp dir instead of a mock.
-        $storage = new FileStorageService(
+        $this->storage = new FileStorageService(
             $this->uploadDir,
             new NullLogger(),
             new UserUploadPathBuilder(),
@@ -49,9 +54,23 @@ final class ReapEphemeralFilesCommandTest extends TestCase
             new HeicConverter(new NullLogger()),
         );
 
+        $this->commandTester = $this->tester(
+            $this->createStub(VectorStorageFacade::class),
+            $this->createStub(DocumentRevisionService::class),
+        );
+    }
+
+    private function tester(VectorStorageFacade $vectors, DocumentRevisionService $revisions): CommandTester
+    {
         $command = new ReapEphemeralFilesCommand(
             $this->fileRepository,
-            $storage,
+            new FileGroupDeletionService(
+                $this->fileRepository,
+                $this->storage,
+                $revisions,
+                $vectors,
+                $this->createStub(KnowledgeFolderShareCleanup::class),
+            ),
             new LockFactory(new InMemoryStore()),
             new NullLogger(),
         );
@@ -59,7 +78,7 @@ final class ReapEphemeralFilesCommandTest extends TestCase
         $application = new Application();
         $application->addCommand($command);
 
-        $this->commandTester = new CommandTester($application->find('app:files:reap-ephemeral'));
+        return new CommandTester($application->find('app:files:reap-ephemeral'));
     }
 
     protected function tearDown(): void
@@ -89,6 +108,27 @@ final class ReapEphemeralFilesCommandTest extends TestCase
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertFileDoesNotExist($this->uploadDir.'/'.$relativePath);
         $this->assertStringContainsString('Deleted 1 expired ephemeral file', $this->commandTester->getDisplay());
+    }
+
+    public function testReapedFileLosesItsIndexEntriesAndVersions(): void
+    {
+        $file = new File();
+        $file->setUserId(7);
+        $file->setFilePath('');
+        $file->setEphemeral(true);
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 42);
+
+        $this->fileRepository->method('findExpiredEphemeral')->willReturn([$file]);
+        $this->fileRepository->expects($this->once())->method('delete')->with($file);
+        $vectors = $this->createMock(VectorStorageFacade::class);
+        $vectors->expects($this->once())->method('deleteByFile')->with(7, 42);
+        $revisions = $this->createMock(DocumentRevisionService::class);
+        $revisions->expects($this->once())->method('deleteForFile')->with($file);
+        $tester = $this->tester($vectors, $revisions);
+
+        $tester->execute([]);
+
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
     }
 
     public function testNoExpiredFilesIsANoOp(): void

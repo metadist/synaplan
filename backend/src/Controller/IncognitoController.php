@@ -93,6 +93,7 @@ final class IncognitoController extends AbstractController
         properties: [
             new OA\Property(property: 'now', type: 'boolean', example: true, description: 'Delete at once; false waits for a reload'),
             new OA\Property(property: 'session', type: 'string', pattern: '^[A-Za-z0-9_-]{43}$', description: 'The session secret, for a closing tab'),
+            new OA\Property(property: 'files', type: 'array', items: new OA\Items(type: 'integer'), example: [42], description: 'Files the tab made since its last sign of life; the caller\'s own short-lived files are deleted with the session'),
         ],
         type: 'object'
     ))]
@@ -110,7 +111,7 @@ final class IncognitoController extends AbstractController
         if (null === $session) {
             return $this->json(['error' => 'Incognito session required'], Response::HTTP_BAD_REQUEST);
         }
-        $this->keeper->leave((int) $user->getId(), $session->hash, true === ($body['now'] ?? false));
+        $this->keeper->leave((int) $user->getId(), $session->hash, true === ($body['now'] ?? false), $this->claimedFiles($body));
 
         return new Response(null, Response::HTTP_NO_CONTENT);
     }

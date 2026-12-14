@@ -59,11 +59,12 @@ export async function leaveIncognitoSession(secret: string): Promise<void> {
 /**
  * A closing tab: the server deletes the session after a short wait, unless
  * this tab comes back (a reload). A page that unloads cannot set headers on
- * a beacon, so the secret goes in a plain-text body.
+ * a beacon, so the secret goes in a plain-text body. The files the tab made
+ * since its last sign of life join the session first, so they go with it.
  */
-export function leaveIncognitoSessionLater(secret: string): void {
+export function leaveIncognitoSessionLater(secret: string, files: number[]): void {
   const url = `${getApiBaseUrl()}/api/v1/incognito/session/leave`
-  const body = JSON.stringify({ session: secret, now: false })
+  const body = JSON.stringify({ session: secret, now: false, files })
   const blob = new Blob([body], { type: 'text/plain' })
   if (typeof navigator.sendBeacon === 'function' && navigator.sendBeacon(url, blob)) return
   void fetch(url, { method: 'POST', body: blob, credentials: 'include', keepalive: true }).catch(

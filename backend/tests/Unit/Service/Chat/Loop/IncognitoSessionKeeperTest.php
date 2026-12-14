@@ -117,6 +117,22 @@ final class IncognitoSessionKeeperTest extends TestCase
         $this->keeper->leave(self::USER, $this->session, true);
     }
 
+    public function testAClosingTabTakesTheFilesItNamesWithIt(): void
+    {
+        $this->keeper->touch(self::USER, $this->session);
+        $this->file(61, true);
+        $this->file(62, false);
+
+        // The tab closed before its next sign of life: the leave itself names the files.
+        $this->keeper->leave(self::USER, $this->session, false, [61, 62]);
+
+        self::assertSame([61], $this->sessions->files($this->session), 'a kept file stays out');
+        $message = $this->dispatched[0]->getMessage();
+        self::assertInstanceOf(ForgetIncognitoSession::class, $message);
+        $this->deleter->expects(self::once())->method('deleteFile')->with(self::USER, self::callback(static fn (File $file): bool => 61 === $file->getId()));
+        $this->keeper->forget($message->userId, $message->session, $message->token);
+    }
+
     public function testLeavingDeletesEverythingTheSessionMade(): void
     {
         $this->keeper->touch(self::USER, $this->session);

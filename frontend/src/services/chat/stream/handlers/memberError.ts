@@ -59,14 +59,11 @@ function finishedOnTransportDrop(turn: MemberTurn): boolean {
 /**
  * An incognito answer whose stream was cut (a reload, a dropped connection)
  * is not lost while its run goes on: no stored chat brings it back, the run
- * does. Only an answer without a run fails. A page that unloads leaves it
- * working; the tab finds the run again when it comes back.
+ * does. An answer without a run ends as a dropped connection always did.
+ * A page that unloads leaves the answer working; the tab finds the run
+ * again when it comes back.
  */
-function keepIncognitoRunGoing(
-  data: StreamUpdatePayload,
-  errorText: string,
-  turn: MemberTurn
-): void {
+function keepIncognitoRunGoing(turn: MemberTurn, withoutRun: () => void): void {
   void useChatRunsStore()
     .findLostIncognitoRun(turn.messageId)
     .then((found) => {
@@ -75,7 +72,7 @@ function keepIncognitoRunGoing(
         return endTurn(turn)
       }
       // A reload cuts the stream just before the page goes: that page never fails the answer.
-      setTimeout(() => endAsFailure(data, errorText, turn), UNLOAD_GRACE_MS)
+      setTimeout(withoutRun, UNLOAD_GRACE_MS)
     })
 }
 
@@ -245,12 +242,24 @@ export const memberErrorHandler: StreamStatusHandler<MemberTurn> = (data, turn) 
 
   // Refusals before the turn started carry a transport code, not a sentence.
   if (data.code === 'server_busy') return endAsBusy(turn)
-  if (turn.incognito && (data.code === 'reconnect_exhausted' || isRecoverableStreamError(data))) {
-    return keepIncognitoRunGoing(data, errorText, turn)
+  const dropped = data.code === 'reconnect_exhausted' || isRecoverableStreamError(data)
+  if (turn.incognito && dropped) {
+    return keepIncognitoRunGoing(turn, () => endAfterStart(data, rawError, errorText, turn))
   }
+  endAfterStart(data, rawError, errorText, turn)
+}
+
+/** How a turn the server took ends when its stream reports an error. */
+function endAfterStart(
+  data: StreamUpdatePayload,
+  rawError: string,
+  errorText: string,
+  turn: MemberTurn
+): void {
   if (data.code === 'reconnect_exhausted') {
     turn.outcome.showError(turn.t('chatError.reconnectingFailed'), 12000)
-    finishedOnTransportDrop(turn)
+    // An incognito answer that wrote nothing has no stored chat to come back from: it says so.
+    if (!finishedOnTransportDrop(turn) && turn.incognito) endAsFailure(data, errorText, turn)
     return
   }
   if (data.code === 'auth_required') return endAsFailure(data, turn.t('chatError.busyAuth'), turn)
