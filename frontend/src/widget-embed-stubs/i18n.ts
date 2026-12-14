@@ -27,3 +27,10 @@ export async function setLocale(lang: string): Promise<boolean> {
   // auth store can import it without pulling the app locale catalog.
   return isSupportedLanguage(lang) && false
 }
+
+/**
+ * The inlined auth store also pulls the guest chat handover, which loads the
+ * `chat` texts before its notice. The widget loader already holds the texts
+ * it shows, so this loads nothing.
+ */
+export async function loadNamespaces(): Promise<void> {}
