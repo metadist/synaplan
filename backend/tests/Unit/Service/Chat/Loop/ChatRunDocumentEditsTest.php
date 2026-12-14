@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ChatFileRepository;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatRunDocumentEdits;
 use App\Service\Chat\Loop\ChatRunEditorModel;
@@ -23,6 +24,7 @@ use App\Service\File\FileGroupDeletionService;
 use App\Service\ModelConfigService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Clock\ClockInterface;
 
 /**
  * A run changes an office file of its chat (§0 #186): only a file of this
@@ -206,7 +208,7 @@ final class ChatRunDocumentEditsTest extends TestCase
         $defaults->method('getProviderForModel')->willReturn('google');
         $defaults->method('getModelName')->willReturn('gemini-chat');
 
-        return new ChatRunDocumentEdits($files, $editor, $config, new ChatRunEditorModel($models, $defaults), new ChatRunReplyFiles($messages, $this->createStub(EntityManagerInterface::class)), $drafts ?? $this->createStub(FileGroupDeletionService::class));
+        return new ChatRunDocumentEdits($files, $editor, $config, new ChatRunEditorModel($models, $defaults), new ChatRunReplyFiles($messages, $this->createStub(EntityManagerInterface::class), $this->createStub(IncognitoSessions::class), $this->createStub(ClockInterface::class)), $drafts ?? $this->createStub(FileGroupDeletionService::class));
     }
 
     private function file(int $id, string $name, string $type): File

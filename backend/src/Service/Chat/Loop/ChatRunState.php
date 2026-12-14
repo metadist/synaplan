@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
-use App\Service\Run\RunState;
+use App\Service\Chat\Incognito\IncognitoSessions;
+use App\Service\Run\ShortLivedRunState;
 
 /**
  * The checkpoint of one chat run: who it belongs to, the transcript the
@@ -14,7 +15,7 @@ use App\Service\Run\RunState;
  * The system prompt is not stored whole: the project part is resolved again
  * at every unit, so a chat moved out of its project loses it at once.
  */
-final class ChatRunState implements RunState
+final class ChatRunState implements ShortLivedRunState
 {
     public const MODE_FREE = 'free';
     public const MODE_FINISH = 'finish';
@@ -93,6 +94,19 @@ final class ChatRunState implements RunState
 
     /** Whether the memory step runs once the run has answered, as the turn decided ({@see ChatRunMemory}). */
     public bool $remembers = false;
+
+    /**
+     * The SHA-256 of the incognito session that started the run, or null.
+     * An incognito run has no chat (chatId 0) and no stored messages: it
+     * lives in Redis only, as long as its session keeps it alive.
+     */
+    public ?string $incognito = null;
+
+    /** When the run started, Unix seconds; an incognito run has no row to keep it. */
+    public int $startedAt = 0;
+
+    /** @var list<int> the files an incognito run shows under its answer; the tab reads them from the run */
+    public array $shown = [];
 
     /** @var list<array<string, mixed>> the transcript after the system prompt */
     public array $messages = [];
@@ -191,6 +205,11 @@ final class ChatRunState implements RunState
     public function updatedAt(): int
     {
         return $this->updated;
+    }
+
+    public function lifetimeSeconds(): ?int
+    {
+        return null === $this->incognito ? null : IncognitoSessions::LIFETIME_SECONDS;
     }
 
     public function expiresAt(): ?int

@@ -50,6 +50,9 @@ interface RunKeys
      */
     public function delete(string $key): void;
 
+    /** Deletes an event log written by appendEvent(), with the marks that wake its readers. */
+    public function dropEvents(string $listKey): void;
+
     public function expire(string $key, int $ttlSeconds): void;
 
     /**

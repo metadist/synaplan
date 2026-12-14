@@ -90,14 +90,19 @@ final readonly class ChatRunFileTools
     private function list(ChatRunScope $scope, array $args): ChatToolResult
     {
         [$userId, $chatId, $groupKey] = $this->where($scope);
-        $total = $this->files->total($userId, $chatId, $groupKey);
+        $total = $scope->isIncognito()
+            ? $this->files->totalIncognito($userId, $scope->incognitoFiles)
+            : $this->files->total($userId, $chatId, $groupKey);
         if (0 === $total) {
             return ChatToolResult::text('This chat has no files.');
         }
         $pages = (int) ceil($total / self::PAGE);
         $page = min($pages, max(1, self::int($args['page'] ?? null) ?? 1));
         $lines = ["Files of this chat (page {$page} of {$pages}, {$total} in all):"];
-        foreach ($this->files->page($userId, $chatId, $groupKey, ($page - 1) * self::PAGE, self::PAGE) as $file) {
+        $files = $scope->isIncognito()
+            ? $this->files->pageIncognito($userId, $scope->incognitoFiles, ($page - 1) * self::PAGE, self::PAGE)
+            : $this->files->page($userId, $chatId, $groupKey, ($page - 1) * self::PAGE, self::PAGE);
+        foreach ($files as $file) {
             $lines[] = $this->line($file);
         }
 
@@ -136,10 +141,9 @@ final readonly class ChatRunFileTools
         if (\count($ids) > ChatRunPicturesTogether::MAX) {
             return ChatToolResult::failed(self::TOO_MANY);
         }
-        [$userId, $chatId, $groupKey] = $this->where($scope);
         $pictures = [];
         foreach ($ids as $id) {
-            $file = $this->files->findInChat($userId, $chatId, $groupKey, $id);
+            $file = $scope->file($this->files, $id);
             if (null === $file) {
                 return ChatToolResult::failed(self::NOT_IN_CHAT);
             }
@@ -250,9 +254,8 @@ final readonly class ChatRunFileTools
         if (null === $fileId || $fileId < 1) {
             return null;
         }
-        [$userId, $chatId, $groupKey] = $this->where($scope);
 
-        return $this->files->findInChat($userId, $chatId, $groupKey, $fileId);
+        return $scope->file($this->files, $fileId);
     }
 
     /** A model may send a number as a string; anything else that is not a whole number is null. */
@@ -268,7 +271,7 @@ final readonly class ChatRunFileTools
     /** @return array{int, int, ?string} */
     private function where(ChatRunScope $scope): array
     {
-        return [(int) $scope->user->getId(), (int) $scope->chat->getId(), $scope->project?->groupKey];
+        return [(int) $scope->user->getId(), $scope->chatId(), $scope->project?->groupKey];
     }
 
     private function line(File $file): string

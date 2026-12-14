@@ -83,7 +83,7 @@ final readonly class ChatRunDocumentEdits
     public function run(ChatRunScope $scope, ChatRunState $state, array $args): ChatToolResult
     {
         $id = is_numeric($args['file_id'] ?? null) ? (int) $args['file_id'] : 0;
-        $file = $id > 0 ? $this->files->findInChat((int) $scope->user->getId(), (int) $scope->chat->getId(), $scope->project?->groupKey, $id) : null;
+        $file = $id > 0 ? $scope->file($this->files, $id) : null;
         if (!$file instanceof File) {
             return ChatToolResult::failed(self::NOT_IN_CHAT);
         }

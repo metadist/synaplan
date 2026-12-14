@@ -26,14 +26,18 @@ class RunStepRepository extends ServiceEntityRepository
     }
 
     /**
-     * Keeps one step. A second write of the same run and seq changes nothing.
+     * Keeps one step of a run that has its row. A second write of the same
+     * run and seq changes nothing; a run without a row (an incognito run)
+     * keeps none.
      */
     public function record(string $runId, int $seq, string $event, string $json, int $at): void
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
-            'INSERT IGNORE INTO BRUNSTEPS (BRUNID, BSEQ, BEVENT, BDATA, BAT) VALUES (:run, :seq, :event, :data, :at)'
+            'INSERT IGNORE INTO BRUNSTEPS (BRUNID, BSEQ, BEVENT, BDATA, BAT)'
+            .' SELECT :run, :seq, :event, :data, :at FROM BRUNS WHERE BUUID = :owner LIMIT 1'
         );
         $statement->bindValue('run', $runId);
+        $statement->bindValue('owner', $runId);
         $statement->bindValue('seq', $seq, ParameterType::INTEGER);
         $statement->bindValue('event', $event);
         $statement->bindValue('data', $json);

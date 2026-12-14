@@ -101,7 +101,7 @@ final readonly class ChatRunPdfs
             return ChatToolResult::failed(self::NO_ENGINE);
         }
         $path = $this->export->exportToPdf($source);
-        $pdf = null === $path ? null : $this->store->storePdfFor($source, $path, $source->getFileText());
+        $pdf = null === $path ? null : $this->store->storePdfFor($source, $path, $source->getFileText(), null !== $state->incognito);
         if (null === $pdf) {
             return ChatToolResult::failed(self::NOT_CONVERTED);
         }
@@ -164,6 +164,6 @@ final readonly class ChatRunPdfs
             return null;
         }
 
-        return $this->files->findInChat((int) $scope->user->getId(), (int) $scope->chat->getId(), $scope->project?->groupKey, (int) $id);
+        return $scope->file($this->files, (int) $id);
     }
 }

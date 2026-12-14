@@ -18,6 +18,8 @@ use Psr\Clock\ClockInterface;
  */
 final readonly class RunCheckpointStore
 {
+    private const FORGOTTEN_STOP_SECONDS = 3600;
+
     public const DEFAULT_RETENTION_HOURS = 48;
 
     public function __construct(
@@ -262,6 +264,40 @@ final readonly class RunCheckpointStore
         $this->keys->set($this->keyspace->cancel($runId), '1', $this->retentionSeconds());
     }
 
+    /** Gives the run's state and log $seconds more; a run Redis already dropped stays gone. */
+    public function keepAlive(string $runId, int $seconds): void
+    {
+        $seconds = max(1, $seconds);
+        if (null === $this->keys->get($this->keyspace->state($runId))) {
+            return;
+        }
+        foreach ([$this->keyspace->state($runId), $this->keyspace->events($runId), $this->keyspace->eventSeq($runId)] as $key) {
+            $this->keys->expire($key, $seconds);
+        }
+    }
+
+    /**
+     * Deletes the run at once: its state, its log and its marks. The stop
+     * flag stays for an hour, so a unit still in flight stops at its next
+     * paid call; its checkpoint finds no run and writes nothing. The flag
+     * holds the run's id only.
+     */
+    public function forget(string $runId): void
+    {
+        $this->keys->set($this->keyspace->cancel($runId), '1', self::FORGOTTEN_STOP_SECONDS);
+        foreach ([$this->keyspace->state($runId), $this->keyspace->eventSeq($runId), $this->keyspace->reap($runId), $this->keyspace->delivered($runId)] as $key) {
+            $this->keys->delete($key);
+        }
+        $this->keys->dropEvents($this->keyspace->events($runId));
+        $this->keys->removeMember($this->keyspace->active(), $runId);
+    }
+
+    /** Deletes the start key of a forgotten run, while it still names that run. */
+    public function forgetStart(int $userId, string $idempotencyKey, string $runId): void
+    {
+        $this->keys->deleteIfEquals($this->keyspace->idempotency($userId, $idempotencyKey), $runId);
+    }
+
     public function cancelRequested(string $runId): bool
     {
         return null !== $this->keys->get($this->keyspace->cancel($runId));
@@ -269,10 +305,14 @@ final readonly class RunCheckpointStore
 
     private function syncActive(RunState $state): void
     {
+        // A short-lived run's log runs out with its state, running or finished.
+        $logTtl = self::lifetime($state) ?? ($state->isTerminal() ? $this->retentionSeconds() : null);
+        if (null !== $logTtl) {
+            $this->keys->expire($this->keyspace->events($state->runId()), $logTtl);
+            $this->keys->expire($this->keyspace->eventSeq($state->runId()), $logTtl);
+        }
         if ($state->isTerminal()) {
             $this->keys->removeMember($this->keyspace->active(), $state->runId());
-            $this->keys->expire($this->keyspace->events($state->runId()), $this->retentionSeconds());
-            $this->keys->expire($this->keyspace->eventSeq($state->runId()), $this->retentionSeconds());
         } else {
             $this->keys->addMember($this->keyspace->active(), $state->runId());
         }
@@ -294,14 +334,25 @@ final readonly class RunCheckpointStore
         return ['count' => (int) $match[2], 'at' => (int) $match[3]];
     }
 
-    /** The kind's running expiry (none by default) while work is left; the retention window once the run is over. */
+    /** A short-lived run's own lifetime; else the kind's running expiry (none by default) while work is left, and the retention window once the run is over. */
     private function ttlFor(RunState $state): ?int
     {
+        $lifetime = self::lifetime($state);
+        if (null !== $lifetime) {
+            return $lifetime;
+        }
         if ($state->isTerminal()) {
             return $this->retentionSeconds();
         }
 
         return null === $this->activeTtlHours ? null : $this->activeTtlHours * 3600;
+    }
+
+    private static function lifetime(RunState $state): ?int
+    {
+        $seconds = $state instanceof ShortLivedRunState ? $state->lifetimeSeconds() : null;
+
+        return null === $seconds ? null : max(1, $seconds);
     }
 
     private static function expiresAt(int $now, ?int $ttl): ?int

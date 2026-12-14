@@ -12,6 +12,7 @@ use App\Repository\FileRepository;
 use App\Service\Chat\Loop\ChatRunMedia;
 use App\Service\Chat\Loop\ChatRunMediaRoom;
 use App\Service\Chat\Loop\ChatRunMediaWait;
+use App\Service\Chat\Loop\ChatRunReplyFiles;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Media\MediaJob;
@@ -200,7 +201,7 @@ final class ChatRunMediaWaitTest extends TestCase
         $chatFiles = $this->createStub(ChatFileRepository::class);
         $chatFiles->method('findInChat')->willReturnCallback(fn (int $userId, int $chatId, ?string $group, int $id): ?File => \in_array($id, $this->inChat, true) ? $this->file($id) : null);
 
-        return new ChatRunMediaWait($room, $files, $chatFiles, $this->clock);
+        return new ChatRunMediaWait($room, $files, $chatFiles, $this->clock, $this->createStub(ChatRunReplyFiles::class));
     }
 
     private function job(string $key, string $status, ?string $path = null, ?string $error = null, int $userId = self::USER_ID): void

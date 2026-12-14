@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Repository\ModelRepository;
+use App\Service\Chat\Incognito\IncognitoSecret;
 use App\Service\Message\Routing\RoutingHandoffResolver;
 use App\Service\ModelConfigService;
 use App\Service\Vision\VisionModelResolver;
@@ -16,7 +17,9 @@ use App\Service\Vision\VisionModelResolver;
  * Whether one streamed web chat turn runs on the loop.
  *
  * Only a plain turn of a signed-in person in their own chat, whose chat
- * model calls tools ({@see ChatLoopModels}), does. Incognito, guests, the widget,
+ * model calls tools ({@see ChatLoopModels}), does; an incognito turn too,
+ * when its tab sent the session that will own the run ({@see INCOGNITO_SESSION}).
+ * Guests, the widget,
  * agents, saved tasks, "Again", "Continue", document
  * replies and a deferred routing decision keep today's path, as does every
  * turn while the loop is off. The answer does not change within a turn: the
@@ -28,7 +31,10 @@ final readonly class ChatLoopGate
     /** Set by the web chat stream on the options of a streamed turn. */
     public const OPTION = 'chat_loop_stream';
 
-    private const EXCLUDING_OPTIONS = ['incognito', 'is_guest_mode', 'is_widget_mode', 'is_again', 'is_continuation', 'agentId', 'saved_task_id'];
+    /** The SHA-256 of the incognito session of the tab that sent an incognito turn. */
+    public const INCOGNITO_SESSION = 'incognito_session';
+
+    private const EXCLUDING_OPTIONS = ['is_guest_mode', 'is_widget_mode', 'is_again', 'is_continuation', 'agentId', 'saved_task_id'];
 
     /** Classic, its reply is a machine-readable file envelope. On the loop the run makes the file with a tool. */
     private const DOCUMENT_TOPIC = 'officemaker';
@@ -124,7 +130,7 @@ final readonly class ChatLoopGate
     private function decide(Message $message, array $options, array $classification): bool
     {
         if (true !== ($options[self::OPTION] ?? false) || 'IN' !== $message->getDirection()
-            || $message->getChat()?->getUserId() !== $message->getUserId()
+            || !self::ownsWhere($message, $options)
             || RoutingHandoffResolver::isDeferred($classification)) {
             return false;
         }
@@ -138,6 +144,21 @@ final readonly class ChatLoopGate
         }
 
         return $this->loopModels->loops($this->model($message, $options));
+    }
+
+    /**
+     * The person's own chat, or for an incognito turn no chat and the tab's session.
+     *
+     * @param array<string, mixed> $options
+     */
+    private static function ownsWhere(Message $message, array $options): bool
+    {
+        if (!empty($options['incognito'])) {
+            return null === $message->getChat() && null === $message->getId()
+                && IncognitoSecret::isHash($options[self::INCOGNITO_SESSION] ?? null);
+        }
+
+        return null !== $message->getChat() && $message->getChat()->getUserId() === $message->getUserId();
     }
 
     /**

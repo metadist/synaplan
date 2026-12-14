@@ -104,4 +104,19 @@ final class RedisRunKeysTest extends TestCase
         self::assertSame(6, $keys->appendEvent('seq', 'list', 'run', '{}'));
         $keys->awaitEvent('list', 5, 1000);
     }
+
+    public function testDroppingALogAlsoDropsTheMarksThatWakeItsReaders(): void
+    {
+        $redis = $this->createMock(RedisService::class);
+        $deleted = [];
+        $redis->expects(self::exactly(2))->method('delete')->willReturnCallback(function (string $key) use (&$deleted): bool {
+            $deleted[] = $key;
+
+            return true;
+        });
+
+        (new RedisRunKeys($redis))->dropEvents('list');
+
+        self::assertSame(['list', 'list:wake'], $deleted);
+    }
 }

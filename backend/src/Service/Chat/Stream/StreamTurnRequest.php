@@ -28,6 +28,7 @@ final readonly class StreamTurnRequest
         public array $incognitoHistory = [],
         public ?array $rateLimitError = null,
         public ?string $assignedRunId = null,
+        public ?string $incognitoSession = null,
     ) {
     }
 }

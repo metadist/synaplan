@@ -11,6 +11,7 @@ use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Run;
 use App\Repository\ConfigRepository;
 use App\Repository\RunRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopConfig;
 use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatLoopOff;
@@ -197,7 +198,7 @@ final class ChatRunEdgesTest extends TestCase
         return new ChatRunStarter(
             new ChatRunStore($keys, $clock),
             new MessengerChatRunUnitBus($bus),
-            new ChatRunRecords($runs, $clock),
+            new ChatRunRecords($runs, $clock, new IncognitoSessions(new MemoryRunKeys($clock))),
             new ChatRunEvents($keys),
             new ChatLoopConfig($this->createStub(ConfigRepository::class), $env),
             $clock,

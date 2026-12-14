@@ -82,7 +82,8 @@ final readonly class ChatRunMediaStart
             return ChatToolResult::waitsForMedia();
         }
         $message = $this->reply->incoming($state);
-        $shownOn = $state->replyMessageId ?? $state->incomingMessageId;
+        // An incognito run has no message: its file stays ephemeral and joins the session.
+        $shownOn = null !== $state->incognito ? 0 : $state->replyMessageId ?? $state->incomingMessageId;
         if (null === $message || null === $shownOn) {
             return ChatToolResult::failed(self::NOT_HERE);
         }
@@ -91,7 +92,7 @@ final readonly class ChatRunMediaStart
         if (MediaJob::TYPE_VIDEO === $kind && \is_int($args['seconds'] ?? null) && $args['seconds'] > 0) {
             $classification['duration'] = $args['seconds'];
         }
-        $options = [MediaJob::OPT_CHAT_RUN => ['run' => $state->runId, 'message' => $shownOn]];
+        $options = [MediaJob::OPT_CHAT_RUN => ['run' => $state->runId, 'message' => $shownOn, 'incognito' => null !== $state->incognito]];
         if (MediaJob::TYPE_VIDEO === $kind && \in_array($args['aspect_ratio'] ?? null, self::ASPECTS, true)) {
             $options['aspect_ratio'] = $args['aspect_ratio'];
         }
@@ -156,7 +157,7 @@ final readonly class ChatRunMediaStart
         $paths = [];
         foreach (array_values(array_unique($ids, \SORT_REGULAR)) as $raw) {
             $id = is_numeric($raw) ? (int) $raw : 0;
-            $file = $id > 0 ? $this->files->findInChat((int) $scope->user->getId(), (int) $scope->chat->getId(), $scope->project?->groupKey, $id) : null;
+            $file = $id > 0 ? $scope->file($this->files, $id) : null;
             $path = $file instanceof File && str_starts_with(strtolower($file->getFileMime()), 'image/') ? $this->catalog->absolutePath($file) : null;
             if (null === $path) {
                 return $id;

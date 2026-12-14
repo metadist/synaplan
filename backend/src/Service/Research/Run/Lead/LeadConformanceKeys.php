@@ -56,6 +56,10 @@ final class LeadConformanceKeys implements ResearchRunKeys
     {
     }
 
+    public function dropEvents(string $listKey): void
+    {
+    }
+
     public function expire(string $key, int $ttlSeconds): void
     {
     }

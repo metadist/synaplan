@@ -5,10 +5,11 @@ import { ChatHelper } from '../helpers/chat'
 import { TIMEOUTS } from '../config/config'
 
 /**
- * Incognito sessions are fully ephemeral: the backend processes turns
- * in-memory (no chat/message rows) and the transcript lives only in the
- * in-memory history store. These tests pin down the two exit paths
- * (toggle with confirmation, New Chat) and the no-persistence guarantee.
+ * Incognito sessions never reach the database: the backend keeps a session
+ * and its runs in Redis only (no chat/message rows), and the transcript lives
+ * in the tab's own sessionStorage, so a reload of the same tab keeps it.
+ * These tests pin down the reload, the two exit paths (toggle with
+ * confirmation, New Chat) and the no-persistence guarantee.
  *
  * The toggle renders twice (mobile + desktop instance); tests scope it via
  * the desktop wrapper since @ci functional specs run on desktop viewports.
@@ -61,6 +62,17 @@ test.describe('@ci Incognito Chat', () => {
       await expect(
         list.locator(selectors.nav.chatV2Row).filter({ hasText: uniqueMessage })
       ).toHaveCount(0)
+    })
+
+    await test.step('Assert: a reload of the tab keeps the incognito chat', async () => {
+      await page.reload()
+      await page
+        .locator(selectors.incognito.banner)
+        .waitFor({ state: 'visible', timeout: TIMEOUTS.STANDARD })
+      // The demo reply quotes the message, so look in the person's own bubble only.
+      await expect(
+        page.locator(selectors.chat.userMessageBubble).filter({ hasText: uniqueMessage })
+      ).toBeVisible({ timeout: TIMEOUTS.STANDARD })
     })
 
     await test.step('Act: end the session via toggle and confirm the discard warning', async () => {

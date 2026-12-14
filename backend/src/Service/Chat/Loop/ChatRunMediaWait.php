@@ -43,6 +43,7 @@ final readonly class ChatRunMediaWait
         private FileRepository $files,
         private ChatFileRepository $chatFiles,
         private ClockInterface $clock,
+        private ChatRunReplyFiles $reply,
     ) {
     }
 
@@ -150,7 +151,7 @@ final readonly class ChatRunMediaWait
                     : ChatRunMediaBook::error(StoredAdminDiagnostics::userText((string) $job->getError()));
                 continue;
             }
-            $file = $this->file($scope, $job);
+            $file = $this->file($scope, $state, $job);
             if (null !== $file) {
                 $state->media[$index]['file'] = (int) $file->getId();
             } elseif ($this->clock->now()->getTimestamp() - ($job->getFinishedAt() ?? $job->getUpdated()) > self::DELIVERY_SECONDS) {
@@ -160,7 +161,7 @@ final readonly class ChatRunMediaWait
         }
     }
 
-    private function file(ChatRunScope $scope, MediaJob $job): ?File
+    private function file(ChatRunScope $scope, ChatRunState $state, MediaJob $job): ?File
     {
         $result = $job->getResult();
         $url = \is_array($result['file'] ?? null) && \is_string($result['file']['url'] ?? null) ? $result['file']['url'] : '';
@@ -171,8 +172,17 @@ final readonly class ChatRunMediaWait
         if (!$file instanceof File) {
             return null;
         }
+        if ($scope->isIncognito()) {
+            // The job is this run's own ({@see ChatRunMediaBook}): its ephemeral file joins the session.
+            if (!$file->isEphemeral() || $file->getUserId() !== $state->userId) {
+                return null;
+            }
+            $this->reply->attach($state, $file);
 
-        return $this->chatFiles->findInChat((int) $scope->user->getId(), (int) $scope->chat->getId(), $scope->project?->groupKey, (int) $file->getId());
+            return $file;
+        }
+
+        return $scope->file($this->chatFiles, (int) $file->getId());
     }
 
     /** @param list<int> $indexes */

@@ -70,7 +70,7 @@ final readonly class ChatRunShareLink
         if ($id <= 0) {
             return ChatToolResult::failed(self::NO_FILE);
         }
-        $file = $this->files->findInChat($userId, (int) $scope->chat->getId(), $scope->project?->groupKey, $id);
+        $file = $scope->file($this->files, $id);
         if (!$file instanceof File) {
             return ChatToolResult::failed(self::NOT_IN_CHAT);
         }

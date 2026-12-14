@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Chat\Loop;
+
+use App\AI\Messages\Tools\WebFetchTool;
+use App\AI\Messages\Tools\WebSearchTool;
+
+/**
+ * The tools an incognito run may use: reading the web, the session's own
+ * files, and making files that stay as ephemeral as the session.
+ *
+ * Left out is everything that writes for the person or reads what they
+ * stored: mail, calendar, links, folders, Notion, platforms, knowledge,
+ * the mailbox, earlier chats, project sources, and their own HTTP and MCP
+ * tools. A run that names one of them anyway gets "not available".
+ */
+final class ChatRunIncognitoTools
+{
+    public const NAMES = [
+        WebSearchTool::NAME,
+        WebFetchTool::NAME,
+        ChatRunFileTools::LIST_FILES,
+        ChatRunFileTools::READ_DOCUMENT,
+        ChatRunFileTools::ANALYZE_IMAGE,
+        ChatRunDocuments::NAME,
+        ChatRunDocumentEdits::NAME,
+        ChatRunPdfs::EXPORT,
+        ChatRunPdfs::COMBINE,
+        ...ChatRunMedia::NAMES,
+        ChatRunCode::NAME,
+    ];
+
+    public static function allows(ChatRunScope $scope, string $name): bool
+    {
+        return !$scope->isIncognito() || \in_array($name, self::NAMES, true);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $declarations
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function filter(ChatRunScope $scope, array $declarations): array
+    {
+        if (!$scope->isIncognito()) {
+            return $declarations;
+        }
+
+        return array_values(array_filter(
+            $declarations,
+            static fn (array $d): bool => \is_array($d['function'] ?? null) && \in_array($d['function']['name'] ?? null, self::NAMES, true),
+        ));
+    }
+}

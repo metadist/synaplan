@@ -52,7 +52,7 @@ final readonly class ChatRunConversationSearch
     public function run(ChatRunScope $scope, array $args, array $except = []): ChatToolResult
     {
         $userId = (int) $scope->user->getId();
-        $chatId = (int) $scope->chat->getId();
+        $chatId = $scope->chatId();
         $around = $args['around'] ?? null;
         if (\is_string($around) && ctype_digit($around)) {
             $around = (int) $around;

@@ -135,6 +135,24 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text);
     }
 
+    public function testAnIncognitoRunGetsOnlyTheWebAndItsOwnFiles(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker);
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(7);
+        $scope = ChatRunScope::incognito($user, str_repeat('a', 64), []);
+
+        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope, ['custom_order']));
+
+        self::assertSame(['web_search', 'list_files', 'read_document'], $names, 'no earlier chats, no own tools, no catalog');
+        foreach (['conversation_search', 'custom_order', ConnectedToolCatalog::NAME, KnowledgeSearchTool::NAME] as $name) {
+            $result = $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => $name, 'args' => []]);
+            self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text, $name);
+        }
+    }
+
     /**
      * @return iterable<string, array{int, string, string, string}>
      */

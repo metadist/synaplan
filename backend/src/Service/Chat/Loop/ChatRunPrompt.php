@@ -14,6 +14,9 @@ namespace App\Service\Chat\Loop;
  * change after this turn: the run then runs the memory step once it has
  * answered ({@see ChatRunMemory}). A continued run takes the decision over
  * from the run it continues ({@see ChatRunContinuation::carry()}).
+ *
+ * `incognito` is the SHA-256 of the incognito session of the tab that sent
+ * the turn: the run then has no chat and lives in Redis only.
  */
 final readonly class ChatRunPrompt
 {
@@ -29,6 +32,7 @@ final readonly class ChatRunPrompt
         public ?ChatRunRates $rates = null,
         public ?int $window = null,
         public bool $remembers = false,
+        public ?string $incognito = null,
     ) {
     }
 }

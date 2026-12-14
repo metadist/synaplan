@@ -173,7 +173,7 @@ final readonly class ChatRunCode
         }
         $userId = (int) $scope->user->getId();
         foreach ($ids as $id) {
-            if (!$this->chatFiles->findInChat($userId, (int) $scope->chat->getId(), $scope->project?->groupKey, $id) instanceof File) {
+            if (!$scope->file($this->chatFiles, $id) instanceof File) {
                 return ChatToolResult::failed(sprintf(self::NOT_IN_CHAT, $id));
             }
         }

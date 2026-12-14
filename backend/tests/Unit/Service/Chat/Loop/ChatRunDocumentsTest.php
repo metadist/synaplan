@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ChatFileRepository;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatRunDocuments;
 use App\Service\Chat\Loop\ChatRunReplyFiles;
 use App\Service\Chat\Loop\ChatRunScope;
@@ -19,6 +20,7 @@ use App\Service\File\GeneratedDocumentBundle;
 use App\Service\File\GeneratedDocumentStore;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Clock\ClockInterface;
 
 /**
  * A run writes a document into its own chat (§0 #186): through the store the
@@ -272,7 +274,7 @@ final class ChatRunDocumentsTest extends TestCase
         $catalog = $this->createStub(DocumentImageCatalog::class);
         $catalog->method('absolutePath')->willReturn('/uploads/picture.png');
 
-        return new ChatRunDocuments($store, new ChatRunReplyFiles($repository, $em ?? $this->createStub(EntityManagerInterface::class)), $files, $catalog);
+        return new ChatRunDocuments($store, new ChatRunReplyFiles($repository, $em ?? $this->createStub(EntityManagerInterface::class), $this->createStub(IncognitoSessions::class), $this->createStub(ClockInterface::class)), $files, $catalog);
     }
 
     private function message(int $id, string $direction, int $user = self::USER, int $chat = self::CHAT, bool $watched = false): Message

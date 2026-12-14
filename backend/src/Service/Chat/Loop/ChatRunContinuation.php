@@ -119,6 +119,8 @@ final readonly class ChatRunContinuation
         $state->analyzed = $old->analyzed;
         $state->compactions = $old->compactions;
         $state->said = ChatRunSpeaker::cap(ChatRunDelivery::kept($old));
+        // An incognito answer shows its files from the run: the new run shows the old one's too.
+        $state->shown = null === $state->incognito ? [] : $old->shown;
     }
 
     /**

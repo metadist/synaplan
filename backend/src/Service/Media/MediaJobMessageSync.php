@@ -6,6 +6,7 @@ namespace App\Service\Media;
 
 use App\AI\Exception\ChatFailureReason;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\File\ThumbnailService;
 use App\Service\Message\GeneratedMediaTextRenderer;
 use App\Service\Message\PlaceholderReply;
@@ -410,6 +411,16 @@ final readonly class MediaJobMessageSync
     private function settleForRun(MediaJob $job): void
     {
         $run = $job->chatRun();
+        if (null !== $run && $run['incognito']) {
+            if (MediaJob::STATUS_COMPLETED === $job->getStatus()) {
+                $this->keepForIncognito($job);
+            }
+            $this->usageRecorder->record($job);
+            $this->em->flush();
+            $this->events->dispatch(new MediaJobTerminalEvent($job, 0));
+
+            return;
+        }
         $message = null === $run ? null : $this->messageRepository->find($run['message']);
         $ours = null !== $message && $message->getUserId() === $job->getUserId() && $message->getChatId() === $job->getChatId();
         if ($ours && MediaJob::STATUS_COMPLETED === $job->getStatus()) {
@@ -418,6 +429,31 @@ final readonly class MediaJobMessageSync
         $this->usageRecorder->record($job);
         $this->em->flush();
         $this->events->dispatch(new MediaJobTerminalEvent($job, $ours ? (int) $message->getId() : 0));
+    }
+
+    /**
+     * The file of an incognito run's job joins no message: it stays
+     * ephemeral and runs out like the session, unless the run takes it into
+     * the session and keeps it alive.
+     */
+    private function keepForIncognito(MediaJob $job): void
+    {
+        $relativePath = self::relativePath($job);
+        if (null === $relativePath) {
+            return;
+        }
+        $file = $this->fileRegistrar->register($job->getUserId(), $relativePath, $job->getType(), null, ephemeral: true, fileText: self::spokenText($job));
+        if (null === $file) {
+            return;
+        }
+        $file->setEphemeral(true);
+        $file->setExpiresAt(time() + IncognitoSessions::LIFETIME_SECONDS);
+        if (MediaJob::TYPE_VIDEO === $job->getType() && null === $file->getThumbPath()) {
+            $thumbnailPath = $this->thumbnailService->generateThumbnail($relativePath);
+            if (null !== $thumbnailPath) {
+                $file->setThumbPath($thumbnailPath);
+            }
+        }
     }
 
     private function attachGeneratedFile(MediaJob $job, \App\Entity\Message $message): void
@@ -446,19 +482,10 @@ final readonly class MediaJobMessageSync
      */
     private function attachFile(MediaJob $job, \App\Entity\Message $message): ?string
     {
-        $result = $job->getResult();
-        $url = is_array($result['file'] ?? null) ? (string) ($result['file']['url'] ?? '') : '';
-        if ('' === $url) {
+        $relativePath = self::relativePath($job);
+        if (null === $relativePath) {
             return null;
         }
-
-        // The worker stores the URL as `/api/v1/files/uploads/<relative_path>`;
-        // strip the route prefix to get the path inside the upload directory.
-        $prefix = '/api/v1/files/uploads/';
-        if (!str_starts_with($url, $prefix)) {
-            return null;
-        }
-        $relativePath = substr($url, strlen($prefix));
 
         // Idempotency: if the message already has a generated file at this
         // path, we're done — avoids creating a duplicate File row on a retried
@@ -475,20 +502,12 @@ final readonly class MediaJobMessageSync
         // the text. The synchronous MediaGenerationHandler path already persists
         // the prompt as BFILETEXT; mirror that here for the detached job path so
         // both channels behave the same. Only audio carries usable source text.
-        $fileText = null;
-        if (MediaJob::TYPE_AUDIO === $job->getType()) {
-            $prompt = $job->getPrompt();
-            if (null !== $prompt && '' !== trim($prompt)) {
-                $fileText = $prompt;
-            }
-        }
-
         $file = $this->fileRegistrar->register(
             $job->getUserId(),
             $relativePath,
             $job->getType(),
             $message->getId(),
-            fileText: $fileText,
+            fileText: self::spokenText($job),
         );
         if (null === $file) {
             $this->logger->warning('MediaJobMessageSync: failed to register generated file', [
@@ -517,5 +536,32 @@ final readonly class MediaJobMessageSync
         }
 
         return $relativePath;
+    }
+
+    /**
+     * The worker stores the URL as `/api/v1/files/uploads/<relative_path>`;
+     * the part after the route prefix is the path inside the upload directory.
+     */
+    private static function relativePath(MediaJob $job): ?string
+    {
+        $result = $job->getResult();
+        $url = is_array($result['file'] ?? null) ? (string) ($result['file']['url'] ?? '') : '';
+        $prefix = '/api/v1/files/uploads/';
+        if ('' === $url || !str_starts_with($url, $prefix)) {
+            return null;
+        }
+
+        return substr($url, strlen($prefix));
+    }
+
+    /** The spoken script of a speech job; other media carry no source text. */
+    private static function spokenText(MediaJob $job): ?string
+    {
+        if (MediaJob::TYPE_AUDIO !== $job->getType()) {
+            return null;
+        }
+        $prompt = $job->getPrompt();
+
+        return null !== $prompt && '' !== trim($prompt) ? $prompt : null;
     }
 }

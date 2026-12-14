@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Service\Chat\Incognito\IncognitoSecret;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunState;
 use App\Service\Run\RunStateCodec;
@@ -40,6 +41,8 @@ final readonly class ChatRunCodec implements RunStateCodec
             'opened' => $state->opened,
             'analyzed' => $state->analyzed,
             'made' => $state->made,
+            'shown' => $state->shown,
+            'startedAt' => $state->startedAt,
             'media' => $state->media,
             'changed' => (object) $state->changed,
             'head' => $state->head,
@@ -59,6 +62,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'modelFailures' => $state->modelFailures,
             'retried' => $state->retried,
             'remembers' => $state->remembers,
+            'incognito' => $state->incognito,
             'dearestMicro' => $state->dearestMicro,
             'lastCallMicro' => $state->lastCallMicro,
             'lastCallChars' => $state->lastCallChars,
@@ -99,7 +103,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $runId = $data['runId'] ?? null;
         $status = ChatRunStatus::tryFrom((string) ($data['status'] ?? ''));
         if (!\is_string($runId) || 1 !== preg_match(RunIds::PATTERN, $runId) || null === $status
-            || !self::positiveInt($data['userId'] ?? null) || !self::positiveInt($data['chatId'] ?? null)
+            || !self::positiveInt($data['userId'] ?? null) || !self::chat($data)
             || !\is_array($data['messages'] ?? null) || !array_is_list($data['messages'])
             || !\is_string($data['basePrompt'] ?? null) || !\is_string($data['locale'] ?? null)) {
             return null;
@@ -133,6 +137,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->modelFailures = max(0, (int) ($data['modelFailures'] ?? 0));
         $state->retried = true === ($data['retried'] ?? false);
         $state->remembers = true === ($data['remembers'] ?? false);
+        $state->incognito = IncognitoSecret::isHash($data['incognito'] ?? null) ? $data['incognito'] : null;
         $state->dearestMicro = max(0, (int) ($data['dearestMicro'] ?? 0));
         $state->lastCallMicro = max(0, (int) ($data['lastCallMicro'] ?? 0));
         $state->lastCallChars = max(0, (int) ($data['lastCallChars'] ?? 0));
@@ -146,6 +151,8 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->opened = self::opened($data['opened'] ?? []);
         $state->analyzed = self::analyzed($data['analyzed'] ?? []);
         $state->made = self::fileIds($data['made'] ?? []);
+        $state->startedAt = \is_int($data['startedAt'] ?? null) && $data['startedAt'] > 0 ? $data['startedAt'] : 0;
+        $state->shown = null === $state->incognito ? [] : self::fileIds($data['shown'] ?? []);
         $state->media = ChatRunMediaBook::decode($data['media'] ?? []);
         $state->changed = self::changed($data['changed'] ?? []);
         $head = $data['head'] ?? 0;
@@ -306,6 +313,19 @@ final readonly class ChatRunCodec implements RunStateCodec
         }
 
         return $out;
+    }
+
+    /**
+     * A run belongs to one chat, or, as an incognito run, to no chat and to
+     * the incognito session that started it: never to both.
+     *
+     * @param array<mixed> $data
+     */
+    private static function chat(array $data): bool
+    {
+        $incognito = IncognitoSecret::isHash($data['incognito'] ?? null);
+
+        return $incognito ? 0 === ($data['chatId'] ?? null) : self::positiveInt($data['chatId'] ?? null);
     }
 
     private static function positiveInt(mixed $value): bool
