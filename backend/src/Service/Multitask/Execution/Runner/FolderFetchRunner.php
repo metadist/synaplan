@@ -36,6 +36,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  */
 final readonly class FolderFetchRunner implements TaskRunner
 {
+    /** A caller that cannot wait as long as the setting passes its own limit in the options. */
+    public const OPTION_WAIT_SECONDS = 'folder_wait_seconds';
+
     /** Names the step text lists for the answer. */
     private const NAMES_IN_TEXT = 50;
 
@@ -121,7 +124,8 @@ final readonly class FolderFetchRunner implements TaskRunner
             return NodeResult::failed($opened['sentence'], $source->metadata($outcome));
         }
 
-        $deadline = microtime(true) + max(0, $this->waitSeconds);
+        $waitSeconds = $this->waitSeconds($context);
+        $deadline = microtime(true) + $waitSeconds;
         $reported = '';
         do {
             $pickup = $this->pickups->find($opened['pickup_id']);
@@ -131,7 +135,7 @@ final readonly class FolderFetchRunner implements TaskRunner
             if ($pickup instanceof CloudPickup) {
                 $reported = $this->reportProgress($context, $nodeId, $source, count($pickup->fileIds()), $this->matchingSoFar($pickup), $reported);
             }
-            if ($this->waitSeconds <= 0) {
+            if ($waitSeconds <= 0) {
                 break;
             }
             usleep(200000);
@@ -146,6 +150,14 @@ final readonly class FolderFetchRunner implements TaskRunner
         }
 
         return NodeResult::failed('Synaplan could not reach '.$this->hostOf($source).' in time. Nothing was read.', $source->metadata(FolderRead::UNREACHABLE));
+    }
+
+    /** How long this call waits for a linked cloud: the caller may ask for less than the setting. */
+    private function waitSeconds(NodeContext $context): int
+    {
+        $asked = $context->options[self::OPTION_WAIT_SECONDS] ?? null;
+
+        return max(0, is_int($asked) ? min($asked, $this->waitSeconds) : $this->waitSeconds);
     }
 
     /**
@@ -495,6 +507,30 @@ final readonly class FolderFetchRunner implements TaskRunner
     }
 
     /**
+     * The folders this account can read from, by the name a call passes as
+     * params.channel.
+     *
+     * @return list<array{channel: string, what: string}>
+     */
+    public function readable(int $userId): array
+    {
+        $out = [];
+        foreach ($this->channels->ofKind($userId, PlannerChannel::KIND_FOLDER) as $channel) {
+            $connection = $this->connections->findByIdAndOwner($channel->connectionId, $userId);
+            if (!$connection instanceof Connection || 'webdav' !== $connection->getType()) {
+                continue;
+            }
+            $out[] = ['channel' => $channel->key, 'what' => 'connected folder '.$channel->label];
+        }
+        foreach ($this->pickups->readableLinks($userId, $this->usedChannels($userId)) as $link) {
+            $folders = [] === $link['folders'] ? 'only what they watch' : implode(', ', $link['folders']);
+            $out[] = ['channel' => $link['channel'], 'what' => sprintf('linked %s at %s. Synaplan may read: %s', $link['client'], $link['host'], $folders)];
+        }
+
+        return $out;
+    }
+
+    /**
      * SkillCatalogFactory builds runners without constructors. A missing
      * dependency means "no connected folder", not a crash.
      */
@@ -504,25 +540,10 @@ final readonly class FolderFetchRunner implements TaskRunner
             return null;
         }
         try {
-            $lines = [];
-            foreach ($this->channels->ofKind($userId, PlannerChannel::KIND_FOLDER) as $channel) {
-                $connection = $this->connections->findByIdAndOwner($channel->connectionId, $userId);
-                if (!$connection instanceof Connection || 'webdav' !== $connection->getType()) {
-                    continue;
-                }
-                $lines[] = sprintf('  - "%s": connected folder %s. params.channel="%s".', $channel->key, $channel->label, $channel->key);
-            }
-            foreach ($this->pickups->readableLinks($userId, $this->usedChannels($userId)) as $link) {
-                $folders = [] === $link['folders'] ? 'only what they watch' : implode(', ', $link['folders']);
-                $lines[] = sprintf(
-                    '  - "%s": linked %s at %s. Synaplan may read: %s. params.channel="%s".',
-                    $link['channel'],
-                    $link['client'],
-                    $link['host'],
-                    $folders,
-                    $link['channel'],
-                );
-            }
+            $lines = array_map(
+                static fn (array $row): string => sprintf('  - "%s": %s. params.channel="%s".', $row['channel'], $row['what'], $row['channel']),
+                $this->readable($userId),
+            );
         } catch (\Throwable) {
             return null;
         }

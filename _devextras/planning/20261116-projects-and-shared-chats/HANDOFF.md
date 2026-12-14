@@ -3,8 +3,8 @@
 **Last updated 2026-12-14. Section 0 is the current state and wins over
 everything below it; inside it, "Update 2026-12-11" wins, then "Update
 2026-12-10". Merged since 2026-12-10: PJ81 (#3653), PJ82 (#3657), PJ76
-(#3659, #3672), PJ77 (#3674) and PJ86 parts 1 to 3 (#3685, #3694); PJ86
-part 4 is in review. The next step is PJ86 part 5.**
+(#3659, #3672), PJ77 (#3674) and PJ86 parts 1 to 4 (#3685, #3694,
+#3717); PJ86 part 5a is in review. The next step is PJ86 part 5b.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -79,7 +79,7 @@ colleague has created and tested 25 projects.
 
 **Next, in this order**
 
-part 4 → part 5 → part 6 → PJ83 → PJ84 → PJ78 → PJ80 →
+part 5a → part 5b → part 6 → PJ83 → PJ84 → PJ78 → PJ80 →
 PJ10 → PJ79 → PJ85, then PJ53. One pull request per part unless the
 owner says to put it into an open one.
 
@@ -88,14 +88,15 @@ owner says to put it into an open one.
    3", last paragraph); check it once on a stack where backend and
    worker share one `APP_URL`.
 2. **Part 4: picture, film, speech as tools** (rows 16–18, §0
-   #195–#197) is in review (`STATUS.md`, "PJ86 part 4"), walked with a
-   film put into Dropbox. Never propose a fixed count per run
+   #195–#197) is merged (#3717). Never propose a fixed count per run
    (§0 #196). Never play audio or start a speech recording alone; give
    the owner the sentence and wait.
-3. **Part 5** (rows 13, 15, 19–21, 24): mailbox search, files from a
-   connected folder, code run, `memory_add`, `file_ingest`, plugin
-   commands, research from chat. How plugin commands run is not
-   determined. Row 24 stands against §0 #25: ask the owner.
+3. **Part 5** is two pull requests (§0 #199). **5a** (rows 13, 15, 20)
+   is in review (`STATUS.md`, "PJ86 part 5a"): `search_mail`,
+   `fetch_from_folder`, `add_to_knowledge`. Row 24 is closed (§0
+   #198). Open: the owner's answer to §0 #200 (no memory tool in a
+   run). **5b** (rows 19, 21): code run and plugin commands. How plugin
+   commands run is not determined: read the code first, then ask.
 4. **Part 6** (row 22): memories after a run. First a test that shows
    whether `pendingMemory->afterTurn` is skipped when a run starts.
 5. **PJ83** incognito on the loop, **PJ84** guests, **PJ78** server

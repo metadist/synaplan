@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
+use App\Service\Chat\Loop\ChatRunAccount;
 use App\Service\Chat\Loop\ChatRunActions;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunConversationSearch;
@@ -220,6 +221,7 @@ final class RegistryChatRunToolboxTest extends TestCase
                 new ChatRunFileTools($this->createStub(ChatFileRepository::class), $this->createStub(ConversationFileCatalog::class), $this->createStub(AnalyzeImageTool::class)),
             ),
             $actions ?? $this->createStub(ChatRunActions::class),
+            $this->createStub(ChatRunAccount::class),
         );
     }
 

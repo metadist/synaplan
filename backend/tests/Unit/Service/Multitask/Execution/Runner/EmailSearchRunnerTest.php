@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Repository\ConfigRepository;
 use App\Repository\ConnectionRepository;
 use App\Repository\InboundEmailHandlerRepository;
+use App\Service\Email\ConnectedMailboxSearch;
 use App\Service\Email\GraphMailboxSearcher;
 use App\Service\Email\MailboxSearcher;
 use App\Service\Multitask\Execution\NodeContext;
@@ -86,7 +87,7 @@ final class EmailSearchRunnerTest extends TestCase
             $graphSearcher->method('search')->willReturn($graphResult);
         }
 
-        return new EmailSearchRunner($handlers, $searcher, $connectionRepo, $graphSearcher, new MultitaskRoutingConfig($configRepo), new NullLogger());
+        return new EmailSearchRunner(new ConnectedMailboxSearch($handlers, $searcher, $connectionRepo, $graphSearcher, new NullLogger()), new MultitaskRoutingConfig($configRepo));
     }
 
     private function context(): NodeContext
