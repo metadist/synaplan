@@ -474,6 +474,8 @@ wins where `00`–`05` differ. Research behind them: `01` §1.14 and §2.8.
 | 198 | **#25 stays: no research engine in the web chat.** Owner, 2026-12-14. Ledger row 24 closes as deliberately not: a run researches with its own web search and page reading. The engine stays for desktop, API and saved tasks. |
 | 199 | **PJ86 part 5 is two pull requests.** Owner, 2026-12-14. 5a: mailbox search, files from a connected folder or linked cloud, text into the knowledge base. 5b: code run and plugin commands. |
 | 200 | ☐ **A run gets no tool to save a memory.** Proposed by the agent, 2026-12-14; the owner has not answered yet. The chat's rule is that Synaplan saves memories in a step after the answer and the model never does (#3370), and personal memory is closed in a project chat. A `save_memory` tool would break both. Memories for a run come with part 6 (ledger row 22). Until then a run saves none. |
+| 201 | **With no source named, a run looks in every folder source.** Owner, 2026-12-14. A list covers all connected folders and linked clouds, and each result says where it is from. A fetch goes to the one source that has the files; files in more than one source are shown and the run asks which, it never fetches on a guess. A source that fails keeps its sentence and does not stop the others. Reading only: saving to a folder still asks when several targets fit. |
+| 202 | **A chat outside a project does not use project files.** Owner, 2026-12-14. The knowledge search of a personal chat leaves out the folders of the owner's projects (`project:<id>`), as the Library and the file pickers already do. No switch. Today the search has no such filter (`01` gap found in the part 5a walk). Its own pull request. |
 
 ---
 

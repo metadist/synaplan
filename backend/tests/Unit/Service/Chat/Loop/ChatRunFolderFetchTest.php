@@ -21,13 +21,15 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * A run reads files from a folder the person connected: only their own
- * sources, never a guessed one, and the files join their own message.
+ * sources, all of them when none is named, never a guessed one for a fetch,
+ * and the files join their own message.
  */
 final class ChatRunFolderFetchTest extends TestCase
 {
     private const RUN_ID = '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P';
     private const USER = 7;
     private const CHAT = 11;
+    private const TWO = [['channel' => 'nextcloud', 'what' => 'linked cloud'], ['channel' => 'webdav', 'what' => 'connected folder']];
 
     public function testTheDescriptionNamesTheSourcesAsData(): void
     {
@@ -51,18 +53,81 @@ final class ChatRunFolderFetchTest extends TestCase
         self::assertSame(ChatRunFolderFetch::NO_FOLDER, $result->text);
     }
 
-    public function testAmongSeveralSourcesItNeverGuesses(): void
+    public function testAnUnknownSourceNameReadsNothing(): void
     {
         $reader = $this->createMock(FolderFetchRunner::class);
-        $reader->method('readable')->willReturn([['channel' => 'nextcloud', 'what' => 'a'], ['channel' => 'dropbox', 'what' => 'b']]);
+        $reader->method('readable')->willReturn(self::TWO);
         $reader->expects(self::never())->method('run');
 
-        $none = $this->tool($reader)->run($this->scope(), $this->state(), ['mode' => 'list']);
         $unknown = $this->tool($reader)->run($this->scope(), $this->state(), ['mode' => 'list', 'source' => 'someone-else']);
 
-        self::assertTrue($none->failed);
-        self::assertStringContainsString('Available: nextcloud, dropbox', $none->text);
         self::assertTrue($unknown->failed);
+        self::assertStringContainsString('Available: nextcloud, webdav', $unknown->text);
+    }
+
+    public function testWithNoSourceNamedAListCoversEverySourceAndSaysWhereEachFileIs(): void
+    {
+        $waits = [];
+        $reader = $this->lists(['nextcloud' => NodeResult::ok("a.pdf\nb.pdf"), 'webdav' => NodeResult::failed('Synaplan could not reach dav.example. Nothing was read.')], $waits);
+
+        $result = $this->tool($reader)->run($this->scope(), $this->state(), ['mode' => 'list', 'folder' => 'Invoices']);
+
+        self::assertFalse($result->failed);
+        self::assertStringStartsWith(ChatRunFolderFetch::DATA_NOTE, $result->text);
+        self::assertStringContainsString("nextcloud (linked cloud):\n- a.pdf\n- b.pdf", $result->text);
+        self::assertStringContainsString('webdav (connected folder): Synaplan could not reach dav.example.', $result->text);
+        self::assertSame('Read from '.ChatRunFolderFetch::EVERYWHERE, $result->title);
+        self::assertCount(2, $waits);
+        foreach ($waits as $wait) {
+            self::assertGreaterThanOrEqual(ChatRunFolderFetch::LOOK_FLOOR_SECONDS, $wait);
+            self::assertLessThanOrEqual(ChatRunFolderFetch::LOOK_SECONDS, $wait);
+        }
+    }
+
+    public function testWithNoSourceNamedAFetchGoesToTheOneSourceThatHasTheFile(): void
+    {
+        $calls = [];
+        $reader = $this->createMock(FolderFetchRunner::class);
+        $reader->method('readable')->willReturn(self::TWO);
+        $reader->method('run')->willReturnCallback(static function (TaskNode $node) use (&$calls): NodeResult {
+            $calls[] = $node->params['mode'].'@'.$node->params['channel'];
+            if ('fetch' === $node->params['mode']) {
+                return NodeResult::ok('Read 1 file.', [['file_id' => 55, 'name' => 'a.pdf']]);
+            }
+
+            return 'webdav' === $node->params['channel'] ? NodeResult::ok('a.pdf') : NodeResult::failed('No files matched. Nothing was read.');
+        });
+
+        $result = $this->tool($reader, replyFiles: $this->replyFiles(attached: 55))->run($this->scope(), $this->state(), ['mode' => 'fetch', 'pattern' => 'a.pdf']);
+
+        self::assertFalse($result->failed);
+        self::assertSame(['list@nextcloud', 'list@webdav', 'fetch@webdav'], $calls);
+        self::assertSame('Read from webdav', $result->title);
+    }
+
+    public function testAFileInSeveralSourcesIsNeverFetchedOnAGuess(): void
+    {
+        $waits = [];
+        $reader = $this->lists(['nextcloud' => NodeResult::ok('a.pdf'), 'webdav' => NodeResult::ok('a.pdf')], $waits);
+
+        $result = $this->tool($reader, replyFiles: $this->replyFiles(attached: null))->run($this->scope(), $this->state(), ['mode' => 'fetch', 'pattern' => 'a.pdf']);
+
+        self::assertFalse($result->failed);
+        self::assertStringContainsString('nothing was fetched', $result->text);
+        self::assertStringContainsString("nextcloud (linked cloud):\n- a.pdf", $result->text);
+        self::assertStringContainsString("webdav (connected folder):\n- a.pdf", $result->text);
+    }
+
+    public function testWhenNoSourceHasTheFileItSaysSoForEachSource(): void
+    {
+        $waits = [];
+        $reader = $this->lists(['nextcloud' => NodeResult::failed('No files in Invoices matched. Nothing was read.'), 'webdav' => new \RuntimeException('down')], $waits);
+
+        $result = $this->tool($reader)->run($this->scope(), $this->state(), ['mode' => 'fetch', 'pattern' => 'a.pdf']);
+
+        self::assertTrue($result->failed);
+        self::assertStringContainsString('nextcloud (linked cloud): No files in Invoices matched.', $result->text);
+        self::assertStringContainsString('webdav (connected folder): did not answer.', $result->text);
     }
 
     public function testAListReturnsTheNamesAsDataAndAddsNoFile(): void
@@ -126,6 +191,29 @@ final class ChatRunFolderFetchTest extends TestCase
         $result = $this->tool($reader, replyFiles: $replyFiles)->run($this->scope(), $this->state(), ['mode' => 'fetch']);
 
         self::assertSame(ChatRunFolderFetch::NO_MESSAGE, $result->text);
+    }
+
+    /**
+     * A reader with two sources that only ever lists: each channel answers with its result, or throws.
+     *
+     * @param array<string, NodeResult|\Throwable> $byChannel
+     * @param list<int>                            $waits
+     */
+    private function lists(array $byChannel, array &$waits): FolderFetchRunner
+    {
+        $reader = $this->createMock(FolderFetchRunner::class);
+        $reader->method('readable')->willReturn(self::TWO);
+        $reader->expects(self::exactly(\count($byChannel)))->method('run')->willReturnCallback(
+            static function (TaskNode $node, NodeContext $context) use ($byChannel, &$waits): NodeResult {
+                self::assertSame('list', $node->params['mode']);
+                $waits[] = $context->options[FolderFetchRunner::OPTION_WAIT_SECONDS];
+                $answer = $byChannel[$node->params['channel']];
+
+                return $answer instanceof \Throwable ? throw $answer : $answer;
+            },
+        );
+
+        return $reader;
     }
 
     /**

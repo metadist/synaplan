@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 use App\Entity\File;
+use App\Entity\Message;
 use App\Repository\FileRepository;
 use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\Runner\FolderFetchRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
@@ -17,6 +19,10 @@ use App\Service\Multitask\Plan\TaskNode;
  * ({@see FolderFetchRunner}): the same scope, the same size limits. The
  * files join the person's own message, so the other tools of the run find
  * them by file_id. Read only; a file name comes from the folder and is data.
+ *
+ * With several sources and none named the tool looks in all of them: a list
+ * covers every source, and a fetch goes to the one source that has the
+ * files. Files in more than one source are never fetched on a guess.
  */
 final readonly class ChatRunFolderFetch
 {
@@ -27,6 +33,12 @@ final readonly class ChatRunFolderFetch
      * {@see ChatRunUnitHandler::LEASE_MS}, so the wait stays well below it.
      */
     public const WAIT_SECONDS = 120;
+
+    /** Looking in every source shares this much, so a fetch after it still fits the lease. */
+    public const LOOK_SECONDS = 60;
+    /** A source that comes late in the round still gets this long. */
+    public const LOOK_FLOOR_SECONDS = 10;
+    public const EVERYWHERE = 'every folder source';
 
     public const NO_FOLDER = 'No folder Synaplan can read from is connected to this account, so nothing was read. Reading works with a Nextcloud or WebDAV folder and with a linked cloud; the person connects one themselves under Settings → Connections: say that.';
     public const NO_MESSAGE = 'The files cannot be added to this chat right now. Nothing was read.';
@@ -52,8 +64,9 @@ final readonly class ChatRunFolderFetch
 
         return ChatLoopTools::fn(self::NAME, 'Read files from a folder the person has connected or a cloud they linked (Nextcloud, WebDAV) into this chat. Read only. '
             .'mode "list" returns only the file names; mode "fetch" brings the files into the chat and returns their file_id for read_document and the other tools. '
-            .'List first when the person did not name the files. '.$where, [
-                'source' => ['type' => 'string', 'description' => 'The name of the folder source. Leave it out when only one is listed.'],
+            .'List first when the person did not name the files. '
+            .'When the person did not say which source, leave "source" out: every source is looked at, and each result says where it is from. '.$where, [
+                'source' => ['type' => 'string', 'description' => 'The name of the folder source. Leave it out unless the person named one: then all are looked at, and a fetch works when only one of them has the files.'],
                 'folder' => ['type' => 'string', 'description' => 'A folder inside the source, for example Invoices/2026. Leave it out for the top folder.'],
                 'pattern' => ['type' => 'string', 'description' => 'Limits the file names, for example *.pdf.'],
                 'mode' => ['type' => 'string', 'enum' => ['list', 'fetch'], 'description' => 'list = names only, fetch = bring the files into the chat.'],
@@ -68,26 +81,40 @@ final readonly class ChatRunFolderFetch
         if ([] === $sources) {
             return ChatToolResult::failed(self::NO_FOLDER);
         }
-        $channel = self::chosen($sources, $args['source'] ?? null);
-        if (null === $channel) {
-            return ChatToolResult::failed('Name the folder source in "source". Available: '.implode(', ', array_column($sources, 'channel')).'. Nothing was read.');
+        $named = self::line($args['source'] ?? null);
+        $channel = self::chosen($sources, $named);
+        if (null === $channel && '' !== $named) {
+            return ChatToolResult::failed('No folder source is called "'.$named.'". Available: '.implode(', ', array_column($sources, 'channel')).'. Nothing was read.');
         }
         $incoming = $this->replyFiles->incoming($state);
         if (null === $incoming) {
             return ChatToolResult::failed(self::NO_MESSAGE);
         }
+        $folder = self::path($args['folder'] ?? null);
+        $pattern = self::line($args['pattern'] ?? null);
+        $list = 'list' === ($args['mode'] ?? null);
 
-        $node = new TaskNode('fetch', Capability::FolderFetch, params: [
-            'channel' => $channel,
-            'folder' => self::path($args['folder'] ?? null),
-            'pattern' => self::line($args['pattern'] ?? null),
-            'mode' => 'list' === ($args['mode'] ?? null) ? 'list' : 'fetch',
-        ]);
-        $result = $this->reader->run($node, new NodeContext($incoming, [], $userId, [], [FolderFetchRunner::OPTION_WAIT_SECONDS => self::WAIT_SECONDS]));
+        if (null === $channel) {
+            $found = $this->lookEverywhere($incoming, $userId, $sources, $folder, $pattern);
+            $with = array_values(array_filter($found, static fn (array $row): bool => [] !== $row['names']));
+            if ([] === $with) {
+                return ChatToolResult::failed("No folder source has matching files. Nothing was read.\n".self::report($found).' Tell the person; do not invent any file.')->named('Read from '.self::EVERYWHERE, 'skill');
+            }
+            if ($list) {
+                return ChatToolResult::text(self::DATA_NOTE."\nEvery folder source was looked at. Say where each file is, and name each source by what it is.\n".self::report($found))->named('Read from '.self::EVERYWHERE, 'skill');
+            }
+            if (\count($with) > 1) {
+                return ChatToolResult::text(self::DATA_NOTE."\nMore than one folder source has matching files, so nothing was fetched. Show the person where they are, name each source by what it is (not by its short name), and ask which one they mean; then call again with \"source\".\n".self::report($found))
+                    ->named('Read from '.self::EVERYWHERE, 'skill');
+            }
+            $channel = $with[0]['channel'];
+        }
+
+        $result = $this->read($incoming, $userId, $channel, $folder, $pattern, $list ? 'list' : 'fetch', self::WAIT_SECONDS);
         if (!$result->isSuccessful()) {
             return ChatToolResult::failed(($result->error ?? 'Nothing was read.').' Tell the person it did not work; do not invent any file.')->named('Read from '.$channel, 'skill');
         }
-        if ('list' === $node->params['mode']) {
+        if ($list) {
             return ChatToolResult::text(self::DATA_NOTE."\n".($result->text ?? ''))->named('Read from '.$channel, 'skill');
         }
 
@@ -106,6 +133,60 @@ final readonly class ChatRunFolderFetch
             ->named('Read from '.$channel, 'skill');
     }
 
+    private function read(Message $incoming, int $userId, string $channel, string $folder, string $pattern, string $mode, int $waitSeconds): NodeResult
+    {
+        $node = new TaskNode('fetch', Capability::FolderFetch, params: ['channel' => $channel, 'folder' => $folder, 'pattern' => $pattern, 'mode' => $mode]);
+
+        return $this->reader->run($node, new NodeContext($incoming, [], $userId, [], [FolderFetchRunner::OPTION_WAIT_SECONDS => $waitSeconds]));
+    }
+
+    /**
+     * The matching file names of every source, one source after the other.
+     * A source that fails or holds nothing keeps its sentence; it does not
+     * stop the others.
+     *
+     * @param list<array{channel: string, what: string}> $sources
+     *
+     * @return list<array{channel: string, what: string, names: list<string>, note: string}>
+     */
+    private function lookEverywhere(Message $incoming, int $userId, array $sources, string $folder, string $pattern): array
+    {
+        $until = microtime(true) + self::LOOK_SECONDS;
+        $found = [];
+        foreach ($sources as $row) {
+            $wait = max(self::LOOK_FLOOR_SECONDS, (int) ceil($until - microtime(true)));
+            try {
+                $result = $this->read($incoming, $userId, $row['channel'], $folder, $pattern, 'list', $wait);
+            } catch (\Throwable) {
+                $found[] = ['channel' => $row['channel'], 'what' => $row['what'], 'names' => [], 'note' => 'did not answer.'];
+                continue;
+            }
+            $names = $result->isSuccessful()
+                ? array_values(array_filter(array_map(trim(...), explode("\n", $result->text ?? '')), static fn (string $name): bool => '' !== $name))
+                : [];
+            $found[] = ['channel' => $row['channel'], 'what' => $row['what'], 'names' => $names, 'note' => [] === $names ? ($result->error ?? 'nothing matched.') : ''];
+        }
+
+        return $found;
+    }
+
+    /**
+     * One block per source, with what the source is, so the person can tell two clouds apart.
+     *
+     * @param list<array{channel: string, what: string, names: list<string>, note: string}> $found
+     */
+    private static function report(array $found): string
+    {
+        return implode("\n", array_map(
+            static function (array $row): string {
+                $source = sprintf('%s (%s)', $row['channel'], ChatRunSendGate::label($row['what'], $row['channel'], 160));
+
+                return [] === $row['names'] ? $source.': '.$row['note'] : $source.":\n- ".implode("\n- ", $row['names']);
+            },
+            $found,
+        ));
+    }
+
     /**
      * @return list<array{channel: string, what: string}>
      */
@@ -119,13 +200,12 @@ final readonly class ChatRunFolderFetch
     }
 
     /**
-     * The source the call names; the only one when it names none. Never a guess among several.
+     * The source the call names; the only one when it names none. Null with several and none named, and for an unknown name.
      *
      * @param list<array{channel: string, what: string}> $sources
      */
-    private static function chosen(array $sources, mixed $named): ?string
+    private static function chosen(array $sources, string $name): ?string
     {
-        $name = \is_string($named) ? trim($named) : '';
         if ('' === $name) {
             return 1 === \count($sources) ? $sources[0]['channel'] : null;
         }
