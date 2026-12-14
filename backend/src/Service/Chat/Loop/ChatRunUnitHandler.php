@@ -13,8 +13,8 @@ use Psr\Log\LoggerInterface;
 /**
  * Chat run units on the run kernel: one unit is the tool calls of the last
  * model answer and one model call. A run that ended is checked before its
- * checkpoint ({@see ChatRunCheck}). After the checkpoint the `BRUNS` row
- * follows, and a finished run is posted into its chat.
+ * checkpoint ({@see ChatRunCheck}). After the checkpoint a finished run is
+ * posted into its chat, and then the `BRUNS` row follows.
  */
 final readonly class ChatRunUnitHandler implements RunUnitHandler
 {
@@ -66,15 +66,20 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
     }
 
     /**
-     * Bring the row up to date and deliver a finished run. A run that ended
-     * while it waited leaves no approval card open. Never throws: the
-     * checkpoint is already written.
+     * Deliver a finished run, then bring the row up to date. A page with no
+     * stream open reads the chat again once the row says the run ended, so
+     * the answer is posted first. A run that ended while it waited leaves no
+     * approval card open. Never throws: the checkpoint is already written.
      */
     public function settle(ChatRunState $state): void
     {
         try {
-            $this->records->sync($state);
             $this->delivery->deliver($state);
+        } catch (\Throwable $e) {
+            $this->logger->warning('A chat run was not delivered after its unit', ['run_id' => $state->runId, 'exception' => $e]);
+        }
+        try {
+            $this->records->sync($state);
             if ($state->isTerminal()) {
                 $this->approvals->expireOpen($state->runId);
             }

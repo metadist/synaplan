@@ -262,9 +262,9 @@ owner says to put it into an open one.
    #198). §0 #200 is decided: no memory tool in a run. **5b** (rows 19, 21) is in review (`STATUS.md`, "PJ86 part 5b"):
    `run_code` with the operator's approval policy and no website (§0
    #204, #205); plugin commands need no tool (§0 #203).
-4. **Part 6** (row 22): memories after a run, in review. Seen in the
-   walk and still open: right after "Keep going" the continued answer
-   shows as an empty bubble until a reload.
+4. **Part 6** (row 22): memories after a run, in review. The same pull
+   request posts a run's answer before its row says it ended, so "Keep
+   going" no longer shows an empty answer until a reload.
 5. **PJ83** incognito on the loop, **PJ84** guests, **PJ78** server
    counts in `read_document`, **PJ80** no own cost limit, **PJ10**,
    **PJ79** the loop for everyone and the classic path removed,

@@ -3429,6 +3429,12 @@ Walk on the worktree stack (loop on for admins, admin account):
 | Loop off, classic chat | memory saved as before |
 | Memories page after the walk | every fact once, nothing from the project chat |
 
-Seen in passing, not part of this change: right after "Keep going" the
-continued answer showed as an empty bubble until the page was reloaded.
+Found in the walk and fixed in the same pull request: right after "Keep
+going" (no stream open) the continued answer sometimes showed as an empty
+bubble until the page was reloaded. `ChatRunUnitHandler::settle()` wrote
+the `BRUNS` row as ended before it posted the answer; the page saw the end,
+read the chat again and found no text yet. The answer is now posted first,
+then the row follows; a post that fails still lets the row say the run
+ended (`ChatRunSettleTest`). Walked again: stop, reload, "Keep going" shows
+the answer at once; a plain run still streams.
 
