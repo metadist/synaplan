@@ -1,10 +1,10 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-11. Section 0 is the current state and wins over
+**Last updated 2026-12-14. Section 0 is the current state and wins over
 everything below it; inside it, "Update 2026-12-11" wins, then "Update
 2026-12-10". Merged since 2026-12-10: PJ81 (#3653), PJ82 (#3657), PJ76
-(#3659, #3672), PJ77 (#3674) and PJ86 parts 1 and 2 (#3685); PJ86 part 3
-is in review. The next step is PJ86 part 4.**
+(#3659, #3672), PJ77 (#3674) and PJ86 parts 1 to 3 (#3685, #3694); PJ86
+part 4 is in review. The next step is PJ86 part 5.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -87,11 +87,11 @@ owner says to put it into an open one.
    arriving was not seen on the test stack (`STATUS.md`, "PJ86 part
    3", last paragraph); check it once on a stack where backend and
    worker share one `APP_URL`.
-2. **Part 4: picture, film, speech as tools** (rows 16–18). Today they
-   work only when the whole turn is classified as media. Film takes
-   minutes and runs as a media job: decide with the owner whether the
-   run waits or the file arrives later. Never play audio or start a
-   speech recording alone; give the owner the sentence and wait.
+2. **Part 4: picture, film, speech as tools** (rows 16–18, §0
+   #195–#197) is in review (`STATUS.md`, "PJ86 part 4"), walked with a
+   film put into Dropbox. Never propose a fixed count per run
+   (§0 #196). Never play audio or start a speech recording alone; give
+   the owner the sentence and wait.
 3. **Part 5** (rows 13, 15, 19–21, 24): mailbox search, files from a
    connected folder, code run, `memory_add`, `file_ingest`, plugin
    commands, research from chat. How plugin commands run is not

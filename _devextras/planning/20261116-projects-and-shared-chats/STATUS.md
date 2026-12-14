@@ -44,13 +44,78 @@ to them.
 | PJ77 | in review | `feat/loop-messages-with-files` | A message with files runs on the loop (§0 #166). The run's first prompt lists the attached files by ID; short files come with their text, long ones are read with `read_document`, pictures go as image parts. Section "2026-12-11 — PJ77". |
 | PJ76 | merged | #3659, #3672 | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (branch `feat/loop-text-protocol`): the text protocol, so every chat model of an available provider runs on the loop. See "2026-12-10 — PJ76" below. |
 | PJ83, PJ84 | plan | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Still to ask in PJ83: how long the fallback waits. |
-| PJ86 | parts 1 and 2 merged (#3685); part 3 next | — | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
+| PJ86 | parts 1 to 3 merged (#3685, #3694); part 4 in review | `feat/pj86-part4-run-media` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
 | PJ85 | plan | — | Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-14 — PJ86 part 4: a run makes pictures, films and speech
+
+What changed, on the loop only (ledger rows 16 to 18, §0 #195–#197):
+
+- New tools in `ChatRunMedia`: `create_image`, `create_video`,
+  `create_speech` and `wait_for_media`. A start goes through the
+  classic media pipeline and always detaches into a media job with
+  `chat_run {run, message}` (`MediaJobDetach`), whatever the account's
+  `ASYNC_JOBS_ENABLED`. The run records the job in `state->media`
+  (`ChatRunMediaBook`) and goes on at once. At the account's job ceiling
+  (`MediaJobConfig::maxActiveJobsPerUser`) the start waits for room
+  (`ChatRunMediaRoom`) instead of failing.
+- Waiting: `wait_for_media` parks the run (status waiting, reason
+  `media`). A job's terminal event wakes it (`WakeChatRunOnMediaListener`
+  → `ChatRunMediaWake`), only for a job of the same account; the reaper
+  checks a media wait as the fallback. The run does not answer while a
+  job it started is untold (`ChatRunAnswer`): it waits for it first.
+- A finished file joins the run's reply message (`MediaJobMessageSync`);
+  the chat shows pictures and films in the answer, once, and not again
+  as a thumb (`messageMapper`). A document may take a picture of the
+  chat with `{{IMAGE:file:<id>}}` (`ChatRunDocuments`, docx and pptx).
+- A media turn of a person with the loop runs on the loop
+  (`ChatLoopGate::MEDIA_INTENTS`), so "picture plus Word file" keeps the
+  Word file.
+- Stop: the composer shows Stop while a run waits for its media
+  (`chatRuns.workingIn`); the stop ends a waiting run at once
+  (`ChatRunReapPolicy::stopWaiting`) and cancels its open jobs, instead
+  of at the next reap up to a minute later. The headline reads "Making
+  pictures, films or speech"; the sidebar shows the chat as working,
+  not as waiting for the person.
+
+Found on the walk and fixed, each with a test:
+
+- **A story written beside `wait_for_media` disappeared from the
+  answer.** The text counted as a sentence between steps and the card
+  took it out. Text beside a call that only waits is answer now
+  (`ChatRunStep::narrate`).
+- **A picture inside a Word file was missing**: the model wrote a
+  markdown image. The tool now names the `{{IMAGE:file:<id>}}` marker
+  and refuses an id the run may not see.
+- **"Picture plus Word file" lost the Word file** on the media handler;
+  fixed by §0 #197.
+- **No Stop while the film rendered**, and Stop took up to a minute;
+  both fixed (above).
+- **A film showed twice** (in the answer and as a thumb), and a picture
+  of a run carried the fixed caption "Here is the image you asked for"
+  under the model's own answer. Both gone; the picture keeps
+  "AI-generated" as its alt text.
+
+Walked on the walk stack (admin; Claude Sonnet 5, and Qwen3.8 Flash as
+the weak model):
+
+| What | Result |
+| --- | --- |
+| One picture | on the loop, shown in the answer |
+| Picture plus Word file with the picture | Word file 1.8 MB with the picture; also with Qwen3.8 Flash (1.7 MB) |
+| Film plus picture plus story | both jobs started, the story written meanwhile and kept in the answer, the run waited, both files arrived, the run answered |
+| Stop while the film renders | Stop visible; the run ended at once ("Stopped after 8 s"); no film arrived afterwards |
+| Speech | a WAV in the answer, not played by itself |
+| Film put into Dropbox | film made, the run waited, `save_to_folder` card, approved once, the film in Dropbox under `Synaplan/`, shown in the answer; 1 min 5 s |
+
+Risk for the rollout: `MEDIA_ASYNC_JOBS_ENABLED` is off for accounts in
+production, so a run's media job is the first use of the media job
+worker there. Watch the first runs that make a film.
 
 ## 2026-12-11 — PJ86 part 3: a run sends
 
@@ -136,9 +201,9 @@ loop run the model has no tool for it. PJ79 waits until every row is
 | 13 | Search the mailbox | no (planner step, flag) | `MailboxSearcher`, `GraphMailboxSearcher` | reads |
 | 14 | Save to Notion | yes, `save_to_notion` (part 3), under the connection's create-pages rule (§0 #194) | `NotionGateway` | writes outside |
 | 15 | Fetch files from a connected folder or platform link | no (planner step) | `PickupService`, `WebDavClient` | reads |
-| 16 | Picture, picture from a picture | alone | `MediaGenerationService::generate`, `generateFromImages` | writes, spends |
-| 17 | Film | alone | `MediaGenerationService::startVideoGeneration`, media jobs | writes, spends, takes minutes |
-| 18 | Speech | alone | `AiFacade::synthesize` | writes, spends |
+| 16 | Picture, picture from a picture | yes, `create_image` (part 4): a media job beside the run (§0 #195–#197) | `MediaGenerationService::generate`, `generateFromImages`, `ChatRunMediaStart` | writes, spends |
+| 17 | Film | yes, `create_video` and `wait_for_media` (part 4): the run works on and waits only when it needs the film | `MediaGenerationService::startVideoGeneration`, media jobs, `ChatRunMediaWait`, `ChatRunMediaWake` | writes, spends, takes minutes |
+| 18 | Speech | yes, `create_speech` (part 4); never plays by itself | `AiFacade::synthesize` through a media job | writes, spends |
 | 19 | Run code, work on files with code | no (no executor in `ToolInvoker`) | `CodeRunRunner::executeDirect` | writes, spends, may reach the net |
 | 20 | `memory_add`, `file_ingest` | no (source dropped by the toolbox) | `ToolInvoker`, executors exist | writes |
 | 21 | Plugin commands | no | none found; how they run is not determined | per command |

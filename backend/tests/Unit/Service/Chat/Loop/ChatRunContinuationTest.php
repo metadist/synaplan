@@ -277,7 +277,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
             $out = [];
             foreach ($this->rows as $row) {
                 if ($row->getStartedBy() === $userId && \in_array($row->getStatus(), $statuses, true)) {
-                    $out[] = ['chatId' => (int) $row->getChatId(), 'status' => $row->getStatus()];
+                    $out[] = ['chatId' => (int) $row->getChatId(), 'status' => $row->getStatus(), 'waitReason' => $row->getWaitReason()];
                 }
             }
 

@@ -101,11 +101,27 @@ final class ChatLoopGateTest extends TestCase
         self::assertSame($forced, $this->gate()->classified($this->message()->setFile(1), [], $forced));
     }
 
-    public function testAPictureTurnKeepsItsHandler(): void
+    /** A picture, film or speech turn of the loop is a chat turn: the run makes the file and does the rest that was asked. */
+    public function testAMediaTurnOfTheLoopBecomesAChatTurn(): void
+    {
+        $options = [ChatLoopGate::OPTION => true];
+        foreach (['image_generation', 'video_generation', 'text2sound'] as $intent) {
+            $media = ['topic' => 'mediamaker', 'intent' => $intent, 'language' => 'de'];
+
+            $classified = $this->gate()->classified($this->message()->setFile(1), $options, $media);
+            self::assertSame('general', $classified['topic'], $intent);
+            self::assertSame('chat', $classified['intent'], $intent);
+            self::assertSame('de', $classified['language'], $intent);
+        }
+    }
+
+    public function testAMediaTurnOffTheLoopKeepsTheMediaHandler(): void
     {
         $picture = ['topic' => 'mediamaker', 'intent' => 'image_generation'];
 
-        self::assertSame($picture, $this->gate()->classified($this->message()->setFile(1), [ChatLoopGate::OPTION => true], $picture));
+        self::assertSame($picture, $this->gate('0')->classified($this->message(), [ChatLoopGate::OPTION => true], $picture));
+        self::assertSame($picture, $this->gate()->classified($this->message(), [ChatLoopGate::OPTION => true, 'incognito' => true], $picture));
+        self::assertSame($picture, $this->gate()->classified($this->message(), [], $picture));
     }
 
     /** §0 #186: the run makes the file with its tools, so it reads the chat prompt, never the file envelope's. */

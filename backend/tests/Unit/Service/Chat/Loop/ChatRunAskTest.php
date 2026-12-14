@@ -16,6 +16,7 @@ use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunInvalidAnswers;
+use App\Service\Chat\Loop\ChatRunMediaWake;
 use App\Service\Chat\Loop\ChatRunMessageAnswer;
 use App\Service\Chat\Loop\ChatRunNotAsking;
 use App\Service\Chat\Loop\ChatRunQuestions;
@@ -402,7 +403,7 @@ final class ChatRunAskTest extends ChatLoopCase
     {
         $rows = $this->createStub(ApprovalRepository::class);
         $resume = new ChatRunResume($rows, new ChatRunApprovals($rows, $this->clock), $this->store, $this->handler, new MessengerChatRunUnitBus($this->messenger()), $this->events);
-        $policy = new ChatRunReapPolicy($this->store, $rows, new ChatRunApprovals($rows, $this->clock), $resume, $this->step, $this->handler);
+        $policy = new ChatRunReapPolicy($this->store, $rows, new ChatRunApprovals($rows, $this->clock), $resume, $this->step, $this->handler, $this->createStub(ChatRunMediaWake::class));
 
         return new RunReaper($this->store->runs(), $policy, $this->bus, $this->clock, new NullLogger(), ChatRunUnitHandler::LEASE_MS);
     }

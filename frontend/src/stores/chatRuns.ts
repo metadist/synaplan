@@ -14,7 +14,15 @@ import {
   type ChatRunView,
 } from '@/services/api/chatRunApi'
 import { ApiError } from '@/services/api/httpClient'
-import { applyRunEvent, emptyRunCard, isLive, type RunCardState } from '@/services/chat/run/runCard'
+import {
+  applyRunEvent,
+  emptyRunCard,
+  isLive,
+  makesMedia,
+  needsPerson,
+  waitReasonFrom,
+  type RunCardState,
+} from '@/services/chat/run/runCard'
 import { addStep, stepFrom } from '@/services/chat/run/runSteps'
 
 /** How often a run that works is read again. */
@@ -64,8 +72,8 @@ function createRunBook() {
       else next.delete(card.chatId as number)
       set.value = next
     }
-    move(working, card.status === 'queued' || card.status === 'running')
-    move(needsYou, card.status === 'waiting_for_you')
+    move(working, card.status === 'queued' || card.status === 'running' || makesMedia(card))
+    move(needsYou, needsPerson(card))
   }
 
   function adopt(view: ChatRunView): RunCardState {
@@ -76,6 +84,7 @@ function createRunBook() {
     card.steps = Math.max(card.steps, view.steps)
     card.startedAt = view.startedAt * 1000
     card.finishedAt = view.finishedAt === null ? null : view.finishedAt * 1000
+    card.waitReason = card.status === 'waiting_for_you' ? waitReasonFrom(view.waitReason) : null
     card.questions = view.questions ?? null
     card.continuable = view.continuable
     if (!isLive(card.status)) card.stopping = false
@@ -247,7 +256,8 @@ function createRunFollower(book: RunBook) {
         timers.delete(id)
         return
       }
-      const pace = book.cards.value[id]?.status === 'waiting_for_you' ? WAITING_MS : FOLLOW_MS
+      const followed = book.cards.value[id]
+      const pace = followed !== undefined && needsPerson(followed) ? WAITING_MS : FOLLOW_MS
       timers.set(id, setTimeout(tick, Math.min(FOLLOW_MAX_MS, pace * (1 + failures))))
     }
     timers.set(id, setTimeout(tick, 0))
@@ -433,12 +443,14 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
       .map((card) => card.messageId as number)
   }
 
-  /** The run that works in a chat right now, if the chat's runs were read. */
+  /** The run that works in a chat right now (one that waits for its media works too), if the chat's runs were read. */
   function workingIn(chatId: number | null): RunCardState | null {
     if (chatId === null) return null
     return (
       Object.values(book.cards.value).find(
-        (card) => card.chatId === chatId && (card.status === 'queued' || card.status === 'running')
+        (card) =>
+          card.chatId === chatId &&
+          (card.status === 'queued' || card.status === 'running' || makesMedia(card))
       ) ?? null
     )
   }

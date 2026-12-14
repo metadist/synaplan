@@ -30,6 +30,7 @@ final readonly class ChatRunView
         private ChatRunStepLog $kept,
         private ClockInterface $clock,
         private ChatRunStore $store,
+        private ChatRunReapPolicy $policy,
     ) {
     }
 
@@ -83,6 +84,11 @@ final readonly class ChatRunView
             return ['status' => $run->getStatus(), 'stopping' => false];
         }
         $this->starter->stop($runId);
+        // A run that waits has no unit to see the stop: end it here.
+        $state = $this->store->load($runId);
+        if (null !== $state) {
+            $this->policy->stopWaiting($state);
+        }
 
         return ['status' => $run->getStatus(), 'stopping' => true];
     }
@@ -107,7 +113,8 @@ final readonly class ChatRunView
         $working = [];
         $needsYou = [];
         foreach ($this->runs->chatsWithChatRunsIn($callerId, [Run::STATUS_QUEUED, Run::STATUS_RUNNING, Run::STATUS_WAITING]) as $row) {
-            if (Run::STATUS_WAITING === $row['status']) {
+            // A run that waits for its media is still working, not waiting for its person.
+            if (Run::STATUS_WAITING === $row['status'] && ChatRunState::WAIT_MEDIA !== $row['waitReason']) {
                 $needsYou[$row['chatId']] = true;
             } else {
                 $working[$row['chatId']] = true;

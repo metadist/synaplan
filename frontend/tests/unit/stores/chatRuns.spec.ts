@@ -106,6 +106,20 @@ describe('chat runs store', () => {
     expect(runs.working.has(7)).toBe(false)
   })
 
+  it('counts a run that makes media as working, not as waiting for its person', async () => {
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view({ status: 'waiting_for_you', waitReason: 'media' })])
+    const runs = useChatRunsStore()
+
+    await runs.openChat(7)
+
+    expect(runs.forMessage('some-local-id', 42)?.waitReason).toBe('media')
+    expect(runs.working.has(7)).toBe(true)
+    expect(runs.needsYou.has(7)).toBe(false)
+    // Stop stays in reach while the run waits for its film.
+    expect(runs.workingIn(7)?.waitReason).toBe('media')
+  })
+
   it('asks nothing for a visitor who is not signed in', async () => {
     const runs = useChatRunsStore()
     await runs.openChat(7)

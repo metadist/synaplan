@@ -11,7 +11,7 @@
       <img
         v-if="imageSrc && !hasFailed"
         :src="imageSrc"
-        :alt="alt"
+        :alt="alt ?? t('message.aiGenerated')"
         class="block h-auto w-auto min-w-0 max-w-full max-h-[min(32rem,70vh)] object-contain"
         data-testid="img-message-image"
         loading="lazy"
@@ -142,7 +142,7 @@
         <img
           v-if="imageSrc && !hasFailed"
           :src="imageSrc"
-          :alt="alt"
+          :alt="alt ?? t('message.aiGenerated')"
           class="max-w-full max-h-full object-contain z-10"
           @click.stop
         />

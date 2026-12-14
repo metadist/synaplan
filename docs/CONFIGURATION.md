@@ -743,11 +743,11 @@ group in the `BCONFIG` table. Resolution is per-user row → global row
 
 | Group / Key | Default | Description |
 |-------------|---------|-------------|
-| `MEDIA / ASYNC_JOBS_ENABLED` | `true` (new installs)¹ | Master switch: chat/multitask media (image + video + audio) detaches to a background job vs running inline |
+| `MEDIA / ASYNC_JOBS_ENABLED` | `true` (new installs)¹ | Master switch: chat/multitask media (image + video + audio) detaches to a background job vs running inline. A chat run's media always detaches, whatever this says |
 | `MEDIA / JOB_POLL_INTERVAL_SECONDS` | `3` | Delay the advancer waits before re-dispatching itself for the next poll step (clamped 1–30) |
 | `MEDIA / JOB_IMAGE_INLINE_FAST_MS` | `1500` | Grace window: a fast image render that finishes within this on the first advance resolves in the same turn (clamped 0–10000) |
 | `MEDIA / JOB_HEARTBEAT_STALE_SECONDS` | `90` | Seconds without a heartbeat before the reaper presumes the worker died and times the job out (clamped 30–1800) |
-| `MEDIA / JOB_MAX_ACTIVE_PER_USER` | `16` | Max concurrent in-flight media jobs per user (clamped 1–100) |
+| `MEDIA / JOB_MAX_ACTIVE_PER_USER` | `16` | Max concurrent in-flight media jobs per user (clamped 1–100). It bounds how many render at the same time, not how many a chat run makes: a run that meets it waits for a job to end and goes on. A run is held only by this and by the account's plan limits and budget |
 
 ¹ Existing installations are grandfathered to `0` by migration
 (`Version20260629120000`) so behavior doesn't change on upgrade — each user

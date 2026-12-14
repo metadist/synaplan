@@ -349,8 +349,10 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         $working = $this->chat($owner);
         $waiting = $this->chat($owner);
         $done = $this->chat($owner);
+        $rendering = $this->chat($owner);
         $this->openRun($owner, $working, Run::STATUS_RUNNING);
         $this->openRun($owner, $waiting, Run::STATUS_WAITING);
+        $this->openRun($owner, $rendering, Run::STATUS_WAITING, ChatRunState::WAIT_MEDIA);
         $this->openRun($owner, $done, Run::STATUS_COMPLETED);
         $this->openRun($stranger, $this->chat($stranger), Run::STATUS_RUNNING);
 
@@ -358,7 +360,7 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         $this->client->request('GET', '/api/v1/runs/active');
 
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
-        self::assertSame([$working->getId()], $this->json()['working'] ?? null);
+        self::assertSame([$working->getId(), $rendering->getId()], $this->json()['working'] ?? null, 'A run that waits for its media is still working.');
         self::assertSame([$waiting->getId()], $this->json()['needsYou'] ?? null);
     }
 
@@ -397,7 +399,7 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
     }
 
     /** A chat run with its row, its checkpoint and three events, as the starter leaves it. */
-    private function openRun(User $owner, Chat $chat, string $status): string
+    private function openRun(User $owner, Chat $chat, string $status, string $waitReason = ChatRunState::WAIT_APPROVAL): string
     {
         $clock = static::getContainer()->get(ClockInterface::class);
         $now = $clock->now()->getTimestamp();
@@ -409,7 +411,7 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         $row = new Run($runId, Run::KIND_CHAT, (int) $owner->getId(), ChatRunRecords::ORIGIN, 'The owner\'s message', $now);
         $row->setStartedBy((int) $owner->getId());
         $row->setChatId((int) $chat->getId());
-        $row->progress($status, Run::STATUS_WAITING === $status ? ChatRunState::WAIT_APPROVAL : null, 2, 0, null, $now);
+        $row->progress($status, Run::STATUS_WAITING === $status ? $waitReason : null, 2, 0, null, $now);
         static::getContainer()->get(RunRepository::class)->save($row);
 
         $events = static::getContainer()->get(ChatRunEvents::class);

@@ -31,6 +31,17 @@ final class MediaJobDetachTest extends TestCase
         ]);
     }
 
+    public function testAChatRunAlwaysDetachesAndItsJobNamesTheRun(): void
+    {
+        $run = [MediaJob::OPT_CHAT_RUN => ['run' => 'run-1', 'message' => 1002]];
+
+        self::assertTrue($this->detacher(async: false)->allowed($this->request(options: $run)));
+        self::assertFalse($this->detacher(async: false)->allowed($this->request()));
+
+        $this->detacher(async: false)->detach(MediaJob::TYPE_IMAGE, $this->request(options: $run), [], null, $this->stream(...), null);
+        self::assertSame(['run' => 'run-1', 'message' => 1002], $this->log[0][1]['options'][MediaJob::OPT_CHAT_RUN] ?? null);
+    }
+
     public function testAJobCarriesTheTurnAndItsBillableUsage(): void
     {
         $answer = $this->detacher()->detach(MediaJob::TYPE_IMAGE, $this->request(options: ['node_id' => ' n2 ', 'track_id' => 'track-1', 'quality' => 'hd']), ['quality' => 'high', 'size' => '1536x1024'], '/uploads/photo.png', $this->stream(...), null);
@@ -83,10 +94,10 @@ final class MediaJobDetachTest extends TestCase
         $this->log[] = ['stream '.$text];
     }
 
-    private function detacher(int $active = 0, bool $delivered = true): MediaJobDetach
+    private function detacher(int $active = 0, bool $delivered = true, bool $async = true): MediaJobDetach
     {
         $config = $this->createStub(MediaJobConfig::class);
-        $config->method('isAsyncJobsEnabled')->willReturn(true);
+        $config->method('isAsyncJobsEnabled')->willReturn($async);
         $config->method('maxActiveJobsPerUser')->willReturn(16);
         $jobs = $this->createStub(MediaJobService::class);
         $jobs->method('countActiveForUser')->willReturn($active);

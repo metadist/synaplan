@@ -33,7 +33,10 @@ final readonly class ChatRunStallDetector
     {
         $stall = $state->stall;
         $key = self::callKey($call);
-        $stall['calls'][$key] = ['tool' => $call['name'], 'n' => ($stall['calls'][$key]['n'] ?? 0) + 1];
+        // The same words twice are two pictures, and a wait is asked again for the next files: work, not a circle.
+        if (!\in_array($call['name'], ChatRunMedia::NAMES, true)) {
+            $stall['calls'][$key] = ['tool' => $call['name'], 'n' => ($stall['calls'][$key]['n'] ?? 0) + 1];
+        }
         if (\count($stall['calls']) > self::MAX_SEEN) {
             $stall['calls'] = \array_slice($stall['calls'], -self::MAX_SEEN, null, true);
         }

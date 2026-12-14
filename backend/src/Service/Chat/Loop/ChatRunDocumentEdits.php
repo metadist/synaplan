@@ -63,7 +63,7 @@ final readonly class ChatRunDocumentEdits
             'function' => [
                 'name' => self::NAME,
                 'description' => 'Change an existing Word, Excel or PowerPoint file of this chat: edit text, cells, sheets, slides, add a chart. '
-                    .'The result is a new file under your answer; the original stays as it was. Describe every change in "changes" in full: the editor sees the file and your instructions, not this conversation. '
+                    .'The result is a new file attached to your answer; the original stays as it was. Describe every change in "changes" in full: the editor sees the file and your instructions, not this conversation. '
                     .'To correct a file you wrote yourself earlier in this same answer, set "replaces_draft": the draft is removed and only the corrected file shows. '
                     .'Returns the new file_id.',
                 'parameters' => [

@@ -52,7 +52,7 @@ final readonly class ChatRunPdfs
                 'function' => [
                     'name' => self::EXPORT,
                     'description' => 'Make a PDF copy of one office file of this chat (Word, Excel, PowerPoint). The file itself stays. '
-                        .'The PDF shows under your answer by itself. Returns the PDF\'s file_id.',
+                        .'The PDF is attached to your answer by itself. Returns the PDF\'s file_id.',
                     'parameters' => [
                         'type' => 'object',
                         'properties' => [
@@ -67,7 +67,7 @@ final readonly class ChatRunPdfs
                 'function' => [
                     'name' => self::COMBINE,
                     'description' => 'Join two or more files of this chat (office files and PDFs) into one PDF, in the order given. The files themselves stay. '
-                        .'The PDF shows under your answer by itself. Returns the PDF\'s file_id.',
+                        .'The PDF is attached to your answer by itself. Returns the PDF\'s file_id.',
                     'parameters' => [
                         'type' => 'object',
                         'properties' => [

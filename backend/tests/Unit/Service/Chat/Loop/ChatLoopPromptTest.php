@@ -37,6 +37,15 @@ final class ChatLoopPromptTest extends TestCase
         self::assertStringContainsString("4. If the user asks for current information you don't have", $system);
     }
 
+    public function testTheFileRuleSendsAPictureAFilmOrSpeechToItsTool(): void
+    {
+        $system = $this->system($this->general());
+
+        self::assertStringContainsString('create_image', $system);
+        self::assertStringContainsString('create_video or create_speech', $system);
+        self::assertStringNotContainsString('A picture, a video, audio or a calendar invite is not made by a tool', $system, 'the run has tools for these now');
+    }
+
     public function testAPromptWithoutTheClassicRuleIsLeftAsItIs(): void
     {
         $system = $this->system('You are the helpdesk of Acme.');
