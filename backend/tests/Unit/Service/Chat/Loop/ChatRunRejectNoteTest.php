@@ -56,6 +56,8 @@ final class ChatRunRejectNoteTest extends TestCase
         self::assertStringContainsString('a new card opens by itself', $told);
         self::assertStringContainsString('never tell the person to confirm or approve something', $told);
         self::assertStringContainsString('Do not state a rule about when approval is needed', $told);
+        self::assertStringContainsString('you cannot skip an approval', $told);
+        self::assertStringNotContainsString('you cannot skip an approval', ChatRunStep::DECLINED);
     }
 
     public function testAStoredNoteReadsBackCleanAndOnlyOnItsCall(): void

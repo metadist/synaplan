@@ -87,7 +87,10 @@ What changed, on the loop only (ledger rows 19, 21; §0 #203–#206):
   approval: a changed action passes the same gate again. The model is
   also told that the card of a declined action is closed, so it never
   sends the person to a card that is no longer there, and not to state
-  a rule such as "every time": some cards offer "Always allow".
+  a rule such as "every time": some cards offer "Always allow". When
+  the note asks to act without an approval, it says in one sentence
+  that it cannot skip one and names "Always allow" on the next card.
+  All four cases were walked again after this last text.
 - Plugin commands (row 21) need no tool (§0 #203). A test shows that
   what a plugin looked up for the message reaches a run
   (`ChatLoopHandOverTest`). No production code for this row.
