@@ -3484,8 +3484,8 @@ guest chat runs on the loop. The run belongs to the account all guests
 share, so the guest's own session (`X-Guest-Session`) is what reaches it:
 `/api/v1/guest/runs` lists the runs of the session's chat; show, events,
 steps, stop, answer and continue take a run of that chat only. Every other
-caller gets 404, never 401. A guest's run gets the incognito tool set (web,
-the chat's own files, documents, media, code), sends nothing on anyone's
+caller gets 404, never 401. A guest's run gets the incognito tool set without running code (web,
+the chat's own files, documents, media), sends nothing on anyone's
 behalf and learns no memories. Its cost comes from the shared guest
 account's budget, as a classic guest answer does, under the per-answer
 share of every run.
@@ -3499,7 +3499,7 @@ share of every run.
 | Stop, then Keep going | "Stopped after 8 s", Keep going offered; Keep going counts as one message, the run reads a page and answers with no reload |
 | Question card | shown, survives a reload, answered by card; the run goes on and answers; answering costs no message |
 | "Send an email", "what do you remember" | no mail tool, no memories; the answer says so |
-| Last free message stopped | no Keep going; `continue` answers 429 "Your free messages are used up. Sign up to keep going."; sending opens the existing limit dialog |
+| Last free message stopped | no Keep going; `continue` answers 429 with the code `GUEST_TRIAL_USED_UP` and "Your free messages are used up. Sign up to keep going."; sending opens the existing limit dialog |
 | Own session / other UUID / none / junk | 200 / 404 / 404 / 404 for show, list, events, steps, stop, continue; the member route gives 404 |
 | Signed-in member run | unchanged |
 

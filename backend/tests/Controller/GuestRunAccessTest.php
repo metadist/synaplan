@@ -18,6 +18,7 @@ use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
+use App\Service\Chat\Loop\GuestTrialUsedUp;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunKeyRemoval;
 use App\Service\Run\RunKeys;
@@ -183,8 +184,21 @@ final class GuestRunAccessTest extends WebTestCase implements RouteAccessProbe
         $this->send('guest_run_continue', $runId, $owner->getSessionId(), null);
 
         self::assertSame(429, $this->client->getResponse()->getStatusCode(), (string) $this->client->getInternalResponse()->getContent());
-        self::assertSame('Your free messages are used up. Sign up to keep going.', json_decode((string) $this->client->getResponse()->getContent(), true)['error'] ?? null);
+        $body = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertSame('Your free messages are used up. Sign up to keep going.', $body['error'] ?? null);
+        self::assertSame(GuestTrialUsedUp::CODE, $body['code'] ?? null);
         self::assertCount($before, $runs->chatRunsStartedBy($this->guestAccountId(), (int) $owner->getChatId(), 10), 'A used-up guest started a run.');
+    }
+
+    public function testARefusedKeepGoingCostsNoMessage(): void
+    {
+        $owner = $this->session($this->chat());
+        $runId = $this->askingRun($owner);
+
+        $this->send('guest_run_continue', $runId, $owner->getSessionId(), null);
+
+        self::assertSame(409, $this->client->getResponse()->getStatusCode());
+        self::assertSame(0, $this->reload($owner)->getMessageCount(), 'A run that did not go on was counted as a message.');
     }
 
     public function testNoGuestRouteSendsASignedOutGuestToTheSignInPage(): void

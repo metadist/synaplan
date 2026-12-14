@@ -146,13 +146,24 @@ describe('chat runs of a guest', () => {
 
   it('marks the free messages used up when the server says so', async () => {
     guestApi.fetchGuestRuns.mockResolvedValue([view({ status: 'stopped', continuable: true })])
-    guestApi.continueGuestRun.mockRejectedValue(new ApiError(429, 'used up'))
+    guestApi.continueGuestRun.mockRejectedValue(new ApiError(429, 'used up', 'GUEST_TRIAL_USED_UP'))
     const runs = useChatRunsStore()
     await runs.openChat(9)
 
     await expect(runs.keepGoing(RUN)).rejects.toBeInstanceOf(ApiError)
 
     expect(guest.updateCount).toHaveBeenCalledWith(0, 5, true)
+  })
+
+  it('keeps the free messages when a rate limit in front of the app answers 429', async () => {
+    guestApi.fetchGuestRuns.mockResolvedValue([view({ status: 'stopped', continuable: true })])
+    guestApi.continueGuestRun.mockRejectedValue(new ApiError(429, 'Too Many Requests'))
+    const runs = useChatRunsStore()
+    await runs.openChat(9)
+
+    await expect(runs.keepGoing(RUN)).rejects.toBeInstanceOf(ApiError)
+
+    expect(guest.updateCount).not.toHaveBeenCalled()
   })
 
   it('a member with a guest session left in the browser reads only the member routes', async () => {

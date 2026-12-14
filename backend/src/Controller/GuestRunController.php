@@ -187,13 +187,16 @@ final class GuestRunController extends AbstractController
     #[OA\Response(response: 201, description: 'The run that goes on', content: new OA\JsonContent(ref: new Model(type: ChatRun::class)))]
     #[OA\Response(response: 404, description: 'No such run of the guest\'s chat')]
     #[OA\Response(response: 409, description: 'The run cannot go on', content: new OA\JsonContent(required: ['error'], properties: [new OA\Property(property: 'error', type: 'string', example: 'This answer cannot be continued any more. Send a new message instead.')], type: 'object'))]
-    #[OA\Response(response: 429, description: 'The trial\'s messages are used up', content: new OA\JsonContent(required: ['error'], properties: [new OA\Property(property: 'error', type: 'string', example: 'Your free messages are used up. Sign up to keep going.')], type: 'object'))]
+    #[OA\Response(response: 429, description: 'The trial\'s messages are used up', content: new OA\JsonContent(required: ['error', 'code'], properties: [
+        new OA\Property(property: 'error', type: 'string', example: 'Your free messages are used up. Sign up to keep going.'),
+        new OA\Property(property: 'code', type: 'string', enum: [GuestTrialUsedUp::CODE], example: GuestTrialUsedUp::CODE),
+    ], type: 'object'))]
     public function continue(string $id, Request $request): JsonResponse
     {
         try {
             $response = $this->answer($request, fn (GuestSession $session): array => $this->runs->continue($id, $session));
         } catch (GuestTrialUsedUp $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS);
+            return $this->json(['error' => $e->getMessage(), 'code' => GuestTrialUsedUp::CODE], Response::HTTP_TOO_MANY_REQUESTS);
         } catch (ChatRunNotContinuable|ChatLoopOff $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
         }

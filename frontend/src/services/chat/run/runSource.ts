@@ -95,8 +95,13 @@ function asGuest(): string {
   return id
 }
 
-/** Status 429: the guest's free messages are used up. */
-export const GUEST_TRIAL_USED_UP = 429
+/**
+ * The guest's free messages are used up. The code tells it from a rate
+ * limit in front of the app, which answers 429 too and costs no message.
+ */
+export function isGuestTrialUsedUp(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 429 && error.code === 'GUEST_TRIAL_USED_UP'
+}
 
 const guest: RunSource = {
   show: (id) => fetchGuestRun(asGuest(), id),
@@ -113,9 +118,7 @@ const guest: RunSource = {
       guestStore.updateCount(remaining, guestStore.maxMessages, remaining === 0)
       return view
     } catch (error) {
-      if (error instanceof ApiError && error.status === GUEST_TRIAL_USED_UP) {
-        guestStore.updateCount(0, guestStore.maxMessages, true)
-      }
+      if (isGuestTrialUsedUp(error)) guestStore.updateCount(0, guestStore.maxMessages, true)
       throw error
     }
   },

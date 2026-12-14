@@ -88,7 +88,8 @@ final readonly class GuestChatRuns
 
     /**
      * "Keep going" costs the guest a message, like a new one: the trial
-     * limit holds for everything the guest's runs do.
+     * limit holds for everything the guest's runs do. A repeated call that
+     * finds the run an earlier call started costs nothing more.
      *
      * @return array<string, mixed> the run that goes on
      *
@@ -103,10 +104,12 @@ final readonly class GuestChatRuns
         if (!$this->guests->checkLimit($session)) {
             throw new GuestTrialUsedUp();
         }
-        $next = $this->continuation->open($runId, $callerId);
-        $this->guests->incrementCount($session);
+        $next = $this->continuation->start($runId, $callerId);
+        if ($next->opened) {
+            $this->guests->incrementCount($session);
+        }
 
-        return $this->view->show($next, $callerId);
+        return $this->view->show($next->runId, $callerId);
     }
 
     /**

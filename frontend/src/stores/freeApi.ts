@@ -40,11 +40,8 @@ export const useFreeApiStore = defineStore('freeApi', () => {
     if (next?.active === false) useModelMixStore().forgetMix(DEMO_MIX_ID)
   }
 
-  /**
-   * Surfaces mounted together share one request. A visitor who is not signed
-   * in (a guest) has no Demo of their own; the status route would answer 401,
-   * and the client would treat that as an expired session and sign them out.
-   */
+  // Surfaces mounted together share one request. A guest has no Demo: the
+  // status route answers 401, which the client reads as an expired session.
   function load(): Promise<void> {
     if (!isAvailable() || !useAuthStore().isAuthenticated) {
       status.value = null

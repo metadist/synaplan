@@ -21,7 +21,7 @@ import { PlayIcon } from '@heroicons/vue/24/outline'
 import { useNotification } from '@/composables/useNotification'
 import { ApiError } from '@/services/api/httpClient'
 import { isLive } from '@/services/chat/run/runCard'
-import { GUEST_TRIAL_USED_UP, guestSession } from '@/services/chat/run/runSource'
+import { guestSession, isGuestTrialUsedUp } from '@/services/chat/run/runSource'
 import { useChatRunsStore } from '@/stores/chatRuns'
 import { useGuestStore } from '@/stores/guest'
 import { useHistoryStore } from '@/stores/history'
@@ -79,12 +79,13 @@ async function keepGoing(): Promise<void> {
   try {
     await runs.keepGoing(run.id)
   } catch (error) {
-    const status = error instanceof ApiError ? error.status : 0
+    const gone = error instanceof ApiError && error.status === 409
+    const trialUsedUp = isGuestTrialUsedUp(error)
     showError(
       t(
-        status === 409
+        gone
           ? 'chat.run.keepGoingGone'
-          : status === GUEST_TRIAL_USED_UP
+          : trialUsedUp
             ? 'chat.run.keepGoingUsedUp'
             : 'chat.run.keepGoingFailed'
       )
