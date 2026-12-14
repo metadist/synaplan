@@ -28,7 +28,8 @@ class UserRepository extends ServiceEntityRepository
      * request never flushes. An account already active in the last minute is
      * left alone: the loaded time answers that without a query, and the
      * condition on the stored time keeps two requests of the same minute, on
-     * any node, to one write. A lock conflict is such a second request.
+     * any node, to one write. The request that loses takes the stored time
+     * over; a lock conflict is such a request too, and changes nothing.
      */
     public function touchLastActive(User $user, AccountActivityChannel $via, int $now): void
     {
@@ -38,18 +39,34 @@ class UserRepository extends ServiceEntityRepository
             return;
         }
 
-        $user->noteLastActive($now, $via);
-        $statement = $this->getEntityManager()->getConnection()->prepare(
+        $connection = $this->getEntityManager()->getConnection();
+        $update = $connection->prepare(
             'UPDATE BUSER SET BLASTACTIVE = :now, BLASTACTIVEVIA = :via WHERE BID = :id AND BLASTACTIVE <= :before'
         );
-        $statement->bindValue('now', $now, ParameterType::INTEGER);
-        $statement->bindValue('via', $via->value);
-        $statement->bindValue('id', $id, ParameterType::INTEGER);
-        $statement->bindValue('before', $now - self::LAST_ACTIVE_MIN_INTERVAL_SECONDS, ParameterType::INTEGER);
+        $update->bindValue('now', $now, ParameterType::INTEGER);
+        $update->bindValue('via', $via->value);
+        $update->bindValue('id', $id, ParameterType::INTEGER);
+        $update->bindValue('before', $now - self::LAST_ACTIVE_MIN_INTERVAL_SECONDS, ParameterType::INTEGER);
         try {
-            $statement->executeStatement();
+            $written = $update->executeStatement();
         } catch (RetryableException) {
             return;
+        }
+        if ($written > 0) {
+            $user->noteLastActive($now, $via);
+
+            return;
+        }
+
+        $select = $connection->prepare('SELECT BLASTACTIVE, BLASTACTIVEVIA FROM BUSER WHERE BID = :id');
+        $select->bindValue('id', $id, ParameterType::INTEGER);
+        $stored = $select->executeQuery()->fetchAssociative();
+        if (false === $stored) {
+            return;
+        }
+        $storedVia = AccountActivityChannel::tryFrom((string) $stored['BLASTACTIVEVIA']);
+        if (null !== $storedVia) {
+            $user->noteLastActive((int) $stored['BLASTACTIVE'], $storedVia);
         }
     }
 

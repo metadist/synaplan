@@ -67,12 +67,12 @@ final class UserRepositoryLastActiveTest extends KernelTestCase
         $this->users->touchLastActive($first, AccountActivityChannel::Web, $now);
         $this->users->touchLastActive($second, AccountActivityChannel::Api, $now + 30);
         self::assertSame([$now, 'web'], $this->stored($id));
+        self::assertSame($now, $second->getLastActiveAt());
+        self::assertSame(AccountActivityChannel::Web, $second->getLastActiveVia());
 
-        $this->em->clear();
-        $later = $this->users->find($id);
-        self::assertInstanceOf(User::class, $later);
-        $this->users->touchLastActive($later, AccountActivityChannel::Api, $now + 60);
+        $this->users->touchLastActive($second, AccountActivityChannel::Api, $now + 60);
         self::assertSame([$now + 60, 'api'], $this->stored($id));
+        self::assertSame($now + 60, $second->getLastActiveAt());
     }
 
     public function testTheUnitOfWorkNeverWritesTheActivityColumns(): void
