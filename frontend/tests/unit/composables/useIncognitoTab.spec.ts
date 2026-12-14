@@ -25,7 +25,6 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('@/services/api/incognitoApi', () => api)
 
-const SECRET = 'R'.repeat(43)
 const LOST = '01M9CQHZ8TTZT4GDPKQEQMQR80'
 
 function runView(): object {
@@ -51,7 +50,7 @@ function keptBeforeReload(): void {
   sessionStorage.setItem(
     STORAGE_KEY,
     JSON.stringify({
-      secret: SECRET,
+      secret: 'r'.repeat(43),
       useSavedContext: true,
       files: [],
       transcript: [
