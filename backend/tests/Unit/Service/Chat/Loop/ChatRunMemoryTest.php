@@ -52,6 +52,13 @@ final class ChatRunMemoryTest extends TestCase
         );
     }
 
+    public function testAFailingReadQueuesNothingAndDoesNotFailTheDelivery(): void
+    {
+        $this->memory(failToRead: true)->afterAnswer($this->ended(ChatRunEnd::Finished), 'The answer.');
+
+        self::assertSame([], $this->queued, 'the answer is posted already; a second delivery must not post it again');
+    }
+
     public function testATurnThatSaidNoLearnsNothing(): void
     {
         $state = $this->ended(ChatRunEnd::Finished);
@@ -99,17 +106,26 @@ final class ChatRunMemoryTest extends TestCase
         return $state;
     }
 
-    private function memory(?Message $incoming = null, ?ProjectMemoryWall $wall = null): ChatRunMemory
+    private function memory(?Message $incoming = null, ?ProjectMemoryWall $wall = null, bool $failToRead = false): ChatRunMemory
     {
         $incoming ??= $this->message(self::INCOMING, 'I live in Bonn now.', 300);
-        $history = [
+        $earlier = [
             $this->message(3, 'I moved last week.', 100),
             $this->message(4, 'Where to?', 200, direction: 'OUT'),
-            $this->message(6, 'And my cat is called Mia.', 400),
         ];
+        $later = $this->message(6, 'And my cat is called Mia.', 400);
         $messages = $this->createStub(MessageRepository::class);
-        $messages->method('find')->willReturnCallback(static fn (mixed $id): ?Message => self::INCOMING === $id ? $incoming : null);
-        $messages->method('findChatHistory')->willReturn($history);
+        $messages->method('find')->willReturnCallback(static function (mixed $id) use ($incoming, $failToRead): ?Message {
+            if ($failToRead) {
+                throw new \RuntimeException('The database went away.');
+            }
+
+            return self::INCOMING === $id ? $incoming : null;
+        });
+        // The repository cuts at the run's message before its caps; without the cut a later message would come back too.
+        $messages->method('findChatHistory')->willReturnCallback(
+            static fn (int $userId, int $chatId, int $max = 30, int $chars = 15000, ?int $exclude = null, ?Message $before = null): array => $before === $incoming ? $earlier : [...$earlier, $incoming, $later],
+        );
 
         $bus = $this->createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willReturnCallback(function (object $command): Envelope {
@@ -126,7 +142,7 @@ final class ChatRunMemoryTest extends TestCase
             $perf,
             new NullLogger(),
             $wall ?? ProjectWallStub::open(),
-        ));
+        ), new NullLogger());
     }
 
     private function message(int $id, string $text, int $at, int $chatId = self::CHAT_ID, int $userId = self::OWNER, string $direction = 'IN'): Message

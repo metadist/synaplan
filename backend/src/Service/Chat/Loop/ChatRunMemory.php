@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\Entity\Message;
 use App\Repository\MessageRepository;
 use App\Service\Memory\PendingMemoryExtraction;
+use Psr\Log\LoggerInterface;
 
 /**
  * The memory step of a chat run, the same one a chat turn runs after its
@@ -20,15 +21,24 @@ use App\Service\Memory\PendingMemoryExtraction;
  * completed learns; a run that was stopped, failed or ran out of budget
  * learns nothing, like a chat turn that has no answer. The job checks the
  * person's setting and the project wall again when it runs.
+ *
+ * The step never throws: it runs inside the run's one delivery, and a
+ * failure there would hand the posted answer to the next caller again.
  */
 final readonly class ChatRunMemory
 {
-    /** Messages before the run's message the job may read, as a chat turn hands them over. */
+    /**
+     * Messages before the run's message the job may read, as a chat turn
+     * hands them over. The cut is made before the caps, so neither the run's
+     * own answer nor a message written while it worked (its own turn, with
+     * its own job) takes the earlier turns' place.
+     */
     private const HISTORY = 30;
 
     public function __construct(
         private MessageRepository $messages,
         private PendingMemoryExtraction $pendingMemory,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -37,36 +47,29 @@ final readonly class ChatRunMemory
         if (!$state->remembers || ChatRunStatus::Completed !== $state->status || null === $state->incomingMessageId) {
             return;
         }
-        $message = $this->messages->find($state->incomingMessageId);
+        try {
+            $this->queue($state, $state->incomingMessageId, $answer);
+        } catch (\Throwable $e) {
+            $this->logger->warning('A chat run queued no memory job', ['run_id' => $state->runId, 'exception' => $e]);
+        }
+    }
+
+    private function queue(ChatRunState $state, int $incomingMessageId, string $answer): void
+    {
+        $message = $this->messages->find($incomingMessageId);
         if (!$message instanceof Message || $message->getChatId() !== $state->chatId
             || $message->getUserId() !== $state->userId || 'IN' !== $message->getDirection()) {
             return;
         }
 
+        // The turn's opt-outs were settled at hand-over; the job loads the person's memories itself.
         $this->pendingMemory->dispatch($this->pendingMemory->build(
             $message,
             $answer,
-            $this->before($message, $state),
-            [],
-            false,
-            false,
-        ));
-    }
-
-    /**
-     * The chat's messages written before the run's message. A message the
-     * person wrote while the run worked is its own turn, with its own job.
-     *
-     * @return list<Message>
-     */
-    private function before(Message $message, ChatRunState $state): array
-    {
-        $history = $this->messages->findChatHistory($state->userId, $state->chatId, self::HISTORY, excludeMessageId: $message->getId());
-
-        return array_values(array_filter(
-            $history,
-            static fn (Message $earlier): bool => $earlier->getUnixTimestamp() < $message->getUnixTimestamp()
-                || ($earlier->getUnixTimestamp() === $message->getUnixTimestamp() && $earlier->getId() < $message->getId()),
+            $this->messages->findChatHistory($state->userId, $state->chatId, self::HISTORY, before: $message),
+            loadedMemories: [],
+            disabledByRequest: false,
+            disabledByUser: false,
         ));
     }
 }

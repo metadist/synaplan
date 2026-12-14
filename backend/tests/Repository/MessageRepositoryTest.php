@@ -238,6 +238,24 @@ class MessageRepositoryTest extends KernelTestCase
         $this->assertSame('My name is Thomas', $history[0]->getText());
     }
 
+    public function testFindChatHistoryBeforeAMessageCutsBeforeTheCaps(): void
+    {
+        $prior = $this->createTestMessage('My name is Thomas', 100);
+        $current = $this->createTestMessage('I live in Bonn', 200);
+        $this->createTestMessage(str_repeat('x', 20000), 300);
+        $this->createTestMessage('Written later', 400);
+
+        $history = $this->repository->findChatHistory(
+            $this->testUser->getId(),
+            $this->testChat->getId(),
+            30,
+            15000,
+            before: $current,
+        );
+
+        $this->assertSame([$prior->getId()], array_map(static fn (Message $m): ?int => $m->getId(), $history), 'a long answer after the message must not evict the turns before it');
+    }
+
     public function testFindChatHistoryAlwaysReturnsAtLeastOneMessage(): void
     {
         // Create one huge message (exceeds char limit)
