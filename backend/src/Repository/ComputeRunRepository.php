@@ -51,6 +51,36 @@ class ComputeRunRepository extends ServiceEntityRepository
         return $found instanceof ComputeRun ? $found : null;
     }
 
+    /**
+     * The scripts of one caller that the sandbox is running right now for
+     * one of these messages.
+     *
+     * @param list<int> $messageIds
+     *
+     * @return list<ComputeRun>
+     */
+    public function findRunningOfMessages(int $userId, string $invokedVia, array $messageIds): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+
+        /** @var list<ComputeRun> $found */
+        $found = $this->createQueryBuilder('r')
+            ->where('r.userId = :userId')
+            ->andWhere('r.invokedVia = :via')
+            ->andWhere('r.status = :running')
+            ->andWhere('r.messageId IN (:messages)')
+            ->setParameter('userId', $userId)
+            ->setParameter('via', $invokedVia)
+            ->setParameter('running', ComputeRun::STATUS_RUNNING)
+            ->setParameter('messages', $messageIds)
+            ->getQuery()
+            ->getResult();
+
+        return $found;
+    }
+
     public function countActiveForUser(int $userId): int
     {
         return (int) $this->createQueryBuilder('r')

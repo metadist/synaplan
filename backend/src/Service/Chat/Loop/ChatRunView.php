@@ -31,6 +31,7 @@ final readonly class ChatRunView
         private ClockInterface $clock,
         private ChatRunStore $store,
         private ChatRunReapPolicy $policy,
+        private ChatRunCodeStop $scripts,
     ) {
     }
 
@@ -88,6 +89,8 @@ final readonly class ChatRunView
         $state = $this->store->load($runId);
         if (null !== $state) {
             $this->policy->stopWaiting($state);
+            // A unit that waits for a script would hold the run until the script ends: end the script.
+            $this->scripts->stop($state);
         }
 
         return ['status' => $run->getStatus(), 'stopping' => true];

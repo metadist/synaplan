@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\Service\Chat\Loop\ChatRunActions;
+use App\Service\Chat\Loop\ChatRunCode;
 use App\Service\Chat\Loop\ChatRunDocumentEdits;
 use App\Service\Chat\Loop\ChatRunDocuments;
 use App\Service\Chat\Loop\ChatRunFolders;
@@ -91,7 +92,7 @@ final class ChatRunActionsTest extends TestCase
             $sends->method('run')->willReturn($result);
         }
 
-        return new ChatRunActions($this->createStub(ChatRunDocuments::class), $sends, $this->createStub(ChatRunDocumentEdits::class), $pdfs, $this->createStub(ChatRunMedia::class));
+        return new ChatRunActions($this->createStub(ChatRunDocuments::class), $sends, $this->createStub(ChatRunDocumentEdits::class), $pdfs, $this->createStub(ChatRunMedia::class), $this->createStub(ChatRunCode::class));
     }
 
     private function state(): ChatRunState

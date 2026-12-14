@@ -190,6 +190,30 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertContains('knowledge_search', array_map(static fn (array $tool): string => $tool['function']['name'], $call->aiOptions['tools']));
     }
 
+    /**
+     * What a plugin looked up for this message (a context provider) is part
+     * of the turn context, so a run answers with it like the classic chat
+     * does. In a project chat only the folder's sources leave the turn.
+     */
+    public function testWhatAPluginLookedUpForTheMessageReachesTheRun(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $plugin = "\n\n--- BEGIN PLUGIN CONTEXT: Casting Platform (live data) ---\nHamlet, audition on 12 March.";
+        $knowledge = "\n\n[Sources]\nThe hob is 60 cm wide.";
+        $context = TurnContextBlock::render(["## Current date and time\nToday.", $knowledge, $plugin]);
+        $messages = [['role' => 'system', 'content' => 'You help.'], ['role' => 'user', 'content' => TurnContextBlock::prependTo('Which auditions?', $context)]];
+
+        $personal = $this->turn()->prepare($this->chatTurn(), $this->choice(), $messages, [], $this->options());
+        $inProject = $this->turn('1', new ProjectTurnContext('grp_p1', 'Kitchen', null))
+            ->prepare($this->chatTurn(new ChatKnowledge($knowledge)), $this->choice(), $messages, [], $this->options(['rag_group_key' => 'grp_p1', 'project_name' => 'Kitchen']));
+
+        self::assertNotNull($personal);
+        self::assertNotNull($inProject);
+        self::assertStringContainsString('Hamlet, audition on 12 March.', (string) $personal->transcript[0]['content']);
+        self::assertStringContainsString('Hamlet, audition on 12 March.', (string) $inProject->transcript[0]['content']);
+        self::assertStringNotContainsString('The hob is 60 cm wide.', (string) $inProject->transcript[0]['content']);
+    }
+
     public function testTheRunPromptCarriesTheProjectOverviewAsItIsAtEachUnit(): void
     {
         $this->model(new ScriptedChatRunModel());
