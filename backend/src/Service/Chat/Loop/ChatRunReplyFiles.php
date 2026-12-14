@@ -44,6 +44,26 @@ final readonly class ChatRunReplyFiles
         return true;
     }
 
+    /**
+     * Files the run brought in for the person (from their folder) show
+     * under the person's own message, like files they attached.
+     *
+     * @return bool false when the run has no message of the person in this chat
+     */
+    public function attachToIncoming(ChatRunState $state, File ...$files): bool
+    {
+        $incoming = $this->incoming($state);
+        if (null === $incoming) {
+            return false;
+        }
+        foreach ($files as $file) {
+            $incoming->addFile($file);
+        }
+        $this->em->flush();
+
+        return true;
+    }
+
     /** Takes a file off the messages of this run; the file itself is left to the caller. */
     public function detach(ChatRunState $state, File $file): void
     {
