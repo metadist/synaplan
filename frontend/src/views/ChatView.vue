@@ -235,7 +235,7 @@
                 v-if="stepsOnly(message) && !approvalsByMessage.has(message.id)"
                 :message-id="message.id"
                 :stored-message-id="message.backendMessageId"
-                :chat-id="chatsStore.activeChatId"
+                :chat-id="runChatId"
                 :streaming="message.isStreaming === true"
                 :provider="message.provider"
               />
@@ -338,7 +338,7 @@
                   <RunSteps
                     :message-id="message.id"
                     :stored-message-id="message.backendMessageId"
-                    :chat-id="chatsStore.activeChatId"
+                    :chat-id="runChatId"
                     :streaming="message.isStreaming === true"
                   />
                 </template>
@@ -1262,6 +1262,8 @@ const promoTips = usePromoTips()
 const { getDateLabel } = useDateFormat()
 
 const isGuestMode = computed(() => !authStore.isAuthenticated && guestStore.isGuestMode)
+/** The chat whose runs this view shows: a guest has the one chat of its session. */
+const runChatId = computed(() => (isGuestMode.value ? guestStore.chatId : chatsStore.activeChatId))
 
 // MOBILE-APP SEAM (native onboarding): remind a signed-out user that
 // their store purchase is still waiting for an account. Read once at setup —
@@ -2257,8 +2259,8 @@ async function resumeActiveRunIfAny() {
 
   // A turn on the chat loop stored its answer when it started. The stream
   // attached below writes that same answer, so the stored copy leaves first.
-  if (!isGuestMode.value && chatsStore.activeChatId) {
-    const stored = new Set(await chatRunsStore.unfinishedAnswers(chatsStore.activeChatId))
+  if (runChatId.value) {
+    const stored = new Set(await chatRunsStore.unfinishedAnswers(runChatId.value))
     for (const message of historyStore.messages.filter(
       (row) => row.backendMessageId != null && stored.has(row.backendMessageId)
     )) {
@@ -3435,7 +3437,7 @@ const streamAIResponse = async (userMessage: string, options?: StreamTurnOptions
     return
   }
 
-  if (!options?.attach) chatRunsStore.messageSent(chatsStore.activeChatId, incognitoStore.active)
+  if (!options?.attach) chatRunsStore.messageSent(runChatId.value, incognitoStore.active)
   const messageId = historyStore.addStreamingMessage('assistant', provider, modelLabel)
   const canvas = streamCanvasFor(
     messageId,

@@ -90,6 +90,7 @@
       "keepGoing": "Keep going",
       "keepGoingFailed": "The answer could not be continued. Try again.",
       "keepGoingGone": "This answer cannot be continued any more. Send a new message instead.",
+      "keepGoingUsedUp": "Your free messages are used up. Sign up to keep going.",
       "question": {
         "position": "{current} of {total}",
         "previous": "Previous question",

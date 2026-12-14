@@ -1571,6 +1571,13 @@ the first thing a person notices.
 
 ### PJ84 — a guest's turn runs on the loop 🔒
 
+**Built 2026-12-14 (§0 #209, `STATUS.md`, "PJ84").** No new sign-in was
+needed: the guest session travels in the `X-Guest-Session` header. A
+guest's run counts against the trial's messages and the shared guest
+account's budget. Concurrency: neither a member nor a guest has a cap on
+runs at once; each sends one message at a time through the same stream.
+Keeping the chat at sign-up moved to its own pull request (§0 #210).
+
 - **Goal:** §0 #180. A guest gets the same chat as a member, inside the
   guest limits.
 - **Reads:** `ChatLoopGate::EXCLUDING_OPTIONS` (`is_guest_mode`), the guest

@@ -12,11 +12,14 @@ use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
+use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\Loop\ChatRunAccount;
 use App\Service\Chat\Loop\ChatRunActions;
 use App\Service\Chat\Loop\ChatRunApprovals;
+use App\Service\Chat\Loop\ChatRunCode;
 use App\Service\Chat\Loop\ChatRunConversationSearch;
 use App\Service\Chat\Loop\ChatRunFileTools;
+use App\Service\Chat\Loop\ChatRunIncognitoTools;
 use App\Service\Chat\Loop\ChatRunLookups;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
@@ -151,6 +154,46 @@ final class RegistryChatRunToolboxTest extends TestCase
             $result = $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => $name, 'args' => []]);
             self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text, $name);
         }
+    }
+
+    public function testAGuestRunGetsOnlyWhatNeedsNoAccount(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker);
+        $scope = new ChatRunScope(self::guest(), $this->createStub(Chat::class), null);
+
+        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope, ['custom_order']));
+
+        self::assertSame(['web_search', 'list_files', 'read_document'], $names, 'every guest shares the account: no earlier chats, no own tools, no catalog');
+        foreach (['conversation_search', 'custom_order', ConnectedToolCatalog::NAME, KnowledgeSearchTool::NAME, ChatRunCode::NAME] as $name) {
+            $result = $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => $name, 'args' => []]);
+            self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text, $name);
+        }
+    }
+
+    public function testAGuestIsNotOfferedToRunCode(): void
+    {
+        $code = ['type' => 'function', 'function' => ['name' => ChatRunCode::NAME]];
+        $web = ['type' => 'function', 'function' => ['name' => 'web_search']];
+        $guest = new ChatRunScope(self::guest(), $this->createStub(Chat::class), null);
+        $incognito = ChatRunScope::incognito(new User(), str_repeat('a', 64), []);
+
+        self::assertSame([$web], ChatRunIncognitoTools::filter($guest, [$code, $web]), 'a script would run in the name of the account every guest shares');
+        self::assertFalse(ChatRunIncognitoTools::allows($guest, ChatRunCode::NAME));
+        self::assertSame([$code, $web], ChatRunIncognitoTools::filter($incognito, [$code, $web]), 'an incognito run is a person\'s own');
+    }
+
+    public static function guest(): User
+    {
+        $user = new User();
+        $user->setMail(GuestSessionService::PROCESSING_USER_EMAIL);
+        $user->setProviderId('guest');
+        $user->setUserDetails(['system' => true]);
+        $id = new \ReflectionProperty(User::class, 'id');
+        $id->setValue($user, 7);
+
+        return $user;
     }
 
     /**

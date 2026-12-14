@@ -43,7 +43,7 @@ to them.
 | PJ82 | merged | #3657 | The project brief (§0 #174, #183): the AI's own note per project, table `BPROJECTBRIEFS`, never shown in the app. See "2026-12-10 — PJ82" below. |
 | PJ77 | in review | `feat/loop-messages-with-files` | A message with files runs on the loop (§0 #166). The run's first prompt lists the attached files by ID; short files come with their text, long ones are read with `read_document`, pictures go as image parts. Section "2026-12-11 — PJ77". |
 | PJ76 | merged | #3659, #3672 | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (branch `feat/loop-text-protocol`): the text protocol, so every chat model of an available provider runs on the loop. See "2026-12-10 — PJ76" below. |
-| PJ83, PJ84 | PJ83 in review, PJ84 plan | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Changed 2026-12-14 (§0 #207, #208): PJ83 keeps nothing in the database; the tab and Redis hold the chat, with a 30-minute lifetime. |
+| PJ83, PJ84 | PJ83 merged (#3732), PJ84 in review | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Changed 2026-12-14 (§0 #207, #208): PJ83 keeps nothing in the database; the tab and Redis hold the chat, with a 30-minute lifetime. |
 | PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b in review | `feat/pj86-part5b-run-code-and-plugins` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
 | PJ85 | plan | — | Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
@@ -3476,3 +3476,42 @@ ephemeral (`expiresAt`) and are owned by the session.
   the reloaded tab waits up to 60 s for the run before it says the answer
   did not finish. A touch with `resume: true` now answers 200 with the
   session's run ids; a plain touch stays 204.
+
+## 2026-12-14 — PJ84: a guest's turn runs on the loop
+
+§0 #209, #210. While the loop is on for everyone, a guest's turn in the
+guest chat runs on the loop. The run belongs to the account all guests
+share, so the guest's own session (`X-Guest-Session`) is what reaches it:
+`/api/v1/guest/runs` lists the runs of the session's chat; show, events,
+steps, stop, answer and continue take a run of that chat only. Every other
+caller gets 404, never 401. A guest's run gets the incognito tool set without running code (web,
+the chat's own files, documents, media), sends nothing on anyone's
+behalf and learns no memories. Its cost comes from the shared guest
+account's budget, as a classic guest answer does, under the per-answer
+share of every run.
+
+**Walk on the stack (loop on for everyone for the walk only, signed out):**
+
+| Case | Result |
+| --- | --- |
+| Web search | steps shown, answer with source, the count drops by one |
+| Reload while the run works | the answer arrives in the reloaded page |
+| Stop, then Keep going | "Stopped after 8 s", Keep going offered; Keep going counts as one message, the run reads a page and answers with no reload |
+| Question card | shown, survives a reload, answered by card; the run goes on and answers; answering costs no message |
+| "Send an email", "what do you remember" | no mail tool, no memories; the answer says so |
+| Last free message stopped | no Keep going; `continue` answers 429 with the code `GUEST_TRIAL_USED_UP` and "Your free messages are used up. Sign up to keep going."; sending opens the existing limit dialog |
+| Own session / other UUID / none / junk | 200 / 404 / 404 / 404 for show, list, events, steps, stop, continue; the member route gives 404 |
+| Signed-in member run | unchanged |
+
+**Found on the way and fixed in the same pull request:** on an install with
+the Synaplan Demo module configured, a guest's page asked for the Demo
+status, got 401, and the client signed the guest out and sent them to the
+sign-in page ("Your session has expired"). `main` did the same. The Demo
+store now asks only for a signed-in person.
+
+**Known limits**
+
+- A guest who signs up does not keep the guest chat yet (§0 #210, its own
+  pull request next).
+- With the loop on for admins only, a guest keeps today's path.
+

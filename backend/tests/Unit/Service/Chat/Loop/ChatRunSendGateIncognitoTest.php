@@ -59,6 +59,16 @@ final class ChatRunSendGateIncognitoTest extends TestCase
         self::assertSame(ChatRunSendGate::ASKS_IN_INCOGNITO, $gate->decide($this->scope(), $this->state(), $this->descriptor(), [], false, 'x')?->text);
     }
 
+    public function testAGuestSendsNothingEvenWhatThePolicyWouldRun(): void
+    {
+        $scope = new ChatRunScope(RegistryChatRunToolboxTest::guest(), null, null);
+
+        $result = $this->gate(PolicyOutcome::Auto)->decide($scope, $this->state(), $this->descriptor(), ['text' => 'hi'], true, 'x');
+
+        self::assertTrue($result?->failed);
+        self::assertSame(ChatRunSendGate::NOT_AS_GUEST, $result->text);
+    }
+
     private function gate(PolicyOutcome $outcome): ChatRunSendGate
     {
         $policy = $this->createStub(ApprovalPolicy::class);

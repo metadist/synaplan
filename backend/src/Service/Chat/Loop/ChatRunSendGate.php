@@ -26,6 +26,8 @@ final readonly class ChatRunSendGate
 {
     public const ASKS_IN_INCOGNITO = 'This step needs the person\'s approval, and an incognito chat cannot ask for one. Nothing ran; tell the person to turn off incognito for this.';
 
+    public const NOT_AS_GUEST = 'This step sends something on someone\'s behalf, and a guest has no account to send from. Nothing ran; tell the person to sign in for this.';
+
     public function __construct(
         private ToolRegistry $registry,
         private ToolInvoker $invoker,
@@ -71,6 +73,10 @@ final readonly class ChatRunSendGate
      */
     public function decide(ChatRunScope $scope, ChatRunState $state, ToolDescriptor $descriptor, array $shown, bool $approved, string $unavailable, bool $asksEveryTime = false): ?ChatToolResult
     {
+        if ($scope->isGuest()) {
+            // Every guest shares one account: nothing is sent from it, asked or not.
+            return ChatToolResult::failed(self::NOT_AS_GUEST);
+        }
         if ($scope->isIncognito()) {
             return $this->withoutAsking($scope, $descriptor, $asksEveryTime);
         }

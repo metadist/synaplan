@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\User;
 use App\Repository\ChatFileRepository;
+use App\Service\Chat\GuestSessionService;
 use App\Service\Project\ProjectTurnContext;
 
 /**
@@ -16,6 +17,9 @@ use App\Service\Project\ProjectTurnContext;
  *
  * An incognito run has no chat and no project. Its files are the ones its
  * incognito session lists ({@see $incognitoFiles}), and only those.
+ *
+ * A guest's run belongs to the account every guest shares: only its chat
+ * is the guest's own, so it gets no tool that reads or writes the account.
  */
 final readonly class ChatRunScope
 {
@@ -39,6 +43,18 @@ final readonly class ChatRunScope
     public function isIncognito(): bool
     {
         return null !== $this->incognito;
+    }
+
+    /** The run belongs to the account every guest shares, not to a person. */
+    public function isGuest(): bool
+    {
+        return GuestSessionService::isSystemProcessor($this->user);
+    }
+
+    /** The run may use only the tools that need no account of a person: incognito and guests. */
+    public function isAccountFree(): bool
+    {
+        return $this->isIncognito() || $this->isGuest();
     }
 
     /** The chat's ID; 0 for an incognito run. */
