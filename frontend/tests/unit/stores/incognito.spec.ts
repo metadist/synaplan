@@ -5,6 +5,7 @@ import { ApiError, httpClient } from '@/services/api/httpClient'
 import {
   leaveIncognitoSession,
   leaveIncognitoSessionLater,
+  resumeIncognitoSession,
   touchIncognitoSession,
 } from '@/services/api/incognitoApi'
 
@@ -22,6 +23,7 @@ vi.mock('@/services/api/httpClient', () => {
 
 vi.mock('@/services/api/incognitoApi', () => ({
   touchIncognitoSession: vi.fn().mockResolvedValue(undefined),
+  resumeIncognitoSession: vi.fn().mockResolvedValue(['RUN']),
   leaveIncognitoSession: vi.fn().mockResolvedValue(undefined),
   leaveIncognitoSessionLater: vi.fn(),
 }))
@@ -165,7 +167,7 @@ describe('Incognito Store', () => {
 
     vi.advanceTimersByTime(5 * 60 * 1000)
 
-    expect(touchIncognitoSession).toHaveBeenCalledWith(store.secret, [3], false)
+    expect(touchIncognitoSession).toHaveBeenCalledWith(store.secret, [3])
     await store.endSession()
     vi.mocked(touchIncognitoSession).mockClear()
     vi.advanceTimersByTime(10 * 60 * 1000)
@@ -182,10 +184,10 @@ describe('Incognito Store', () => {
     setActivePinia(createPinia())
     const reloaded = useIncognitoStore()
     activeStore = reloaded
-    vi.mocked(touchIncognitoSession).mockClear()
     const saved = await reloaded.resume()
 
-    expect(touchIncognitoSession).toHaveBeenCalledWith(secret, [4], true)
+    expect(resumeIncognitoSession).toHaveBeenCalledWith(secret, [4])
+    expect(saved?.sessionRuns).toEqual(['RUN'])
     expect(reloaded.active).toBe(true)
     expect(reloaded.secret).toBe(secret)
     expect(reloaded.useSavedContext).toBe(false)
@@ -201,7 +203,7 @@ describe('Incognito Store', () => {
       STORAGE_KEY,
       JSON.stringify({ secret: 'a'.repeat(43), files: [1], transcript: [{ id: 'm1' }], runs: {} })
     )
-    vi.mocked(touchIncognitoSession).mockRejectedValueOnce(new ApiError(404, 'Session not found'))
+    vi.mocked(resumeIncognitoSession).mockRejectedValueOnce(new ApiError(404, 'Session not found'))
     const store = useIncognitoStore()
     activeStore = store
 
@@ -217,6 +219,21 @@ describe('Incognito Store', () => {
     activeStore = store
 
     expect(await store.resume()).toBeNull()
-    expect(touchIncognitoSession).not.toHaveBeenCalled()
+    expect(resumeIncognitoSession).not.toHaveBeenCalled()
+  })
+
+  it('a session the server could not be asked about comes back without its run list', async () => {
+    sessionStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ secret: 'b'.repeat(43), files: [], transcript: [], runs: {} })
+    )
+    vi.mocked(resumeIncognitoSession).mockRejectedValueOnce(new Error('offline'))
+    const store = useIncognitoStore()
+    activeStore = store
+
+    const saved = await store.resume()
+
+    expect(store.active).toBe(true)
+    expect(saved?.sessionRuns).toEqual([])
   })
 })

@@ -49,7 +49,14 @@ final class IncognitoController extends AbstractController
     #[OA\RequestBody(required: false, content: new OA\JsonContent(
         properties: [
             new OA\Property(property: 'files', type: 'array', items: new OA\Items(type: 'integer'), example: [42], description: 'Files the tab made in the session outside a run; only the caller\'s own short-lived files join it'),
-            new OA\Property(property: 'resume', type: 'boolean', example: false, description: 'The tab comes back after a reload: 404 when its session has ended, instead of opening it again'),
+            new OA\Property(property: 'resume', type: 'boolean', example: false, description: 'The tab comes back after a reload: 404 when its session has ended, instead of opening it again, and 200 with its runs while it lives'),
+        ],
+        type: 'object'
+    ))]
+    #[OA\Response(response: 200, description: 'A tab that came back (resume): the session lives on, with the runs it holds, so the tab finds a run it had not heard of before the reload', content: new OA\JsonContent(
+        required: ['runs'],
+        properties: [
+            new OA\Property(property: 'runs', type: 'array', items: new OA\Items(type: 'string'), example: ['01J9Z3Q4W5E6R7T8Y9U0I1O2P3']),
         ],
         type: 'object'
     ))]
@@ -70,9 +77,13 @@ final class IncognitoController extends AbstractController
         $body = json_decode($request->getContent(), true);
         $resume = \is_array($body) && true === ($body['resume'] ?? false);
 
-        return $this->keeper->touch((int) $user->getId(), $session->hash, $this->claimedFiles($body), $resume)
-            ? new Response(null, Response::HTTP_NO_CONTENT)
-            : $this->json(['error' => 'Session not found'], Response::HTTP_NOT_FOUND);
+        if (!$this->keeper->touch((int) $user->getId(), $session->hash, $this->claimedFiles($body), $resume)) {
+            return $this->json(['error' => 'Session not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        return $resume
+            ? $this->json(['runs' => $this->keeper->runIds($session->hash)])
+            : new Response(null, Response::HTTP_NO_CONTENT);
     }
 
     #[Route('/session/leave', name: 'incognito_session_leave', methods: ['POST'])]

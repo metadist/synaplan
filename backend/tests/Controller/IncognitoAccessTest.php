@@ -170,6 +170,24 @@ final class IncognitoAccessTest extends WebTestCase implements RouteAccessProbe
         self::assertSame(404, $this->client->getResponse()->getStatusCode(), 'Another account took the session over.');
     }
 
+    public function testATabThatComesBackLearnsTheRunsOfItsSession(): void
+    {
+        $owner = $this->createUser('incognito-resumer');
+        $stranger = $this->createUser('incognito-resume-stranger');
+        $secret = $this->secret();
+        $runId = $this->askingRun($owner, $secret);
+        $json = ['CONTENT_TYPE' => 'application/json', 'HTTP_X_INCOGNITO_SESSION' => $secret];
+
+        $this->authenticateClient($this->client, $stranger);
+        $this->client->request('POST', '/api/v1/incognito/session', [], [], $json, '{"resume":true}');
+        self::assertResponseStatusCodeSame(404, 'A stranger learned the runs of another account\'s session.');
+
+        $this->authenticateClient($this->client, $owner);
+        $this->client->request('POST', '/api/v1/incognito/session', [], [], $json, '{"resume":true}');
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['runs' => [$runId]], $this->json());
+    }
+
     public function testLeavingDeletesTheRunAndAStrangerCannotMakeItLeave(): void
     {
         $owner = $this->createUser('incognito-leaver');

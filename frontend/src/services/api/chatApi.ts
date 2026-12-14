@@ -2,7 +2,6 @@
  * Chat API - Message & Conversation Management
  */
 
-import { INCOGNITO_HEADER } from './incognitoApi'
 import { z } from 'zod'
 import {
   httpClient,
@@ -23,7 +22,7 @@ export {
 } from './conversationFileSchema'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import type { ChatFileUploadResult } from './chatFileUploadResult'
-import { runStreamPost } from './streamPost'
+import { openStreamPost } from './streamPost'
 
 /**
  * Map a recorder MIME type to an audio file extension the backend accepts and
@@ -504,39 +503,6 @@ export async function readSseBody(
   return terminalReceived
 }
 
-function openStreamPost(
-  body: Record<string, string | IncognitoHistoryEntry[]>,
-  onUpdate: (data: StreamUpdatePayload) => void,
-  extraHeaders: Record<string, string> = {}
-): () => void {
-  const controller = new AbortController()
-  let isStopped = false
-  const authInit = sseTokenFetchInit()
-  void runStreamPost({
-    onUpdate,
-    signal: controller.signal,
-    isStopped: () => isStopped,
-    doFetch: () =>
-      fetch(`${getApiBaseUrl()}/api/v1/messages/stream`, {
-        method: 'POST',
-        credentials: authInit.credentials,
-        headers: {
-          ...(authInit.headers ?? {}),
-          ...extraHeaders,
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      }),
-  })
-
-  return () => {
-    isStopped = true
-    controller.abort()
-  }
-}
-
 /** Identity a re-attach request needs when it is not an authenticated app user. */
 export interface AttachStreamIdentity {
   /** Guest chat: the server-issued guest session id. */
@@ -754,9 +720,7 @@ export const chatApi = {
 
     // POST transport: parameters travel in the JSON body, so long pasted
     // texts never hit URL length limits and no auth token leaks into the URL.
-    const headers: Record<string, string> =
-      opts.incognito && opts.incognitoSession ? { [INCOGNITO_HEADER]: opts.incognitoSession } : {}
-    return openStreamPost(paramsObj, opts.onUpdate, headers)
+    return openStreamPost(paramsObj, opts.onUpdate, opts.incognito ? opts.incognitoSession : null)
   },
 
   /**

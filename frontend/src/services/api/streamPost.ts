@@ -2,7 +2,13 @@ import type { StreamUpdatePayload } from '@/types/chatStream'
 import { reconnectDelayMs, resumeFrom } from '@/services/chat/stream/reconnect'
 import { hasSessionHint } from '@/services/sessionHint'
 import { fetchWithBusyRetry, isBusyRefusal } from './busyRetry'
-import { readSseBody, refreshAccessToken, sseTokenFetchInit } from './chatApi'
+import {
+  readSseBody,
+  refreshAccessToken,
+  sseTokenFetchInit,
+  type IncognitoHistoryEntry,
+} from './chatApi'
+import { INCOGNITO_HEADER } from './incognitoApi'
 import { getApiBaseUrl } from './httpClient'
 
 export interface StreamPostRun {
@@ -202,4 +208,41 @@ async function reportHttpError(
         }
       : { status: 'error', code: response.status === 429 ? 'rate_limited' : 'server_error' }
   )
+}
+
+/**
+ * Posts a chat turn and streams its answer. An incognito turn names its
+ * tab's session, so it can run on the loop under it.
+ */
+export function openStreamPost(
+  body: Record<string, string | IncognitoHistoryEntry[]>,
+  onUpdate: (data: StreamUpdatePayload) => void,
+  incognitoSession: string | null = null
+): () => void {
+  const controller = new AbortController()
+  let isStopped = false
+  const authInit = sseTokenFetchInit()
+  void runStreamPost({
+    onUpdate,
+    signal: controller.signal,
+    isStopped: () => isStopped,
+    doFetch: () =>
+      fetch(`${getApiBaseUrl()}/api/v1/messages/stream`, {
+        method: 'POST',
+        credentials: authInit.credentials,
+        headers: {
+          ...(authInit.headers ?? {}),
+          ...(incognitoSession ? { [INCOGNITO_HEADER]: incognitoSession } : {}),
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      }),
+  })
+
+  return () => {
+    isStopped = true
+    controller.abort()
+  }
 }

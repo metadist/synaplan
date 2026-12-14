@@ -21,6 +21,7 @@ import {
   continueIncognitoRun,
   fetchIncognitoRun,
   fetchIncognitoRunEvents,
+  resumeIncognitoSession,
   stopIncognitoRun,
   type IncognitoRunView,
 } from '@/services/api/incognitoApi'
@@ -70,6 +71,11 @@ const incognito: RunSource = {
   keepGoing: (id) => continueIncognitoRun(session(), id),
 }
 
+/** The runs this tab's incognito session holds, newest or not; asking also keeps the session alive. */
+export function incognitoSessionRuns(): Promise<string[]> {
+  return resumeIncognitoSession(session(), useIncognitoStore().ephemeralFileIds)
+}
+
 export function runSource(inIncognito: boolean): RunSource {
   return inIncognito ? incognito : stored
 }
@@ -97,6 +103,11 @@ export async function showIncognitoAnswer(
     const text = message.parts.find((part) => part.type === 'text')
     if (text !== undefined) text.content = answer
     else message.parts.push({ type: 'text', content: answer })
+    // The run answered: a failure the page noted when its stream was cut is gone.
+    message.errorReason = null
+    message.errorMessage = null
+    message.errorDebug = null
+    message.canRetryModel = false
   }
   const files = Array.isArray(view.files) ? view.files : []
   if (files.length === 0) return

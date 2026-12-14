@@ -75,6 +75,16 @@ final readonly class IncognitoSessionKeeper
     }
 
     /**
+     * The runs of a session, for the tab that holds it. The caller checked the owner (touch).
+     *
+     * @return list<string>
+     */
+    public function runIds(string $session): array
+    {
+        return $this->sessions->runs($session);
+    }
+
+    /**
      * The tab leaves: now (another chat, incognito off, sign-out) or, for a
      * closing tab, after a short delay a reload calls back.
      */

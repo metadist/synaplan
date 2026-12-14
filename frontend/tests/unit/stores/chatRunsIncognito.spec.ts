@@ -22,18 +22,21 @@ const incognitoApi = vi.hoisted(() => ({
   stopIncognitoRun: vi.fn(),
   answerIncognitoRun: vi.fn(),
   continueIncognitoRun: vi.fn(),
+  resumeIncognitoSession: vi.fn(),
 }))
 vi.mock('@/services/api/incognitoApi', () => incognitoApi)
 
 const session = vi.hoisted(() => ({
   secret: 'S'.repeat(43) as string | null,
   registerFile: vi.fn(),
+  ephemeralFileIds: [] as number[],
 }))
 vi.mock('@/stores/incognito', () => ({ useIncognitoStore: () => session }))
 
 interface LocalMessage {
   id: string
   role: string
+  errorReason?: string | null
   isStreaming?: boolean
   parts: { type: string; content?: string }[]
   files?: { id: number }[]
@@ -285,5 +288,56 @@ describe('incognito runs in the run store', () => {
 
     runs.cards[RUN].status = 'completed'
     expect(runs.workingIn(null, true)).toBeNull()
+  })
+
+  it('finds the run of an answer whose stream was cut before it named the run: the newest of the session', async () => {
+    incognitoApi.resumeIncognitoSession.mockResolvedValue([RUN, NEXT])
+    incognitoApi.fetchIncognitoRun.mockImplementation(async (_secret: string, id: string) =>
+      view({ id, startedAt: id === NEXT ? 1_800_000_100 : 1_800_000_000 })
+    )
+    const runs = useChatRunsStore()
+
+    expect(await runs.findLostIncognitoRun('local-1')).toBe(true)
+
+    expect(incognitoApi.resumeIncognitoSession).toHaveBeenCalledWith(SECRET, [])
+    expect(runs.forMessage('local-1', null)?.id).toBe(NEXT)
+    expect(runs.incognitoOfMessages()).toEqual({ 'local-1': NEXT })
+  })
+
+  it('does not give an answer a run another answer shows, nor one of an ended session', async () => {
+    incognitoApi.fetchIncognitoRun.mockResolvedValue(view())
+    const runs = started()
+
+    expect(await runs.findLostIncognitoRun('local-2', [RUN])).toBe(false)
+    expect(runs.forMessage('local-2', null)).toBeNull()
+
+    incognitoApi.resumeIncognitoSession.mockRejectedValue(new ApiError(404, 'Session not found'))
+    expect(await runs.findLostIncognitoRun('local-3')).toBe(false)
+  })
+
+  it('a run that answered clears the failure its page noted when the stream was cut', async () => {
+    vi.useFakeTimers()
+    history.messages = [
+      {
+        id: 'local-1',
+        role: 'assistant',
+        errorReason: 'unknown',
+        parts: [{ type: 'text', content: 'Something went wrong.' }],
+      },
+    ]
+    incognitoApi.fetchIncognitoRunEvents.mockResolvedValue({
+      status: 'completed',
+      events: [{ seq: 1, event: 'run.ended', data: { status: 'completed' } }],
+    })
+    incognitoApi.fetchIncognitoRun.mockResolvedValue(
+      view({ status: 'completed', finishedAt: 1_800_000_030, answer: 'Sunny.' })
+    )
+    const runs = started()
+
+    runs.follow(RUN)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(history.messages[0].parts[0].content).toBe('Sunny.')
+    expect(history.messages[0].errorReason).toBeNull()
   })
 })

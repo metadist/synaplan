@@ -5,6 +5,7 @@
  * the answer. Only that sentence is shown; transport strings never are.
  */
 import type { LimitCheckResult } from '@/composables/useLimitCheck'
+import { useChatRunsStore } from '@/stores/chatRuns'
 import type { Message } from '@/stores/history'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import {
@@ -17,6 +18,8 @@ import { applyAssistantChatModelFooter, applyRouting } from '../messageUpdates'
 import type { MemberTurn, StreamStatusHandler } from '../streamTurn'
 
 const CHAT_GONE_TOAST_MS = 5000
+/** A page that unloads is gone well within this time; one that stays shows the failure then. */
+const UNLOAD_GRACE_MS = 3000
 
 function limitTypeOf(data: StreamUpdatePayload): LimitCheckResult['limitType'] {
   return data.limit_type === 'hourly' ||
@@ -51,6 +54,29 @@ function finishedOnTransportDrop(turn: MemberTurn): boolean {
   turn.run.release()
 
   return true
+}
+
+/**
+ * An incognito answer whose stream was cut (a reload, a dropped connection)
+ * is not lost while its run goes on: no stored chat brings it back, the run
+ * does. Only an answer without a run fails. A page that unloads leaves it
+ * working; the tab finds the run again when it comes back.
+ */
+function keepIncognitoRunGoing(
+  data: StreamUpdatePayload,
+  errorText: string,
+  turn: MemberTurn
+): void {
+  void useChatRunsStore()
+    .findLostIncognitoRun(turn.messageId)
+    .then((found) => {
+      if (found) {
+        turn.history.finishStreamingMessage(turn.messageId)
+        return endTurn(turn)
+      }
+      // A reload cuts the stream just before the page goes: that page never fails the answer.
+      setTimeout(() => endAsFailure(data, errorText, turn), UNLOAD_GRACE_MS)
+    })
 }
 
 /** Status, model and topic stay visible on the failed answer without a reload. */
@@ -219,6 +245,9 @@ export const memberErrorHandler: StreamStatusHandler<MemberTurn> = (data, turn) 
 
   // Refusals before the turn started carry a transport code, not a sentence.
   if (data.code === 'server_busy') return endAsBusy(turn)
+  if (turn.incognito && (data.code === 'reconnect_exhausted' || isRecoverableStreamError(data))) {
+    return keepIncognitoRunGoing(data, errorText, turn)
+  }
   if (data.code === 'reconnect_exhausted') {
     turn.outcome.showError(turn.t('chatError.reconnectingFailed'), 12000)
     finishedOnTransportDrop(turn)

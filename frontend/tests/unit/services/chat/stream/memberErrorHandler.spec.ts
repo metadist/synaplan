@@ -3,9 +3,43 @@ import { memberErrorHandler } from '@/services/chat/stream/handlers/memberError'
 import type { Message } from '@/stores/history'
 import { assistantMessage, fakeMemberTurn } from './fakeTurn'
 
+const runs = vi.hoisted(() => ({ findLostIncognitoRun: vi.fn() }))
+vi.mock('@/stores/chatRuns', () => ({ useChatRunsStore: () => runs }))
+
 describe('member error handler', () => {
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
+    runs.findLostIncognitoRun.mockReset()
+  })
+
+  it('keeps an incognito answer whose stream was cut while its run goes on', async () => {
+    runs.findLostIncognitoRun.mockResolvedValue(true)
+    const turn = fakeMemberTurn(assistantMessage(), { incognito: true, chatId: undefined })
+
+    memberErrorHandler({ status: 'error', error: 'Failed to connect' }, turn)
+    await vi.waitFor(() => expect(turn.history.finishStreamingMessage).toHaveBeenCalled())
+
+    expect(runs.findLostIncognitoRun).toHaveBeenCalledWith('assistant-1')
+    expect(turn.message()?.errorReason).toBeUndefined()
+    expect(turn.outcome.showError).not.toHaveBeenCalled()
+    expect(turn.history.recoverInterruptedTurn).not.toHaveBeenCalled()
+  })
+
+  it('fails an incognito answer whose stream was cut before any run started', async () => {
+    runs.findLostIncognitoRun.mockResolvedValue(false)
+    const turn = fakeMemberTurn(assistantMessage(), { incognito: true, chatId: undefined })
+
+    memberErrorHandler(
+      { status: 'error', code: 'reconnect_exhausted', error: 'Connection interrupted' },
+      turn
+    )
+    await vi.waitFor(() => expect(runs.findLostIncognitoRun).toHaveBeenCalled())
+    await Promise.resolve()
+    // A page that unloads is gone before the failure would show.
+    expect(turn.message()?.errorReason).toBeUndefined()
+    await vi.waitFor(() => expect(turn.message()?.errorReason).toBe('unknown'), { timeout: 4000 })
+
+    expect(turn.history.finishStreamingMessage).toHaveBeenCalledWith('assistant-1')
   })
 
   it('finishes a dropped connection without an error and recovers the stored turn', () => {

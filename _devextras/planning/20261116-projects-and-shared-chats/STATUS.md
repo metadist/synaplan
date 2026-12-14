@@ -3461,6 +3461,8 @@ ephemeral (`expiresAt`) and are owned by the session.
 | End by toggle, chat switch, new chat, sign-out | session, runs and files deleted at once; only `run:cancel` keys stay (TTL ≤ 1 h) |
 | Leave the page | `left` marker, deleted about 60 s later |
 | Reload | session and transcript kept |
+| Reload 1 s after sending (before the run is named), 4 s after, and on a later message | the answer keeps working and arrives with no error; the tab asks the session for its runs and takes the newest one no other answer shows |
+| Keep going, then reload | the run goes on and the answer arrives |
 | Normal chat run | unchanged |
 
 **Known limits**
@@ -3469,3 +3471,8 @@ ephemeral (`expiresAt`) and are owned by the session.
   those sessions waited for the 30-minute lifetime. Chrome sends the beacon.
 - Leaving lands in the chat that was open before, as on `main`.
 - "Look deeper" still says it does not run in incognito, as on `main`.
+- A reload cuts the stream between `beforeunload` and `pagehide`. The
+  dying page no longer marks the answer failed (it waits 3 s first), and
+  the reloaded tab waits up to 60 s for the run before it says the answer
+  did not finish. A touch with `resume: true` now answers 200 with the
+  session's run ids; a plain touch stays 204.

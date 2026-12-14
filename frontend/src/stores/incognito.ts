@@ -4,6 +4,7 @@ import { ApiError, httpClient } from '@/services/api/httpClient'
 import {
   leaveIncognitoSession,
   leaveIncognitoSessionLater,
+  resumeIncognitoSession,
   touchIncognitoSession,
 } from '@/services/api/incognitoApi'
 
@@ -21,6 +22,11 @@ export interface IncognitoSaved {
   transcript: unknown
   /** The run each answer of the transcript shows, by the answer's local id. */
   runs: Record<string, string>
+}
+
+/** What a tab that came back gets: what it kept, and the runs its session holds. */
+export interface IncognitoResumed extends IncognitoSaved {
+  sessionRuns: string[]
 }
 
 /** 32 random bytes as base64url without padding: the 43 characters the server expects. */
@@ -58,6 +64,139 @@ function readSaved(): IncognitoSaved | null {
   }
 }
 
+function writeSaved(saved: IncognitoSaved): void {
+  try {
+    storage()?.setItem(STORAGE_KEY, JSON.stringify(saved))
+  } catch {
+    // A full or blocked storage only costs the reload: the session goes on.
+  }
+}
+
+function forgetSaved(): void {
+  try {
+    storage()?.removeItem(STORAGE_KEY)
+  } catch {
+    // Nothing was stored.
+  }
+}
+
+const isGone = (error: unknown): boolean => error instanceof ApiError && error.status === 404
+
+/** A sign of life of a session. A failed one is tried again by the next. */
+function touchSession(secret: string, files: number[]): void {
+  void touchIncognitoSession(secret, files).catch(() => {
+    // The session ends on its own 30 minutes after the last sign of life that arrived.
+  })
+}
+
+/**
+ * After a reload: the chat this tab kept, while the server still keeps its
+ * session, with the runs the session holds. A run that started just before
+ * the reload is among them, though the tab never heard its id.
+ */
+async function reopenSaved(): Promise<IncognitoResumed | null> {
+  const saved = readSaved()
+  if (saved === null) return null
+  try {
+    return { ...saved, sessionRuns: await resumeIncognitoSession(saved.secret, saved.files) }
+  } catch (error) {
+    // A network error is not the end of the session: the chat comes back without the run list.
+    if (!isGone(error)) return { ...saved, sessionRuns: [] }
+  }
+  // The session is gone on the server: so is the chat here.
+  forgetSaved()
+  return null
+}
+
+/** The signs of life of an open incognito tab: a heartbeat, a touch when it shows again, a leave when it closes. */
+function createTabLife(tab: {
+  secret: () => string | null
+  files: () => number[]
+  save: () => void
+}) {
+  let heartbeat: ReturnType<typeof setInterval> | null = null
+  const touch = (): void => {
+    const secret = tab.secret()
+    if (secret !== null) touchSession(secret, tab.files())
+  }
+  const onPageHide = (): void => {
+    const secret = tab.secret()
+    if (secret === null) return
+    tab.save()
+    leaveIncognitoSessionLater(secret)
+  }
+  const onVisible = (): void => {
+    if (document.visibilityState === 'visible') touch()
+  }
+
+  function listen(): void {
+    window.addEventListener('pagehide', onPageHide)
+    document.addEventListener('visibilitychange', onVisible)
+    heartbeat ??= setInterval(touch, HEARTBEAT_MS)
+  }
+
+  function unlisten(): void {
+    window.removeEventListener('pagehide', onPageHide)
+    document.removeEventListener('visibilitychange', onVisible)
+    if (heartbeat !== null) clearInterval(heartbeat)
+    heartbeat = null
+  }
+
+  return { listen, unlisten }
+}
+
+/** The session this tab holds, and what a reload of the tab brings back. */
+function createTabSession() {
+  const active = ref(false)
+  /** Bumped at every opened session, so a stale offer cannot resend into a later one. */
+  const sessionId = ref(0)
+  const secret = ref<string | null>(null)
+  const ephemeralFileIds = ref<number[]>([])
+  /** Saved memories and knowledge stay available unless the person turns them off before the first message. */
+  const useSavedContext = ref(true)
+  let kept: Pick<IncognitoSaved, 'transcript' | 'runs'> = { transcript: null, runs: {} }
+
+  function save(): void {
+    if (!active.value || secret.value === null) return
+    const files = ephemeralFileIds.value
+    writeSaved({ secret: secret.value, useSavedContext: useSavedContext.value, files, ...kept })
+  }
+
+  function open(next: IncognitoSaved): void {
+    active.value = true
+    sessionId.value += 1
+    secret.value = next.secret
+    useSavedContext.value = next.useSavedContext
+    ephemeralFileIds.value = next.files
+    kept = { transcript: next.transcript, runs: next.runs }
+    save()
+  }
+
+  function close(): void {
+    active.value = false
+    secret.value = null
+    ephemeralFileIds.value = []
+    kept = { transcript: null, runs: {} }
+    forgetSaved()
+  }
+
+  function keep(transcript: unknown, runs: Record<string, string>): void {
+    if (!active.value) return
+    kept = { transcript, runs }
+    save()
+  }
+
+  return { active, sessionId, secret, ephemeralFileIds, useSavedContext, save, open, close, keep }
+}
+
+/** Deletes what the session made: the server drops its runs and files, and the files go by their id too. */
+async function leaveSession(secret: string | null, fileIds: number[]): Promise<void> {
+  await Promise.allSettled([
+    ...fileIds.map((fileId) => httpClient(`/api/v1/files/${fileId}`, { method: 'DELETE' })),
+    ...(secret === null ? [] : [leaveIncognitoSession(secret)]),
+  ])
+}
+
 /**
  * Incognito chat session state.
  *
@@ -72,139 +211,48 @@ function readSaved(): IncognitoSaved | null {
  * life brings them into the session and leaving deletes them too.
  */
 export const useIncognitoStore = defineStore('incognito', () => {
-  const active = ref(false)
-  /** Bumped at every startSession, so a stale offer cannot resend into a later session. */
-  const sessionId = ref(0)
-  const secret = ref<string | null>(null)
-  const ephemeralFileIds = ref<number[]>([])
-  /** Saved memories and knowledge stay available unless the person turns them off before the first message. */
-  const useSavedContext = ref(true)
-  let transcript: unknown = null
-  let runs: Record<string, string> = {}
-  let heartbeat: ReturnType<typeof setInterval> | null = null
-
+  const tab = createTabSession()
+  const { active, secret, ephemeralFileIds, useSavedContext } = tab
   const hasEphemeralFiles = computed(() => ephemeralFileIds.value.length > 0)
-
-  function save(): void {
-    if (!active.value || secret.value === null) return
-    const saved: IncognitoSaved = {
-      secret: secret.value,
-      useSavedContext: useSavedContext.value,
-      files: ephemeralFileIds.value,
-      transcript,
-      runs,
-    }
-    try {
-      storage()?.setItem(STORAGE_KEY, JSON.stringify(saved))
-    } catch {
-      // A full or blocked storage only costs the reload: the session goes on.
-    }
-  }
-
-  function forget(): void {
-    try {
-      storage()?.removeItem(STORAGE_KEY)
-    } catch {
-      // Nothing was stored.
-    }
-  }
-
-  async function touch(resume = false): Promise<boolean> {
-    if (secret.value === null) return false
-    try {
-      await touchIncognitoSession(secret.value, ephemeralFileIds.value, resume)
-      return true
-    } catch (error) {
-      // 404: the session ended (or belongs to another account): nothing comes back.
-      return !(error instanceof ApiError && error.status === 404)
-    }
-  }
-
-  const onPageHide = (): void => {
-    if (!active.value || secret.value === null) return
-    save()
-    leaveIncognitoSessionLater(secret.value)
-  }
-
-  const onVisible = (): void => {
-    if (active.value && document.visibilityState === 'visible') void touch()
-  }
-
-  function listen(): void {
-    window.addEventListener('pagehide', onPageHide)
-    document.addEventListener('visibilitychange', onVisible)
-    heartbeat ??= setInterval(() => void touch(), HEARTBEAT_MS)
-  }
-
-  function unlisten(): void {
-    window.removeEventListener('pagehide', onPageHide)
-    document.removeEventListener('visibilitychange', onVisible)
-    if (heartbeat !== null) clearInterval(heartbeat)
-    heartbeat = null
-  }
+  const life = createTabLife({
+    secret: () => (active.value ? secret.value : null),
+    files: () => ephemeralFileIds.value,
+    save: tab.save,
+  })
 
   function startSession(): void {
     if (active.value) return
-    active.value = true
-    sessionId.value += 1
-    secret.value = newSecret()
-    useSavedContext.value = true
-    ephemeralFileIds.value = []
-    transcript = null
-    runs = {}
-    listen()
-    save()
-    void touchIncognitoSession(secret.value, []).catch(() => {
-      // The first message opens the session too; the next sign of life tries again.
-    })
+    const fresh = newSecret()
+    tab.open({ secret: fresh, useSavedContext: true, files: [], transcript: null, runs: {} })
+    life.listen()
+    // The first message opens the session too.
+    touchSession(fresh, [])
   }
 
   /**
    * After a reload: takes back the chat this tab had, while the server still
    * keeps its session. Null when there is none, or it ended meanwhile.
    */
-  async function resume(): Promise<IncognitoSaved | null> {
-    const saved = readSaved()
-    if (saved === null) return null
-    secret.value = saved.secret
-    ephemeralFileIds.value = saved.files
-    if (!(await touch(true))) {
-      // The session is gone on the server: so is the chat here.
-      secret.value = null
-      ephemeralFileIds.value = []
-      forget()
-      return null
-    }
-    active.value = true
-    sessionId.value += 1
-    useSavedContext.value = saved.useSavedContext
-    transcript = saved.transcript
-    runs = saved.runs
-    listen()
+  async function resume(): Promise<IncognitoResumed | null> {
+    if (active.value) return null
+    const saved = await reopenSaved()
+    if (saved === null || active.value) return null
+    tab.open(saved)
+    life.listen()
     return saved
-  }
-
-  /** Keeps what the chat view shows, so a reload of this tab brings it back. */
-  function keep(nextTranscript: unknown, nextRuns: Record<string, string>): void {
-    if (!active.value) return
-    transcript = nextTranscript
-    runs = nextRuns
-    save()
   }
 
   function setUseSavedContext(on: boolean): void {
     if (!active.value) return
     useSavedContext.value = on
-    save()
+    tab.save()
   }
 
   /** Track a file created during the session so leaving deletes it. */
   function registerFile(fileId: number): void {
-    if (!active.value || fileId <= 0) return
-    if (!ephemeralFileIds.value.includes(fileId)) {
-      ephemeralFileIds.value.push(fileId)
-      save()
-    }
+    if (!active.value || fileId <= 0 || ephemeralFileIds.value.includes(fileId)) return
+    ephemeralFileIds.value.push(fileId)
+    tab.save()
   }
 
   /**
@@ -216,30 +264,22 @@ export const useIncognitoStore = defineStore('incognito', () => {
     if (!active.value) return
     const leaving = secret.value
     const fileIds = [...ephemeralFileIds.value]
-    active.value = false
-    secret.value = null
-    ephemeralFileIds.value = []
-    transcript = null
-    runs = {}
-    unlisten()
-    forget()
-
-    await Promise.allSettled([
-      ...fileIds.map((fileId) => httpClient(`/api/v1/files/${fileId}`, { method: 'DELETE' })),
-      ...(leaving === null ? [] : [leaveIncognitoSession(leaving)]),
-    ])
+    tab.close()
+    life.unlisten()
+    await leaveSession(leaving, fileIds)
   }
 
   return {
     active,
-    sessionId,
+    sessionId: tab.sessionId,
     secret,
     useSavedContext,
     ephemeralFileIds,
     hasEphemeralFiles,
     startSession,
     resume,
-    keep,
+    /** Keeps what the chat view shows, so a reload of this tab brings it back. */
+    keep: tab.keep,
     setUseSavedContext,
     registerFile,
     endSession,

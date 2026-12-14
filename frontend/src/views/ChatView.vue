@@ -1748,6 +1748,20 @@ const isStreaming = computed(() => {
   return historyStore.messages.some((m) => m.isStreaming === true) || isAudioStreaming.value
 })
 
+/**
+ * Memories and feedbacks load in the background (not awaited): the Memories
+ * button stays disabled until they are there, and the feedbacks render the
+ * message badges.
+ */
+function loadBadgesInBackground(): void {
+  memoriesStore.fetchMemories().catch((err) => {
+    console.warn('⚠️ Failed to load memories in background:', err)
+  })
+  feedbackStore.fetchFeedbacks({ silent: true }).catch((err) => {
+    console.warn('⚠️ Failed to load feedbacks in background:', err)
+  })
+}
+
 // Init on mount
 onMounted(async () => {
   initChatShortcuts()
@@ -1823,16 +1837,7 @@ onMounted(async () => {
   // Models config is needed for Again functionality
   const modelsLoaded = Promise.all([aiConfigStore.loadModels(), aiConfigStore.loadDefaults()])
 
-  // Start loading memories in background (don't await - non-blocking!)
-  // Memories button will be disabled until loaded
-  memoriesStore.fetchMemories().catch((err) => {
-    console.warn('⚠️ Failed to load memories in background:', err)
-  })
-
-  // Also load feedbacks in background for badge rendering
-  feedbackStore.fetchFeedbacks({ silent: true }).catch((err) => {
-    console.warn('⚠️ Failed to load feedbacks in background:', err)
-  })
+  loadBadgesInBackground()
 
   await Promise.all([chatsLoaded, modelsLoaded])
   // The user may already have left the chat. route.query would then be the

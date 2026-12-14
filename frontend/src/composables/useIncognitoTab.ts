@@ -1,4 +1,5 @@
 import { nextTick, onUnmounted, watch } from 'vue'
+import { i18n } from '@/i18n/instance'
 import { useChatRunsStore } from '@/stores/chatRuns'
 import { useHistoryStore, type Message } from '@/stores/history'
 import { useIncognitoStore } from '@/stores/incognito'
@@ -35,6 +36,58 @@ function restored(kept: unknown): Message[] {
         Array.isArray((entry as KeptMessage).parts)
     )
     .map((entry) => ({ ...entry, timestamp: new Date(entry.timestamp), isStreaming: false }))
+}
+
+/** How often, and how long, an answer the reload cut looks for its run. */
+const FIND_RUN_MS = 1500
+const FIND_RUN_FOR_MS = 60_000
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * The last answer was cut by the reload before its run was named. The
+ * server goes on with the turn and starts its run a moment later: the
+ * answer works until the session's newest run shows up, and fails when
+ * none does. A Stop pressed meanwhile stops the run once it is there.
+ */
+async function awaitOpenAnswerRun(
+  known: Record<string, string>,
+  sessionRuns: string[]
+): Promise<void> {
+  const history = useHistoryStore()
+  const runs = useChatRunsStore()
+  const incognito = useIncognitoStore()
+  const open = history.messages.at(-1)
+  if (open?.role !== 'assistant' || known[open.id] !== undefined || open.errorReason) return
+  const id = open.id
+  open.isStreaming = true
+  const until = Date.now() + FIND_RUN_FOR_MS
+  let ids: string[] | undefined = sessionRuns
+  while (!(await runs.findLostIncognitoRun(id, ids))) {
+    ids = undefined
+    if (!incognito.active) return
+    if (Date.now() >= until) return failOpenAnswer(id)
+    await pause(FIND_RUN_MS)
+  }
+  const message = history.messages.find((candidate) => candidate.id === id)
+  if (message?.isStreaming) {
+    message.isStreaming = false
+    return
+  }
+  const runId = runs.incognitoOfMessages()[id]
+  if (runId !== undefined) void runs.stop(runId)
+}
+
+/** No run started for the answer: it says so, unless Stop took it away meanwhile. */
+function failOpenAnswer(id: string): void {
+  const message = useHistoryStore().messages.find((candidate) => candidate.id === id)
+  if (message?.isStreaming !== true) return
+  message.isStreaming = false
+  message.errorReason = 'unknown'
+  message.canRetryModel = true
+  if (!message.parts.some((part) => part.content?.trim())) {
+    message.parts = [{ type: 'text', content: i18n.global.t('chatError.reason.unknown') }]
+  }
 }
 
 /**
@@ -88,6 +141,7 @@ export function useIncognitoTab(): { restore: () => Promise<boolean> } {
     await nextTick()
     history.messages = restored(saved.transcript)
     await runs.restoreIncognito(saved.runs)
+    void awaitOpenAnswerRun(saved.runs, saved.sessionRuns)
     return true
   }
 

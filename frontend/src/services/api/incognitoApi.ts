@@ -5,6 +5,7 @@ import {
   PostIncognitoRunAnswerResponseSchema,
   PostIncognitoRunContinueResponseSchema,
   PostIncognitoRunStopResponseSchema,
+  PostIncognitoSessionTouchResponseSchema,
 } from '@/generated/api-schemas'
 import type { ChatRunAnswer } from './chatRunApi'
 import { getApiBaseUrl, httpClient } from './httpClient'
@@ -27,16 +28,23 @@ const path = (id: string): string => `/api/v1/incognito/runs/${encodeURIComponen
  * minutes, and the files the tab names join it. A tab that comes back
  * (resume) gets 404 once its session has ended, instead of a new one.
  */
-export async function touchIncognitoSession(
-  secret: string,
-  files: number[],
-  resume = false
-): Promise<void> {
+export async function touchIncognitoSession(secret: string, files: number[]): Promise<void> {
   await httpClient('/api/v1/incognito/session', {
     method: 'POST',
     headers: headers(secret),
-    body: JSON.stringify({ files, resume }),
+    body: JSON.stringify({ files, resume: false }),
   })
+}
+
+/** The sign of life of a tab that came back: the runs its session holds, or 404 once it ended. */
+export async function resumeIncognitoSession(secret: string, files: number[]): Promise<string[]> {
+  const resumed = await httpClient('/api/v1/incognito/session', {
+    method: 'POST',
+    headers: headers(secret),
+    body: JSON.stringify({ files, resume: true }),
+    schema: PostIncognitoSessionTouchResponseSchema,
+  })
+  return resumed.runs
 }
 
 /** Leaving deletes the session with its runs and files at once. */

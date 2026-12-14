@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import {
   fetchChatRunMarks,
@@ -8,7 +8,7 @@ import {
   type ChatRunView,
 } from '@/services/api/chatRunApi'
 import { ApiError } from '@/services/api/httpClient'
-import { runSource, showIncognitoAnswer } from '@/services/chat/run/runSource'
+import { incognitoSessionRuns, runSource, showIncognitoAnswer } from '@/services/chat/run/runSource'
 import {
   applyRunEvent,
   emptyRunCard,
@@ -36,15 +36,78 @@ const CHAT_FRESH_MS = 5000
 
 type RunBook = ReturnType<typeof createRunBook>
 
+/** One event of a run, for its state and for its trail. Without a seq the trail cannot place it. */
+function take(
+  card: RunCardState,
+  seq: number | null,
+  event: string,
+  data: Record<string, unknown>
+): void {
+  applyRunEvent(card, { event, data }, Date.now())
+  if (seq === null) return
+  const step = stepFrom(seq, event, data)
+  if (step !== null) addStep(card.trail, step)
+}
+
+/** The chats with a run that works, and those with one that waits for the person. */
+function createChatMarks() {
+  const working = ref<Set<number>>(new Set())
+  const needsYou = ref<Set<number>>(new Set())
+
+  function mark(card: RunCardState): void {
+    if (card.chatId === null) return
+    const move = (set: typeof working, on: boolean): void => {
+      if (set.value.has(card.chatId as number) === on) return
+      const next = new Set(set.value)
+      if (on) next.add(card.chatId as number)
+      else next.delete(card.chatId as number)
+      set.value = next
+    }
+    move(working, card.status === 'queued' || card.status === 'running' || makesMedia(card))
+    move(needsYou, needsPerson(card))
+  }
+
+  function clear(): void {
+    working.value = new Set()
+    needsYou.value = new Set()
+  }
+
+  return { working, needsYou, mark, clear }
+}
+
+/** The runs of this tab's incognito chat: they are read through its session, never by their id alone. */
+function createIncognitoRuns(
+  cards: Ref<Record<string, RunCardState>>,
+  runOfLocalMessage: Ref<Record<string, string>>
+) {
+  const ids = new Set<string>()
+
+  /** The incognito runs the page's answers show, by the answer's local id: what a reload needs back. */
+  function ofMessages(): Record<string, string> {
+    return Object.fromEntries(
+      Object.entries(runOfLocalMessage.value).filter(([, id]) => ids.has(id))
+    )
+  }
+
+  /** Forgets the incognito chat: its cards and which answer showed which run. */
+  function drop(): void {
+    for (const id of ids) delete cards.value[id]
+    for (const [local, id] of Object.entries(runOfLocalMessage.value)) {
+      if (ids.has(id)) delete runOfLocalMessage.value[local]
+    }
+    ids.clear()
+  }
+
+  return { ids, ofMessages, drop }
+}
+
 /** The cards, the message each one belongs to, and the chats with a run that works or waits. */
 function createRunBook() {
   const cards = ref<Record<string, RunCardState>>({})
   /** The run a message of this page shows, by the message's local id (set while its stream is open). */
   const runOfLocalMessage = ref<Record<string, string>>({})
-  const working = ref<Set<number>>(new Set())
-  const needsYou = ref<Set<number>>(new Set())
-  /** The runs of this tab's incognito chat: they are read through its session, never by their id alone. */
-  const incognito = new Set<string>()
+  const chats = createChatMarks()
+  const incognito = createIncognitoRuns(cards, runOfLocalMessage)
 
   const runOfStoredMessage = computed(() => {
     const map = new Map<number, RunCardState>()
@@ -58,19 +121,6 @@ function createRunBook() {
     const followed = runOfLocalMessage.value[localId]
     if (followed !== undefined) return cards.value[followed] ?? null
     return storedId == null ? null : (runOfStoredMessage.value.get(storedId) ?? null)
-  }
-
-  function mark(card: RunCardState): void {
-    if (card.chatId === null) return
-    const move = (set: typeof working, on: boolean): void => {
-      if (set.value.has(card.chatId as number) === on) return
-      const next = new Set(set.value)
-      if (on) next.add(card.chatId as number)
-      else next.delete(card.chatId as number)
-      set.value = next
-    }
-    move(working, card.status === 'queued' || card.status === 'running' || makesMedia(card))
-    move(needsYou, needsPerson(card))
   }
 
   function adopt(view: ChatRunView): RunCardState {
@@ -98,21 +148,8 @@ function createRunBook() {
     for (const [local, id] of Object.entries(runOfLocalMessage.value)) {
       if (id === from) runOfLocalMessage.value[local] = to.id
     }
-    if (incognito.has(from)) incognito.add(to.id)
+    if (incognito.ids.has(from)) incognito.ids.add(to.id)
     return adopt(to)
-  }
-
-  /** One event of a run, for its state and for its trail. Without a seq the trail cannot place it. */
-  function take(
-    card: RunCardState,
-    seq: number | null,
-    event: string,
-    data: Record<string, unknown>
-  ): void {
-    applyRunEvent(card, { event, data }, Date.now())
-    if (seq === null) return
-    const step = stepFrom(seq, event, data)
-    if (step !== null) addStep(card.trail, step)
   }
 
   /** One `chat_run` frame of the chat stream, for the message that stream writes. */
@@ -125,52 +162,33 @@ function createRunBook() {
     const id = metadata.run_id
     const event = metadata.event
     if (typeof id !== 'string' || id === '' || typeof event !== 'string') return
-    if (inIncognito) incognito.add(id)
+    if (inIncognito) incognito.ids.add(id)
     const card = (cards.value[id] ??= emptyRunCard(id, Date.now()))
     if (chatId !== undefined) card.chatId ??= chatId
     runOfLocalMessage.value[localMessageId] = id
     take(card, typeof metadata.seq === 'number' ? metadata.seq : null, event, metadata)
-    mark(card)
-  }
-
-  /** The incognito runs the page's answers show, by the answer's local id: what a reload needs back. */
-  function incognitoOfMessages(): Record<string, string> {
-    return Object.fromEntries(
-      Object.entries(runOfLocalMessage.value).filter(([, id]) => incognito.has(id))
-    )
-  }
-
-  /** Forgets the incognito chat: its cards and which answer showed which run. */
-  function dropIncognito(): void {
-    for (const id of incognito) delete cards.value[id]
-    for (const [local, id] of Object.entries(runOfLocalMessage.value)) {
-      if (incognito.has(id)) delete runOfLocalMessage.value[local]
-    }
-    incognito.clear()
+    chats.mark(card)
   }
 
   function clear(): void {
-    incognito.clear()
+    incognito.ids.clear()
     cards.value = {}
     runOfLocalMessage.value = {}
-    working.value = new Set()
-    needsYou.value = new Set()
+    chats.clear()
   }
 
   return {
     cards,
     runOfLocalMessage,
-    working,
-    needsYou,
+    working: chats.working,
+    needsYou: chats.needsYou,
     incognito,
     forMessage,
-    mark,
+    mark: chats.mark,
     adopt,
     handOver,
     take,
     ingestStream,
-    incognitoOfMessages,
-    dropIncognito,
     clear,
   }
 }
@@ -191,7 +209,7 @@ async function refreshOpenChat(chatId: number | null): Promise<void> {
 async function readRunEvents(book: RunBook, id: string): Promise<boolean> {
   const card = book.cards.value[id]
   if (card === undefined) return false
-  const source = runSource(book.incognito.has(id))
+  const source = runSource(book.incognito.ids.has(id))
   const page = await source.events(id, card.cursor)
   for (const event of page.events) {
     card.cursor = Math.max(card.cursor, event.seq)
@@ -206,7 +224,7 @@ async function readRunEvents(book: RunBook, id: string): Promise<boolean> {
 
   const view = await source.show(id)
   book.mark(book.adopt(view))
-  if (book.incognito.has(id)) {
+  if (book.incognito.ids.has(id)) {
     await showIncognitoAnswer(book.runOfLocalMessage.value, view)
   } else {
     await refreshOpenChat(card.chatId)
@@ -225,7 +243,7 @@ function createStepLoader(book: RunBook): (id: string) => Promise<void> {
     if (card === undefined || card.trailComplete || isLive(card.status)) return Promise.resolve()
     const known = loading.get(id)
     if (known !== undefined) return known
-    const pending = runSource(book.incognito.has(id))
+    const pending = runSource(book.incognito.ids.has(id))
       .steps(id)
       .then((kept) => {
         for (const step of kept.steps) book.take(card, step.seq, step.event, step.data ?? {})
@@ -375,7 +393,7 @@ function createRunActions(book: RunBook) {
     if (card === undefined || !isLive(card.status)) return
     card.stopping = true
     try {
-      await runSource(book.incognito.has(id)).stop(id)
+      await runSource(book.incognito.ids.has(id)).stop(id)
     } catch (error) {
       card.stopping = false
       throw error
@@ -388,7 +406,7 @@ function createRunActions(book: RunBook) {
    */
   async function settle(id: string): Promise<void> {
     for (let attempt = 0; attempt < SETTLE_TRIES; attempt += 1) {
-      const view = await runSource(book.incognito.has(id)).show(id)
+      const view = await runSource(book.incognito.ids.has(id)).show(id)
       if (!isLive(view.status)) {
         book.mark(book.adopt(view))
         return
@@ -402,7 +420,7 @@ function createRunActions(book: RunBook) {
     const card = book.cards.value[id]
     if (card === undefined || isLive(card.status)) return
     try {
-      book.mark(book.handOver(id, await runSource(book.incognito.has(id)).keepGoing(id)))
+      book.mark(book.handOver(id, await runSource(book.incognito.ids.has(id)).keepGoing(id)))
     } catch (error) {
       // 409: this run cannot go on any more, so the button leaves.
       if (error instanceof ApiError && error.status === 409) card.continuable = false
@@ -415,7 +433,7 @@ function createRunActions(book: RunBook) {
     const card = book.cards.value[id]
     if (card === undefined) return
     try {
-      book.mark(book.adopt(await runSource(book.incognito.has(id)).answer(id, answers)))
+      book.mark(book.adopt(await runSource(book.incognito.ids.has(id)).answer(id, answers)))
     } catch (error) {
       // 409: the run asks nothing any more, so the questions leave.
       if (error instanceof ApiError && error.status === 409) card.questions = null
@@ -438,7 +456,7 @@ function createMessageAnswer(book: RunBook, follower: ReturnType<typeof createRu
   return function messageSent(chatId: number | null, inIncognito = false): void {
     if (chatId === null && !inIncognito) return
     for (const card of Object.values(book.cards.value)) {
-      const ofThisChat = inIncognito ? book.incognito.has(card.id) : card.chatId === chatId
+      const ofThisChat = inIncognito ? book.incognito.ids.has(card.id) : card.chatId === chatId
       if (!ofThisChat || card.status !== 'waiting_for_you' || !card.questions) continue
       card.questions = null
       book.mark(card)
@@ -448,48 +466,8 @@ function createMessageAnswer(book: RunBook, follower: ReturnType<typeof createRu
   }
 }
 
-/**
- * The chat runs the signed-in person can see: each run with its steps, and
- * the chats in which a run works or waits for them.
- *
- * The chat stream follows a run only for a few minutes and never across a
- * reload. After that the run is read by its id until it ends, so a card
- * keeps moving in a tab that was reloaded or opened later.
- */
-export const useChatRunsStore = defineStore('chatRuns', () => {
-  const book = createRunBook()
-  const follower = createRunFollower(book)
-  const marks = createMarksWatch(book)
-  const actions = createRunActions(book)
-  const messageSent = createMessageAnswer(book, follower)
-  const chatLoads = new Map<number, { at: number; pending: Promise<void> }>()
-
-  /** Reads the runs of a chat, so its answers get their cards back after a reload. */
-  function openChat(chatId: number): Promise<void> {
-    if (!useAuthStore().isAuthenticated) return Promise.resolve()
-    const known = chatLoads.get(chatId)
-    if (known !== undefined && Date.now() - known.at < CHAT_FRESH_MS) return known.pending
-    const pending = fetchChatRuns(chatId)
-      .then((runs) => {
-        for (const run of runs) book.mark(book.adopt(run))
-      })
-      .catch(() => {
-        // Without its runs a chat still reads fine; the cards are missing, nothing else.
-        chatLoads.delete(chatId)
-      })
-    chatLoads.set(chatId, { at: Date.now(), pending })
-    return pending
-  }
-
-  /** The stored answers of a chat that one of its runs still writes. */
-  async function unfinishedAnswers(chatId: number): Promise<number[]> {
-    await openChat(chatId)
-    return Object.values(book.cards.value)
-      .filter((card) => card.chatId === chatId && isLive(card.status) && card.messageId !== null)
-      .map((card) => card.messageId as number)
-  }
-
-  /** The run that works in a chat right now (one that waits for its media works too), if the chat's runs were read. */
+/** What the store does for this tab's incognito chat: its runs are read through the session. */
+function createIncognitoSteps(book: RunBook, follower: ReturnType<typeof createRunFollower>) {
   /**
    * A stream frame of a run. An incognito run that ends in its stream shows
    * its files here: no stored message brings them to the page.
@@ -517,18 +495,6 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
     }
   }
 
-  /** The run that still works in a chat, or in the open incognito chat, which has no ID. */
-  function workingIn(chatId: number | null, inIncognito = false): RunCardState | null {
-    if (chatId === null && !inIncognito) return null
-    return (
-      Object.values(book.cards.value).find(
-        (card) =>
-          (inIncognito ? book.incognito.has(card.id) : card.chatId === chatId) &&
-          (card.status === 'queued' || card.status === 'running' || makesMedia(card))
-      ) ?? null
-    )
-  }
-
   /**
    * After a reload of an incognito tab: the answers get their runs back, and
    * a run that still works is followed again by the card that shows it.
@@ -536,7 +502,7 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
   async function restoreIncognito(runsOfMessages: Record<string, string>): Promise<void> {
     for (const [local, id] of Object.entries(runsOfMessages)) {
       if (typeof id !== 'string' || id === '') continue
-      book.incognito.add(id)
+      book.incognito.ids.add(id)
       book.runOfLocalMessage.value[local] = id
       try {
         book.mark(book.adopt(await runSource(true).show(id)))
@@ -546,10 +512,102 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
     }
   }
 
+  /**
+   * The run of an incognito answer whose stream was cut before it named its
+   * run (a reload, a dropped connection): the newest run of the session,
+   * unless another answer shows it. True when the answer has its run.
+   */
+  async function findLostIncognitoRun(
+    localMessageId: string,
+    sessionRuns?: string[]
+  ): Promise<boolean> {
+    if (book.runOfLocalMessage.value[localMessageId] !== undefined) return true
+    try {
+      const ids = sessionRuns ?? (await incognitoSessionRuns())
+      const views = await Promise.all(
+        ids.map((id) =>
+          runSource(true)
+            .show(id)
+            .catch(() => null)
+        )
+      )
+      const newest = views
+        .filter((view): view is ChatRunView => view !== null)
+        .sort((a, b) => b.startedAt - a.startedAt)[0]
+      if (newest === undefined || Object.values(book.runOfLocalMessage.value).includes(newest.id)) {
+        return false
+      }
+      book.incognito.ids.add(newest.id)
+      book.runOfLocalMessage.value[localMessageId] = newest.id
+      book.mark(book.adopt(newest))
+      return true
+    } catch {
+      // Without its session the answer has no run to find.
+      return false
+    }
+  }
+
   /** The incognito chat ends: its cards go, and nothing of it is read again. */
   function dropIncognito(): void {
-    for (const id of book.incognito) follower.forget(id)
-    book.dropIncognito()
+    for (const id of book.incognito.ids) follower.forget(id)
+    book.incognito.drop()
+  }
+
+  return { ingestStream, restoreIncognito, findLostIncognitoRun, dropIncognito }
+}
+
+/**
+ * The chat runs the signed-in person can see: each run with its steps, and
+ * the chats in which a run works or waits for them.
+ *
+ * The chat stream follows a run only for a few minutes and never across a
+ * reload. After that the run is read by its id until it ends, so a card
+ * keeps moving in a tab that was reloaded or opened later.
+ */
+export const useChatRunsStore = defineStore('chatRuns', () => {
+  const book = createRunBook()
+  const follower = createRunFollower(book)
+  const marks = createMarksWatch(book)
+  const actions = createRunActions(book)
+  const messageSent = createMessageAnswer(book, follower)
+  const incognito = createIncognitoSteps(book, follower)
+  const chatLoads = new Map<number, { at: number; pending: Promise<void> }>()
+
+  /** Reads the runs of a chat, so its answers get their cards back after a reload. */
+  function openChat(chatId: number): Promise<void> {
+    if (!useAuthStore().isAuthenticated) return Promise.resolve()
+    const known = chatLoads.get(chatId)
+    if (known !== undefined && Date.now() - known.at < CHAT_FRESH_MS) return known.pending
+    const pending = fetchChatRuns(chatId)
+      .then((runs) => {
+        for (const run of runs) book.mark(book.adopt(run))
+      })
+      .catch(() => {
+        // Without its runs a chat still reads fine; the cards are missing, nothing else.
+        chatLoads.delete(chatId)
+      })
+    chatLoads.set(chatId, { at: Date.now(), pending })
+    return pending
+  }
+
+  /** The stored answers of a chat that one of its runs still writes. */
+  async function unfinishedAnswers(chatId: number): Promise<number[]> {
+    await openChat(chatId)
+    return Object.values(book.cards.value)
+      .filter((card) => card.chatId === chatId && isLive(card.status) && card.messageId !== null)
+      .map((card) => card.messageId as number)
+  }
+
+  /** The run that still works in a chat, or in the open incognito chat, which has no ID. */
+  function workingIn(chatId: number | null, inIncognito = false): RunCardState | null {
+    if (chatId === null && !inIncognito) return null
+    return (
+      Object.values(book.cards.value).find(
+        (card) =>
+          (inIncognito ? book.incognito.ids.has(card.id) : card.chatId === chatId) &&
+          (card.status === 'queued' || card.status === 'running' || makesMedia(card))
+      ) ?? null
+    )
   }
 
   function reset(): void {
@@ -570,10 +628,11 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
     working: book.working,
     needsYou: book.needsYou,
     forMessage: book.forMessage,
-    ingestStream,
-    incognitoOfMessages: book.incognitoOfMessages,
-    restoreIncognito,
-    dropIncognito,
+    ingestStream: incognito.ingestStream,
+    incognitoOfMessages: book.incognito.ofMessages,
+    restoreIncognito: incognito.restoreIncognito,
+    findLostIncognitoRun: incognito.findLostIncognitoRun,
+    dropIncognito: incognito.dropIncognito,
     openChat,
     unfinishedAnswers,
     workingIn,
