@@ -69,7 +69,11 @@ final class RagScopeFilter
             if ([] !== $scope->fileIds) {
                 $must[] = ['key' => 'file_id', 'match' => ['any' => $scope->fileIds]];
             }
-            $should[] = ['must' => $must];
+            $clause = ['must' => $must];
+            if (null === $scope->groupKey && [] !== $scope->exceptGroupKeys) {
+                $clause['must_not'] = [['key' => 'group_key', 'match' => ['any' => $scope->exceptGroupKeys]]];
+            }
+            $should[] = $clause;
         }
 
         return ['should' => $should];
@@ -96,6 +100,15 @@ final class RagScopeFilter
                 $params[$name] = $fileId;
             }
             $sql .= ' AND r.BMID IN ('.implode(', ', $placeholders).')';
+        }
+        if (null === $scope->groupKey && [] !== $scope->exceptGroupKeys) {
+            $placeholders = [];
+            foreach ($scope->exceptGroupKeys as $j => $groupKey) {
+                $name = 'x'.$i.'_'.$j;
+                $placeholders[] = ':'.$name;
+                $params[$name] = $groupKey;
+            }
+            $sql .= ' AND (r.BGROUPKEY IS NULL OR r.BGROUPKEY NOT IN ('.implode(', ', $placeholders).'))';
         }
 
         return '('.$sql.')';
