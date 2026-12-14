@@ -837,11 +837,13 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
      */
     private function parseUsage(array $rawUsage): array
     {
+        $details = is_array($rawUsage['prompt_tokens_details'] ?? null) ? $rawUsage['prompt_tokens_details'] : [];
+
         return [
             'prompt_tokens' => (int) ($rawUsage['prompt_tokens'] ?? 0),
             'completion_tokens' => (int) ($rawUsage['completion_tokens'] ?? 0),
             'total_tokens' => (int) ($rawUsage['total_tokens'] ?? 0),
-            'cached_tokens' => 0,
+            'cached_tokens' => (int) ($details['cached_tokens'] ?? 0),
             'cache_creation_tokens' => 0,
         ];
     }
