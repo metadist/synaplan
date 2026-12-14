@@ -54,8 +54,15 @@ vi.mock('@/stores/config', () => ({
   }),
 }))
 
+const guestResetMock = vi.hoisted(() => vi.fn())
 vi.mock('@/stores/guest', () => ({
-  useGuestStore: () => ({ $reset: vi.fn() }),
+  useGuestStore: () => ({ $reset: guestResetMock }),
+}))
+
+const keepGuestChatMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+vi.mock('@/services/guestChatHandover', () => ({
+  keepGuestChatAfterSignIn: keepGuestChatMock,
+  forgetGuestChatToKeep: vi.fn(),
 }))
 
 // resetUserScopedClientState() loads these lazily inside login(). The real
@@ -134,6 +141,26 @@ describe('useAuthStore — login cookie race', () => {
     expect(loginApiMock).toHaveBeenCalledTimes(1)
     expect(httpClient.endAuthMutation).toHaveBeenCalledTimes(1)
     expect(store.user?.email).toBe('rs@example.com')
+  })
+
+  it('hands the guest chat over before the guest store is reset', async () => {
+    const httpClient = await import('@/services/api/httpClient')
+    vi.mocked(httpClient.getInFlightRefresh).mockReturnValue(null)
+    keepGuestChatMock.mockClear()
+    guestResetMock.mockClear()
+
+    loginApiMock.mockImplementation(async () => {
+      const { authService } = await import('@/services/authService')
+      authService.getUser().value = { id: 2, email: 'rs@example.com', level: 'ADMIN' }
+      return { success: true }
+    })
+
+    expect(await useAuthStore().login('rs@example.com', 'secret')).toBe(true)
+
+    expect(keepGuestChatMock).toHaveBeenCalledTimes(1)
+    expect(keepGuestChatMock.mock.invocationCallOrder[0]).toBeLessThan(
+      guestResetMock.mock.invocationCallOrder[0] ?? Infinity
+    )
   })
 
   it('clears an explicit model pick when another account logs in', async () => {

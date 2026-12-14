@@ -257,7 +257,8 @@
     "archiveLoadFailed": "Archivierte Chats konnten nicht geladen werden. Offene Chats sind unverändert. Versuche es erneut.",
     "unarchivedDone": "Wieder in der Seitenleiste.",
     "showOpenChats": "Offene Chats",
-    "versionLinkFailed": "Die neue Antwort wird angezeigt, wurde aber nicht als weitere Version der vorherigen gespeichert."
+    "versionLinkFailed": "Die neue Antwort wird angezeigt, wurde aber nicht als weitere Version der vorherigen gespeichert.",
+    "guestChatKept": "Dein Gast-Chat ist jetzt in deinen Chats."
   },
   "moderation": {
     "report": {

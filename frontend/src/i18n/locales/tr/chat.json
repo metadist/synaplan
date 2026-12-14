@@ -262,7 +262,8 @@
     "archiveLoadFailed": "Arşivlenen sohbetler yüklenemedi. Açık sohbetler aynı kaldı. Yeniden deneyin.",
     "unarchivedDone": "Kenar çubuğuna geri döndü.",
     "showOpenChats": "Açık sohbetler",
-    "versionLinkFailed": "Yeni yanıt görünüyor, ancak önceki yanıtın başka bir sürümü olarak kaydedilmedi."
+    "versionLinkFailed": "Yeni yanıt görünüyor, ancak önceki yanıtın başka bir sürümü olarak kaydedilmedi.",
+    "guestChatKept": "Misafir sohbetin artık sohbetlerinde."
   },
   "moderation": {
     "report": {

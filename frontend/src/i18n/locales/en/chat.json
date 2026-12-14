@@ -262,7 +262,8 @@
     "archiveLoadFailed": "Archived chats could not be loaded. Open chats are unchanged. Try again.",
     "unarchivedDone": "Back in the sidebar.",
     "showOpenChats": "Open chats",
-    "versionLinkFailed": "The new answer is shown, but it was not saved as another version of the previous one."
+    "versionLinkFailed": "The new answer is shown, but it was not saved as another version of the previous one.",
+    "guestChatKept": "Your guest chat is now in your chats."
   },
   "moderation": {
     "report": {

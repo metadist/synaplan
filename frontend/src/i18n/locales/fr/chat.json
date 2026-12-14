@@ -262,7 +262,8 @@
     "archiveLoadFailed": "Les discussions archivées n'ont pas pu être chargées. Les discussions ouvertes sont inchangées. Réessayez.",
     "unarchivedDone": "De retour dans la barre latérale.",
     "showOpenChats": "Discussions ouvertes",
-    "versionLinkFailed": "La nouvelle réponse s'affiche, mais elle n'a pas été enregistrée comme une autre version de la précédente."
+    "versionLinkFailed": "La nouvelle réponse s'affiche, mais elle n'a pas été enregistrée comme une autre version de la précédente.",
+    "guestChatKept": "Votre chat invité est maintenant dans vos chats."
   },
   "moderation": {
     "report": {

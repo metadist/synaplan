@@ -10,6 +10,7 @@ import { beginSessionTeardown, endSessionTeardown } from '@/services/sessionTear
 import { disconnectRealtime, endIncognitoSession } from '@/services/signOutSteps'
 import { redeemPendingIapPurchaseAfterAuth } from '@/services/iapPostAuthRedemption'
 import { syncAccountLanguage } from '@/services/accountLanguage'
+import { forgetGuestChatToKeep, keepGuestChatAfterSignIn } from '@/services/guestChatHandover'
 
 export type User = AuthUser
 export type { ImpersonatorInfo } from '@/services/authService'
@@ -178,6 +179,11 @@ export const useAuthStore = defineStore('auth', () => {
     impersonator.value = authService.getImpersonator().value
     if (user.value) endSessionTeardown()
     publishPrincipal()
+    if (user.value && impersonator.value === null) {
+      // Every way of signing in ends here: the guest chat of this browser,
+      // if there is one, moves into the account (§0 #210).
+      void keepGuestChatAfterSignIn(() => !!user.value && impersonator.value === null)
+    }
     if (!user.value || !('language' in user.value)) return
     try {
       await syncAccountLanguage(user.value.language ?? null, {
@@ -363,6 +369,8 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true
     // Drop any in-flight deep-link intent so a stale entry can't hijack the next login.
     clearPendingRedirect()
+    // A guest chat still waiting to be kept goes to nobody else who signs in here.
+    forgetGuestChatToKeep()
 
     // Wipe all user-scoped client state; non-fatal, teardown proceeds regardless.
     try {
