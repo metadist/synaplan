@@ -114,6 +114,13 @@ vi.mock('@/stores/userFeedback', () => ({
   useFeedbackStore: () => ({ $reset: vi.fn() }),
 }))
 
+const keepGuestChatMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const forgetGuestChatMock = vi.hoisted(() => vi.fn())
+vi.mock('@/services/guestChatHandover', () => ({
+  keepGuestChatAfterSignIn: keepGuestChatMock,
+  forgetGuestChatToKeep: forgetGuestChatMock,
+}))
+
 describe('useAuthStore — impersonation', () => {
   beforeEach(async () => {
     setActivePinia(createPinia())
@@ -129,6 +136,8 @@ describe('useAuthStore — impersonation', () => {
     mediaJobsUnsubscribeMock.mockClear()
     configReloadMock.mockReset()
     configReloadMock.mockResolvedValue(undefined)
+    keepGuestChatMock.mockClear()
+    forgetGuestChatMock.mockClear()
     localStorage.clear()
     const chatApi = await import('@/services/api/chatApi')
     vi.mocked(chatApi.getInFlightRefresh).mockReturnValue(null)
@@ -172,6 +181,26 @@ describe('useAuthStore — impersonation', () => {
     expect(store.canSeeAdminDiagnostics).toBe(true)
     // /auth/me must have been called as part of the post-swap refresh.
     expect(refreshUserMock).toHaveBeenCalled()
+  })
+
+  it('startImpersonation hands no guest chat to the account the admin looks into', async () => {
+    const authServiceModule = (await import('@/services/authService')) as unknown as {
+      __setUser: (u: unknown) => void
+      __setImpersonator: (i: unknown) => void
+    }
+    startApiMock.mockResolvedValueOnce({ success: true })
+    authServiceModule.__setUser({ id: 99, email: 'target@example.com', level: 'PRO' })
+    authServiceModule.__setImpersonator({ id: 1, email: 'admin@example.com', level: 'ADMIN' })
+
+    await useAuthStore().startImpersonation(99)
+
+    expect(keepGuestChatMock).not.toHaveBeenCalled()
+  })
+
+  it('logout gives a guest chat still waiting to be kept to nobody', async () => {
+    await useAuthStore().logout(true)
+
+    expect(forgetGuestChatMock).toHaveBeenCalled()
   })
 
   it('startImpersonation mints a fresh token (bypassing the lock) as the last writer before the swap', async () => {

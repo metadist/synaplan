@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\GuestSession;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -30,6 +31,19 @@ class GuestSessionRepository extends ServiceEntityRepository
     public function findBySessionId(string $sessionId): ?GuestSession
     {
         return $this->findOneBy(['sessionId' => $sessionId]);
+    }
+
+    /**
+     * The session, locked for the rest of the caller's transaction.
+     */
+    public function findBySessionIdForUpdate(string $sessionId): ?GuestSession
+    {
+        return $this->createQueryBuilder('gs')
+            ->where('gs.sessionId = :sessionId')
+            ->setParameter('sessionId', $sessionId)
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getOneOrNullResult();
     }
 
     public function countActiveSessionsByIp(string $ip): int

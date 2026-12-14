@@ -263,7 +263,10 @@
     "archiveLoadFailed": "No se pudieron cargar los chats archivados. Los chats abiertos no cambiaron. Inténtalo de nuevo.",
     "unarchivedDone": "De vuelta en la barra lateral.",
     "showOpenChats": "Chats abiertos",
-    "versionLinkFailed": "La nueva respuesta se muestra, pero no se guardó como otra versión de la anterior."
+    "versionLinkFailed": "La nueva respuesta se muestra, pero no se guardó como otra versión de la anterior.",
+    "guestChatKept": "Tu chat de invitado ya está en tus chats.",
+    "guestChatPending": "Tu chat de invitado todavía está respondiendo. Aparecerá en tus chats cuando termine.",
+    "guestChatOpen": "Abrir chat"
   },
   "moderation": {
     "report": {
