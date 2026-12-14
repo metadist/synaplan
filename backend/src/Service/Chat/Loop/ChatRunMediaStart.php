@@ -8,8 +8,11 @@ use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Repository\ChatFileRepository;
 use App\Service\File\ConversationFileCatalog;
+use App\Service\Media\MediaGenerationService;
 use App\Service\Media\MediaJob;
+use App\Service\Media\TtsTextSanitizer;
 use App\Service\Message\Handler\Media\MediaGenerationRun;
+use App\Service\Message\Handler\Media\MediaJobDetach;
 use App\Service\Message\Handler\Media\MediaModelResolver;
 use App\Service\Message\Handler\Media\MediaPrompt;
 use App\Service\Message\Handler\Media\MediaReferences;
@@ -26,13 +29,14 @@ use App\Service\Message\Handler\Media\MediaTurnRequest;
  */
 final readonly class ChatRunMediaStart
 {
-    /** What the classic media path takes per prompt. */
-    public const MAX_CHARS = 32_000;
-    public const MAX_SOURCES = 2;
+    /** What the classic media path takes per prompt, and what one speech file speaks before it is cut. */
+    public const MAX_CHARS = MediaGenerationService::MAX_PROMPT_CHARS;
+    public const MAX_SPEECH_CHARS = TtsTextSanitizer::MAX_SYNTHESIS_CHARS;
 
     public const NO_PROMPT = 'Describe what to make in "prompt". Nothing was started.';
     public const NO_TEXT = 'Pass the words to speak in "text". Nothing was started.';
     public const TOO_LONG = 'The text is too long for one call. Split it into several. Nothing was started.';
+    public const SPEECH_TOO_LONG = 'One speech file speaks up to %d characters; the rest would be cut off. Call create_speech once per part, in order. Nothing was started.';
     public const NOT_A_PICTURE = 'file_id %d is not a picture of this chat. Pass pictures the chat holds or this run made. Nothing was started.';
     public const NO_BACKGROUND_FILM = 'The film model set up here cannot make a film in the background, so a run cannot make one. Tell the person; the admin can choose another film model under Models.';
     public const NOT_HERE = 'Media cannot be made in this chat. Nothing was started.';
@@ -66,12 +70,15 @@ final readonly class ChatRunMediaStart
         if (mb_strlen($text) > self::MAX_CHARS) {
             return ChatToolResult::failed(self::TOO_LONG);
         }
+        if (MediaJob::TYPE_AUDIO === $kind && mb_strlen(TtsTextSanitizer::sanitize($text)) > self::MAX_SPEECH_CHARS) {
+            return ChatToolResult::failed(sprintf(self::SPEECH_TOO_LONG, self::MAX_SPEECH_CHARS));
+        }
         $sources = $this->sources($scope, $kind, $args);
         if (\is_int($sources)) {
             return ChatToolResult::failed(sprintf(self::NOT_A_PICTURE, $sources));
         }
-        if (!$this->room->free($state->userId)) {
-            // The account runs as many jobs as it may: the call runs again once one ends.
+        if (!$this->room->free($scope->user, $kind)) {
+            // The account runs as many jobs as it may, or as its plan has left: the call runs again once one ends.
             return ChatToolResult::waitsForMedia();
         }
         $message = $this->reply->incoming($state);
@@ -109,6 +116,11 @@ final readonly class ChatRunMediaStart
         $result = $this->media->execute($request, $this->budget->user($message), static function (): void {}, null);
         $job = \is_array($result['metadata']['media_job'] ?? null) ? $result['metadata']['media_job'] : [];
         if (!\is_string($job['job_id'] ?? null) || 'running' !== ($job['state'] ?? null)) {
+            if (true === ($result['metadata'][MediaJobDetach::AT_CEILING] ?? false)) {
+                // Another turn of the account took the last room in between: wait for it like any full account.
+                return ChatToolResult::waitsForMedia();
+            }
+
             return ChatToolResult::failed(\is_string($result['text'] ?? null) && '' !== trim($result['text']) ? trim($result['text']).' Nothing was started.' : self::NOT_STARTED);
         }
 
@@ -142,7 +154,7 @@ final readonly class ChatRunMediaStart
             default => [],
         };
         $paths = [];
-        foreach (\array_slice(array_values(array_unique($ids, \SORT_REGULAR)), 0, self::MAX_SOURCES) as $raw) {
+        foreach (array_values(array_unique($ids, \SORT_REGULAR)) as $raw) {
             $id = is_numeric($raw) ? (int) $raw : 0;
             $file = $id > 0 ? $this->files->findInChat((int) $scope->user->getId(), (int) $scope->chat->getId(), $scope->project?->groupKey, $id) : null;
             $path = $file instanceof File && str_starts_with(strtolower($file->getFileMime()), 'image/') ? $this->catalog->absolutePath($file) : null;

@@ -29,7 +29,7 @@ final class ChatRunMediaBook
     public static function index(ChatRunState $state, mixed $name): ?int
     {
         $raw = \is_string($name) || \is_int($name) ? strtolower(trim((string) $name)) : '';
-        if (1 !== preg_match('/^m?(\d{1,6})$/', $raw, $match)) {
+        if (1 !== preg_match('/^m?(\d+)$/', $raw, $match)) {
             return null;
         }
         $index = (int) $match[1] - 1;

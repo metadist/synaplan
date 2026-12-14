@@ -90,6 +90,26 @@ final class ChatRunMediaLoopTest extends ChatLoopCase
         self::assertContains(['role' => 'assistant', 'content' => 'The picture is on its way.'], $last);
     }
 
+    /** Nothing counts the files of a run: the same words many times are many pictures, and each wait is work. */
+    public function testTheSameWordsManyTimesAreManyPicturesNotACircle(): void
+    {
+        $this->done = true;
+        $script = [];
+        for ($i = 0; $i < 8; ++$i) {
+            $script[] = ScriptedChatRunModel::calls(ChatRunMedia::IMAGE, ['prompt' => 'a fox']);
+            $script[] = ScriptedChatRunModel::calls(ChatRunMedia::WAIT, []);
+        }
+        $this->model(new ScriptedChatRunModel(...[...$script, ScriptedChatRunModel::says('Here are your eight foxes.')]));
+        $state = $this->open('Make eight pictures of a fox.');
+
+        $this->drain(60);
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertCount(8, $stored->media);
+        self::assertNotContains(ChatRunEvents::CIRCLING, $this->eventNames($state->runId));
+    }
+
     public function testMediaTheModelWaitedForItselfDoesNotHoldTheAnswer(): void
     {
         $this->done = true;

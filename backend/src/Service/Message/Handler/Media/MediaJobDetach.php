@@ -21,6 +21,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class MediaJobDetach
 {
+    /** Result metadata key: nothing started because the account already runs as many jobs as it may. */
+    public const AT_CEILING = 'media_job_ceiling';
+
     public function __construct(
         private MediaJobConfig $mediaJobConfig,
         private MediaJobService $mediaJobService,
@@ -169,6 +172,7 @@ final readonly class MediaJobDetach
                 'media_prompt' => $request->prompt,
                 'media_type' => $type,
                 'error' => $limitMessage,
+                self::AT_CEILING => true,
             ],
         ];
     }

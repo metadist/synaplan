@@ -18,6 +18,7 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\Media\MediaJob;
 use App\Service\Message\Handler\Media\MediaGenerationRun;
+use App\Service\Message\Handler\Media\MediaJobDetach;
 use App\Service\Message\Handler\Media\MediaModel;
 use App\Service\Message\Handler\Media\MediaModelChoice;
 use App\Service\Message\Handler\Media\MediaModelResolver;
@@ -79,6 +80,39 @@ final class ChatRunMediaStartTest extends TestCase
         self::assertSame(['/uploads/7/still.png'], $this->started[0]->references->attachedImagePaths);
     }
 
+    public function testAPictureStartsFromEveryPictureItNames(): void
+    {
+        $this->pictures = [3 => '/uploads/7/a.png', 4 => '/uploads/7/b.png', 5 => '/uploads/7/c.png', 6 => '/uploads/7/d.png'];
+
+        $result = $this->start()->start($this->scope(), $this->state(), MediaJob::TYPE_IMAGE, ['prompt' => 'all four at one table', 'file_ids' => [3, 4, 5, 6, 3]]);
+
+        self::assertFalse($result->failed);
+        self::assertSame(['/uploads/7/a.png', '/uploads/7/b.png', '/uploads/7/c.png', '/uploads/7/d.png'], $this->started[0]->references->attachedImagePaths);
+    }
+
+    public function testARunStartsAsManyAsItIsAskedFor(): void
+    {
+        $start = $this->start();
+        $state = $this->state();
+
+        for ($i = 1; $i <= 250; ++$i) {
+            $this->answer = ['metadata' => ['media_job' => ['job_id' => 'job-'.$i, 'type' => 'video', 'state' => 'running']]];
+            self::assertFalse($start->start($this->scope(), $state, MediaJob::TYPE_VIDEO, ['prompt' => 'a boat'])->failed);
+        }
+
+        self::assertCount(250, $state->media);
+        self::assertCount(250, $this->started);
+    }
+
+    public function testSpeechLongerThanOneFileSpeaksIsSplitByTheModelNotCutOff(): void
+    {
+        $result = $this->start()->start($this->scope(), $this->state(), MediaJob::TYPE_AUDIO, ['text' => str_repeat('word ', 1_000)]);
+
+        self::assertTrue($result->failed);
+        self::assertSame(\sprintf(ChatRunMediaStart::SPEECH_TOO_LONG, ChatRunMediaStart::MAX_SPEECH_CHARS), $result->text);
+        self::assertSame([], $this->started);
+    }
+
     public function testSpeechTakesItsLanguage(): void
     {
         $this->start()->start($this->scope(), $this->state(), MediaJob::TYPE_AUDIO, ['text' => 'Hallo zusammen', 'language' => 'DE']);
@@ -137,6 +171,15 @@ final class ChatRunMediaStartTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertSame('You have too many renders running. Nothing was started.', $result->text);
+    }
+
+    public function testAStartThatLostTheLastRoomToAnotherTurnWaitsForIt(): void
+    {
+        $this->answer = ['text' => 'You have too many renders running.', 'metadata' => ['error' => 'x', MediaJobDetach::AT_CEILING => true]];
+        $state = $this->state();
+
+        self::assertTrue($this->start()->start($this->scope(), $state, MediaJob::TYPE_IMAGE, ['prompt' => 'a fox'])->waitsOnMedia());
+        self::assertSame([], $state->media);
     }
 
     public function testATurnOfAnotherAccountStartsNothing(): void

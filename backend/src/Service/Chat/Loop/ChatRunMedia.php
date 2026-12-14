@@ -38,6 +38,12 @@ final readonly class ChatRunMedia
     ) {
     }
 
+    /** The kind of media a start tool makes, or null for any other tool. */
+    public static function kind(string $name): ?string
+    {
+        return self::KINDS[$name] ?? null;
+    }
+
     /** @return list<array<string, mixed>> */
     public function declarations(ChatRunScope $scope): array
     {
@@ -73,10 +79,10 @@ final readonly class ChatRunMedia
     {
         [$description, $properties, $required] = match ($name) {
             self::IMAGE => [
-                'Make a picture in this chat from a description, or a new picture from one or two pictures of the chat (to change, combine or restyle them). '.self::AFTER,
+                'Make a picture in this chat from a description, or a new picture from pictures of the chat (to change, combine or restyle them). '.self::AFTER,
                 [
                     'prompt' => ['type' => 'string', 'description' => 'What the picture shows, in detail: subject, style, light, mood. For a change of a picture, say what to change.'],
-                    'file_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => ChatRunMediaStart::MAX_SOURCES, 'description' => 'Only to start from pictures of this chat: their file_ids.'],
+                    'file_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Only to start from pictures of this chat: their file_ids.'],
                 ],
                 ['prompt'],
             ],
@@ -93,13 +99,13 @@ final readonly class ChatRunMedia
             self::SPEECH => [
                 'Turn a text into spoken audio in this chat. It is never played by itself; the person plays it. '.self::AFTER,
                 [
-                    'text' => ['type' => 'string', 'description' => 'The exact words to speak.'],
+                    'text' => ['type' => 'string', 'description' => 'The exact words to speak, up to '.ChatRunMediaStart::MAX_SPEECH_CHARS.' characters. For a longer text call this tool once per part, in order.'],
                     'language' => ['type' => 'string', 'description' => 'Two-letter language code of the text, e.g. "de".'],
                 ],
                 ['text'],
             ],
             default => [
-                'Wait until pictures, films or speech this run started are done, and get their file_ids for other tools. The run pauses without cost while it waits. Without media_ids it waits for all of them.',
+                'Wait until pictures, films or speech this run started are done, and get their file_ids for other tools. The run pauses without cost while it waits. Without media_ids it waits for all of them. A long list comes in parts: call it again for the rest.',
                 ['media_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Names from the media tools, such as "m1".']],
                 [],
             ],
