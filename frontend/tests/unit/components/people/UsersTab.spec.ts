@@ -3,8 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 const { getUsers } = vi.hoisted(() => ({ getUsers: vi.fn() }))
 
-vi.mock('@/services/api/adminApi', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/api/adminApi')>()),
+vi.mock('@/services/api/adminApi', () => ({
   adminApi: { getUsers },
 }))
 

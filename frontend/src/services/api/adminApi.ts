@@ -14,6 +14,7 @@ import {
   SearchAdminUsersResponseSchema,
 } from '@/generated/api-schemas'
 import { z } from 'zod'
+import type { AdminUserSort } from '@/utils/adminUserSorts'
 
 // Create a more flexible schema that accepts datetime strings with or without offset
 const originalUserSchema = GetAdminGetUsersResponseSchema.shape.users.element
@@ -45,9 +46,6 @@ const FlexibleGetAdminUsersResponseSchema = GetAdminGetUsersResponseSchema.exten
 })
 
 export type GetAdminUsersResponse = z.infer<typeof FlexibleGetAdminUsersResponseSchema>
-/** Orders of `GET /api/v1/admin/users?sort=`; newest is the server's default. */
-export const ADMIN_USER_SORTS = ['newest', 'lastActive', 'inactive'] as const
-export type AdminUserSort = (typeof ADMIN_USER_SORTS)[number]
 export type LevelGrant = z.infer<typeof LevelGrantView>
 export type LevelChange =
   | z.infer<typeof PatchAdminUpdateUserLevelResponseSchema>

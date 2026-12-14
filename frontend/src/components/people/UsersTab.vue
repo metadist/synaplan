@@ -387,13 +387,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import {
-  adminApi,
-  ADMIN_USER_SORTS,
-  type AdminUser,
-  type AdminUserSort,
-  type LevelGrant,
-} from '@/services/api/adminApi'
+import { adminApi, type AdminUser, type LevelGrant } from '@/services/api/adminApi'
 import PeopleLiteracyBar from '@/components/people/PeopleLiteracyBar.vue'
 import UserLastActive from '@/components/people/UserLastActive.vue'
 import type { LiteracyAdmin } from '@/services/api/aiLiteracyApi'
@@ -406,6 +400,7 @@ import { useEscapeKey } from '@/composables/useEscapeKey'
 import { useLevelName } from '@/composables/useLevelName'
 import { isIamImpersonationDisabled } from '@/composables/useIamFeature'
 import { ASSIGNABLE_LEVELS } from '@/utils/accountLevels'
+import { ADMIN_USER_SORTS, type AdminUserSort } from '@/utils/adminUserSorts'
 import { isMailerConfigured } from '@/utils/mailerConfigured'
 
 withDefaults(
