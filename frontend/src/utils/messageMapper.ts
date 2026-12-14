@@ -11,7 +11,8 @@ import { isTaskCardKind, isTaskCardState } from '@/stores/history'
 import { cardTraceFrom, type CardTraceWire } from '@/utils/cardTrace'
 import { extractBTextPayload } from '@/utils/jsonResponse'
 import { parseAIResponse } from '@/utils/responseParser'
-import { normalizeMediaUrl } from '@/utils/urlHelper'
+import { mediaUrlKey, normalizeMediaUrl } from '@/utils/urlHelper'
+import { showRunMediaInAnswer } from '@/utils/runAnswerMedia'
 import { generatePartId, isMediaPartType } from '@/utils/mediaParts'
 import { isChannelSource } from '@/utils/channelSource'
 import { collapseApiToolTurn } from '@/utils/apiToolTurn'
@@ -474,33 +475,7 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
     })
   }
 
-  // Pictures and films a chat run made join its answer as files, not as the
-  // legacy `file` field: show them in the answer like any generated media,
-  // and only there, not again as a thumb under it.
-  // A person's own pictures stay chips under their message.
-  const inAnswer = new Set<number>()
-  if (role === 'assistant') {
-    const shown = new Set(
-      parts.flatMap((part) =>
-        (part.type === 'image' || part.type === 'video') && part.url ? [mediaUrlKey(part.url)] : []
-      )
-    )
-    for (const file of files) {
-      const type = isImageFileType(file.fileType, file.fileMime)
-        ? 'image'
-        : isVideoFileType(file.fileType, file.fileMime)
-          ? 'video'
-          : null
-      const fileUrl = type === null ? '' : buildUploadUrl(file.filePath)
-      if (type === null || !fileUrl) continue
-      const url = normalizeMediaUrl(fileUrl)
-      inAnswer.add(file.id)
-      if (shown.has(mediaUrlKey(url))) continue
-      shown.add(mediaUrlKey(url))
-      // No caption: the run's own answer already says what it made.
-      parts.push({ partId: generatePartId(), type, url, generated: true })
-    }
-  }
+  const listed = role === 'assistant' ? showRunMediaInAnswer(parts, files) : files
 
   // Rebuild task plan cards from persisted render state (issue #1070 DAG reload).
   // The card urls are added to a dedup set so we don't also emit them as plain
@@ -595,7 +570,6 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
       : undefined
     : (rawModelLabel ?? (role === 'assistant' ? 'AI' : undefined))
 
-  const listed = files.filter((file) => !inAnswer.has(file.id))
   return {
     id: `backend-${m.id}`,
     role,
@@ -713,20 +687,6 @@ export function mapInProgressTurn(turn: ApiInProgressTurn): Message {
       replyNode: turn.reply_node,
       cards,
     },
-  }
-}
-
-/**
- * Comparison key for media URLs: the path component, ignoring origin and
- * query string. The live SSE event and the persisted row may differ in
- * absolute-vs-relative form or cache-buster params, but the upload path
- * itself is identical.
- */
-function mediaUrlKey(url: string): string {
-  try {
-    return new URL(url, 'http://localhost').pathname
-  } catch {
-    return url
   }
 }
 

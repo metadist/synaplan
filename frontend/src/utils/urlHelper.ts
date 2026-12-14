@@ -80,3 +80,17 @@ export function normalizeMediaUrl(url: string | undefined | null): string {
 export function buildChatShareUrl(shareToken: string): string {
   return `${publicAppOrigin()}/shared/${shareToken}`
 }
+
+/**
+ * Comparison key for media URLs: the path component, ignoring origin and
+ * query string. The live SSE event and the persisted row may differ in
+ * absolute-vs-relative form or cache-buster params, but the upload path
+ * itself is identical.
+ */
+export function mediaUrlKey(url: string): string {
+  try {
+    return new URL(url, 'http://localhost').pathname
+  } catch {
+    return url
+  }
+}
