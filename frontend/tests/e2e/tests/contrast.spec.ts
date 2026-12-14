@@ -16,7 +16,10 @@ const SEAT_BADGES = ['edu', 'core', 'lpro']
 
 // The six pages of decision D12 (UX polish plan). `loaded` renders only once
 // the page's data is in, so the audit never measures a loading state; the
-// widget page lists one widget, so its status chips are on screen.
+// widget page lists one widget, so its status chips are on screen. The wait
+// takes the first visible match: /files renders each file twice (a mobile list
+// hidden on desktop, then the table), so the first match in DOM order can be
+// a hidden row.
 const PAGES = [
   { path: '/', loaded: selectors.chat.textInput },
   { path: '/files', loaded: '[data-testid="item-file"], [data-testid="state-empty"]' },
@@ -96,7 +99,9 @@ test.describe('@ci Contrast', () => {
         const reports: ContrastReport[] = []
         for (const { path, loaded } of PAGES) {
           await page.goto(path)
-          await expect(page.locator(loaded).first()).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+          await expect(page.locator(loaded).filter({ visible: true }).first()).toBeVisible({
+            timeout: TIMEOUTS.STANDARD,
+          })
           const report = await auditContrast(page)
           const classes = report.theme.split(' ')
           expect(classes.includes('dark'), `${path}: dark class`).toBe(theme.dark)
