@@ -90,6 +90,7 @@
       "keepGoing": "Continuer",
       "keepGoingFailed": "La réponse n'a pas pu être poursuivie. Réessayez.",
       "keepGoingGone": "Cette réponse ne peut plus être poursuivie. Envoyez plutôt un nouveau message.",
+      "keepGoingUsedUp": "Vous avez utilisé tous vos messages gratuits. Inscrivez-vous pour continuer.",
       "question": {
         "position": "{current} sur {total}",
         "previous": "Question précédente",

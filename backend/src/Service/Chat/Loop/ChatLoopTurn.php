@@ -130,7 +130,7 @@ final readonly class ChatLoopTurn
                 (int) $scope->user->getId(),
                 $scope->chatId(),
                 $message->getId(),
-                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isIncognito(), $scope->incognito),
+                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isAccountFree(), $scope->incognito),
                 $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
                 self::idempotencyKey($message, $turn, $scope),
                 new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null)),

@@ -21,14 +21,17 @@ import { PlayIcon } from '@heroicons/vue/24/outline'
 import { useNotification } from '@/composables/useNotification'
 import { ApiError } from '@/services/api/httpClient'
 import { isLive } from '@/services/chat/run/runCard'
+import { GUEST_TRIAL_USED_UP, guestSession } from '@/services/chat/run/runSource'
 import { useChatRunsStore } from '@/stores/chatRuns'
+import { useGuestStore } from '@/stores/guest'
 import { useHistoryStore } from '@/stores/history'
 
 /**
  * "Keep going" below an answer whose run was stopped, was interrupted or
  * gave up. It is offered only under the last message of the chat and only
  * while nothing else is being written there. Pressing it starts a new run
- * that goes on in the same answer; nothing is charged before that.
+ * that goes on in the same answer; nothing is charged before that. For a
+ * guest it costs one free message, so it leaves once they are used up.
  */
 const props = defineProps<{
   /** The message's id on this page. */
@@ -42,6 +45,7 @@ const props = defineProps<{
 const { t } = useI18n()
 const runs = useChatRunsStore()
 const history = useHistoryStore()
+const guest = useGuestStore()
 const { error: showError } = useNotification()
 
 const starting = ref(false)
@@ -49,8 +53,10 @@ const starting = ref(false)
 const card = computed(() => runs.forMessage(props.messageId, props.storedMessageId))
 const ended = computed(() => card.value !== null && !isLive(card.value.status))
 const last = computed(() => history.messages[history.messages.length - 1]?.id === props.messageId)
+const usedUp = computed(() => guestSession() !== null && guest.limitReached)
 const offered = computed(
-  () => ended.value && last.value && !props.busy && card.value?.continuable === true
+  () =>
+    ended.value && last.value && !props.busy && !usedUp.value && card.value?.continuable === true
 )
 
 // A run this page saw end over the stream has not been asked whether it can go on.
@@ -73,8 +79,16 @@ async function keepGoing(): Promise<void> {
   try {
     await runs.keepGoing(run.id)
   } catch (error) {
-    const gone = error instanceof ApiError && error.status === 409
-    showError(t(gone ? 'chat.run.keepGoingGone' : 'chat.run.keepGoingFailed'))
+    const status = error instanceof ApiError ? error.status : 0
+    showError(
+      t(
+        status === 409
+          ? 'chat.run.keepGoingGone'
+          : status === GUEST_TRIAL_USED_UP
+            ? 'chat.run.keepGoingUsedUp'
+            : 'chat.run.keepGoingFailed'
+      )
+    )
   } finally {
     starting.value = false
   }

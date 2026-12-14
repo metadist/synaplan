@@ -3,6 +3,8 @@
  * run of a stored chat is reached by its id. A run of this tab's incognito
  * chat is reached only through the tab's session: it has no row, no chat
  * and no stored message, so its answer and files come with the run itself.
+ * A run of a guest's chat is reached through the guest's session: every
+ * guest's run belongs to the one account all guests share.
  */
 import {
   answerChatRun,
@@ -25,7 +27,17 @@ import {
   stopIncognitoRun,
   type IncognitoRunView,
 } from '@/services/api/incognitoApi'
+import {
+  answerGuestRun,
+  continueGuestRun,
+  fetchGuestRun,
+  fetchGuestRunEvents,
+  fetchGuestRunSteps,
+  stopGuestRun,
+} from '@/services/api/guestRunApi'
 import { ApiError } from '@/services/api/httpClient'
+import { useAuthStore } from '@/stores/auth'
+import { useGuestStore } from '@/stores/guest'
 import { useIncognitoStore } from '@/stores/incognito'
 
 export interface RunSource {
@@ -71,13 +83,52 @@ const incognito: RunSource = {
   keepGoing: (id) => continueIncognitoRun(session(), id),
 }
 
+/** The guest's session, while this page is a guest's; a guest without one has no run any more. */
+export function guestSession(): string | null {
+  if (useAuthStore().isAuthenticated) return null
+  return useGuestStore().sessionId
+}
+
+function asGuest(): string {
+  const id = guestSession()
+  if (id === null) throw new ApiError(404, 'Guest session ended')
+  return id
+}
+
+/** Status 429: the guest's free messages are used up. */
+export const GUEST_TRIAL_USED_UP = 429
+
+const guest: RunSource = {
+  show: (id) => fetchGuestRun(asGuest(), id),
+  events: (id, after) => fetchGuestRunEvents(asGuest(), id, after),
+  steps: (id) => fetchGuestRunSteps(asGuest(), id),
+  stop: (id) => stopGuestRun(asGuest(), id),
+  answer: (id, answers) => answerGuestRun(asGuest(), id, answers),
+  // "Keep going" costs a free message; the banner counts it at once.
+  keepGoing: async (id) => {
+    const guestStore = useGuestStore()
+    try {
+      const view = await continueGuestRun(asGuest(), id)
+      const remaining = Math.max(0, guestStore.remainingMessages - 1)
+      guestStore.updateCount(remaining, guestStore.maxMessages, remaining === 0)
+      return view
+    } catch (error) {
+      if (error instanceof ApiError && error.status === GUEST_TRIAL_USED_UP) {
+        guestStore.updateCount(0, guestStore.maxMessages, true)
+      }
+      throw error
+    }
+  },
+}
+
 /** The runs this tab's incognito session holds, newest or not; asking also keeps the session alive. */
 export function incognitoSessionRuns(): Promise<string[]> {
   return resumeIncognitoSession(session(), useIncognitoStore().ephemeralFileIds)
 }
 
 export function runSource(inIncognito: boolean): RunSource {
-  return inIncognito ? incognito : stored
+  if (inIncognito) return incognito
+  return guestSession() === null ? stored : guest
 }
 
 /**

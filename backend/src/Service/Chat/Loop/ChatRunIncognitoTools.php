@@ -15,6 +15,9 @@ use App\AI\Messages\Tools\WebSearchTool;
  * stored: mail, calendar, links, folders, Notion, platforms, knowledge,
  * the mailbox, earlier chats, project sources, and their own HTTP and MCP
  * tools. A run that names one of them anyway gets "not available".
+ *
+ * A guest's run gets the same set: every guest shares one account, so
+ * whatever the account holds is not one guest's ({@see ChatRunScope::isGuest()}).
  */
 final class ChatRunIncognitoTools
 {
@@ -34,7 +37,7 @@ final class ChatRunIncognitoTools
 
     public static function allows(ChatRunScope $scope, string $name): bool
     {
-        return !$scope->isIncognito() || \in_array($name, self::NAMES, true);
+        return !$scope->isAccountFree() || \in_array($name, self::NAMES, true);
     }
 
     /**
@@ -44,7 +47,7 @@ final class ChatRunIncognitoTools
      */
     public static function filter(ChatRunScope $scope, array $declarations): array
     {
-        if (!$scope->isIncognito()) {
+        if (!$scope->isAccountFree()) {
             return $declarations;
         }
 

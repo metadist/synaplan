@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
+use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\Loop\ChatRunAccount;
 use App\Service\Chat\Loop\ChatRunActions;
 use App\Service\Chat\Loop\ChatRunApprovals;
@@ -151,6 +152,34 @@ final class RegistryChatRunToolboxTest extends TestCase
             $result = $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => $name, 'args' => []]);
             self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text, $name);
         }
+    }
+
+    public function testAGuestRunGetsOnlyWhatNeedsNoAccount(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker);
+        $scope = new ChatRunScope(self::guest(), $this->createStub(Chat::class), null);
+
+        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope, ['custom_order']));
+
+        self::assertSame(['web_search', 'list_files', 'read_document'], $names, 'every guest shares the account: no earlier chats, no own tools, no catalog');
+        foreach (['conversation_search', 'custom_order', ConnectedToolCatalog::NAME, KnowledgeSearchTool::NAME] as $name) {
+            $result = $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => $name, 'args' => []]);
+            self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text, $name);
+        }
+    }
+
+    public static function guest(): User
+    {
+        $user = new User();
+        $user->setMail(GuestSessionService::PROCESSING_USER_EMAIL);
+        $user->setProviderId('guest');
+        $user->setUserDetails(['system' => true]);
+        $id = new \ReflectionProperty(User::class, 'id');
+        $id->setValue($user, 7);
+
+        return $user;
     }
 
     /**

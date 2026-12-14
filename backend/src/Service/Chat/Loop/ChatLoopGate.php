@@ -18,8 +18,8 @@ use App\Service\Vision\VisionModelResolver;
  *
  * Only a plain turn of a signed-in person in their own chat, whose chat
  * model calls tools ({@see ChatLoopModels}), does; an incognito turn too,
- * when its tab sent the session that will own the run ({@see INCOGNITO_SESSION}).
- * Guests, the widget,
+ * when its tab sent the session that will own the run ({@see INCOGNITO_SESSION}),
+ * and a guest's turn in the guest's chat (PJ84). The widget,
  * agents, saved tasks, "Again", "Continue", document
  * replies and a deferred routing decision keep today's path, as does every
  * turn while the loop is off. The answer does not change within a turn: the
@@ -34,7 +34,7 @@ final readonly class ChatLoopGate
     /** The SHA-256 of the incognito session of the tab that sent an incognito turn. */
     public const INCOGNITO_SESSION = 'incognito_session';
 
-    private const EXCLUDING_OPTIONS = ['is_guest_mode', 'is_widget_mode', 'is_again', 'is_continuation', 'agentId', 'saved_task_id'];
+    private const EXCLUDING_OPTIONS = ['is_widget_mode', 'is_again', 'is_continuation', 'agentId', 'saved_task_id'];
 
     /** Classic, its reply is a machine-readable file envelope. On the loop the run makes the file with a tool. */
     private const DOCUMENT_TOPIC = 'officemaker';
