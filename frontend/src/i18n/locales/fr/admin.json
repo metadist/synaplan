@@ -199,6 +199,25 @@
       "type": "Type",
       "provider": "Fournisseur",
       "created": "Créé",
+      "lastActive": "Dernière activité",
+      "lastActiveNever": "Jamais",
+      "lastActiveNeverHint": "Aucune connexion, aucun appel d'API et aucun message de canal n'a encore été enregistré pour ce compte.",
+      "lastActiveVia": {
+        "web": "Application web",
+        "app": "Application mobile",
+        "desktop": "Application de bureau",
+        "api": "API",
+        "mcp": "MCP",
+        "email": "E-mail",
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram"
+      },
+      "sortLabel": "Trier les utilisateurs",
+      "sort": {
+        "newest": "Comptes les plus récents",
+        "lastActive": "Actifs récemment",
+        "inactive": "Inactifs d'abord"
+      },
       "status": "Statut",
       "actions": "Actions",
       "delete": "Supprimer l’utilisateur",
@@ -1198,7 +1217,7 @@
     },
     "users": {
       "groups": "Groupes",
-      "identities": "Connexion"
+      "identities": "Connexion liée"
     },
     "groups": {
       "name": "Nom",

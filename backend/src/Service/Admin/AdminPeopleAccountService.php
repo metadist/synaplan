@@ -284,6 +284,8 @@ final readonly class AdminPeopleAccountService
             'isAdmin' => $user->isAdmin(),
             'locale' => $user->getLocale(),
             'grants' => $grants,
+            'lastActive' => $user->getLastActiveAt(),
+            'lastActiveVia' => $user->getLastActiveVia()?->value,
         ];
         if ($iamEnabled) {
             $row['groups'] = $groupsByUser[(int) $user->getId()] ?? [];

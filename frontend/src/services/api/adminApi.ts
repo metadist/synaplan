@@ -14,12 +14,13 @@ import {
   SearchAdminUsersResponseSchema,
 } from '@/generated/api-schemas'
 import { z } from 'zod'
+import type { AdminUserSort } from '@/utils/adminUserSorts'
 
 // Create a more flexible schema that accepts datetime strings with or without offset
 const originalUserSchema = GetAdminGetUsersResponseSchema.shape.users.element
 // Use omit to remove the strict datetime field, email field, and level field, then extend with more flexible fields
 const FlexibleAdminUserSchema = originalUserSchema
-  .omit({ created: true, email: true, level: true })
+  .omit({ created: true, email: true, level: true, lastActive: true, lastActiveVia: true })
   .extend({
     created: z.string(), // Accept any string for created date (more flexible than datetime format)
     // Email field can be: valid email, phone number (flexible format), or null
@@ -30,6 +31,10 @@ const FlexibleAdminUserSchema = originalUserSchema
     // Any level code is kept as it is, so the list shows a level this build
     // does not know by its own name and never as another one.
     level: z.string(),
+    // Absent from a server that does not record activity yet; null means never.
+    lastActive: z.number().int().nullable().optional(),
+    // A channel this build does not know is kept and shown without a name.
+    lastActiveVia: z.string().nullable().optional(),
   })
 
 export const AdminUserSchema = FlexibleAdminUserSchema
@@ -112,13 +117,21 @@ export const adminApi = {
     return data.users ?? []
   },
 
-  async getUsers(page = 1, limit = 50, search = ''): Promise<GetAdminUsersResponse> {
+  async getUsers(
+    page = 1,
+    limit = 50,
+    search = '',
+    sort: AdminUserSort = 'newest'
+  ): Promise<GetAdminUsersResponse> {
     const params = new URLSearchParams({
       page: page.toString(),
       limit: limit.toString(),
     })
     if (search) {
       params.append('search', search)
+    }
+    if (sort !== 'newest') {
+      params.append('sort', sort)
     }
     const response = await httpClient(`/api/v1/admin/users?${params}`, {
       schema: FlexibleGetAdminUsersResponseSchema,

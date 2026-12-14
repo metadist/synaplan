@@ -199,6 +199,25 @@
       "type": "Typ",
       "provider": "Anbieter",
       "created": "Erstellt",
+      "lastActive": "Zuletzt aktiv",
+      "lastActiveNever": "Nie",
+      "lastActiveNeverHint": "Für dieses Konto wurde noch keine Anmeldung, kein API-Aufruf und keine Kanalnachricht erfasst.",
+      "lastActiveVia": {
+        "web": "Web-App",
+        "app": "Mobile App",
+        "desktop": "Desktop-App",
+        "api": "API",
+        "mcp": "MCP",
+        "email": "E-Mail",
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram"
+      },
+      "sortLabel": "Benutzer sortieren",
+      "sort": {
+        "newest": "Neueste Konten",
+        "lastActive": "Kürzlich aktiv",
+        "inactive": "Inaktive zuerst"
+      },
       "status": "Status",
       "actions": "Aktionen",
       "delete": "Benutzer löschen",
@@ -1198,7 +1217,7 @@
     },
     "users": {
       "groups": "Gruppen",
-      "identities": "Anmeldung"
+      "identities": "Verknüpfte Anmeldung"
     },
     "groups": {
       "name": "Name",

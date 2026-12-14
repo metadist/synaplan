@@ -3,16 +3,101 @@
 namespace App\Repository;
 
 use App\Entity\User;
+use App\Model\AccountActivityChannel;
+use App\Model\AdminUserSort;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Exception\RetryableException;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 class UserRepository extends ServiceEntityRepository
 {
+    /** An account's activity time is stored at most once in this many seconds. */
+    public const LAST_ACTIVE_MIN_INTERVAL_SECONDS = 60;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, User::class);
+    }
+
+    /**
+     * Records that the account was active at $now, through $via.
+     *
+     * The write is a statement of its own, so it is stored even when the
+     * request never flushes. An account already active in the last minute is
+     * left alone: the loaded time answers that without a query, and the
+     * condition on the stored time keeps two requests of the same minute, on
+     * any node, to one write. The request that loses takes the stored time
+     * over; a lock conflict is such a request too, and changes nothing.
+     */
+    public function touchLastActive(User $user, AccountActivityChannel $via, int $now): void
+    {
+        $id = $user->getId();
+        $last = $user->getLastActiveAt();
+        if (null === $id || (null !== $last && $now - $last < self::LAST_ACTIVE_MIN_INTERVAL_SECONDS)) {
+            return;
+        }
+
+        $connection = $this->getEntityManager()->getConnection();
+        $update = $connection->prepare(
+            'UPDATE BUSER SET BLASTACTIVE = :now, BLASTACTIVEVIA = :via WHERE BID = :id AND BLASTACTIVE <= :before'
+        );
+        $update->bindValue('now', $now, ParameterType::INTEGER);
+        $update->bindValue('via', $via->value);
+        $update->bindValue('id', $id, ParameterType::INTEGER);
+        $update->bindValue('before', $now - self::LAST_ACTIVE_MIN_INTERVAL_SECONDS, ParameterType::INTEGER);
+        try {
+            $written = $update->executeStatement();
+        } catch (RetryableException) {
+            return;
+        }
+        if ($written > 0) {
+            $user->noteLastActive($now, $via);
+
+            return;
+        }
+
+        $select = $connection->prepare('SELECT BLASTACTIVE, BLASTACTIVEVIA FROM BUSER WHERE BID = :id');
+        $select->bindValue('id', $id, ParameterType::INTEGER);
+        $stored = $select->executeQuery()->fetchAssociative();
+        if (false === $stored) {
+            return;
+        }
+        $storedVia = AccountActivityChannel::tryFrom((string) $stored['BLASTACTIVEVIA']);
+        if (null !== $storedVia) {
+            $user->noteLastActive((int) $stored['BLASTACTIVE'], $storedVia);
+        }
+    }
+
+    /**
+     * One page of Admin → People → Users: every account, or the accounts
+     * whose email contains $search, in the order $sort names.
+     *
+     * @return array{users: list<User>, total: int}
+     */
+    public function findAdminPage(string $search, AdminUserSort $sort, int $offset, int $limit): array
+    {
+        $qb = $this->createQueryBuilder('u');
+        if ('' !== $search) {
+            $qb->andWhere("u.mail LIKE :search ESCAPE '!'")
+                ->setParameter('search', '%'.$this->escapeLike($search).'%');
+        }
+        $total = (int) (clone $qb)->select('COUNT(u.id)')->getQuery()->getSingleScalarResult();
+
+        match ($sort) {
+            AdminUserSort::Newest => $qb->orderBy('u.id', 'DESC'),
+            AdminUserSort::LastActive => $qb->orderBy('u.lastActive', 'DESC')->addOrderBy('u.id', 'DESC'),
+            AdminUserSort::Inactive => $qb->orderBy('u.lastActive', 'ASC')->addOrderBy('u.id', 'ASC'),
+        };
+
+        /** @var list<User> $users */
+        $users = $qb->setFirstResult($offset)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return ['users' => $users, 'total' => $total];
     }
 
     /**

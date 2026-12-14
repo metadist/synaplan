@@ -6,15 +6,19 @@ namespace App\Tests\Unit\Service;
 
 use App\Entity\Token;
 use App\Entity\User;
+use App\Model\AccountActivityChannel;
 use App\Repository\TokenRepository;
 use App\Repository\UserRepository;
 use App\Security\AccountSignInRefused;
+use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\TokenService;
-use PHPUnit\Framework\MockObject\MockObject;
+use App\Service\Client\ClientContextResolver;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Unit tests for {@see TokenService}.
@@ -121,15 +125,56 @@ final class TokenServiceTest extends TestCase
         self::assertSame($originalExpiry, $refresh->getExpires());
     }
 
+    public function testASignInTokenIsTheAccountsWebActivity(): void
+    {
+        $user = $this->makeUser();
+        $users = $this->createMock(UserRepository::class);
+        $users->expects(self::once())
+            ->method('touchLastActive')
+            ->with($user, AccountActivityChannel::Web, self::greaterThanOrEqual(time()));
+
+        $this->makeService(self::SECRET_A, users: $users)->generateAccessToken($user);
+    }
+
+    public function testASignInFromTheMobileAppIsAppActivity(): void
+    {
+        $user = $this->makeUser();
+        $users = $this->createMock(UserRepository::class);
+        $users->expects(self::once())
+            ->method('touchLastActive')
+            ->with($user, AccountActivityChannel::App, self::anything());
+        $requests = new RequestStack();
+        $requests->push(Request::create('/api/v1/auth/login', 'POST', server: ['HTTP_USER_AGENT' => 'Mozilla/5.0 Synaplan Mobile V4.2.1']));
+
+        $this->makeService(self::SECRET_A, users: $users, requests: $requests)->generateAccessToken($user);
+    }
+
+    public function testARefreshIsTheAccountsActivity(): void
+    {
+        $user = $this->makeUser();
+        $refresh = (new Token())->setUser($user)->setType(TokenService::TYPE_REFRESH)->setToken('refresh-active')->setExpires(time() + 3600)->setUsed(false);
+        $tokenRepository = $this->createStub(TokenRepository::class);
+        $tokenRepository->method('findValidToken')->willReturn($refresh);
+        $users = $this->createMock(UserRepository::class);
+        $users->expects(self::once())->method('touchLastActive')->with($user, AccountActivityChannel::Web, self::anything());
+
+        self::assertNotNull($this->makeService(self::SECRET_A, $tokenRepository, $users)->refreshTokens('refresh-active'));
+    }
+
+    public function testAnImpersonationTokenAndADerivedTokenAreNotActivity(): void
+    {
+        $user = $this->makeUser();
+        $users = $this->createMock(UserRepository::class);
+        $users->expects(self::never())->method('touchLastActive');
+        $service = $this->makeService(self::SECRET_A, users: $users);
+
+        $service->generateAccessToken($user, impersonatorId: 3);
+        $service->generateAccessToken($user, mailboxGeneration: 0);
+    }
+
     public function testNoteAccessTokenRecordsTheImpersonatorAndDropsItForANormalToken(): void
     {
-        $service = new TokenService(
-            $this->createStub(TokenRepository::class),
-            $this->createStub(UserRepository::class),
-            new NullLogger(),
-            new AuthCookieFactory('test', 'https://synaplan.example.com'),
-            self::SECRET_A,
-        );
+        $service = $this->makeService(self::SECRET_A);
         $user = $this->makeUser();
         $request = Request::create('/');
 
@@ -158,20 +203,27 @@ final class TokenServiceTest extends TestCase
         self::assertLessThanOrEqual($after + TokenService::REFRESH_TOKEN_TTL, $cookie->getExpiresTime());
     }
 
-    private function makeService(string $secret, ?TokenRepository $tokenRepository = null): TokenService
-    {
+    private function makeService(
+        string $secret,
+        ?TokenRepository $tokenRepository = null,
+        ?UserRepository $users = null,
+        ?RequestStack $requests = null,
+    ): TokenService {
+        $users ??= $this->createStub(UserRepository::class);
+
         return new TokenService(
-            $tokenRepository ?? $this->createMock(TokenRepository::class),
-            $this->createMock(UserRepository::class),
+            $tokenRepository ?? $this->createStub(TokenRepository::class),
+            $users,
             new NullLogger(),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
+            new AccountActivityRecorder($users, $requests ?? new RequestStack(), new ClientContextResolver()),
             $secret,
         );
     }
 
-    private function makeUser(string $status = User::ACCOUNT_STATUS_ACTIVE): User&MockObject
+    private function makeUser(string $status = User::ACCOUNT_STATUS_ACTIVE): User&Stub
     {
-        $user = $this->createMock(User::class);
+        $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(7);
         $user->method('getMail')->willReturn('ada@example.com');
         $user->method('getRoles')->willReturn(['ROLE_USER']);

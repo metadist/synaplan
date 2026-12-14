@@ -6,6 +6,7 @@ namespace App\Tests\Support;
 
 use App\AI\Service\AiFacade;
 use App\Controller\WebhookController;
+use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\EmailChatService;
 use App\Service\Email\EmailWebhookIdempotencyService;
@@ -74,6 +75,7 @@ final class EmailWebhookControllerFactory
      *     references: ExternalReplyReferences,
      *     whatsApp: WhatsAppTurn,
      *     injection: EmailInjectionReply,
+     *     activity: AccountActivityRecorder,
      *     uploadDir: string,
      * } $doubles
      */
@@ -106,6 +108,7 @@ final class EmailWebhookControllerFactory
                     $doubles['discord'],
                     $logger,
                 ),
+                $doubles['activity'],
             ),
         );
     }

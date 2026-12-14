@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Entity\TelegramBot;
 use App\Entity\User;
 use App\Message\ProcessTelegramAlbumCommand;
+use App\Model\AccountActivityChannel;
 use App\Model\AccountLanguage;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
@@ -405,6 +406,7 @@ final readonly class TelegramInboundService
 
             return;
         }
+        $this->users->touchLastActive($turn->owner, AccountActivityChannel::Telegram, time());
 
         $chat = $this->store->chatFor($turn);
         $this->store->store($turn, $chat, $this->conversation->say($turn, 'connected_in'), 'IN', 'complete', $externalId);
@@ -470,8 +472,13 @@ final readonly class TelegramInboundService
         }
 
         $turn = new TelegramTurn($bot, $owner, $token, $tgChatId, $updateKey, $this->localeFor($bot, $owner, $tgUserId, $from));
+        $private = 'private' === (string) ($chatPayload['type'] ?? '');
+        // Whatever the paired owner sends in private, a command included, is the owner's activity.
+        if ($private && $this->isOwner($bot, $tgUserId)) {
+            $this->users->touchLastActive($owner, AccountActivityChannel::Telegram, time());
+        }
 
-        return [$turn, $tgUserId, 'private' === (string) ($chatPayload['type'] ?? '')];
+        return [$turn, $tgUserId, $private];
     }
 
     private function isOwner(TelegramBot $bot, string $tgUserId): bool

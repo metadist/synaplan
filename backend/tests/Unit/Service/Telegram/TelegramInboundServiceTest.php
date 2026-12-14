@@ -12,6 +12,7 @@ use App\Entity\Model;
 use App\Entity\TelegramBot;
 use App\Entity\User;
 use App\Message\ProcessTelegramAlbumCommand;
+use App\Model\AccountActivityChannel;
 use App\Realtime\Notifier\ChatActivityNotifier;
 use App\Repository\MessageRepository;
 use App\Repository\ModelRepository;
@@ -84,6 +85,8 @@ final class TelegramInboundServiceTest extends TestCase
     private string $uploadDir = '';
     private ?LockFactory $locks = null;
     private bool $chatBusy = false;
+    /** @var list<AccountActivityChannel> */
+    private array $activity = [];
 
     protected function setUp(): void
     {
@@ -223,6 +226,25 @@ final class TelegramInboundServiceTest extends TestCase
         $service->handle(5, 1, $this->update(['text' => 'hello'], fromId: 999));
 
         $this->assertSame(['This bot only answers its owner.'], $this->texts());
+        $this->assertSame([], $this->activity);
+    }
+
+    public function testAnOwnersCommandIsTheOwnersTelegramActivity(): void
+    {
+        $service = $this->service(persist: false);
+
+        $service->handle(5, 1, $this->update(['text' => '/help']));
+
+        $this->assertSame([AccountActivityChannel::Telegram], $this->activity);
+    }
+
+    public function testAnOwnersQuestionIsTheOwnersTelegramActivity(): void
+    {
+        $service = $this->service(reply: 'Four.');
+
+        $service->handle(5, 31, $this->update(['text' => 'What is 2+2?', 'message_id' => 15]));
+
+        $this->assertSame([AccountActivityChannel::Telegram], $this->activity);
     }
 
     public function testOwnerWithoutAStoredLanguageReadsTelegramLanguage(): void
@@ -269,6 +291,7 @@ final class TelegramInboundServiceTest extends TestCase
         $this->assertSame('TGRM', $this->messages[0]->getMessageType());
         $this->assertSame('OUT', $this->messages[1]->getDirection());
         $this->assertStringNotContainsString('GOODCODE', $this->messages[0]->getText());
+        $this->assertSame([AccountActivityChannel::Telegram], $this->activity);
     }
 
     public function testTextTurnStoresBothSidesAndOffersTheButtons(): void
@@ -956,6 +979,9 @@ final class TelegramInboundServiceTest extends TestCase
         $user->method('getPreferredLanguage')->willReturn($languageStored ? $locale : null);
         $users = $this->createMock(UserRepository::class);
         $users->method('find')->willReturn($user);
+        $users->method('touchLastActive')->willReturnCallback(function (User $owner, AccountActivityChannel $via): void {
+            $this->activity[] = $via;
+        });
 
         $repository = $this->messageRepository($seen);
         $connections = $this->connections($pair, $expectMarkError);
