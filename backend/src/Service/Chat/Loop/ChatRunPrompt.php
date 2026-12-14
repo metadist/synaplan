@@ -9,6 +9,11 @@ namespace App\Service\Chat\Loop;
  * turn chose, the answer language, the base system prompt, and the
  * transcript after it, the model's price for the cost estimate, and its
  * context window in tokens for the compaction.
+ *
+ * `remembers` is true when the base prompt told the model that memories
+ * change after this turn: the run then runs the memory step once it has
+ * answered ({@see ChatRunMemory}). A continued run takes the decision over
+ * from the run it continues ({@see ChatRunContinuation::carry()}).
  */
 final readonly class ChatRunPrompt
 {
@@ -23,6 +28,7 @@ final readonly class ChatRunPrompt
         public array $messages,
         public ?ChatRunRates $rates = null,
         public ?int $window = null,
+        public bool $remembers = false,
     ) {
     }
 }

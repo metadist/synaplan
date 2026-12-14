@@ -11,6 +11,7 @@ use App\Repository\MessageMetaRepository;
 use App\Repository\MessageRepository;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
+use App\Service\Chat\Loop\ChatRunMemory;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Project\Brief\ProjectBriefDispatcher;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
@@ -29,6 +30,9 @@ final class ChatRunDeliveryTest extends TestCase
     private array $persisted = [];
 
     private int $briefQueued = 0;
+
+    /** @var list<string> the text each memory step was handed */
+    private array $memorySteps = [];
 
     public function testTheAnswerGoesIntoTheMessageTheTurnWrote(): void
     {
@@ -107,6 +111,16 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertFalse($delivery->deliver($this->finished()));
         self::assertCount(1, $this->persisted);
         self::assertSame(1, $this->briefQueued, 'the posted answer queues the project brief once');
+        self::assertSame(['The answer.'], $this->memorySteps, 'and the memory step once, with what was posted');
+    }
+
+    public function testARunThatHasNotEndedRunsNoMemoryStep(): void
+    {
+        $state = new ChatRunState(self::RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'en', '', [], 1);
+        $state->waitForApproval();
+
+        self::assertFalse($this->delivery($this->row(self::CHAT_ID, self::OWNER))->deliver($state));
+        self::assertSame([], $this->memorySteps);
     }
 
     private function finished(): ChatRunState
@@ -144,6 +158,11 @@ final class ChatRunDeliveryTest extends TestCase
             ++$this->briefQueued;
         });
 
-        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $brief);
+        $memory = $this->createStub(ChatRunMemory::class);
+        $memory->method('afterAnswer')->willReturnCallback(function (ChatRunState $state, string $answer): void {
+            $this->memorySteps[] = $answer;
+        });
+
+        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $brief, $memory);
     }
 }

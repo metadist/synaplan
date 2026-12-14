@@ -91,6 +91,9 @@ final class ChatRunState implements RunState
     /** The chat message the answer goes into, written before the run started. */
     public ?int $replyMessageId = null;
 
+    /** Whether the memory step runs once the run has answered, as the turn decided ({@see ChatRunMemory}). */
+    public bool $remembers = false;
+
     /** @var list<array<string, mixed>> the transcript after the system prompt */
     public array $messages = [];
 
