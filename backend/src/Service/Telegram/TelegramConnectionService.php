@@ -6,9 +6,7 @@ namespace App\Service\Telegram;
 
 use App\Entity\TelegramBot;
 use App\Entity\User;
-use App\Model\AccountActivityChannel;
 use App\Repository\TelegramBotRepository;
-use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Credential\CredentialVaultInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Lock\LockFactory;
@@ -38,7 +36,6 @@ final readonly class TelegramConnectionService
         private LoggerInterface $logger,
         private TelegramCopy $copy,
         private LockFactory $locks,
-        private AccountActivityRecorder $activity,
         private string $appUrl,
         private string $webhookBaseUrl = '',
     ) {
@@ -270,15 +267,10 @@ final readonly class TelegramConnectionService
         $this->bots->save($bot);
     }
 
-    /**
-     * The bot answered its owner. Only the owner's messages get this far, so
-     * the exchange is also the owner's activity.
-     */
-    public function noteExchange(TelegramTurn $turn): void
+    public function noteExchange(TelegramBot $bot): void
     {
-        $turn->bot->setLastMessageAt(time());
-        $this->bots->save($turn->bot);
-        $this->activity->record($turn->owner, AccountActivityChannel::Telegram);
+        $bot->setLastMessageAt(time());
+        $this->bots->save($bot);
     }
 
     public function attachChat(TelegramBot $bot, int $chatId): void

@@ -341,7 +341,7 @@ final readonly class TelegramConversation
             TelegramMessageStore::META_REPLY_TO => (string) $inbound->getId(),
         ], $generated);
         $this->store->storeAnswerMeta($outbound, $metadata, $classification, $recorded, $search);
-        $this->connections->noteExchange($turn);
+        $this->connections->noteExchange($turn->bot);
 
         $channelReply = '' !== $channelReply ? trim($this->docs->resolveDocTags($channelReply)) : '';
         $text = $this->withSources($turn, $channelReply, $search);
@@ -400,7 +400,7 @@ final readonly class TelegramConversation
         $outbound = $this->store->store($turn, $chat, $sentence, 'OUT', 'complete', null, [], null, [
             TelegramMessageStore::META_REPLY_TO => (string) $inbound->getId(),
         ]);
-        $this->connections->noteExchange($turn);
+        $this->connections->noteExchange($turn->bot);
         $this->send($turn, $outbound, $sentence, [], $previous, $replyTo, null);
         if (null !== $previous) {
             $this->store->supersede($previous, $outbound);

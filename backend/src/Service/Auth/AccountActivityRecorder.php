@@ -16,9 +16,9 @@ use Symfony\Component\HttpFoundation\RequestStack;
  *
  * Fed by every sign-in and token refresh ({@see TokenService}), by every call
  * a firewall authenticated ({@see \App\Security\AccountActivitySubscriber}),
- * and by the channel turns that act as the account: mail, WhatsApp and
- * Telegram. At most one write per account and minute
- * ({@see UserRepository::touchLastActive()}).
+ * and by mail and WhatsApp turns. Telegram turns write through
+ * {@see UserRepository::touchLastActive()} themselves. At most one write per
+ * account and minute.
  */
 final readonly class AccountActivityRecorder
 {
